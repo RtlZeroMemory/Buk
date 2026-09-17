@@ -666,6 +666,7 @@ module internal MirCallContracts =
                     pushValues arguments
                 | MirInterfaceCall(_, _, _, arguments, _)
                 | MirAtomicOperation(_, _, arguments)
+                | MirIntegerNamed(_, arguments)
                 | MirFixedArrayValue arguments
                 | MirSumCase(_, _, arguments) -> pushValues arguments
                 | MirCallableCall(callable, arguments) -> pushValues (callable :: arguments)
@@ -777,6 +778,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && cleanupFunctionSafe visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall _ -> false
                         | MirOpaquePack(_, nested)
                         | MirErasedPack(_, _, nested)
@@ -795,6 +797,8 @@ module internal MirCallContracts =
                                 | MirMultiply
                                 | MirDivide
                                 | MirRemainder
+                                | MirShiftLeft
+                                | MirShiftRight
                                 | MirListAddReserved -> false
                                 | _ -> true)
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
@@ -856,6 +860,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && drainFunctionSafe visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall _ -> false
                         | MirOpaquePack(_, nested)
                         | MirErasedPack(_, _, nested)
@@ -873,6 +878,8 @@ module internal MirCallContracts =
                             && operation <> MirMultiply
                             && operation <> MirDivide
                             && operation <> MirRemainder
+                            && operation <> MirShiftLeft
+                            && operation <> MirShiftRight
                             && operation <> MirListAddReserved
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values -> many values
@@ -965,6 +972,7 @@ module internal MirCallContracts =
                         | MirCall(target, arguments) ->
                             many arguments && functionExitSafe requireNoPanic requireNoTrap visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
+                        | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) -> many arguments && interfaceSafe slot
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments) && callableSafe callable.Type
@@ -987,6 +995,8 @@ module internal MirCallContracts =
                                     && operation <> MirMultiply
                                     && operation <> MirDivide
                                     && operation <> MirRemainder
+                                    && operation <> MirShiftLeft
+                                    && operation <> MirShiftRight
                                     && operation <> MirListAddReserved))
                         | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> many
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
@@ -1082,6 +1092,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && effectFunctionSafe requirePure visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                        | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
                             && (body.Interfaces
@@ -1183,6 +1194,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && functionNonBlocking visiting target
                         | MirAtomicOperation _ -> false
+                        | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
                             && (body.Interfaces

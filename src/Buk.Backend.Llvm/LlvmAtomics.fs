@@ -23,7 +23,7 @@ module internal LlvmAtomics =
         (unitType: LLVMTypeRef)
         (layoutsByType: Map<TypeId, PlannedTypeLayout>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (addressOf: AddressOf)
@@ -97,7 +97,7 @@ module internal LlvmAtomics =
                 builder.BuildInsertValue(
                     builder.BuildInsertValue(
                         (llvmType value.Type).Undef,
-                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[case.CaseId]), false),
+                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[case.CaseId], false),
                         tagIndexes[value.Type],
                         "atomic_result_tag"
                     ),

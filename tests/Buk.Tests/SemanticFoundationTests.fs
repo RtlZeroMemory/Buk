@@ -403,6 +403,7 @@ type SemanticFoundationTests() =
             | AuthenticatedStruct -> $"struct {name}{genericParameters} {{ {fields} }}"
             | AuthenticatedUnion -> $"union {name}{genericParameters} {{ {cases} }}"
             | AuthenticatedEnum -> $"enum {name} {{ {cases} }}"
+            | AuthenticatedOpaque -> $"opaque {name}: i32;"
 
         for identity in AuthenticatedTypeIdentity.all do
             let source =
@@ -418,6 +419,8 @@ type SemanticFoundationTests() =
               "From", "interface From[S] { func From(take value: S): Self; }"
               "TryFrom", "interface TryFrom[S] { func TryFrom(value: S): Self; }"
               "Eq", "interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; }"
+              "Hash",
+              "opaque HashState: i32; interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } interface Hash requires Self: Eq { func Hash(self, state: HashState): HashState [pure, noalloc]; }"
               "Ord",
               "enum Ordering { Less, Equal, Greater } interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } interface Ord requires Self: Eq { func Compare(self, other: Self): Ordering [pure, noalloc]; }"
               "Result", "interface Result { func Value(self): i32; }"

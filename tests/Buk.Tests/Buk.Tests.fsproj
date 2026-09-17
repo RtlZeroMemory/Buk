@@ -45,6 +45,7 @@
     <Compile Include="SpecializationTests.fs" />
     <Compile Include="SharedWeakTests.fs" />
     <Compile Include="CheckedArithmeticSemanticTests.fs" />
+    <Compile Include="FiniteScalarSemanticTests.fs" />
     <Compile Include="BooleanTests.fs" />
     <Compile Include="ComparisonTests.fs" />
     <Compile Include="SemanticExplanationTests.fs" />
@@ -65,6 +66,7 @@
     <Compile Include="RuntimeOperationTests.fs" />
     <Compile Include="QueryTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
+    <Compile Include="FiniteScalarNativeTests.fs" />
     <Compile Include="NativeAdmissionTests.fs" />
     <Compile Include="NativeIoTests.fs" />
     <Compile Include="NativeConcurrencyTests.fs" />

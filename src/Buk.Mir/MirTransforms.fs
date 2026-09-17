@@ -246,6 +246,9 @@ module internal MirTransforms =
             | MirAtomicOperation(operation, plan, operands) ->
                 mapResults value operands
                 |> Result.bind (fun operands -> result (MirAtomicOperation(operation, plan, operands)))
+            | MirIntegerNamed(operation, operands) ->
+                mapResults value operands
+                |> Result.bind (fun operands -> result (MirIntegerNamed(operation, operands)))
             | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
                 captures
                 |> mapResults (fun (field, capture) -> value capture |> Result.map (fun capture -> field, capture))
@@ -1097,7 +1100,8 @@ module internal MirTransforms =
                         | MirCasePayload(nested, _, _)
                         | MirAwait nested -> concreteValue nested
                         | MirBinary(left, _, right) -> many [ left; right ]
-                        | MirAtomicOperation(_, _, values) -> many values
+                        | MirAtomicOperation(_, _, values)
+                        | MirIntegerNamed(_, values) -> many values
                         | MirProduct(owner, fields) -> concreteId owner && many (fields |> List.map snd)
                         | MirFixedArrayRepeat(nested, _) -> concreteValue nested
                         | MirOpaquePack(implementer, nested)
@@ -1198,6 +1202,7 @@ module internal MirTransforms =
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirAtomicOperation(_, _, values)
+                    | MirIntegerNamed(_, values)
                     | MirFixedArrayValue values
                     | MirSumCase(_, _, values) -> many values
                     | MirCallableCall(callable, values) -> many (callable :: values)
@@ -1867,7 +1872,8 @@ module internal MirTransforms =
                 | MirCasePayload(nested, _, _) -> visit available nested
                 | MirCall(_, values)
                 | MirInterfaceCall(_, _, _, values, _)
-                | MirAtomicOperation(_, _, values) -> List.fold visit available values
+                | MirAtomicOperation(_, _, values)
+                | MirIntegerNamed(_, values) -> List.fold visit available values
                 | MirCallableCall(callable, values) -> visit (List.fold visit available values) callable
                 | MirSumCase(_, _, values) -> List.fold visit available values
                 | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> List.fold visit available
@@ -1899,6 +1905,7 @@ module internal MirTransforms =
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirAtomicOperation(_, _, values)
+            | MirIntegerNamed(_, values)
             | MirSumCase(_, _, values)
             | MirFixedArrayValue values -> any values
             | MirCallableCall(callable, values) -> containsAwait callable || any values

@@ -675,7 +675,15 @@ module internal ProjectionCodec =
             encodeText value.Name + ":" + StableKey.value value.TypeKey
 
         let case (value: CaseContract) =
-            encodeText value.Name + ":" + items field value.Fields
+            let bits = value.DiscriminantBits |> Option.map string |> Option.defaultValue "-"
+
+            let role =
+                match value.FlagsRole with
+                | OrdinaryEnumCase -> "e"
+                | FlagsAtom -> "a"
+                | FlagsComposite -> "c"
+
+            String.concat ":" [ encodeText value.Name; items field value.Fields; bits; role ]
 
         let access (value: BoundaryAccess) =
             let kind =
@@ -869,7 +877,8 @@ module internal ProjectionCodec =
                       boolean value.NoSendRoot
                       boolean value.NoSuspendRoot
                       items field value.Fields
-                      items case value.Cases ]
+                      items case value.Cases
+                      optionKey value.IntegerRepresentation ]
             | TypeAliasDeclaration value ->
                 String.concat
                     "|"
@@ -1026,12 +1035,35 @@ module internal ProjectionCodec =
             |> Result.map (fun (name, key) -> { Name = name; TypeKey = key })
 
         let parseCase (value: string) =
-            match value.Split(':', 2) with
-            | [| name; fields |] ->
+            match value.Split(':', 4) with
+            | [| name; fields; bits; role |] ->
                 decodeText name
                 |> Result.bind (fun name ->
                     parseItems parseField fields
-                    |> Result.map (fun fields -> { Name = name; Fields = fields }))
+                    |> Result.bind (fun fields ->
+                        let discriminant =
+                            if bits = "-" then
+                                Ok None
+                            else
+                                match System.UInt64.TryParse bits with
+                                | true, value -> Ok(Some value)
+                                | _ -> invalid ()
+
+                        let flagsRole =
+                            match role with
+                            | "e" -> Ok OrdinaryEnumCase
+                            | "a" -> Ok FlagsAtom
+                            | "c" -> Ok FlagsComposite
+                            | _ -> invalid ()
+
+                        discriminant
+                        |> Result.bind (fun discriminant ->
+                            flagsRole
+                            |> Result.map (fun flagsRole ->
+                                { Name = name
+                                  Fields = fields
+                                  DiscriminantBits = discriminant
+                                  FlagsRole = flagsRole }))))
             | _ -> invalid ()
 
         let parseOptionKey value =
@@ -1422,7 +1454,8 @@ module internal ProjectionCodec =
                      noSend
                      noSuspend
                      fields
-                     cases |] ->
+                     cases
+                     integerRepresentation |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
@@ -1442,18 +1475,22 @@ module internal ProjectionCodec =
                                                     parseItems parseField fields
                                                     |> Result.bind (fun fields ->
                                                         parseItems parseCase cases
-                                                        |> Result.map (fun cases ->
-                                                            TypeDeclaration
-                                                                { Kind = kind
-                                                                  GenericParameters = genericParameters
-                                                                  Constraints = constraints
-                                                                  Representation = representation
-                                                                  MoveOnlyRoot = moveOnly
-                                                                  MustDropRoot = mustDrop
-                                                                  NoSendRoot = noSend
-                                                                  NoSuspendRoot = noSuspend
-                                                                  Fields = fields
-                                                                  Cases = cases }))))))))))
+                                                        |> Result.bind (fun cases ->
+                                                            parseOptionKey integerRepresentation
+                                                            |> Result.map (fun integerRepresentation ->
+                                                                TypeDeclaration
+                                                                    { Kind = kind
+                                                                      GenericParameters = genericParameters
+                                                                      Constraints = constraints
+                                                                      Representation = representation
+                                                                      MoveOnlyRoot = moveOnly
+                                                                      MustDropRoot = mustDrop
+                                                                      NoSendRoot = noSend
+                                                                      NoSuspendRoot = noSuspend
+                                                                      Fields = fields
+                                                                      Cases = cases
+                                                                      IntegerRepresentation =
+                                                                        integerRepresentation })))))))))))
                 | [| "a"; genericParameters; targetType |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->

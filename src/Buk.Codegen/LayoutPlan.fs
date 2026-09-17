@@ -175,14 +175,20 @@ module internal LayoutPlanning =
                     | MirStruct
                     | MirViewStruct
                     | MirTuple _ -> definition.Fields |> List.map _.Type
-                    | MirEnum -> [ builtins.I32 ]
+                    | MirEnum ->
+                        match definition.FiniteScalar with
+                        | Some facts -> [ facts.IntegerType ]
+                        | None -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque representation -> [ representation ]
                     | MirSmallListIterator owner -> [ owner ]
                     | MirAtomic payload -> [ payload ]
                     | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                     | MirErasedInterface _ -> []
-                    | MirFlagsEnum -> []
+                    | MirFlagsEnum ->
+                        match definition.FiniteScalar with
+                        | Some facts -> [ facts.IntegerType ]
+                        | None -> []
                     | MirBox _
                     | MirList _
                     | MirOwnedArray _
@@ -196,10 +202,81 @@ module internal LayoutPlanning =
                     | MirCFunctionPointer _ -> []
                     | MirCallable _ -> []
 
-                if definition.Kind = MirFlagsEnum then
+                match definition.Kind, definition.FiniteScalar with
+                | MirEnum, None when definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty) ->
+                    match sizeAndAlignment builtins.I32 with
+                    | Error value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | Ok(size, alignment) ->
+                        let cases =
+                            definition.Cases
+                            |> List.mapi (fun index case ->
+                                { CaseId = case.CaseId
+                                  Tag = int64 index
+                                  Fields = [] })
+
+                        let layout =
+                            { TypeId = definition.TypeId
+                              Representation = PlannedInteger builtins.I32
+                              Size = size
+                              Alignment = alignment
+                              Elements = [ builtins.I32 ]
+                              TagElementIndex = None
+                              TagOffset = None
+                              Fields = []
+                              Cases = cases }
+
+                        layouts.Add(definition.TypeId, layout)
+                        visiting.Remove definition.TypeId |> ignore
+                        Ok layout
+                | (MirEnum | MirFlagsEnum), Some facts ->
+                    match sizeAndAlignment facts.IntegerType with
+                    | Error value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | Ok(size, alignment) ->
+                        let cases =
+                            definition.Cases
+                            |> List.fold
+                                (fun state case ->
+                                    state
+                                    |> Result.bind (fun cases ->
+                                        match case.DiscriminantBits with
+                                        | None -> Error "ABI004 finite-scalar case is missing discriminant bits"
+                                        | Some bits ->
+                                            Ok(
+                                                { CaseId = case.CaseId
+                                                  Tag = int64 bits
+                                                  Fields = [] }
+                                                :: cases
+                                            )))
+                                (Ok [])
+                            |> Result.map List.rev
+
+                        match cases with
+                        | Error value ->
+                            visiting.Remove definition.TypeId |> ignore
+                            Error value
+                        | Ok cases ->
+                            let layout =
+                                { TypeId = definition.TypeId
+                                  Representation = PlannedInteger facts.IntegerType
+                                  Size = size
+                                  Alignment = alignment
+                                  Elements = [ facts.IntegerType ]
+                                  TagElementIndex = None
+                                  TagOffset = None
+                                  Fields = []
+                                  Cases = cases }
+
+                            layouts.Add(definition.TypeId, layout)
+                            visiting.Remove definition.TypeId |> ignore
+                            Ok layout
+                | MirFlagsEnum, None ->
                     visiting.Remove definition.TypeId |> ignore
-                    Error "ABI004 flags enum layout is not admitted"
-                elif
+                    Error "ABI004 flags enum layout requires finite-scalar facts"
+                | _ when
                     match definition.Kind with
                     | MirBox _
                     | MirList _
@@ -215,7 +292,7 @@ module internal LayoutPlanning =
                     | MirRawPointer _
                     | MirCFunctionPointer _ -> true
                     | _ -> false
-                then
+                    ->
                     let representation, (size, alignment) =
                         match definition.Kind with
                         | MirBox _ -> PlannedBoxOwner, (24, 8)
@@ -247,7 +324,7 @@ module internal LayoutPlanning =
                     layouts.Add(definition.TypeId, layout)
                     visiting.Remove definition.TypeId |> ignore
                     Ok layout
-                elif definition.Kind = MirUnion && definition.Representation.IsSome then
+                | _ when definition.Kind = MirUnion && definition.Representation.IsSome ->
                     let members = definition.Cases |> List.collect _.Fields
 
                     let memberLayouts =
@@ -308,7 +385,7 @@ module internal LayoutPlanning =
                                 definition.Cases
                                 |> List.mapi (fun tag case' ->
                                     { CaseId = case'.CaseId
-                                      Tag = int32 tag
+                                      Tag = int64 tag
                                       Fields =
                                         case'.Fields
                                         |> List.map (fun field ->
@@ -328,7 +405,7 @@ module internal LayoutPlanning =
                             layouts.Add(definition.TypeId, layout)
                             visiting.Remove definition.TypeId |> ignore
                             Ok layout
-                else
+                | _ ->
                     let offsets = ResizeArray<int>()
                     let mutable offset = 0
                     let mutable alignment = 1
@@ -387,7 +464,7 @@ module internal LayoutPlanning =
                                               Offset = offsets[index] })
 
                                     { CaseId = case.CaseId
-                                      Tag = int32 tag
+                                      Tag = int64 tag
                                       Fields = caseFields })
 
                             let packed =
@@ -447,13 +524,19 @@ module internal LayoutPlanning =
                 | MirStruct
                 | MirViewStruct
                 | MirTuple _ -> definition.Fields |> List.map _.Type
-                | MirEnum -> [ builtins.I32 ]
+                | MirEnum ->
+                    match definition.FiniteScalar with
+                    | Some facts -> [ facts.IntegerType ]
+                    | None -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque representation -> [ representation ]
                 | MirSmallListIterator owner -> [ owner ]
                 | MirAtomic payload -> [ payload ]
                 | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
-                | MirFlagsEnum
+                | MirFlagsEnum ->
+                    match definition.FiniteScalar with
+                    | Some facts -> [ facts.IntegerType ]
+                    | None -> []
                 | MirBox _
                 | MirList _
                 | MirOwnedArray _

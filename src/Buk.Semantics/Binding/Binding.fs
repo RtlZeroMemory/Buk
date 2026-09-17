@@ -248,6 +248,8 @@ module Binding =
 
                 let collectionCleanupFunctions = ResizeArray<BoundFunction>()
 
+                let finiteScalarFunctions = ResizeArray<BoundFunction>()
+
                 let functions = ResizeArray<BoundFunction>()
 
                 let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
@@ -294,11 +296,12 @@ module Binding =
                     |> Set.ofSeq
 
                 let ownedConstantNames =
-                    constantKeys
-                    |> Seq.choose (function
-                        | Some owner, name -> Some(owner, name)
-                        | _ -> None)
-                    |> Set.ofSeq
+                    HashSet(
+                        constantKeys
+                        |> Seq.choose (function
+                            | Some owner, name -> Some(owner, name)
+                            | _ -> None)
+                    )
 
 
                 let functionDeclarations, functionDeclarationsByName, functionContext =
@@ -358,6 +361,9 @@ module Binding =
                       TypeContainment = typeContainment
                       CollectionCleanupHeaders = collectionCleanupHeaders
                       CollectionCleanupFunctions = collectionCleanupFunctions
+                      OwnedConstantNames = ownedConstantNames
+                      AuthenticatedProtocols = authenticatedProtocols
+                      FiniteScalarFunctions = finiteScalarFunctions
                       SyntheticTypes = syntheticTypes
                       InterfaceCompletions = interfaceCompletions
                       ModuleLink = moduleLink
@@ -933,12 +939,18 @@ module Binding =
                                 semanticInterfacesById
                             |> ignore
 
+                            let synthesizedFunctionIds =
+                                finiteScalarFunctions
+                                |> Seq.map (fun function' -> function'.FunctionId)
+                                |> Set.ofSeq
+
                             for header in
                                 headers
                                 |> Seq.filter (fun header ->
-                                    header.Syntax.Attributes
-                                    |> List.exists (fun attribute -> attribute.Text = "extern")
-                                    |> not) do
+                                    not (synthesizedFunctionIds.Contains header.FunctionId)
+                                    && (header.Syntax.Attributes
+                                        |> List.exists (fun attribute -> attribute.Text = "extern")
+                                        |> not)) do
                                 let bound =
                                     (runPreparedDefinition (BodyBinding.prepareFunction bodyModule bindInitializer))
                                         header
@@ -1106,6 +1118,7 @@ module Binding =
                                 ))
 
                             functions.AddRange collectionCleanupFunctions
+                            functions.AddRange finiteScalarFunctions
 
                             let allBoundFunctions =
                                 Seq.append functions (functionTemplates |> Seq.map _.Function) |> Seq.toList

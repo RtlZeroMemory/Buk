@@ -290,7 +290,8 @@ module internal ProjectionSourceIndex =
                                                       NoSendRoot = false
                                                       NoSuspendRoot = false
                                                       Fields = []
-                                                      Cases = [] }
+                                                      Cases = []
+                                                      IntegerRepresentation = None }
                                               Relations = []
                                               GenericCapsule = None
                                               CodeSymbol = None }
@@ -381,7 +382,8 @@ module internal ProjectionSourceIndex =
                                                         |> Option.map _.NoSuspendRoot
                                                         |> Option.defaultValue false
                                                       Fields = []
-                                                      Cases = [] }
+                                                      Cases = []
+                                                      IntegerRepresentation = None }
                                               Relations = []
                                               GenericCapsule = None
                                               CodeSymbol = None }
@@ -788,6 +790,7 @@ module internal ProjectionSourceIndex =
                                       Type = field.Type
                                       Origin = TextRange.create 0 0 })
                               Cases = []
+                              FiniteScalar = None
                               Origin = TextRange.create 0 0 }))
 
             let typeDefinitions = boundTypeDefinitions @ hirOnlyStructuralTypes

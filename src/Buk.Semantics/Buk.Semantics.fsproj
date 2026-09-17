@@ -52,6 +52,7 @@
     <Compile Include="Binding/PlaceBinding.fs" />
     <Compile Include="Binding/ConstructionBinding.fs" />
     <Compile Include="Binding/StorageBinding.fs" />
+    <Compile Include="Binding/FiniteScalarBinding.fs" />
     <Compile Include="Binding/ForeignExpressionBinding.fs" />
     <Compile Include="Binding/FailureBinding.fs" />
     <Compile Include="Binding/ConcurrencyBinding.fs" />

@@ -219,6 +219,7 @@ module internal HirFacts =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirAtomicOperation(_, _, values)
+            | HirIntegerNamed(_, values)
             | HirSumCase(_, _, values)
             | HirFixedArray values -> many values
             | HirCallableCall(callable, _, _, values) -> many (callable :: values)
@@ -522,6 +523,8 @@ module internal HirFacts =
                 || operation = HirMultiply
                 || operation = HirDivide
                 || operation = HirRemainder
+                || operation = HirShiftLeft
+                || operation = HirShiftRight
                 || operation = HirSpanPrefix
                 || operation = HirSpanSuffix
                 || operation = HirMutableSpanSplitAt

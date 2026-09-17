@@ -585,7 +585,8 @@ type BindingHirTests() =
                 [ { FieldId = FieldId.create 999
                     Name = "Self"
                     Type = recursiveTypeId } ]
-              Cases = [] }
+              Cases = []
+              FiniteScalar = None }
 
         let invalidRecursive =
             Hir.createUnchecked valid.Context valid.ModuleName valid.MainFunctionId.Value [ recursiveType ] valid.Bodies
@@ -612,7 +613,9 @@ type BindingHirTests() =
                 Cases =
                     [ { CaseId = CaseId.create 999
                         Name = "Forged"
-                        Fields = [] } ] }
+                        Fields = []
+                        DiscriminantBits = None
+                        FlagsRole = OrdinaryEnumCase } ] }
 
         let invalidOpaque =
             Hir.createUnchecked
@@ -903,7 +906,8 @@ type BindingHirTests() =
                 [ { FieldId = FieldId.create 999
                     Name = "Value"
                     Type = boxType } ]
-              Cases = [] }
+              Cases = []
+              FiniteScalar = None }
 
         Assert.True(
             Hir.verify

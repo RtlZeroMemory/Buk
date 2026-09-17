@@ -29,7 +29,7 @@ module internal LlvmCleanup =
         (mirTypes: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (unitType: LLVMTypeRef)
@@ -299,7 +299,7 @@ module internal LlvmCleanup =
                         builder.BuildICmp(
                             LLVMIntPredicate.LLVMIntEQ,
                             tag,
-                            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[case.CaseId]), false),
+                            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[case.CaseId], false),
                             "reclaim_union_matches"
                         ),
                         selected,

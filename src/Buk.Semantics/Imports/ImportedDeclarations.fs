@@ -64,6 +64,16 @@ module ImportedDeclarations =
             |> RelationDescriptor.create
             |> Result.defaultWith (fun _ -> invalidOp "verified relation composition failed")
 
+        let builtins = SemanticContext.builtins catalog.Context
+
+        let flagsFacts typeId =
+            importedTypeDefinitions
+            |> List.tryFind (fun definition -> definition.TypeId = typeId)
+            |> Option.bind (fun definition ->
+                match definition.Kind, definition.FiniteScalar with
+                | FlagsEnumType, Some facts -> Some facts
+                | _ -> None)
+
         let constant typeId value : BoundExpression =
             let range = TextRange.create 0 0
 
@@ -75,7 +85,17 @@ module ImportedDeclarations =
             match value with
             | Int32ConstantContract value -> literal (BoundInt32Constant value)
             | Int64ConstantContract value -> literal (BoundInt64Constant value)
-            | UnsignedConstantContract value -> literal (BoundUnsignedConstant value)
+            | UnsignedConstantContract value ->
+                match flagsFacts typeId with
+                | Some facts ->
+                    { Kind =
+                        BoundUnary(
+                            BoundIntegerConvert TruncatingIntegerConversion,
+                            FiniteScalarBinding.bitsConstant builtins range facts value
+                        )
+                      Type = typeId
+                      Origin = range }
+                | None -> literal (BoundUnsignedConstant value)
             | BooleanConstantContract value -> literal (BoundBooleanConstant value)
             | UnitConstantContract -> literal BoundUnitConstant
             | ScalarRecipeConstantContract key ->
@@ -428,6 +448,41 @@ module ImportedDeclarations =
                 | [ owner ] -> Some owner
                 | _ -> None
 
+        // Eq/Hash fulfillment is projected under the conformance key, so
+        // exactMemberOwner cannot see it. Recover the receiver type as owner so
+        // import does not treat Equals/Hash as free functions (SEM188). Skip
+        // recovery when an inherent member already claimed that name; otherwise
+        // Writer.Write would shadow Output.Write and demand Change (SEM122).
+        let claimedOwnedSlots (functions: ImportedFunction list) =
+            functions
+            |> List.choose (fun imported ->
+                imported.OwnerTypeId
+                |> Option.map (fun owner -> (imported.HasReceiver, owner, imported.Name)))
+            |> Set.ofList
+
+        let recoverUnclaimedOwner allowUnnamedSelf claimed (imported: ImportedFunction) =
+            match imported.OwnerTypeId with
+            | Some _ -> imported
+            | None when imported.HasReceiver && not imported.ParameterTypes.IsEmpty ->
+                let selfType = imported.ParameterTypes.Head
+
+                if Set.contains (imported.HasReceiver, selfType, imported.Name) claimed then
+                    imported
+                else
+                    let named =
+                        catalog.Types
+                        |> Map.tryPick (fun _ typeId -> if typeId = selfType then Some typeId else None)
+
+                    match named with
+                    | Some owner ->
+                        { imported with
+                            OwnerTypeId = Some owner }
+                    | None when allowUnnamedSelf ->
+                        { imported with
+                            OwnerTypeId = Some selfType }
+                    | None -> imported
+            | None -> imported
+
         let importedTemplates =
             genericDefinitions
             |> fun definitions ->
@@ -714,6 +769,15 @@ module ImportedDeclarations =
                     (Ok [])
                 |> Result.map List.rev
                 |> Result.bind (fun headers ->
+                    let claimed =
+                        claimedOwnedSlots (headers |> List.map (fun header -> header.Function))
+
+                    let headers =
+                        headers
+                        |> List.map (fun header ->
+                            { header with
+                                Function = recoverUnclaimedOwner true claimed header.Function })
+
                     let importedGenericTypes =
                         [ yield! importedTypeDefinitions |> List.map _.TypeId
                           yield! importedTypeApplications |> List.map _.TypeId
@@ -1029,6 +1093,7 @@ module ImportedDeclarations =
                         else
                             None)
                 | _ -> None)
+            |> fun exact -> exact |> List.map (recoverUnclaimedOwner false (claimedOwnedSlots exact))
 
         importedTemplates
         |> Result.bind (fun templates ->

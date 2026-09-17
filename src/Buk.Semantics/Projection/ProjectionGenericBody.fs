@@ -56,7 +56,8 @@ module internal ProjectionGenericBody =
         | BoundFail(_, value, _, _)
         | BoundAttempt(value, _, _, _, _) -> nested value
         | BoundAwait(_, value) -> nested value
-        | BoundAtomicOperation(_, _, values) -> values |> List.iter nested
+        | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values) -> values |> List.iter nested
         | BoundStructuredCallbackScope(functionId, values) ->
             functions.Add functionId |> ignore
             values |> List.iter nested
@@ -261,6 +262,7 @@ module internal ProjectionGenericBody =
             function
             | HirNegate -> "negate"
             | HirNot -> "not"
+            | HirBitNot -> "bitnot"
             | HirIntegerConvert ExactIntegerConversion -> "integer-exact"
             | HirIntegerConvert TruncatingIntegerConversion -> "integer-truncate"
             | HirNullPointer -> "null-pointer"
@@ -331,6 +333,11 @@ module internal ProjectionGenericBody =
             | HirMultiply -> "multiply"
             | HirDivide -> "divide"
             | HirRemainder -> "remainder"
+            | HirBitAnd -> "bitand"
+            | HirBitOr -> "bitor"
+            | HirBitXor -> "bitxor"
+            | HirShiftLeft -> "shift-left"
+            | HirShiftRight -> "shift-right"
             | HirEqual -> "equal"
             | HirNotEqual -> "not-equal"
             | HirLess -> "less"
@@ -472,6 +479,9 @@ module internal ProjectionGenericBody =
                             []
                             (string operation :: (plan.Orders |> List.map AtomicSemantics.encodeOrder))
                             children))
+            | HirIntegerNamed(operation, operands) ->
+                expressions operands
+                |> Result.bind (typed' "integer-named" [] [] [] [ IntegerNamedOperation.encode operation ])
             | HirStructuredCallbackScope(target, operands) ->
                 functionKey target
                 |> Result.bind (fun targetKey ->

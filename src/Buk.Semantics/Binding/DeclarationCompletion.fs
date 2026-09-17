@@ -57,6 +57,9 @@ module internal DeclarationCompletion =
           TypeContainment: TypeDefinitions.ContainmentState
           CollectionCleanupHeaders: ResizeArray<FunctionHeader>
           CollectionCleanupFunctions: ResizeArray<BoundFunction>
+          OwnedConstantNames: HashSet<TypeId * string>
+          AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
+          FiniteScalarFunctions: ResizeArray<BoundFunction>
           SyntheticTypes: ResizeArray<SemanticTypeDefinition>
           InterfaceCompletions: InterfaceBinding.State
           ModuleLink: string option
@@ -950,7 +953,749 @@ module internal DeclarationCompletion =
 
                 TypeDefinitions.finishCase draft pending
 
-        TypeDefinitions.finishDefinition draft state.Builtins.Unit
+        let integerRepresentation =
+            match header.Syntax.Kind, header.Syntax.Representation with
+            | (EnumDeclaration | FlagsEnumDeclaration), Some syntax ->
+                match
+                    (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax)
+                with
+                | Error problem ->
+                    TypeDefinitions.addProblem draft problem
+                    None
+                | Ok typeId ->
+                    match TypeDefinitions.integerWidth state.Builtins typeId with
+                    | None ->
+                        TypeDefinitions.addProblem
+                            draft
+                            (diagnostic
+                                "SEM332"
+                                state.Tree
+                                syntax.Range
+                                "finite scalar representation must be an admitted integer type")
+
+                        None
+                    | Some _ when
+                        header.Syntax.Kind = FlagsEnumDeclaration
+                        && not (TypeDefinitions.isUnsignedInteger state.Builtins typeId)
+                        ->
+                        TypeDefinitions.addProblem
+                            draft
+                            (diagnostic
+                                "SEM333"
+                                state.Tree
+                                syntax.Range
+                                "flags enum requires an unsigned integer representation")
+
+                        None
+                    | Some _ -> Some typeId
+            | FlagsEnumDeclaration, None ->
+                TypeDefinitions.addProblem
+                    draft
+                    (diagnostic
+                        "SEM333"
+                        state.Tree
+                        header.Syntax.Range
+                        "flags enum requires an explicit unsigned representation")
+
+                None
+            | _ -> None
+
+        let assignments = ResizeArray<CaseId * uint64 * FiniteScalarCaseRole>()
+        let seenBits = HashSet<uint64>()
+        let mutable nextBits = 0UL
+        let mutable atomBits = 0UL
+        let mutable previousConstants = Map.empty<string, BoundExpression option>
+
+        let signed =
+            integerRepresentation
+            |> Option.exists (TypeDefinitions.isUnsignedInteger state.Builtins >> not)
+
+        let width =
+            integerRepresentation
+            |> Option.bind (TypeDefinitions.integerWidth state.Builtins)
+            |> Option.defaultValue 32
+
+        for caseId, name, origin, discriminant in TypeDefinitions.admittedCases draft do
+            let assigned =
+                match integerRepresentation, discriminant with
+                | None, Some expression ->
+                    TypeDefinitions.addProblem
+                        draft
+                        (diagnostic
+                            "SEM339"
+                            state.Tree
+                            (expressionRange expression)
+                            "explicit discriminants require an integer representation")
+
+                    None
+                | None, None -> None
+                | Some _, None when header.Syntax.Kind = FlagsEnumDeclaration ->
+                    TypeDefinitions.addProblem
+                        draft
+                        (diagnostic "SEM341" state.Tree origin "flags cases require an explicit bit value")
+
+                    None
+                | Some _, None ->
+                    if assignments.Count = 0 then
+                        Some(0UL, OrdinaryEnumCase)
+                    else
+                        match TypeDefinitions.successorBits signed width nextBits with
+                        | Error message ->
+                            TypeDefinitions.addProblem draft (diagnostic "SEM336" state.Tree origin message)
+                            None
+                        | Ok bits -> Some(bits, OrdinaryEnumCase)
+                | Some integerType, Some expression ->
+                    match
+                        bindConstantInitializer
+                            state
+                            bindInitializer
+                            (previousConstants,
+                             [],
+                             substitution,
+                             None,
+                             Some integerType,
+                             expression,
+                             expressionRange expression)
+                    with
+                    | Error problem ->
+                        TypeDefinitions.addProblem draft problem
+                        None
+                    | Ok value ->
+                        match TypeDefinitions.bitsOfInteger state.Builtins value with
+                        | None ->
+                            TypeDefinitions.addProblem
+                                draft
+                                (diagnostic
+                                    "SEM335"
+                                    state.Tree
+                                    (expressionRange expression)
+                                    "discriminant is not an admitted integer constant")
+
+                            None
+                        | Some bits ->
+                            let role =
+                                match header.Syntax.Kind with
+                                | FlagsEnumDeclaration when bits <> 0UL && (bits &&& (bits - 1UL)) = 0UL -> FlagsAtom
+                                | FlagsEnumDeclaration when (bits &&& ~~~atomBits) = 0UL -> FlagsComposite
+                                | FlagsEnumDeclaration ->
+                                    TypeDefinitions.addProblem
+                                        draft
+                                        (diagnostic
+                                            "SEM338"
+                                            state.Tree
+                                            (expressionRange expression)
+                                            "flags value contains undeclared bits")
+
+                                    FlagsComposite
+                                | _ -> OrdinaryEnumCase
+
+                            Some(bits, role)
+
+            match assigned with
+            | None -> ()
+            | Some(bits, role) ->
+                if (role = OrdinaryEnumCase || role = FlagsAtom) && not (seenBits.Add bits) then
+                    TypeDefinitions.addProblem
+                        draft
+                        (diagnostic "SEM334" state.Tree origin "duplicate finite-scalar discriminant")
+                else
+                    nextBits <- bits
+
+                    if role = FlagsAtom then
+                        atomBits <- atomBits ||| bits
+
+                    let constantValue =
+                        integerRepresentation
+                        |> Option.map (fun integerType ->
+                            if TypeDefinitions.isUnsignedInteger state.Builtins integerType then
+                                { Kind = BoundUnsignedConstant bits
+                                  Type = integerType
+                                  Origin = origin }
+                            elif integerType = state.Builtins.I32 then
+                                { Kind = BoundInt32Constant(int32 bits)
+                                  Type = integerType
+                                  Origin = origin }
+                            else
+                                { Kind = BoundInt64Constant(int64 bits)
+                                  Type = integerType
+                                  Origin = origin })
+
+                    previousConstants <- Map.add name constantValue previousConstants
+                    assignments.Add(caseId, bits, role)
+
+        TypeDefinitions.completeFiniteScalar draft state.Builtins integerRepresentation (assignments |> Seq.toList)
+
+        match TypeDefinitions.finishDefinition draft state.Builtins.Unit with
+        | Error problems -> Error problems
+        | Ok definition ->
+            publishFiniteScalarMembers state bindInitializer definition
+            Ok definition
+
+    and protocolInterface
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        origin
+        identity
+        : (InterfaceId * SemanticInterface<AssociatedConstantDefault>) option =
+        match Map.tryFind identity state.AuthenticatedProtocols with
+        | None -> None
+        | Some interfaceId ->
+            match findInterfaceDefinition state bindInitializer origin interfaceId with
+            | Ok definition -> Some(interfaceId, definition)
+            | Error problem ->
+                state.Errors.Add problem
+                None
+
+    and publishFiniteScalarMembers
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (definition: SemanticTypeDefinition)
+        =
+        match definition.Kind with
+        | EnumType
+        | FlagsEnumType when TypeDefinitions.isTagOnly definition ->
+            let origin = definition.Origin
+
+            let occupied name =
+                (definition.Cases |> List.exists (fun case -> case.Name = name))
+                || (definition.Fields |> List.exists (fun field -> field.Name = name))
+                || (state.FunctionDeclarations
+                    |> List.exists (fun declaration ->
+                        match declaration.Owner, declaration.Syntax.Name with
+                        | Some owner, Some token when owner.TypeId = definition.TypeId && token.Text = name -> true
+                        | _ -> false))
+                || state.OwnedConstantNames.Contains(definition.TypeId, name)
+
+            let reserve name =
+                if occupied name || not (state.OwnedConstantNames.Add(definition.TypeId, name)) then
+                    state.Errors.Add(diagnostic "SEM326" state.Tree origin $"duplicate inherent member '{name}'")
+
+            let publish name value =
+                if occupied name then
+                    state.Errors.Add(diagnostic "SEM326" state.Tree origin $"duplicate inherent member '{name}'")
+                elif state.OwnedConstantNames.Add(definition.TypeId, name) then
+                    ConstantBinding.publishInherent
+                        state.ConstantState
+                        (Some definition.TypeId)
+                        name
+                        definition.Exported
+                        origin
+                        value
+                else
+                    state.Errors.Add(diagnostic "SEM326" state.Tree origin $"duplicate inherent member '{name}'")
+
+            publish
+                "Count"
+                (FiniteScalarBinding.countConstant state.Builtins origin (TypeDefinitions.tableCases definition).Length)
+
+            reserve "Cases"
+            reserve "Equals"
+            reserve "Hash"
+
+            match definition.FiniteScalar with
+            | Some _ -> reserve "TryFrom"
+            | None -> ()
+
+            match definition.Kind, definition.FiniteScalar with
+            | FlagsEnumType, Some facts ->
+                reserve "Has"
+                reserve "IsEmpty"
+                reserve "Bits"
+                reserve "FromBitsTruncate"
+
+                let emptyBits =
+                    { Kind =
+                        BoundUnary(
+                            BoundIntegerConvert TruncatingIntegerConversion,
+                            FiniteScalarBinding.bitsConstant state.Builtins origin facts 0UL
+                        )
+                      Type = definition.TypeId
+                      Origin = origin }
+
+                let allBits =
+                    match facts.Kind with
+                    | FlagsDomain bits -> bits
+                    | _ -> 0UL
+
+                let allValue =
+                    { Kind =
+                        BoundUnary(
+                            BoundIntegerConvert TruncatingIntegerConversion,
+                            FiniteScalarBinding.bitsConstant state.Builtins origin facts allBits
+                        )
+                      Type = definition.TypeId
+                      Origin = origin }
+
+                publish "Empty" emptyBits
+                publish "All" allValue
+            | _ -> ()
+
+            let genericOwner =
+                match DeclarationIndex.tryTemplate state.SourceTemplates definition.TypeId with
+                | Some header -> not header.Parameters.IsEmpty
+                | None -> false
+
+            if TypeDefinitions.isTagOnly definition && not genericOwner then
+                match protocolInterface state bindInitializer origin EqProtocol with
+                | None -> ()
+                | Some(eqId, eqInterface) ->
+                    let eqConformanceId, next = SemanticContext.addConformance state.Context
+                    state.Context <- next
+                    let eqFunctionId, next = SemanticContext.addFunction state.Context
+                    state.Context <- next
+                    let eqBodyId, next = SemanticContext.addBody state.Context
+                    state.Context <- next
+                    let selfLocal, next = SemanticContext.addLocal state.Context
+                    state.Context <- next
+                    let otherLocal, next = SemanticContext.addLocal state.Context
+                    state.Context <- next
+                    let returnLocal, next = SemanticContext.addLocal state.Context
+                    state.Context <- next
+
+                    let eqHeader, eqFunction =
+                        FiniteScalarBinding.eqMembers
+                            state.Builtins
+                            definition
+                            eqConformanceId
+                            eqFunctionId
+                            eqBodyId
+                            selfLocal
+                            otherLocal
+                            returnLocal
+
+                    let eqSlot =
+                        eqInterface.Methods
+                        |> List.tryFind (fun method' -> method'.Name = "Equals")
+                        |> Option.map _.FunctionId
+
+                    match eqSlot with
+                    | None -> ()
+                    | Some slot ->
+                        let origin = definition.Origin
+
+                        let token text =
+                            { Kind = Identifier
+                              Text = text
+                              Range = origin }
+
+                        let typeSyntax text =
+                            { Boundary = NamedTypeSyntax
+                              Name = Some(token text)
+                              Arguments = []
+                              Associated = None
+                              FixedArray = None
+                              Range = origin }
+
+                        let eqDraft =
+                            { ConformanceId = eqConformanceId
+                              Syntax =
+                                { GenericParameters = []
+                                  Target = typeSyntax definition.Name
+                                  Interface = typeSyntax "Eq"
+                                  Constraints = []
+                                  AssociatedTypes = []
+                                  AssociatedConsts = []
+                                  AssociatedRelations = []
+                                  Methods = []
+                                  DeclarationOnly = false
+                                  Range = origin }
+                              TargetTypeId = definition.TypeId
+                              Interface =
+                                { InterfaceId = eqId
+                                  SelfTypeId = eqInterface.SelfTypeId
+                                  SelfKind = eqInterface.SelfKind
+                                  Name = eqInterface.Name
+                                  Parameters = eqInterface.Parameters
+                                  Origin = origin }
+                              InterfaceArguments = []
+                              Constraints = []
+                              Parameters = [] }
+
+                        ConformanceDeclarations.registerDraft state.ConformanceDeclarations state.Normalization eqDraft
+
+                        ConformanceDeclarations.publishCompleted
+                            state.ConformanceDeclarations
+                            { ConformanceId = eqConformanceId
+                              DeclarationKey = None
+                              ParentConformanceId = None
+                              Parameters = []
+                              Constraints = []
+                              TargetTypeId = definition.TypeId
+                              InterfaceId = eqId
+                              InterfaceArguments = []
+                              AssociatedTypes = []
+                              AssociatedConstructors = []
+                              AssociatedConsts = []
+                              AssociatedRelations = []
+                              MethodBindings =
+                                [ { Slot = slot
+                                    Target = eqFunctionId
+                                    Kind = InherentFulfillment } ] }
+
+                        state.Headers.Add eqHeader
+                        state.FiniteScalarFunctions.Add eqFunction
+
+                    match protocolInterface state bindInitializer origin HashProtocol with
+                    | Some(hashId, hashInterface) ->
+                        let hashMethod =
+                            hashInterface.Methods |> List.tryFind (fun method' -> method'.Name = "Hash")
+
+                        match hashMethod with
+                        | Some method' when method'.ParameterTypes.Length = 2 ->
+                            let hashStateType = method'.ParameterTypes[1]
+                            let hashConformanceId, next = SemanticContext.addConformance state.Context
+                            state.Context <- next
+                            let hashFunctionId, next = SemanticContext.addFunction state.Context
+                            state.Context <- next
+                            let hashBodyId, next = SemanticContext.addBody state.Context
+                            state.Context <- next
+                            let hashSelf, next = SemanticContext.addLocal state.Context
+                            state.Context <- next
+                            let hashStateLocal, next = SemanticContext.addLocal state.Context
+                            state.Context <- next
+                            let hashReturn, next = SemanticContext.addLocal state.Context
+                            state.Context <- next
+
+                            let hashHeader, hashFunction =
+                                FiniteScalarBinding.hashMembers
+                                    definition
+                                    hashStateType
+                                    hashConformanceId
+                                    hashFunctionId
+                                    hashBodyId
+                                    hashSelf
+                                    hashStateLocal
+                                    hashReturn
+
+                            let origin = definition.Origin
+
+                            let token text =
+                                { Kind = Identifier
+                                  Text = text
+                                  Range = origin }
+
+                            let typeSyntax text =
+                                { Boundary = NamedTypeSyntax
+                                  Name = Some(token text)
+                                  Arguments = []
+                                  Associated = None
+                                  FixedArray = None
+                                  Range = origin }
+
+                            let hashDraft =
+                                { ConformanceId = hashConformanceId
+                                  Syntax =
+                                    { GenericParameters = []
+                                      Target = typeSyntax definition.Name
+                                      Interface = typeSyntax "Hash"
+                                      Constraints = []
+                                      AssociatedTypes = []
+                                      AssociatedConsts = []
+                                      AssociatedRelations = []
+                                      Methods = []
+                                      DeclarationOnly = false
+                                      Range = origin }
+                                  TargetTypeId = definition.TypeId
+                                  Interface =
+                                    { InterfaceId = hashId
+                                      SelfTypeId = hashInterface.SelfTypeId
+                                      SelfKind = hashInterface.SelfKind
+                                      Name = hashInterface.Name
+                                      Parameters = hashInterface.Parameters
+                                      Origin = origin }
+                                  InterfaceArguments = []
+                                  Constraints = []
+                                  Parameters = [] }
+
+                            ConformanceDeclarations.registerDraft
+                                state.ConformanceDeclarations
+                                state.Normalization
+                                hashDraft
+
+                            ConformanceDeclarations.publishCompleted
+                                state.ConformanceDeclarations
+                                { ConformanceId = hashConformanceId
+                                  DeclarationKey = None
+                                  ParentConformanceId = None
+                                  Parameters = []
+                                  Constraints = []
+                                  TargetTypeId = definition.TypeId
+                                  InterfaceId = hashId
+                                  InterfaceArguments = []
+                                  AssociatedTypes = []
+                                  AssociatedConstructors = []
+                                  AssociatedConsts = []
+                                  AssociatedRelations = []
+                                  MethodBindings =
+                                    [ { Slot = method'.FunctionId
+                                        Target = hashFunctionId
+                                        Kind = InherentFulfillment } ] }
+
+                            state.Headers.Add hashHeader
+                            state.FiniteScalarFunctions.Add hashFunction
+                        | _ -> ()
+                    | None -> ()
+
+            match definition.FiniteScalar with
+            | Some facts when TypeDefinitions.isTagOnly definition && not genericOwner ->
+                match protocolInterface state bindInitializer origin FromProtocol with
+                | Some(fromId, fromInterface) ->
+                    let fromMethod =
+                        fromInterface.Methods |> List.tryFind (fun method' -> method'.Name = "From")
+
+                    match fromMethod with
+                    | Some method' when method'.ParameterTypes.Length = 1 ->
+                        let fromConformanceId, next = SemanticContext.addConformance state.Context
+                        state.Context <- next
+                        let fromFunctionId, next = SemanticContext.addFunction state.Context
+                        state.Context <- next
+                        let fromBodyId, next = SemanticContext.addBody state.Context
+                        state.Context <- next
+                        let valueLocal, next = SemanticContext.addLocal state.Context
+                        state.Context <- next
+                        let returnLocal, next = SemanticContext.addLocal state.Context
+                        state.Context <- next
+
+                        let fromHeader, fromFunction =
+                            FiniteScalarBinding.fromMembers
+                                state.Builtins
+                                definition
+                                fromConformanceId
+                                fromFunctionId
+                                fromBodyId
+                                valueLocal
+                                returnLocal
+
+                        let token text =
+                            { Kind = Identifier
+                              Text = text
+                              Range = origin }
+
+                        let typeSyntax text =
+                            { Boundary = NamedTypeSyntax
+                              Name = Some(token text)
+                              Arguments = []
+                              Associated = None
+                              FixedArray = None
+                              Range = origin }
+
+                        let integerName =
+                            if facts.IntegerType = state.Builtins.I32 then "i32"
+                            elif facts.IntegerType = state.Builtins.I64 then "i64"
+                            elif facts.IntegerType = state.Builtins.U8 then "u8"
+                            elif facts.IntegerType = state.Builtins.U16 then "u16"
+                            elif facts.IntegerType = state.Builtins.U32 then "u32"
+                            else "usize"
+
+                        let fromDraft =
+                            { ConformanceId = fromConformanceId
+                              Syntax =
+                                { GenericParameters = []
+                                  Target = typeSyntax integerName
+                                  Interface =
+                                    { typeSyntax "From" with
+                                        Arguments =
+                                            [ { Tokens = [ token definition.Name ]
+                                                Range = origin } ] }
+                                  Constraints = []
+                                  AssociatedTypes = []
+                                  AssociatedConsts = []
+                                  AssociatedRelations = []
+                                  Methods = []
+                                  DeclarationOnly = false
+                                  Range = origin }
+                              TargetTypeId = facts.IntegerType
+                              Interface =
+                                { InterfaceId = fromId
+                                  SelfTypeId = fromInterface.SelfTypeId
+                                  SelfKind = fromInterface.SelfKind
+                                  Name = fromInterface.Name
+                                  Parameters = fromInterface.Parameters
+                                  Origin = origin }
+                              InterfaceArguments = [ definition.TypeId ]
+                              Constraints = []
+                              Parameters = [] }
+
+                        ConformanceDeclarations.registerDraft
+                            state.ConformanceDeclarations
+                            state.Normalization
+                            fromDraft
+
+                        ConformanceDeclarations.publishCompleted
+                            state.ConformanceDeclarations
+                            { ConformanceId = fromConformanceId
+                              DeclarationKey = None
+                              ParentConformanceId = None
+                              Parameters = []
+                              Constraints = []
+                              TargetTypeId = facts.IntegerType
+                              InterfaceId = fromId
+                              InterfaceArguments = [ definition.TypeId ]
+                              AssociatedTypes = []
+                              AssociatedConstructors = []
+                              AssociatedConsts = []
+                              AssociatedRelations = []
+                              MethodBindings =
+                                [ { Slot = method'.FunctionId
+                                    Target = fromFunctionId
+                                    Kind = InherentFulfillment } ] }
+
+                        state.Headers.Add fromHeader
+                        state.FiniteScalarFunctions.Add fromFunction
+                    | _ -> ()
+                | None -> ()
+            | _ -> ()
+
+            let errorTypeId =
+                Map.tryFind NumericConversionErrorType state.Names.AuthenticatedTypes
+
+            let errorDefinition =
+                errorTypeId
+                |> Option.bind (fun typeId ->
+                    Map.tryFind typeId state.ImportedDefinitionsById
+                    |> Option.orElseWith (fun () -> TypeDefinitions.tryCompleted state.TypeDefinitions typeId)
+                    |> Option.orElseWith (fun () ->
+                        state.Imports.Types
+                        |> List.tryFind (fun definition -> definition.TypeId = typeId)))
+
+            match definition.FiniteScalar, errorTypeId, errorDefinition with
+            | Some facts, Some errorType, Some errorDef when TypeDefinitions.isTagOnly definition && not genericOwner ->
+                let invalidCase =
+                    errorDef.Cases |> List.tryFind (fun case -> case.Name = "InvalidDiscriminant")
+
+                let undeclaredCase =
+                    errorDef.Cases |> List.tryFind (fun case -> case.Name = "UndeclaredBits")
+
+                match invalidCase, undeclaredCase with
+                | Some invalid, Some undeclared ->
+                    let tryFromProtocol = protocolInterface state bindInitializer origin TryFromProtocol
+
+                    let tryFromConformanceId =
+                        match tryFromProtocol with
+                        | Some _ ->
+                            let conformanceId, next = SemanticContext.addConformance state.Context
+                            state.Context <- next
+                            Some conformanceId
+                        | None -> None
+
+                    let tryFromFunctionId, next = SemanticContext.addFunction state.Context
+                    state.Context <- next
+                    let tryFromBodyId, next = SemanticContext.addBody state.Context
+                    state.Context <- next
+
+                    let nextLocal () =
+                        let local, next = SemanticContext.addLocal state.Context
+                        state.Context <- next
+                        local
+
+                    let valueLocal = nextLocal ()
+                    let failureLocal = nextLocal ()
+
+                    let tryFromHeader, tryFromFunction =
+                        FiniteScalarBinding.tryFromMembers
+                            state.Builtins
+                            definition
+                            errorType
+                            invalid.CaseId
+                            undeclared.CaseId
+                            tryFromConformanceId
+                            tryFromFunctionId
+                            tryFromBodyId
+                            nextLocal
+                            valueLocal
+                            failureLocal
+
+                    match tryFromProtocol, tryFromConformanceId with
+                    | Some(tryFromId, tryFromInterface), Some tryFromConformanceId ->
+                        let tryFromMethod =
+                            tryFromInterface.Methods
+                            |> List.tryFind (fun method' -> method'.Name = "TryFrom")
+
+                        match tryFromMethod with
+                        | Some method' when method'.ParameterTypes.Length = 1 ->
+                            let origin = definition.Origin
+
+                            let token text =
+                                { Kind = Identifier
+                                  Text = text
+                                  Range = origin }
+
+                            let typeSyntax text =
+                                { Boundary = NamedTypeSyntax
+                                  Name = Some(token text)
+                                  Arguments = []
+                                  Associated = None
+                                  FixedArray = None
+                                  Range = origin }
+
+                            let integerName =
+                                if facts.IntegerType = state.Builtins.I32 then "i32"
+                                elif facts.IntegerType = state.Builtins.I64 then "i64"
+                                elif facts.IntegerType = state.Builtins.U8 then "u8"
+                                elif facts.IntegerType = state.Builtins.U16 then "u16"
+                                elif facts.IntegerType = state.Builtins.U32 then "u32"
+                                else "usize"
+
+                            let tryFromDraft =
+                                { ConformanceId = tryFromConformanceId
+                                  Syntax =
+                                    { GenericParameters = []
+                                      Target = typeSyntax definition.Name
+                                      Interface =
+                                        { typeSyntax "TryFrom" with
+                                            Arguments =
+                                                [ { Tokens = [ token integerName ]
+                                                    Range = origin } ] }
+                                      Constraints = []
+                                      AssociatedTypes = []
+                                      AssociatedConsts = []
+                                      AssociatedRelations = []
+                                      Methods = []
+                                      DeclarationOnly = false
+                                      Range = origin }
+                                  TargetTypeId = definition.TypeId
+                                  Interface =
+                                    { InterfaceId = tryFromId
+                                      SelfTypeId = tryFromInterface.SelfTypeId
+                                      SelfKind = tryFromInterface.SelfKind
+                                      Name = tryFromInterface.Name
+                                      Parameters = tryFromInterface.Parameters
+                                      Origin = origin }
+                                  InterfaceArguments = [ facts.IntegerType ]
+                                  Constraints = []
+                                  Parameters = [] }
+
+                            ConformanceDeclarations.registerDraft
+                                state.ConformanceDeclarations
+                                state.Normalization
+                                tryFromDraft
+
+                            ConformanceDeclarations.publishCompleted
+                                state.ConformanceDeclarations
+                                { ConformanceId = tryFromConformanceId
+                                  DeclarationKey = None
+                                  ParentConformanceId = None
+                                  Parameters = []
+                                  Constraints = []
+                                  TargetTypeId = definition.TypeId
+                                  InterfaceId = tryFromId
+                                  InterfaceArguments = [ facts.IntegerType ]
+                                  AssociatedTypes = []
+                                  AssociatedConstructors = []
+                                  AssociatedConsts = []
+                                  AssociatedRelations = []
+                                  MethodBindings =
+                                    [ { Slot = method'.FunctionId
+                                        Target = tryFromFunctionId
+                                        Kind = InherentFulfillment } ] }
+                        | _ -> ()
+                    | _ -> ()
+
+                    state.Headers.Add tryFromHeader
+                    state.FiniteScalarFunctions.Add tryFromFunction
+                | _ -> ()
+            | _ -> ()
+        | _ -> ()
 
     and resolveInterfaceTypeWithConstraints
         (state: State)
@@ -2790,6 +3535,21 @@ module internal DeclarationCompletion =
         | Error problem, _
         | _, Error problem -> ConformanceDeclarations.addProblem draft problem
         | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+            match (findDefinition state bindInitializer) targetTypeId, interface'.Name, interfaceArguments with
+            | Ok(Some definition), _, [] when
+                TypeDefinitions.isTagOnly definition
+                && (Map.tryFind EqProtocol state.AuthenticatedProtocols = Some interface'.InterfaceId
+                    || Map.tryFind HashProtocol state.AuthenticatedProtocols = Some interface'.InterfaceId)
+                ->
+                ConformanceDeclarations.addProblem
+                    draft
+                    (diagnostic
+                        "SEM340"
+                        state.Tree
+                        syntax.Range
+                        "tag-only enums and flags already have intrinsic Eq and Hash")
+            | _ -> ()
+
             let conformanceId, next =
                 ConformanceDeclarations.prepareTarget
                     draft

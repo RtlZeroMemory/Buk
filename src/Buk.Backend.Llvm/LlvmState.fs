@@ -29,7 +29,7 @@ module internal LlvmState =
           MirTypes: Map<TypeId, MirTypeDefinition>
           FieldIndexes: Dictionary<FieldId, uint32>
           Cases: Dictionary<CaseId, PlannedCase>
-          CaseTags: Dictionary<CaseId, int32>
+          CaseTags: Dictionary<CaseId, int64>
           TagIndexes: Dictionary<TypeId, uint32>
           SharedControlTypes: Dictionary<TypeId, LLVMTypeRef> }
 

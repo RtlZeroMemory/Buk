@@ -71,6 +71,9 @@ module Hir =
             | HirAtomicOperation(operation, _, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"atomic.{operation} ({rendered})"
+            | HirIntegerNamed(operation, operands) ->
+                let rendered = operands |> List.map expression |> String.concat ", "
+                $"integer-named.{IntegerNamedOperation.encode operation} ({rendered})"
             | HirStructuredCallbackScope(target, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"structured-callback-scope#{FunctionId.value target} ({rendered})"

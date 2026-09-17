@@ -403,6 +403,7 @@ module SemanticTypeCatalog =
           NoSuspendRoot = false
           Fields = fields
           Cases = []
+          FiniteScalar = None
           Origin = TextRange.create 0 0 }
 
     let requestForeignFunction catalog context convention parameters result =

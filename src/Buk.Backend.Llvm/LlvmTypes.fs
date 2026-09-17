@@ -32,7 +32,7 @@ module internal LlvmTypes =
 
         moduleState.Context.GetIntType(uint32 (layout.CSize * 8))
 
-    let llvmType (moduleState: ModuleState) (types: TypeState) type' =
+    let rec llvmType (moduleState: ModuleState) (types: TypeState) type' =
         let context = moduleState.Context
         let unit = moduleState.Unit
         let unitType = types.UnitType
@@ -108,11 +108,13 @@ module internal LlvmTypes =
             |> Option.exists (fun layout ->
                 match layout.Representation with
                 | PlannedAddress _ -> true
+                | PlannedInteger _ -> true
                 | _ -> false)
         then
             match layoutsByType[type'].Representation with
             | PlannedAddress _ -> LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
-            | _ -> invalidOp "unreachable planned address representation"
+            | PlannedInteger integerType -> llvmType moduleState types integerType
+            | _ -> invalidOp "unreachable planned scalar representation"
         elif userTypes.ContainsKey type' then
             userTypes[type']
         else
@@ -160,7 +162,8 @@ module internal LlvmTypes =
 
         for definition in unit.Layout.Types do
             match definition.Representation with
-            | PlannedAddress _ -> ()
+            | PlannedAddress _
+            | PlannedInteger _ -> ()
             | _ ->
                 userTypes.Add(
                     definition.TypeId,
@@ -180,7 +183,7 @@ module internal LlvmTypes =
 
         let fieldIndexes = Dictionary<FieldId, uint32>()
         let cases = Dictionary<CaseId, PlannedCase>()
-        let caseTags = Dictionary<CaseId, int32>()
+        let caseTags = Dictionary<CaseId, int64>()
         let tagIndexes = Dictionary<TypeId, uint32>()
         let sharedControlTypes = Dictionary<TypeId, LLVMTypeRef>()
 
@@ -256,6 +259,7 @@ module internal LlvmTypes =
                 userTypes[definition.TypeId]
                     .StructSetBody([| LLVMTypeRef.CreatePointer(llvmType payload, 0u); context.Int64Type |], false)
             | PlannedAddress _ -> ()
+            | PlannedInteger _ -> ()
             | PlannedFixedArray(payload, length) ->
                 userTypes[definition.TypeId]
                     .StructSetBody([| LLVMTypeRef.CreateArray2(llvmType payload, length) |], false)

@@ -26,7 +26,7 @@ module internal LlvmRuntimePrograms =
         (mirTypes: Map<TypeId, MirTypeDefinition>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
         (cases: Dictionary<CaseId, PlannedCase>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)
@@ -67,6 +67,11 @@ module internal LlvmRuntimePrograms =
         // IDs are local to this emitted program; admission has already checked their definitions and uses.
         let values = Dictionary<RuntimeProgramValueId, LLVMValueRef>()
         let scratch = Dictionary<int, LLVMValueRef>()
+
+        let layoutsByType =
+            unit.Layout.Types
+            |> List.map (fun layout -> layout.TypeId, layout)
+            |> Map.ofList
 
         let runtimeHostPlan =
             match program.Role with
@@ -426,25 +431,30 @@ module internal LlvmRuntimePrograms =
                     )
                     |> ignore
                 | ConstructCase(result, typeId, caseId, payloads) ->
-                    let tagged =
-                        builder.BuildInsertValue(
-                            (llvmType typeId).Undef,
-                            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
-                            tagIndexes[typeId],
-                            "runtime_program_case_tag"
-                        )
-
-                    List.zip cases[caseId].Fields payloads
-                    |> List.fold
-                        (fun aggregate (field, payload) ->
+                    match Map.tryFind typeId layoutsByType with
+                    | Some { Representation = PlannedInteger integerType } ->
+                        LLVMValueRef.CreateConstInt(llvmType integerType, uint64 caseTags[caseId], false)
+                        |> define result
+                    | _ ->
+                        let tagged =
                             builder.BuildInsertValue(
-                                aggregate,
-                                value payload,
-                                field.ElementIndex,
-                                "runtime_program_case_payload"
-                            ))
-                        tagged
-                    |> define result
+                                (llvmType typeId).Undef,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
+                                tagIndexes[typeId],
+                                "runtime_program_case_tag"
+                            )
+
+                        List.zip cases[caseId].Fields payloads
+                        |> List.fold
+                            (fun aggregate (field, payload) ->
+                                builder.BuildInsertValue(
+                                    aggregate,
+                                    value payload,
+                                    field.ElementIndex,
+                                    "runtime_program_case_payload"
+                                ))
+                            tagged
+                        |> define result
                 | ConstructFunctionExit(result, functionId, role, payload) ->
                     let exit = exits[functionId]
 
@@ -526,7 +536,7 @@ module internal LlvmRuntimePrograms =
         (mirTypes: Map<TypeId, MirTypeDefinition>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
         (cases: Dictionary<CaseId, PlannedCase>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)

@@ -78,6 +78,7 @@ module internal ClosureBinding =
           NoSuspendRoot = false
           Fields = fields
           Cases = []
+          FiniteScalar = None
           Origin = origin }
 
     let environmentHeader origin typeId name templateParameters : TypeHeader =
@@ -204,6 +205,7 @@ module internal ClosureBinding =
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnaryExpression(_, value, _)
+            | GroupedExpression(value, _)
             | MemberExpression(value, _, _)
             | IsExpression(value, _, _, _)
             | AwaitExpression(value, _) -> terminal value
@@ -240,8 +242,8 @@ module internal ClosureBinding =
             | ExpressionStatement(value, _)
             | BindingStatement(_, _, _, value, _)
             | TupleBindingStatement(_, _, value, _)
-            | AssignmentStatement(_, value, _) -> terminal value
-            | FieldAssignmentStatement(target, value, _) -> terminal target || terminal value
+            | AssignmentStatement(_, _, value, _) -> terminal value
+            | FieldAssignmentStatement(target, _, value, _) -> terminal target || terminal value
             | IfStatement(_, yes, no, _, _) -> List.exists diverges yes && List.exists diverges no
             | LoopStatement(body, _)
             | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists hasBreak body)
@@ -442,6 +444,7 @@ module internal ClosureBinding =
             | BoundBoxCreate(_, _, values)
             | BoundInterfaceCall(_, _, _, _, _, values, _)
             | BoundAtomicOperation(_, _, values)
+            | BoundIntegerNamed(_, values)
             | BoundSumCase(_, _, values)
             | BoundFixedArray values -> many values
             | BoundCallableCall(callable, _, _, values) ->
@@ -614,6 +617,7 @@ module internal ClosureBinding =
                 | BoundUnary(operation, value) -> BoundUnary(operation, rewrite value)
                 | BoundBinary(left, operation, right) -> BoundBinary(rewrite left, operation, rewrite right)
                 | BoundAtomicOperation(operation, plan, values) -> BoundAtomicOperation(operation, plan, many values)
+                | BoundIntegerNamed(operation, values) -> BoundIntegerNamed(operation, many values)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(typeId, fields |> List.map (fun (field, value) -> field, rewrite value))
                 | BoundFixedArray values -> BoundFixedArray(many values)
@@ -813,6 +817,7 @@ module internal ClosureBinding =
                     BoundBinary(propagateReturnedFailure left, operation, propagateReturnedFailure right)
                 | BoundAtomicOperation(operation, plan, arguments) ->
                     BoundAtomicOperation(operation, plan, many arguments)
+                | BoundIntegerNamed(operation, arguments) -> BoundIntegerNamed(operation, many arguments)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(
                         typeId,

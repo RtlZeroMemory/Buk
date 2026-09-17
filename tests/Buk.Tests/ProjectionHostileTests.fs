@@ -205,6 +205,7 @@ type ProjectionHostileTests() =
                 | AuthenticatedStruct -> $"struct {name}{genericParameters} {{ {fields} }}"
                 | AuthenticatedUnion -> $"union {name}{genericParameters} {{ {cases} }}"
                 | AuthenticatedEnum -> $"enum {name} {{ {cases} }}"
+                | AuthenticatedOpaque -> $"opaque {name}: i32;"
 
             package, $"module {moduleName}; export {declaration} export func Probe(): i32 {{ return 0; }}", name
 
@@ -1056,3 +1057,300 @@ type ProjectionHostileTests() =
             |> Result.bind (Service.compileSourceFree [ owner.DeclarationKey ])
             |> Result.isError
         )
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``finite-scalar representation participates in API diff and BKI241``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module model; export enum Color: i32 { Red = 1, Blue = 3 } export func Probe(): i32 { return 42; }"
+                |> Binding.bindPackageModule "model" None None None context
+                |> Helpers.get
+
+            let projected =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let color =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Color")
+
+            match color.Shape with
+            | TypeDeclaration type' ->
+                Assert.True(type'.IntegerRepresentation.IsSome)
+
+                let representationOnly =
+                    let replacement =
+                        BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize
+                        |> StableKey.create
+                        |> Helpers.get
+
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.Name <> "Color" then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | TypeDeclaration shape ->
+                                { declaration with
+                                    Shape =
+                                        TypeDeclaration
+                                            { shape with
+                                                IntegerRepresentation = Some replacement } }
+                            | _ -> declaration)
+
+                Assert.False((ProjectionApiDiff.semanticDiff projected.Declarations representationOnly).IsEmpty)
+
+                let rewritten =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.Name <> "Color" then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | TypeDeclaration shape ->
+                                { declaration with
+                                    Shape =
+                                        TypeDeclaration
+                                            { shape with
+                                                Cases =
+                                                    shape.Cases
+                                                    |> List.map (fun case ->
+                                                        { case with
+                                                            DiscriminantBits = Some 1UL }) } }
+                            | _ -> declaration)
+
+                Assert.False((ProjectionApiDiff.semanticDiff projected.Declarations rewritten).IsEmpty)
+
+                let path = Path.Combine(root, "forged-finite-scalar.bki")
+
+                match
+                    Projection.emit
+                        ProjectionFixture.trust
+                        path
+                        { projected with
+                            Declarations = rewritten }
+                with
+                | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+                | result -> failwithf "forged finite-scalar facts reached projection: %A" result
+
+                let countRewritten =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.Name <> "Count" then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | ConstantDeclaration(typeKey, UnsignedConstantContract _) ->
+                                { declaration with
+                                    Shape = ConstantDeclaration(typeKey, UnsignedConstantContract 5UL) }
+                            | _ -> declaration)
+
+                match
+                    Projection.emit
+                        ProjectionFixture.trust
+                        (Path.Combine(root, "forged-finite-scalar-count.bki"))
+                        { projected with
+                            Declarations = countRewritten }
+                with
+                | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+                | result -> failwithf "forged Count reached projection: %A" result
+
+                let u8Key =
+                    BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.U8
+                    |> StableKey.create
+                    |> Helpers.get
+
+                let countRetyped =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.Name <> "Count" then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | ConstantDeclaration(_, UnsignedConstantContract n) ->
+                                { declaration with
+                                    Shape = ConstantDeclaration(u8Key, UnsignedConstantContract n) }
+                            | _ -> declaration)
+
+                match
+                    Projection.emit
+                        ProjectionFixture.trust
+                        (Path.Combine(root, "forged-finite-scalar-count-type.bki"))
+                        { projected with
+                            Declarations = countRetyped }
+                with
+                | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+                | result -> failwithf "retyped Count reached projection: %A" result
+            | _ -> failwith "expected Color type declaration")
+
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module model; export flags enum Access: u8 { Read = 1, Write = 2, Both = 3 } export func Probe(): i32 { return 42; }"
+                |> Binding.bindPackageModule "model" None None None context
+                |> Helpers.get
+
+            let projected =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let countRewritten =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "Count" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(typeKey, UnsignedConstantContract _) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(typeKey, UnsignedConstantContract 3UL) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-count.bki"))
+                    { projected with
+                        Declarations = countRewritten }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "forged flags Count reached projection: %A" result
+
+            let emptyForged =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "Empty" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(typeKey, UnsignedConstantContract _) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(typeKey, UnsignedConstantContract 255UL) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-empty.bki"))
+                    { projected with
+                        Declarations = emptyForged }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "forged flags Empty reached projection: %A" result
+
+            let emptyIdentity =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "Empty" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(typeKey, UnsignedConstantContract _) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(typeKey, UnsignedConstantContract 3UL) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-empty-identity.bki"))
+                    { projected with
+                        Declarations = emptyIdentity }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "retyped flags Empty reached projection: %A" result
+
+            let allIdentity =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "All" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(typeKey, UnsignedConstantContract _) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(typeKey, UnsignedConstantContract 0UL) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-all-identity.bki"))
+                    { projected with
+                        Declarations = allIdentity }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "retyped flags All reached projection: %A" result
+
+            let usizeKey =
+                BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize
+                |> StableKey.create
+                |> Helpers.get
+
+            let emptyRetyped =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "Empty" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(_, UnsignedConstantContract n) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(usizeKey, UnsignedConstantContract n) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-empty-type.bki"))
+                    { projected with
+                        Declarations = emptyRetyped }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "retyped flags Empty reached projection: %A" result
+
+            let u8Key =
+                BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.U8
+                |> StableKey.create
+                |> Helpers.get
+
+            let allRetyped =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    if declaration.Name <> "All" then
+                        declaration
+                    else
+                        match declaration.Shape with
+                        | ConstantDeclaration(_, UnsignedConstantContract n) ->
+                            { declaration with
+                                Shape = ConstantDeclaration(u8Key, UnsignedConstantContract n) }
+                        | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-flags-all-type.bki"))
+                    { projected with
+                        Declarations = allRetyped }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
+            | result -> failwithf "retyped flags All reached projection: %A" result)

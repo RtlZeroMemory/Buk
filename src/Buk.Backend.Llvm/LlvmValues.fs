@@ -78,7 +78,7 @@ module internal LlvmValues =
         (layoutsByType: Map<TypeId, PlannedTypeLayout>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
         (cases: Dictionary<CaseId, PlannedCase>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (sharedControlPlan: TypeId -> SharedControlBlockPlan)
@@ -367,9 +367,11 @@ module internal LlvmValues =
                     functionState
                     value
             | MirUnary _
-            | MirBinary _ ->
+            | MirBinary _
+            | MirIntegerNamed _ ->
                 LlvmPrimitives.emit
                     context
+                    llvmModule
                     unit
                     mirTypes
                     unitType
@@ -477,46 +479,64 @@ module internal LlvmValues =
                     | Some(MirMutView _) -> addressOf functionState value
                     | _ -> builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "field")
             | MirSumCase(typeId, caseId, payload) ->
-                let tagged =
-                    builder.BuildInsertValue(
-                        (llvmType typeId).Undef,
-                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
-                        tagIndexes[typeId],
-                        "tag"
-                    )
-
-                List.zip cases[caseId].Fields payload
-                |> List.fold
-                    (fun value (field, payloadValue) ->
+                match Map.tryFind typeId layoutsByType with
+                | Some { Representation = PlannedInteger integerType } ->
+                    LLVMValueRef.CreateConstInt(llvmType integerType, uint64 caseTags[caseId], false)
+                | _ ->
+                    let tagged =
                         builder.BuildInsertValue(
-                            value,
-                            emitValue functionState payloadValue,
-                            field.ElementIndex,
-                            "payload"
-                        ))
-                    tagged
+                            (llvmType typeId).Undef,
+                            LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
+                            tagIndexes[typeId],
+                            "tag"
+                        )
+
+                    List.zip cases[caseId].Fields payload
+                    |> List.fold
+                        (fun value (field, payloadValue) ->
+                            builder.BuildInsertValue(
+                                value,
+                                emitValue functionState payloadValue,
+                                field.ElementIndex,
+                                "payload"
+                            ))
+                        tagged
             | MirCaseTest(receiver, caseId) ->
-                let tag =
-                    match mirTypes[receiver.Type].Kind with
-                    | MirView payload
-                    | MirMutView payload ->
-                        let address =
-                            builder.BuildStructGEP2(
-                                llvmType payload,
+                match Map.tryFind receiver.Type layoutsByType with
+                | Some { Representation = PlannedInteger integerType } ->
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        emitValue functionState receiver,
+                        LLVMValueRef.CreateConstInt(llvmType integerType, uint64 caseTags[caseId], false),
+                        "case"
+                    )
+                | _ ->
+                    let tag =
+                        match mirTypes[receiver.Type].Kind with
+                        | MirView payload
+                        | MirMutView payload ->
+                            let address =
+                                builder.BuildStructGEP2(
+                                    llvmType payload,
+                                    emitValue functionState receiver,
+                                    tagIndexes[payload],
+                                    "view_tag_address"
+                                )
+
+                            builder.BuildLoad2(context.Int32Type, address, "view_tag")
+                        | _ ->
+                            builder.BuildExtractValue(
                                 emitValue functionState receiver,
-                                tagIndexes[payload],
-                                "view_tag_address"
+                                tagIndexes[receiver.Type],
+                                "tag"
                             )
 
-                        builder.BuildLoad2(context.Int32Type, address, "view_tag")
-                    | _ -> builder.BuildExtractValue(emitValue functionState receiver, tagIndexes[receiver.Type], "tag")
-
-                builder.BuildICmp(
-                    LLVMIntPredicate.LLVMIntEQ,
-                    tag,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
-                    "case"
-                )
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        tag,
+                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
+                        "case"
+                    )
             | MirCasePayload(receiver, _, field) ->
                 match mirTypes[receiver.Type].Kind with
                 | MirView payload

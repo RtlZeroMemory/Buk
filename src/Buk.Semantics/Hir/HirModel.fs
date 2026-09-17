@@ -12,6 +12,7 @@ open Buk.Base
 type HirUnaryOperator =
     | HirNegate
     | HirNot
+    | HirBitNot
     | HirIntegerConvert of IntegerConversionMode
     | HirNullPointer
     | HirPointerNullable
@@ -88,6 +89,11 @@ type HirBinaryOperator =
     | HirMultiply
     | HirDivide
     | HirRemainder
+    | HirBitAnd
+    | HirBitOr
+    | HirBitXor
+    | HirShiftLeft
+    | HirShiftRight
     | HirEqual
     | HirNotEqual
     | HirLess
@@ -167,6 +173,7 @@ and HirExpressionKind =
     | HirUnary of HirUnaryOperator * HirExpression
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
+    | HirIntegerNamed of IntegerNamedOperation * HirExpression list
     | HirStructuredCallbackScope of FunctionId * HirExpression list
     // The checked operation carries the ordinary failure edge while preserving
     // the authenticated, atomic disjoint-view result contract.
@@ -227,6 +234,7 @@ module internal HirExpression =
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
         | HirAtomicOperation(_, _, values)
+        | HirIntegerNamed(_, values)
         | HirFixedArray values
         | HirSumCase(_, _, values) -> values
         | HirCallableCall(callable, _, _, values) -> callable :: values
@@ -331,7 +339,9 @@ type HirTypeKind =
 type HirCaseDefinition =
     { CaseId: CaseId
       Name: string
-      Fields: HirFieldDefinition list }
+      Fields: HirFieldDefinition list
+      DiscriminantBits: uint64 option
+      FlagsRole: FiniteScalarCaseRole }
 
 type HirTypeDefinition =
     { TypeId: TypeId
@@ -343,7 +353,8 @@ type HirTypeDefinition =
       NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: HirFieldDefinition list
-      Cases: HirCaseDefinition list }
+      Cases: HirCaseDefinition list
+      FiniteScalar: FiniteScalarFacts option }
 
 type HirGenericParameter =
     { TypeId: TypeId

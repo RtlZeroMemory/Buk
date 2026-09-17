@@ -92,6 +92,7 @@ module internal FunctionSummaries =
                 | BoundInterfaceCall(_, _, _, _, _, arguments, _)
                 | BoundBoxCreate(_, _, arguments)
                 | BoundAtomicOperation(_, _, arguments)
+                | BoundIntegerNamed(_, arguments)
                 | BoundSumCase(_, _, arguments)
                 | BoundFixedArray arguments -> pushExpressions arguments
                 | BoundCallableCall(callable, _, _, arguments) ->
@@ -238,7 +239,8 @@ module internal FunctionSummaries =
                             |> Seq.collect _.Methods
                             |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
                             |> Option.exists (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap))
-                    | BoundAtomicOperation(_, _, arguments) -> many arguments
+                    | BoundAtomicOperation(_, _, arguments)
+                    | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundCall(target, _, _, arguments) -> many arguments && cleanupSafe state visiting target
                     | BoundTransfer(_, _, nested)
                     | BoundOpaquePack(_, nested)
@@ -257,6 +259,8 @@ module internal FunctionSummaries =
                             | BoundMultiply
                             | BoundDivide
                             | BoundRemainder
+                            | BoundShiftLeft
+                            | BoundShiftRight
                             | BoundListAddReserved -> false
                             | _ -> true)
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
@@ -365,7 +369,8 @@ module internal FunctionSummaries =
                             |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
                             |> Option.exists (fun method' ->
                                 (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
-                    | BoundAtomicOperation(_, _, arguments) -> many arguments
+                    | BoundAtomicOperation(_, _, arguments)
+                    | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundCallableCall(callable, _, _, arguments) ->
                         many (callable :: arguments)
                         && (SemanticTypeCatalog.tryCallable state.Catalog callable.Type
@@ -409,6 +414,8 @@ module internal FunctionSummaries =
                                 && operation <> BoundMultiply
                                 && operation <> BoundDivide
                                 && operation <> BoundRemainder
+                                && operation <> BoundShiftLeft
+                                && operation <> BoundShiftRight
                                 && operation <> BoundSpanPrefix
                                 && operation <> BoundSpanSuffix
                                 && operation <> BoundMutableSpanSplitAt
@@ -529,6 +536,7 @@ module internal FunctionSummaries =
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                     | BoundAtomicOperation(_, _, arguments) ->
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                    | BoundIntegerNamed(_, arguments) -> nested arguments
                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
                                  value) ->
                         EffectFacts.join
@@ -647,6 +655,7 @@ module internal FunctionSummaries =
 
                     match expression.Kind with
                     | BoundAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                    | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundBoxCreate _
                     | BoundListReserve _
                     | BoundListAdd _
@@ -957,6 +966,7 @@ module internal FunctionSummaries =
                 | BoundCall(_, _, _, values)
                 | BoundInterfaceCall(_, _, _, _, _, values, _)
                 | BoundAtomicOperation(_, _, values)
+                | BoundIntegerNamed(_, values)
                 | BoundBoxCreate(_, _, values)
                 | BoundSumCase(_, _, values)
                 | BoundFixedArray values -> many values

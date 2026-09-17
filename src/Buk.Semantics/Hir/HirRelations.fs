@@ -433,6 +433,7 @@ module internal HirRelations =
                     | HirBoxCreate(_, _, values)
                     | HirInterfaceCall(_, _, _, _, _, values, _)
                     | HirAtomicOperation(_, _, values)
+                    | HirIntegerNamed(_, values)
                     | HirStructuredCallbackScope(_, values)
                     | HirSumCase(_, _, values) -> values |> List.exists changesExpression
                     | HirCallableCall(callable, _, _, values) ->
@@ -542,6 +543,7 @@ module internal HirRelations =
                         let success, argumentFailure = strict [ left; right ]
                         success, argumentFailure || success
                     | HirAtomicOperation(_, _, values) -> strict values
+                    | HirIntegerNamed(_, values) -> strict values
                     | HirStructuredCallbackScope(_, values) -> strict values
                     | HirProduct(_, fields) -> fields |> List.map snd |> strict
                     | HirFixedArray values -> strict values

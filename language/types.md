@@ -187,8 +187,10 @@ semantic identities are compiler-known and prelude-visible. Calls use
 `.Clone(in: arena)` and `.ToOwned(in: arena)`.
 
 For equivalent initial HashState values, equal inputs produce equivalent final
-states. HashState/seed are opaque policy and promise no serialized hash or
-iteration order. Resource/capability owners do not derive value semantics from
+states. HashState is Kernel-owned opaque `i32` policy. Compiler-known
+`HashState.Seed(bits: u32)` and `state.Mix(bits: u32)` admit that policy and
+promise no serialized hash or iteration order. A local opaque named HashState
+does not receive those operations. Resource/capability owners do not derive value semantics from
 native representation; domains expose a stable logical key or named identity
 comparison, and explicit Eq must remain valid for the value's lifetime.
 
@@ -241,11 +243,11 @@ with the owner's abstract lexical parameters, which shadow module type names and
 aliases. Each application substitutes its own exact arguments before evaluation;
 it cannot reuse the first application's value. Const parameters have exact usize
 kind. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) records dependent
-values, associated defaults and required extents. Flags-enum refusal is unchanged.
+values, associated defaults and required extents. S15 admits flags enums under
+CORE-BITS-001; inherent Cases/Count occupy this same member namespace.
 
 ## Integer operations amendment
 
-Accepted target, designed but not implemented by this document change:
 [2026-09-14 assessment](../roadmap/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),
 CORE-BITS-001. Apply first to the implemented i32/i64/u8/u16/u32/usize subset;
 ordinary i8/i16/u64/isize closure follows its target/ABI consumer. isize has
@@ -282,7 +284,7 @@ oversized-count Panic cleanup and source-free/native parity gate publication.
 
 ## Finite scalar enums
 
-CORE-ENUM-001 is an accepted future target, paired with CORE-BITS-001;
+CORE-ENUM-001, paired with CORE-BITS-001;
 [N1/N7 assessment](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
 records corrections and acceptance. A tag-only enum intrinsically satisfies
 nominal Eq and Hash with one compiler-known conformance per type. Equality is
@@ -302,13 +304,14 @@ on a valid enum; Name.TryFrom validates membership, including holes. Extend the
 existing NumericConversionError with InvalidDiscriminant and UndeclaredBits
 for enum/flags conversion, preserving OutOfRange for numeric range failures.
 These remain the existing nominal From/TryFrom protocols. The added error cases
-require an atomic public-contract/exhaustive-use migration in the enum lane;
-no such cases are claimed implemented today.
+require an atomic public-contract/exhaustive-use migration with the enum lane.
 
-Every admitted enum exposes inherent const Cases: [Self; N] in declaration
-order and Count: usize. These occupy the ordinary member namespace; conflicting
-members diagnose. They use the bounded const-aggregate evaluator and may require
-static table storage, but no per-use heap allocation. Case/order/representation
+Every admitted enum exposes inherent Count: usize and Cases: [Self; N] in
+declaration order. Count is an ordinary inherent unsigned constant. Cases is
+the bounded declaration-order table reconstructed from projected case rows at
+use; it occupies the member namespace but is not a scalar constant recipe.
+Conflicting members diagnose. Cases may require static table storage, but no
+per-use heap allocation. Case/order/representation
 changes participate in projection and API diff. Ord remains explicit: derived
 Ord uses numeric discriminants when represented and declaration order otherwise.
 Derive admission remains at the Meta/derive gate; scalar support does not require
@@ -325,7 +328,9 @@ prove the actual target ABI rather than infer it from spelling.
 CORE-BITS-001 requires an explicit unsigned representation and the invariant
 `value & ~All == 0`. Distinct power-of-two declarations define atomic bits.
 Zero/multi-bit composite constants may name only combinations of those atoms;
-they introduce no extra bits. Cases contains atoms once in declaration order;
+they introduce no extra bits. Distinct composite names may share the same
+admitted combination; uniqueness applies to atoms and ordinary enum cases, not
+to equal-bit aliases. Cases contains atoms once in declaration order;
 Count is their number, not the number of representable combinations. Matching
 must cover combinations as well as atoms; Cases is not an exhaustiveness proof.
 

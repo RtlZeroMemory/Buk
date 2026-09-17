@@ -651,7 +651,9 @@ module ImportedTypeCatalog =
         |> List.iter (fun contract ->
             match contract.Shape with
             | ConstantDeclaration(typeKey, _) -> ensureType typeKey
-            | TypeDeclaration type' -> type'.GenericParameters |> List.iter (snd >> ensureType)
+            | TypeDeclaration type' ->
+                type'.GenericParameters |> List.iter (snd >> ensureType)
+                type'.IntegerRepresentation |> Option.iter ensureType
             | TypeAliasDeclaration alias ->
                 alias.GenericParameters |> List.iter (snd >> ensureType)
                 ensureType alias.TargetTypeKey
@@ -675,6 +677,33 @@ module ImportedTypeCatalog =
             Map.tryFind key types
             |> Option.defaultWith (fun () ->
                 invalidOp $"verified projection type is unavailable: {StableKey.value key}")
+
+        let finiteScalarOf (shape: TypeDeclarationContract) (cases: SemanticCase list) =
+            match shape.IntegerRepresentation with
+            | None -> None
+            | Some key ->
+                let typeId = resolveType key
+
+                match TypeDefinitions.integerWidth builtins typeId with
+                | None -> None
+                | Some width ->
+                    let kind =
+                        match shape.Kind with
+                        | FlagsEnumContract ->
+                            cases
+                            |> List.choose (fun case ->
+                                match case.FlagsRole, case.DiscriminantBits with
+                                | FlagsAtom, Some bits -> Some bits
+                                | _ -> None)
+                            |> List.fold (|||) 0UL
+                            |> FlagsDomain
+                        | _ -> RepresentedEnum
+
+                    Some
+                        { IntegerType = typeId
+                          Signed = not (TypeDefinitions.isUnsignedInteger builtins typeId)
+                          Width = width
+                          Kind = kind }
 
         compilation.Contracts
         |> List.iter (fun contract ->
@@ -789,11 +818,92 @@ module ImportedTypeCatalog =
                                     { CaseId = caseId
                                       Name = case'.Name
                                       Fields = fields |> List.choose id
+                                      DiscriminantBits = case'.DiscriminantBits
+                                      FlagsRole = case'.FlagsRole
                                       Origin = TextRange.create 0 0 })
 
                     if fields |> List.exists Option.isNone || cases |> List.exists Option.isNone then
                         None
                     else
+                        let importedFields = fields |> List.choose id
+                        let importedCases = cases |> List.choose id
+                        let finiteScalar = finiteScalarOf shape importedCases
+
+                        let kind =
+                            match shape.Kind with
+                            | ScalarConstantArgumentContract _ ->
+                                invalidOp "scalar argument has no runtime type definition"
+                            | StructContract -> StructType
+                            | ViewStructContract -> ViewStructType
+                            | EnumContract -> EnumType
+                            | FlagsEnumContract -> FlagsEnumType
+                            | UnionContract -> UnionType
+                            | TupleContract elements -> TupleType(elements |> List.map resolveType)
+                            | OpaqueContract target -> OpaqueType(resolveType target)
+                            | CFunctionPointerContract(convention, parameters, result) ->
+                                CFunctionPointerType(
+                                    convention,
+                                    parameters |> List.map resolveType,
+                                    resolveType result
+                                )
+                            | CallableTypeContract(unsafe',
+                                                   scoped,
+                                                   escaping,
+                                                   noAlloc,
+                                                   nonblocking,
+                                                   noPanic,
+                                                   noTrap,
+                                                   invocation,
+                                                   modes,
+                                                   parameters,
+                                                   result,
+                                                   failure,
+                                                   execution,
+                                                   effects,
+                                                   relations,
+                                                   accesses) ->
+                                CallableType
+                                    { UnsafeCallerObligation = unsafe'
+                                      Scoped = scoped
+                                      Escaping = escaping
+                                      NoAlloc = noAlloc
+                                      NonBlocking = nonblocking
+                                      Effects = Set.ofList effects.Domains
+                                      Blocking = effects.Blocking
+                                      NoPanic = noPanic
+                                      NoTrap = noTrap
+                                      Invocation = invocation
+                                      ParameterModes = modes
+                                      ParameterTypes = parameters |> List.map resolveType
+                                      ResultType = resolveType result
+                                      FailureType = failure |> Option.map resolveType
+                                      Execution =
+                                        match execution with
+                                        | DirectContract -> Direct
+                                        | SelectableContract -> Selectable
+                                        | SuspendingContract -> Suspending
+                                      EntersRuntimeHost = false
+                                      Relations = resolveRelations relations
+                                      AccessSummary = AccessSummary.create accesses }
+
+                        if
+                            FiniteScalarAdmission.invalid
+                                (IntegerConversion.admitted builtins)
+                                (match kind with
+                                 | EnumType -> true
+                                 | _ -> false)
+                                (match kind with
+                                 | FlagsEnumType -> true
+                                 | _ -> false)
+                                finiteScalar
+                                (importedCases
+                                 |> List.map (fun case ->
+                                     { DiscriminantBits = case.DiscriminantBits
+                                       FlagsRole = case.FlagsRole
+                                       HasFields = not case.Fields.IsEmpty }))
+                        then
+                            invalidOp "BKI241 verified finite-scalar facts are invalid"
+
                         Some
                             { TypeId = typeId
                               Name =
@@ -803,68 +913,14 @@ module ImportedTypeCatalog =
                                 | _ -> contract.Name
                               Exported = true
                               Representation = shape.Representation
-                              Kind =
-                                match shape.Kind with
-                                | ScalarConstantArgumentContract _ ->
-                                    invalidOp "scalar argument has no runtime type definition"
-                                | StructContract -> StructType
-                                | ViewStructContract -> ViewStructType
-                                | EnumContract -> EnumType
-                                | FlagsEnumContract -> FlagsEnumType
-                                | UnionContract -> UnionType
-                                | TupleContract elements -> TupleType(elements |> List.map resolveType)
-                                | OpaqueContract target -> OpaqueType(resolveType target)
-                                | CFunctionPointerContract(convention, parameters, result) ->
-                                    CFunctionPointerType(
-                                        convention,
-                                        parameters |> List.map resolveType,
-                                        resolveType result
-                                    )
-                                | CallableTypeContract(unsafe',
-                                                       scoped,
-                                                       escaping,
-                                                       noAlloc,
-                                                       nonblocking,
-                                                       noPanic,
-                                                       noTrap,
-                                                       invocation,
-                                                       modes,
-                                                       parameters,
-                                                       result,
-                                                       failure,
-                                                       execution,
-                                                       effects,
-                                                       relations,
-                                                       accesses) ->
-                                    CallableType
-                                        { UnsafeCallerObligation = unsafe'
-                                          Scoped = scoped
-                                          Escaping = escaping
-                                          NoAlloc = noAlloc
-                                          NonBlocking = nonblocking
-                                          Effects = Set.ofList effects.Domains
-                                          Blocking = effects.Blocking
-                                          NoPanic = noPanic
-                                          NoTrap = noTrap
-                                          Invocation = invocation
-                                          ParameterModes = modes
-                                          ParameterTypes = parameters |> List.map resolveType
-                                          ResultType = resolveType result
-                                          FailureType = failure |> Option.map resolveType
-                                          Execution =
-                                            match execution with
-                                            | DirectContract -> Direct
-                                            | SelectableContract -> Selectable
-                                            | SuspendingContract -> Suspending
-                                          EntersRuntimeHost = false
-                                          Relations = resolveRelations relations
-                                          AccessSummary = AccessSummary.create accesses }
+                              Kind = kind
                               MoveOnlyRoot = shape.MoveOnlyRoot
                               MustDropRoot = shape.MustDropRoot
                               NoSendRoot = shape.NoSendRoot
                               NoSuspendRoot = shape.NoSuspendRoot
-                              Fields = fields |> List.choose id
-                              Cases = cases |> List.choose id
+                              Fields = importedFields
+                              Cases = importedCases
+                              FiniteScalar = finiteScalar
                               Origin = TextRange.create 0 0 }
                 | _ -> None)
 
@@ -1335,6 +1391,7 @@ module ImportedTypeCatalog =
                           NoSuspendRoot = false
                           Fields = []
                           Cases = []
+                          FiniteScalar = None
                           Origin = TextRange.create 0 0 }
                 | None ->
                     typeContracts
@@ -1369,6 +1426,8 @@ module ImportedTypeCatalog =
                                     { CaseId = caseId
                                       Name = case'.Name
                                       Fields = case'.Fields |> List.map (field caseKey)
+                                      DiscriminantBits = case'.DiscriminantBits
+                                      FlagsRole = case'.FlagsRole
                                       Origin = TextRange.create 0 0 })
 
                             let fields =
@@ -1447,6 +1506,7 @@ module ImportedTypeCatalog =
                                   NoSuspendRoot = shape.NoSuspendRoot
                                   Fields = fields
                                   Cases = cases
+                                  FiniteScalar = finiteScalarOf shape cases
                                   Origin = TextRange.create 0 0 }
                         | _ -> None))
             |> List.filter (fun definition ->

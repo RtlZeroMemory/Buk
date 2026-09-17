@@ -20,7 +20,7 @@ compiler throughput remains published history:
 [acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are
 published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
 [Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
-Next is [S14](s14-early-exit-patterns-plan.md).
+S14 is published at `42e8a135`. S15 implements CORE-ENUM-001 with CORE-BITS-001 on this candidate. Next is CORE-RANGE-001.
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
@@ -49,8 +49,8 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
 | Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
 | Published S13-CLOSURE | Bounded checked disjoint ownership, typed MIR/native transport, iterator/resource experiments and accepted documentation integration | [Closure inventory](s13-closure-inventory.md); strict `stdlib-core` receipt binds the reviewed candidate, with broader callable/partition/resource, source-deleted/fresh-process, Linux and ZST limits explicit |
-| Next S14, after S13 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001, including unmatched resource and divergence/loan joins; no enum/range/LLVM prerequisite |
-| Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
+| Published S14 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001 published at 42e8a135 after independent review closure |
+| Next CORE-RANGE-001 | Bounded ranges after published finite scalars | S15 implements CORE-ENUM-001 with CORE-BITS-001 on this candidate ([S15 scope](s15-finite-scalars-plan.md)). Native HashState Mix equality has no admitted observer. Ranges, extra integer widths, derive and general Meta remain later |
 | Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
 | Then OPT-GEN-001 | Ordinary LLVM optimization and reproducible generated-code profiles | [Performance program](generated-program-performance-plan.md); preserve unoptimized baseline, run pinned measured LLVM pipelines, record target/ISA/profile identities and independent success/failure/Panic/cleanup evidence. No ABI rewrite or LTO prerequisite |
 | Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
@@ -66,8 +66,7 @@ The owner's performance review is reconciled in the
 [claim-by-claim assessment](fable-performance-reassessment-2026-09-16.md) and
 [generated-program optimization plan](generated-program-performance-plan.md).
 The ambition is leading measured performance with unchanged safe semantics,
-not unmeasured universal superiority. Preserve S13, S14 early-exit patterns,
-numeric/flags and ranges. Then deliver only bounded OPT-GEN-001: a correct
+not unmeasured universal superiority. Preserve S14, then finish S15 numeric/flags before ranges. Then deliver only bounded OPT-GEN-001: a correct
 ordinary optimized build, its unoptimized baseline and honest measurements.
 Return immediately to language completion and eligible product work. Ranges
 are a scheduling/corpus milestone, not a prerequisite of LLVM passes.

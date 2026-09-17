@@ -905,6 +905,7 @@ module internal MirRelationInference =
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _) -> anyArguments values
             | MirAtomicOperation(_, _, values) -> anyArguments values
+            | MirIntegerNamed(_, values) -> any values
             | MirStructuredCallbackScope(_, values) -> anyArguments values
             | MirFixedArrayValue values
             | MirSumCase(_, _, values) -> any values
@@ -1200,6 +1201,7 @@ module internal MirRelationInference =
                             push arguments
                         | MirInterfaceCall(_, _, _, arguments, _)
                         | MirAtomicOperation(_, _, arguments)
+                        | MirIntegerNamed(_, arguments)
                         | MirFixedArrayValue arguments
                         | MirSumCase(_, _, arguments) -> push arguments
                         | MirCallableCall(callable, arguments) -> push (callable :: arguments)

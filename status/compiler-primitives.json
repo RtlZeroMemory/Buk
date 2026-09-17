@@ -47,6 +47,10 @@
     { "path": "src/Buk.Compiler/SourceFreeCompilation.fs", "line": "AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType", "expression": "AuthenticatedTypeIdentity.stableKey", "owner": "AuthenticatedTypeIdentity", "reason": "carry the canonical DisjointIndexError identity used to validate the authenticated GetDisjointMut function fact" },
     { "path": "src/Buk.Semantics/Binding/DeclarationIndex.fs", "line": "|> Option.filter (AuthenticatedTypeIdentity.stableKey >> canonicalStdAuthorizes)", "expression": "AuthenticatedTypeIdentity.stableKey", "owner": "AuthenticatedTypeIdentity", "reason": "admit only canonical-authority source type identities" },
     { "path": "src/Buk.Semantics/Builtins.fs", "line": "let stableKey identity = \"buk.protocol/\" + name identity", "expression": "\"buk.protocol/\"", "owner": "BuiltinProtocolIdentity", "reason": "sole canonical builtin protocol stable-key minting owner" },
+    { "path": "src/Buk.Semantics/Binding/DeclarationCompletion.fs", "line": "|> List.tryFind (fun method' -> method'.Name = \"Equals\")", "expression": "List.tryFind (fun method' -> method'.Name = \"Equals\")", "owner": "FiniteScalarEqConformance", "reason": "select the Equals slot on the already-authenticated Eq protocol" },
+    { "path": "src/Buk.Semantics/Binding/DeclarationCompletion.fs", "line": "hashInterface.Methods |> List.tryFind (fun method' -> method'.Name = \"Hash\")", "expression": "List.tryFind (fun method' -> method'.Name = \"Hash\")", "owner": "FiniteScalarHashConformance", "reason": "select the Hash slot on the already-authenticated Hash protocol" },
+    { "path": "src/Buk.Semantics/Binding/DeclarationCompletion.fs", "line": "fromInterface.Methods |> List.tryFind (fun method' -> method'.Name = \"From\")", "expression": "List.tryFind (fun method' -> method'.Name = \"From\")", "owner": "FiniteScalarFromConformance", "reason": "select the From slot on the already-authenticated From protocol" },
+    { "path": "src/Buk.Semantics/Binding/DeclarationCompletion.fs", "line": "|> List.tryFind (fun method' -> method'.Name = \"TryFrom\")", "expression": "List.tryFind (fun method' -> method'.Name = \"TryFrom\")", "owner": "FiniteScalarTryFromConformance", "reason": "select the TryFrom slot on the already-authenticated TryFrom protocol" },
     { "path": "src/Buk.Semantics/Ffi.fs", "line": "let stableKey identity = \"buk.trusted/\" + name identity", "expression": "\"buk.trusted/\"", "owner": "TrustedPrimitive", "reason": "sole canonical trusted primitive stable-key minting owner" }
   ],
   "primitiveFamilies": [
@@ -124,7 +128,7 @@
     },
     {
       "familyId": "semantic-support-types",
-      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
+      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.AuthenticatedTypeIdentity",
       "reason": "These canonical source types carry compiler-consumed option, failure, rejection, comparison, capacity, and bounds roles that ordinary lookalikes must not acquire.",
@@ -172,7 +176,7 @@
     },
     {
       "familyId": "protocols",
-      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge"],
+      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Hash", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "These compiler-prelude and authenticated source protocols participate in language-owned allocation, iteration, comparison, conversion, failure, disposition, and optional-value semantics.",

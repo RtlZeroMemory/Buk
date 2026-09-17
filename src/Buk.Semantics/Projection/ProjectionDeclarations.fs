@@ -30,12 +30,18 @@ module internal ProjectionDeclarations =
         summary.Hash
 
     let constContract (source: ProjectionSourceIndex.PreparedSourceIndex) (expression: BoundExpression) =
+        let flagsType typeId =
+            source.TypeDefinitions
+            |> List.exists (fun definition -> definition.TypeId = typeId && definition.Kind = FlagsEnumType)
+
         match expression.Kind with
         | BoundInt32Constant value -> Ok(Int32ConstantContract value)
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
         | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
         | BoundBooleanConstant value -> Ok(BooleanConstantContract value)
         | BoundUnitConstant -> Ok UnitConstantContract
+        | BoundUnary(BoundIntegerConvert _, { Kind = BoundUnsignedConstant value }) when flagsType expression.Type ->
+            Ok(UnsignedConstantContract value)
         | _ ->
             let constants = source.Resolution
 
@@ -196,7 +202,11 @@ module internal ProjectionDeclarations =
                             { Name = field.Name
                               TypeKey = fieldType }))
                     |> collect
-                    |> Result.map (fun fields -> { Name = case.Name; Fields = fields }))
+                    |> Result.map (fun fields ->
+                        { Name = case.Name
+                          Fields = fields
+                          DiscriminantBits = case.DiscriminantBits
+                          FlagsRole = case.FlagsRole }))
 
             fieldShapes
             |> collect
@@ -358,7 +368,9 @@ module internal ProjectionDeclarations =
                                   NoSendRoot = definition.NoSendRoot
                                   NoSuspendRoot = definition.NoSuspendRoot
                                   Fields = fields
-                                  Cases = cases }
+                                  Cases = cases
+                                  IntegerRepresentation =
+                                    definition.FiniteScalar |> Option.map (fun facts -> typeKeys[facts.IntegerType]) }
                           Relations = []
                           GenericCapsule = genericCapsule
                           CodeSymbol = None }))))

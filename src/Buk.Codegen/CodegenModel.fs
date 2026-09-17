@@ -83,7 +83,7 @@ type PlannedField =
 
 type PlannedCase =
     { CaseId: CaseId
-      Tag: int32
+      Tag: int64
       Fields: PlannedField list }
 
 type PlannedTypeRepresentation =
@@ -98,6 +98,7 @@ type PlannedTypeRepresentation =
     | PlannedListOwner
     | PlannedErasedInterface
     | PlannedCallable
+    | PlannedInteger of TypeId
 
 type PlannedTypeLayout =
     { TypeId: TypeId

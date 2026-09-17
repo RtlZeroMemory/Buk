@@ -392,6 +392,7 @@ module internal Provenance =
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirSumCase(_, _, values)
                     | MirAtomicOperation(_, _, values)
+                    | MirIntegerNamed(_, values)
                     | MirFixedArrayValue values -> validateMany values
                     | MirClosedThunk(_, captures, _, _, _)
                     | MirProduct(_, captures) -> captures |> List.map snd |> validateMany

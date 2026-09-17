@@ -412,7 +412,8 @@ module internal ExpressionInference =
             | UnsafeExpression(_, value, _)
             | AwaitExpression(value, _) -> expression allowIntegerDefault locals expected value
             | UnaryExpression(Not, _, _) -> Some queries.Builtins.Bool
-            | UnaryExpression(Negate, value, _) -> expression allowIntegerDefault locals expected value
+            | UnaryExpression((Negate | BitNot), value, _)
+            | GroupedExpression(value, _) -> expression allowIntegerDefault locals expected value
             | BinaryExpression(left, operation, right, _) ->
                 match operation with
                 | And

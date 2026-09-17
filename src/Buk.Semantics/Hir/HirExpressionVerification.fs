@@ -509,6 +509,42 @@ module internal HirExpressionVerification =
         let typeDefinitions = context.TypeDefinitions
         let userTypes = context.UserTypes
 
+        let rec nominalDefinition visiting typeId =
+            if Set.contains typeId visiting then
+                None
+            else
+                let visiting = Set.add typeId visiting
+
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some definition
+                | None ->
+                    match Map.tryFind typeId declaredTypeDefinitions with
+                    | Some definition -> Some definition
+                    | None ->
+                        match Map.tryFind typeId templates with
+                        | Some template -> Some template.Definition
+                        | None ->
+                            match Map.tryFind typeId applications with
+                            | Some application -> nominalDefinition visiting application.TemplateTypeId
+                            | None ->
+                                match Map.tryFind typeId boundaryApplicationTemplates with
+                                | Some templateId -> nominalDefinition visiting templateId
+                                | None -> None
+
+        let tagOnly typeId =
+            match nominalDefinition Set.empty typeId with
+            | Some definition ->
+                match definition.Kind with
+                | HirEnum
+                | HirFlagsEnum -> definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty)
+                | _ -> false
+            | None -> false
+
+        let flagsType typeId =
+            match nominalDefinition Set.empty typeId with
+            | Some definition -> definition.Kind = HirFlagsEnum && definition.FiniteScalar.IsSome
+            | None -> false
+
         let bodyExitSafe =
             HirCallContracts.bodyExitSafeWithFacts (
                 activeAssociatedSubstitutions,
@@ -1588,10 +1624,24 @@ module internal HirExpressionVerification =
                 && operand.Type = expression.Type
                 ->
                 verifyExpression locals operand
+            | HirUnary(HirBitNot, operand) when
+                ((IntegerConversion.admitted builtins expression.Type).IsSome
+                 || flagsType operand.Type)
+                && operand.Type = expression.Type
+                ->
+                verifyExpression locals operand
             | HirUnary(HirNot, operand) when expression.Type = builtins.Bool && operand.Type = builtins.Bool ->
                 verifyCondition locals expression |> Result.map ignore
             | HirUnary(HirIntegerConvert mode, operand) when
-                IntegerConversion.admits builtins mode operand.Type expression.Type
+                FiniteScalarConversion.admits
+                    builtins
+                    mode
+                    operand.Type
+                    expression.Type
+                    (Map.tryFind operand.Type typeDefinitions |> Option.bind _.FiniteScalar)
+                    (Map.tryFind expression.Type typeDefinitions
+                     |> Option.exists (fun definition -> definition.Kind = HirFlagsEnum))
+                    (Map.tryFind expression.Type typeDefinitions |> Option.bind _.FiniteScalar)
                 ->
                 verifyExpression locals operand
             | HirUnary(HirNullPointer, operand) ->
@@ -1616,7 +1666,8 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR062 invalid nullable pointer test"
             | HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
-                | Some { Kind = HirView payload } when expression.Type = payload && dispositionCopy Set.empty payload ->
+                | Some { Kind = HirView payload }
+                | Some { Kind = HirMutView payload } when expression.Type = payload && dispositionCopy Set.empty payload ->
                     verifyExpression locals operand
                 | _ -> Error "HIR054 invalid Copy read through View"
             | HirUnary(HirPointerRead, operand) ->
@@ -2441,12 +2492,7 @@ module internal HirExpressionVerification =
             | HirBinary(_, (HirAnd | HirOr), _) -> verifyCondition locals expression |> Result.map ignore
             | HirBinary(left, operation, right) ->
                 let integer typeId =
-                    typeId = builtins.I32
-                    || typeId = builtins.I64
-                    || typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
+                    (IntegerConversion.admitted builtins typeId).IsSome
 
                 let arithmetic =
                     match operation with
@@ -2454,10 +2500,41 @@ module internal HirExpressionVerification =
                     | HirSubtract
                     | HirMultiply
                     | HirDivide
-                    | HirRemainder -> true
+                    | HirRemainder
+                    | HirBitAnd
+                    | HirBitOr
+                    | HirBitXor -> true
                     | _ -> false
 
-                if
+                let shift = operation = HirShiftLeft || operation = HirShiftRight
+
+                if shift then
+                    if
+                        not (integer left.Type)
+                        || right.Type <> builtins.U32
+                        || expression.Type <> left.Type
+                    then
+                        Error "HIR007 invalid binary operation"
+                    else
+                        verifyExpression locals left
+                        |> Result.bind (fun () -> verifyExpression locals right)
+                elif
+                    (operation = HirBitAnd || operation = HirBitOr || operation = HirBitXor)
+                    && left.Type = right.Type
+                    && expression.Type = left.Type
+                    && flagsType left.Type
+                then
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                elif
+                    (operation = HirEqual || operation = HirNotEqual)
+                    && left.Type = right.Type
+                    && expression.Type = builtins.Bool
+                    && tagOnly left.Type
+                then
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                elif
                     left.Type <> right.Type
                     || (arithmetic && (not (integer left.Type) || expression.Type <> left.Type))
                     || (not arithmetic
@@ -2850,6 +2927,80 @@ module internal HirExpressionVerification =
                     verifyOperands ()
                 else
                     Error "HIR056 invalid atomic operation"
+            | HirIntegerNamed(operation, operands) ->
+                let integer typeId =
+                    (IntegerConversion.admitted builtins typeId).IsSome
+
+                let signed typeId =
+                    IntegerConversion.admitted builtins typeId |> Option.exists snd
+
+                let width typeId =
+                    IntegerConversion.admitted builtins typeId |> Option.map fst
+
+                let hashState typeId =
+                    Map.tryFind HashStateType program.AuthenticatedTypes = Some typeId
+
+                let verifyOperands expected =
+                    if operands.Length <> expected then
+                        Error "HIR007 invalid binary operation"
+                    else
+                        operands
+                        |> List.fold
+                            (fun state operand -> state |> Result.bind (fun () -> verifyExpression locals operand))
+                            (Ok())
+
+                match operation, operands with
+                | IntegerHashMix, [ state; bits ] when
+                    hashState state.Type
+                    && expression.Type = state.Type
+                    && (integer bits.Type || tagOnly bits.Type)
+                    ->
+                    verifyOperands 2
+                | IntegerHashSeed, [ bits ] when hashState expression.Type && bits.Type = builtins.U32 ->
+                    verifyOperands 1
+                | IntegerWrappingNeg, [ value ] when signed value.Type && expression.Type = value.Type ->
+                    verifyOperands 1
+                | (IntegerLeadingZeros | IntegerTrailingZeros | IntegerPopCount), [ value ] when
+                    integer value.Type && expression.Type = builtins.U32
+                    ->
+                    verifyOperands 1
+                | IntegerByteSwap, [ value ] when integer value.Type && expression.Type = value.Type -> verifyOperands 1
+                | (IntegerToLittleEndianBytes | IntegerToBigEndianBytes), [ value ] ->
+                    match width value.Type, Map.tryFind expression.Type context.FixedArrays with
+                    | Some bits, Some array when
+                        integer value.Type
+                        && array.ElementTypeId = builtins.U8
+                        && array.Length = KnownExtent(uint64 (bits / 8))
+                        ->
+                        verifyOperands 1
+                    | _ -> Error "HIR007 invalid binary operation"
+                | (IntegerFromLittleEndianBytes | IntegerFromBigEndianBytes), [ bytes ] ->
+                    match width expression.Type, Map.tryFind bytes.Type context.FixedArrays with
+                    | Some bits, Some array when
+                        integer expression.Type
+                        && array.ElementTypeId = builtins.U8
+                        && array.Length = KnownExtent(uint64 (bits / 8))
+                        ->
+                        verifyOperands 1
+                    | _ -> Error "HIR007 invalid binary operation"
+                | (IntegerRotateLeft | IntegerRotateRight | IntegerCheckedShl), [ value; count ] when
+                    integer value.Type && count.Type = builtins.U32
+                    ->
+                    match operation with
+                    | IntegerCheckedShl when validOptionApplication value.Type expression.Type -> verifyOperands 2
+                    | IntegerRotateLeft
+                    | IntegerRotateRight when expression.Type = value.Type -> verifyOperands 2
+                    | _ -> Error "HIR007 invalid binary operation"
+                | (IntegerCheckedAdd | IntegerCheckedSub | IntegerCheckedMul | IntegerCheckedDiv), [ left; right ] when
+                    integer left.Type
+                    && left.Type = right.Type
+                    && validOptionApplication left.Type expression.Type
+                    ->
+                    verifyOperands 2
+                | (IntegerWrappingAdd | IntegerWrappingSub | IntegerWrappingMul | IntegerSaturatingAdd | IntegerSaturatingSub | IntegerSaturatingMul),
+                  [ left; right ] when integer left.Type && left.Type = right.Type && expression.Type = left.Type ->
+                    verifyOperands 2
+                | _ -> Error "HIR007 invalid binary operation"
             | HirAwait(_, value) when
                 value.Type = expression.Type
                 && (match value.Kind with

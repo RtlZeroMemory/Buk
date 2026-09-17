@@ -270,6 +270,7 @@ module internal DeclarationContracts =
           Kind = ErasedInterfaceType draft.Interface.InterfaceId
           Fields = []
           Cases = []
+          FiniteScalar = None
           Origin = draft.Interface.Origin }
 
     let attributeArgument prefix (attributes: Token list) =

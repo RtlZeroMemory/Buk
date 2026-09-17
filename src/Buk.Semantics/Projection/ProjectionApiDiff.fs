@@ -72,6 +72,7 @@ module ProjectionApiDiff =
                             value.GenericParameters,
                             value.Fields,
                             value.Cases,
+                            value.IntegerRepresentation,
                             match value.Kind with
                             | OpaqueContract key -> Some key
                             | _ -> None

@@ -32,6 +32,7 @@ module BlockId =
 type MirUnaryOperator =
     | MirNegate
     | MirNot
+    | MirBitNot
     | MirIntegerConvert of IntegerConversionMode
     | MirNullPointer
     | MirPointerNullable
@@ -99,6 +100,11 @@ type MirBinaryOperator =
     | MirMultiply
     | MirDivide
     | MirRemainder
+    | MirBitAnd
+    | MirBitOr
+    | MirBitXor
+    | MirShiftLeft
+    | MirShiftRight
     | MirEqual
     | MirNotEqual
     | MirLess
@@ -175,6 +181,7 @@ type MirValueKind =
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirAtomicOperation of AtomicOperation * AtomicSemanticPlan * MirValue list
+    | MirIntegerNamed of IntegerNamedOperation * MirValue list
     | MirStructuredCallbackScope of FunctionId * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
@@ -207,6 +214,7 @@ module internal MirValue =
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirAtomicOperation(_, _, values)
+        | MirIntegerNamed(_, values)
         | MirStructuredCallbackScope(_, values)
         | MirFixedArrayValue values
         | MirSumCase(_, _, values) -> values
@@ -422,7 +430,9 @@ type MirTypeKind =
 type MirCaseDefinition =
     { CaseId: CaseId
       Name: string
-      Fields: MirFieldDefinition list }
+      Fields: MirFieldDefinition list
+      DiscriminantBits: uint64 option
+      FlagsRole: FiniteScalarCaseRole }
 
 type MirTypeDefinition =
     { TypeId: TypeId
@@ -434,7 +444,8 @@ type MirTypeDefinition =
       NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: MirFieldDefinition list
-      Cases: MirCaseDefinition list }
+      Cases: MirCaseDefinition list
+      FiniteScalar: FiniteScalarFacts option }
 
 type MirGenericParameter =
     { TypeId: TypeId

@@ -90,6 +90,20 @@ module internal ConstantBinding =
 
             { value with Origin = range })
 
+    let publishInherent state (owner: TypeId option) name exported origin (value: BoundExpression) =
+        let key = owner, name
+
+        if not (state.Values.ContainsKey key) then
+            state.Values.Add(
+                key,
+                { Name = name
+                  OwnerTypeId = owner
+                  Exported = exported
+                  Imported = false
+                  Value = value
+                  Origin = origin }
+            )
+
     // Completed and failed demands share one declaration-owned cache. Late
     // synthesized conformances use the same completion path without replay.
     let tryConformanceCompletion state identity =
@@ -247,7 +261,7 @@ module internal ConstantBinding =
 
     // Authenticate the declaration name against its template while preserving
     // the actual application for dependent inherent constant substitution.
-    let owner applications (ownedNames: Set<TypeId * string>) typeId name =
+    let owner applications (ownedNames: HashSet<TypeId * string>) typeId name =
         let owner =
             match (DeclarationIndex.applicationsById applications).TryGetValue typeId with
             | true, { Template = DeclaredTemplate header } -> header

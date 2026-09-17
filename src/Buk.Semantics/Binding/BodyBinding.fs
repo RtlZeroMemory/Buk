@@ -27,7 +27,7 @@ module internal BodyBinding =
           CompletedCleanupHeaders: DeclarationContracts.CleanupIndex
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
           ConstantNames: Set<string>
-          OwnedConstantNames: Set<TypeId * string>
+          OwnedConstantNames: HashSet<TypeId * string>
           CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
           ClosureAuthorityFacts: ResizeArray<ClosureAuthorityFact>
           ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
@@ -220,6 +220,9 @@ module internal BodyBinding =
 
             let bodyAuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId> =
                 authenticatedTypes
+
+            let isHashState typeId =
+                Map.tryFind HashStateType bodyAuthenticatedTypes = Some typeId
 
             let bodyFindTypeDefinition: TypeId -> Result<SemanticTypeDefinition option, Diagnostic list> =
                 (DeclarationCompletion.findDefinition declarationState bindInitializer)
@@ -650,24 +653,41 @@ module internal BodyBinding =
                     match bodyResolveTypeExpression (BodyState.constantScope bodyState) owner with
                     | Error problem -> Some(Error problem)
                     | Ok typeId ->
-                        match bodyResolveConstantOwner typeId member'.Text with
-                        | Some owner -> Some(bodyResolveConstant (Some owner) member'.Text range)
-                        | None ->
-                            match bodyResolveAssociatedConstant typeId member'.Text range with
-                            | Error problem -> Some(Error problem)
-                            | Ok(Some value) -> Some(Ok value)
-                            | Ok None ->
-                                match
-                                    synchronize (fun () ->
-                                        DeclarationCompletion.resolveConstrainedConstant
-                                            declarationState
-                                            header.Constraints
-                                            typeId
-                                            member'.Text
-                                            range)
-                                with
-                                | Ok None -> None
-                                | result -> Some(result |> Result.map Option.get)
+                        if member'.Text = "Cases" then
+                            match bodyFindTypeDefinition typeId with
+                            | Ok(Some definition) when
+                                TypeDefinitions.isTagOnly definition
+                                && (match definition.Kind with
+                                    | EnumType
+                                    | FlagsEnumType -> true
+                                    | _ -> false)
+                                ->
+                                let count = TypeDefinitions.tableCases definition |> List.length
+
+                                let arrayType = bodyRequestFixedArray definition.TypeId (KnownExtent(uint64 count))
+
+                                Some(Ok(FiniteScalarBinding.casesConstant range arrayType definition))
+                            | _ ->
+                                Some(Error(diagnostic "SEM039" bodyTree member'.Range "type has no function 'Cases'"))
+                        else
+                            match bodyResolveConstantOwner typeId member'.Text with
+                            | Some owner -> Some(bodyResolveConstant (Some owner) member'.Text range)
+                            | None ->
+                                match bodyResolveAssociatedConstant typeId member'.Text range with
+                                | Error problem -> Some(Error problem)
+                                | Ok(Some value) -> Some(Ok value)
+                                | Ok None ->
+                                    match
+                                        synchronize (fun () ->
+                                            DeclarationCompletion.resolveConstrainedConstant
+                                                declarationState
+                                                header.Constraints
+                                                typeId
+                                                member'.Text
+                                                range)
+                                    with
+                                    | Ok None -> None
+                                    | result -> Some(result |> Result.map Option.get)
                 | _ -> None
 
             let bindUnsafeOperation range category create =
@@ -719,6 +739,7 @@ module internal BodyBinding =
                               NoSuspendRoot = false
                               Fields = []
                               Cases = []
+                              FiniteScalar = None
                               Origin = TextRange.create 0 0 }))
 
             let isCopy _ typeId =
@@ -1880,6 +1901,7 @@ module internal BodyBinding =
                                           Origin = range }
 
                                     positive))
+                | GroupedExpression(inner, _) -> bindCondition inner
                 | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
 
             // Place binding follows the same source order as value binding, but
@@ -1887,6 +1909,7 @@ module internal BodyBinding =
             // A checked MutView records the authority for both stores and Change.
             and bindPlace (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 match syntax with
+                | GroupedExpression(inner, _) -> bindPlace inner
                 | BracketExpression(receiverSyntax, [ item ], range) ->
                     bindPlace receiverSyntax
                     |> Result.bind (fun receiver ->
@@ -1953,146 +1976,218 @@ module internal BodyBinding =
                 | _ -> bindWithoutExpected bindExpression syntax
 
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
-                let result =
-                    match tryBindConstant bodyState syntax with
-                    | Some result -> result
-                    | None ->
-                        match syntax with
-                        | BinaryExpression(left, operator, right, range) when operator <> And && operator <> Or ->
-                            bindBinary range left operator right
-                        | _ -> bindExpressionCore syntax
+                match syntax with
+                | GroupedExpression(inner, _) -> bindExpression inner
+                | _ ->
+                    let result =
+                        match tryBindConstant bodyState syntax with
+                        | Some result -> result
+                        | None ->
+                            match syntax with
+                            | BinaryExpression(left, operator, right, range) when operator <> And && operator <> Or ->
+                                bindBinary range left operator right
+                            | _ -> bindExpressionCore syntax
 
-                match result with
-                | Ok expression ->
-                    match expression.Kind with
-                    | BoundCall(target, _, _, _)
-                    | BoundInterfaceCall(_, _, target, _, _, _, _) ->
-                        patternOwnerDiagnostics bodyState.PatternOwners None expression.Origin
-                        |> Seq.iter (fun problem -> bodyRecordPatternCall (target, problem))
-                    | BoundCallableCall(callable, _, _, _) when
-                        tryDefinition callable.Type
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | CallableType contract -> not contract.NoPanic
-                            | _ -> false)
-                        ->
-                        validatePatternOwners bodyState.PatternOwners None expression.Origin
-                    | BoundBinary(_,
-                                  (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved),
-                                  _)
-                    | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
-                    | BoundListAdd(false, _, _, _, _, _, _) ->
-                        validatePatternOwners bodyState.PatternOwners None expression.Origin
+                    match result with
+                    | Ok expression ->
+                        match expression.Kind with
+                        | BoundCall(target, _, _, _)
+                        | BoundInterfaceCall(_, _, target, _, _, _, _) ->
+                            patternOwnerDiagnostics bodyState.PatternOwners None expression.Origin
+                            |> Seq.iter (fun problem -> bodyRecordPatternCall (target, problem))
+                        | BoundCallableCall(callable, _, _, _) when
+                            tryDefinition callable.Type
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | CallableType contract -> not contract.NoPanic
+                                | _ -> false)
+                            ->
+                            validatePatternOwners bodyState.PatternOwners None expression.Origin
+                        | BoundBinary(_,
+                                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved),
+                                      _)
+                        | BoundUnary((BoundNegate | BoundBitNot | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade),
+                                     _)
+                        | BoundListAdd(false, _, _, _, _, _, _) ->
+                            validatePatternOwners bodyState.PatternOwners None expression.Origin
+                        | _ -> ()
+                    | Error _ -> ()
+
+                    match result, bodyState.CapturedStates with
+                    | Ok expression, Some states ->
+                        match expression.Kind with
+                        | BoundCall(_, _, Some BoundCapture, _)
+                        | BoundCallableCall(_, _, Some BoundCapture, _)
+                        | BoundInterfaceCall(_, _, _, _, Some BoundCapture, _, _)
+                        | BoundBoxCreate(_, BoundCapture, _)
+                        | BoundListReserve(_, _, BoundCapture)
+                        | BoundListAdd(_, _, _, _, _, _, BoundCapture)
+                        | BoundSmallListSet(_, _, _, _, _, _, BoundCapture)
+                        | BoundFail(_, _, _, BoundCapture)
+                        | BoundTryResult(_, _, _, _, _, _, _, BoundCapture) ->
+                            validatePatternOwners
+                                (Set.difference bodyState.PatternOwners bodyState.CapturedPatternOwners)
+                                None
+                                expression.Origin
+
+                            states.Add(availability (localNames ()), bodyState.ArmedUses)
+                        | _ -> ()
                     | _ -> ()
-                | Error _ -> ()
 
-                match result, bodyState.CapturedStates with
-                | Ok expression, Some states ->
-                    match expression.Kind with
-                    | BoundCall(_, _, Some BoundCapture, _)
-                    | BoundCallableCall(_, _, Some BoundCapture, _)
-                    | BoundInterfaceCall(_, _, _, _, Some BoundCapture, _, _)
-                    | BoundBoxCreate(_, BoundCapture, _)
-                    | BoundListReserve(_, _, BoundCapture)
-                    | BoundListAdd(_, _, _, _, _, _, BoundCapture)
-                    | BoundSmallListSet(_, _, _, _, _, _, BoundCapture)
-                    | BoundFail(_, _, _, BoundCapture)
-                    | BoundTryResult(_, _, _, _, _, _, _, BoundCapture) ->
-                        validatePatternOwners
-                            (Set.difference bodyState.PatternOwners bodyState.CapturedPatternOwners)
-                            None
-                            expression.Origin
-
-                        states.Add(availability (localNames ()), bodyState.ArmedUses)
-                    | _ -> ()
-                | _ -> ()
-
-                result
+                    result
 
             and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
-                let integerValueType typeId =
-                    if NumericBinding.isInteger builtins typeId then
-                        Some typeId
-                    else
-                        match tryDefinition typeId with
-                        | Some { Kind = ViewType payload } when
-                            isCopy Set.empty payload && NumericBinding.isInteger builtins payload
-                            ->
-                            Some payload
-                        | _ -> None
+                match operator with
+                | ShiftLeft
+                | ShiftRight ->
+                    let left =
+                        match bodyState.ExpectedType with
+                        | Some expected when NumericBinding.isInteger builtins expected ->
+                            bindExpected expected bindExpression leftSyntax
+                        | _ -> bindWithoutExpected bindExpression leftSyntax
+                        |> Result.map readCopyView
 
-                let left, right =
-                    match bodyState.ExpectedType with
-                    | Some expected when NumericBinding.isInteger builtins expected ->
-                        bindExpected expected bindExpression leftSyntax,
-                        bindExpected expected bindExpression rightSyntax
-                    | _ ->
-                        match NumericBinding.isIntegerSyntax leftSyntax, NumericBinding.isIntegerSyntax rightSyntax with
-                        | true, false ->
-                            let right = bindWithoutExpected bindExpression rightSyntax
+                    let right =
+                        bindExpected builtins.U32 bindExpression rightSyntax |> Result.map readCopyView
 
-                            match right with
-                            | Ok value ->
-                                match integerValueType value.Type with
-                                | Some typeId -> bindExpected typeId bindExpression leftSyntax, right
-                                | None -> bindWithoutExpected bindExpression leftSyntax, right
-                            | _ -> bindWithoutExpected bindExpression leftSyntax, right
-                        | false, true ->
-                            let left = bindWithoutExpected bindExpression leftSyntax
+                    NumericBinding.binary builtins bodyTree range operator left right
+                    |> Result.bind (function
+                        | CompletedBinary value -> Ok value
+                        | SameTypeOperation _
+                        | NominalComparison _ ->
+                            Error(
+                                diagnostic
+                                    "SEM013"
+                                    bodyTree
+                                    range
+                                    "shift requires an integer left operand and u32 count"
+                            ))
+                | _ ->
+                    let integerValueType typeId =
+                        if NumericBinding.isInteger builtins typeId then
+                            Some typeId
+                        else
+                            match tryDefinition typeId with
+                            | Some { Kind = ViewType payload } when
+                                isCopy Set.empty payload && NumericBinding.isInteger builtins payload
+                                ->
+                                Some payload
+                            | _ -> None
 
-                            match left with
-                            | Ok value ->
-                                match integerValueType value.Type with
-                                | Some typeId -> left, bindExpected typeId bindExpression rightSyntax
-                                | None -> left, bindWithoutExpected bindExpression rightSyntax
-                            | _ -> left, bindWithoutExpected bindExpression rightSyntax
+                    let left, right =
+                        match bodyState.ExpectedType with
+                        | Some expected when NumericBinding.isInteger builtins expected ->
+                            bindExpected expected bindExpression leftSyntax,
+                            bindExpected expected bindExpression rightSyntax
                         | _ ->
-                            bindWithoutExpected bindExpression leftSyntax,
-                            bindWithoutExpected bindExpression rightSyntax
+                            match
+                                NumericBinding.isIntegerSyntax leftSyntax, NumericBinding.isIntegerSyntax rightSyntax
+                            with
+                            | true, false ->
+                                let right = bindWithoutExpected bindExpression rightSyntax
 
-                let left = left |> Result.map readCopyView
-                let right = right |> Result.map readCopyView
+                                match right with
+                                | Ok value ->
+                                    match integerValueType value.Type with
+                                    | Some typeId -> bindExpected typeId bindExpression leftSyntax, right
+                                    | None -> bindWithoutExpected bindExpression leftSyntax, right
+                                | _ -> bindWithoutExpected bindExpression leftSyntax, right
+                            | false, true ->
+                                let left = bindWithoutExpected bindExpression leftSyntax
 
-                NumericBinding.binary builtins bodyTree range operator left right
-                |> Result.bind (function
-                    | CompletedBinary value -> Ok value
-                    | NominalComparison(operation, left, right) ->
-                        let equality, protocol, name = NumericBinding.comparisonTarget operation range
+                                match left with
+                                | Ok value ->
+                                    match integerValueType value.Type with
+                                    | Some typeId -> left, bindExpected typeId bindExpression rightSyntax
+                                    | None -> left, bindWithoutExpected bindExpression rightSyntax
+                                | _ -> left, bindWithoutExpected bindExpression rightSyntax
+                            | _ ->
+                                bindWithoutExpected bindExpression leftSyntax,
+                                bindWithoutExpected bindExpression rightSyntax
 
-                        bodyResolveInterfaceMethod
-                            (BodyState.constantScope bodyState)
-                            (Some protocol)
-                            left.Type
-                            name
-                            None
-                        |> Result.bind (fun selected ->
-                            let expectedResult =
-                                if equality then
-                                    Some builtins.Bool
-                                else
-                                    Map.tryFind OrderingType bodyAuthenticatedTypes
+                    let left = left |> Result.map readCopyView
+                    let right = right |> Result.map readCopyView
 
-                            NumericBinding.comparisonCall bodyTree range expectedResult left right selected)
-                        |> Result.bind (fun call ->
-                            if equality then
-                                Ok(NumericBinding.equality builtins range operation call)
-                            else
-                                tryDefinition call.Type
-                                |> NumericBinding.orderingCase bodyTree range operation
-                                |> Result.map (fun case' ->
-                                    let subjectLocal, next = SemanticContext.addLocal bodyState.Context
-                                    bodyState.Context <- next
-                                    let resultLocal, next = SemanticContext.addLocal bodyState.Context
-                                    bodyState.Context <- next
+                    NumericBinding.binary builtins bodyTree range operator left right
+                    |> Result.bind (function
+                        | CompletedBinary value -> Ok value
+                        | SameTypeOperation(operation, left, right) ->
+                            let flagsType typeId =
+                                match tryDefinition typeId with
+                                | Some { Kind = FlagsEnumType
+                                         FiniteScalar = Some _ } -> true
+                                | _ -> false
 
-                                    NumericBinding.ordering
-                                        builtins
-                                        range
-                                        operation
-                                        call
-                                        case'.CaseId
-                                        subjectLocal
-                                        resultLocal)))
+                            match operation, left.Type = right.Type with
+                            | (BoundBitAnd | BoundBitOr | BoundBitXor), true when flagsType left.Type ->
+                                Ok
+                                    { Kind = BoundBinary(left, operation, right)
+                                      Type = left.Type
+                                      Origin = range }
+                            | _ ->
+                                Error(diagnostic "SEM013" bodyTree range "operator is not defined for these operands")
+                        | NominalComparison(operation, left, right) ->
+                            let tagOnly typeId =
+                                match tryDefinition typeId with
+                                | Some { Kind = (EnumType | FlagsEnumType)
+                                         Cases = cases } when cases |> List.forall (fun case -> case.Fields.IsEmpty) ->
+                                    true
+                                | _ -> false
+
+                            let flagsType typeId =
+                                match tryDefinition typeId with
+                                | Some { Kind = FlagsEnumType
+                                         FiniteScalar = Some _ } -> true
+                                | _ -> false
+
+                            match operation, left.Type = right.Type with
+                            | (BoundEqual | BoundNotEqual), true when tagOnly left.Type ->
+                                Ok
+                                    { Kind = BoundBinary(left, operation, right)
+                                      Type = builtins.Bool
+                                      Origin = range }
+                            | (BoundBitAnd | BoundBitOr | BoundBitXor), true when flagsType left.Type ->
+                                Ok
+                                    { Kind = BoundBinary(left, operation, right)
+                                      Type = left.Type
+                                      Origin = range }
+                            | _ ->
+                                let equality, protocol, name = NumericBinding.comparisonTarget operation range
+
+                                bodyResolveInterfaceMethod
+                                    (BodyState.constantScope bodyState)
+                                    (Some protocol)
+                                    left.Type
+                                    name
+                                    None
+                                |> Result.bind (fun selected ->
+                                    let expectedResult =
+                                        if equality then
+                                            Some builtins.Bool
+                                        else
+                                            Map.tryFind OrderingType bodyAuthenticatedTypes
+
+                                    NumericBinding.comparisonCall bodyTree range expectedResult left right selected)
+                                |> Result.bind (fun call ->
+                                    if equality then
+                                        Ok(NumericBinding.equality builtins range operation call)
+                                    else
+                                        tryDefinition call.Type
+                                        |> NumericBinding.orderingCase bodyTree range operation
+                                        |> Result.map (fun case' ->
+                                            let subjectLocal, next = SemanticContext.addLocal bodyState.Context
+                                            bodyState.Context <- next
+                                            let resultLocal, next = SemanticContext.addLocal bodyState.Context
+                                            bodyState.Context <- next
+
+                                            NumericBinding.ordering
+                                                builtins
+                                                range
+                                                operation
+                                                call
+                                                case'.CaseId
+                                                subjectLocal
+                                                resultLocal)))
 
             and bindExpressionCore (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 let range = expressionRange syntax
@@ -3269,6 +3364,179 @@ module internal BodyBinding =
                                             receiverSyntax
                                             arguments)))
 
+                let tryBindCompilerKnownReceiverMethod
+                    (methodName: Token)
+                    (arguments: ExpressionSyntax list)
+                    (receiver: BoundExpression)
+                    =
+                    let integerNamed () =
+                        match FiniteScalarBinding.integerNamed methodName.Text with
+                        | Some operation when NumericBinding.isInteger builtins receiver.Type ->
+                            let signed = receiver.Type = builtins.I32 || receiver.Type = builtins.I64
+
+                            let bytesType =
+                                NumericBinding.integerWidth builtins receiver.Type
+                                |> Option.map (fun bits ->
+                                    bodyRequestFixedArray builtins.U8 (KnownExtent(uint64 (bits / 8))))
+
+                            let optionType = bodyRequestAuthenticatedApplication OptionType receiver.Type
+
+                            match
+                                FiniteScalarBinding.integerNamedResult
+                                    builtins
+                                    optionType
+                                    bytesType
+                                    receiver.Type
+                                    signed
+                                    operation
+                            with
+                            | None ->
+                                Some(
+                                    Error(
+                                        diagnostic
+                                            "SEM039"
+                                            bodyTree
+                                            methodName.Range
+                                            $"type has no function '{methodName.Text}'"
+                                    )
+                                )
+                            | Some resultType when FiniteScalarBinding.integerNamedUnary operation ->
+                                if arguments.IsEmpty then
+                                    Some(
+                                        Ok
+                                            { Kind = BoundIntegerNamed(operation, [ receiver ])
+                                              Type = resultType
+                                              Origin = range }
+                                    )
+                                else
+                                    Some(
+                                        Error(
+                                            diagnostic
+                                                "SEM018"
+                                                bodyTree
+                                                range
+                                                $"function '{methodName.Text}' expects no arguments"
+                                        )
+                                    )
+                            | Some resultType ->
+                                match arguments with
+                                | [ argument ] ->
+                                    let expected =
+                                        match operation with
+                                        | IntegerRotateLeft
+                                        | IntegerRotateRight
+                                        | IntegerCheckedShl -> builtins.U32
+                                        | _ -> receiver.Type
+
+                                    Some(
+                                        bindExpected expected bindExpression argument
+                                        |> Result.map (fun argument ->
+                                            { Kind = BoundIntegerNamed(operation, [ receiver; argument ])
+                                              Type = resultType
+                                              Origin = range })
+                                    )
+                                | _ ->
+                                    Some(
+                                        Error(
+                                            diagnostic
+                                                "SEM018"
+                                                bodyTree
+                                                range
+                                                $"function '{methodName.Text}' expects one argument"
+                                        )
+                                    )
+                        | _ -> None
+
+                    let flagsMember () =
+                        match tryDefinition receiver.Type, methodName.Text, arguments with
+                        | Some { Kind = FlagsEnumType
+                                 FiniteScalar = Some facts },
+                          "Bits",
+                          [] ->
+                            Some(
+                                NumericBinding.convertWithFacts
+                                    builtins
+                                    bodyTree
+                                    range
+                                    ExactIntegerConversion
+                                    facts.IntegerType
+                                    receiver
+                                    (Some facts)
+                                    false
+                                    None
+                            )
+                        | Some { Kind = FlagsEnumType
+                                 FiniteScalar = Some facts },
+                          "IsEmpty",
+                          [] ->
+                            Some(
+                                NumericBinding.convertWithFacts
+                                    builtins
+                                    bodyTree
+                                    range
+                                    ExactIntegerConversion
+                                    facts.IntegerType
+                                    receiver
+                                    (Some facts)
+                                    false
+                                    None
+                                |> Result.map (fun bits ->
+                                    { Kind =
+                                        BoundBinary(
+                                            bits,
+                                            BoundEqual,
+                                            FiniteScalarBinding.bitsConstant builtins range facts 0UL
+                                        )
+                                      Type = builtins.Bool
+                                      Origin = range })
+                            )
+                        | Some { Kind = FlagsEnumType
+                                 FiniteScalar = Some _ },
+                          "Has",
+                          [ mask ] ->
+                            Some(
+                                bindExpected receiver.Type bindExpression mask
+                                |> Result.map (fun mask ->
+                                    let bits =
+                                        { Kind = BoundBinary(receiver, BoundBitAnd, mask)
+                                          Type = receiver.Type
+                                          Origin = range }
+
+                                    { Kind = BoundBinary(bits, BoundEqual, mask)
+                                      Type = builtins.Bool
+                                      Origin = range })
+                            )
+                        | Some { Kind = FlagsEnumType }, "Bits", _
+                        | Some { Kind = FlagsEnumType }, "IsEmpty", _ ->
+                            Some(
+                                Error(
+                                    diagnostic
+                                        "SEM018"
+                                        bodyTree
+                                        range
+                                        $"function '{methodName.Text}' expects no arguments"
+                                )
+                            )
+                        | Some { Kind = FlagsEnumType }, "Has", _ ->
+                            Some(Error(diagnostic "SEM018" bodyTree range "function 'Has' expects one argument"))
+                        | _ -> None
+
+                    let hashMix () =
+                        match isHashState receiver.Type, methodName.Text, arguments with
+                        | true, "Mix", [ argument ] ->
+                            Some(
+                                bindExpected builtins.U32 bindExpression argument
+                                |> Result.map (fun bits ->
+                                    { Kind = BoundIntegerNamed(IntegerHashMix, [ receiver; bits ])
+                                      Type = receiver.Type
+                                      Origin = range })
+                            )
+                        | true, "Mix", _ ->
+                            Some(Error(diagnostic "SEM018" bodyTree range "function 'Mix' expects one argument"))
+                        | _ -> None
+
+                    integerNamed () |> Option.orElseWith flagsMember |> Option.orElseWith hashMix
+
                 let bindStorageCreate (name: Token) ownerType payloadType names modes types arguments =
                     bindArguments name names [ Ordinary; StorageDestination ] modes types arguments
                     |> Result.bind (fun values ->
@@ -3967,6 +4235,22 @@ module internal BodyBinding =
                         bindExpression operand
                         |> Result.map readCopyView
                         |> Result.bind (NumericBinding.negate builtins bodyTree range)
+                | UnaryExpression(BitNot, operand, _) ->
+                    bindExpression operand
+                    |> Result.map readCopyView
+                    |> Result.bind (fun value ->
+                        match NumericBinding.bitNot builtins bodyTree range value with
+                        | Ok result -> Ok result
+                        | Error problem ->
+                            match tryDefinition value.Type with
+                            | Some { Kind = FlagsEnumType
+                                     FiniteScalar = Some _ } ->
+                                Ok
+                                    { Kind = BoundUnary(BoundBitNot, value)
+                                      Type = value.Type
+                                      Origin = range }
+                            | _ -> Error problem)
+                | GroupedExpression(inner, _) -> bindExpression inner
                 | UnaryExpression(Not, _, _)
                 | BinaryExpression(_, (And | Or), _, _) ->
                     let before = localNames ()
@@ -4098,6 +4382,72 @@ module internal BodyBinding =
                         NumericBinding.convert builtins bodyTree range TruncatingIntegerConversion target value)
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                     BodyState.unshadowedName bodyState typeName
+                    && bodyIsKnownType typeName.Text
+                    && methodName.Text = "Seed"
+                    ->
+                    bodyResolveTypeExpression (BodyState.constantScope bodyState) (NameExpression typeName)
+                    |> Result.bind (fun typeId ->
+                        match isHashState typeId with
+                        | true ->
+                            bindExpected builtins.U32 bindExpression argument
+                            |> Result.map (fun bits ->
+                                { Kind = BoundIntegerNamed(IntegerHashSeed, [ bits ])
+                                  Type = typeId
+                                  Origin = range })
+                        | false -> Error(diagnostic "SEM039" bodyTree methodName.Range "type has no function 'Seed'"))
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && tryOrdinaryInteger typeName.Text |> Option.isSome
+                    && (methodName.Text = "FromLittleEndianBytes"
+                        || methodName.Text = "FromBigEndianBytes")
+                    ->
+                    let target = tryOrdinaryInteger typeName.Text |> Option.get
+
+                    match NumericBinding.integerWidth builtins target with
+                    | None ->
+                        Error(diagnostic "SEM039" bodyTree methodName.Range $"type has no function '{methodName.Text}'")
+                    | Some bits ->
+                        let bytesType = bodyRequestFixedArray builtins.U8 (KnownExtent(uint64 (bits / 8)))
+
+                        let operation =
+                            if methodName.Text = "FromLittleEndianBytes" then
+                                IntegerFromLittleEndianBytes
+                            else
+                                IntegerFromBigEndianBytes
+
+                        bindExpected bytesType bindExpression argument
+                        |> Result.map (fun bytes ->
+                            { Kind = BoundIntegerNamed(operation, [ bytes ])
+                              Type = target
+                              Origin = range })
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && bodyIsKnownType typeName.Text
+                    && methodName.Text = "FromBitsTruncate"
+                    ->
+                    bodyResolveTypeExpression (BodyState.constantScope bodyState) (NameExpression typeName)
+                    |> Result.bind (fun typeId ->
+                        match tryDefinition typeId with
+                        | Some { Kind = FlagsEnumType
+                                 FiniteScalar = Some facts } ->
+                            bindExpected facts.IntegerType bindExpression argument
+                            |> Result.bind (fun value ->
+                                NumericBinding.convertWithFacts
+                                    builtins
+                                    bodyTree
+                                    range
+                                    TruncatingIntegerConversion
+                                    typeId
+                                    value
+                                    None
+                                    true
+                                    (Some facts))
+                        | _ ->
+                            Error(
+                                diagnostic "SEM039" bodyTree methodName.Range "type has no function 'FromBitsTruncate'"
+                            ))
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    BodyState.unshadowedName bodyState typeName
                     && tryOrdinaryInteger typeName.Text |> Option.isSome
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
@@ -4114,6 +4464,30 @@ module internal BodyBinding =
                                 |> Result.bind (fun value ->
                                     NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
                                     |> NumericBinding.convert builtins bodyTree range ExactIntegerConversion targetType)
+                            | _, Some { FiniteScalar = Some facts } when facts.IntegerType = targetType ->
+                                let primitive bindOperand =
+                                    bindOperand
+                                    |> Result.bind (fun value ->
+                                        NumericBinding.convertWithFacts
+                                            builtins
+                                            bodyTree
+                                            range
+                                            ExactIntegerConversion
+                                            targetType
+                                            value
+                                            (Some facts)
+                                            false
+                                            None)
+
+                                if not (authenticatedProtocols.ContainsKey FromProtocol) then
+                                    primitive (bindExpected sourceType bindExpression argument)
+                                else
+                                    bodyResolveNumericConversion FromProtocol sourceType targetType range
+                                    |> Result.bind (fun conversion ->
+                                        if conversion.FunctionId = header.FunctionId then
+                                            primitive (bindExpression argument)
+                                        else
+                                            bindCall None methodName conversion [ argument ])
                             | _ when not (authenticatedProtocols.ContainsKey FromProtocol) ->
                                 bindExpected sourceType bindExpression argument
                                 |> Result.bind (
@@ -4198,6 +4572,24 @@ module internal BodyBinding =
                             bodyResolveNumericConversion TryFromProtocol sourceType targetType range
                             |> Result.bind (fun conversion -> bindCall None methodName conversion [ argument ])
                         | None -> Error(diagnostic "SEM083" bodyTree range "TryFrom requires a concrete source type"))
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && bodyIsKnownType typeName.Text
+                    && methodName.Text = "TryFrom"
+                    ->
+                    bodyResolveTypeExpression (BodyState.constantScope bodyState) (NameExpression typeName)
+                    |> Result.bind (fun targetType ->
+                        match tryDefinition targetType with
+                        | Some { FiniteScalar = Some facts } ->
+                            match resolveOwned false targetType methodName with
+                            | Ok(Some target) -> bindCall None methodName target [ argument ]
+                            | Ok None when authenticatedProtocols.ContainsKey TryFromProtocol ->
+                                bodyResolveNumericConversion TryFromProtocol facts.IntegerType targetType range
+                                |> Result.bind (fun conversion -> bindCall None methodName conversion [ argument ])
+                            | Ok None ->
+                                Error(diagnostic "SEM039" bodyTree methodName.Range "type has no function 'TryFrom'")
+                            | Error problem -> Error problem
+                        | _ -> Error(diagnostic "SEM039" bodyTree methodName.Range "type has no function 'TryFrom'"))
                 | CallExpression(MemberExpression(MemberExpression(NameExpression namespaceName, Some typeName, _),
                                                   Some methodName,
                                                   _),
@@ -4455,6 +4847,24 @@ module internal BodyBinding =
                     | Some { Kind = SmallListType(_, _, _) }, "IsEmpty" ->
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.map (StorageBinding.isEmpty builtins range BoundSmallListCount)
+                    | _ when
+                        (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
+                         && NumericBinding.isInteger builtins local.Type)
+                        || (match definition, methodName.Text with
+                            | Some { Kind = FlagsEnumType }, ("IsEmpty" | "Bits") -> true
+                            | _ -> false)
+                        ->
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            tryBindCompilerKnownReceiverMethod methodName [] receiver
+                            |> Option.defaultWith (fun () ->
+                                Error(
+                                    diagnostic
+                                        "SEM039"
+                                        bodyTree
+                                        methodName.Range
+                                        $"type has no function '{methodName.Text}'"
+                                )))
                     | _ ->
                         match resolveOwned true local.Type methodName with
                         | Ok(Some target) when not target.GenericParameters.IsEmpty ->
@@ -4849,6 +5259,25 @@ module internal BodyBinding =
                                             [ resultType; work.Type ])
                                     |> Result.bind (ConcurrencyBinding.runtimeSpawn bodyTree range receiver work)
                                 | Error problem -> Error problem))
+                    | _ when
+                        (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
+                         && NumericBinding.isInteger builtins receiverType)
+                        || (match definition, methodName.Text with
+                            | Some _, "Mix" when isHashState receiverType -> true
+                            | Some { Kind = FlagsEnumType }, ("Has" | "IsEmpty" | "Bits") -> true
+                            | _ -> false)
+                        ->
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            tryBindCompilerKnownReceiverMethod methodName arguments receiver
+                            |> Option.defaultWith (fun () ->
+                                Error(
+                                    diagnostic
+                                        "SEM039"
+                                        bodyTree
+                                        methodName.Range
+                                        $"type has no function '{methodName.Text}'"
+                                )))
                     | _ ->
                         match resolveOwned true receiverType methodName with
                         | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
@@ -5757,57 +6186,62 @@ module internal BodyBinding =
                                         methodName
                                         [ resultType; work.Type ])
                                 |> Result.bind (ConcurrencyBinding.runtimeSpawn bodyTree range receiver work))
-                        | _ when bodyTryFixedArray receiver.Type |> Option.isSome && methodName.Text = "Count" ->
-                            unary BoundFixedArrayCount builtins.USize
-                        | _ when bodyTryFixedArray receiver.Type |> Option.isSome && methodName.Text = "AsSpan" ->
-                            let array = bodyTryFixedArray receiver.Type |> Option.get
-
-                            unary BoundFixedArrayAsSpan (bodyRequestBuiltinApplication BuiltinSpan array.ElementTypeId)
                         | _ ->
-                            let methodOwner =
-                                match tryDefinition receiver.Type with
-                                | Some { Kind = ViewType payload }
-                                | Some { Kind = MutViewType payload } -> payload
-                                | _ -> receiver.Type
+                            match tryBindCompilerKnownReceiverMethod methodName arguments receiver with
+                            | Some result -> result
+                            | None when bodyTryFixedArray receiver.Type |> Option.isSome && methodName.Text = "Count" ->
+                                unary BoundFixedArrayCount builtins.USize
+                            | None when bodyTryFixedArray receiver.Type |> Option.isSome && methodName.Text = "AsSpan" ->
+                                let array = bodyTryFixedArray receiver.Type |> Option.get
 
-                            match resolveOwned true methodOwner methodName with
-                            | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
-                                // Use the same Take call admission as other general receivers;
-                                // the primitive body owns the final local-handle retirement.
-                                bindCall
-                                    (Some receiver)
-                                    methodName
-                                    target
-                                    (PassingExpression(Take, receiverSyntax, range) :: arguments)
-                            | Ok(Some target) when not target.GenericParameters.IsEmpty ->
-                                let receiverSyntax =
-                                    match target.ParameterModes with
-                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
-                                    | _ -> receiverSyntax
+                                unary
+                                    BoundFixedArrayAsSpan
+                                    (bodyRequestBuiltinApplication BuiltinSpan array.ElementTypeId)
+                            | None ->
+                                let methodOwner =
+                                    match tryDefinition receiver.Type with
+                                    | Some { Kind = ViewType payload }
+                                    | Some { Kind = MutViewType payload } -> payload
+                                    | _ -> receiver.Type
 
-                                bindInferredCall
-                                    (Some receiver)
-                                    methodName
-                                    target
-                                    (List.replicate target.GenericParameters.Length None)
-                                    None
-                                    (receiverSyntax :: arguments)
-                            | Ok(Some target) ->
-                                let receiverSyntax =
-                                    match target.ParameterModes with
-                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
-                                    | _ -> receiverSyntax
+                                match resolveOwned true methodOwner methodName with
+                                | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
+                                    // Use the same Take call admission as other general receivers;
+                                    // the primitive body owns the final local-handle retirement.
+                                    bindCall
+                                        (Some receiver)
+                                        methodName
+                                        target
+                                        (PassingExpression(Take, receiverSyntax, range) :: arguments)
+                                | Ok(Some target) when not target.GenericParameters.IsEmpty ->
+                                    let receiverSyntax =
+                                        match target.ParameterModes with
+                                        | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                        | _ -> receiverSyntax
 
-                                bindCall (Some receiver) methodName target (receiverSyntax :: arguments)
-                            | Ok None ->
-                                bindInterfaceReceiverCall
-                                    (Some receiver)
-                                    methodOwner
-                                    receiverSyntax
-                                    methodName
-                                    None
-                                    arguments
-                            | Error problem -> Error problem)
+                                    bindInferredCall
+                                        (Some receiver)
+                                        methodName
+                                        target
+                                        (List.replicate target.GenericParameters.Length None)
+                                        None
+                                        (receiverSyntax :: arguments)
+                                | Ok(Some target) ->
+                                    let receiverSyntax =
+                                        match target.ParameterModes with
+                                        | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                        | _ -> receiverSyntax
+
+                                    bindCall (Some receiver) methodName target (receiverSyntax :: arguments)
+                                | Ok None ->
+                                    bindInterfaceReceiverCall
+                                        (Some receiver)
+                                        methodOwner
+                                        receiverSyntax
+                                        methodName
+                                        None
+                                        arguments
+                                | Error problem -> Error problem)
                 | CallExpression(BracketExpression(MemberExpression(receiverSyntax, Some methodName, _),
                                                    methodArguments,
                                                    _),
@@ -6475,6 +6909,7 @@ module internal BodyBinding =
                                             | definition -> definition
 
                                         match definition with
+                                        | Some definition when definition.Kind = FlagsEnumType -> false
                                         | Some definition when not definition.Cases.IsEmpty ->
                                             definition.Cases
                                             |> List.forall (fun case -> coveredCases.Contains case.CaseId)
@@ -7209,12 +7644,29 @@ module internal BodyBinding =
                     | _, Error problem ->
                         bodyState.Errors.Add problem
                         None
-                | AssignmentStatement(name, value, range) ->
+                | AssignmentStatement(name, operator, value, range) ->
                     let local = bodyState.Locals.TryGetValue name.Text
 
                     let boundValue =
                         match local with
-                        | true, local -> bindExpected local.Type bindExpression value
+                        | true, local ->
+                            let rhsExpected =
+                                match operator with
+                                | ShiftLeftAssign
+                                | ShiftRightAssign -> builtins.U32
+                                | _ -> local.Type
+
+                            bindExpected rhsExpected bindExpression value
+                            |> Result.bind (fun rhs ->
+                                NumericBinding.compoundAssignment
+                                    builtins
+                                    bodyTree
+                                    range
+                                    operator
+                                    { Kind = BoundLocal local.Id
+                                      Type = local.Type
+                                      Origin = name.Range }
+                                    rhs)
                         | _ -> bindExpression value
 
                     match local, boundValue with
@@ -7296,8 +7748,48 @@ module internal BodyBinding =
                     | _, Error problem ->
                         bodyState.Errors.Add problem
                         None
-                | FieldAssignmentStatement(target, value, range) ->
-                    let boundTarget = bindPlace target
+                | FieldAssignmentStatement(target, operator, value, range) ->
+                    let mutable indexSnapshot = None
+
+                    let snapshotPlace (place: BoundExpression) =
+                        match NumericBinding.compoundOperator operator, place.Kind with
+                        | Some _, BoundBinary(receiver, BoundFixedArrayIndex, index) ->
+                            match index.Kind with
+                            | BoundLocal _
+                            | BoundUnsignedConstant _
+                            | BoundInt32Constant _
+                            | BoundInt64Constant _ -> place
+                            | _ ->
+                                let local, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+                                indexSnapshot <- Some(local, index)
+
+                                { place with
+                                    Kind =
+                                        BoundBinary(
+                                            receiver,
+                                            BoundFixedArrayIndex,
+                                            { Kind = BoundLocal local
+                                              Type = index.Type
+                                              Origin = index.Origin }
+                                        ) }
+                        | _ -> place
+
+                    let readPlace (place: BoundExpression) =
+                        match tryDefinition place.Type |> Option.map _.Kind with
+                        | Some(MutViewType payload) ->
+                            { Kind = BoundUnary(BoundViewRead, place)
+                              Type = payload
+                              Origin = place.Origin }
+                        | _ -> place
+
+                    let finish assignment =
+                        match indexSnapshot with
+                        | Some(local, index) ->
+                            BoundBlock([ BoundLocalDeclaration(local, false, index, range); assignment ], range)
+                        | None -> assignment
+
+                    let boundTarget = bindPlace target |> Result.map snapshotPlace
 
                     let writesThroughMutView expression =
                         PlaceBinding.fieldReceivers expression
@@ -7316,7 +7808,21 @@ module internal BodyBinding =
                                 | BoundBinary(_, BoundFixedArrayIndex, _), Some(MutViewType payload) -> payload
                                 | _ -> target.Type
 
-                            bindExpected payload bindExpression value
+                            let rhsExpected =
+                                match operator with
+                                | ShiftLeftAssign
+                                | ShiftRightAssign -> builtins.U32
+                                | _ -> payload
+
+                            bindExpected rhsExpected bindExpression value
+                            |> Result.bind (fun rhs ->
+                                let left =
+                                    if NumericBinding.compoundOperator operator |> Option.isSome then
+                                        readPlace target
+                                    else
+                                        target
+
+                                NumericBinding.compoundAssignment builtins bodyTree range operator left rhs)
                         | Error _ -> bindExpression value
 
                     match boundTarget, boundValue with
@@ -7381,7 +7887,7 @@ module internal BodyBinding =
                                 )
 
                                 None
-                            | Some _ -> Some(BoundFieldAssignment(target, value, range))
+                            | Some _ -> Some(finish (BoundFieldAssignment(target, value, range)))
                             | None ->
                                 bodyState.Errors.Add(
                                     diagnostic "SEM202" bodyTree range "field assignment requires a local root"
@@ -7394,7 +7900,7 @@ module internal BodyBinding =
                             && isCopy Set.empty value.Type
                             && Set.isEmpty (armedLocals value)
                             ->
-                            Some(BoundFieldAssignment(target, value, range))
+                            Some(finish (BoundFieldAssignment(target, value, range)))
                         | _ ->
                             bodyState.Errors.Add(
                                 diagnostic "SEM202" bodyTree range "assignment target is not a field place"

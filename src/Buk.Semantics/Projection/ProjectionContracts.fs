@@ -15,7 +15,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-14|generic-ir-7|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-15|generic-ir-8|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 
@@ -115,7 +115,9 @@ type FieldContract = { Name: string; TypeKey: StableKey }
 
 type CaseContract =
     { Name: string
-      Fields: FieldContract list }
+      Fields: FieldContract list
+      DiscriminantBits: uint64 option
+      FlagsRole: FiniteScalarCaseRole }
 
 type ConstraintContract =
     { SubjectTypeKey: StableKey
@@ -132,7 +134,8 @@ type TypeDeclarationContract =
       NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: FieldContract list
-      Cases: CaseContract list }
+      Cases: CaseContract list
+      IntegerRepresentation: StableKey option }
 
 type RelationApplicationContract =
     { Name: string

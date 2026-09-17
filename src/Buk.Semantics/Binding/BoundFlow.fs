@@ -20,6 +20,7 @@ module internal BoundFlow =
         | BoundClosedThunk(target, captures, _, _) -> target :: (captures |> List.collect (snd >> expressionCalls))
         | BoundInterfaceCall(_, _, _, _, _, arguments, _)
         | BoundAtomicOperation(_, _, arguments)
+        | BoundIntegerNamed(_, arguments)
         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
         | BoundTransfer(_, _, operand)
         | BoundOpaquePack(_, operand)
@@ -84,6 +85,7 @@ module internal BoundFlow =
         | BoundCall(_, _, _, arguments)
         | BoundStructuredCallbackScope(_, arguments)
         | BoundAtomicOperation(_, _, arguments)
+        | BoundIntegerNamed(_, arguments)
         | BoundBoxCreate(_, _, arguments)
         | BoundSumCase(_, _, arguments) -> many arguments
         | BoundTransfer(_, _, value)
@@ -151,6 +153,7 @@ module internal BoundFlow =
             target :: expressionDrainTargets left @ many captures
         | BoundCall(_, _, _, values)
         | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values)
         | BoundBoxCreate(_, _, values)
         | BoundInterfaceCall(_, _, _, _, _, values, _)
         | BoundSumCase(_, _, values) -> many values
@@ -313,7 +316,7 @@ module internal BoundFlow =
         | BoundBoxCreate _
         | BoundInterfaceCall _ -> true
         | BoundBinary(_,
-                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex),
+                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex),
                       _) -> true
         | BoundUnary(BoundNegate, _) -> true
         | BoundTransfer(_, _, value)
@@ -423,6 +426,7 @@ module internal BoundFlow =
         | BoundCall(_, _, _, arguments)
         | BoundInterfaceCall(_, _, _, _, _, arguments, _)
         | BoundAtomicOperation(_, _, arguments)
+        | BoundIntegerNamed(_, arguments)
         | BoundSumCase(_, _, arguments) -> arguments |> List.collect applicationExpressionLocals
         | BoundUnary(_, operand)
         | BoundField(operand, _) -> applicationExpressionLocals operand

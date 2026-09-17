@@ -227,8 +227,8 @@ type SourceSyntaxTests() =
         Assert.Contains(singleton.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN186")
 
         match grouped.Functions.Head.Body.Head, tupled.Functions.Head.Body.Head with
-        | ReturnStatement(Some(IntegerExpression _), _), ReturnStatement(Some(TupleExpression(values, _)), _) ->
-            Assert.Equal(2, values.Length)
+        | ReturnStatement(Some(GroupedExpression(IntegerExpression _, _)), _),
+          ReturnStatement(Some(TupleExpression(values, _)), _) -> Assert.Equal(2, values.Length)
         | values -> failwithf "unexpected grouped/tuple syntax: %A" values
 
     [<Fact; Trait("Category", "SourceSyntax")>]
@@ -320,6 +320,25 @@ type SourceSyntaxTests() =
             $"module Main; union Maybe {{ None, Some(i32) }} func Probe(value: Maybe): i32 {{ if value is .Some({pattern}) {{ return 0; }} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN198")
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("return 1 + 2 & 3;")>]
+    [<InlineData("return 1 | 2 + 3;")>]
+    [<InlineData("return 1 << 2 + 3;")>]
+    [<InlineData("return 1 + 2 << 3;")>]
+    [<InlineData("return 1 * 2 ^ 3;")>]
+    member _.``unparenthesized arithmetic and bitwise families are rejected``(body: string) =
+        let source = $"module Main; export func Main(): i32 {{ {body} }}"
+        Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN199")
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("return (1 + 2) & 3;")>]
+    [<InlineData("return 1 | (2 + 3);")>]
+    [<InlineData("return (1 + 2) << 3;")>]
+    [<InlineData("return 1 << (2 + 3);")>]
+    member _.``parenthesized arithmetic and bitwise families parse``(body: string) =
+        let tree = Helpers.parse $"module Main; export func Main(): i32 {{ {body} }}"
+        Assert.Empty tree.Diagnostics
 
     [<Theory; Trait("Category", "SourceSyntax")>]
     [<InlineData("module Main; func Add(i32 left): i32 { return left; }", "SYN195")>]

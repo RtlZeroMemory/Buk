@@ -35,6 +35,7 @@ module internal CanonicalFixes =
             | LabeledExpression(_, _, range)
             | UnaryExpression(_, _, range)
             | BinaryExpression(_, _, _, range)
+            | GroupedExpression(_, range)
             | BracketExpression(_, _, range)
             | CallExpression(_, _, range)
             | MemberExpression(_, _, range)
@@ -338,9 +339,11 @@ module internal CanonicalFixes =
                 match syntaxStatements, boundStatements with
                 | BindingStatement(Mutable, Some name, _, _, bindingRange) :: IfStatement(condition,
                                                                                           [ AssignmentStatement(trueName,
+                                                                                                                SimpleAssign,
                                                                                                                 trueValue,
                                                                                                                 _) ],
                                                                                           [ AssignmentStatement(falseName,
+                                                                                                                SimpleAssign,
                                                                                                                 falseValue,
                                                                                                                 _) ],
                                                                                           _,

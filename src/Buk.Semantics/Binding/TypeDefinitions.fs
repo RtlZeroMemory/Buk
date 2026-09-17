@@ -61,6 +61,11 @@ module internal TypeDefinitions =
 
     let leaveNominal state typeId = state.Active.Remove typeId |> ignore
 
+    let tryCompleted state typeId =
+        match state.Results.TryGetValue typeId with
+        | true, Ok definition -> Some definition
+        | _ -> None
+
     let nominalFailed state typeId =
         match state.Results.TryGetValue typeId with
         | true, Error _ -> true
@@ -86,14 +91,19 @@ module internal TypeDefinitions =
               Cases: ResizeArray<SemanticCase>
               SeenFields: HashSet<string>
               SeenCases: HashSet<string>
-              Representation: CRepresentation option }
+              Representation: CRepresentation option
+              mutable FiniteScalar: FiniteScalarFacts option
+              CaseAdmissions: ResizeArray<CaseId * string * TextRange * ExpressionSyntax option> }
 
     type CaseDraft =
         private
             { CaseId: CaseId
               Name: string
               Origin: TextRange
-              Fields: ResizeArray<SemanticField> }
+              Discriminant: ExpressionSyntax option
+              Fields: ResizeArray<SemanticField>
+              mutable DiscriminantBits: uint64 option
+              mutable FlagsRole: FiniteScalarCaseRole }
 
     // The driver evaluates only the first selected representation's packing
     // operand. An earlier supported representation retains existing precedence.
@@ -215,15 +225,6 @@ module internal TypeDefinitions =
         then
             problems.Add(diagnostic "SEM245" tree header.Syntax.Range "a raw C union must be declared unsafe")
 
-        if header.Syntax.Kind = FlagsEnumDeclaration then
-            problems.Add(
-                diagnostic
-                    "SEM067"
-                    tree
-                    header.Syntax.Range
-                    "flags enum requires unsigned bit-value semantics not yet admitted"
-            )
-
         let draft =
             { Header = header
               Tree = tree
@@ -232,7 +233,9 @@ module internal TypeDefinitions =
               Cases = ResizeArray<SemanticCase>()
               SeenFields = HashSet<string>(StringComparer.Ordinal)
               SeenCases = HashSet<string>(StringComparer.Ordinal)
-              Representation = representation }
+              Representation = representation
+              FiniteScalar = None
+              CaseAdmissions = ResizeArray() }
 
         let opaqueType =
             if header.Syntax.Kind <> OpaqueDeclaration then
@@ -313,7 +316,10 @@ module internal TypeDefinitions =
                 { CaseId = caseId
                   Name = name.Text
                   Origin = case.Range
-                  Fields = ResizeArray<SemanticField>() }
+                  Discriminant = case.Discriminant
+                  Fields = ResizeArray<SemanticField>()
+                  DiscriminantBits = None
+                  FlagsRole = OrdinaryEnumCase }
 
             if draft.Header.Syntax.Kind <> UnionDeclaration && not case.Payload.IsEmpty then
                 draft.Problems.Add(diagnostic "SEM068" draft.Tree case.Range "only union cases may carry payloads")
@@ -343,11 +349,145 @@ module internal TypeDefinitions =
             next
 
     let finishCase (draft: DefinitionDraft) (pending: CaseDraft) =
+        draft.CaseAdmissions.Add(pending.CaseId, pending.Name, pending.Origin, pending.Discriminant)
+
         draft.Cases.Add
             { CaseId = pending.CaseId
               Name = pending.Name
               Fields = pending.Fields |> Seq.toList
+              DiscriminantBits = pending.DiscriminantBits
+              FlagsRole = pending.FlagsRole
               Origin = pending.Origin }
+
+    let admittedCases (draft: DefinitionDraft) = draft.CaseAdmissions |> Seq.toList
+
+    let integerWidth (builtins: BuiltinTypes) typeId =
+        IntegerConversion.admitted builtins typeId |> Option.map fst
+
+    let isUnsignedInteger (builtins: BuiltinTypes) typeId =
+        IntegerConversion.admitted builtins typeId
+        |> Option.exists (fun (_, signed) -> not signed)
+
+    let bitsOfInteger (builtins: BuiltinTypes) (value: BoundExpression) =
+        match value.Kind, IntegerConversion.admitted builtins value.Type with
+        | BoundInt32Constant number, Some(width, true) when value.Type = builtins.I32 ->
+            Some(FiniteScalarAdmission.canonicalBits true width (uint64 (int64 number)))
+        | BoundInt64Constant number, Some(width, true) when value.Type = builtins.I64 ->
+            Some(FiniteScalarAdmission.canonicalBits true width (uint64 number))
+        | BoundUnsignedConstant number, Some(width, false) ->
+            Some(FiniteScalarAdmission.canonicalBits false width number)
+        | _ -> None
+
+    let private signedLimit width =
+        if width = 64 then
+            int64 System.Int64.MinValue, int64 System.Int64.MaxValue
+        else
+            let max = (1L <<< (width - 1)) - 1L
+            -max - 1L, max
+
+    let private unsignedLimit width =
+        if width = 64 then
+            System.UInt64.MaxValue
+        else
+            (1UL <<< width) - 1UL
+
+    let addProblem (draft: DefinitionDraft) problem = draft.Problems.Add problem
+
+    let successorBits signed width bits =
+        if signed then
+            let _, maxValue = signedLimit width
+            let shift = 64 - width
+            let value = (int64 bits <<< shift) >>> shift
+
+            if value = maxValue then
+                Error "successor overflows the representation"
+            else
+                Ok(uint64 (value + 1L))
+        else if bits = unsignedLimit width then
+            Error "successor overflows the representation"
+        else
+            Ok(bits + 1UL)
+
+    let completeFiniteScalar
+        (draft: DefinitionDraft)
+        (builtins: BuiltinTypes)
+        (integerType: TypeId option)
+        (assignments: (CaseId * uint64 * FiniteScalarCaseRole) list)
+        =
+        let assigned =
+            assignments
+            |> List.map (fun (caseId, bits, role) -> caseId, (bits, role))
+            |> Map.ofList
+
+        for index = 0 to draft.Cases.Count - 1 do
+            let case = draft.Cases[index]
+
+            match Map.tryFind case.CaseId assigned with
+            | Some(bits, role) ->
+                draft.Cases[index] <-
+                    { case with
+                        DiscriminantBits = Some bits
+                        FlagsRole = role }
+            | None -> ()
+
+        match integerType, integerType |> Option.bind (integerWidth builtins) with
+        | Some typeId, Some width ->
+            let kind =
+                match draft.Header.Syntax.Kind with
+                | FlagsEnumDeclaration ->
+                    assignments
+                    |> List.choose (fun (_, bits, role) ->
+                        match role with
+                        | FlagsAtom -> Some bits
+                        | _ -> None)
+                    |> List.fold (|||) 0UL
+                    |> FlagsDomain
+                | _ -> RepresentedEnum
+
+            draft.FiniteScalar <-
+                Some
+                    { IntegerType = typeId
+                      Signed = not (isUnsignedInteger builtins typeId)
+                      Width = width
+                      Kind = kind }
+        | _ -> draft.FiniteScalar <- None
+
+    let isTagOnly (definition: SemanticTypeDefinition) =
+        match definition.Kind with
+        | EnumType
+        | FlagsEnumType -> definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty)
+        | _ -> false
+
+    let isFlags (definition: SemanticTypeDefinition) =
+        match definition.Kind with
+        | FlagsEnumType -> true
+        | _ -> false
+
+    let exactRepresentation (definition: SemanticTypeDefinition) integerType =
+        match definition.FiniteScalar with
+        | Some facts when facts.IntegerType = integerType -> true
+        | _ -> false
+
+    let admittedBits (definition: SemanticTypeDefinition) =
+        definition.Cases
+        |> List.choose (fun case ->
+            match case.DiscriminantBits, case.FlagsRole, definition.Kind with
+            | Some bits, FlagsAtom, FlagsEnumType -> Some bits
+            | Some bits, OrdinaryEnumCase, EnumType -> Some bits
+            | _ -> None)
+        |> Set.ofList
+
+    let containsAdmittedBits (definition: SemanticTypeDefinition) bits =
+        match definition.Kind, definition.FiniteScalar with
+        | FlagsEnumType, Some { Kind = FlagsDomain allBits } -> (bits &&& ~~~allBits) = 0UL
+        | EnumType, Some _ -> admittedBits definition |> Set.contains bits
+        | _ -> false
+
+    let tableCases (definition: SemanticTypeDefinition) =
+        match definition.Kind with
+        | FlagsEnumType -> definition.Cases |> List.filter (fun case -> case.FlagsRole = FlagsAtom)
+        | EnumType -> definition.Cases
+        | _ -> []
 
     let finishDefinition (draft: DefinitionDraft) unitType =
         let header = draft.Header
@@ -386,6 +526,7 @@ module internal TypeDefinitions =
                     | None -> OpaqueType unitType
               Fields = fields |> Seq.toList
               Cases = cases |> Seq.toList
+              FiniteScalar = draft.FiniteScalar
               Origin = header.Syntax.Range }
 
         if problems.Count = 0 then
@@ -516,6 +657,7 @@ module internal TypeDefinitions =
                NoSuspendRoot = false
                Fields = []
                Cases = []
+               FiniteScalar = None
                Origin = TextRange.create 0 0 })
 
     let tryBuiltinApplicationShape
@@ -645,6 +787,7 @@ module internal TypeDefinitions =
           NoSuspendRoot = false
           Fields = []
           Cases = []
+          FiniteScalar = None
           Origin = TextRange.create 0 0 }
 
     let builtinObligation builtins typeId =

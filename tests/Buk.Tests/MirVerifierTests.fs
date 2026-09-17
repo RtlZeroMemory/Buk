@@ -1059,6 +1059,7 @@ type MirVerifierTests() =
                 | AuthenticatedStruct -> $"struct {name}{genericParameters} {{ {fields} }}"
                 | AuthenticatedUnion -> $"union {name}{genericParameters} {{ {cases} }}"
                 | AuthenticatedEnum -> $"enum {name} {{ {cases} }}"
+                | AuthenticatedOpaque -> $"opaque {name}: i32;"
 
             package, $"module {moduleName}; export {declaration} export func Probe(): i32 {{ return 0; }}", identity
 
@@ -3508,7 +3509,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               NoSendRoot = false
               NoSuspendRoot = false
               Fields = []
-              Cases = [] }
+              Cases = []
+              FiniteScalar = None }
 
         for identity, _ in BuiltinTypeIdentity.all do
             let forged =
@@ -3574,7 +3576,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 [ { FieldId = FieldId.create 999
                     Name = "Value"
                     Type = boxType } ]
-              Cases = [] }
+              Cases = []
+              FiniteScalar = None }
 
         let forgedMirScalar: MirTypeDefinition =
             { TypeId = builtins.I32
@@ -3586,7 +3589,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               NoSendRoot = false
               NoSuspendRoot = false
               Fields = []
-              Cases = [] }
+              Cases = []
+              FiniteScalar = None }
 
         for identity, _ in BuiltinTypeIdentity.all do
             let forged =
@@ -4000,6 +4004,7 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                           [ { FieldId = FieldId.create 999
                               Name = "Self"
                               Type = recursiveTypeId } ]
-                        Cases = [] } ] }
+                        Cases = []
+                        FiniteScalar = None } ] }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)

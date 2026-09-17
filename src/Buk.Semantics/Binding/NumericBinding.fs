@@ -19,6 +19,7 @@ open BindingModel
 type internal NumericBinaryBinding =
     | CompletedBinary of BoundExpression
     | NominalComparison of BoundBinaryOperator * BoundExpression * BoundExpression
+    | SameTypeOperation of BoundBinaryOperator * BoundExpression * BoundExpression
 
 module internal NumericBinding =
     let private decodeString tree (token: Token) =
@@ -140,19 +141,34 @@ module internal NumericBinding =
             Error(diagnostic "SEM016" tree range "negation requires a signed integer")
 
     let isInteger (builtins: BuiltinTypes) typeId =
-        typeId = builtins.I32
-        || typeId = builtins.I64
-        || typeId = builtins.U8
-        || typeId = builtins.U16
-        || typeId = builtins.U32
-        || typeId = builtins.USize
+        (IntegerConversion.admitted builtins typeId).IsSome
+
+    let bitNot (builtins: BuiltinTypes) tree range (operand: BoundExpression) =
+        if isInteger builtins operand.Type then
+            Ok
+                { Kind = BoundUnary(BoundBitNot, operand)
+                  Type = operand.Type
+                  Origin = range }
+        else
+            Error(diagnostic "SEM016" tree range "bitwise complement requires an integer")
+
+    let integerWidth (builtins: BuiltinTypes) typeId =
+        IntegerConversion.admitted builtins typeId |> Option.map fst
+
+    let isUnsignedInteger (builtins: BuiltinTypes) typeId =
+        IntegerConversion.admitted builtins typeId
+        |> Option.exists (fun (_, signed) -> not signed)
 
     let rec isIntegerSyntax syntax =
         match syntax with
         | IntegerExpression _ -> true
-        | UnaryExpression(Negate, operand, _) -> isIntegerSyntax operand
-        | BinaryExpression(left, (Add | Subtract | Multiply | Divide | Remainder), right, _) ->
-            isIntegerSyntax left && isIntegerSyntax right
+        | UnaryExpression(Negate, operand, _)
+        | UnaryExpression(BitNot, operand, _) -> isIntegerSyntax operand
+        | GroupedExpression(operand, _) -> isIntegerSyntax operand
+        | BinaryExpression(left,
+                           (Add | Subtract | Multiply | Divide | Remainder | BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight),
+                           right,
+                           _) -> isIntegerSyntax left && isIntegerSyntax right
         | PassingExpression(_, operand, _)
         | LabeledExpression(_, operand, _) -> isIntegerSyntax operand
         | _ -> false
@@ -177,6 +193,25 @@ module internal NumericBinding =
             | _ -> left, right
 
         match left, right with
+        | Ok left, Ok right when
+            (operator = ShiftLeft || operator = ShiftRight)
+            && isInteger builtins left.Type
+            && right.Type = builtins.U32
+            ->
+            Ok(
+                CompletedBinary
+                    { Kind =
+                        BoundBinary(
+                            left,
+                            (if operator = ShiftLeft then
+                                 BoundShiftLeft
+                             else
+                                 BoundShiftRight),
+                            right
+                        )
+                      Type = left.Type
+                      Origin = range }
+            )
         | Ok left, Ok right when left.Type = right.Type ->
             let arithmetic =
                 match operator with
@@ -185,6 +220,9 @@ module internal NumericBinding =
                 | Multiply -> Some BoundMultiply
                 | Divide -> Some BoundDivide
                 | Remainder -> Some BoundRemainder
+                | BitAnd -> Some BoundBitAnd
+                | BitOr -> Some BoundBitOr
+                | BitXor -> Some BoundBitXor
                 | _ -> None
 
             let comparison =
@@ -205,6 +243,8 @@ module internal NumericBinding =
                           Type = left.Type
                           Origin = range }
                 )
+            | Some(BoundBitAnd | BoundBitOr | BoundBitXor as operation), _ ->
+                Ok(SameTypeOperation(operation, left, right))
             | _, Some operation when isInteger builtins left.Type || left.Type = builtins.Bool ->
                 Ok(
                     CompletedBinary
@@ -217,6 +257,42 @@ module internal NumericBinding =
         | Ok _, Ok _ -> Error(diagnostic "SEM014" tree range "operator operands must have the same type")
         | Error problem, _
         | _, Error problem -> Error problem
+
+    let compoundOperator =
+        function
+        | SimpleAssign -> None
+        | AddAssign -> Some Add
+        | SubtractAssign -> Some Subtract
+        | MultiplyAssign -> Some Multiply
+        | DivideAssign -> Some Divide
+        | RemainderAssign -> Some Remainder
+        | BitAndAssign -> Some BitAnd
+        | BitOrAssign -> Some BitOr
+        | BitXorAssign -> Some BitXor
+        | ShiftLeftAssign -> Some ShiftLeft
+        | ShiftRightAssign -> Some ShiftRight
+
+    let compoundAssignment
+        (builtins: BuiltinTypes)
+        tree
+        range
+        operator
+        (place: BoundExpression)
+        (rhs: BoundExpression)
+        =
+        match compoundOperator operator with
+        | None -> Ok rhs
+        | Some operation ->
+            binary builtins tree range operation (Ok place) (Ok rhs)
+            |> Result.bind (function
+                | CompletedBinary value -> Ok value
+                | SameTypeOperation(operation, left, right) ->
+                    Ok
+                        { Kind = BoundBinary(left, operation, right)
+                          Type = left.Type
+                          Origin = range }
+                | NominalComparison _ ->
+                    Error(diagnostic "SEM013" tree range "compound assignment is not defined for these operands"))
 
     let comparisonTarget operation range =
         let equality = operation = BoundEqual || operation = BoundNotEqual
@@ -313,6 +389,25 @@ module internal NumericBinding =
                 | TruncatingIntegerConversion -> "Truncate"
 
             Error(diagnostic "SEM205" tree range $"{operation} has no conversion for these integer types")
+
+    let convertWithFacts
+        (builtins: BuiltinTypes)
+        tree
+        range
+        mode
+        target
+        (value: BoundExpression)
+        sourceFacts
+        targetIsFlags
+        targetFacts
+        =
+        if FiniteScalarConversion.admits builtins mode value.Type target sourceFacts targetIsFlags targetFacts then
+            Ok
+                { Kind = BoundUnary(BoundIntegerConvert mode, value)
+                  Type = target
+                  Origin = range }
+        else
+            convert builtins tree range mode target value
 
     // Copy is demanded by the driver only for an actual View; only these two
     // payload widths participate in the existing usize.From view conversion.

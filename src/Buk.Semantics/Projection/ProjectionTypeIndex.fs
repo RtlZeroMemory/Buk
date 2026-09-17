@@ -340,7 +340,8 @@ module internal ProjectionTypeIndex =
                       yield! parameters
                   | _ -> ()
                   yield! type'.Fields |> List.map _.TypeKey
-                  yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey) ]
+                  yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey)
+                  yield! Option.toList type'.IntegerRepresentation ]
             | TypeAliasDeclaration alias -> [ alias.TargetTypeKey ]
             | _ -> []
 

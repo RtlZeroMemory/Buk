@@ -588,7 +588,8 @@ module internal MirMaterialization =
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
-                          Cases = [] }
+                          Cases = []
+                          FiniteScalar = None }
 
                     catalog.InternedStructuralTypes.Add definition
 
@@ -628,7 +629,8 @@ module internal MirMaterialization =
                       NoSendRoot = false
                       NoSuspendRoot = false
                       Fields = fields
-                      Cases = [] }
+                      Cases = []
+                      FiniteScalar = None }
 
                 catalog.InternedStructuralTypes.Add definition
                 typeId
@@ -1309,7 +1311,8 @@ module internal MirMaterialization =
                       NoSendRoot = false
                       NoSuspendRoot = false
                       Fields = []
-                      Cases = [] }
+                      Cases = []
+                      FiniteScalar = None }
                     : MirTypeDefinition
                 )
             else
@@ -2457,6 +2460,8 @@ module internal MirMaterialization =
                             | MirBinary(left, operation, right) -> MirBinary(value left, operation, value right)
                             | MirAtomicOperation(operation, plan, arguments) ->
                                 MirAtomicOperation(operation, plan, arguments |> List.map value)
+                            | MirIntegerNamed(operation, arguments) ->
+                                MirIntegerNamed(operation, arguments |> List.map value)
                             | MirStructuredCallbackScope(target, arguments) ->
                                 MirStructuredCallbackScope(
                                     substituteFunction substitution target,

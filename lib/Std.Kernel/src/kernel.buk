@@ -66,6 +66,8 @@ export func GetDisjointMut[T, const K: usize](change span: MutableSpan[T], indic
 export enum Ordering { Less, Equal, Greater }
 
 // HashState deliberately hides its policy and representation.
+// Compiler-known Seed(bits: u32) and Mix(self, bits: u32) are the only mixer
+// operations; they are not source methods on this type.
 export opaque HashState: i32;
 
 export interface Eq
@@ -402,7 +404,7 @@ export interface From[S]
     func From(take value: S): Self [pure, noalloc];
 }
 
-export enum NumericConversionError { OutOfRange }
+export enum NumericConversionError { OutOfRange, InvalidDiscriminant, UndeclaredBits }
 
 export interface TryFrom[S]
 {

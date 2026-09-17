@@ -586,6 +586,7 @@ module Concurrency =
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
                 | BoundBoxCreate(_, _, values)
                 | BoundAtomicOperation(_, _, values)
+                | BoundIntegerNamed(_, values)
                 | BoundSumCase(_, _, values) -> nested values
                 | BoundProduct(_, fields) -> fields |> List.map snd |> nested
                 | BoundInterfaceCall(_, _, _, _, _, values, _)

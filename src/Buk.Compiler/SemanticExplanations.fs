@@ -590,6 +590,7 @@ module internal SemanticExplanations =
                     | BoundCall(_, _, _, values)
                     | BoundInterfaceCall(_, _, _, _, _, values, _)
                     | BoundAtomicOperation(_, _, values)
+                    | BoundIntegerNamed(_, values)
                     | BoundStructuredCallbackScope(_, values)
                     | BoundFixedArray values
                     | BoundSumCase(_, _, values) -> values

@@ -42,7 +42,7 @@ module internal LlvmConcurrency =
     let nativeThreadSumCase
         (context: LLVMContextRef)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (builder: LLVMBuilderRef)
@@ -55,7 +55,7 @@ module internal LlvmConcurrency =
         let tagged =
             builder.BuildInsertValue(
                 (llvmType typeId).Undef,
-                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                 tagIndexes[typeId],
                 name + "_tag"
             )
@@ -69,7 +69,7 @@ module internal LlvmConcurrency =
     let startNativeThread
         (context: LLVMContextRef)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
         (nativeThreadPlan: unit -> NativeThreadRuntimePlan)
@@ -91,7 +91,7 @@ module internal LlvmConcurrency =
             builder.BuildICmp(
                 LLVMIntPredicate.LLVMIntEQ,
                 tag,
-                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[plan.StartedCase]), false),
+                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[plan.StartedCase], false),
                 name + "_succeeded"
             )
 

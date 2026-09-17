@@ -1189,6 +1189,7 @@ module internal ProjectionClosure =
                                             @ (shape.Fields |> List.map _.TypeKey)
                                             @ (shape.Cases
                                                |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
+                                            @ Option.toList shape.IntegerRepresentation
                                         | TypeAliasDeclaration shape ->
                                             shape.TargetTypeKey :: (shape.GenericParameters |> List.map snd)
                                         | FunctionDeclaration shape ->

@@ -1897,6 +1897,12 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(MirNot, operand)
                   Type = expression.Type }
+            | HirUnary(HirBitNot, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBitNot, operand)
+                  Type = expression.Type }
             | HirUnary((HirIntegerConvert _ | HirNullPointer | HirPointerNullable | HirPointerIsNotNull as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand
@@ -2125,6 +2131,12 @@ module internal MirLowering =
                 block,
                 { Kind = MirAtomicOperation(operation, plan, operands)
                   Type = expression.Type }
+            | HirIntegerNamed(operation, operands) ->
+                let block, operands = lowerExpressions block operands
+
+                block,
+                { Kind = MirIntegerNamed(operation, operands)
+                  Type = expression.Type }
             | HirStructuredCallbackScope(target, operands) ->
                 let block, operands = lowerExpressions block operands
 
@@ -2282,6 +2294,11 @@ module internal MirLowering =
                     | HirMultiply -> MirMultiply
                     | HirDivide -> MirDivide
                     | HirRemainder -> MirRemainder
+                    | HirBitAnd -> MirBitAnd
+                    | HirBitOr -> MirBitOr
+                    | HirBitXor -> MirBitXor
+                    | HirShiftLeft -> MirShiftLeft
+                    | HirShiftRight -> MirShiftRight
                     | HirEqual -> MirEqual
                     | HirNotEqual -> MirNotEqual
                     | HirLess -> MirLess
@@ -2703,6 +2720,7 @@ module internal MirLowering =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirAtomicOperation(_, _, values)
+            | HirIntegerNamed(_, values)
             | HirFixedArray values
             | HirSumCase(_, _, values) -> many values
             | HirCallableCall(callable, _, _, values) -> many (callable :: values)
@@ -3917,7 +3935,10 @@ module internal MirLowering =
                         |> List.map (fun case ->
                             { CaseId = case.CaseId
                               Name = case.Name
-                              Fields = case.Fields |> List.map lowerField }) })
+                              Fields = case.Fields |> List.map lowerField
+                              DiscriminantBits = case.DiscriminantBits
+                              FlagsRole = case.FlagsRole })
+                      FiniteScalar = definition.FiniteScalar })
               TypeTemplates =
                 hir.TypeTemplates
                 |> List.map (fun template ->
@@ -3961,7 +3982,10 @@ module internal MirLowering =
                             |> List.map (fun case ->
                                 { CaseId = case.CaseId
                                   Name = case.Name
-                                  Fields = case.Fields |> List.map lowerField }) }
+                                  Fields = case.Fields |> List.map lowerField
+                                  DiscriminantBits = case.DiscriminantBits
+                                  FlagsRole = case.FlagsRole })
+                          FiniteScalar = template.Definition.FiniteScalar }
                       Parameters =
                         template.Parameters
                         |> List.map (fun parameter ->

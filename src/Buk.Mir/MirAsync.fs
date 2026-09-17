@@ -33,6 +33,7 @@ module internal MirAsync =
             | MirUnary(operation, _) -> MirUnary(operation, one ())
             | MirBinary(_, operation, _) -> MirBinary(children[0], operation, children[1])
             | MirAtomicOperation(operation, plan, _) -> MirAtomicOperation(operation, plan, children)
+            | MirIntegerNamed(operation, _) -> MirIntegerNamed(operation, children)
             | MirProduct(typeId, fields) -> MirProduct(typeId, List.zip (fields |> List.map fst) children)
             | MirFixedArrayValue _ -> MirFixedArrayValue children
             | MirFixedArrayRepeat(_, length) -> MirFixedArrayRepeat(one (), length)

@@ -106,6 +106,21 @@ type TokenKind =
     | GreaterEqual
     | FatArrow
     | Pipe
+    | Ampersand
+    | Caret
+    | Tilde
+    | PlusEqual
+    | MinusEqual
+    | StarEqual
+    | SlashEqual
+    | PercentEqual
+    | AmpersandEqual
+    | PipeEqual
+    | CaretEqual
+    | LessLess
+    | GreaterGreater
+    | LessLessEqual
+    | GreaterGreaterEqual
     | Invalid
     | EndOfFile
 
@@ -134,6 +149,7 @@ type ExecutionSyntax =
 type UnaryOperator =
     | Negate
     | Not
+    | BitNot
 
 type BinaryOperator =
     | And
@@ -143,12 +159,30 @@ type BinaryOperator =
     | Multiply
     | Divide
     | Remainder
+    | BitAnd
+    | BitOr
+    | BitXor
+    | ShiftLeft
+    | ShiftRight
     | EqualTo
     | NotEqualTo
     | LessThan
     | LessThanOrEqual
     | GreaterThan
     | GreaterThanOrEqual
+
+type AssignOperator =
+    | SimpleAssign
+    | AddAssign
+    | SubtractAssign
+    | MultiplyAssign
+    | DivideAssign
+    | RemainderAssign
+    | BitAndAssign
+    | BitOrAssign
+    | BitXorAssign
+    | ShiftLeftAssign
+    | ShiftRightAssign
 
 type PatternSyntax =
     | WildcardPattern of TextRange
@@ -245,6 +279,7 @@ and ExpressionSyntax =
     | LabeledExpression of Token * ExpressionSyntax * TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
+    | GroupedExpression of ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
     | MemberExpression of ExpressionSyntax * Token option * TextRange
     | BracketExpression of ExpressionSyntax * BracketItemSyntax list * TextRange
@@ -269,8 +304,8 @@ and StatementSyntax =
     | ConstantStatement of ConstantSyntax
     | BindingStatement of BindingKind * Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | TupleBindingStatement of BindingKind * Token list * ExpressionSyntax * TextRange
-    | AssignmentStatement of Token * ExpressionSyntax * TextRange
-    | FieldAssignmentStatement of ExpressionSyntax * ExpressionSyntax * TextRange
+    | AssignmentStatement of Token * AssignOperator * ExpressionSyntax * TextRange
+    | FieldAssignmentStatement of ExpressionSyntax * AssignOperator * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * bool * TextRange
@@ -356,6 +391,7 @@ and TypeDeclarationKindSyntax =
 and CaseSyntax =
     { Name: Token option
       Payload: TypeSyntax list
+      Discriminant: ExpressionSyntax option
       Range: TextRange }
 
 type AssociatedTypeSyntax =
@@ -638,21 +674,64 @@ module Lexer =
                 | ']' -> addSingle RightBracket start
                 | '{' -> addSingle LeftBrace start
                 | '}' -> addSingle RightBrace start
+                | '+' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken PlusEqual start index
                 | '+' -> addSingle Plus start
+                | '-' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken MinusEqual start index
                 | '-' -> addSingle Minus start
+                | '*' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken StarEqual start index
                 | '*' -> addSingle Star start
+                | '/' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken SlashEqual start index
                 | '/' -> addSingle Slash start
+                | '%' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken PercentEqual start index
                 | '%' -> addSingle Percent start
+                | '&' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken AmpersandEqual start index
+                | '&' -> addSingle Ampersand start
+                | '^' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken CaretEqual start index
+                | '^' -> addSingle Caret start
+                | '~' -> addSingle Tilde start
                 | '@' -> addSingle At start
                 | '=' when index < text.Length && text[index] = '>' ->
                     index <- index + 1
                     addToken FatArrow start index
                 | '=' -> pair EqualEqual Equal
+                | '<' when index < text.Length && text[index] = '<' ->
+                    index <- index + 1
+
+                    if index < text.Length && text[index] = '=' then
+                        index <- index + 1
+                        addToken LessLessEqual start index
+                    else
+                        addToken LessLess start index
                 | '<' -> pair LessEqual Less
+                | '>' when index < text.Length && text[index] = '>' ->
+                    index <- index + 1
+
+                    if index < text.Length && text[index] = '=' then
+                        index <- index + 1
+                        addToken GreaterGreaterEqual start index
+                    else
+                        addToken GreaterGreater start index
                 | '>' -> pair GreaterEqual Greater
                 | '!' when index < text.Length && text[index] = '=' ->
                     index <- index + 1
                     addToken BangEqual start index
+                | '|' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken PipeEqual start index
                 | '|' -> addSingle Pipe start
                 | _ ->
                     addSingle Invalid start
@@ -714,6 +793,7 @@ module Parser =
         | LabeledExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
+        | GroupedExpression(_, range)
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
         | BracketExpression(_, _, range)
@@ -1368,7 +1448,7 @@ module Parser =
             left
 
         and parseComparison () =
-            let mutable left = parseSum ()
+            let mutable left = parseBitOr ()
             let mutable running = true
             let mutable depth = 0
 
@@ -1404,11 +1484,140 @@ module Parser =
                         depth <- depth + 1
                         let start = expressionStart left in
                         advance () |> ignore
-                        left <- BinaryExpression(left, operator, parseSum (), rangeFrom start)
+                        left <- BinaryExpression(left, operator, parseBitOr (), rangeFrom start)
                     | Some _ ->
                         recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
                         running <- false
                     | None -> running <- false
+
+            left
+
+        and isUngroupedArithmetic expression =
+            match expression with
+            | BinaryExpression(_, (Add | Subtract | Multiply | Divide | Remainder), _, _) -> true
+            | _ -> false
+
+        and isUngroupedBit expression =
+            match expression with
+            | BinaryExpression(_, (BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight), _, _)
+            | UnaryExpression(BitNot, _, _) -> true
+            | _ -> false
+
+        and rejectMixedFamilies operator range left right =
+            let operatorIsBit =
+                match operator with
+                | BitAnd
+                | BitOr
+                | BitXor
+                | ShiftLeft
+                | ShiftRight -> true
+                | _ -> false
+
+            let operatorIsArithmetic =
+                match operator with
+                | Add
+                | Subtract
+                | Multiply
+                | Divide
+                | Remainder -> true
+                | _ -> false
+
+            if
+                (operatorIsBit && (isUngroupedArithmetic left || isUngroupedArithmetic right))
+                || (operatorIsArithmetic && (isUngroupedBit left || isUngroupedBit right))
+            then
+                diagnostics.Add
+                    { Id = "SYN199"
+                      Range = range
+                      Message = "unparenthesized arithmetic and bitwise operators cannot mix" }
+
+        and parseBitOr () =
+            let mutable left = parseBitXor ()
+            let mutable running = true
+            let mutable depth = 0
+
+            while running do
+                match (current ()).Kind with
+                | Pipe when admitConstructedDepth depth ->
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    advance () |> ignore
+                    let right = parseBitXor ()
+                    rejectMixedFamilies BitOr (rangeFrom start) left right
+                    left <- BinaryExpression(left, BitOr, right, rangeFrom start)
+                | Pipe ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
+                | _ -> running <- false
+
+            left
+
+        and parseBitXor () =
+            let mutable left = parseBitAnd ()
+            let mutable running = true
+            let mutable depth = 0
+
+            while running do
+                match (current ()).Kind with
+                | Caret when admitConstructedDepth depth ->
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    advance () |> ignore
+                    let right = parseBitAnd ()
+                    rejectMixedFamilies BitXor (rangeFrom start) left right
+                    left <- BinaryExpression(left, BitXor, right, rangeFrom start)
+                | Caret ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
+                | _ -> running <- false
+
+            left
+
+        and parseBitAnd () =
+            let mutable left = parseShift ()
+            let mutable running = true
+            let mutable depth = 0
+
+            while running do
+                match (current ()).Kind with
+                | Ampersand when admitConstructedDepth depth ->
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    advance () |> ignore
+                    let right = parseShift ()
+                    rejectMixedFamilies BitAnd (rangeFrom start) left right
+                    left <- BinaryExpression(left, BitAnd, right, rangeFrom start)
+                | Ampersand ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
+                | _ -> running <- false
+
+            left
+
+        and parseShift () =
+            let mutable left = parseSum ()
+            let mutable running = true
+            let mutable depth = 0
+
+            while running do
+                let operator =
+                    match (current ()).Kind with
+                    | LessLess -> Some ShiftLeft
+                    | GreaterGreater -> Some ShiftRight
+                    | _ -> None
+
+                match operator with
+                | Some operator when admitConstructedDepth depth ->
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    advance () |> ignore
+                    let right = parseSum ()
+                    rejectMixedFamilies operator (rangeFrom start) left right
+                    left <- BinaryExpression(left, operator, right, rangeFrom start)
+                | Some _ ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
+                | None -> running <- false
 
             left
 
@@ -1423,14 +1632,10 @@ module Parser =
                     depth <- depth + 1
                     let start = expressionStart left
                     advance () |> ignore
+                    let right = parseProduct ()
+                    rejectMixedFamilies (if kind = Plus then Add else Subtract) (rangeFrom start) left right
 
-                    left <-
-                        BinaryExpression(
-                            left,
-                            (if kind = Plus then Add else Subtract),
-                            parseProduct (),
-                            rangeFrom start
-                        )
+                    left <- BinaryExpression(left, (if kind = Plus then Add else Subtract), right, rangeFrom start)
                 | Plus
                 | Minus ->
                     recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
@@ -1457,7 +1662,9 @@ module Parser =
                     depth <- depth + 1
                     let start = expressionStart left in
                     advance () |> ignore
-                    left <- BinaryExpression(left, operator, parseUnary (), rangeFrom start)
+                    let right = parseUnary ()
+                    rejectMixedFamilies operator (rangeFrom start) left right
+                    left <- BinaryExpression(left, operator, right, rangeFrom start)
                 | Some _ ->
                     recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
                     running <- false
@@ -1502,6 +1709,9 @@ module Parser =
                 let start = (advance ()).Range.Start in UnaryExpression(Negate, parseUnary (), rangeFrom start)
             elif at NotKeyword then
                 let start = (advance ()).Range.Start in UnaryExpression(Not, parseUnary (), rangeFrom start)
+            elif at Tilde then
+                let start = (advance ()).Range.Start
+                UnaryExpression(BitNot, parseUnary (), rangeFrom start)
             else
                 parsePrimary ()
 
@@ -1872,7 +2082,7 @@ module Parser =
                     TupleExpression(values |> Seq.toList, rangeFrom start)
                 else
                     expect "SYN018" RightParen "expected ')'" |> ignore
-                    first
+                    GroupedExpression(first, rangeFrom start)
             | LeftBracket ->
                 let start = (advance ()).Range.Start
 
@@ -2157,21 +2367,66 @@ module Parser =
                 let reason = expect "SYN094" String "expected unsafe reason string"
                 UnsafeStatement(reason, parseBlock (), rangeFrom start)
             | LeftBrace -> BlockStatement(parseBlock (), rangeFrom start)
-            | Identifier when position + 1 < tokens.Length && tokens[position + 1].Kind = Equal ->
+            | Identifier when
+                position + 1 < tokens.Length
+                && (match tokens[position + 1].Kind with
+                    | Equal
+                    | PlusEqual
+                    | MinusEqual
+                    | StarEqual
+                    | SlashEqual
+                    | PercentEqual
+                    | AmpersandEqual
+                    | PipeEqual
+                    | CaretEqual
+                    | LessLessEqual
+                    | GreaterGreaterEqual -> true
+                    | _ -> false)
+                ->
                 let name = advance ()
-                advance () |> ignore
+
+                let operator =
+                    match (advance ()).Kind with
+                    | PlusEqual -> AddAssign
+                    | MinusEqual -> SubtractAssign
+                    | StarEqual -> MultiplyAssign
+                    | SlashEqual -> DivideAssign
+                    | PercentEqual -> RemainderAssign
+                    | AmpersandEqual -> BitAndAssign
+                    | PipeEqual -> BitOrAssign
+                    | CaretEqual -> BitXorAssign
+                    | LessLessEqual -> ShiftLeftAssign
+                    | GreaterGreaterEqual -> ShiftRightAssign
+                    | _ -> SimpleAssign
+
                 let value = parseExpression ()
                 expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
-                AssignmentStatement(name, value, rangeFrom start)
+                AssignmentStatement(name, operator, value, rangeFrom start)
             | _ ->
                 let expression = parseExpression ()
 
-                if at Equal then
+                let operator =
+                    match (current ()).Kind with
+                    | Equal -> Some SimpleAssign
+                    | PlusEqual -> Some AddAssign
+                    | MinusEqual -> Some SubtractAssign
+                    | StarEqual -> Some MultiplyAssign
+                    | SlashEqual -> Some DivideAssign
+                    | PercentEqual -> Some RemainderAssign
+                    | AmpersandEqual -> Some BitAndAssign
+                    | PipeEqual -> Some BitOrAssign
+                    | CaretEqual -> Some BitXorAssign
+                    | LessLessEqual -> Some ShiftLeftAssign
+                    | GreaterGreaterEqual -> Some ShiftRightAssign
+                    | _ -> None
+
+                match operator with
+                | Some operator ->
                     advance () |> ignore
                     let value = parseExpression ()
                     expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
-                    FieldAssignmentStatement(expression, value, rangeFrom start)
-                else
+                    FieldAssignmentStatement(expression, operator, value, rangeFrom start)
+                | None ->
                     expect "SYN013" Semicolon "expected ';' after expression" |> ignore
                     ExpressionStatement(expression, rangeFrom start)
 
@@ -2963,6 +3218,14 @@ module Parser =
 
                 let name = expect "SYN041" Identifier "expected sum type name"
                 let genericParameters = parseGenericParameters ()
+
+                let representation =
+                    if kind <> UnionDeclaration && at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
                 let constraints = parseConstraints ()
                 expect "SYN042" LeftBrace "expected '{' after sum type name" |> ignore
                 let cases = ResizeArray<CaseSyntax>()
@@ -2995,8 +3258,12 @@ module Parser =
 
                         let caseName = expect "SYN043" Identifier "expected case name"
                         let payload = ResizeArray<TypeSyntax>()
+                        let mutable discriminant = None
 
-                        if at LeftParen then
+                        if at Equal then
+                            advance () |> ignore
+                            discriminant <- Some(parseExpression ())
+                        elif at LeftParen then
                             advance () |> ignore
 
                             if not (at RightParen) then
@@ -3013,6 +3280,7 @@ module Parser =
                         cases.Add
                             { Name = caseName
                               Payload = payload |> Seq.toList
+                              Discriminant = discriminant
                               Range = rangeFrom caseStart }
 
                         if at Comma then
@@ -3040,7 +3308,7 @@ module Parser =
                       Name = name
                       GenericParameters = genericParameters
                       Constraints = constraints
-                      Representation = None
+                      Representation = representation
                       Fields = []
                       Cases = cases |> Seq.toList
                       Constants = memberConstants |> Seq.toList

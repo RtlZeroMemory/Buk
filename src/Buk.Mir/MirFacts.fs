@@ -528,6 +528,8 @@ module internal MirFacts =
         | MirMultiply
         | MirDivide
         | MirRemainder
+        | MirShiftLeft
+        | MirShiftRight
         | MirSpanPrefix
         | MirSpanSuffix
         | MirMutableSpanSplitAt
@@ -1218,6 +1220,7 @@ module internal MirFacts =
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                 | MirAtomicOperation(_, _, arguments) ->
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                | MirIntegerNamed(_, arguments) -> nested arguments
                 | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease),
                            value) ->
                     EffectFacts.join

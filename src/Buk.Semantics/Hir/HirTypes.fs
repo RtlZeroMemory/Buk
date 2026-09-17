@@ -96,6 +96,11 @@ module internal HirTypes =
             | HirMultiply -> Some BoundMultiply
             | HirDivide -> Some BoundDivide
             | HirRemainder -> Some BoundRemainder
+            | HirBitAnd -> Some BoundBitAnd
+            | HirBitOr -> Some BoundBitOr
+            | HirBitXor -> Some BoundBitXor
+            | HirShiftLeft -> Some BoundShiftLeft
+            | HirShiftRight -> Some BoundShiftRight
             | HirEqual -> Some BoundEqual
             | HirNotEqual -> Some BoundNotEqual
             | HirLess -> Some BoundLess
@@ -121,10 +126,18 @@ module internal HirTypes =
                 | HirBooleanConstant boolean -> Some(term (ScalarValue(ScalarBoolean boolean)))
                 | HirConstantParameter parameter -> Some(term (ScalarParameter parameter))
                 | HirAssociatedConstant selection -> Some(term (ScalarAssociatedConstant selection))
-                | HirUnary((HirNegate | HirNot) as operation, operand) ->
+                | HirUnary((HirNegate | HirNot | HirBitNot) as operation, operand) ->
                     convert (depth + 1) operand
                     |> Option.map (fun operand ->
-                        term (ScalarUnary((if operation = HirNegate then BoundNegate else BoundNot), operand)))
+                        term (
+                            ScalarUnary(
+                                (match operation with
+                                 | HirNegate -> BoundNegate
+                                 | HirBitNot -> BoundBitNot
+                                 | _ -> BoundNot),
+                                operand
+                            )
+                        ))
                 | HirBinary(left, operation, right) ->
                     binary operation
                     |> Option.bind (fun operation ->
@@ -1034,7 +1047,8 @@ module internal HirTypes =
                 |> List.tryFind (fun field -> field.Name = name)
                 |> Option.exists (fun field -> validBoundaryPath field.Type rest)
             | HirUnion
-            | HirEnum ->
+            | HirEnum
+            | HirFlagsEnum ->
                 definition.Cases
                 |> List.tryFind (fun case -> case.Name = name)
                 |> Option.exists (fun case ->
@@ -1505,7 +1519,7 @@ module internal HirTypes =
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
             | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
+                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
                         _) -> true
             | HirUnary(HirNegate, _) -> true
             | HirTransfer(_, _, nested)
@@ -1718,11 +1732,13 @@ module internal HirTypes =
                 not definition.Cases.IsEmpty
                 || elements.Length <> definition.Fields.Length
                 || List.exists2 (fun element field -> element <> field.Type) elements definition.Fields
-            | HirEnum ->
+            | HirEnum
+            | HirFlagsEnum ->
+                // Flags are tag-only finite scalars. Treating HirFlagsEnum as
+                // unconditionally invalid rejected every well-formed flags type.
                 not definition.Fields.IsEmpty
                 || definition.Cases.IsEmpty
                 || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
-            | HirFlagsEnum -> true
             | HirUnion -> not definition.Fields.IsEmpty
             | HirOpaque representation ->
                 definition.Fields.Length <> 1
@@ -1778,6 +1794,20 @@ module internal HirTypes =
                 || fixedArrays[storage].Length <> capacity
                 || payload = builtins.Allocator)
 
+        || FiniteScalarAdmission.invalid
+            (IntegerConversion.admitted builtins)
+            (match definition.Kind with
+             | HirEnum -> true
+             | _ -> false)
+            (match definition.Kind with
+             | HirFlagsEnum -> true
+             | _ -> false)
+            definition.FiniteScalar
+            (definition.Cases
+             |> List.map (fun case ->
+                 { DiscriminantBits = case.DiscriminantBits
+                   FlagsRole = case.FlagsRole
+                   HasFields = not case.Fields.IsEmpty }))
 
     let prepareTypes
         (
@@ -2227,7 +2257,8 @@ module internal HirTypes =
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
-                          Cases = [] }
+                          Cases = []
+                          FiniteScalar = None }
                 else
                     templates
                     |> Map.tryFind application.TemplateTypeId
@@ -3054,6 +3085,7 @@ module internal HirTypes =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirAtomicOperation(_, _, values)
+            | HirIntegerNamed(_, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, nested)
             | HirPass(_, _, _, _, nested)

@@ -152,6 +152,7 @@ module internal ProjectionRehydration =
             function
             | "negate" -> Some HirNegate
             | "not" -> Some HirNot
+            | "bitnot" -> Some HirBitNot
             | "integer-exact" -> Some(HirIntegerConvert ExactIntegerConversion)
             | "integer-truncate" -> Some(HirIntegerConvert TruncatingIntegerConversion)
             | "null-pointer" -> Some HirNullPointer
@@ -230,6 +231,11 @@ module internal ProjectionRehydration =
             | "multiply" -> Some HirMultiply
             | "divide" -> Some HirDivide
             | "remainder" -> Some HirRemainder
+            | "bitand" -> Some HirBitAnd
+            | "bitor" -> Some HirBitOr
+            | "bitxor" -> Some HirBitXor
+            | "shift-left" -> Some HirShiftLeft
+            | "shift-right" -> Some HirShiftRight
             | "equal" -> Some HirEqual
             | "not-equal" -> Some HirNotEqual
             | "less" -> Some HirLess
@@ -655,6 +661,14 @@ module internal ProjectionRehydration =
                                         )
                                     )))
                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR atomic operation")
+                | "integer-named", [], [], [], [ operation ], operands ->
+                    match IntegerNamedOperation.tryParse operation with
+                    | Some operation ->
+                        operands
+                        |> List.map expression
+                        |> collect
+                        |> Result.bind (fun operands -> finish (HirIntegerNamed(operation, operands)))
+                    | None -> Error(VerificationFailed "BKI229 malformed generic HIR named integer operation")
                 | "structured-callback-scope", [ targetKey ], [], [], [], operands ->
                     required resolveFunction "structured callback scope primitive" targetKey
                     |> Result.bind (fun target ->

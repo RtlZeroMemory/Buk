@@ -194,11 +194,15 @@ catch_expr      = logical_or, [ "catch", match_body ] ;
 logical_or      = logical_and, { "or", logical_and } ;
 logical_and     = equality, { "and", equality } ;
 equality        = comparison, { ( "==" | "!=" ), comparison } ;
-comparison      = sum, { ( "<" | "<=" | ">" | ">=" ), sum |
+comparison      = bit_or, { ( "<" | "<=" | ">" | ">=" ), bit_or |
                   "is", [ "not" ], pattern } ;
+bit_or          = bit_xor, { "|", bit_xor } ;
+bit_xor         = bit_and, { "^", bit_and } ;
+bit_and         = shift, { "&", shift } ;
+shift           = sum, { ( "<<" | ">>" ), sum } ;
 sum             = product, { ( "+" | "-" ), product } ;
 product         = unary, { ( "*" | "/" | "%" ), unary } ;
-unary           = { "-" | "not" | "change" | "await" | "expr" |
+unary           = { "-" | "~" | "not" | "change" | "await" | "expr" |
                     "fail" | "attempt" | "try" | "expand" }, take_expr ;
 take_expr       = postfix | "take", postfix, [ "with", product_update_body ] ;
 postfix         = primary, { call | member | postfix_bracket } ;
@@ -231,7 +235,8 @@ call            = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument        = [ argument_label, ":" ], expression ;
 argument_label  = name | "in" | "into" ;
 member          = ".", name ;
-assign_op       = "=" | "+=" | "-=" | "*=" | "/=" ;
+assign_op       = "=" | "+=" | "-=" | "*=" | "/=" | "%=" |
+                  "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 tuple_pattern   = "(", pattern, { ",", pattern }, ")" ;
 product_pattern = "{", [ field_pattern, { ",", field_pattern } ], "}" ;
 field_pattern   = name, [ ":", pattern ] | ".." ;
@@ -348,16 +353,12 @@ with authority derived from the subject and does not implicitly Take it.
 ## Accepted future expression and contract extensions
 
 The productions above describe the admitted baseline subject to each topic's
-implementation inventory. The following 2026-09-14 amendments are designed
-targets; CORE-PATTERN-EXIT-001 is admitted below, while the remaining targets
-are not source admission.
-
-CORE-BITS-001 inserts bit_or, bit_xor, bit_and and shift between comparison and
-sum, strongest last in that order. Shift operands are sums; bit-and operands are
-shifts. Equality remains outside comparison. Add unary ~ and assignments
-%=, &=, |=, ^=, <<=, >>=. Binding rejects an unparenthesized edge between
-arithmetic (+ - * / %) and bit (& | ^ << >>) operator families. Bracket generics,
-closure bars, pattern alternatives and incomplete tokens keep one lexer/parser.
+implementation inventory. CORE-BITS-001 bit/shift/complement/compound-assign
+forms and CORE-ENUM-001 representation/discriminant clauses are in that
+baseline. Binding rejects an unparenthesized edge between arithmetic
+(+ - * / %) and bit (& | ^ << >>) operator families. The following 2026-09-14
+amendments remain designed targets; CORE-PATTERN-EXIT-001 is admitted below,
+while the remaining targets are not source admission.
 
 CORE-RANGE-001 inserts a nonassociative range expression between comparison and
 bit_or: bit_or followed optionally by (.. or ..=) and another bit_or. A comparison
@@ -375,10 +376,6 @@ CORE-OPAQUE-AGGREGATE-001 adds sealed struct/sealed union using ordinary
 aggregate bodies and module-owned construction/field authority. It also admits
 opaque Name with an inline hidden product body under the existing opaque owner.
 N2 supersedes the earlier opaque-aggregate spelling; no dual form is retained.
-CORE-ENUM-001 adds an optional integer representation clause and constant
-discriminants to tag-only enums; flags use an unsigned representation with
-atomic/composite declarations. Their const members and conversion admission
-follow [types](types.md#finite-scalar-enums).
 CORE-NAMED-OPAQUE-001 later permits opaque Name: opaque Interface[...] under
 the bounded [static representation rule](generics-interfaces.md#named-opaque-static-representations).
 These later forms use S12's named-slot grammar without expanding S12's scope.

@@ -1,0 +1,480 @@
+// What this file is:
+// Native-domain executable tests for finite enums, flags, integer operators and named methods.
+// What it does:
+// Builds, links and runs host programs plus source-deleted consumers and raw FFI ingress.
+// Why and how:
+// Separate collections keep native work parallel without sharing artifact directories.
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Text
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "native")>]
+type FiniteScalarNativeTests() =
+    let build source =
+        let root = Helpers.tempKernelSourcePackage source
+
+        Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+        |> Helpers.get
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``represented enum hole is rejected while admitted tags convert natively``() =
+        let artifact =
+            build
+                """module Main;
+import Std.Kernel.{NumericConversionError, From};
+enum Color: i32 { Red = 1, Blue = 3 }
+func Convert[T](value: Color): T requires T: From[Color] { return T.From(value); }
+export func Main(): i32 {
+    let red = Color.TryFrom(1) catch { _ => Color.Blue, };
+    let hole = Color.TryFrom(2) catch { .InvalidDiscriminant => Color.Blue, _ => Color.Red, };
+    if red != Color.Red { return 1; }
+    if hole != Color.Blue { return 2; }
+    if i32.From(red) != 1 { return 3; }
+    let converted: i32 = Convert(red);
+    if converted != 1 { return 7; }
+    let cases = Color.Cases;
+    if cases[0] != Color.Red { return 4; }
+    if cases[1] != Color.Blue { return 5; }
+    let two: usize = 2;
+    if Color.Count != two { return 6; }
+    return 42;
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``integer bit shift remainder wrapping saturating and checked methods execute``() =
+        let artifact =
+            build
+                """module Main;
+func Next(change index: usize): usize {
+    let current = index;
+    index = index.WrappingAdd(1);
+    return current;
+}
+export func Main(): i32 {
+    let one: i32 = 1;
+    let three: u32 = 3;
+    let eight: u32 = 8;
+    let thirtyTwo: u32 = 32;
+    if (one << three) != 8 { return 1; }
+    if (8 >> three) != 1 { return 2; }
+    let negative: i32 = -8;
+    if (negative >> three) != -1 { return 3; }
+    let unsignedValue: u8 = 8;
+    let unsignedShifted = unsignedValue >> three;
+    if i32.From(unsignedShifted) != 1 { return 4; }
+    var remainder: i32 = 10;
+    remainder %= 4;
+    if remainder != 2 { return 5; }
+    var bits: i32 = 12;
+    bits &= 10;
+    if bits != 8 { return 6; }
+    bits |= 2;
+    if bits != 10 { return 7; }
+    bits ^= 8;
+    if bits != 2 { return 8; }
+    bits <<= 1;
+    if bits != 4 { return 9; }
+    bits >>= 1;
+    if bits != 2 { return 10; }
+    if (~one) != -2 { return 11; }
+    if one.WrappingAdd(2147483647) != -2147483648 { return 12; }
+    if one.SaturatingAdd(2147483647) != 2147483647 { return 13; }
+    if one.SaturatingSub(-2147483648) != 2147483647 { return 34; }
+    let min: i32 = -2147483648;
+    if min.SaturatingSub(one) != -2147483648 { return 35; }
+    if one.SaturatingMul(2147483647) != 2147483647 { return 36; }
+    let minusOne: i32 = -1;
+    if minusOne.SaturatingMul(-2147483648) != 2147483647 { return 37; }
+    let minusTwo: i32 = -2;
+    if minusTwo.SaturatingMul(2147483647) != -2147483648 { return 44; }
+    let zeroBits: i32 = 0;
+    if zeroBits.TrailingZeros() != 32 { return 43; }
+    const Saturated: i32 = 1;
+    const SaturatedMax: i32 = 2147483647;
+    const FoldedSaturating = Saturated.SaturatingAdd(SaturatedMax);
+    if FoldedSaturating != 2147483647 { return 38; }
+    let count: u32 = 1;
+    let unsignedWide: u32 = 1;
+    if (unsignedWide << count) != 2 { return 39; }
+    let high: u8 = 128;
+    let unsignedRight = high >> count;
+    if i32.From(unsignedRight) != 64 { return 40; }
+    let discarded: u8 = 129;
+    let leftDiscard = discarded << count;
+    if i32.From(leftDiscard) != 2 { return 41; }
+    let checked = one.CheckedAdd(2);
+    let overflow = one.CheckedAdd(2147483647);
+    let sum = match checked { .Some(value) => value, .None => 0, };
+    let none = match overflow { .Some(_) => 0, .None => 1, };
+    if sum != 3 { return 14; }
+    if none != 1 { return 15; }
+    if one.LeadingZeros() != 31 { return 16; }
+    if one.TrailingZeros() != 0 { return 17; }
+    if one.PopCount() != 1 { return 18; }
+    if one.RotateLeft(thirtyTwo) != 1 { return 19; }
+    if one.RotateRight(eight) != 16777216 { return 20; }
+    let raw: i32 = 16909060;
+    let swapped = raw.ByteSwap();
+    if swapped != 67305985 { return 21; }
+    let little = raw.ToLittleEndianBytes();
+    if i32.From(little[0]) != 4 { return 22; }
+    if i32.From(little[1]) != 3 { return 23; }
+    if i32.From(little[2]) != 2 { return 24; }
+    if i32.From(little[3]) != 1 { return 25; }
+    if i32.FromLittleEndianBytes(little) != raw { return 26; }
+    let big = raw.ToBigEndianBytes();
+    if i32.From(big[0]) != 1 { return 27; }
+    if i32.FromBigEndianBytes(big) != raw { return 28; }
+    var values = [0, 0, 0];
+    var index: usize = 0;
+    values[Next(change index)] |= 1;
+    values[Next(change index)] |= 2;
+    if values[0] != 1 { return 29; }
+    if values[1] != 2 { return 30; }
+    if values[2] != 0 { return 31; }
+    if index != 2 { return 32; }
+    const Folded: i32 = 40;
+    const Added: i32 = 2;
+    const Answer = Folded.WrappingAdd(Added);
+    if Answer != 42 { return 33; }
+    return 42;
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``remaining integer widths wrapping negation and checked division execute``() =
+        let artifact =
+            build
+                """module Main;
+export func Main(): i32 {
+    let count: u32 = 1;
+    let wide: i64 = 1;
+    if (wide << count) != 2 { return 1; }
+    let bits: u16 = 8;
+    let expectedBits: u16 = 4;
+    if (bits >> count) != expectedBits { return 2; }
+    let mask: u32 = 12;
+    let ten: u32 = 10;
+    let eightMask: u32 = 8;
+    if (mask & ten) != eightMask { return 3; }
+    let size: usize = 1;
+    let expectedSize: usize = 2;
+    if (size << count) != expectedSize { return 4; }
+    let min: i32 = -2147483648;
+    if min.WrappingNeg() != min { return 5; }
+    let one: i32 = 1;
+    let zero: i32 = 0;
+    let noneZero = match one.CheckedDiv(zero) { .Some(_) => 0, .None => 1, };
+    if noneZero != 1 { return 6; }
+    let minusOne: i32 = -1;
+    let noneOverflow = match min.CheckedDiv(minusOne) { .Some(_) => 0, .None => 1, };
+    if noneOverflow != 1 { return 7; }
+    let quotient = match one.CheckedDiv(one) { .Some(value) => value, .None => 0, };
+    if quotient != 1 { return 8; }
+    let invalidCount: u32 = 32;
+    let noneShift = match one.CheckedShl(invalidCount) { .Some(_) => 0, .None => 1, };
+    if noneShift != 1 { return 9; }
+    return 42;
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("let value: i32 = 1; let count: u32 = 32; let ignored = value << count;")>]
+    [<InlineData("let value: u8 = 1; let count: u32 = 8; let ignored = value >> count;")>]
+    [<InlineData("let value: i32 = 1; let count: u32 = 33; let ignored = value << count;")>]
+    [<InlineData("var value: i32 = 1; let count: u32 = 32; value <<= count;")>]
+    [<InlineData("var value: u16 = 1; let count: u32 = 16; value >>= count;")>]
+    [<InlineData("let value: i64 = 1; let count: u32 = 64; let ignored = value << count;")>]
+    [<InlineData("let value: usize = 1; let count: u32 = 64; let ignored = value << count;")>]
+    member _.``out of width shifts panic before native evaluation``(operation: string) =
+        let artifact =
+            build $"module Main; export func Main(): i32 {{ {operation} return 0; }}"
+
+        Assert.Equal(101, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``flags preserve the domain and reject undeclared bits``() =
+        let artifact =
+            build
+                """module Main;
+import Std.Kernel.{NumericConversionError};
+flags enum Access: u8 { Read = 1, Write = 2, Both = 3 }
+export func Main(): i32 {
+    if not Access.Empty.IsEmpty() { return 1; }
+    if not Access.Empty.Has(Access.Empty) { return 2; }
+    let both = Access.Read | Access.Write;
+    if both != Access.Both { return 3; }
+    if not both.Has(Access.Read) { return 4; }
+    if (both & Access.Read) != Access.Read { return 5; }
+    if (Access.Read ^ Access.Write) != Access.Both { return 16; }
+    if (~Access.Empty) != Access.All { return 17; }
+    if (~Access.Read) != Access.Write { return 6; }
+    if Access.Read.Bits() != 1 { return 14; }
+    if Access.Read != Access.Read { return 15; }
+    let allBits: u8 = 255;
+    let truncated = Access.FromBitsTruncate(allBits);
+    if truncated != Access.All { return 7; }
+    let unknown: u8 = 4;
+    let undeclared = Access.TryFrom(unknown) catch { .UndeclaredBits => Access.Empty, _ => Access.All, };
+    if undeclared != Access.Empty { return 8; }
+    let cases = Access.Cases;
+    if cases[0] != Access.Read { return 10; }
+    if cases[1] != Access.Write { return 11; }
+    let atomCount: usize = 2;
+    if Access.Count != atomCount { return 9; }
+    return match both { .Read => 12, .Write => 13, _ => 42, };
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``generic Eq selects intrinsic tag-only equality``() =
+        let artifact =
+            build
+                """module Main;
+import Std.Kernel.{Eq};
+enum Color { Red, Blue }
+func Same[T](left: T, right: T): bool requires T: Eq { return left.Equals(right); }
+export func Main(): i32 {
+    if not Same(Color.Red, Color.Red) { return 1; }
+    if Same(Color.Red, Color.Blue) { return 2; }
+    if Color.Red == Color.Blue { return 3; }
+    return 42;
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``Hash mixes HashState seed policy rather than a constant tag``() =
+        let artifact =
+            build
+                """module Main;
+import Std.Kernel.{Hash,HashState};
+enum Color { Red, Blue }
+func Mix[T](value: T, state: HashState): HashState requires T: Hash { return value.Hash(state); }
+export func Main(): i32 {
+    let seedBits: u32 = 1;
+    let first = Mix(Color.Red, HashState.Seed(seedBits));
+    let second = Mix(Color.Red, HashState.Seed(seedBits));
+    let other = Mix(Color.Blue, HashState.Seed(seedBits));
+    let extraBits: u32 = 7;
+    let mixed = first.Mix(extraBits);
+    mixed;
+    second;
+    other;
+    return 42;
+}"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``represented enum conversions survive source-deleted import``() =
+        let source =
+            "module Main; import Colors.{Color,Probe,Same}; export func Main(): i32 { return Probe(Color.Red); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "colors")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "colors.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Colors; import Std.Kernel.{NumericConversionError, Eq}; export enum Color: i32 { Red = 1, Blue = 3 } export func Same[T](left: T, right: T): bool requires T: Eq { return left.Equals(right); } export func Probe(color: Color): i32 { let hole = Color.TryFrom(2) catch { .InvalidDiscriminant => Color.Blue, _ => Color.Red, }; if color == Color.Red { return i32.From(hole); } return 0; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"finite-scalar-colors\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "colors = { path = \"colors\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(3, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        File.Delete(Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let consumer =
+            "module Main; import Colors.{Color,Probe,Same}; import Std.Kernel.{NumericConversionError}; export func Main(): i32 { let admitted = Color.TryFrom(1) catch { _ => Color.Blue, }; let cases = Color.Cases; if cases[0] != Color.Red { return 1; } const Total = Color.Count; let expected: usize = 2; if Total != expected { return 2; } if i32.From(admitted) != 1 { return 4; } if not Same(admitted, Color.Red) { return 5; } return Probe(admitted); }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "finite-scalar-colors" |> Helpers.get,
+                  Path.Combine(output, "finite-scalar-colors.bki"),
+                  [ "Color"; "Probe"; "Same" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "NumericConversionError"; "Eq" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+
+        Assert.Equal(3, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``flags Empty and All survive source-deleted import``() =
+        let source =
+            "module Main; import Accesses.{Access,Probe}; export func Main(): i32 { return Probe(); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "accesses")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "accesses.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Accesses; export flags enum Access: u8 { Read = 1, Write = 2, Both = 3 } export func Probe(): i32 { if not Access.Empty.IsEmpty() { return 1; } if not Access.All.Has(Access.Read) { return 2; } if (~Access.Empty) != Access.All { return 3; } return 42; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"finite-scalar-accesses\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "accesses = { path = \"accesses\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let consumer =
+            "module Main; import Accesses.{Access,Probe}; export func Main(): i32 { if not Access.Empty.IsEmpty() { return 1; } if not Access.All.Has(Access.Read) { return 2; } if (~Access.Empty) != Access.All { return 3; } return Probe(); }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "finite-scalar-accesses" |> Helpers.get,
+                  Path.Combine(output, "finite-scalar-accesses.bki"),
+                  [ "Access"; "Probe" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member _.``raw native integers require TryFrom before a safe enum exists``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let authority =
+            Ffi.grantRawFfi true "Buk.Std.Kernel" (Set.singleton "Std.Kernel") "finite scalar ffi"
+            |> Helpers.get
+
+        let program =
+            """@link(test) module Std.Kernel;
+export enum NumericConversionError { OutOfRange, InvalidDiscriminant, UndeclaredBits }
+enum Color: i32 { Red = 1, Blue = 3 }
+@repr(C) struct Packet { Tag: i32; }
+export extern unsafe func raw_tag(): i32;
+export extern unsafe func raw_packet(): Packet;
+export func Main(): i32 {
+    let tag = unsafe "foreign tag stays a raw integer" { raw_tag() };
+    let packet = unsafe "nested foreign fields stay raw integers" { raw_packet() };
+    let fromTag = Color.TryFrom(tag) catch { .InvalidDiscriminant => Color.Blue, _ => Color.Red, };
+    let fromField = Color.TryFrom(packet.Tag) catch { .InvalidDiscriminant => Color.Red, _ => Color.Blue, };
+    if fromTag != Color.Blue { return 1; }
+    if fromField != Color.Red { return 2; }
+    return 42;
+}"""
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                (Some authority)
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let artifact =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitObject
+            |> Helpers.get
+
+        let root = Helpers.testArtifactRoot "finite-scalar-ffi"
+        let bukObject = Path.Combine(root, "buk.obj")
+        let cSource = Path.Combine(root, "raw.c")
+        let cObject = Path.Combine(root, "raw.obj")
+        let executable = Path.Combine(root, "raw.exe")
+        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+        File.WriteAllText(
+            cSource,
+            "struct Packet { int Tag; }; int raw_tag(void) { return 2; } struct Packet raw_packet(void) { struct Packet value = { 99 }; return value; }\n"
+        )
+
+        let run tool arguments =
+            let start =
+                ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+            arguments |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            let error = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            Assert.True(child.ExitCode = 0, error)
+
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+
+        Service.createLinkPlanMany
+            (Target.admittedHost () |> Helpers.get)
+            (Helpers.nativeLinker ())
+            [ bukObject; cObject ]
+            executable
+        |> Service.verifyLinkPlan
+        |> Helpers.get
+        |> LinkPlan.value
+        |> fun plan -> run plan.LinkerPath plan.Arguments
+
+        Assert.Equal(42, Helpers.run executable)

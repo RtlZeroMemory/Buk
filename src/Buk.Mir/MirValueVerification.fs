@@ -132,12 +132,40 @@ module internal MirValueVerification =
                 | None, None -> false)
 
         let isInteger typeId =
-            typeId = builtins.I32
-            || typeId = builtins.I64
-            || typeId = builtins.U8
-            || typeId = builtins.U16
-            || typeId = builtins.U32
-            || typeId = builtins.USize
+            (IntegerConversion.admitted builtins typeId).IsSome
+
+        let rec nominalDefinition visiting typeId =
+            if Set.contains typeId visiting then
+                None
+            else
+                let visiting = Set.add typeId visiting
+
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition -> Some definition
+                | None ->
+                    match Map.tryFind typeId boundaryTypes.Templates with
+                    | Some definition -> Some definition
+                    | None ->
+                        match Map.tryFind typeId typeApplications with
+                        | Some application -> nominalDefinition visiting application.TemplateTypeId
+                        | None ->
+                            match Map.tryFind typeId boundaryTypes.ApplicationTemplates with
+                            | Some templateId -> nominalDefinition visiting templateId
+                            | None -> None
+
+        let tagOnly typeId =
+            match nominalDefinition Set.empty typeId with
+            | Some definition ->
+                match definition.Kind with
+                | MirEnum
+                | MirFlagsEnum -> definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty)
+                | _ -> false
+            | None -> false
+
+        let flagsType typeId =
+            match nominalDefinition Set.empty typeId with
+            | Some definition -> definition.Kind = MirFlagsEnum && definition.FiniteScalar.IsSome
+            | None -> false
 
         let authenticatedApplication identity typeId =
             match Map.tryFind identity authenticatedTypes, Map.tryFind typeId typeApplications with
@@ -732,8 +760,20 @@ module internal MirValueVerification =
                     verify operand
                 | MirUnary(MirNot, operand) when value.Type = builtins.Bool && operand.Type = builtins.Bool ->
                     verify operand
+                | MirUnary(MirBitNot, operand) when
+                    (isInteger operand.Type || flagsType operand.Type) && value.Type = operand.Type
+                    ->
+                    verify operand
                 | MirUnary(MirIntegerConvert mode, operand) when
-                    IntegerConversion.admits builtins mode operand.Type value.Type
+                    FiniteScalarConversion.admits
+                        builtins
+                        mode
+                        operand.Type
+                        value.Type
+                        (Map.tryFind operand.Type typeDefinitions |> Option.bind _.FiniteScalar)
+                        (Map.tryFind value.Type typeDefinitions
+                         |> Option.exists (fun definition -> definition.Kind = MirFlagsEnum))
+                        (Map.tryFind value.Type typeDefinitions |> Option.bind _.FiniteScalar)
                     ->
                     verify operand
                 | MirUnary(MirNullPointer, operand) ->
@@ -1788,20 +1828,120 @@ module internal MirValueVerification =
                         verified |> List.tryFind Result.isError |> Option.defaultValue (Ok())
                     else
                         Error "MIR083 invalid atomic operation"
-                | MirBinary(left, operation, right) when left.Type = right.Type ->
+                | MirIntegerNamed(operation, operands) ->
+                    let signed typeId =
+                        IntegerConversion.admitted builtins typeId |> Option.exists snd
+
+                    let width typeId =
+                        IntegerConversion.admitted builtins typeId |> Option.map fst
+
+                    let hashState typeId =
+                        Map.tryFind HashStateType authenticatedTypes = Some typeId
+
+                    let optionResult payload =
+                        Map.tryFind value.Type typeDefinitions |> Option.exists (validOption payload)
+
+                    let verifyOperands expected =
+                        if operands.Length <> expected then
+                            Error "MIR004 invalid arithmetic"
+                        else
+                            operands
+                            |> List.fold (fun state operand -> state |> Result.bind (fun () -> verify operand)) (Ok())
+
+                    match operation, operands with
+                    | IntegerHashMix, [ state; bits ] when
+                        hashState state.Type
+                        && value.Type = state.Type
+                        && (isInteger bits.Type || tagOnly bits.Type)
+                        ->
+                        verifyOperands 2
+                    | IntegerHashSeed, [ bits ] when hashState value.Type && bits.Type = builtins.U32 ->
+                        verifyOperands 1
+                    | IntegerWrappingNeg, [ operand ] when signed operand.Type && value.Type = operand.Type ->
+                        verifyOperands 1
+                    | (IntegerLeadingZeros | IntegerTrailingZeros | IntegerPopCount), [ operand ] when
+                        isInteger operand.Type && value.Type = builtins.U32
+                        ->
+                        verifyOperands 1
+                    | IntegerByteSwap, [ operand ] when isInteger operand.Type && value.Type = operand.Type ->
+                        verifyOperands 1
+                    | (IntegerToLittleEndianBytes | IntegerToBigEndianBytes), [ operand ] ->
+                        match width operand.Type, Map.tryFind value.Type fixedArrays with
+                        | Some bits, Some array when
+                            isInteger operand.Type
+                            && array.ElementTypeId = builtins.U8
+                            && array.Length = KnownExtent(uint64 (bits / 8))
+                            ->
+                            verifyOperands 1
+                        | _ -> Error "MIR004 invalid arithmetic"
+                    | (IntegerFromLittleEndianBytes | IntegerFromBigEndianBytes), [ bytes ] ->
+                        match width value.Type, Map.tryFind bytes.Type fixedArrays with
+                        | Some bits, Some array when
+                            isInteger value.Type
+                            && array.ElementTypeId = builtins.U8
+                            && array.Length = KnownExtent(uint64 (bits / 8))
+                            ->
+                            verifyOperands 1
+                        | _ -> Error "MIR004 invalid arithmetic"
+                    | (IntegerRotateLeft | IntegerRotateRight), [ operand; count ] when
+                        isInteger operand.Type && count.Type = builtins.U32 && value.Type = operand.Type
+                        ->
+                        verifyOperands 2
+                    | IntegerCheckedShl, [ operand; count ] when
+                        isInteger operand.Type && count.Type = builtins.U32 && optionResult operand.Type
+                        ->
+                        verifyOperands 2
+                    | (IntegerCheckedAdd | IntegerCheckedSub | IntegerCheckedMul | IntegerCheckedDiv), [ left; right ] when
+                        isInteger left.Type && left.Type = right.Type && optionResult left.Type
+                        ->
+                        verifyOperands 2
+                    | (IntegerWrappingAdd | IntegerWrappingSub | IntegerWrappingMul | IntegerSaturatingAdd | IntegerSaturatingSub | IntegerSaturatingMul),
+                      [ left; right ] when isInteger left.Type && left.Type = right.Type && value.Type = left.Type ->
+                        verifyOperands 2
+                    | _ -> Error "MIR004 invalid arithmetic"
+                | MirBinary(left, operation, right) when
+                    left.Type = right.Type || operation = MirShiftLeft || operation = MirShiftRight
+                    ->
                     let arithmetic =
                         match operation with
                         | MirAdd
                         | MirSubtract
                         | MirMultiply
                         | MirDivide
-                        | MirRemainder -> true
+                        | MirRemainder
+                        | MirBitAnd
+                        | MirBitOr
+                        | MirBitXor -> true
                         | _ -> false
 
+                    let shift = operation = MirShiftLeft || operation = MirShiftRight
                     let logical = operation = MirAnd
-                    let comparison = not arithmetic && not logical
+                    let comparison = not arithmetic && not logical && not shift
 
-                    if arithmetic && (not (isInteger left.Type) || value.Type <> left.Type) then
+                    if shift then
+                        if
+                            not (isInteger left.Type)
+                            || right.Type <> builtins.U32
+                            || value.Type <> left.Type
+                        then
+                            Error "MIR004 invalid arithmetic"
+                        else
+                            verify left |> Result.bind (fun () -> verify right)
+                    elif
+                        (operation = MirBitAnd || operation = MirBitOr || operation = MirBitXor)
+                        && left.Type = right.Type
+                        && value.Type = left.Type
+                        && flagsType left.Type
+                    then
+                        verify left |> Result.bind (fun () -> verify right)
+                    elif
+                        (operation = MirEqual || operation = MirNotEqual)
+                        && left.Type = right.Type
+                        && value.Type = builtins.Bool
+                        && tagOnly left.Type
+                    then
+                        verify left |> Result.bind (fun () -> verify right)
+                    elif arithmetic && (not (isInteger left.Type) || value.Type <> left.Type) then
                         Error "MIR004 invalid arithmetic"
                     elif logical && (left.Type <> builtins.Bool || value.Type <> builtins.Bool) then
                         Error "MIR024 invalid logical operation"

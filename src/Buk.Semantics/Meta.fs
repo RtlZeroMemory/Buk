@@ -73,14 +73,15 @@ module Meta =
 
         // Integer range checks precede host conversion; usize uses the implemented 64-bit
         // width here. Boolean short-circuiting below avoids evaluating an unused operand.
+        let integerShape typeId =
+            match IntegerConversion.admitted builtins typeId with
+            | Some shape -> shape
+            | None -> invalidOp "constant evaluation requires an admitted integer width"
+
+        let integerWidth typeId = fst (integerShape typeId)
+
         let normalized (source: BoundExpression) (number: BigInteger) =
-            let bits, signed =
-                if source.Type = builtins.I32 then 32, true
-                elif source.Type = builtins.I64 then 64, true
-                elif source.Type = builtins.U8 then 8, false
-                elif source.Type = builtins.U16 then 16, false
-                elif source.Type = builtins.U32 then 32, false
-                else 64, false
+            let bits, signed = integerShape source.Type
 
             let limit = BigInteger.One <<< (if signed then bits - 1 else bits)
             let minimum = if signed then -limit else BigInteger.Zero
@@ -97,6 +98,28 @@ module Meta =
                         BoundUnsignedConstant(uint64 number)
 
                 Ok { source with Kind = kind }
+
+        let wrapBits (source: BoundExpression) (number: BigInteger) =
+            let bits, signed = integerShape source.Type
+
+            let modulus = BigInteger.One <<< bits
+            let truncated = number &&& (modulus - BigInteger.One)
+
+            let result =
+                if signed && truncated >= (BigInteger.One <<< (bits - 1)) then
+                    truncated - modulus
+                else
+                    truncated
+
+            normalized source result
+
+        let toBits (source: BoundExpression) (number: BigInteger) =
+            let bits = integerWidth source.Type
+
+            if number < BigInteger.Zero then
+                number + (BigInteger.One <<< bits)
+            else
+                number
 
         let boolean (source: BoundExpression) value =
             if source.Type = builtins.Bool then
@@ -132,6 +155,15 @@ module Meta =
                         match integer value with
                         | Some number when source.Type = value.Type -> normalized source -number
                         | _ -> unsupported source.Origin)
+                | BoundUnary(BoundBitNot, operand) ->
+                    nested operand
+                    |> Result.bind (fun value ->
+                        match integer value with
+                        | Some number when source.Type = value.Type ->
+                            let bits = integerWidth value.Type
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            wrapBits source (toBits value number ^^^ mask)
+                        | _ -> unsupported source.Origin)
                 | BoundUnary(BoundNot, operand) ->
                     nested operand
                     |> Result.bind (fun value ->
@@ -156,6 +188,30 @@ module Meta =
                                     boolean source (left = right)
                                 | BoundNotEqual, BoundBooleanConstant left, BoundBooleanConstant right, _, _ ->
                                     boolean source (left <> right)
+                                | _, _, _, Some a, Some b when
+                                    operation = BoundShiftLeft || operation = BoundShiftRight
+                                    ->
+                                    if left.Type <> source.Type || right.Type <> builtins.U32 then
+                                        unsupported source.Origin
+                                    else
+                                        let width = integerWidth left.Type
+
+                                        if b < BigInteger.Zero || b >= bigint width then
+                                            problem
+                                                "SEM323"
+                                                source.Origin
+                                                "constant shift count is outside the value width"
+                                        else
+                                            let count = int b
+
+                                            match operation with
+                                            | BoundShiftLeft ->
+                                                wrapBits source (BigInteger.op_LeftShift (toBits left a, count))
+                                            | BoundShiftRight when integerShape left.Type |> snd ->
+                                                wrapBits source (BigInteger.op_RightShift (a, count))
+                                            | BoundShiftRight ->
+                                                wrapBits source (BigInteger.op_RightShift (toBits left a, count))
+                                            | _ -> unsupported source.Origin
                                 | _, _, _, Some a, Some b when left.Type = right.Type ->
                                     match operation with
                                     | BoundEqual -> boolean source (a = b)
@@ -168,6 +224,9 @@ module Meta =
                                     | BoundAdd -> normalized source (a + b)
                                     | BoundSubtract -> normalized source (a - b)
                                     | BoundMultiply -> normalized source (a * b)
+                                    | BoundBitAnd -> wrapBits source (toBits left a &&& toBits right b)
+                                    | BoundBitOr -> wrapBits source (toBits left a ||| toBits right b)
+                                    | BoundBitXor -> wrapBits source (toBits left a ^^^ toBits right b)
                                     | BoundDivide
                                     | BoundRemainder when b.IsZero ->
                                         problem "SEM323" source.Origin "constant arithmetic divides by zero"
@@ -177,6 +236,137 @@ module Meta =
                                         normalized source (a / b) |> Result.bind (fun _ -> normalized source (a % b))
                                     | _ -> unsupported source.Origin
                                 | _ -> unsupported source.Origin))
+                | BoundIntegerNamed(operation, operands) ->
+                    operands
+                    |> List.fold
+                        (fun state operand ->
+                            state
+                            |> Result.bind (fun values -> nested operand |> Result.map (fun value -> value :: values)))
+                        (Ok [])
+                    |> Result.bind (fun values ->
+                        let values = List.rev values
+                        let numbers = values |> List.map integer
+
+                        let width typeId = integerWidth typeId
+
+                        let wrap source number = wrapBits source number
+
+                        let saturate (source: BoundExpression) (number: BigInteger) =
+                            let bits, signed = integerShape source.Type
+
+                            let limit = BigInteger.One <<< (if signed then bits - 1 else bits)
+                            let minimum = if signed then -limit else BigInteger.Zero
+                            let maximum = limit - BigInteger.One
+
+                            if number < minimum then normalized source minimum
+                            elif number > maximum then normalized source maximum
+                            else normalized source number
+
+                        let countBits operand number bits =
+                            let mutable remaining =
+                                toBits operand number &&& ((BigInteger.One <<< bits) - BigInteger.One)
+
+                            let mutable count = 0
+
+                            while remaining > BigInteger.Zero do
+                                if remaining &&& BigInteger.One = BigInteger.One then
+                                    count <- count + 1
+
+                                remaining <- remaining >>> 1
+
+                            bigint count
+
+                        match operation, values, numbers with
+                        | IntegerWrappingAdd, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            wrap source (a + b)
+                        | IntegerWrappingSub, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            wrap source (a - b)
+                        | IntegerWrappingMul, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            wrap source (a * b)
+                        | IntegerWrappingNeg, [ operand ], [ Some a ] when operand.Type = source.Type -> wrap source -a
+                        | IntegerSaturatingAdd, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            saturate source (a + b)
+                        | IntegerSaturatingSub, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            saturate source (a - b)
+                        | IntegerSaturatingMul, [ left; right ], [ Some a; Some b ] when
+                            left.Type = source.Type && right.Type = source.Type
+                            ->
+                            saturate source (a * b)
+                        | IntegerLeadingZeros, [ operand ], [ Some a ] when source.Type = builtins.U32 ->
+                            let bits = width operand.Type
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            let value = toBits operand a &&& mask
+
+                            if value = BigInteger.Zero then
+                                normalized source (bigint bits)
+                            else
+                                let mutable leading = 0
+                                let mutable bit = BigInteger.One <<< (bits - 1)
+
+                                while leading < bits && (value &&& bit) = BigInteger.Zero do
+                                    leading <- leading + 1
+                                    bit <- bit >>> 1
+
+                                normalized source (bigint leading)
+                        | IntegerTrailingZeros, [ operand ], [ Some a ] when source.Type = builtins.U32 ->
+                            let bits = width operand.Type
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            let value = toBits operand a &&& mask
+
+                            if value = BigInteger.Zero then
+                                normalized source (bigint bits)
+                            else
+                                let mutable trailing = 0
+                                let mutable remaining = value
+
+                                while remaining &&& BigInteger.One = BigInteger.Zero do
+                                    trailing <- trailing + 1
+                                    remaining <- remaining >>> 1
+
+                                normalized source (bigint trailing)
+                        | IntegerPopCount, [ operand ], [ Some a ] when source.Type = builtins.U32 ->
+                            normalized source (countBits operand a (width operand.Type))
+                        | IntegerRotateLeft, [ operand; countOperand ], [ Some a; Some b ] when
+                            operand.Type = source.Type && countOperand.Type = builtins.U32
+                            ->
+                            let bits = width operand.Type
+                            let count = int (b % bigint bits)
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            let value = toBits operand a &&& mask
+                            let rotated = ((value <<< count) ||| (value >>> (bits - count))) &&& mask
+                            wrap source rotated
+                        | IntegerRotateRight, [ operand; countOperand ], [ Some a; Some b ] when
+                            operand.Type = source.Type && countOperand.Type = builtins.U32
+                            ->
+                            let bits = width operand.Type
+                            let count = int (b % bigint bits)
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            let value = toBits operand a &&& mask
+                            let rotated = ((value >>> count) ||| (value <<< (bits - count))) &&& mask
+                            wrap source rotated
+                        | IntegerByteSwap, [ operand ], [ Some a ] when operand.Type = source.Type ->
+                            let bits = width operand.Type
+                            let bytes = bits / 8
+                            let mask = (BigInteger.One <<< bits) - BigInteger.One
+                            let value = toBits operand a &&& mask
+                            let mutable swapped = BigInteger.Zero
+
+                            for index in 0 .. bytes - 1 do
+                                let byte = (value >>> (index * 8)) &&& bigint 255
+                                swapped <- swapped ||| (byte <<< ((bytes - 1 - index) * 8))
+
+                            wrap source swapped
+                        | _ -> unsupported source.Origin)
                 | _ -> unsupported source.Origin
 
         evaluate 0 expression
@@ -308,6 +498,7 @@ module Meta =
                                 && match operation with
                                    | BoundNegate -> integer current.ValueType
                                    | BoundNot -> current.ValueType = builtins.Bool
+                                   | BoundBitNot -> integer current.ValueType
                                    | _ -> false
                             ))
                     | ScalarBinary(left, operation, right) ->
@@ -329,7 +520,18 @@ module Meta =
                                    | BoundSubtract
                                    | BoundMultiply
                                    | BoundDivide
-                                   | BoundRemainder -> integer left.ValueType && current.ValueType = left.ValueType
+                                   | BoundRemainder
+                                   | BoundBitAnd
+                                   | BoundBitOr
+                                   | BoundBitXor ->
+                                       left.ValueType = right.ValueType
+                                       && integer left.ValueType
+                                       && current.ValueType = left.ValueType
+                                   | BoundShiftLeft
+                                   | BoundShiftRight ->
+                                       integer left.ValueType
+                                       && right.ValueType = builtins.U32
+                                       && current.ValueType = left.ValueType
                                    | _ -> false
                             )))
         // An unresolved Boolean left operand makes execution of the right operand

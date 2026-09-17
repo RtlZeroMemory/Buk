@@ -111,6 +111,7 @@ module internal HirLowering =
                 HirErasedPack(implementer, interfaceId, lowerExpression value)
             | BoundUnary(BoundNegate, operand) -> HirUnary(HirNegate, lowerExpression operand)
             | BoundUnary(BoundNot, operand) -> HirUnary(HirNot, lowerExpression operand)
+            | BoundUnary(BoundBitNot, operand) -> HirUnary(HirBitNot, lowerExpression operand)
             | BoundUnary(BoundIntegerConvert mode, operand) -> HirUnary(HirIntegerConvert mode, lowerExpression operand)
             | BoundUnary(BoundNullPointer, operand) -> HirUnary(HirNullPointer, lowerExpression operand)
             | BoundUnary(BoundPointerNullable, operand) -> HirUnary(HirPointerNullable, lowerExpression operand)
@@ -182,6 +183,7 @@ module internal HirLowering =
                 HirUnary(HirProcessArgument target, lowerExpression operand)
             | BoundAtomicOperation(operation, plan, operands) ->
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
+            | BoundIntegerNamed(operation, operands) -> HirIntegerNamed(operation, operands |> List.map lowerExpression)
             | BoundStructuredCallbackScope(target, operands) ->
                 HirStructuredCallbackScope(target, operands |> List.map lowerExpression)
             | BoundMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, failure) ->
@@ -203,6 +205,11 @@ module internal HirLowering =
                     | BoundMultiply -> HirMultiply
                     | BoundDivide -> HirDivide
                     | BoundRemainder -> HirRemainder
+                    | BoundBitAnd -> HirBitAnd
+                    | BoundBitOr -> HirBitOr
+                    | BoundBitXor -> HirBitXor
+                    | BoundShiftLeft -> HirShiftLeft
+                    | BoundShiftRight -> HirShiftRight
                     | BoundEqual -> HirEqual
                     | BoundNotEqual -> HirNotEqual
                     | BoundLess -> HirLess
@@ -357,7 +364,10 @@ module internal HirLowering =
                     |> List.map (fun field ->
                         { FieldId = field.FieldId
                           Name = field.Name
-                          Type = field.Type }) }) }
+                          Type = field.Type })
+                  DiscriminantBits = case.DiscriminantBits
+                  FlagsRole = case.FlagsRole })
+          FiniteScalar = definition.FiniteScalar }
 
     let lower (program: ExecutableProgram) : HirProgram =
         let applicationEffects =

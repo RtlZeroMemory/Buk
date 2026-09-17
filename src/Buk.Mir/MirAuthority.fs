@@ -202,6 +202,7 @@ module internal MirAuthority =
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirAtomicOperation(_, _, values)
+            | MirIntegerNamed(_, values)
             | MirFixedArrayValue values
             | MirSumCase(_, _, values) -> nested values
             | MirCallableCall(callable, values) -> nested (callable :: values)

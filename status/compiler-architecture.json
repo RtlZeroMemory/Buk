@@ -518,6 +518,12 @@
       "assembly": "Buk.Semantics"
     },
     {
+      "id": "finite-scalar-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.FiniteScalarBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "atomic-binding",
       "state": "actual",
       "productionOwner": "Buk.Semantics.AtomicBinding",
@@ -715,6 +721,7 @@
         "function-summaries",
         "body-state",
         "numeric-binding",
+        "finite-scalar-binding",
         "atomic-binding",
         "signature-binding",
         "binder-typechecker"
@@ -744,6 +751,7 @@
         "src/Buk.Semantics/Binding/PlaceBinding.fs",
         "src/Buk.Semantics/Binding/ConstructionBinding.fs",
         "src/Buk.Semantics/Binding/StorageBinding.fs",
+        "src/Buk.Semantics/Binding/FiniteScalarBinding.fs",
         "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
         "src/Buk.Semantics/Binding/FailureBinding.fs",
         "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",

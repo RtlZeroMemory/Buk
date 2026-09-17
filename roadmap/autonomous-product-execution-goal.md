@@ -170,10 +170,10 @@ and publish. Unfinished tooling does not automatically block S14; completed
 branch evidence is not an origin/main publication. This exception grants no
 blanket parallel scope, alternate semantic owner or relaxed validation rule.
 
-## Owner S14 completion and successor scheduling — 17 September 2026
+## Owner S15 assignment — 17 September 2026
 
-The owner directed this execution to finish S14 and then stop. Do not launch
-or begin a successor slice from this thread; the coordinator will assign S15
-separately after verifying this publication. S14 still requires its normal
-reviews, checks, publication, stopped-writer callback and honest recording of
-remaining limitations before the worker stops.
+S14 review closure is published at `42e8a135`. The active worker is one Grok
+task for the complete S15 CORE-ENUM-001/CORE-BITS-001 vertical. Do not split it
+into the former S15–S19 Luna tasks, and do not start ranges or another slice
+from this thread. Three independent deep reviews, strict `stdlib-core` S3 and a
+completion callback still apply.

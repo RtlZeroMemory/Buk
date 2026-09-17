@@ -1210,7 +1210,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "NumericConversion")>]
     member _.``checked numeric conformance survives source deleted generic instantiation``() =
         let source =
-            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let seed = Pair(0, 42); seed; let checked: u8 = Probe(false, 42) catch { .OutOfRange => 0, }; return i32.From(checked); }"
+            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let seed = Pair(0, 42); seed; let checked: u8 = Probe(false, 42) catch { .OutOfRange => 0, _ => 0, }; return i32.From(checked); }"
 
         let root = Helpers.tempKernelSourcePackage source
         let library = Path.Combine(root, "numeric")
@@ -1246,7 +1246,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
             Assert.False(File.Exists path)
 
         let consumer =
-            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let byte: u8 = 42; let delayed = Pair(0, byte); let wide: u32 = 42; let checked: u8 = Probe(7, wide) catch { .OutOfRange => 0, }; checked; return i32.From(delayed); }"
+            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let byte: u8 = 42; let delayed = Pair(0, byte); let wide: u32 = 42; let checked: u8 = Probe(7, wide) catch { .OutOfRange => 0, _ => 0, }; checked; return i32.From(delayed); }"
 
         let compiled =
             Service.compilePublishedSourceFree

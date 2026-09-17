@@ -1586,10 +1586,8 @@ module internal LlvmTerminators =
             builder.BuildBr(blocks[success]) |> ignore
         | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
             let unsigned =
-                left.Type = unit.Builtins.U8
-                || left.Type = unit.Builtins.U16
-                || left.Type = unit.Builtins.U32
-                || left.Type = unit.Builtins.USize
+                IntegerConversion.admitted unit.Builtins left.Type
+                |> Option.exists (fun (_, signed) -> not signed)
 
             let leftValue, rightValue =
                 emitValue functionState left, emitValue functionState right
@@ -1608,14 +1606,9 @@ module internal LlvmTerminators =
                     | _ -> invalidOp "unreachable checked arithmetic"
 
                 let width =
-                    if left.Type = unit.Builtins.U8 then
-                        8
-                    elif left.Type = unit.Builtins.U16 then
-                        16
-                    elif left.Type = unit.Builtins.I32 || left.Type = unit.Builtins.U32 then
-                        32
-                    else
-                        64
+                    match IntegerConversion.admitted unit.Builtins left.Type with
+                    | Some(width, _) -> width
+                    | None -> invalidOp "checked arithmetic has no admitted integer width"
 
                 let prefix = if unsigned then "u" else "s"
                 let name = $"llvm.{prefix}{stem}.with.overflow.i{width}"
@@ -1657,7 +1650,11 @@ module internal LlvmTerminators =
                     if unsigned then
                         invalidZero
                     else
-                        let width = if left.Type = unit.Builtins.I32 then 32 else 64
+                        let width =
+                            match IntegerConversion.admitted unit.Builtins left.Type with
+                            | Some(width, true) -> width
+                            | _ -> invalidOp "checked signed division has no admitted integer width"
+
                         let minimum = 1UL <<< (width - 1)
 
                         let negativeOne =
@@ -1834,6 +1831,42 @@ module internal LlvmTerminators =
                     | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
 
                 builder.BuildStore(indexed, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirShiftLeft
+            | MirShiftRight ->
+                let width =
+                    match IntegerConversion.admitted unit.Builtins left.Type with
+                    | Some(width, _) -> width
+                    | None -> invalidOp "checked shift has no admitted integer width"
+
+                let countLimit =
+                    LLVMValueRef.CreateConstInt(llvmType right.Type, uint64 width, false)
+
+                let invalid =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, rightValue, countLimit, "shift_count_oob")
+
+                let valid = context.AppendBasicBlock(functionValue, "checked_shift_valid")
+                builder.BuildCondBr(invalid, blocks[panic], valid) |> ignore
+                builder.PositionAtEnd valid
+
+                let countType = llvmType left.Type
+
+                let count =
+                    if width = 32 then
+                        rightValue
+                    elif width < 32 then
+                        builder.BuildTrunc(rightValue, countType, "shift_count")
+                    else
+                        builder.BuildZExt(rightValue, countType, "shift_count")
+
+                let result =
+                    match operation, unsigned with
+                    | MirShiftLeft, _ -> builder.BuildShl(leftValue, count, "shift_left")
+                    | MirShiftRight, true -> builder.BuildLShr(leftValue, count, "shift_right")
+                    | MirShiftRight, false -> builder.BuildAShr(leftValue, count, "shift_right")
+                    | _ -> invalidOp "unreachable checked shift"
+
+                builder.BuildStore(result, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
             | _ -> invalidOp "unsupported operator reached checked binary terminator"
         | Some(MirCheckedBinaryFailure _) -> invalidOp "unsupported typed checked binary terminator"

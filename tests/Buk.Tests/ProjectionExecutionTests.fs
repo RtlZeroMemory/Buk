@@ -633,7 +633,8 @@ type ProjectionExecutionTests() =
                             Fields =
                                 [ { resourceContract.Fields.Head with
                                       TypeKey = parameterKey } ]
-                            Cases = [] } }
+                            Cases = []
+                            IntegerRepresentation = None } }
 
         let materialized =
             { template with
@@ -645,7 +646,8 @@ type ProjectionExecutionTests() =
                             GenericParameters = []
                             MustDropRoot = false
                             Fields = resourceContract.Fields
-                            Cases = [] } }
+                            Cases = []
+                            IntegerRepresentation = None } }
 
         let i32 = ProjectionFixture.key "buk.builtin/i32"
         let scalarApplicationKey = Projection.typeApplicationKey templateKey [ i32 ]
@@ -675,7 +677,8 @@ type ProjectionExecutionTests() =
                             MustDropRoot = false
                             Kind = TupleContract [ i32; ProjectionFixture.key "buk.builtin/bool" ]
                             Fields = []
-                            Cases = [] } }
+                            Cases = []
+                            IntegerRepresentation = None } }
 
         let viewApplication =
             { TypeKey = Projection.typeApplicationKey (ProjectionFixture.key "buk.builtin/View") [ i32 ]
@@ -738,7 +741,8 @@ type ProjectionExecutionTests() =
                                           Fields =
                                               [ { resourceContract.Fields.Head with
                                                     TypeKey = payload } ]
-                                          Cases = [] } }
+                                          Cases = []
+                                          IntegerRepresentation = None } }
 
                       payload <- key ]
 
@@ -778,7 +782,8 @@ type ProjectionExecutionTests() =
                                     Fields =
                                         [ { resourceContract.Fields.Head with
                                               TypeKey = parameterKey } ]
-                                    Cases = [] } }
+                                    Cases = []
+                                    IntegerRepresentation = None } }
 
                 applications.Add
                     { TypeKey = applicationKey
@@ -2593,7 +2598,8 @@ export func Snapshot[T](ignored: T): i32
                               NoSendRoot = false
                               NoSuspendRoot = false
                               Fields = [ { Name = "Bytes"; TypeKey = arrayKey } ]
-                              Cases = [] }
+                              Cases = []
+                              IntegerRepresentation = None }
                       Relations = []
                       GenericCapsule = None
                       CodeSymbol = None } ]
@@ -2777,7 +2783,8 @@ export func Snapshot[T](ignored: T): i32
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = symbolicArrayKey } ]
-                          Cases = [] }
+                          Cases = []
+                          IntegerRepresentation = None }
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }
@@ -2801,7 +2808,8 @@ export func Snapshot[T](ignored: T): i32
                               Fields =
                                 [ { Name = "Value"
                                     TypeKey = packetU8Key } ]
-                              Cases = [] } }
+                              Cases = []
+                              IntegerRepresentation = None } }
 
             let symbolicTarget =
                 Projection.targetOverlay
@@ -2925,7 +2933,8 @@ export func Snapshot[T](ignored: T): i32
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = zeroArrayKey } ]
-                          Cases = [] }
+                          Cases = []
+                          IntegerRepresentation = None }
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }
@@ -2996,7 +3005,8 @@ export func Snapshot[T](ignored: T): i32
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = recursiveArrayKey } ]
-                          Cases = [] }
+                          Cases = []
+                          IntegerRepresentation = None }
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }

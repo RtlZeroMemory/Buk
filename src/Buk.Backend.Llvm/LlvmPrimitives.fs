@@ -19,13 +19,14 @@ open LlvmState
 module internal LlvmPrimitives =
     let emit
         (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
         (unit: CodegenUnit)
         (mirTypes: Map<TypeId, MirTypeDefinition>)
         (unitType: LLVMTypeRef)
         (stringViewType: LLVMTypeRef)
         (layoutsByType: Map<TypeId, PlannedTypeLayout>)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
+        (caseTags: Dictionary<CaseId, int64>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (sharedControlPlan: TypeId -> SharedControlBlockPlan)
@@ -54,22 +55,502 @@ module internal LlvmPrimitives =
         let builder = functionState.Builder
         let locals = functionState.Locals
 
+        let integerShape typeId =
+            match IntegerConversion.shape unit.Builtins typeId with
+            | Some shape -> Some shape
+            | None ->
+                match Map.tryFind typeId mirTypes with
+                | Some { FiniteScalar = Some facts } -> Some(facts.Width, facts.Signed)
+                | Some { Kind = MirOpaque representation } -> IntegerConversion.shape unit.Builtins representation
+                | Some { Kind = MirEnum; FiniteScalar = None } ->
+                    match Map.tryFind typeId layoutsByType with
+                    | Some { Representation = PlannedInteger integerType } ->
+                        IntegerConversion.shape unit.Builtins integerType
+                    | _ -> None
+                | _ -> None
+
+        let flagsMask typeId =
+            match Map.tryFind typeId mirTypes with
+            | Some { FiniteScalar = Some { Kind = FlagsDomain bits } } -> Some bits
+            | _ -> None
+
         let emitIntegerConversion operand =
             let source = emitValue functionState operand
             let targetType = llvmType value.Type
 
-            match
-                IntegerConversion.shape unit.Builtins operand.Type, IntegerConversion.shape unit.Builtins value.Type
-            with
-            | Some(sourceBits, sourceSigned), Some(targetBits, _) when sourceBits < targetBits ->
-                if sourceSigned then
-                    builder.BuildSExt(source, targetType, "integer_extend")
+            let converted =
+                match integerShape operand.Type, integerShape value.Type with
+                | Some(sourceBits, sourceSigned), Some(targetBits, _) when sourceBits < targetBits ->
+                    if sourceSigned then
+                        builder.BuildSExt(source, targetType, "integer_extend")
+                    else
+                        builder.BuildZExt(source, targetType, "integer_extend")
+                | Some(sourceBits, _), Some(targetBits, _) when sourceBits > targetBits ->
+                    builder.BuildTrunc(source, targetType, "integer_truncate")
+                | Some _, Some _ ->
+                    if llvmType operand.Type = targetType then
+                        source
+                    else
+                        builder.BuildBitCast(source, targetType, "integer_bits")
+                | _ -> invalidOp $"non-integer conversion reached LLVM lowering: {operand.Type} to {value.Type}"
+
+            match flagsMask value.Type with
+            | Some mask ->
+                builder.BuildAnd(converted, LLVMValueRef.CreateConstInt(targetType, mask, false), "flags_truncate")
+            | None -> converted
+
+        let intrinsic (name: string) (resultType: LLVMTypeRef) (argumentTypes: LLVMTypeRef array) =
+            let functionType = LLVMTypeRef.CreateFunction(resultType, argumentTypes, false)
+            let existing = llvmModule.GetNamedFunction(name)
+
+            if existing.Handle <> IntPtr.Zero then
+                existing, functionType
+            else
+                llvmModule.AddFunction(name, functionType), functionType
+
+        let widthOf typeId =
+            match integerShape typeId with
+            | Some(width, _) -> width
+            | None -> invalidOp "named integer operation has no admitted width"
+
+        let signedOf typeId =
+            match integerShape typeId with
+            | Some(_, signed) -> signed
+            | None -> false
+
+        let optionCarrier () = unit.Runtime.OptionCarriers[value.Type]
+
+        let taggedOption caseId =
+            builder.BuildInsertValue(
+                (llvmType value.Type).Undef,
+                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
+                tagIndexes[value.Type],
+                "named_option_tag"
+            )
+
+        let someOption payload =
+            let option = optionCarrier ()
+
+            builder.BuildInsertValue(
+                taggedOption option.SomeCase,
+                payload,
+                fieldIndexes[option.SomeField],
+                "named_some"
+            )
+
+        let noneOption () =
+            let option = optionCarrier ()
+            taggedOption option.NoneCase
+
+        let overflowCall prefix stem width operandType leftValue rightValue =
+            let name = $"llvm.{prefix}{stem}.with.overflow.i{width}"
+            let llvmTy = llvmType operandType
+            let resultType = context.GetStructType([| llvmTy; context.Int1Type |], false)
+            let fn, fnType = intrinsic name resultType [| llvmTy; llvmTy |]
+            builder.BuildCall2(fnType, fn, [| leftValue; rightValue |], $"named_{stem}")
+
+        let minValue typeId =
+            let width = widthOf typeId
+
+            if signedOf typeId then
+                LLVMValueRef.CreateConstInt(llvmType typeId, 1UL <<< (width - 1), true)
+            else
+                LLVMValueRef.CreateConstInt(llvmType typeId, 0UL, false)
+
+        let maxValue typeId =
+            let width = widthOf typeId
+            let llvmTy = llvmType typeId
+
+            if signedOf typeId then
+                LLVMValueRef.CreateConstInt(llvmTy, (1UL <<< (width - 1)) - 1UL, false)
+            else if width = 64 then
+                LLVMValueRef.CreateConstInt(llvmTy, UInt64.MaxValue, false)
+            else
+                LLVMValueRef.CreateConstInt(llvmTy, (1UL <<< width) - 1UL, false)
+
+        let mixI32 state bits =
+            let i32 = context.Int32Type
+            let golden = LLVMValueRef.CreateConstInt(i32, 0x9E3779B9UL, false)
+            let summed = builder.BuildAdd(state, bits, "hash_add")
+            builder.BuildMul(summed, golden, "hash_mix")
+
+        // HashState is an opaque aggregate around i32. Mix arithmetic is i32 and
+        // must wrap back so calls see the nominal LLVM struct, not a raw integer.
+        let usesIntegerLlvm typeId =
+            match IntegerConversion.shape unit.Builtins typeId with
+            | Some _ -> true
+            | None ->
+                match Map.tryFind typeId layoutsByType with
+                | Some { Representation = PlannedInteger _ } -> true
+                | _ -> false
+
+        let asI32 operand =
+            let source = emitValue functionState operand
+            let i32 = context.Int32Type
+
+            let scalar =
+                if usesIntegerLlvm operand.Type then
+                    source
                 else
-                    builder.BuildZExt(source, targetType, "integer_extend")
-            | Some(sourceBits, _), Some(targetBits, _) when sourceBits > targetBits ->
-                builder.BuildTrunc(source, targetType, "integer_truncate")
-            | Some _, Some _ -> source
-            | _ -> invalidOp $"non-integer conversion reached LLVM lowering: {operand.Type} to {value.Type}"
+                    builder.BuildExtractValue(source, 0u, "hash_repr")
+
+            let scalarLlvm =
+                if usesIntegerLlvm operand.Type then
+                    llvmType operand.Type
+                else
+                    scalar.TypeOf
+
+            match integerShape operand.Type with
+            | Some(width, signed) when width < 32 ->
+                if signed then
+                    builder.BuildSExt(scalar, i32, "hash_bits")
+                else
+                    builder.BuildZExt(scalar, i32, "hash_bits")
+            | Some(width, _) when width > 32 ->
+                let low = builder.BuildTrunc(scalar, i32, "hash_low")
+
+                let high =
+                    builder.BuildTrunc(
+                        builder.BuildLShr(scalar, LLVMValueRef.CreateConstInt(scalarLlvm, 32UL, false), "hash_shift"),
+                        i32,
+                        "hash_high"
+                    )
+
+                builder.BuildXor(low, high, "hash_fold")
+            | _ ->
+                if scalar.TypeOf = i32 then
+                    scalar
+                else
+                    builder.BuildTrunc(scalar, i32, "hash_bits")
+
+        let wrapHashState bits =
+            if usesIntegerLlvm value.Type then
+                bits
+            else
+                builder.BuildInsertValue((llvmType value.Type).Undef, bits, 0u, "hash_state")
+
+        let emitIntegerNamed operation operands =
+            let width typeId = widthOf typeId
+            let llvmTy typeId = llvmType typeId
+
+            match operation, operands with
+            | IntegerHashSeed, [ bits ] ->
+                wrapHashState (mixI32 (LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)) (asI32 bits))
+            | IntegerHashMix, [ state; bits ] -> wrapHashState (mixI32 (asI32 state) (asI32 bits))
+            | IntegerWrappingAdd, [ left; right ] ->
+                builder.BuildAdd(emitValue functionState left, emitValue functionState right, "wrapping_add")
+            | IntegerWrappingSub, [ left; right ] ->
+                builder.BuildSub(emitValue functionState left, emitValue functionState right, "wrapping_sub")
+            | IntegerWrappingMul, [ left; right ] ->
+                builder.BuildMul(emitValue functionState left, emitValue functionState right, "wrapping_mul")
+            | IntegerWrappingNeg, [ operand ] -> builder.BuildNeg(emitValue functionState operand, "wrapping_neg")
+            | IntegerSaturatingAdd, [ left; right ]
+            | IntegerSaturatingSub, [ left; right ]
+            | IntegerSaturatingMul, [ left; right ] ->
+                let operandType = left.Type
+                let bits = width operandType
+                let unsigned = not (signedOf operandType)
+                let prefix = if unsigned then "u" else "s"
+
+                let stem =
+                    match operation with
+                    | IntegerSaturatingAdd -> "add"
+                    | IntegerSaturatingSub -> "sub"
+                    | _ -> "mul"
+
+                let leftValue, rightValue =
+                    emitValue functionState left, emitValue functionState right
+
+                let outcome = overflowCall prefix stem bits operandType leftValue rightValue
+                let wrapped = builder.BuildExtractValue(outcome, 0u, "sat_value")
+                let overflowed = builder.BuildExtractValue(outcome, 1u, "sat_overflow")
+
+                let saturated =
+                    if unsigned then
+                        match operation with
+                        | IntegerSaturatingSub -> minValue operandType
+                        | _ -> maxValue operandType
+                    else
+                        let nonNegative operand =
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntSGE,
+                                operand,
+                                LLVMValueRef.CreateConstInt(llvmTy operandType, 0UL, false),
+                                "sat_sign"
+                            )
+
+                        let leftNonNegative = nonNegative leftValue
+
+                        match operation with
+                        | IntegerSaturatingMul ->
+                            let sameSign =
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    leftNonNegative,
+                                    nonNegative rightValue,
+                                    "sat_same_sign"
+                                )
+
+                            builder.BuildSelect(sameSign, maxValue operandType, minValue operandType, "sat_bound")
+                        | _ ->
+                            builder.BuildSelect(
+                                leftNonNegative,
+                                maxValue operandType,
+                                minValue operandType,
+                                "sat_bound"
+                            )
+
+                builder.BuildSelect(overflowed, saturated, wrapped, "saturating")
+            | IntegerCheckedAdd, [ left; right ]
+            | IntegerCheckedSub, [ left; right ]
+            | IntegerCheckedMul, [ left; right ] ->
+                let operandType = left.Type
+                let bits = width operandType
+                let unsigned = not (signedOf operandType)
+                let prefix = if unsigned then "u" else "s"
+
+                let stem =
+                    match operation with
+                    | IntegerCheckedAdd -> "add"
+                    | IntegerCheckedSub -> "sub"
+                    | _ -> "mul"
+
+                let leftValue, rightValue =
+                    emitValue functionState left, emitValue functionState right
+
+                let outcome = overflowCall prefix stem bits operandType leftValue rightValue
+                let wrapped = builder.BuildExtractValue(outcome, 0u, "checked_value")
+                let overflowed = builder.BuildExtractValue(outcome, 1u, "checked_overflow")
+                builder.BuildSelect(overflowed, noneOption (), someOption wrapped, "checked")
+            | IntegerCheckedDiv, [ left; right ] ->
+                let operandType = left.Type
+                let llvmTy = llvmTy operandType
+
+                let leftValue, rightValue =
+                    emitValue functionState left, emitValue functionState right
+
+                let zero = LLVMValueRef.CreateConstInt(llvmTy, 0UL, false)
+
+                let invalidZero =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, rightValue, zero, "div_zero")
+
+                let invalid =
+                    if signedOf operandType then
+                        let bits = width operandType
+                        let minimum = LLVMValueRef.CreateConstInt(llvmTy, 1UL <<< (bits - 1), true)
+                        let negativeOne = LLVMValueRef.CreateConstInt(llvmTy, UInt64.MaxValue, true)
+
+                        builder.BuildOr(
+                            invalidZero,
+                            builder.BuildAnd(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, leftValue, minimum, "div_min"),
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, rightValue, negativeOne, "div_neg1"),
+                                "div_overflow_pair"
+                            ),
+                            "div_invalid"
+                        )
+                    else
+                        invalidZero
+
+                let one = LLVMValueRef.CreateConstInt(llvmTy, 1UL, false)
+                let safeDivisor = builder.BuildSelect(invalid, one, rightValue, "checked_div_safe")
+
+                let quotient =
+                    if signedOf operandType then
+                        builder.BuildSDiv(leftValue, safeDivisor, "checked_div")
+                    else
+                        builder.BuildUDiv(leftValue, safeDivisor, "checked_div")
+
+                builder.BuildSelect(invalid, noneOption (), someOption quotient, "checked_div_result")
+            | IntegerCheckedShl, [ operand; count ] ->
+                let operandType = operand.Type
+                let bits = width operandType
+                let llvmTy = llvmTy operandType
+                let value' = emitValue functionState operand
+                let countValue = emitValue functionState count
+                let limit = LLVMValueRef.CreateConstInt(llvmType count.Type, uint64 bits, false)
+
+                let invalid =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, countValue, limit, "shl_oob")
+
+                let safeCount =
+                    builder.BuildSelect(
+                        invalid,
+                        LLVMValueRef.CreateConstInt(llvmType count.Type, 0UL, false),
+                        countValue,
+                        "shl_safe"
+                    )
+
+                let shiftedCount =
+                    if bits = 32 then
+                        safeCount
+                    elif bits < 32 then
+                        builder.BuildTrunc(safeCount, llvmTy, "shl_count")
+                    else
+                        builder.BuildZExt(safeCount, llvmTy, "shl_count")
+
+                let shifted = builder.BuildShl(value', shiftedCount, "checked_shl")
+                builder.BuildSelect(invalid, noneOption (), someOption shifted, "checked_shl_result")
+            | IntegerLeadingZeros, [ operand ]
+            | IntegerTrailingZeros, [ operand ]
+            | IntegerPopCount, [ operand ] ->
+                let operandType = operand.Type
+                let bits = width operandType
+                let llvmTy = llvmTy operandType
+                let source = emitValue functionState operand
+                let i32 = context.Int32Type
+
+                let counted =
+                    match operation with
+                    | IntegerPopCount ->
+                        let fn, fnType = intrinsic $"llvm.ctpop.i{bits}" llvmTy [| llvmTy |]
+                        builder.BuildCall2(fnType, fn, [| source |], "popcount")
+                    | IntegerLeadingZeros ->
+                        let fn, fnType =
+                            intrinsic $"llvm.ctlz.i{bits}" llvmTy [| llvmTy; context.Int1Type |]
+
+                        builder.BuildCall2(
+                            fnType,
+                            fn,
+                            [| source; LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false) |],
+                            "leading_zeros"
+                        )
+                    | _ ->
+                        let fn, fnType =
+                            intrinsic $"llvm.cttz.i{bits}" llvmTy [| llvmTy; context.Int1Type |]
+
+                        builder.BuildCall2(
+                            fnType,
+                            fn,
+                            [| source; LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false) |],
+                            "trailing_zeros"
+                        )
+
+                if bits = 32 then
+                    counted
+                elif bits < 32 then
+                    builder.BuildZExt(counted, i32, "bitcount")
+                else
+                    builder.BuildTrunc(counted, i32, "bitcount")
+            | IntegerRotateLeft, [ operand; count ]
+            | IntegerRotateRight, [ operand; count ] ->
+                let operandType = operand.Type
+                let bits = width operandType
+                let llvmTy = llvmTy operandType
+                let source = emitValue functionState operand
+                let countValue = emitValue functionState count
+
+                let widthValue =
+                    LLVMValueRef.CreateConstInt(llvmType count.Type, uint64 bits, false)
+
+                let reduced = builder.BuildURem(countValue, widthValue, "rotate_mod")
+
+                let mask =
+                    LLVMValueRef.CreateConstInt(llvmType count.Type, uint64 (bits - 1), false)
+
+                let inverse =
+                    builder.BuildAnd(builder.BuildSub(widthValue, reduced, "rotate_inv"), mask, "rotate_safe")
+
+                let toOperand count' =
+                    if bits = 32 then
+                        count'
+                    elif bits < 32 then
+                        builder.BuildTrunc(count', llvmTy, "rotate_count")
+                    else
+                        builder.BuildZExt(count', llvmTy, "rotate_count")
+
+                let leftCount, rightCount =
+                    if operation = IntegerRotateLeft then
+                        toOperand reduced, toOperand inverse
+                    else
+                        toOperand inverse, toOperand reduced
+
+                let leftShift = builder.BuildShl(source, leftCount, "rotate_left")
+
+                let rightShift = builder.BuildLShr(source, rightCount, "rotate_right")
+
+                builder.BuildOr(leftShift, rightShift, "rotate")
+            | IntegerByteSwap, [ operand ] ->
+                let operandType = operand.Type
+                let bits = width operandType
+                let llvmTy = llvmTy operandType
+                let source = emitValue functionState operand
+
+                if bits = 8 then
+                    source
+                else
+                    let fn, fnType = intrinsic $"llvm.bswap.i{bits}" llvmTy [| llvmTy |]
+                    builder.BuildCall2(fnType, fn, [| source |], "byteswap")
+            | IntegerToLittleEndianBytes, [ operand ]
+            | IntegerToBigEndianBytes, [ operand ] ->
+                let bits = width operand.Type
+                let count = bits / 8
+                let source = emitValue functionState operand
+                let payload = unit.Builtins.U8
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, uint64 count)
+
+                let inner =
+                    [ 0 .. count - 1 ]
+                    |> List.fold
+                        (fun array index ->
+                            let logical =
+                                if operation = IntegerToLittleEndianBytes then
+                                    index
+                                else
+                                    count - 1 - index
+
+                            let shifted =
+                                if logical = 0 then
+                                    source
+                                else
+                                    builder.BuildLShr(
+                                        source,
+                                        LLVMValueRef.CreateConstInt(llvmType operand.Type, uint64 (logical * 8), false),
+                                        "endian_shift"
+                                    )
+
+                            let byte = builder.BuildTrunc(shifted, llvmType payload, "endian_byte")
+                            builder.BuildInsertValue(array, byte, uint32 index, "endian_item"))
+                        innerType.Undef
+
+                builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "endian_array")
+            | IntegerFromLittleEndianBytes, [ bytes ]
+            | IntegerFromBigEndianBytes, [ bytes ] ->
+                let bits = width value.Type
+                let count = bits / 8
+                let array = emitValue functionState bytes
+                let inner = builder.BuildExtractValue(array, 0u, "endian_storage")
+                let llvmTy = llvmTy value.Type
+
+                [ 0 .. count - 1 ]
+                |> List.fold
+                    (fun acc index ->
+                        let logical =
+                            if operation = IntegerFromLittleEndianBytes then
+                                index
+                            else
+                                count - 1 - index
+
+                        let byte = builder.BuildExtractValue(inner, uint32 index, "endian_byte")
+                        let extended = builder.BuildZExt(byte, llvmTy, "endian_ext")
+
+                        let shifted =
+                            if logical = 0 then
+                                extended
+                            else
+                                builder.BuildShl(
+                                    extended,
+                                    LLVMValueRef.CreateConstInt(llvmTy, uint64 (logical * 8), false),
+                                    "endian_place"
+                                )
+
+                        if index = 0 then
+                            shifted
+                        else
+                            builder.BuildOr(acc, shifted, "endian_or"))
+                    (LLVMValueRef.CreateConstInt(llvmTy, 0UL, false))
+            | _ -> invalidOp $"named integer operation reached LLVM with an invalid shape: {operation}"
+
 
         match value.Kind with
         | MirUnary(MirSharedGet, operand) ->
@@ -250,7 +731,7 @@ module internal LlvmPrimitives =
             let tagged caseId =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                     tagIndexes[value.Type],
                     "weak_upgrade_option_tag"
                 )
@@ -296,6 +777,18 @@ module internal LlvmPrimitives =
                 (llvmType value.Type).Undef
         | MirUnary(MirNegate, operand) -> invalidOp $"checked negation remained nested in codegen-ready MIR: {operand}"
         | MirUnary(MirNot, operand) -> builder.BuildNot(emitValue functionState operand, "not")
+        | MirUnary(MirBitNot, operand) ->
+            match Map.tryFind operand.Type mirTypes with
+            | Some { Kind = MirFlagsEnum
+                     FiniteScalar = Some { Kind = FlagsDomain allBits
+                                           IntegerType = integerType } } ->
+                builder.BuildXor(
+                    emitValue functionState operand,
+                    LLVMValueRef.CreateConstInt(llvmType integerType, allBits, false),
+                    "flags_complement"
+                )
+            | Some { Kind = MirFlagsEnum } -> invalidOp "flags complement requires finite-scalar facts"
+            | _ -> builder.BuildNot(emitValue functionState operand, "bitnot")
         | MirUnary(MirIntegerConvert _, operand) -> emitIntegerConversion operand
         | MirUnary(MirNullPointer, operand) ->
             emitValue functionState operand |> ignore
@@ -618,7 +1111,7 @@ module internal LlvmPrimitives =
             let tagged caseId =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                     tagIndexes[value.Type],
                     "list_next_option_tag"
                 )
@@ -759,7 +1252,7 @@ module internal LlvmPrimitives =
             let tagged caseId =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                     tagIndexes[value.Type],
                     "text_option_tag"
                 )
@@ -961,7 +1454,7 @@ module internal LlvmPrimitives =
             let tagged caseId =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                     tagIndexes[value.Type],
                     "small_list_remove_tag"
                 )
@@ -1111,7 +1604,7 @@ module internal LlvmPrimitives =
             let tagged caseId =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                     tagIndexes[value.Type],
                     "span_option_tag"
                 )
@@ -1130,6 +1623,7 @@ module internal LlvmPrimitives =
                 tagged option.NoneCase,
                 "span_checked"
             )
+        | MirIntegerNamed(operation, operands) -> emitIntegerNamed operation operands
         | MirBinary(left, operation, right) ->
             let leftType = left.Type
 
@@ -1148,6 +1642,8 @@ module internal LlvmPrimitives =
             | MirMultiply
             | MirDivide
             | MirRemainder -> invalidOp "checked arithmetic remained nested at LLVM emission"
+            | MirShiftLeft
+            | MirShiftRight -> invalidOp "checked shift remained nested at LLVM emission"
             | MirStructuredChildStart _ -> invalidOp "structured child start reached generic binary emission"
             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
@@ -1192,6 +1688,9 @@ module internal LlvmPrimitives =
                     "ge"
                 )
             | MirAnd -> builder.BuildAnd(left, right, "and")
+            | MirBitAnd -> builder.BuildAnd(left, right, "bitand")
+            | MirBitOr -> builder.BuildOr(left, right, "bitor")
+            | MirBitXor -> builder.BuildXor(left, right, "bitxor")
             | MirPointerWrite ->
                 builder.BuildStore(right, left) |> ignore
                 LLVMValueRef.CreateConstNamedStruct(unitType, [||])

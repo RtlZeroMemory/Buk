@@ -144,6 +144,7 @@ module internal ProjectionIdentity =
                         match operator with
                         | BoundNegate -> "neg"
                         | BoundNot -> "not"
+                        | BoundBitNot -> "bitnot"
                         | _ -> "invalid"
                     )
                 | ScalarBinaryContract(_, operator, _) ->
@@ -154,6 +155,11 @@ module internal ProjectionIdentity =
                         | BoundMultiply -> "mul"
                         | BoundDivide -> "div"
                         | BoundRemainder -> "rem"
+                        | BoundBitAnd -> "bitand"
+                        | BoundBitOr -> "bitor"
+                        | BoundBitXor -> "bitxor"
+                        | BoundShiftLeft -> "shl"
+                        | BoundShiftRight -> "shr"
                         | BoundAnd -> "and"
                         | BoundOr -> "or"
                         | BoundEqual -> "eq"
@@ -227,6 +233,7 @@ module internal ProjectionIdentity =
                     && (match operator with
                         | BoundNegate -> integer term.ValueTypeKey
                         | BoundNot -> boolean term.ValueTypeKey
+                        | BoundBitNot -> integer term.ValueTypeKey
                         | _ -> false),
                     dependent
                 | ScalarBinaryContract(left, operator, right) ->
@@ -241,7 +248,15 @@ module internal ProjectionIdentity =
                         | BoundSubtract
                         | BoundMultiply
                         | BoundDivide
-                        | BoundRemainder -> same && term.ValueTypeKey = left.ValueTypeKey && integer term.ValueTypeKey
+                        | BoundRemainder
+                        | BoundBitAnd
+                        | BoundBitOr
+                        | BoundBitXor -> same && term.ValueTypeKey = left.ValueTypeKey && integer term.ValueTypeKey
+                        | BoundShiftLeft
+                        | BoundShiftRight ->
+                            integer left.ValueTypeKey
+                            && primitive right.ValueTypeKey = Some BuiltinTypeIdentity.U32
+                            && term.ValueTypeKey = left.ValueTypeKey
                         | BoundAnd
                         | BoundOr -> same && boolean term.ValueTypeKey && boolean left.ValueTypeKey
                         | BoundEqual

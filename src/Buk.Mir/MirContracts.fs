@@ -640,6 +640,7 @@ module internal MirContracts =
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirAtomicOperation(_, _, values)
+                    | MirIntegerNamed(_, values)
                     | MirFixedArrayValue values
                     | MirSumCase(_, _, values) -> many values
                     | MirCallableCall(callable, values) -> many (callable :: values)
@@ -1281,7 +1282,8 @@ module internal MirContracts =
                 |> List.tryFind (fun field -> field.Name = name)
                 |> Option.exists (fun field -> validBoundaryPath boundaryTypes field.Type rest)
             | MirUnion
-            | MirEnum ->
+            | MirEnum
+            | MirFlagsEnum ->
                 definition.Cases
                 |> List.tryFind (fun case -> case.Name = name)
                 |> Option.exists (fun case ->
@@ -3475,81 +3477,95 @@ module internal MirContracts =
         let containsBox _ typeId =
             structural.StorageReachableTypes.Contains typeId
 
-        match definition.Kind with
-        | MirStruct
-        | MirViewStruct -> not definition.Cases.IsEmpty
-        | MirTuple elements ->
-            not definition.Cases.IsEmpty
-            || elements.Length <> definition.Fields.Length
-            || List.exists2
-                (fun element (field: MirFieldDefinition) -> element <> field.Type)
-                elements
-                definition.Fields
-        | MirEnum ->
-            not definition.Fields.IsEmpty
-            || definition.Cases.IsEmpty
-            || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
-        | MirFlagsEnum -> true
-        | MirUnion -> not definition.Fields.IsEmpty
-        | MirOpaque representation ->
-            definition.Fields.Length <> 1
-            || definition.Fields.Head.Type <> representation
-            || not definition.Cases.IsEmpty
-        | MirSmallListIterator owner ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains owner)
-        | MirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
-        | MirRawPointer(_, payload) ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains payload)
-        | MirCFunctionPointer(_, parameters, result) ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || (parameters |> List.exists (validTypes.Contains >> not))
-            || not (validTypes.Contains result)
-        | MirCallable contract ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || definition.MoveOnlyRoot <> (contract.Invocation = Take)
-            || (contract.ParameterTypes |> List.exists (validTypes.Contains >> not))
-            || not (validTypes.Contains contract.ResultType)
-            || (contract.FailureType |> Option.exists (validTypes.Contains >> not))
-            || (contract.Scoped && contract.Escaping)
-            || contract.ParameterModes.Length <> contract.ParameterTypes.Length
-        | MirBox payload ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains payload)
-            || payload = builtins.Allocator
-
-            || containsBox Set.empty payload
-        | MirList payload
-        | MirOwnedArray payload
-        | MirShared payload
-        | MirWeak payload
-        | MirAtomic payload ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains payload)
-            || payload = builtins.Allocator
-        | MirSmallList(payload, storage, capacity) ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains payload)
-            || not (fixedArrays.ContainsKey storage)
-            || fixedArrays[storage].ElementTypeId <> payload
-            || fixedArrays[storage].Length <> capacity
-            || payload = builtins.Allocator
-        | MirView payload
-        | MirMutView payload
-        | MirSpan payload
-        | MirMutableSpan payload ->
-            not definition.Fields.IsEmpty
-            || not definition.Cases.IsEmpty
-            || not (validTypes.Contains payload)
-            || payload = builtins.Allocator
+        (match definition.Kind with
+         | MirStruct
+         | MirViewStruct -> not definition.Cases.IsEmpty
+         | MirTuple elements ->
+             not definition.Cases.IsEmpty
+             || elements.Length <> definition.Fields.Length
+             || List.exists2
+                 (fun element (field: MirFieldDefinition) -> element <> field.Type)
+                 elements
+                 definition.Fields
+         | MirEnum
+         | MirFlagsEnum ->
+             // Flags are tag-only finite scalars, same structural shape as enums.
+             not definition.Fields.IsEmpty
+             || definition.Cases.IsEmpty
+             || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
+         | MirUnion -> not definition.Fields.IsEmpty
+         | MirOpaque representation ->
+             definition.Fields.Length <> 1
+             || definition.Fields.Head.Type <> representation
+             || not definition.Cases.IsEmpty
+         | MirSmallListIterator owner ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains owner)
+         | MirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
+         | MirRawPointer(_, payload) ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains payload)
+         | MirCFunctionPointer(_, parameters, result) ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || (parameters |> List.exists (validTypes.Contains >> not))
+             || not (validTypes.Contains result)
+         | MirCallable contract ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || definition.MoveOnlyRoot <> (contract.Invocation = Take)
+             || (contract.ParameterTypes |> List.exists (validTypes.Contains >> not))
+             || not (validTypes.Contains contract.ResultType)
+             || (contract.FailureType |> Option.exists (validTypes.Contains >> not))
+             || (contract.Scoped && contract.Escaping)
+             || contract.ParameterModes.Length <> contract.ParameterTypes.Length
+         | MirBox payload ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains payload)
+             || payload = builtins.Allocator
+             || containsBox Set.empty payload
+         | MirList payload
+         | MirOwnedArray payload
+         | MirShared payload
+         | MirWeak payload
+         | MirAtomic payload ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains payload)
+             || payload = builtins.Allocator
+         | MirSmallList(payload, storage, capacity) ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains payload)
+             || not (fixedArrays.ContainsKey storage)
+             || fixedArrays[storage].ElementTypeId <> payload
+             || fixedArrays[storage].Length <> capacity
+             || payload = builtins.Allocator
+         | MirView payload
+         | MirMutView payload
+         | MirSpan payload
+         | MirMutableSpan payload ->
+             not definition.Fields.IsEmpty
+             || not definition.Cases.IsEmpty
+             || not (validTypes.Contains payload)
+             || payload = builtins.Allocator)
+        || FiniteScalarAdmission.invalid
+            (IntegerConversion.admitted builtins)
+            (match definition.Kind with
+             | MirEnum -> true
+             | _ -> false)
+            (match definition.Kind with
+             | MirFlagsEnum -> true
+             | _ -> false)
+            definition.FiniteScalar
+            (definition.Cases
+             |> List.map (fun case ->
+                 { DiscriminantBits = case.DiscriminantBits
+                   FlagsRole = case.FlagsRole
+                   HasFields = not case.Fields.IsEmpty }))
 
 
     // All eager family checks are complete. Preserve the original short-circuit

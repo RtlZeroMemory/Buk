@@ -1956,7 +1956,8 @@ type ProjectionFormatTests() =
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
-                          Cases = [] }
+                          Cases = []
+                          IntegerRepresentation = None }
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }
@@ -2197,7 +2198,8 @@ type ProjectionFormatTests() =
                                   NoSendRoot = false
                                   NoSuspendRoot = false
                                   Fields = []
-                                  Cases = [] } }
+                                  Cases = []
+                                  IntegerRepresentation = None } }
                 else
                     declaration)
 
@@ -2393,7 +2395,8 @@ type ProjectionFormatTests() =
                       NoSendRoot = false
                       NoSuspendRoot = false
                       Fields = [ { Name = "Value"; TypeKey = element } ]
-                      Cases = [] }
+                      Cases = []
+                      IntegerRepresentation = None }
               Relations = []
               GenericCapsule = None
               CodeSymbol = None }
@@ -2718,7 +2721,8 @@ type ProjectionFormatTests() =
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
-                          Cases = [] }
+                          Cases = []
+                          IntegerRepresentation = None }
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }

@@ -1164,7 +1164,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("enum Owner { Value, const Value = 2; }", "SEM326")>]
     [<InlineData("struct Owner { export const Value = 2; }", "SEM328")>]
     [<InlineData("struct Owner { @pure const Value = 2; }", "SYN192")>]
-    [<InlineData("flags enum Owner { First, const Value: i32 = 42; }", "SEM067")>]
+    [<InlineData("flags enum Owner { First, const Value: i32 = 42; }", "SEM333")>]
     member _.``inherent constants reject invalid owners and dependencies``(declaration: string, expected: string) =
         match Helpers.bind $"module Main; {declaration} export func Main(): i32 {{ return 42; }}" with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)

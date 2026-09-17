@@ -83,6 +83,7 @@ module InferredBorrowOrigin =
 type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
+    | BoundBitNot
     | BoundIntegerConvert of IntegerConversionMode
     | BoundNullPointer
     | BoundPointerNullable
@@ -158,6 +159,8 @@ module IntegerConversion =
         elif typeId = builtins.USize then Some(64, false)
         else None
 
+    let admitted builtins typeId = ordinary builtins typeId
+
     let private exactRange (sourceBits, sourceSigned) (targetBits, targetSigned) =
         if sourceSigned then
             targetSigned && targetBits >= sourceBits
@@ -216,6 +219,11 @@ type BoundBinaryOperator =
     | BoundMultiply
     | BoundDivide
     | BoundRemainder
+    | BoundBitAnd
+    | BoundBitOr
+    | BoundBitXor
+    | BoundShiftLeft
+    | BoundShiftRight
     | BoundEqual
     | BoundNotEqual
     | BoundLess
@@ -245,6 +253,89 @@ type BoundBinaryOperator =
     | BoundRetainedCallbackStart of FunctionId
     | BoundScopeSpawn of FunctionId
     | BoundStructuredChildStart of FunctionId
+
+type IntegerNamedOperation =
+    | IntegerWrappingAdd
+    | IntegerWrappingSub
+    | IntegerWrappingMul
+    | IntegerWrappingNeg
+    | IntegerSaturatingAdd
+    | IntegerSaturatingSub
+    | IntegerSaturatingMul
+    | IntegerCheckedAdd
+    | IntegerCheckedSub
+    | IntegerCheckedMul
+    | IntegerCheckedDiv
+    | IntegerCheckedShl
+    | IntegerLeadingZeros
+    | IntegerTrailingZeros
+    | IntegerPopCount
+    | IntegerRotateLeft
+    | IntegerRotateRight
+    | IntegerByteSwap
+    | IntegerToLittleEndianBytes
+    | IntegerFromLittleEndianBytes
+    | IntegerToBigEndianBytes
+    | IntegerFromBigEndianBytes
+    | IntegerHashSeed
+    | IntegerHashMix
+
+[<RequireQualifiedAccess>]
+module IntegerNamedOperation =
+    let encode =
+        function
+        | IntegerWrappingAdd -> "wrapping-add"
+        | IntegerWrappingSub -> "wrapping-sub"
+        | IntegerWrappingMul -> "wrapping-mul"
+        | IntegerWrappingNeg -> "wrapping-neg"
+        | IntegerSaturatingAdd -> "saturating-add"
+        | IntegerSaturatingSub -> "saturating-sub"
+        | IntegerSaturatingMul -> "saturating-mul"
+        | IntegerCheckedAdd -> "checked-add"
+        | IntegerCheckedSub -> "checked-sub"
+        | IntegerCheckedMul -> "checked-mul"
+        | IntegerCheckedDiv -> "checked-div"
+        | IntegerCheckedShl -> "checked-shl"
+        | IntegerLeadingZeros -> "leading-zeros"
+        | IntegerTrailingZeros -> "trailing-zeros"
+        | IntegerPopCount -> "pop-count"
+        | IntegerRotateLeft -> "rotate-left"
+        | IntegerRotateRight -> "rotate-right"
+        | IntegerByteSwap -> "byte-swap"
+        | IntegerToLittleEndianBytes -> "to-le-bytes"
+        | IntegerFromLittleEndianBytes -> "from-le-bytes"
+        | IntegerToBigEndianBytes -> "to-be-bytes"
+        | IntegerFromBigEndianBytes -> "from-be-bytes"
+        | IntegerHashSeed -> "hash-seed"
+        | IntegerHashMix -> "hash-mix"
+
+    let tryParse =
+        function
+        | "wrapping-add" -> Some IntegerWrappingAdd
+        | "wrapping-sub" -> Some IntegerWrappingSub
+        | "wrapping-mul" -> Some IntegerWrappingMul
+        | "wrapping-neg" -> Some IntegerWrappingNeg
+        | "saturating-add" -> Some IntegerSaturatingAdd
+        | "saturating-sub" -> Some IntegerSaturatingSub
+        | "saturating-mul" -> Some IntegerSaturatingMul
+        | "checked-add" -> Some IntegerCheckedAdd
+        | "checked-sub" -> Some IntegerCheckedSub
+        | "checked-mul" -> Some IntegerCheckedMul
+        | "checked-div" -> Some IntegerCheckedDiv
+        | "checked-shl" -> Some IntegerCheckedShl
+        | "leading-zeros" -> Some IntegerLeadingZeros
+        | "trailing-zeros" -> Some IntegerTrailingZeros
+        | "pop-count" -> Some IntegerPopCount
+        | "rotate-left" -> Some IntegerRotateLeft
+        | "rotate-right" -> Some IntegerRotateRight
+        | "byte-swap" -> Some IntegerByteSwap
+        | "to-le-bytes" -> Some IntegerToLittleEndianBytes
+        | "from-le-bytes" -> Some IntegerFromLittleEndianBytes
+        | "to-be-bytes" -> Some IntegerToBigEndianBytes
+        | "from-be-bytes" -> Some IntegerFromBigEndianBytes
+        | "hash-seed" -> Some IntegerHashSeed
+        | "hash-mix" -> Some IntegerHashMix
+        | _ -> None
 
 // A scalar associated read retains semantic selection data, never source syntax
 // or an evaluator callback. Exact conformance selection follows substitution.
@@ -323,6 +414,7 @@ and BoundExpressionKind =
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * ConstantExtent
+    | BoundIntegerNamed of IntegerNamedOperation * BoundExpression list
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
@@ -583,6 +675,193 @@ type SemanticTypeKind =
     | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
     | CallableType of CallableContract
 
+type FiniteScalarKind =
+    | RepresentedEnum
+    | FlagsDomain of allBits: uint64
+
+type FiniteScalarFacts =
+    { IntegerType: TypeId
+      Signed: bool
+      Width: int
+      Kind: FiniteScalarKind }
+
+module FiniteScalarConversion =
+    let admits
+        builtins
+        mode
+        source
+        target
+        (sourceFacts: FiniteScalarFacts option)
+        targetIsFlags
+        (targetFacts: FiniteScalarFacts option)
+        =
+        IntegerConversion.admits builtins mode source target
+        || (mode = ExactIntegerConversion
+            && match sourceFacts with
+               | Some facts -> facts.IntegerType = target
+               | None -> false)
+        || (mode = TruncatingIntegerConversion
+            && targetIsFlags
+            && match targetFacts with
+               | Some facts -> facts.IntegerType = source
+               | None -> false)
+
+type FiniteScalarCaseRole =
+    | OrdinaryEnumCase
+    | FlagsAtom
+    | FlagsComposite
+
+module FiniteScalarAdmission =
+    type CaseFact =
+        { DiscriminantBits: uint64 option
+          FlagsRole: FiniteScalarCaseRole
+          HasFields: bool }
+
+    let builtinShape =
+        function
+        | BuiltinTypeIdentity.I32 -> Some(32, true)
+        | BuiltinTypeIdentity.I64 -> Some(64, true)
+        | BuiltinTypeIdentity.U8 -> Some(8, false)
+        | BuiltinTypeIdentity.U16 -> Some(16, false)
+        | BuiltinTypeIdentity.U32 -> Some(32, false)
+        | BuiltinTypeIdentity.USize -> Some(64, false)
+        | _ -> None
+
+    let private unsignedLimit width =
+        if width = 64 then
+            System.UInt64.MaxValue
+        else
+            (1UL <<< width) - 1UL
+
+    let private signedLimit width =
+        if width = 64 then
+            int64 System.Int64.MinValue, int64 System.Int64.MaxValue
+        else
+            let max = (1L <<< (width - 1)) - 1L
+            -max - 1L, max
+
+    let canonicalBits signed width bits =
+        if width = 64 then
+            bits
+        elif signed then
+            let shift = 64 - width
+            uint64 ((int64 bits <<< shift) >>> shift)
+        else
+            bits &&& unsignedLimit width
+
+    let inRange signed width bits =
+        canonicalBits signed width bits = bits
+        && if signed then
+               let minValue, maxValue = signedLimit width
+               let shift = 64 - width
+               let value = (int64 bits <<< shift) >>> shift
+               value >= minValue && value <= maxValue
+           else
+               bits <= unsignedLimit width
+
+    let private powerOfTwo bits =
+        bits <> 0UL && (bits &&& (bits - 1UL)) = 0UL
+
+    let private representedCases signed width (cases: CaseFact list) =
+        let bits =
+            cases
+            |> List.choose (fun case ->
+                match case.DiscriminantBits, case.FlagsRole, case.HasFields with
+                | Some value, OrdinaryEnumCase, false when inRange signed width value -> Some value
+                | _ -> None)
+
+        bits.Length = cases.Length
+        && (bits |> List.distinct |> List.length) = bits.Length
+
+    let private flagsCases width allBits (cases: CaseFact list) =
+        let rec walk atoms composites remaining =
+            match remaining with
+            | [] ->
+                let combined = atoms |> List.fold (|||) 0UL
+                combined = allBits && (atoms |> List.distinct |> List.length) = atoms.Length
+            | case :: rest ->
+                match case.DiscriminantBits, case.FlagsRole, case.HasFields with
+                | Some bits, FlagsAtom, false when inRange false width bits && powerOfTwo bits ->
+                    walk (bits :: atoms) composites rest
+                | Some bits, FlagsComposite, false when inRange false width bits && (bits &&& ~~~allBits) = 0UL ->
+                    walk atoms (bits :: composites) rest
+                | _ -> false
+
+        walk [] [] cases
+
+    let invalid
+        (admittedInteger: TypeId -> (int * bool) option)
+        isEnum
+        isFlags
+        (facts: FiniteScalarFacts option)
+        (cases: CaseFact list)
+        =
+        let tagOnly = cases |> List.forall (fun case -> not case.HasFields)
+
+        match isEnum, isFlags, facts with
+        | false, false, Some _ -> true
+        | false, false, None ->
+            cases
+            |> List.exists (fun case -> case.DiscriminantBits.IsSome || case.FlagsRole <> OrdinaryEnumCase)
+        | true, true, _ -> true
+        | true, false, None ->
+            not tagOnly
+            || cases.IsEmpty
+            || (cases
+                |> List.exists (fun case -> case.DiscriminantBits.IsSome || case.FlagsRole <> OrdinaryEnumCase))
+        | true, false, Some facts ->
+            match admittedInteger facts.IntegerType, facts.Kind with
+            | Some(width, signed), RepresentedEnum when
+                width = facts.Width
+                && signed = facts.Signed
+                && tagOnly
+                && representedCases signed width cases
+                ->
+                false
+            | _ -> true
+        | false, true, None -> true
+        | false, true, Some facts ->
+            match admittedInteger facts.IntegerType, facts.Kind with
+            | Some(width, signed), FlagsDomain allBits when
+                width = facts.Width
+                && signed = facts.Signed
+                && not signed
+                && tagOnly
+                && flagsCases width allBits cases
+                ->
+                false
+            | _ -> true
+
+    let invalidProjected isEnum isFlags representationKeyPresent (shape: (int * bool) option) (cases: CaseFact list) =
+        let tagOnly = cases |> List.forall (fun case -> not case.HasFields)
+
+        match isEnum, isFlags, representationKeyPresent, shape with
+        | false, false, true, _ -> true
+        | false, false, false, _ ->
+            cases
+            |> List.exists (fun case -> case.DiscriminantBits.IsSome || case.FlagsRole <> OrdinaryEnumCase)
+        | true, true, _, _ -> true
+        | true, false, false, _ ->
+            not tagOnly
+            || cases.IsEmpty
+            || (cases
+                |> List.exists (fun case -> case.DiscriminantBits.IsSome || case.FlagsRole <> OrdinaryEnumCase))
+        | true, false, true, None -> true
+        | true, false, true, Some(width, signed) -> not tagOnly || not (representedCases signed width cases)
+        | false, true, false, _ -> true
+        | false, true, true, None -> true
+        | false, true, true, Some(_, true) -> true
+        | false, true, true, Some(width, false) ->
+            let allBits =
+                cases
+                |> List.choose (fun case ->
+                    match case.FlagsRole, case.DiscriminantBits with
+                    | FlagsAtom, Some bits -> Some bits
+                    | _ -> None)
+                |> List.fold (|||) 0UL
+
+            not tagOnly || not (flagsCases width allBits cases)
+
 type SemanticField =
     { FieldId: FieldId
       Name: string
@@ -601,12 +880,15 @@ type SemanticTypeDefinition =
       NoSuspendRoot: bool
       Fields: SemanticField list
       Cases: SemanticCase list
+      FiniteScalar: FiniteScalarFacts option
       Origin: TextRange }
 
 and SemanticCase =
     { CaseId: CaseId
       Name: string
       Fields: SemanticField list
+      DiscriminantBits: uint64 option
+      FlagsRole: FiniteScalarCaseRole
       Origin: TextRange }
 
 type SemanticGenericKind =

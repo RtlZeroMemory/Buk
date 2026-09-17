@@ -1713,6 +1713,29 @@ module internal ProjectionIndexVerify =
             | Some BuiltinTypeIdentity.U8, UnsignedConstantContract value -> value <= uint64 Byte.MaxValue
             | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
             | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
+            | None, UnsignedConstantContract bits ->
+                match Map.tryFind typeKey byKey with
+                | Some { Shape = TypeDeclaration { Kind = FlagsEnumContract
+                                                   IntegerRepresentation = Some integerKey
+                                                   Cases = cases } } ->
+                    let allBits =
+                        cases
+                        |> List.choose (fun case ->
+                            match case.FlagsRole, case.DiscriminantBits with
+                            | FlagsAtom, Some atom -> Some atom
+                            | _ -> None)
+                        |> List.fold (|||) 0UL
+
+                    let inWidth =
+                        match BuiltinTypeIdentity.tryParseStableKey (StableKey.value integerKey) with
+                        | Some BuiltinTypeIdentity.U8 -> bits <= uint64 Byte.MaxValue
+                        | Some BuiltinTypeIdentity.U16 -> bits <= uint64 UInt16.MaxValue
+                        | Some BuiltinTypeIdentity.U32 -> bits <= uint64 UInt32.MaxValue
+                        | Some BuiltinTypeIdentity.USize -> true
+                        | _ -> false
+
+                    inWidth && (bits &&& ~~~allBits) = 0UL
+                | _ -> false
             | _ -> false
 
         let scopedConstantBudget = Meta.constantBudget ()
@@ -1905,6 +1928,8 @@ module internal ProjectionIndexVerify =
                     | AuthenticatedStruct, StructContract
                     | AuthenticatedUnion, UnionContract
                     | AuthenticatedEnum, EnumContract -> true
+                    | AuthenticatedOpaque, OpaqueContract payload ->
+                        BuiltinTypeIdentity.tryParseStableKey (StableKey.value payload) = Some BuiltinTypeIdentity.I32
                     | _ -> false)
                 && type'.Representation.IsNone
                 && not type'.MoveOnlyRoot
@@ -1943,7 +1968,93 @@ module internal ProjectionIndexVerify =
         let shapeProblem (declaration: DeclarationContract) =
             match declaration.Shape with
             | TypeDeclaration type' ->
-                if
+                let finiteScalarProblem =
+                    let cases =
+                        type'.Cases
+                        |> List.map (fun case ->
+                            ({ DiscriminantBits = case.DiscriminantBits
+                               FlagsRole = case.FlagsRole
+                               HasFields = not case.Fields.IsEmpty }
+                            : FiniteScalarAdmission.CaseFact))
+
+                    let shape =
+                        type'.IntegerRepresentation
+                        |> Option.bind (fun key ->
+                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+                            |> Option.bind FiniteScalarAdmission.builtinShape)
+
+                    if
+                        FiniteScalarAdmission.invalidProjected
+                            (match type'.Kind with
+                             | EnumContract -> true
+                             | _ -> false)
+                            (match type'.Kind with
+                             | FlagsEnumContract -> true
+                             | _ -> false)
+                            type'.IntegerRepresentation.IsSome
+                            shape
+                            cases
+                    then
+                        Some "BKI241 invalid finite-scalar facts"
+                    else
+                        match type'.Kind with
+                        | EnumContract
+                        | FlagsEnumContract when type'.Cases |> List.forall (fun case -> case.Fields.IsEmpty) ->
+                            let memberConstant name =
+                                StableKey.create (StableKey.value declaration.DeclarationKey + "/member/" + name)
+                                |> Result.toOption
+                                |> Option.bind (fun key -> Map.tryFind key byKey)
+
+                            let expectedCount =
+                                uint64 (
+                                    match type'.Kind with
+                                    | FlagsEnumContract ->
+                                        type'.Cases
+                                        |> List.filter (fun case -> case.FlagsRole = FlagsAtom)
+                                        |> List.length
+                                    | _ -> type'.Cases.Length
+                                )
+
+                            let countProblem =
+                                match memberConstant "Count" with
+                                | None -> None
+                                | Some { Shape = ConstantDeclaration(typeKey, UnsignedConstantContract n) } when
+                                    n = expectedCount
+                                    && BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey) = Some
+                                        BuiltinTypeIdentity.USize
+                                    ->
+                                    None
+                                | Some _ -> Some "BKI241 invalid finite-scalar facts"
+
+                            let flagsIdentityProblem =
+                                match type'.Kind with
+                                | FlagsEnumContract ->
+                                    let allBits =
+                                        type'.Cases
+                                        |> List.choose (fun case ->
+                                            match case.FlagsRole, case.DiscriminantBits with
+                                            | FlagsAtom, Some atom -> Some atom
+                                            | _ -> None)
+                                        |> List.fold (|||) 0UL
+
+                                    let pin name expected =
+                                        match memberConstant name with
+                                        | None -> None
+                                        | Some { Shape = ConstantDeclaration(typeKey, UnsignedConstantContract n) } when
+                                            n = expected && typeKey = declaration.DeclarationKey
+                                            ->
+                                            None
+                                        | Some _ -> Some "BKI241 invalid finite-scalar facts"
+
+                                    pin "Empty" 0UL |> Option.orElseWith (fun () -> pin "All" allBits)
+                                | _ -> None
+
+                            countProblem |> Option.orElse flagsIdentityProblem
+                        | _ -> None
+
+                if finiteScalarProblem.IsSome then
+                    finiteScalarProblem
+                elif
                     not (validAuthenticatedTypeShape declaration type')
                     || type'.Fields
                        |> List.exists (fun field ->
@@ -3214,6 +3325,7 @@ module internal ProjectionIndexVerify =
             )
             |> Option.orElse conformanceProblem
         with
+        | Some problem when problem.StartsWith("BKI", StringComparison.Ordinal) -> Error(VerificationFailed problem)
         | Some problem -> Error(VerificationFailed $"BKI201 {problem}")
         | None -> Ok()
 

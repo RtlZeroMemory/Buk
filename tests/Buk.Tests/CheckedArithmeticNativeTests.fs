@@ -512,24 +512,24 @@ export func Main(): i32 {
     let usizeOverU8: usize = 256;
     let usizeOverU16: usize = 65536;
     let usizeOverU32: usize = 4294967296;
-    let a01: u8 = Checked(i32Negative) catch { .OutOfRange => 42, };
-    let a02: u16 = Checked(i32Negative) catch { .OutOfRange => 42, };
-    let a03: u32 = Checked(i32Negative) catch { .OutOfRange => 42, };
-    let a04: usize = Checked(i32Negative) catch { .OutOfRange => 42, };
-    let a05: i32 = Checked(overI32) catch { .OutOfRange => 42, };
-    let a06: u8 = Checked(i64Negative) catch { .OutOfRange => 42, };
-    let a07: u16 = Checked(i64Negative) catch { .OutOfRange => 42, };
-    let a08: u32 = Checked(i64Negative) catch { .OutOfRange => 42, };
-    let a09: usize = Checked(i64Negative) catch { .OutOfRange => 42, };
-    let a10: u8 = Checked(u16OverU8) catch { .OutOfRange => 42, };
-    let a11: i32 = Checked(u32OverI32) catch { .OutOfRange => 42, };
-    let a12: u8 = Checked(u32OverU8) catch { .OutOfRange => 42, };
-    let a13: u16 = Checked(u32OverU16) catch { .OutOfRange => 42, };
-    let a14: i32 = Checked(usizeOverI32) catch { .OutOfRange => 42, };
-    let a15: i64 = Checked(usizeOverI64) catch { .OutOfRange => 42, };
-    let a16: u8 = Checked(usizeOverU8) catch { .OutOfRange => 42, };
-    let a17: u16 = Checked(usizeOverU16) catch { .OutOfRange => 42, };
-    let a18: u32 = Checked(usizeOverU32) catch { .OutOfRange => 42, };
+    let a01: u8 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a02: u16 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a03: u32 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a04: usize = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a05: i32 = Checked(overI32) catch { .OutOfRange => 42, _ => 42, };
+    let a06: u8 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a07: u16 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a08: u32 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a09: usize = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
+    let a10: u8 = Checked(u16OverU8) catch { .OutOfRange => 42, _ => 42, };
+    let a11: i32 = Checked(u32OverI32) catch { .OutOfRange => 42, _ => 42, };
+    let a12: u8 = Checked(u32OverU8) catch { .OutOfRange => 42, _ => 42, };
+    let a13: u16 = Checked(u32OverU16) catch { .OutOfRange => 42, _ => 42, };
+    let a14: i32 = Checked(usizeOverI32) catch { .OutOfRange => 42, _ => 42, };
+    let a15: i64 = Checked(usizeOverI64) catch { .OutOfRange => 42, _ => 42, };
+    let a16: u8 = Checked(usizeOverU8) catch { .OutOfRange => 42, _ => 42, };
+    let a17: u16 = Checked(usizeOverU16) catch { .OutOfRange => 42, _ => 42, };
+    let a18: u32 = Checked(usizeOverU32) catch { .OutOfRange => 42, _ => 42, };
     if a01 != 42 { return 1; } if a02 != 42 { return 2; }
     if a03 != 42 { return 3; } if a04 != 42 { return 4; }
     if a05 != 42 { return 5; } if a06 != 42 { return 6; }
@@ -543,18 +543,18 @@ export func Main(): i32 {
     let i64I32Maximum: i64 = 2147483647;
     let usizeU32Maximum: usize = 4294967295;
     let usizeI64Maximum: usize = 9223372036854775807;
-    let s01: u8 = Checked(i32U8Maximum) catch { .OutOfRange => 0, };
-    let s02: i32 = Checked(i64I32Maximum) catch { .OutOfRange => 0, };
-    let s03: u32 = Checked(usizeU32Maximum) catch { .OutOfRange => 0, };
-    let s04: i64 = Checked(usizeI64Maximum) catch { .OutOfRange => 0, };
+    let s01: u8 = Checked(i32U8Maximum) catch { .OutOfRange => 0, _ => 0, };
+    let s02: i32 = Checked(i64I32Maximum) catch { .OutOfRange => 0, _ => 0, };
+    let s03: u32 = Checked(usizeU32Maximum) catch { .OutOfRange => 0, _ => 0, };
+    let s04: i64 = Checked(usizeI64Maximum) catch { .OutOfRange => 0, _ => 0, };
     if s01 != 255 { return 19; }
     if s02 != 2147483647 { return 20; }
     if s03 != 4294967295 { return 21; }
     if s04 != 9223372036854775807 { return 22; }
     var calls = 0;
-    let once: u8 = Checked(Next(change calls)) catch { .OutOfRange => 0, };
-    let equalUnsigned: u32 = Checked(42) catch { .OutOfRange => 0, };
-    let equalSigned: i32 = Checked(equalUnsigned) catch { .OutOfRange => 0, };
+    let once: u8 = Checked(Next(change calls)) catch { .OutOfRange => 0, _ => 0, };
+    let equalUnsigned: u32 = Checked(42) catch { .OutOfRange => 0, _ => 0, };
+    let equalSigned: i32 = Checked(equalUnsigned) catch { .OutOfRange => 0, _ => 0, };
     if calls != 1 { return 23; }
     if once != 42 { return 24; }
     if equalSigned != 42 { return 25; }

@@ -215,11 +215,13 @@ type AuthenticatedTypeIdentity =
     | CompareFailureOrderType
     | CompareExchangeType
     | WeakCompareExchangeType
+    | HashStateType
 
 type AuthenticatedTypeKind =
     | AuthenticatedStruct
     | AuthenticatedUnion
     | AuthenticatedEnum
+    | AuthenticatedOpaque
 
 type AuthenticatedTypeShape =
     { GenericParameters: string list
@@ -246,7 +248,8 @@ module AuthenticatedTypeIdentity =
           RmwOrderType, "Buk.Std.Sync", "Std.Sync", "RmwOrder"
           CompareFailureOrderType, "Buk.Std.Sync", "Std.Sync", "CompareFailureOrder"
           CompareExchangeType, "Buk.Std.Sync", "Std.Sync", "CompareExchange"
-          WeakCompareExchangeType, "Buk.Std.Sync", "Std.Sync", "WeakCompareExchange" ]
+          WeakCompareExchangeType, "Buk.Std.Sync", "Std.Sync", "WeakCompareExchange"
+          HashStateType, "Buk.Std.Kernel", "Std.Kernel", "HashState" ]
 
     let tryLocal package moduleName name =
         owners
@@ -320,7 +323,7 @@ module AuthenticatedTypeIdentity =
             { GenericParameters = []
               Kind = AuthenticatedEnum
               Fields = []
-              Cases = [ "OutOfRange", [] ] }
+              Cases = [ "OutOfRange", []; "InvalidDiscriminant", []; "UndeclaredBits", [] ] }
         | LoadOrderType ->
             { GenericParameters = []
               Kind = AuthenticatedEnum
@@ -351,6 +354,11 @@ module AuthenticatedTypeIdentity =
               Kind = AuthenticatedUnion
               Fields = []
               Cases = [ "Exchanged", [ 0 ]; "Mismatch", [ 0 ]; "Spurious", [ 0 ] ] }
+        | HashStateType ->
+            { GenericParameters = []
+              Kind = AuthenticatedOpaque
+              Fields = []
+              Cases = [] }
 
 type AuthenticatedProtocolIdentity =
     | FromProtocol
@@ -358,6 +366,7 @@ type AuthenticatedProtocolIdentity =
     | IteratorProtocol
     | DischargeProtocol
     | EqProtocol
+    | HashProtocol
     | OrdProtocol
 
 type OptionSemanticRoles =
@@ -482,6 +491,7 @@ module AuthenticatedProtocolIdentity =
           IteratorProtocol, "Buk.Std.Kernel", "Std.Kernel", "Iterator"
           DischargeProtocol, "Buk.Std.Kernel", "Std.Kernel", "Discharge"
           EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"
+          HashProtocol, "Buk.Std.Kernel", "Std.Kernel", "Hash"
           OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord" ]
 
     let tryLocal package moduleName name =
