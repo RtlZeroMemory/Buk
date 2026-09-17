@@ -97,7 +97,7 @@ module internal MirCleanupVerification =
                     | MirStoreLocal(local, value) -> Some(local, value)
                     | _ -> None))
 
-        let mutable borrowed = direct
+        let mutable borrowed = Set.union direct changeRoots
         let mutable changed = true
 
         while changed do
@@ -116,6 +116,28 @@ module internal MirCleanupVerification =
                         changed <- true
 
         borrowed
+
+    let borrowedOwnershipLocals
+        expectedPhase
+        (genericParameterTypes: Set<TypeId>)
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (function': MirFunction)
+        =
+        let borrowed =
+            borrowedLocals expectedPhase genericParameterTypes builtins typeDefinitions fixedArrays function'
+
+        let changeRoots =
+            function'.Parameters
+            |> List.choose (fun parameter ->
+                if parameter.Mode = Change then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList
+
+        Set.difference borrowed changeRoots
 
     let verifyCleanupFlow
         expectedPhase
@@ -969,6 +991,7 @@ module internal MirCleanupVerification =
         (effectiveTypes: MirTypeDefinition list)
         (effectiveTypeDefinitions: Map<TypeId, MirTypeDefinition>)
         (effectiveFunctions: MirFunction list)
+        (genericParameterTypes: Set<TypeId>)
         (retirementFacts: MirRetirementFacts)
         =
         let retirementCopy = retirementCopy retirementFacts
@@ -1016,7 +1039,7 @@ module internal MirCleanupVerification =
                     let borrowedPatternLocals =
                         borrowedLocals
                             expectedPhase
-                            Set.empty
+                            genericParameterTypes
                             builtins
                             effectiveTypeDefinitions
                             retirementFacts.FixedArrays

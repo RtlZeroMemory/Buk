@@ -113,7 +113,7 @@ module HirBorrowedFacts =
 
         let localStores = stores body.Statements
 
-        let mutable borrowed = direct
+        let mutable borrowed = Set.union direct changeRoots
         let mutable changed = true
 
         let add locals =
@@ -154,3 +154,24 @@ module HirBorrowedFacts =
                     add (Set.singleton local)
 
         borrowed
+
+    let borrowedOwnershipLocals
+        (genericParameterTypes: Set<TypeId>)
+        (builtins: BuiltinTypes)
+        (fixedArrays: Map<TypeId, HirFixedArray>)
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (body: HirBody)
+        =
+        let borrowed =
+            borrowedPatternLocals genericParameterTypes builtins fixedArrays typeDefinitions body
+
+        let changeRoots =
+            body.Parameters
+            |> List.choose (fun parameter ->
+                if parameter.Mode = Change then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList
+
+        Set.difference borrowed changeRoots

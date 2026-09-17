@@ -417,7 +417,7 @@ module internal HirOwnershipVerification =
         let borrowedOwnershipLocals =
             Set.union
                 borrowedNonCopyParameters
-                (HirExpressionVerification.borrowedPatternLocalsWithFacts context verifyingBody)
+                (HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody)
 
         let retireOwnedLocal =
             retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)
@@ -1317,7 +1317,7 @@ module internal HirOwnershipVerification =
         let borrowedOwnershipLocals =
             Set.union
                 borrowedNonCopyParameters
-                (HirExpressionVerification.borrowedPatternLocalsWithFacts context verifyingBody)
+                (HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody)
 
         let retireOwnedLocal =
             retireOwnedLocalWithFacts (borrowedOwnershipLocals, verifyingBody)

@@ -16,6 +16,172 @@ open Xunit
 type MirVerifierTests() =
 
     [<Fact; Trait("Category", "MIR")>]
+    member _.``SemanticGeneric cleanup facts honor generic Look and Change authority``() =
+        let source =
+            "module Main; func Observe[T](value: T): T { return value; } func Edit[T](change value: T): T { return value; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let concrete =
+            Helpers.codegenReadySource
+                "module Main; @move_only struct Token { Value: i32; } struct Holder { Item: Token; } func Observe(value: Holder): i32 { let item = value.Item; return item.Value; } export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let concreteDefinitions =
+            concrete.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let concreteArrays =
+            concrete.FixedArrays
+            |> List.map (fun array -> array.TypeId, array)
+            |> Map.ofList
+
+        let holder =
+            concrete.Types |> List.find (fun definition -> definition.Name = "Holder")
+
+        let concreteFunction =
+            concrete.Functions
+            |> List.find (fun function' ->
+                function'.Parameters
+                |> List.exists (fun parameter -> parameter.Type = holder.TypeId))
+
+        let concreteRoot =
+            concreteFunction.Parameters
+            |> List.find (fun parameter -> parameter.Type = holder.TypeId)
+            |> _.LocalId
+
+        let projectedLocal =
+            concreteFunction.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStoreLocal(local,
+                                { Kind = MirField({ Kind = MirLoadLocal owner; Type = _ }, _)
+                                  Type = _ })
+                | MirSnapshotLocal(local,
+                                   { Kind = MirField({ Kind = MirLoadLocal owner; Type = _ }, _)
+                                     Type = _ }) when owner = concreteRoot -> Some local
+                | _ -> None)
+            |> List.tryHead
+
+        Assert.True(projectedLocal.IsSome)
+
+        let concreteBorrowed =
+            MirCleanupVerification.borrowedLocals
+                CodegenReady
+                Set.empty
+                builtins
+                concreteDefinitions
+                concreteArrays
+                concreteFunction
+
+        Assert.True(concreteBorrowed.Contains concreteRoot)
+        Assert.True(concreteBorrowed.Contains projectedLocal.Value)
+
+        let mutable observed = false
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    let genericParameterTypes =
+                        body.FunctionTemplates
+                        |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                        |> Set.ofList
+
+                    let definitions =
+                        body.Types
+                        |> List.map (fun definition -> definition.TypeId, definition)
+                        |> Map.ofList
+
+                    let arrays =
+                        body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+                    Assert.Equal(2, body.FunctionTemplates.Length)
+
+                    let facts: MirRetirementFacts =
+                        { Builtins = builtins
+                          Definitions = definitions
+                          FixedArrays = arrays
+                          ExactCleanupOwners = Set.empty }
+
+                    for template in body.FunctionTemplates do
+                        let parameter = template.Function.Parameters |> List.exactlyOne
+
+                        Assert.True(parameter.Mode = Look || parameter.Mode = Change)
+
+                        let borrowed =
+                            MirCleanupVerification.borrowedLocals
+                                SemanticGeneric
+                                genericParameterTypes
+                                builtins
+                                definitions
+                                arrays
+                                template.Function
+
+                        Assert.False(borrowed.Contains parameter.LocalId)
+
+                        let target = LocalId.create (LocalId.value parameter.LocalId + 1000000)
+                        let block = template.Function.Blocks.Head
+
+                        let forgedValue =
+                            { Kind =
+                                MirField(
+                                    { Kind = MirLoadLocal parameter.LocalId
+                                      Type = parameter.Type },
+                                    FieldId.create 1000000
+                                )
+                              Type = parameter.Type }
+
+                        let forgedBlock =
+                            { block with
+                                Instructions =
+                                    [ MirDeclareLocal(target, false, parameter.Type)
+                                      MirStoreLocal(target, forgedValue) ]
+                                Terminator = None }
+
+                        let forgedFunction =
+                            { template.Function with
+                                Blocks = [ forgedBlock ] }
+
+                        let reject =
+                            MirCleanupVerification.invalidTransferPlacement
+                                SemanticGeneric
+                                builtins
+                                body.Types
+                                definitions
+                                [ forgedFunction ]
+                                genericParameterTypes
+                                facts
+
+                        let missingAuthorityAccepts =
+                            MirCleanupVerification.invalidTransferPlacement
+                                SemanticGeneric
+                                builtins
+                                body.Types
+                                definitions
+                                [ forgedFunction ]
+                                Set.empty
+                                facts
+
+                        Assert.True(reject)
+                        Assert.False(missingAuthorityAccepts)
+                        observed <- true
+
+                    body)
+                generic
+
+        Assert.True(observed)
+        Assert.Equal(Ok(), result)
+
+    [<Fact; Trait("Category", "MIR")>]
     member _.``empty store paths require exact mutable view payloads``() =
         let bound =
             Helpers.bind

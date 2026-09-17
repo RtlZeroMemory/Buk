@@ -2873,6 +2873,17 @@ module internal HirExpressionVerification =
                 context.TypeDefinitions
                 body
 
+    and borrowedOwnershipLocalsWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
+        match verifyingBody with
+        | None -> Set.empty
+        | Some body ->
+            HirBorrowedFacts.borrowedOwnershipLocals
+                context.GenericParameterTypes
+                context.Builtins
+                context.FixedArrays
+                context.TypeDefinitions
+                body
+
     and verifyConditionWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
         locals

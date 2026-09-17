@@ -97,6 +97,117 @@ export func Main(): i32 {
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Fact; Trait("Category", "Native")>]
+    member _.``negated pattern borrows a Change parameter``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; @move_only struct Token { Value: i32; } union Choice { Wanted(Token), Other(Token) } func Probe(change value: Choice): i32 { if value is not .Wanted(item) { return 0; } return item.Value; } export func Main(): i32 { var value = Choice.Wanted(Token { Value: 42 }); return Probe(change value); }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``plain MoveOnly residual patterns reclaim storage without cleanup``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; @move_only struct Token { Value: i32; } union Choice { Wanted(Token), Other(Token) } func Probe(): i32 { if Choice.Other(Token { Value: 7 }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe(); }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``mixed residual patterns clean only exact MustDrop payloads``() =
+        let source =
+            "module Main; @move_only struct Token { Value: i32; } @move_only @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } union Choice { Wanted(Token), Plain(Token), Owned(Resource) } func Probe(): i32 { if Choice.Owned(Resource { Value: 8 }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe(); }"
+
+        let ready = Helpers.codegenReadySource source |> Pipeline.value
+
+        let resourceType = ready.Types |> List.find (fun type' -> type'.Name = "Resource")
+
+        let cleanupTarget =
+            ready.Functions
+            |> List.find (fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some resourceType.TypeId)
+
+        let cleanupCalls =
+            ready.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirEvaluate { Kind = MirCall(target, _) } when target = cleanupTarget.FunctionId -> Some target
+                | _ -> None)
+
+        Assert.Equal(1, cleanupCalls.Length)
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``transitive MustDrop residual fields reject an incomplete wrapper cleanup plan``() =
+        let source =
+            "module Main; @move_only struct Token { Value: i32; } @move_only @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Wrapper { Owned: Resource; } union Choice { Wanted(Token), Wrapped(Wrapper) } func Probe(): i32 { if Choice.Wrapped(Wrapper { Owned: Resource { Value: 8 } }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe(); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error problem -> Assert.Contains("MIR055", problem)
+        | Ok _ -> failwith "transitive MustDrop residual escaped without an exact wrapper cleanup"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``unresolved nested residual fields reject incomplete cleanup plan``() =
+        let source =
+            "module Main; @move_only struct Token { Value: i32; } struct Wrapper[T] { Owned: T; } union Choice[T] { Wanted(i32), Wrapped(Wrapper[T]) } func Probe[T](take value: T): i32 { if Choice[T].Wrapped(Wrapper[T] { Owned: take value }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe[Token](take Token { Value: 7 }); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error problem -> Assert.True(problem.StartsWith("MIR055") || problem.StartsWith("MIR016"), problem)
+        | Ok _ -> failwith "unresolved nested residual escaped without a conservative cleanup decision"
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``concrete copy specialization controls unresolved nested residuals``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Wrapper[T] { Owned: T; } union Choice[T] { Wanted(i32), Wrapped(Wrapper[T]) } func Probe[T](take value: T): i32 { if Choice[T].Wrapped(Wrapper[T] { Owned: take value }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe[i32](take 7); }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``borrowed pattern aliases cannot be transferred``() =
         match

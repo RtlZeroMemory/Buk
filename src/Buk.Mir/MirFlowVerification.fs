@@ -940,7 +940,7 @@ module internal MirFlowVerification =
                 |> Set.ofList
 
             let borrowedPatternLocals =
-                MirCleanupVerification.borrowedLocals
+                MirCleanupVerification.borrowedOwnershipLocals
                     expectedPhase
                     genericParameterTypes
                     builtins

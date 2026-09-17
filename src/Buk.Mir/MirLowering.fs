@@ -104,11 +104,53 @@ module internal MirLowering =
                                 | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
                 typeId
 
+        let requiresCleanup typeId =
+            unresolvedTypes.Contains typeId
+            || (not (Map.containsKey typeId typeDefinitions)
+                && not (Map.containsKey typeId fixedArrays))
+            || OwnershipObligations.requiresCleanup
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some definition ->
+                        let representation =
+                            match definition.Kind with
+                            | HirList payload
+                            | HirOwnedArray payload
+                            | HirSmallList(payload, _, _) -> [ payload ]
+                            | HirSmallListIterator representation
+                            | HirOpaque representation -> [ representation ]
+                            | _ -> []
+
+                        Some(
+                            CleanupAggregate(
+                                definition.MustDropRoot,
+                                representation
+                                @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                   |> List.map _.Type)
+                            )
+                        )
+                    | None ->
+                        match Map.tryFind typeId fixedArrays with
+                        | Some array ->
+                            Some(
+                                match array.Length with
+                                | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
+                                | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
+                            )
+                        | None when isCopy Set.empty typeId -> Some(CleanupAggregate(false, []))
+                        | None -> Some(CleanupAggregate(true, [])))
+                typeId
+
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
             | Some(HirView _)
             | Some(HirMutView _) -> true
             | _ -> not (isCopy Set.empty typeId)
+
+        let validCaseFieldCleanup fieldType =
+            isCopy Set.empty fieldType
+            || Map.containsKey fieldType cleanupFunctions
+            || not (requiresCleanup fieldType)
 
         let borrowedPatternLocals =
             HirBorrowedFacts.borrowedPatternLocals unresolvedTypes builtins fixedArrays typeDefinitions body
@@ -759,18 +801,17 @@ module internal MirLowering =
                             && (negated || not definition.MustDropRoot)
                             && not (exactCleanupOwners.Contains subject.Type)
                             && payload |> List.forall irrefutable
-                            && (negated
-                                || (definition.Cases
-                                    |> List.filter (fun case -> case.CaseId <> selected)
-                                    |> List.forall (fun case ->
-                                        case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))))
+                            && (definition.Cases
+                                |> List.filter (fun case -> case.CaseId <> selected)
+                                |> List.forall (fun case ->
+                                    case.Fields |> List.forall (fun field -> validCaseFieldCleanup field.Type)))
                             && (definition.Cases
                                 |> List.filter (fun case -> case.CaseId <> selected)
                                 |> List.forall (fun case ->
                                     case.Fields
                                     |> List.forall (fun field ->
                                         let fieldType = projectedType subject.Type field.Type
-                                        isCopy Set.empty fieldType || Map.containsKey fieldType cleanupFunctions)))
+                                        validCaseFieldCleanup fieldType)))
                             ->
                             let other = definition.Cases |> List.filter (fun case -> case.CaseId <> selected)
 
@@ -822,7 +863,7 @@ module internal MirLowering =
                                             )
                                           Type = builtins.Unit }
                                 )
-                            | None -> invalidOp "MustDrop pattern payload lacks an exact cleanup function"
+                            | None -> ()
 
                     let cleanupCases =
                         match remaining with
@@ -833,6 +874,9 @@ module internal MirLowering =
                                 not (isCopy Set.empty subject.Type)
                                 && not subjectBorrowed
                                 && not (exactCleanupOwners.Contains subject.Type)
+                                && (definition.Cases
+                                    |> List.forall (fun case ->
+                                        case.Fields |> List.forall (fun field -> validCaseFieldCleanup field.Type)))
                                 ->
                                 Some definition.Cases
                             | _ -> None
@@ -874,7 +918,7 @@ module internal MirLowering =
                                     case.Fields
                                     |> List.forall (fun field ->
                                         let fieldType = projectedType subject.Type field.Type
-                                        isCopy Set.empty fieldType || Map.containsKey fieldType cleanupFunctions)))
+                                        validCaseFieldCleanup fieldType)))
                             ->
                             definition.Cases |> List.tryFind (fun case -> case.CaseId = selected)
                         | _ -> None

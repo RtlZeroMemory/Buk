@@ -244,6 +244,7 @@ module internal MirVerification =
                     effectiveTypes
                     effectiveTypeDefinitions
                     effectiveFunctions
+                    genericParameterTypes
                     retirementFacts
 
             let invalidGenericMetadata =
