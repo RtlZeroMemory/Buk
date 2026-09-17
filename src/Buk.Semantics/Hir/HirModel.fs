@@ -120,7 +120,7 @@ type HirBinaryOperator =
 
 type HirPattern =
     | HirWildcard
-    | HirBinding of LocalId
+    | HirBinding of LocalId * bool
     | HirInt32Pattern of int32
     | HirInt32RangePattern of int32 * int32 * bool
     | HirBooleanPattern of bool
@@ -177,7 +177,7 @@ and HirExpressionKind =
     | HirField of HirExpression * FieldId
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
-    | HirIs of HirExpression * LocalId * HirPattern * LocalId
+    | HirIs of HirExpression * LocalId * HirPattern * LocalId * bool
     | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
     | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
@@ -219,7 +219,7 @@ module internal HirExpression =
         | HirUnary(_, value)
         | HirFixedArrayRepeat(value, _)
         | HirField(value, _)
-        | HirIs(value, _, _, _)
+        | HirIs(value, _, _, _, _)
         | HirFail(_, value, _, _)
         | HirAwait(_, value) -> [ value ]
         | HirCall(_, _, _, values)

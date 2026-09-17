@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure', 'design-reference-integrity', 'stale-contracts')]
     [string] $Command,
 
     [switch] $Check,
@@ -318,20 +318,79 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
     return $errors
 }
 
+# Canonical docs use ATX headings and inline links. Skip fenced/indented examples
+# so code cannot invent a heading target. This checks structure, not prose meaning.
+function Get-DocumentStructure([string] $Content, [string] $Relative, $Errors) {
+    $anchors = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $lines = [Collections.Generic.List[string]]::new()
+    $fence = ''; $fenceLength = 0; $fenceLine = 0; $lineNumber = 0
+    foreach ($line in ($Content -split '\r?\n')) {
+        $lineNumber++
+        if ($fence) {
+            if ($line -match '^ {0,3}(?<marks>`{3,}|~{3,})[ \t]*$' -and
+                $Matches.marks[0].ToString()[0] -ceq $fence[0] -and $Matches.marks.Length -ge $fenceLength) {
+                $fence = ''
+            }
+            continue
+        }
+        if ($line -match '^ {0,3}(?<marks>`{3,}|~{3,})(?<info>.*)$') {
+            # A backtick fence's info string cannot itself contain a backtick.
+            if ($Matches.marks[0] -eq '~' -or -not $Matches.info.Contains('`')) {
+                $fence = $Matches.marks[0].ToString(); $fenceLength = $Matches.marks.Length
+                $fenceLine = $lineNumber
+                continue
+            }
+        }
+        if ($line -match '^( {4}|\t)') { continue }
+        $lines.Add($line)
+        foreach ($anchor in [regex]::Matches($line, '<a\s+[^>]*(?:id|name)\s*=\s*["''](?<id>[^"'']+)["'']', 'IgnoreCase')) {
+            $null = $anchors.Add([Net.WebUtility]::HtmlDecode($anchor.Groups['id'].Value))
+        }
+        if ($line -match '^ {0,3}#{1,6}(?:[ \t]+(?<heading>.*?)|[ \t]*)$') {
+            $heading = [regex]::Replace([string]$Matches.heading, '[ \t]+#+[ \t]*$', '').Trim()
+            $heading = [regex]::Replace($heading, '\[([^\]]+)\]\([^)]+\)', '$1')
+            $heading = [Net.WebUtility]::HtmlDecode([regex]::Replace($heading, '<[^>]+>', ''))
+            $slug = [regex]::Replace($heading.ToLowerInvariant(), '[^\p{L}\p{M}\p{N}_\-\s]', '')
+            $slug = [regex]::Replace($slug, '\s', '-')
+            $candidate = $slug; $suffix = 0
+            while (-not $anchors.Add($candidate)) { $suffix++; $candidate = "$slug-$suffix" }
+        }
+    }
+    if ($fence) { $Errors.Add("unterminated Markdown fence in '$Relative' at line $fenceLine") }
+    return [pscustomobject]@{ anchors = $anchors; text = $lines -join "`n" }
+}
+
 function Test-DocumentLinks([string] $Root = $script:RepositoryRoot) {
-    $errors = [System.Collections.Generic.List[string]]::new()
+    $errors = [Collections.Generic.List[string]]::new()
+    $documents = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.md' -File -Recurse) {
-        # .buk is generated harness evidence and worker state, not repository documentation.
+        # .buk is generated harness evidence and worker state, not canonical docs.
         if ($file.FullName -match '[\\/]\.git[\\/]|[\\/]\.buk[\\/]') { continue }
-        $content = Get-Content -Raw -LiteralPath $file.FullName
-        foreach ($match in [regex]::Matches($content, '\[[^\]]+\]\((?<path>[^)#]+)(?:#[^)]*)?\)')) {
-            $target = [Uri]::UnescapeDataString($match.Groups['path'].Value)
-            if ($target -match '^(?i:https?|mailto):') { continue }
-            if ($target -notmatch '(?i)(\.md|\.json|/)$') { continue }
-            $resolved = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $target))
+        $relative = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
+        $documents[$file.FullName] = Get-DocumentStructure (Get-Content -Raw -LiteralPath $file.FullName) $relative $errors
+    }
+    foreach ($path in $documents.Keys) {
+        $relative = [IO.Path]::GetRelativePath($Root, $path).Replace('\', '/')
+        foreach ($match in [regex]::Matches($documents[$path].text, '\[[^\]\r\n]+\]\((?<target>[^)\r\n]+)\)')) {
+            $target = $match.Groups['target'].Value.Trim()
+            $target = [regex]::Replace($target, '\s+"[^"]*"$', '').Trim('<', '>')
+            if ($target -match '^(?i:[a-z][a-z0-9+.-]*:|//)') { continue }
+            $parts = $target.Split('#', 2)
+            $filePart = [Uri]::UnescapeDataString($parts[0])
+            if ($filePart -and $filePart -notmatch '(?i)(\.md|\.json|/)$') { continue }
+            $resolved = if ($filePart) { [IO.Path]::GetFullPath((Join-Path (Split-Path $path -Parent) $filePart)) } else { $path }
             if (-not (Test-Path -LiteralPath $resolved)) {
-                $relative = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
                 $errors.Add("broken Markdown link '$target' in '$relative'")
+                continue
+            }
+            if ($parts.Count -gt 1 -and $parts[1] -and $resolved -match '(?i)\.md$') {
+                $fragment = [Uri]::UnescapeDataString($parts[1])
+                if (-not $documents.ContainsKey($resolved)) {
+                    $errors.Add("unindexed Markdown heading target '$target' in '$relative'")
+                }
+                elseif (-not $documents[$resolved].anchors.Contains($fragment)) {
+                    $errors.Add("broken Markdown heading '$target' in '$relative'")
+                }
             }
         }
     }
@@ -492,6 +551,56 @@ function Test-Harness([switch] $WithCompiler) {
         if (-not $rejected) { throw 'document-link self-test did not reject a broken published link' }
     }
     finally { Remove-GeneratedDirectory $linkRoot (Get-GeneratedTempParent) 'buk-harness-links-*' }
+
+    $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Force -Path $documentRoot | Out-Null
+        $targetPath = Join-Path $documentRoot 'target.md'
+        $sourcePath = Join-Path $documentRoot 'source.md'
+        $validTarget = @'
+# Contract `T`
+## Repeated
+## Repeated
+## Repeated-1
+## Café
+<a id="explicit-target"></a>
+````text
+# Ghost
+[not a link](absent.md)
+```
+````
+'@
+        $validSource = @'
+# Local
+[same](#local)
+[cross](target.md#contract-t)
+[duplicate](target.md#repeated-1)
+[collision](target.md#repeated-1-1)
+[encoded](target.md#caf%C3%A9)
+[explicit](target.md#explicit-target)
+[external](https://example.invalid/absent.md#anything)
+'@
+        Set-Content -LiteralPath $targetPath -Value $validTarget
+        Set-Content -LiteralPath $sourcePath -Value $validSource
+        Test-DocumentLinks -Root $documentRoot
+        $cases = @(
+            @{ name = 'missing heading'; source = '[bad](target.md#missing)'; target = $validTarget; expected = '*broken Markdown heading*' },
+            @{ name = 'same-file heading'; source = '[bad](#missing)'; target = $validTarget; expected = '*broken Markdown heading*' },
+            @{ name = 'code heading cannot authenticate'; source = '[bad](target.md#ghost)'; target = $validTarget; expected = '*broken Markdown heading*' },
+            @{ name = 'changed heading'; source = $validSource; target = $validTarget.Replace('# Contract `T`', '# Changed'); expected = '*broken Markdown heading*' },
+            @{ name = 'unterminated fence'; source = '# Fine'; target = (@('```buk', '# Hidden') -join "`n"); expected = '*unterminated Markdown fence*' },
+            @{ name = 'wrong closing marker'; source = '# Fine'; target = (@('~~~buk', '# Hidden', '```') -join "`n"); expected = '*unterminated Markdown fence*' }
+        )
+        foreach ($case in $cases) {
+            Set-Content -LiteralPath $sourcePath -Value $case.source
+            Set-Content -LiteralPath $targetPath -Value $case.target
+            $rejected = $false
+            try { Test-DocumentLinks -Root $documentRoot }
+            catch { $rejected = $_.Exception.Message -like $case.expected }
+            if (-not $rejected) { throw "documentation self-test did not detect '$($case.name)'" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $documentRoot (Get-GeneratedTempParent) 'buk-harness-documents-*' }
 
     $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
     if ($profiles.profiles.'native-spine'.implemented -eq $false) {
@@ -1441,6 +1550,8 @@ try {
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'sync' { Invoke-ReviewedSync $ReviewReport }
         'truth' { Invoke-Truth }
+        'design-reference-integrity' { Test-DocumentLinks }
+        'stale-contracts' { Test-StaleContracts }
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }
         'build' { Invoke-WorkspaceCommand build }

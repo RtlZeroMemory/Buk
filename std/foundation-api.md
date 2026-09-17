@@ -352,17 +352,17 @@ export opaque OffsetDateTime
 }
 export opaque Period
 {
-    export func Create(years: i64 = 0, i64 months = 0, i64 weeks = 0,
-        i64 days = 0, i64 hours = 0, i64 minutes = 0,
-        i64 seconds = 0, i64 nanoseconds = 0): Period;
-    export func Years(i64 value): Period;
-    export func Months(i64 value): Period;
-    export func Weeks(i64 value): Period;
-    export func Days(i64 value): Period;
-    export func Hours(i64 value): Period;
-    export func Minutes(i64 value): Period;
-    export func Seconds(i64 value): Period;
-    export func Nanoseconds(i64 value): Period;
+    export func Create(years: i64 = 0, months: i64 = 0, weeks: i64 = 0,
+        days: i64 = 0, hours: i64 = 0, minutes: i64 = 0,
+        seconds: i64 = 0, nanoseconds: i64 = 0): Period;
+    export func Years(value: i64): Period;
+    export func Months(value: i64): Period;
+    export func Weeks(value: i64): Period;
+    export func Days(value: i64): Period;
+    export func Hours(value: i64): Period;
+    export func Minutes(value: i64): Period;
+    export func Seconds(value: i64): Period;
+    export func Nanoseconds(value: i64): Period;
 }
 export opaque Interval
 {
@@ -599,11 +599,11 @@ export union ChildOutcome[T,E]
 }
 export union ScopeEvent[E]
 {
-    Observed { usize Index },
-    DeferredCompleted { usize Index },
-    DeferredFailed { usize Index, E Error },
-    DeferredCancelled { usize Index, CancellationReason Reason },
-    DeferredPanicked { usize Index, PanicReport Report },
+    Observed { Index: usize },
+    DeferredCompleted { Index: usize },
+    DeferredFailed { Index: usize, Error: E },
+    DeferredCancelled { Index: usize, Reason: CancellationReason },
+    DeferredPanicked { Index: usize, Report: PanicReport },
 }
 export type ChildWork[T,E] = scoped func take(): T fails E suspends;
 @move_only
@@ -866,8 +866,8 @@ export union ScopedSpawn[E]
 export union ThreadScopeEvent[E]
 {
     Body(ThreadOutcome[Unit,E]),
-    Child { usize Index, ThreadOutcome[Unit,E] Outcome },
-    StartRejected { usize Index, ThreadStartError Error },
+    Child { Index: usize, Outcome: ThreadOutcome[Unit,E] },
+    StartRejected { Index: usize, Error: ThreadStartError },
 }
 @move_only
 @must_drop

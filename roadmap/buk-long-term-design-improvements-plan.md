@@ -649,8 +649,11 @@ Sprints 2 and 3 may interleave after their core dependencies; measured compiler 
 
 No implicit global allocator, resource destructor, Clone, unsafe repair, hidden
 async runtime, detach, universal failure punctuation, second Iterator or
-speculative DI/framework layer is introduced. Generators, broader associated
-inference and alternate control families require separate evidence. The explicit
+speculative DI/framework layer is introduced. The owner has separately
+accepted [generator iterators](generator-iterators-plan.md) as future source
+for the existing protocol, gated by opaque/ownership/import and real adapter
+equivalence. Broader associated inference and alternate control families still
+require separate design and evidence. The explicit
 Iterator Error target has its own ITER-ERROR-001 gate and never widens strict
 default merging. A package registry or online trust infrastructure is outside
 the first library-distribution slice.

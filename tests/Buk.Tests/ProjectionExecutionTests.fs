@@ -2180,6 +2180,269 @@ export func Snapshot[T](ignored: T): i32
         finally
             Directory.Delete(root, true)
 
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "HIR")>]
+    member _.``negated is flags survive source-free projection``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+
+        let producerSource =
+            "module Model.Core; @move_only export struct Token { Value: i32; } export union Maybe { None, Some(Token) } export func Probe[T](value: Maybe, marker: T): bool { return value is not .Some(_); } export func ProbeTake[T](marker: T): bool { let value = Maybe.Some(Token { Value: 42 }); if value is not .Some(take item) { return false; } return item.Value == 42; }"
+
+        let bound =
+            Helpers.parse producerSource
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let preliminary =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+        let token = preliminary.Declarations |> List.find (_.Name >> (=) "Token")
+        let maybe = preliminary.Declarations |> List.find (_.Name >> (=) "Maybe")
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound
+                [ Projection.targetOverlay
+                      host.Triple
+                      64
+                      [ token.DeclarationKey, { Size = 4; Alignment = 4 }
+                        maybe.DeclarationKey, { Size = 8; Alignment = 4 } ] ]
+                None
+                None
+            |> ProjectionFixture.get
+
+        let probe = input.Declarations |> List.find (_.Name >> (=) "Probe")
+        let probeTake = input.Declarations |> List.find (_.Name >> (=) "ProbeTake")
+        let capsule = input.Generics |> List.find (_.Hash >> (=) probe.GenericCapsule.Value)
+
+        let takeCapsule =
+            input.Generics |> List.find (_.Hash >> (=) probeTake.GenericCapsule.Value)
+
+        let rec nodes node =
+            node :: (node.Children |> List.collect nodes)
+
+        let isNode =
+            capsule.Definitions
+            |> List.collect (_.Body >> List.collect nodes)
+            |> List.find (_.Kind >> (=) "is")
+
+        Assert.Equal<bool list>([ true ], isNode.Flags)
+
+        let bindingNode =
+            takeCapsule.Definitions
+            |> List.collect (_.Body >> List.collect nodes)
+            |> List.find (_.Kind >> (=) "pattern.binding")
+
+        Assert.Equal<bool list>([ true ], bindingNode.Flags)
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-negated-is-projection-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        let path = Path.Combine(root, "model.bki")
+        let producerPath = Path.Combine(root, "model.buk")
+        File.WriteAllText(producerPath, producerSource)
+
+        let runtimeRoot =
+            Helpers.tempKernelSourcePackage "module Main; export func Main(): i32 { return 0; }"
+
+        try
+            let forgeFlags kind =
+                let mutable changed = false
+
+                let rec rewrite (node: GenericHirNode) =
+                    let node =
+                        if not changed && node.Kind = kind then
+                            changed <- true
+                            { node with Flags = [ true; false ] }
+                        else
+                            node
+
+                    { node with
+                        Children = node.Children |> List.map rewrite }
+
+                let forgedCapsule =
+                    { takeCapsule with
+                        Definitions =
+                            takeCapsule.Definitions
+                            |> List.map (fun definition ->
+                                { definition with
+                                    Body = definition.Body |> List.map rewrite }) }
+
+                Assert.True(changed, $"projection fixture did not contain {kind}")
+
+                { forgedCapsule with
+                    Hash = ProjectionCodec.encodeGeneric forgedCapsule |> ContentHash.ofBytes }
+
+            let forgeInput kind =
+                let forgedCapsule = forgeFlags kind
+                let oldHash = takeCapsule.Hash
+
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.GenericCapsule = Some oldHash then
+                                { declaration with
+                                    GenericCapsule = Some forgedCapsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        input.Generics
+                        |> List.map (fun capsule -> if capsule.Hash = oldHash then forgedCapsule else capsule) }
+
+            for kind in [ "is"; "pattern.binding" ] do
+                let forgedPath = Path.Combine(root, $"forged-{kind.Replace('.', '-')}.bki")
+
+                try
+                    Projection.emit ProjectionFixture.trust forgedPath (forgeInput kind)
+                    |> ProjectionFixture.get
+                    |> ignore
+
+                    let forgedDependency =
+                        Service.loadSourceFreeDependency
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                            forgedPath
+                        |> ProjectionFixture.get
+
+                    match
+                        Service.compileSourceFreeConsumer
+                            host
+                            (SourceFileId.create 906)
+                            (Encoding.UTF8.GetBytes
+                                "module Main; import Model.Core.{ProbeTake}; export func Main(): i32 { return ProbeTake[i32](0); }")
+                            [ probeTake.DeclarationKey ]
+                            forgedDependency
+                    with
+                    | Error(ConsumerVerification message) -> Assert.Contains("BKI229", message)
+                    | _ -> failwithf "forged {kind} projection was not rejected"
+                finally
+                    if File.Exists forgedPath then
+                        File.Delete forgedPath
+
+            Projection.emit ProjectionFixture.trust path input
+            |> ProjectionFixture.get
+            |> ignore
+
+            File.Delete producerPath
+            Assert.False(File.Exists producerPath)
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+
+            let importedCompilation =
+                Service.compileSourceFree [ probe.DeclarationKey; probeTake.DeclarationKey ] dependency
+                |> ProjectionFixture.get
+
+            let imported =
+                importedCompilation.Generics |> List.find (_.Hash >> (=) capsule.Hash)
+
+            let importedTake =
+                importedCompilation.Generics |> List.find (_.Hash >> (=) takeCapsule.Hash)
+
+            let importedIsNode =
+                imported.Definitions
+                |> List.collect (_.Body >> List.collect nodes)
+                |> List.find (_.Kind >> (=) "is")
+
+            Assert.Equal<bool list>([ true ], importedIsNode.Flags)
+
+            let importedBindingNode =
+                importedTake
+                |> _.Definitions
+                |> List.collect (_.Body >> List.collect nodes)
+                |> List.find (_.Kind >> (=) "pattern.binding")
+
+            Assert.Equal<bool list>([ true ], importedBindingNode.Flags)
+
+            Service.compileSourceFreeConsumer
+                host
+                (SourceFileId.create 905)
+                (Encoding.UTF8.GetBytes
+                    "module Main; import Model.Core.{Maybe, Probe, ProbeTake, Token}; export func Main(): i32 { if Probe[i32](Maybe.None, 0) and not Probe[i32](Maybe.Some(Token { Value: 42 }), 0) and ProbeTake[i32](0) { return 42; } return 0; }")
+                [ probe.DeclarationKey; probeTake.DeclarationKey ]
+                dependency
+            |> ProjectionFixture.get
+            |> fun compiled ->
+                let runtimeArtifact =
+                    Service.build (Path.Combine(runtimeRoot, "buk.toml")) (Path.Combine(runtimeRoot, "out"))
+                    |> ProjectionFixture.get
+
+                let anchorObject = Path.Combine(root, "anchor.obj")
+
+                let anchorArtifact =
+                    Backend.emitLibraryObjectWithAsyncAbiAnchors
+                        Map.empty
+                        input.Targets.Head.AsyncAbiAnchors.Head
+                        []
+                        compiled.Abi
+                    |> ProjectionFixture.get
+
+                File.WriteAllBytes(anchorObject, anchorArtifact.ObjectBytes)
+
+                let executable =
+                    let consumerObject = Path.Combine(root, "consumer.obj")
+                    let executable = Path.Combine(root, "source-free-run.exe")
+                    File.WriteAllBytes(consumerObject, compiled.Artifact.ObjectBytes)
+
+                    let dependencyObjects =
+                        Directory.GetFiles(Path.GetDirectoryName runtimeArtifact.ObjectPath, "*.obj")
+                        |> Array.filter (fun path ->
+                            Path.GetFullPath path <> Path.GetFullPath runtimeArtifact.ObjectPath)
+                        |> Array.toList
+
+                    Assert.NotEmpty dependencyObjects
+
+                    let plan =
+                        Service.createLinkPlanMany
+                            host
+                            (Helpers.nativeLinker ())
+                            (consumerObject :: dependencyObjects @ [ anchorObject ])
+                            executable
+                        |> Service.verifyLinkPlan
+                        |> ProjectionFixture.get
+                        |> LinkPlan.value
+
+                    let linkStart =
+                        ProcessStartInfo(
+                            plan.LinkerPath,
+                            UseShellExecute = false,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true
+                        )
+
+                    plan.Arguments |> List.iter linkStart.ArgumentList.Add
+                    use link = Process.Start linkStart
+                    let output = link.StandardOutput.ReadToEnd()
+                    let error = link.StandardError.ReadToEnd()
+                    link.WaitForExit()
+                    Assert.True(link.ExitCode = 0, output + error)
+                    executable
+
+                Assert.Equal(42, Helpers.run executable)
+        finally
+            Directory.Delete(root, true)
+            Directory.Delete(runtimeRoot, true)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``source-free dependency rehydrates declarations and preserves lazy companions``() =
         ProjectionFixture.withBundle (fun root bundlePath ->

@@ -3,6 +3,13 @@
 This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
 
 
+The owner-approved [17 September design reconciliation](critical-design-reconciliation-2026-09-17.md)
+repairs S12 documentation corruption at the next safe integration boundary and
+sharpens existing derive, contract-explanation, provider and lifecycle acceptance.
+It adds no new language primitive, does not admit restricted-if, and does not
+reorder the active S14/finite-scalars/ranges queue. Parser-backed documentation
+examples belong to the formatter/source-service qualification lane.
+
 ## Current execution order — 16 September 2026
 
 S01-S11 are published; their acceptance inventories and receipts retain their
@@ -13,7 +20,7 @@ compiler throughput remains published history:
 [acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are
 published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
 [Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
-Next is [S13](s13-luna-execution.md).
+Next is [S14](s14-early-exit-patterns-plan.md).
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
@@ -49,6 +56,7 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
 | Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
 | After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
+| During language completion, after qualified ordinary static opaque results | Generator iterators and one equivalent adapter consumer | [CORE-GENERATOR-001](generator-iterators-plan.md); yields/yield/yield-next, inline ownership/cleanup, one Iterator, source-free and Direct/suspending proof. Before Iterator modernization and generator-specific optimization; full Meta and named opaque are not blanket prerequisites |
 | Then | Native synchronization/Once and explicit platform authority | Finish actual Runtime dependencies; CORE-PLATFORM-AUTHORITY-001 before extending OS/Runtime IO, preserving FFI grants/effects |
 | Then | Structured Runtime verticals, Operation/ExternalCompleter, Select/DrainSet, blocking/suspending sync, Channel and Beacon | Existing containment/ownership matrix; STD-SELECT-N-001 after operations/containment and before its N-source consumer |
 | Later, after relevant language and consumer qualification | OPT-GEN-002 verified facts into LLVM, then eligible deeper campaigns | [Dispatch gate](generated-program-performance-plan.md#opt-gen-002--verified-facts-lifetimes-and-branch-evidence); not the immediate successor to OPT-GEN-001. Qualified generic/opaque/import contracts, representative production consumers and measured opportunities; include relevant Meta/derive or Runtime consumers before optimizing their paths |
@@ -606,9 +614,11 @@ Phase 5R includes:
 - migration/cleanup of Std and Rift based on real dogfood findings;
 - future Phase-6+ doc/source-example reconciliation.
 
-There is no `for change` syntax, no free Collect alternate, no generator/yield,
-no general associated-item inference, no hidden allocator, and no loss of
-advanced language power.
+That reconciliation added no `for change`, free Collect alternate or
+generator/yield. The later [generator amendment](generator-iterators-plan.md)
+accepts a separately gated future source form for the same Iterator. General
+associated-item inference and hidden allocation remain excluded; historical
+Phase-5R evidence is unchanged.
 
 The `stdlib-core` receipt records the published Phase-5R checkpoint. It remains
 historical evidence for that tracked content, not a validation receipt for the
@@ -647,8 +657,9 @@ materialization uses StorageDestination; genuine non-storage lexical
 capabilities may still use `using`; suspending Iterator implementations receive
 the same sealed Iterator inference; retained buffers/Operations use inferred or
 finite-presented relation contracts. Phase 6 must not reintroduce allocator
-candidate search, Future/Task coloring, generators, or alternate Iterator
-families.
+candidate search, Future/Task coloring or alternate Iterator families. The
+later generator source form has its own CORE-GENERATOR-001 gate and is not a
+new async protocol or retroactive Phase-6 implementation claim.
 
 The compiler owns Direct/Suspending/Selectable inference, explicit await and
 await-for admission, autonomous HIR execution facts, five-state MIR

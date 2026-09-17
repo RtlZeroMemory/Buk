@@ -32,6 +32,13 @@ module internal PlaceBinding =
         | BracketExpression(receiver, _, _) -> lookParameterRoot state receiver
         | _ -> false
 
+    let rec borrowedRoot (state: BodyBindingState) =
+        function
+        | NameExpression root when state.Locals.ContainsKey root.Text -> state.Locals[root.Text].Borrowed
+        | MemberExpression(receiver, Some _, _) -> borrowedRoot state receiver
+        | BracketExpression(receiver, _, _) -> borrowedRoot state receiver
+        | _ -> false
+
     let wholeOwnerCandidate (state: BodyBindingState) =
         function
         | MemberExpression(NameExpression root, Some field, _) ->

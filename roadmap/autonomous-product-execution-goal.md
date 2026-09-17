@@ -169,3 +169,11 @@ review the actual final candidate, run the matching strict terminal harness
 and publish. Unfinished tooling does not automatically block S14; completed
 branch evidence is not an origin/main publication. This exception grants no
 blanket parallel scope, alternate semantic owner or relaxed validation rule.
+
+## Owner S14 completion and successor scheduling — 17 September 2026
+
+The owner directed this execution to finish S14 and then stop. Do not launch
+or begin a successor slice from this thread; the coordinator will assign S15
+separately after verifying this publication. S14 still requires its normal
+reviews, checks, publication, stopped-writer callback and honest recording of
+remaining limitations before the worker stops.

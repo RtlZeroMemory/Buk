@@ -177,7 +177,7 @@ module internal ClosureBinding =
                             List.zip names types
                             |> List.fold (fun scope (name, typeId) -> Map.add name.Text typeId scope) scope
                     | _ -> scope <- names |> List.fold (fun scope name -> Map.remove name.Text scope) scope
-                | IfStatement(_, yes, no, _) ->
+                | IfStatement(_, yes, no, _, _) ->
                     statements scope yes
                     statements scope no
                 | ForStatement(pattern, _, body, _)
@@ -205,7 +205,7 @@ module internal ClosureBinding =
             | LabeledExpression(_, value, _)
             | UnaryExpression(_, value, _)
             | MemberExpression(value, _, _)
-            | IsExpression(value, _, _)
+            | IsExpression(value, _, _, _)
             | AwaitExpression(value, _) -> terminal value
             | BinaryExpression(left, (And | Or), _, _) -> terminal left
             | BinaryExpression(left, _, right, _) -> terminal left || terminal right
@@ -227,7 +227,7 @@ module internal ClosureBinding =
 
             match statement with
             | BreakStatement _ -> true
-            | IfStatement(_, yes, no, _) -> List.exists hasBreak yes || List.exists hasBreak no
+            | IfStatement(_, yes, no, _, _) -> List.exists hasBreak yes || List.exists hasBreak no
             | BlockStatement(body, _)
             | UnsafeStatement(_, body, _) -> List.exists hasBreak body
             | _ -> false
@@ -242,7 +242,7 @@ module internal ClosureBinding =
             | TupleBindingStatement(_, _, value, _)
             | AssignmentStatement(_, value, _) -> terminal value
             | FieldAssignmentStatement(target, value, _) -> terminal target || terminal value
-            | IfStatement(_, yes, no, _) -> List.exists diverges yes && List.exists diverges no
+            | IfStatement(_, yes, no, _, _) -> List.exists diverges yes && List.exists diverges no
             | LoopStatement(body, _)
             | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists hasBreak body)
             | BlockStatement(body, _)
@@ -432,7 +432,7 @@ module internal ClosureBinding =
             | BoundErasedPack(_, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
-            | BoundIs(value, _, _, _) -> visit value
+            | BoundIs(value, _, _, _, _) -> visit value
             | BoundCall(target, _, _, values) when nestedTargets.Contains target ->
                 let previous = nestedDemand
                 nestedDemand <- true
@@ -631,8 +631,8 @@ module internal ClosureBinding =
                                 Value = rewrite arm.Value }),
                         local resultLocal
                     )
-                | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
-                    BoundIs(rewrite subject, local subjectLocal, pattern, local resultLocal)
+                | BoundIs(subject, subjectLocal, pattern, resultLocal, negated) ->
+                    BoundIs(rewrite subject, local subjectLocal, pattern, local resultLocal, negated)
                 | BoundFail(errorLocal, value, failureType, failure) ->
                     BoundFail(local errorLocal, rewrite value, failureType, failure)
                 | BoundCatch(value, errorLocal, handler, resultLocal) ->
@@ -833,8 +833,8 @@ module internal ClosureBinding =
                                 Value = propagateReturnedFailure arm.Value }),
                         result
                     )
-                | BoundIs(subject, local, pattern, result) ->
-                    BoundIs(propagateReturnedFailure subject, local, pattern, result)
+                | BoundIs(subject, local, pattern, result, negated) ->
+                    BoundIs(propagateReturnedFailure subject, local, pattern, result, negated)
                 | BoundCatch(value, local, handler, result) ->
                     BoundCatch(value, local, propagateReturnedFailure handler, result)
                 | BoundAwait(site, value) -> BoundAwait(site, propagateReturnedFailure value)
@@ -1204,7 +1204,7 @@ module internal ClosureBinding =
         | ReturnStatement _
         | BreakStatement _
         | ContinueStatement _ -> true
-        | IfStatement(_, yes, no, _) -> List.exists deferTransfersControl yes || List.exists deferTransfersControl no
+        | IfStatement(_, yes, no, _, _) -> List.exists deferTransfersControl yes || List.exists deferTransfersControl no
         | ForStatement(_, _, body, _) -> List.exists deferTransfersControl body
         | WhileStatement(_, body, _)
         | LoopStatement(body, _)
@@ -1274,7 +1274,7 @@ module internal ClosureBinding =
             | BoundSumCase(_, _, values) -> many values
             | BoundUnary(_, value)
             | BoundField(value, _)
-            | BoundIs(value, _, _, _) -> captureExpression value
+            | BoundIs(value, _, _, _, _) -> captureExpression value
             | BoundBinary(left, _, right) ->
                 captureExpression left
                 captureExpression right
@@ -1390,8 +1390,8 @@ module internal ClosureBinding =
                                 Value = rewriteExpression arm.Value }),
                         resultLocal
                     )
-                | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
-                    BoundIs(rewriteExpression subject, subjectLocal, pattern, resultLocal)
+                | BoundIs(subject, subjectLocal, pattern, resultLocal, negated) ->
+                    BoundIs(rewriteExpression subject, subjectLocal, pattern, resultLocal, negated)
                 | BoundFail(errorLocal, value, failureType, failure) ->
                     BoundFail(errorLocal, rewriteExpression value, failureType, failure)
                 | BoundCatch(value, errorLocal, handler, resultLocal) ->

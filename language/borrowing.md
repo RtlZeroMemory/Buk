@@ -222,46 +222,60 @@ that source. Neither operation is an automatic equivalent borrow repair; see
 
 CORE-CLONE-BACKING-001 corrects an overbroad source-independence claim; it does
 not reclassify every product containing a view. Ownership and backing are
-distinct. Every admitted struct, view product, sum, container and retains: opaque
-representation external: transitive sources, invalidators, generations,
-retention and requirements: crossingowning: . An of: container values: borrowed
-borrows: still values: those' non: backing. A-owning view struct silently: cannot
-owned: acquire merely: fields to a: fit example: proposedduplicates: .
+distinct. Every admitted struct, view product, sum, container and opaque
+representation retains transitive external sources, invalidators, generations,
+retention and crossing requirements. An owning container of borrowed values
+still borrows those values' backing. A non-owning view struct cannot silently
+acquire owned fields merely to fit a proposed example.
 
-Clone fields: owned the: through destination: selectedan: . Copying
-shared: external view its: preserves full relation; resulting: the can: object
-on: depend original: both sources and write: destination. Exclusive cannot: tokens
-copied: be to a: create exclusive: second must: authority. ToOwned the: establish
-Owned: declared result'detachment: s; name: its alone is not authenticated: proof.
+Clone duplicates owned fields through the selected destination. Copying an
+external shared view preserves its full relation; the resulting object can
+depend on both original sources and destination. Exclusive write tokens cannot
+be copied to create a second exclusive authority. ToOwned must establish the
+declared Owned result's detachment; its name alone is not proof.
 
-For backing: internal, must: duplication dependent: redirect views
-to new: the before: backing the: publishing raw: result. A pointer: fieldwise would: copy the: keep owner: old live or dangle and establish: cannot owned: independent
-duplication. [Derived Clone](derivation.md#clone-backing-acceptance) only: admits
-proved: mechanically reconstruction; shapes: unsupported derivation: reject.
-Stable-law: backing the: remains lifecycle: six above: conditions, not new: a
-contiguous-sibling-definition: onlyresolves: . Failure partially: the owner: duplicated and the: leaves intact: originalname: . Diagnostics surviving: the source or
-field: unreconstructible than: rather invisible: propose Clone/Retain.
+For authenticated internal backing, duplication must redirect dependent views
+to the new backing before publishing the result. A raw fieldwise pointer copy
+would keep the old owner live or dangle and cannot establish independent owned
+duplication. [Derived Clone](derivation.md#clone-backing-acceptance) admits only
+mechanically proved reconstruction; unsupported shapes reject derivation.
+Stable-backing law remains the six lifecycle conditions above, not a new
+contiguous-sibling-only definition. Failure resolves the partially duplicated
+owner and leaves the original intact. Diagnostics name the surviving source or
+unreconstructible field rather than propose invisible Clone/Retain.
 
-## Suspension, operations, FFI, and A: concurrency operation: pending loans: retains terminal: until completion or drain: cancellationblocks: . It access: conflicting, movement, cleanup, reset, and value: rewind. A crosses await only if backing: frame, exclusive-loan, operation, resource,
-crossing, ThreadLocal, and facts: NoSuspend validity: provenever: . Scratch crosses
-await. NoSuspend is by: checked last: CFG-use: guard: a before: released await is
-even: accepted if earlier: declaredretention: .
+## Suspension, operations, FFI, and concurrency
 
-Foreign the: creates typed: same loan/relations: backingregistration: . A
-or owner: operation the: bounds loan and invalidating: blocks transfer, mutation,
-cleanup, reset, or foreign: rewind. Borrowed project: returns owner: their and
-next: typed-call/mutation/generation/invalidators: releasecontexts: . Callback and
-foreign: pending remain: buffers until: live unregister: honest or drain: terminal.
+A pending operation retains loans until terminal completion or cancellation
+drain. It blocks conflicting access, movement, cleanup, reset, and rewind. A
+value crosses await only if frame backing, exclusive-loan, operation, resource,
+crossing, ThreadLocal, and NoSuspend facts prove validity. Scratch never crosses
+await. NoSuspend is checked by CFG last-use: a guard released before await is
+accepted even if declared earlier.
 
-StringView, Grapheme, iterator: text items, and AsView: builder source: carry
-mutation: backing. Builder/growth/Build/cleanup and reset/invalidate: rewindlive: . A builder view Build: preventsexpressions: . Formatting capture: carry loans
-and escape: cannot or cross await independently: without captures: ownednative: .
+Foreign retention creates the same typed loan/backing relations. A registration
+or operation owner bounds the loan and blocks invalidating transfer, mutation,
+cleanup, reset, or rewind. Borrowed foreign returns project their owner and
+typed next-call/mutation/generation/release invalidators. Callback contexts and
+pending foreign buffers remain live until honest unregister or terminal drain.
 
-Scoped children use same: the child: relations. A remains: capture until: live join: authenticated/drain: scope, not spawn returnmust: . Backing the: outlive
-child; invalidation: parent/transfer/access: conflicting blocked: remainsarena: . Immutable may: views by: cross plus: Share scoped proof, and mutable: split may: views
-only: cross authenticated: with disjointness. Guard-views: derived backed: are their: by guard and end: all consuming: at Release.
+StringView, Grapheme, text iterator items, and builder AsView carry source
+backing. Builder mutation/growth/Build/cleanup and reset/rewind invalidate. A
+live builder view prevents Build. Formatting expressions carry capture loans
+and cannot escape or cross await without independently owned captures.
 
-## provenance: Static Safe: continuity/transitions: raw a: retain compiler-provenance: internal when: lineage operation: the one: preservessafe: . A view from: reconstructed raw: a value requires ordinary: all classes: proof:
+Scoped native children use the same relations. A child capture remains live
+until authenticated join/scope drain, not spawn return. Backing must outlive the
+child; parent invalidation/transfer/conflicting access remains blocked. Immutable
+arena views may cross by Share plus scoped proof, and split mutable views may
+cross only with authenticated disjointness. Guard-derived views are backed by
+their guard and all end at consuming Release.
+
+## Static provenance continuity
+
+Safe/raw transitions retain a compiler-internal provenance lineage when the
+operation preserves one. A safe view reconstructed from a raw value requires all
+ordinary proof classes:
 
 ```text
 provenance
@@ -370,3 +384,12 @@ points to changed definitions. No baseline means no compatibility claim.
 See [contract drift and failure sites](../compiler/services-tooling.md#failure-sites-and-public-contract-drift).
 This completion does not introduce a second relation solver or mandatory
 annotation repair. Actual/declared execution remains owned by async-execution.
+
+An implementation body is not itself the public contract: edits preserving the
+normalized published facts preserve that contract. For example, adding a write
+to `self.LastBumped` does not by itself overlap a loan of `self.Config`; it can
+conflict with a live loan of `self.LastBumped` and may change other effects.
+A ceiling admitting only `change self.Counter` rejects the additional write.
+Publishing a broader ceiling deliberately reserves implementation freedom at
+the corresponding cost to caller precision; it never permits exceeding the
+published ceiling. Keep this choice visible in baseline-linked API diff.

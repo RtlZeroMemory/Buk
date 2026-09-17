@@ -256,7 +256,7 @@ type AssociatedConstantSelection =
 
 type BoundPattern =
     | BoundWildcard
-    | BoundBinding of LocalId
+    | BoundBinding of LocalId * bool
     | BoundInt32Pattern of int32
     | BoundInt32RangePattern of int32 * int32 * bool
     | BoundBooleanPattern of bool
@@ -326,7 +326,7 @@ and BoundExpressionKind =
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
-    | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId
+    | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId * bool
     | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
     | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId

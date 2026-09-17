@@ -222,6 +222,45 @@ module internal MirFacts =
                         | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
             typeId
 
+    let singleFieldRoot (definitions: Map<TypeId, MirTypeDefinition>) isCopy (value: MirValue) =
+        let rec rootAndPath (candidate: MirValue) =
+            match candidate.Kind with
+            | MirLoadLocal owner -> Some(owner, candidate.Type, [])
+            | MirField(receiver, field) ->
+                rootAndPath receiver
+                |> Option.map (fun (owner, ownerType, path) -> owner, ownerType, path @ [ Choice1Of2 field ])
+            | MirCasePayload(receiver, caseId, field) ->
+                rootAndPath receiver
+                |> Option.map (fun (owner, ownerType, path) -> owner, ownerType, path @ [ Choice2Of2(caseId, field) ])
+            | _ -> None
+
+        let rec validProjection ownerType path =
+            match path, Map.tryFind ownerType definitions with
+            | Choice1Of2 field :: tail, Some definition ->
+                definition.Fields
+                |> List.tryFind (fun candidate -> candidate.FieldId = field)
+                |> Option.exists (fun selected ->
+                    definition.Fields
+                    |> List.filter (fun candidate -> candidate.FieldId <> field)
+                    |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)
+                    && (tail.IsEmpty || validProjection selected.Type tail))
+            | Choice2Of2(caseId, field) :: tail, Some definition ->
+                definition.Cases
+                |> List.tryFind (fun candidate -> candidate.CaseId = caseId)
+                |> Option.exists (fun selectedCase ->
+                    selectedCase.Fields
+                    |> List.tryFind (fun candidate -> candidate.FieldId = field)
+                    |> Option.exists (fun selected ->
+                        selectedCase.Fields
+                        |> List.filter (fun candidate -> candidate.FieldId <> field)
+                        |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)
+                        && (tail.IsEmpty || validProjection selected.Type tail)))
+            | _ -> false
+
+        match rootAndPath value with
+        | Some(owner, ownerType, path) when not path.IsEmpty && validProjection ownerType path -> Some owner
+        | _ -> None
+
     let borrowReachableTypes
         includeRawPointers
         (checkWork: unit -> unit)

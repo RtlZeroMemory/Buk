@@ -195,7 +195,7 @@ logical_or      = logical_and, { "or", logical_and } ;
 logical_and     = equality, { "and", equality } ;
 equality        = comparison, { ( "==" | "!=" ), comparison } ;
 comparison      = sum, { ( "<" | "<=" | ">" | ">=" ), sum |
-                  "is", pattern } ;
+                  "is", [ "not" ], pattern } ;
 sum             = product, { ( "+" | "-" ), product } ;
 product         = unary, { ( "*" | "/" | "%" ), unary } ;
 unary           = { "-" | "not" | "change" | "await" | "expr" |
@@ -349,7 +349,8 @@ with authority derived from the subject and does not implicitly Take it.
 
 The productions above describe the admitted baseline subject to each topic's
 implementation inventory. The following 2026-09-14 amendments are designed
-targets; do not accept their tokens solely because this section exists.
+targets; CORE-PATTERN-EXIT-001 is admitted below, while the remaining targets
+are not source admission.
 
 CORE-BITS-001 inserts bit_or, bit_xor, bit_and and shift between comparison and
 sum, strongest last in that order. Shift operands are sums; bit-and operands are
@@ -365,8 +366,8 @@ mixed directly with an unparenthesized range requires grouping, avoiding
 [arrays](arrays.md#range-values-and-slice-expressions); bracket-open ranges are
 slice-only and inclusive slices are not part of initial admission.
 
-CORE-PATTERN-EXIT-001 changes the is clause to "is", ["not"], pattern;
-its binding restrictions are owned by
+CORE-PATTERN-EXIT-001 is admitted and changes the is clause to
+"is", ["not"], pattern; its binding restrictions are owned by
 [control](control-patterns.md#negated-pattern-and-surviving-bindings).
 CORE-CALLABLE-RELATION-001 adds a trailing existing relation fact list to
 first-class and declaration-shaped callable signatures, with named input paths.
@@ -397,3 +398,33 @@ let/var/const, generic binders, product expressions, patterns and call-site
 labels are unchanged. Roles are not passing modes.
 [The migration plan](../roadmap/name-first-declarations-plan.md) owns the
 historical delivery inventory.
+
+## Accepted future generator amendment
+
+CORE-GENERATOR-001 is designed, not current parser admission. Its semantic owner
+is [generators](generators.md). Implementation extends the existing function and
+statement alternatives together; it does not introduce a second parser.
+
+```ebnf
+generator_function = [ "unsafe" ], "func", name, [ generic_params ], parameters,
+                     "yields", type, [ "fails", type ],
+                     [ execution ], [ facts ], [ requires_clause ], block ;
+yield_statement = "yield", expression, ";"
+                | "yield", "next", expression, ";" ;
+```
+
+Existing declaration attributes/export contexts remain available. The first
+lane admits named free/inherent/interface-default bodies; source conformance
+method generators reject until separately admitted. Generated result
+conformances do not widen that source grammar scope.
+`yields T` and `: Return` are mutually exclusive; extern/meta/bodyless/expression
+bodies reject. Bare `fails` inference is not added for generators: absent means
+Never, otherwise the Error type is written (possibly an ordinary generic).
+`yield` is a statement scoped to the nearest generator body; return-with-value
+rejects. In the first alternative, next is reserved contextually at the start
+of the yield operand for the second alternative; parentheses disambiguate a
+user expression beginning with an identifier named next. This adds no global
+ban on such identifiers. `yield next` captures one Option/error outcome and is
+nonterminal even for None/error; return/fallthrough/unhandled fail terminate.
+Current grammar claims and formatter support must remain distinguished from
+this future production until the full lane qualifies.

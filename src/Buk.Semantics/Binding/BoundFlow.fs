@@ -37,7 +37,7 @@ module internal BoundFlow =
                |> List.collect (fun arm ->
                    (arm.Condition |> Option.map expressionCalls |> Option.defaultValue [])
                    @ expressionCalls arm.Value))
-        | BoundIs(subject, _, _, _) -> expressionCalls subject
+        | BoundIs(subject, _, _, _, _) -> expressionCalls subject
         | BoundFail(_, value, _, BoundPropagate BoundFailureIdentity)
         | BoundFail(_, value, _, BoundCapture) -> expressionCalls value
         | BoundFail(_, value, _, BoundPropagate(BoundFailureFrom conversion)) -> conversion :: expressionCalls value
@@ -92,7 +92,7 @@ module internal BoundFlow =
         | BoundPass(_, _, _, _, value)
         | BoundUnary(_, value)
         | BoundField(value, _)
-        | BoundIs(value, _, _, _)
+        | BoundIs(value, _, _, _, _)
         | BoundFail(_, value, _, _)
         | BoundAttempt(value, _, _, _, _)
         | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionInterfaceCalls value
@@ -160,7 +160,7 @@ module internal BoundFlow =
         | BoundPass(_, _, _, _, value)
         | BoundUnary(_, value)
         | BoundField(value, _)
-        | BoundIs(value, _, _, _)
+        | BoundIs(value, _, _, _, _)
         | BoundFail(_, value, _, _)
         | BoundAttempt(value, _, _, _, _)
         | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionDrainTargets value
@@ -214,7 +214,7 @@ module internal BoundFlow =
         | BoundPass(_, _, _, _, value)
         | BoundUnary(_, value)
         | BoundField(value, _)
-        | BoundIs(value, _, _, _)
+        | BoundIs(value, _, _, _, _)
         | BoundAwait(_, value) -> expressionLocals value
         | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
         | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
@@ -271,7 +271,7 @@ module internal BoundFlow =
         | BoundPass(_, _, _, _, operand)
         | BoundUnary(_, operand)
         | BoundField(operand, _)
-        | BoundIs(operand, _, _, _)
+        | BoundIs(operand, _, _, _, _)
         | BoundAwait(_, operand) -> (capturedFailures allocErrorType) operand
         | BoundBinary(left, _, right) ->
             (capturedFailures allocErrorType) left @ (capturedFailures allocErrorType) right
@@ -322,7 +322,7 @@ module internal BoundFlow =
         | BoundPass(_, _, _, _, value)
         | BoundUnary(_, value)
         | BoundField(value, _)
-        | BoundIs(value, _, _, _)
+        | BoundIs(value, _, _, _, _)
         | BoundAwait(_, value) -> mayExitBeforeStorage value
         | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
         | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
@@ -338,54 +338,72 @@ module internal BoundFlow =
 
     // Certain divergence preserves short-circuit booleans and selective handling
     // of match/catch/attempt. Conditions ask whether the requested Boolean can return.
-    let rec expressionDiverges (expression: BoundExpression) =
-        match expression.Kind with
-        | BoundFail _
-        | BoundPanic
-        | BoundTrap -> true
-        | BoundTransfer(_, _, operand)
-        | BoundOpaquePack(_, operand)
-        | BoundErasedPack(_, _, operand)
-        | BoundPass(_, _, _, _, operand)
-        | BoundUnary(_, operand)
-        | BoundField(operand, _)
-        | BoundIs(operand, _, _, _)
-        | BoundAwait(_, operand) -> expressionDiverges operand
-        | BoundBinary(left, (BoundAnd | BoundOr), _) -> expressionDiverges left
-        | BoundBinary(left, _, right) -> expressionDiverges left || expressionDiverges right
-        | BoundCall(_, _, _, arguments)
-        | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-        | BoundSumCase(_, _, arguments) -> arguments |> List.exists expressionDiverges
-        | BoundCallableCall(callable, _, _, arguments) ->
-            expressionDiverges callable || (arguments |> List.exists expressionDiverges)
-        | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDiverges)
-        | BoundFixedArray values -> values |> List.exists expressionDiverges
-        | BoundFixedArrayRepeat(value, _) -> expressionDiverges value
-        | BoundMatch(subject, _, arms, _) ->
-            expressionDiverges subject
-            || (arms |> List.forall (fun arm -> expressionDiverges arm.Value))
-        | BoundCatch(value, _, handler, _) -> expressionDiverges value && expressionDiverges handler
-        | BoundAttempt _
-        | BoundTryResult _ -> false
-        | _ -> false
+    let rec expressionDivergesWithFacts isNever (expression: BoundExpression) =
+        if isNever expression.Type then
+            true
+        else
+            match expression.Kind with
+            | BoundFail _
+            | BoundPanic
+            | BoundTrap -> true
+            | BoundTransfer(_, _, operand)
+            | BoundOpaquePack(_, operand)
+            | BoundErasedPack(_, _, operand)
+            | BoundPass(_, _, _, _, operand)
+            | BoundUnary(_, operand)
+            | BoundField(operand, _)
+            | BoundIs(operand, _, _, _, _)
+            | BoundAwait(_, operand) -> expressionDivergesWithFacts isNever operand
+            | BoundBinary(left, (BoundAnd | BoundOr), _) -> expressionDivergesWithFacts isNever left
+            | BoundBinary(left, _, right) ->
+                expressionDivergesWithFacts isNever left
+                || expressionDivergesWithFacts isNever right
+            | BoundCall(_, _, _, arguments)
+            | BoundInterfaceCall(_, _, _, _, _, arguments, _)
+            | BoundSumCase(_, _, arguments) -> arguments |> List.exists (expressionDivergesWithFacts isNever)
+            | BoundCallableCall(callable, _, _, arguments) ->
+                expressionDivergesWithFacts isNever callable
+                || (arguments |> List.exists (expressionDivergesWithFacts isNever))
+            | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDivergesWithFacts isNever)
+            | BoundFixedArray values -> values |> List.exists (expressionDivergesWithFacts isNever)
+            | BoundFixedArrayRepeat(value, _) -> expressionDivergesWithFacts isNever value
+            | BoundMatch(subject, _, arms, _) ->
+                expressionDivergesWithFacts isNever subject
+                || (arms |> List.forall (fun arm -> expressionDivergesWithFacts isNever arm.Value))
+            | BoundCatch(value, _, handler, _) ->
+                expressionDivergesWithFacts isNever value
+                && expressionDivergesWithFacts isNever handler
+            | BoundAttempt _
+            | BoundTryResult _ -> false
+            | _ -> false
 
-    let rec conditionCanReturn expected (value: BoundExpression) =
+    let expressionDiverges expression =
+        expressionDivergesWithFacts (fun _ -> false) expression
+
+    let rec conditionCanReturnWithFacts isNever expected (value: BoundExpression) =
         match value.Kind with
         | BoundBooleanConstant actual -> actual = expected
-        | BoundUnary(BoundNot, operand) -> conditionCanReturn (not expected) operand
+        | BoundUnary(BoundNot, operand) -> conditionCanReturnWithFacts isNever (not expected) operand
         | BoundBinary(left, BoundAnd, right) ->
             if expected then
-                conditionCanReturn true left && conditionCanReturn true right
+                conditionCanReturnWithFacts isNever true left
+                && conditionCanReturnWithFacts isNever true right
             else
-                conditionCanReturn false left
-                || (conditionCanReturn true left && conditionCanReturn false right)
+                conditionCanReturnWithFacts isNever false left
+                || (conditionCanReturnWithFacts isNever true left
+                    && conditionCanReturnWithFacts isNever false right)
         | BoundBinary(left, BoundOr, right) ->
             if expected then
-                conditionCanReturn true left
-                || (conditionCanReturn false left && conditionCanReturn true right)
+                conditionCanReturnWithFacts isNever true left
+                || (conditionCanReturnWithFacts isNever false left
+                    && conditionCanReturnWithFacts isNever true right)
             else
-                conditionCanReturn false left && conditionCanReturn false right
-        | _ -> not (expressionDiverges value)
+                conditionCanReturnWithFacts isNever false left
+                && conditionCanReturnWithFacts isNever false right
+        | _ -> not (expressionDivergesWithFacts isNever value)
+
+    let conditionCanReturn expected value =
+        conditionCanReturnWithFacts (fun _ -> false) expected value
 
     // Completed patterns expose the same ordered locals to body ownership and
     // application remapping; share this leaf without merging expression walks.
@@ -394,7 +412,7 @@ module internal BoundFlow =
     // occurrence order. The facade distincts the result and allocates new IDs.
     let rec patternLocals (pattern: BoundPattern) =
         match pattern with
-        | BoundBinding local -> [ local ]
+        | BoundBinding(local, _) -> [ local ]
         | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
         | _ -> []
@@ -421,7 +439,7 @@ module internal BoundFlow =
                       |> Option.map applicationExpressionLocals
                       |> Option.defaultValue [])
                    @ applicationExpressionLocals arm.Value))
-        | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
+        | BoundIs(subject, subjectLocal, pattern, resultLocal, _) ->
             subjectLocal :: resultLocal :: patternLocals pattern
             @ applicationExpressionLocals subject
         | BoundFail(local, value, _, _) -> local :: applicationExpressionLocals value
@@ -489,22 +507,34 @@ module internal BoundFlow =
         | BoundLoop _ -> false
         | _ -> false
 
-    let rec statementDiverges statement =
+    let rec statementDivergesWithFacts isNever statement =
         match statement with
         | BoundReturn _ -> true
+        | BoundBreak _
+        | BoundContinue _ -> true
         | BoundLocalDeclaration(_, _, value, _)
         | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _) -> expressionDiverges value
-        | BoundFieldAssignment(target, value, _) -> expressionDiverges target || expressionDiverges value
-        | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
+        | BoundExpressionStatement(value, _) -> expressionDivergesWithFacts isNever value
+        | BoundFieldAssignment(target, value, _) ->
+            expressionDivergesWithFacts isNever target
+            || expressionDivergesWithFacts isNever value
+        | BoundIf(_, whenTrue, whenFalse, _) ->
+            sequenceDivergesWithFacts isNever whenTrue
+            && sequenceDivergesWithFacts isNever whenFalse
         | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
         | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
         | BoundDefer _ -> false
-        | BoundBlock(statements, _) -> sequenceDiverges statements
+        | BoundBlock(statements, _) -> sequenceDivergesWithFacts isNever statements
         | _ -> false
 
-    and sequenceDiverges statements =
-        statements |> List.exists statementDiverges
+    and sequenceDivergesWithFacts isNever statements =
+        statements |> List.exists (statementDivergesWithFacts isNever)
+
+    let statementDiverges statement =
+        statementDivergesWithFacts (fun _ -> false) statement
+
+    let sequenceDiverges statements =
+        sequenceDivergesWithFacts (fun _ -> false) statements
 
     // Enumerate lazily so the driver stops at the first retained MustDrop local.
     // Consuming transfers and selected call/storage operations do not retain one.
@@ -520,7 +550,7 @@ module internal BoundFlow =
             | BoundErasedPack(_, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
-            | BoundIs(value, _, _, _)
+            | BoundIs(value, _, _, _, _)
             | BoundFail(_, value, _, _)
             | BoundAttempt(value, _, _, _, _)
             | BoundTryResult(value, _, _, _, _, _, _, _)
@@ -586,7 +616,7 @@ module internal BoundFlow =
                 | BoundPass(_, _, _, _, value)
                 | BoundUnary(_, value)
                 | BoundField(value, _)
-                | BoundIs(value, _, _, _)
+                | BoundIs(value, _, _, _, _)
                 | BoundAwait(_, value)
                 | BoundFixedArrayRepeat(value, _)
                 | BoundFail(_, value, _, _)

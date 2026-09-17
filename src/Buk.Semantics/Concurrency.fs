@@ -599,7 +599,7 @@ module Concurrency =
                 | BoundErasedPack(_, _, nested')
                 | BoundUnary(_, nested')
                 | BoundField(nested', _)
-                | BoundIs(nested', _, _, _)
+                | BoundIs(nested', _, _, _, _)
                 | BoundFail(_, nested', _, _)
                 | BoundAttempt(nested', _, _, _, _)
                 | BoundTryResult(nested', _, _, _, _, _, _, _)

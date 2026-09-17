@@ -43,7 +43,7 @@ module internal CanonicalFixes =
             | FixedArrayExpression(_, range)
             | FixedArrayRepeatExpression(_, _, range)
             | MatchExpression(_, _, range)
-            | IsExpression(_, _, range)
+            | IsExpression(_, _, _, range)
             | ClosureExpression(_, _, _, range)
             | InvalidExpression range -> range
 
@@ -54,7 +54,7 @@ module internal CanonicalFixes =
             | TuplePattern(_, range)
             | ProductPattern(_, _, _, range)
             | IntegerRangePattern(_, _, _, range) -> range
-            | BindingPattern token
+            | BindingPattern(token, _)
             | IntegerPattern token
             | BooleanPattern(token, _) -> token.Range
 
@@ -214,13 +214,17 @@ module internal CanonicalFixes =
 
         let rec collectSyntax statement =
             match statement with
-            | IfStatement(IsExpression(NameExpression subject, _, _), _, _, range) as ladder ->
+            | IfStatement(IsExpression(NameExpression subject, negated, _, _), _, _, _, range) as ladder when
+                not negated
+                ->
                 let rec flatten expected cases statement =
                     match statement with
-                    | IfStatement(IsExpression(NameExpression current, (CasePattern _ as pattern), _),
+                    | IfStatement(IsExpression(NameExpression current, negated, (CasePattern _ as pattern), _),
                                   [ ReturnStatement(Some value, _) ],
                                   [ nested ],
-                                  _) when current.Text = expected -> flatten expected ((pattern, value) :: cases) nested
+                                  _,
+                                  _) when not negated && current.Text = expected ->
+                        flatten expected ((pattern, value) :: cases) nested
                     | ReturnStatement(Some fallback, _) -> Some(List.rev cases, fallback)
                     | _ -> None
 
@@ -245,7 +249,7 @@ module internal CanonicalFixes =
                 | _ -> ()
 
                 match ladder with
-                | IfStatement(_, yes, no, _) ->
+                | IfStatement(_, yes, no, _, _) ->
                     List.iter collectSyntax yes
                     List.iter collectSyntax no
                 | _ -> ()
@@ -274,7 +278,7 @@ module internal CanonicalFixes =
                       Message = "Boolean-complete Unit match is identical to if/else control"
                       Facts = [ "proof", "closed-bool-unit-match" ] }
                 )
-            | IfStatement(_, yes, no, _) ->
+            | IfStatement(_, yes, no, _, _) ->
                 List.iter collectSyntax yes
                 List.iter collectSyntax no
             | WhileStatement(_, body, _)
@@ -296,7 +300,7 @@ module internal CanonicalFixes =
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
-            | BoundIs(value, _, _, _)
+            | BoundIs(value, _, _, _, _)
             | BoundFail(_, value, _, _)
             | BoundAttempt(value, _, _, _, _)
             | BoundTryResult(value, _, _, _, _, _, _, _) -> containsLocal local value
@@ -339,6 +343,7 @@ module internal CanonicalFixes =
                                                                                           [ AssignmentStatement(falseName,
                                                                                                                 falseValue,
                                                                                                                 _) ],
+                                                                                          _,
                                                                                           ifRange) :: syntaxRest,
                   BoundLocalDeclaration(local, true, boundInitial, _) :: BoundIf(boundCondition,
                                                                                  [ BoundAssignment(trueLocal,

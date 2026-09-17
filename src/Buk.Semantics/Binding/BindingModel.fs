@@ -276,6 +276,6 @@ module internal BindingModel =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
-        | IsExpression(_, _, range)
+        | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range

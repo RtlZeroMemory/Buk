@@ -122,6 +122,41 @@ export func Main(): i32 { return 42; }
         | _, Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | _, Error problem -> failwithf "%A" problem
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
+    member _.``startup argument consumer uses successful rejected and early-exit pattern inputs``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "startup-argument-patterns"
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let source =
+            "module Main; import Std.Platform.{Args}; func Select(arguments: Args, index: usize): i32 { if arguments.Get(index) is not .Some(value) { return 7; } let length = value.CodeUnitCount(); if length == 0 { return 28; } return 28; } export func Main(): i32 { let arguments = Args.Current(); let successful = Select(arguments, 0); let rejected = Select(arguments, arguments.Count()); let earlyExit = Select(arguments, arguments.Count() + 1); return successful + rejected + earlyExit; }"
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let platform =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"startup-argument-patterns\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplatform = {{ path = \"{platform}\" }}\n"
+        )
+
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+
+        File.AppendAllText(manifest, $"kernel = {{ path = \"{kernel}\" }}\n")
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``published native handle callers preserve unsafe exclusive authority``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

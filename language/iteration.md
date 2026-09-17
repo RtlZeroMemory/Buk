@@ -15,8 +15,10 @@ export interface Iterator
 }
 ```
 
-`None` means exhaustion; failure uses `Iterator.Error`. `for` requires a Direct
-Next. `await for` accepts Direct, Suspending, or unresolved Selectable Next,
+`None` reports exhaustion for that advancement; ordinary loops stop on it.
+Iterator does not promise fused exhaustion: an explicit later Next may still
+produce an item. Failure uses `Iterator.Error` and likewise does not universally
+terminate the iterator. `for` requires a Direct Next. `await for` accepts Direct, Suspending, or unresolved Selectable Next,
 permits suspension, and erases its machinery after a Direct specialization.
 
 ## Ownership and loops
@@ -281,9 +283,11 @@ A consumer of `.bki` sees the same fully explicit Item/Error/ItemRelation/Next/
 execution contract regardless of how little source the implementing package
 wrote.
 
-No generator/yield syntax, generator state machine, AsyncIterator,
-LendingIterator, or another protocol is added. Mutable collection traversal
-stays:
+This sealed-inference reconciliation adds no generator implementation. The
+2026-09-16 [generator amendment](generators.md) separately accepts a future
+yields/yield source form producing this same Iterator, under CORE-GENERATOR-001.
+AsyncIterator, LendingIterator and parallel protocols remain excluded. Mutable
+collection traversal stays:
 
 ```buk
 for item in values.Mut()
@@ -292,10 +296,10 @@ for item in values.Mut()
 }
 ```
 
-There is no `for change` syntax in this reconciliation. If post-inference real
-dogfood still shows material custom-Iterator authoring pain, a future change must
-prove a net reduction in source/control semantics before reopening generator or
-loop syntax.
+There is no `for change` syntax. The owner has now selected adapter authoring
+boilerplate as the generator consumer; its separate gate must prove net source
+reduction and full outcome/ownership equivalence. Manual Iterator authoring
+remains valid and no language implementation is claimed by that amendment.
 
 ## Exclusive partition iteration
 
@@ -342,7 +346,8 @@ The [range value contract](arrays.md#range-values-and-slice-expressions) is an
 accepted future CORE-RANGE-001 target. Range.Iter produces a distinct mutable
 state iterator with Item=T, Error=Never, and independent items. Direct for-range
 loops select that Iter by the existing compiler-known collection-loop rule;
-they do not add IntoIterator, generators or another Iterator family.
+they do not require IntoIterator, generator implementation or another Iterator
+family. The later generator source form has its own gate.
 
 Rev reverses the finite sequence; StepBy takes a strictly positive usize stride,
 with zero producing controlled Panic. Applying these adapters in different

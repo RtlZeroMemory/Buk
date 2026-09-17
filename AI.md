@@ -114,7 +114,10 @@ choose with in: -> forward -> owner remembers
   `conform X to Iterator;`.
 - Add explicit Item/Error/ItemRelation only when `buk explain iterator` proves
   one conclusion cannot be inferred.
-- Do not introduce generator/yield or a second async/lending iterator protocol.
+- Generator/yield is accepted future design under
+  [CORE-GENERATOR-001](language/generators.md), not currently executable source.
+  Keep manual Iterator until that complete gate qualifies. Never introduce a
+  second async/lending iterator protocol.
 - Use lazy adapters for transformations and the Iterator `.Collect(...)`
   terminal for ordinary materialization.
 - Do not create a free `Collect(source, ...)` alternate.

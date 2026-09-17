@@ -387,6 +387,23 @@ Native/source-free records, handler/conversion cases, stable JSON, work limits
 and cancellation are the acceptance boundary; LSP presentation follows the same
 service when editor delivery is eligible.
 
+### Contract and explanation acceptance
+
+Complete CORE-FAILURE-SITES-001 and baseline-linked drift with the existing
+packaging/service vertical, before claiming third-party public-contract stability.
+CLI/JSON is the first consumer; a complete LSP is not a prerequisite. Test body
+edits with equal published summaries, changed access/effect/failure facts, valid
+and exceeded deliberate ceilings, absent/stale baselines, generic specialization
+and authenticated source-free declarations. Report source operations and exact
+old/new guarantees; body bytes alone do not imply a semantic API break.
+
+Each rejected borrowing/execution case needs a compact plain-language cause,
+the conflicting operation and relevant source/backing/last-use or invalidator
+witness. A solver atom or diagnostic ID alone is not sufficient user explanation.
+Nearest valid/invalid neighbors, unsupported facts, cancellation and work limits
+must preserve honest results. Fixes remain snapshot-bound and proof-qualified;
+an explanatory suggestion is not automatically an equivalent edit.
+
 ## Borrow repair policy
 
 N9 completes the existing equivalent-edit service under D08 and

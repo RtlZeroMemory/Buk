@@ -276,27 +276,7 @@ module internal MirValueVerification =
                                                                                                                        capture.Type))))
 
             let singleFieldOwner (candidate: MirValue) =
-                match candidate.Kind with
-                | MirField({ Kind = MirLoadLocal _; Type = owner }, field) ->
-                    Map.tryFind owner typeDefinitions
-                    |> Option.exists (fun definition ->
-                        definition.Fields
-                        |> List.tryFind (fun owned -> owned.FieldId = field)
-                        |> Option.exists (fun _ ->
-                            definition.Fields
-                            |> List.filter (fun candidate -> candidate.FieldId <> field)
-                            |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)))
-                | MirCasePayload({ Kind = MirLoadLocal _; Type = owner }, caseId, field) ->
-                    Map.tryFind owner typeDefinitions
-                    |> Option.exists (fun definition ->
-                        definition.Cases
-                        |> List.tryFind (fun case -> case.CaseId = caseId)
-                        |> Option.exists (fun case ->
-                            (case.Fields |> List.exists (fun candidate -> candidate.FieldId = field))
-                            && (case.Fields
-                                |> List.filter (fun candidate -> candidate.FieldId <> field)
-                                |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))))
-                | _ -> false
+                MirFacts.singleFieldRoot typeDefinitions isCopy candidate |> Option.isSome
 
             if not (validTypes.Contains value.Type) then
                 Error "MIR001 invalid value type"

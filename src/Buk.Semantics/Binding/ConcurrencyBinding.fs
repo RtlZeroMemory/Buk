@@ -211,7 +211,7 @@ module internal ConcurrencyBinding =
     let awaitFor range statement =
         let markNext (expression: BoundExpression) =
             match expression.Kind with
-            | BoundIs(next, pattern, patternLocalIds, bindings) ->
+            | BoundIs(next, pattern, patternLocalIds, bindings, negated) ->
                 let target =
                     match next.Kind with
                     | BoundCall(target, _, _, _)
@@ -228,7 +228,8 @@ module internal ConcurrencyBinding =
                                   Origin = next.Origin },
                                 pattern,
                                 patternLocalIds,
-                                bindings
+                                bindings,
+                                negated
                             ) }
                 | _ -> expression
             | _ -> expression

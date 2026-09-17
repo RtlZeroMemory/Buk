@@ -121,7 +121,7 @@ module internal ProjectionGenericBody =
             |> List.iter (fun arm ->
                 arm.Condition |> Option.iter nested
                 nested arm.Value)
-        | BoundIs(subject, _, _, _) -> nested subject
+        | BoundIs(subject, _, _, _, _) -> nested subject
         | BoundTryResult(value, _, _, _, _, _, typeId, _) ->
             types.Add typeId |> ignore
             nested value
@@ -372,7 +372,7 @@ module internal ProjectionGenericBody =
         let rec pattern value =
             match value with
             | HirWildcard -> Ok(node "pattern.wildcard" unitKey [] [] [] [] [])
-            | HirBinding localId -> Ok(node "pattern.binding" unitKey [] [ local localId ] [] [] [])
+            | HirBinding(localId, take) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
             | HirInt32Pattern value -> Ok(node "pattern.i32" unitKey [] [ int64 value ] [] [] [])
             | HirInt32RangePattern(lower, upper, inclusive) ->
                 Ok(node "pattern.i32-range" unitKey [] [ int64 lower; int64 upper ] [ inclusive ] [] [])
@@ -770,12 +770,12 @@ module internal ProjectionGenericBody =
                     |> collect
                     |> Result.bind (fun arms ->
                         typed' "match" [] [ local subjectLocal; local resultLocal ] [] [] (subject :: arms)))
-            | HirIs(subject, subjectLocal, valuePattern, resultLocal) ->
+            | HirIs(subject, subjectLocal, valuePattern, resultLocal, negated) ->
                 expression subject
                 |> Result.bind (fun subject ->
                     pattern valuePattern
                     |> Result.bind (fun pattern ->
-                        typed' "is" [] [ local subjectLocal; local resultLocal ] [] [] [ subject; pattern ]))
+                        typed' "is" [] [ local subjectLocal; local resultLocal ] [ negated ] [] [ subject; pattern ]))
             | HirFail(localId, child, failureType, callFailure) ->
                 resolveType failureType
                 |> Result.bind (fun failureKey ->

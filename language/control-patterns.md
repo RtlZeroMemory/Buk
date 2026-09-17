@@ -107,8 +107,8 @@ unreachable, or another Never-producing expression, non-binding facts about an
 already-declared place that are proven by reaching the surviving edge remain
 available after the statement. This dominance rule depends only on the absence
 of a normal successor; Panic's controlled cleanup and Trap's fatal no-cleanup
-edge do not change it. In the implemented subset, fresh pattern bindings do not escape an `if`.
-The accepted surviving-binding extension below is a future admission boundary.
+edge do not change it. Fresh bindings from a positive `is` do not escape an
+`if`; the admitted negated extension below is the one all-exiting exception.
 
 Pattern precedence is primary, then optional `name @ pattern`, then
 left-associative alternatives. The primary algebra includes wildcard, binding
@@ -158,17 +158,18 @@ reverse order.
 
 ## Negated pattern and surviving bindings
 
-CORE-PATTERN-EXIT-001 accepts `value is not pattern` as the canonical negated
-test. This is designed, not current syntax admission. No guard, let-else,
-Option failure conversion or new cleanup mechanism is introduced.
+CORE-PATTERN-EXIT-001 admits `value is not pattern` as the canonical negated
+test. No guard, let-else, Option failure conversion or new cleanup mechanism
+is introduced.
 
 A standalone if with a binding negated-pattern condition and no else may expose
 the positive pattern's bindings after the statement only when every path of the
 body has no normal successor. Return/fail/Panic/Trap and a correctly targeted
 break/continue or Never call qualify by the existing CFG law. Binding forms with
 else and compound Boolean conditions are outside this initial extension.
-A nondivergent body establishes no new post-if binding. Nonbinding negation
-continues to follow ordinary Boolean rules.
+A nondivergent body establishes no new post-if binding. Negated bindings in
+`while`, match guards, value position, `else`, or compound Boolean conditions
+are rejected. Nonbinding negation continues to follow ordinary Boolean rules.
 
 Evaluate the scrutinee once. Surviving bindings have the same Look/Copy/explicit
 Take rules as a positive pattern. A moved temporary or unmatched alternative

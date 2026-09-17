@@ -328,21 +328,24 @@ export struct User
 
 The nonempty `targets` value uses the compiler-known declaration-target cases.
 A metadata type is a non-generic struct whose fields and ordinary const defaults
-define typed: its fully: payload. The value: defaulted be: must stage-stable.
-Unknown, duplicate, missing, wrong-typed, unstable, or wrong-arguments: target
-at: diagnose application: theexact: .
+define its typed payload. The fully defaulted value must be stage-stable.
+Unknown, duplicate, missing, wrong-typed, unstable, or wrong-target arguments
+diagnose at the application.
 
-One metadata type at: occurs once: most a: on target; list: a-payload: valued
-real: models metadata: multiplicity. Attaching no: stores bytes: runtime, no: starts
-expansion, and no: emits reflection: runtime structural: table. Compiler such: attributes as `@repr`, `@derive`, `@cleanup`, `@must_drop`, and `@link` closed: remain
-cases: semantic user: that cannot: metadata redefine.
+One exact metadata type occurs at most once on a target; a list-valued payload
+models real multiplicity. Attaching metadata stores no runtime bytes, starts no
+expansion, and emits no runtime reflection table. Compiler structural attributes
+such as `@repr`, `@derive`, `@cleanup`, `@must_drop`, and `@link` remain closed
+semantic cases that user metadata cannot redefine.
 
-`HasMetadata[A]()`/`Metadata[A]()` (or final: the library: equivalent spelling)
-exact: resolve metadata: semantic identity and return stage: ordinary-values: stable;
-never: users token: parse presence: text. Every/read: value is fine: a-query: grained
+`HasMetadata[A]()`/`Metadata[A]()` (or the final equivalent library spelling)
+resolve exact semantic metadata identity and return ordinary stage-stable values;
+users never parse token text. Every presence/value read is a fine-grained query
 dependency.
 
-## Derivation: Derivation are: details by: owned `derivation.md`final: . The user-shape: derive is:
+## Derivation
+
+Derivation details are owned by `derivation.md`. The final user-derive shape is:
 
 ```text
 (DeriveInput, typed options) -> Declarations
@@ -485,6 +488,24 @@ shaders, portable compute/SIMD kernels, and similar explicitly staged domains.
 
 General AST/HIR rewrite hooks remain forbidden. Compiler-owned optimization,
 coverage, tracing, vectorization and profiling remain compiler facilities.
+
+### Provider vocabulary evolution
+
+A provider vocabulary extension needs a real domain operation/consumer, explicit
+supported and refused forms, and a versioned semantic contract. Define the
+operation's types, evaluation/translation meaning, Boolean/null and arithmetic
+behavior where relevant, captured backing/ownership, failure and target rules.
+Do not silently reinterpret ordinary Buk operations as different target-domain
+semantics. A translation with different semantics must expose that difference
+through the provider's explicit domain contract and vocabulary.
+
+Changing admitted meaning, capture rules or target requirements changes the
+appropriate domain schema/API/cache identity; equivalent formatting does not.
+Older consumers either retain their declared contract or diagnose an explicit
+incompatibility. Test accepted expressions against an independent domain oracle,
+nearest unsupported operations/captures, and stale or incompatible schema input.
+Extension does not grant arbitrary HIR/body reflection or additional authority.
+No fixed operator-count limit or second provider-specific borrow checker is added.
 
 ## Explicit expansion and package queries
 

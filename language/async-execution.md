@@ -147,7 +147,8 @@ Final async/runtime source follows these rules:
   arguments but cannot infer execution mode, crossing authority, HKT constructor
   identity, or runtime erasure through global search;
 - normal suspending functions continue returning their semantic result directly;
-  no Future/Task/Promise/Poll wrapper or generator syntax appears;
+  no Future/Task/Promise/Poll wrapper appears. The separately accepted future
+  [generator form](generators.md) produces Iterator, not an async return wrapper;
 - `Operation` remains restricted to real already-started split-phase completion;
 - one Iterator remains the stream surface and `await for` remains the one
   possibly-suspending loop form;
@@ -158,3 +159,13 @@ Final async/runtime source follows these rules:
 these final source rules. Future runtime documentation may not copy
 pre-migration allocator-specific `using` spelling merely because it existed in
 early design examples.
+
+## Future generator execution boundary
+
+[CORE-GENERATOR-001](generators.md) separates the Direct, infallible inline
+factory from deferred Next execution. Yield alone is not async; await and the
+existing execution contract govern Next. Direct specialization erases async
+scheduling, not persistent iterator state. Pending Next reuses this owner's
+resume ABI, operation loans, cancellation/drain and containment law; it cannot
+free a parked frame while a child still owns its backing. This is designed
+future integration, not broader async implementation evidence.

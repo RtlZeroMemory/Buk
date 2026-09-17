@@ -281,7 +281,7 @@ module internal HirCallContracts =
                     | HirErasedPack(_, _, nested)
                     | HirPass(_, _, _, _, nested)
                     | HirField(nested, _)
-                    | HirIs(nested, _, _, _) -> expressionSafe nested
+                    | HirIs(nested, _, _, _, _) -> expressionSafe nested
                     | HirUnary(_, nested) -> expressionSafe nested
                     | HirBinary(left, operation, right) ->
                         expressionSafe left
@@ -546,7 +546,7 @@ module internal HirCallContracts =
                     | HirErasedPack(_, _, nested)
                     | HirPass(_, _, _, _, nested)
                     | HirField(nested, _)
-                    | HirIs(nested, _, _, _)
+                    | HirIs(nested, _, _, _, _)
                     | HirFail(_, nested, _, _)
                     | HirAttempt(nested, _, _, _, _)
                     | HirTryResult(nested, _, _, _, _, _, _, _)
@@ -852,7 +852,7 @@ module internal HirCallContracts =
                     | HirPass(_, _, _, _, nested)
                     | HirUnary(_, nested)
                     | HirField(nested, _)
-                    | HirIs(nested, _, _, _)
+                    | HirIs(nested, _, _, _, _)
                     | HirFail(_, nested, _, _)
                     | HirAttempt(nested, _, _, _, _)
                     | HirTryResult(nested, _, _, _, _, _, _, _)
@@ -1156,7 +1156,7 @@ module internal HirCallContracts =
                 | HirPass(_, _, _, _, value)
                 | HirUnary(_, value)
                 | HirField(value, _)
-                | HirIs(value, _, _, _)
+                | HirIs(value, _, _, _, _)
                 | HirFail(_, value, _, _)
                 | HirAttempt(value, _, _, _, _)
                 | HirTryResult(value, _, _, _, _, _, _, _)
@@ -1322,7 +1322,7 @@ module internal HirCallContracts =
                     | HirPass(_, _, _, _, nested)
                     | HirUnary(_, nested)
                     | HirField(nested, _)
-                    | HirIs(nested, _, _, _)
+                    | HirIs(nested, _, _, _, _)
                     | HirFail(_, nested, _, _)
                     | HirAttempt(nested, _, _, _, _)
                     | HirTryResult(nested, _, _, _, _, _, _, _) -> expressionSafe nested
@@ -1628,7 +1628,7 @@ module internal HirCallContracts =
                     | HirPass(_, _, _, _, value)
                     | HirUnary(_, value)
                     | HirField(value, _)
-                    | HirIs(value, _, _, _)
+                    | HirIs(value, _, _, _, _)
                     | HirFail(_, value, _, _)
                     | HirAttempt(value, _, _, _, _)
                     | HirTryResult(value, _, _, _, _, _, _, _)
@@ -2033,7 +2033,7 @@ module internal HirCallContracts =
                 | HirPass(_, _, _, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
-                | HirIs(nested, _, _, _) -> analyzeExpression inFailurePayload nested
+                | HirIs(nested, _, _, _, _) -> analyzeExpression inFailurePayload nested
                 | HirBinary(left, _, right) -> many [ left; right ]
                 | HirProduct(_, fields) -> fields |> List.map snd |> many
                 | HirFixedArray values -> many values
@@ -3753,7 +3753,7 @@ module internal HirCallContracts =
         ) : HirContractChecks =
         let rec patternDefinitions (pattern: HirPattern) =
             match pattern with
-            | HirBinding local -> [ local ]
+            | HirBinding(local, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternDefinitions
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternDefinitions)
             | _ -> []
@@ -3782,7 +3782,7 @@ module internal HirCallContracts =
                        patternDefinitions arm.Pattern
                        @ (arm.Condition |> Option.map expressionDefinitions |> Option.defaultValue [])
                        @ expressionDefinitions arm.Value))
-            | HirIs(subject, subjectLocal, pattern, resultLocal) ->
+            | HirIs(subject, subjectLocal, pattern, resultLocal, _) ->
                 [ subjectLocal; resultLocal ]
                 @ expressionDefinitions subject
                 @ patternDefinitions pattern
@@ -4082,7 +4082,7 @@ module internal HirCallContracts =
                         | HirPass(_, _, _, _, nested)
                         | HirUnary(_, nested)
                         | HirField(nested, _)
-                        | HirIs(nested, _, _, _)
+                        | HirIs(nested, _, _, _, _)
                         | HirFail(_, nested, _, _)
                         | HirAttempt(nested, _, _, _, _)
                         | HirTryResult(nested, _, _, _, _, _, _, _)
@@ -4626,7 +4626,7 @@ module internal HirCallContracts =
             | HirErasedPack(_, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _)
+            | HirIs(nested, _, _, _, _)
             | HirFail(_, nested, _, _)
             | HirAttempt(nested, _, _, _, _)
             | HirTryResult(nested, _, _, _, _, _, _, _)
@@ -4674,7 +4674,7 @@ module internal HirCallContracts =
             | HirErasedPack(_, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _)
+            | HirIs(nested, _, _, _, _)
             | HirFail(_, nested, _, _)
             | HirAttempt(nested, _, _, _, _)
             | HirTryResult(nested, _, _, _, _, _, _, _)
@@ -4897,7 +4897,7 @@ module internal HirCallContracts =
                 | HirErasedPack(_, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
-                | HirIs(nested, _, _, _)
+                | HirIs(nested, _, _, _, _)
                 | HirFail(_, nested, _, _)
                 | HirAttempt(nested, _, _, _, _)
                 | HirTryResult(nested, _, _, _, _, _, _, _)

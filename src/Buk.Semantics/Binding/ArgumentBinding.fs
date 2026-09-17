@@ -213,6 +213,12 @@ module internal ArgumentBinding =
                  | _ -> false)
                 ->
                 Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
+            | NameExpression token when
+                (match state.Locals.TryGetValue token.Text with
+                 | true, local -> local.Borrowed
+                 | _ -> false)
+                ->
+                Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
             | MemberExpression _ -> Ok ArgumentFieldTake
             | _ ->
                 Ok(
@@ -281,6 +287,8 @@ module internal ArgumentBinding =
                 Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
             elif not local.Available then
                 Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+            elif local.Borrowed then
+                Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
             else
                 Ok(Take, true)
         | None ->

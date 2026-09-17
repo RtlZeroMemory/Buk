@@ -18,6 +18,44 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type SourceSyntaxTests() =
 
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``negated is and empty else remain explicit in syntax``() =
+        let parse body =
+            let tree =
+                Helpers.parse (
+                    $"module Main; union Maybe {{ None, Some(i32) }} func Probe(value: Maybe): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+                )
+
+            Assert.Empty tree.Diagnostics
+
+            tree.Functions
+            |> List.find (fun function' -> function'.Name |> Option.exists (fun name -> name.Text = "Probe"))
+
+        let withoutElse = parse "if value is not .Some(item) { return 0; } return 42;"
+
+        let withEmptyElse =
+            parse "if value is not .Some(item) { return 0; } else { } return 42;"
+
+        let withExplicitTake =
+            parse "if value is not .Some(take item) { return 0; } return 42;"
+
+        match withoutElse.Body.Head, withEmptyElse.Body.Head with
+        | IfStatement(IsExpression(_, true, _, _), _, _, false, _),
+          IfStatement(IsExpression(_, true, _, _), _, _, true, _) -> ()
+        | values -> failwithf "unexpected negated-if syntax: %A" values
+
+        match withExplicitTake.Body.Head with
+        | IfStatement(IsExpression(_, true, CasePattern(_, _, [ BindingPattern(_, true) ], _), _), _, _, false, _) -> ()
+        | value -> failwithf "explicit take was not preserved in pattern syntax: %A" value
+
+        let roundTrip =
+            Helpers.parse (Lexer.reconstruct (Helpers.parse "if value is not .Some(take item) { return 0; }").Lexemes)
+
+        Assert.Equal(
+            Parser.dump (Helpers.parse "if value is not .Some(take item) { return 0; }"),
+            Parser.dump roundTrip
+        )
+
     [<Theory>]
     [<InlineData("Capacity");
       InlineData("Owner.Capacity");
@@ -272,6 +310,16 @@ type SourceSyntaxTests() =
 
         let tree = Helpers.parse source
         Assert.Empty tree.Diagnostics
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("take _")>]
+    [<InlineData("take 1")>]
+    [<InlineData("take .Some(item)")>]
+    member _.``take is restricted to binding pattern leaves``(pattern: string) =
+        let source =
+            $"module Main; union Maybe {{ None, Some(i32) }} func Probe(value: Maybe): i32 {{ if value is .Some({pattern}) {{ return 0; }} return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN198")
 
     [<Theory; Trait("Category", "SourceSyntax")>]
     [<InlineData("module Main; func Add(i32 left): i32 { return left; }", "SYN195")>]

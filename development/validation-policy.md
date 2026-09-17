@@ -252,3 +252,18 @@ native-thread, Polonius, data-race, parallelism, and fresh-reader lanes. Target
 atomics/native threading require platform execution. Timeout/cancellation tests
 use fake monotonic time. Public contract changes verify `.bki`, API diff,
 incremental cutoff, HIR/MIR/CodegenReady, LLVM order, and explain parity.
+
+## Documentation gate boundary
+
+The existing `design-reference-integrity` lane checks local Markdown file and
+heading destinations and fenced-block structure. Harness self-tests inject
+missing/corrupted targets; a passing link check does not establish correct prose
+or valid Buk examples. Documentation migrations additionally review the
+prose-preservation boundary in [agent workflow](agent-workflow.md#specification-preserving-documentation-changes).
+
+The parser-backed admitted/rejected/future example corpus is a separate delivery
+obligation of [formatter/source services](../roadmap/tooling-product-plan.md#documentation-example-qualification).
+Until implemented and qualified, it is planned work, not an implied S3 check.
+Documentation-only reconciliation uses the existing foundation profile; include
+changed harness self-tests when the checker itself changes. Do not rerun an
+unchanged compiler tower solely for prose restoration.

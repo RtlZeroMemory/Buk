@@ -225,3 +225,17 @@ StorageReclaim never recursively discharges semantic payload obligations.
 Direct, infallible and noalloc do not imply nonblocking or bounded recursive
 cost. Future Runtime drains retain loser/result ownership until their proved
 completion; no source ergonomics amendment may turn abandonment into success.
+
+## Future generator ownership
+
+[CORE-GENERATOR-001](generators.md#cleanup-and-abandonment) uses these exact
+owners. Take captures need a complete abandonment plan at factory entry,
+including before first Next; body use/defer cannot arm early. Explicit declared
+using Discharge providers are captured and bound to semantic slots with exact
+value/lifetime/replacement validation. No implicit payload cleanup or recursive
+policy-for-policy search is permitted. Yield transfers the item and preserves
+outer registrations; terminal completion discharges residual obligations once.
+Every parked local resource needs a reached abandonment action. The generated
+opaque owner exposes its verified concrete cleanup role through ordinary use,
+without adding Iterator.Close or async destruction. These are future admission
+requirements and do not widen current resource evidence.

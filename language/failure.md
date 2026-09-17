@@ -137,3 +137,17 @@ The visibility obligation belongs to the
 humans and tools can inspect every propagation destination and conversion.
 Its current partial implementation is not a claim of complete editor coverage.
 No extra source token or forwarding catch is required to compensate.
+
+## Future generator failure boundary
+
+[Generator iterators](generators.md), CORE-GENERATOR-001, retain this failure
+algebra. Their written fails E describes Iterator.Error on deferred Next; the
+inline factory itself is infallible. Ordinary unhandled fail terminates that
+generator. `yield next expression;` instead forwards an operand's typed failure
+as one failed Next and resumes after the statement later, with outer scopes
+still live. Expression-local catches run before that boundary; an enclosing
+body catch does not receive an error already forwarded by it. Existing
+Never/identity/one direct From eligibility applies; Panic/Trap/cancellation are
+not typed outcomes. ITER-ERROR-001 local selection is unchanged, including the
+prohibition on enclosing fails/expected-result selection. No implementation
+or universal error-union inference is admitted here.

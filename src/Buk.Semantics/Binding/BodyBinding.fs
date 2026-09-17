@@ -993,6 +993,9 @@ module internal BodyBinding =
 
             let isMustDrop _ typeId = requiresOwnedDisposition false typeId
 
+            let isNeverType typeId =
+                Map.tryFind NeverType authenticatedTypes = Some typeId
+
             let wholeOwnerFieldRoot syntax =
                 PlaceBinding.wholeOwnerCandidate bodyState syntax
                 |> Option.bind (fun (root, local, name) ->
@@ -1031,6 +1034,43 @@ module internal BodyBinding =
             let retirements = BodyState.retirements bodyState
             let restoreAvailability = BodyState.restoreAvailability bodyState
             let restoreLocals = BodyState.restoreLocals bodyState
+
+            let rec negatedPatternLocals (expression: BoundExpression) =
+                match expression.Kind with
+                | BoundIs(_, _, pattern, _, true) -> BoundFlow.patternLocals pattern
+                | BoundUnary(_, nested) -> negatedPatternLocals nested
+                | BoundBinary(left, _, right) -> negatedPatternLocals left @ negatedPatternLocals right
+                | _ -> []
+
+            let isBorrowedType typeId =
+                match tryDefinition typeId |> Option.map _.Kind with
+                | Some(ViewType _)
+                | Some(MutViewType _) -> true
+                | _ -> not (isCopy Set.empty typeId)
+
+            let rec borrowedBound (expression: BoundExpression) =
+                match expression.Kind with
+                | BoundLocal local ->
+                    bodyState.BodyParameters
+                    |> List.exists (fun parameter ->
+                        parameter.LocalId = local
+                        && parameter.Mode <> Take
+                        && isBorrowedType parameter.Type
+                        && not (
+                            header.GenericParameters
+                            |> List.exists (fun generic -> generic.TypeId = parameter.Type)
+                        ))
+                    || (bodyState.Locals.Values
+                        |> Seq.exists (fun binding ->
+                            binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
+                | BoundField(receiver, _)
+                | BoundBinary(receiver, BoundFixedArrayIndex, _)
+                | BoundUnary(BoundViewRead, receiver) -> borrowedBound receiver
+                | BoundTransfer(false, _, nested)
+                | BoundPass(_, _, false, _, nested)
+                | BoundOpaquePack(_, nested)
+                | BoundErasedPack(_, _, nested) -> borrowedBound nested
+                | _ -> false
 
             let parameters = BodyState.bindParameters bodyTree bodyState header
 
@@ -1258,7 +1298,7 @@ module internal BodyBinding =
                     name
                     resultType
                     range
-                    (BoundFlow.sequenceDiverges statements)
+                    (BoundFlow.sequenceDivergesWithFacts isNeverType statements)
                     statements
 
             let tryObligationDefinition typeId =
@@ -1704,7 +1744,7 @@ module internal BodyBinding =
 
                         right
                         |> Result.bind (fun right ->
-                            if BoundFlow.expressionDiverges right then
+                            if BoundFlow.expressionDivergesWithFacts isNeverType right then
                                 restoreAvailability initial
                                 bodyState.ArmedUses <- initialUses
                             else
@@ -1756,7 +1796,7 @@ module internal BodyBinding =
                                 { Kind = BoundUnary(BoundNot, operand)
                                   Type = builtins.Bool
                                   Origin = range })
-                | IsExpression(subjectSyntax, patternSyntax, _) ->
+                | IsExpression(subjectSyntax, negated, patternSyntax, _) ->
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
                         if isNonCopyViewField subject then
@@ -1766,16 +1806,80 @@ module internal BodyBinding =
                         elif isBox subject.Type then
                             Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
                         else
-                            bindPattern subject.Type true patternSyntax
-                            |> Result.map (fun pattern ->
-                                let subjectLocal, next = SemanticContext.addLocal bodyState.Context
-                                bodyState.Context <- next
-                                let resultLocal, next = SemanticContext.addLocal bodyState.Context
-                                bodyState.Context <- next
+                            let isBorrowedType typeId =
+                                match tryDefinition typeId |> Option.map _.Kind with
+                                | Some(ViewType _)
+                                | Some(MutViewType _) -> true
+                                | _ -> not (isCopy Set.empty typeId)
 
-                                { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal)
-                                  Type = builtins.Bool
-                                  Origin = range }))
+                            let isBorrowingView typeId =
+                                match tryDefinition typeId |> Option.map _.Kind with
+                                | Some(ViewType _)
+                                | Some(MutViewType _) -> true
+                                | _ -> false
+
+                            let borrowedSubject =
+                                let rec isBorrowed (expression: BoundExpression) =
+                                    match expression.Kind with
+                                    | BoundLocal local ->
+                                        bodyState.BodyParameters
+                                        |> List.exists (fun parameter ->
+                                            parameter.LocalId = local
+                                            && parameter.Mode <> Take
+                                            && isBorrowedType parameter.Type
+                                            && not (
+                                                header.GenericParameters
+                                                |> List.exists (fun generic -> generic.TypeId = parameter.Type)
+                                            ))
+                                        || (bodyState.Locals.Values
+                                            |> Seq.exists (fun binding ->
+                                                binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
+                                    | BoundField(receiver, _) -> isBorrowed receiver
+                                    | BoundBinary(receiver, BoundFixedArrayIndex, _) -> isBorrowed receiver
+                                    | BoundUnary(BoundViewRead, receiver) -> isBorrowed receiver
+                                    | _ -> false
+
+                                isBorrowingView subject.Type
+                                || (isBorrowedType subject.Type && isBorrowed subject)
+
+                            let rec hasTake =
+                                function
+                                | PatternSyntax.BindingPattern(_, take) -> take
+                                | PatternSyntax.CasePattern(_, _, children, _)
+                                | PatternSyntax.TuplePattern(children, _) -> children |> List.exists hasTake
+                                | PatternSyntax.ProductPattern(_, fields, _, _) ->
+                                    fields |> List.exists (snd >> hasTake)
+                                | _ -> false
+
+                            let previousLocalIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
+
+                            if borrowedSubject && hasTake patternSyntax then
+                                Error(
+                                    diagnostic
+                                        "SEM207"
+                                        bodyTree
+                                        range
+                                        "explicit pattern take requires an owned scrutinee"
+                                )
+                            else
+                                bindPattern subject.Type true patternSyntax
+                                |> Result.map (fun pattern ->
+                                    if borrowedSubject then
+                                        bodyState.Locals.Values
+                                        |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
+                                        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+
+                                    let subjectLocal, next = SemanticContext.addLocal bodyState.Context
+                                    bodyState.Context <- next
+                                    let resultLocal, next = SemanticContext.addLocal bodyState.Context
+                                    bodyState.Context <- next
+
+                                    let positive =
+                                        { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal, negated)
+                                          Type = builtins.Bool
+                                          Origin = range }
+
+                                    positive))
                 | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
 
             // Place binding follows the same source order as value binding, but
@@ -3667,7 +3771,7 @@ module internal BodyBinding =
                                         expected
                                         bindExpression
                                         (MatchExpression(NameExpression token, arms, range))
-                                | None when not (BoundFlow.expressionDiverges operand) ->
+                                | None when not (BoundFlow.expressionDivergesWithFacts isNeverType operand) ->
                                     bindExpected
                                         operand.Type
                                         bindExpression
@@ -3677,7 +3781,9 @@ module internal BodyBinding =
                             let afterHandler = availability outer
 
                             let handlerDiverges =
-                                handler |> Result.toOption |> Option.exists BoundFlow.expressionDiverges
+                                handler
+                                |> Result.toOption
+                                |> Option.exists (BoundFlow.expressionDivergesWithFacts isNeverType)
 
                             bodyState.Locals.Remove internalName |> ignore
 
@@ -6032,22 +6138,36 @@ module internal BodyBinding =
                             range
                             "bracket suffix is neither a generic application nor an index"
                     )
-                | IsExpression(subject, pattern, _) ->
+                | IsExpression(subject, negated, pattern, _) ->
+                    let before = localNames ()
+
                     match bindWithoutExpected bindExpression subject with
                     | Error problem -> Error problem
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
                     | Ok subject ->
                         bindPattern subject.Type false pattern
-                        |> Result.map (fun pattern ->
-                            let subjectLocal, next = SemanticContext.addLocal bodyState.Context
-                            bodyState.Context <- next
-                            let resultLocal, next = SemanticContext.addLocal bodyState.Context
-                            bodyState.Context <- next
+                        |> Result.bind (fun pattern ->
+                            if negated && (BoundFlow.patternLocals pattern |> List.isEmpty |> not) then
+                                restoreLocals before
 
-                            { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal)
-                              Type = builtins.Bool
-                              Origin = range })
+                                Error(
+                                    diagnostic
+                                        "SEM048"
+                                        bodyTree
+                                        range
+                                        "negated is bindings require a standalone if without else"
+                                )
+                            else
+                                let subjectLocal, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+                                let resultLocal, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+
+                                Ok
+                                    { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal, negated)
+                                      Type = builtins.Bool
+                                      Origin = range })
                 | MatchExpression(subjectSyntax, arms, _) ->
                     match bindWithoutExpected bindExpression subjectSyntax with
                     | Error problem -> Error problem
@@ -6152,6 +6272,12 @@ module internal BodyBinding =
                                 let condition = arm.Condition |> Option.map bindCondition
                                 let afterCondition = availability outer
 
+                                let negatedConditionBindings =
+                                    condition
+                                    |> Option.bind Result.toOption
+                                    |> Option.exists (fun value ->
+                                        not (negatedPatternLocals value |> List.distinct).IsEmpty)
+
                                 let conditionOwners =
                                     bodyState.Locals
                                     |> Seq.choose (fun (KeyValue(name, local)) ->
@@ -6187,9 +6313,20 @@ module internal BodyBinding =
                                     )
 
                                 let value =
-                                    match inferredArmType with
-                                    | Some expected -> bindExpected expected bindExpression arm.Value
-                                    | None -> bindExpression arm.Value
+                                    if negatedConditionBindings then
+                                        restoreLocals outer
+
+                                        Error(
+                                            diagnostic
+                                                "SEM048"
+                                                bodyTree
+                                                arm.Range
+                                                "negated is bindings require a standalone if without else"
+                                        )
+                                    else
+                                        match inferredArmType with
+                                        | Some expected -> bindExpected expected bindExpression arm.Value
+                                        | None -> bindExpression arm.Value
 
                                 match condition with
                                 | Some(Ok condition) when condition.Type <> builtins.Bool ->
@@ -6210,11 +6347,12 @@ module internal BodyBinding =
                                         | _ -> inferredArmType <- Some value.Type
 
                                     if
-                                        not (BoundFlow.expressionDiverges value)
+                                        not (BoundFlow.expressionDivergesWithFacts isNeverType value)
                                         && not (
                                             condition
                                             |> Option.exists (
-                                                Result.toOption >> Option.exists BoundFlow.expressionDiverges
+                                                Result.toOption
+                                                >> Option.exists (BoundFlow.expressionDivergesWithFacts isNeverType)
                                             )
                                         )
                                     then
@@ -6568,7 +6706,8 @@ module internal BodyBinding =
                             )
                         elif
                             not (isCopy Set.empty expectedTransferType)
-                            && PlaceBinding.lookParameterRoot bodyState operand
+                            && (PlaceBinding.lookParameterRoot bodyState operand
+                                || PlaceBinding.borrowedRoot bodyState operand)
                         then
                             Error(
                                 diagnostic
@@ -6698,13 +6837,12 @@ module internal BodyBinding =
                 bound
 
             and bindPatternStatements loopDepth isLoop reachable before statements range =
-                let introduced, scope =
-                    BodyState.enterPatternScope bodyState isLoop reachable before
+                let _, scope = BodyState.enterPatternScope bodyState isLoop reachable before
 
                 let bound = bindNestedStatements loopDepth statements
 
-                if reachable && not (BoundFlow.sequenceDiverges bound) then
-                    validatePatternOwners introduced None range
+                if reachable && not (BoundFlow.sequenceDivergesWithFacts isNeverType bound) then
+                    validatePatternOwners (Set.difference bodyState.PatternOwners (fst scope)) None range
 
                 BodyState.leavePatternScope bodyState scope
                 bound
@@ -7058,6 +7196,9 @@ module internal BodyBinding =
                                 bodyState.Locals[name.Text].CallableEnvironmentObligation <-
                                     owningClosureEnvironment value
 
+                                bodyState.Locals[name.Text].Borrowed <-
+                                    not (isCopy Set.empty value.Type) && borrowedBound value
+
                                 if kind <> Mutable then
                                     bodyState.Locals[name.Text].NoopEvidence <- Some value
 
@@ -7143,6 +7284,7 @@ module internal BodyBinding =
                     | (true, local), Ok value ->
                         local.Available <- true
                         local.NoopEvidence <- None
+                        local.Borrowed <- not (isCopy Set.empty value.Type) && borrowedBound value
 
                         scratchBacking value
                         |> Option.iter (fun scratch -> bodyState.ScratchBackings[local.Id] <- scratch)
@@ -7300,7 +7442,10 @@ module internal BodyBinding =
                             |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)
 
                     match bound with
-                    | Ok value when bodyState.InferredReturnTypes.IsSome && BoundFlow.expressionDiverges value ->
+                    | Ok value when
+                        bodyState.InferredReturnTypes.IsSome
+                        && BoundFlow.expressionDivergesWithFacts isNeverType value
+                        ->
                         let value =
                             match value.Kind with
                             | BoundTransfer(false, None, operand) -> operand
@@ -7317,7 +7462,7 @@ module internal BodyBinding =
                         bodyState.InferredReturnTypes
                         |> Option.iter (fun witnesses -> witnesses.Add value.Type)
 
-                        if not (BoundFlow.expressionDiverges value) then
+                        if not (BoundFlow.expressionDivergesWithFacts isNeverType value) then
                             validateMustDropExit false range
 
                         let returnLocal, next = SemanticContext.addLocal bodyState.Context
@@ -7350,59 +7495,114 @@ module internal BodyBinding =
                     else
                         bodyState.Errors.Add(diagnostic "SEM027" bodyTree range "return value is required")
                         None
-                | IfStatement(condition, whenTrue, whenFalse, range) ->
+                | IfStatement(condition, whenTrue, whenFalse, hasElse, range) ->
                     let before = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
 
                     match bindCondition condition with
                     | Ok condition when condition.Type = builtins.Bool ->
-                        let initial = availability before
-                        let initialUses = bodyState.ArmedUses
+                        let negatedPatternLocals = negatedPatternLocals condition |> List.distinct
 
-                        let boundTrue =
-                            bindPatternStatements
-                                loopDepth
-                                false
-                                (BoundFlow.conditionCanReturn true condition)
+                        let negatedBindings =
+                            let ids = Set.ofList negatedPatternLocals
+
+                            bodyState.Locals
+                            |> Seq.choose (fun (KeyValue(name, local)) ->
+                                if ids.Contains local.Id then Some(name, local) else None)
+                            |> Seq.toList
+
+                        let restoreNegatedBindings () =
+                            negatedBindings
+                            |> List.iter (fun (name, local) -> bodyState.Locals[name] <- local)
+
+                        if hasElse && not negatedPatternLocals.IsEmpty then
+                            restoreLocals before
+
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM048"
+                                    bodyTree
+                                    range
+                                    "negated is bindings require an all-exiting if without else"
+                            )
+
+                            None
+                        elif
+                            negatedPatternLocals.Length > 0
+                            && (match condition.Kind with
+                                | BoundIs _ -> false
+                                | _ -> true)
+                        then
+                            restoreLocals before
+
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM048"
+                                    bodyTree
+                                    range
+                                    "negated is bindings cannot be used in a compound condition"
+                            )
+
+                            None
+                        else
+                            let negativeBindings = not negatedPatternLocals.IsEmpty
+
+                            if negativeBindings then
+                                restoreLocals before
+
+                            let initial = availability before
+                            let initialUses = bodyState.ArmedUses
+
+                            let boundTrue =
+                                bindPatternStatements
+                                    loopDepth
+                                    false
+                                    (BoundFlow.conditionCanReturn true condition)
+                                    before
+                                    whenTrue
+                                    range
+
+                            let afterTrue = availability before
+                            let afterTrueUses = bodyState.ArmedUses
+                            restoreLocals before
+                            restoreAvailability initial
+                            bodyState.ArmedUses <- initialUses
+                            let boundFalse = bindNestedStatements loopDepth whenFalse
+                            let afterFalse = availability before
+                            let afterFalseUses = bodyState.ArmedUses
+                            restoreLocals before
+
+                            let trueDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundTrue
+                            let falseDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundFalse
+
+                            if negativeBindings && trueDiverges then
+                                restoreNegatedBindings ()
+
+                                bodyState.PatternOwners <-
+                                    Set.union bodyState.PatternOwners (Set.ofList negatedPatternLocals)
+
+                            if not trueDiverges && not falseDiverges then
                                 before
-                                whenTrue
+                                |> Seq.filter (fun name ->
+                                    requiresConsistentOwnership bodyState.Locals[name]
+                                    && afterTrue[name] <> afterFalse[name])
+                                |> Seq.iter (fun _ ->
+                                    bodyState.Errors.Add(
+                                        diagnostic
+                                            "SEM169"
+                                            bodyTree
+                                            range
+                                            "MustDrop ownership differs across control-flow join"
+                                    ))
+
+                            BodyState.finishIf
+                                bodyTree
                                 range
+                                bodyState
+                                (initial, initialUses)
+                                (afterTrue, afterTrueUses, trueDiverges)
+                                (afterFalse, afterFalseUses, falseDiverges)
 
-                        let afterTrue = availability before
-                        let afterTrueUses = bodyState.ArmedUses
-                        restoreLocals before
-                        restoreAvailability initial
-                        bodyState.ArmedUses <- initialUses
-                        let boundFalse = bindNestedStatements loopDepth whenFalse
-                        let afterFalse = availability before
-                        let afterFalseUses = bodyState.ArmedUses
-                        restoreLocals before
-
-                        let trueDiverges = BoundFlow.sequenceDiverges boundTrue
-                        let falseDiverges = BoundFlow.sequenceDiverges boundFalse
-
-                        if not trueDiverges && not falseDiverges then
-                            before
-                            |> Seq.filter (fun name ->
-                                requiresConsistentOwnership bodyState.Locals[name]
-                                && afterTrue[name] <> afterFalse[name])
-                            |> Seq.iter (fun _ ->
-                                bodyState.Errors.Add(
-                                    diagnostic
-                                        "SEM169"
-                                        bodyTree
-                                        range
-                                        "MustDrop ownership differs across control-flow join"
-                                ))
-
-                        BodyState.finishIf
-                            bodyTree
-                            range
-                            bodyState
-                            (initial, initialUses)
-                            (afterTrue, afterTrueUses, trueDiverges)
-                            (afterFalse, afterFalseUses, falseDiverges)
-
-                        Some(BoundIf(condition, boundTrue, boundFalse, range))
+                            Some(BoundIf(condition, boundTrue, boundFalse, range))
                     | Ok condition ->
                         restoreLocals before
                         bodyState.Errors.Add(diagnostic "SEM021" bodyTree condition.Origin "condition must be bool")
@@ -7469,40 +7669,53 @@ module internal BodyBinding =
 
                     match bindCondition condition with
                     | Ok condition when condition.Type = builtins.Bool ->
-                        let afterConditionRetirements = retirements before
+                        if not (negatedPatternLocals condition |> List.distinct).IsEmpty then
+                            restoreLocals before
 
-                        BodyState.checkLoopCondition
-                            bodyTree
-                            condition.Origin
-                            bodyState
-                            beforeUses
-                            beforeRetirements
-                            afterConditionRetirements
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM048"
+                                    bodyTree
+                                    range
+                                    "negated is bindings require a standalone if without else"
+                            )
 
-                        let boundBody =
-                            bindPatternStatements
-                                (loopDepth + 1)
-                                true
-                                (BoundFlow.conditionCanReturn true condition)
-                                before
-                                body
+                            None
+                        else
+                            let afterConditionRetirements = retirements before
+
+                            BodyState.checkLoopCondition
+                                bodyTree
+                                condition.Origin
+                                bodyState
+                                beforeUses
+                                beforeRetirements
+                                afterConditionRetirements
+
+                            let boundBody =
+                                bindPatternStatements
+                                    (loopDepth + 1)
+                                    true
+                                    (BoundFlow.conditionCanReturn true condition)
+                                    before
+                                    body
+                                    range
+
+                            let afterBody = availability before
+                            let afterBodyRetirements = retirements before
+
+                            BodyState.finishLoop
+                                bodyTree
                                 range
+                                bodyState
+                                before
+                                beforeCondition
+                                beforeUses
+                                afterConditionRetirements
+                                afterBodyRetirements
+                                afterBody
 
-                        let afterBody = availability before
-                        let afterBodyRetirements = retirements before
-
-                        BodyState.finishLoop
-                            bodyTree
-                            range
-                            bodyState
-                            before
-                            beforeCondition
-                            beforeUses
-                            afterConditionRetirements
-                            afterBodyRetirements
-                            afterBody
-
-                        Some(BoundWhile(condition, boundBody, range))
+                            Some(BoundWhile(condition, boundBody, range))
                     | Ok condition ->
                         restoreLocals before
                         bodyState.Errors.Add(diagnostic "SEM021" bodyTree condition.Origin "condition must be bool")
@@ -7696,7 +7909,9 @@ module internal BodyBinding =
                     let statements =
                         completeBodyStatements header.Name header.ResultType header.Syntax.Range statements
 
-                    if not (BoundFlow.sequenceDiverges statements) then
+                    if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
+                        validatePatternOwners bodyState.PatternOwners None header.Syntax.Range
+
                         parameters
                         |> List.filter (fun parameter ->
                             parameter.Mode = Take

@@ -462,7 +462,7 @@ module internal HirRelations =
                             |> List.exists (fun arm ->
                                 (arm.Condition |> Option.exists changesExpression)
                                 || changesExpression arm.Value))
-                    | HirIs(value, _, _, _)
+                    | HirIs(value, _, _, _, _)
                     | HirFail(_, value, _, _)
                     | HirAttempt(value, _, _, _, _)
                     | HirTryResult(value, _, _, _, _, _, _, _)
@@ -535,7 +535,7 @@ module internal HirRelations =
                     | HirErasedPack(_, _, value)
                     | HirUnary(_, value)
                     | HirField(value, _)
-                    | HirIs(value, _, _, _)
+                    | HirIs(value, _, _, _, _)
                     | HirAwait(_, value) -> outcome value
                     | HirBinary(left, _, right) -> strict [ left; right ]
                     | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
@@ -983,7 +983,7 @@ module internal HirRelations =
                         | HirErasedPack(_, _, value)
                         | HirUnary(_, value)
                         | HirField(value, _)
-                        | HirIs(value, _, _, _)
+                        | HirIs(value, _, _, _, _)
                         | HirFail(_, value, _, _)
                         | HirAttempt(value, _, _, _, _)
                         | HirTryResult(value, _, _, _, _, _, _, _) -> expressions value
@@ -1037,7 +1037,7 @@ module internal HirRelations =
                     (pattern: HirPattern)
                     =
                     match pattern with
-                    | HirBinding local ->
+                    | HirBinding(local, _) ->
                         let projected = projectFacts path values
                         let mutable changed = addLocalFacts local projected
 
@@ -1091,7 +1091,7 @@ module internal HirRelations =
                                 for arm in arms do
                                     changed <- addPatternFacts [] values arm.Pattern || changed
                             | None -> ()
-                        | HirIs(subject, subjectLocal, pattern, _) ->
+                        | HirIs(subject, subjectLocal, pattern, _, _) ->
                             match facts { Root = ResultRoot; Path = [] } subject with
                             | Some values ->
                                 changed <- addLocalFacts subjectLocal values || changed

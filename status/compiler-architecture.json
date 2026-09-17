@@ -786,6 +786,7 @@
         "src/Buk.Semantics/Hir/HirAuthority.fs",
         "src/Buk.Semantics/Hir/HirLowering.fs",
         "src/Buk.Semantics/Hir/HirTypes.fs",
+        "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
         "src/Buk.Semantics/Hir/HirRelations.fs",
         "src/Buk.Semantics/Hir/HirCallContracts.fs",
         "src/Buk.Semantics/Hir/HirExpressionVerification.fs",

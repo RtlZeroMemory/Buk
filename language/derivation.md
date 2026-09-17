@@ -430,3 +430,13 @@ projection/executable bytes cannot create derive authority or safety facts.
 The final derive surface deliberately does not contain public `DeriveView`,
 `DeclSet`, a full conformance builder graph, `MetaValue[T]`, package-wide
 `ProgramView`, or arbitrary body reflection.
+
+## Delivery boundary
+
+The [early useful derive milestone](../roadmap/meta-architecture-freeze.md#early-useful-derive-delivery)
+requires actual From consumer evidence before broad provider/expand work. It
+removes repetitive conversion declarations, not a supposed requirement to write
+a forwarding catch at each call: ordinary eligible direct From propagation
+already needs no such syntax. Ambiguous source-to-case selection or added
+context remains an explicit operation. Neither derive nor tooling broadens the
+one-direct-edge conversion law.

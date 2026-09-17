@@ -384,3 +384,17 @@ map. Private debug data does not make hidden fields public or weaken artifact
 verification. Missing/mismatched companions cannot justify invented source,
 layout or live values. These are future consumer requirements, not a claim
 that either editor or debugger delivery is already qualified.
+
+## Designed generator projection
+
+[CORE-GENERATOR-001](../language/generators.md) requires the normal authenticated
+closure to carry producer factory/result/Next identities, Item/Error and
+normalized relation, separate factory/Next effects, finite layout/backing,
+exact capture policy and cleanup contracts, and all required resume capsules.
+Imported consumers cannot rebind source or rediscover representations. Reject
+forged associated values, continuation/cleanup identity and missing capsules;
+API diff exposes contract changes. Qualify source-deleted fresh-process generic
+and default-method consumers before claiming distribution support. Debug
+companions retain generator source origins without making source a compilation
+requirement. This is an accepted future schema obligation, not implemented
+projection breadth.

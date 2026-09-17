@@ -19,6 +19,7 @@ type internal LocalBinding =
     { Id: LocalId
       Type: TypeId
       Mutable: bool
+      mutable Borrowed: bool
       mutable Available: bool
       mutable Retirements: int
       mutable NoopEvidence: BoundExpression option
@@ -125,6 +126,7 @@ module internal BodyState =
                 { Id = localId
                   Type = type'
                   Mutable = mutable'
+                  Borrowed = false
                   Available = true
                   Retirements = 0
                   NoopEvidence = None
@@ -207,6 +209,7 @@ module internal BodyState =
             { Id = errorLocal
               Type = failureType
               Mutable = false
+              Borrowed = false
               Available = true
               Retirements = 0
               NoopEvidence = None
@@ -293,6 +296,7 @@ module internal BodyState =
             { Id = localId
               Type = typeId
               Mutable = mutable'
+              Borrowed = false
               Available = true
               Retirements = 0
               NoopEvidence = None

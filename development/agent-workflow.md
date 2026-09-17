@@ -347,3 +347,22 @@ If the platform prevents turns entirely, no goal text can guarantee recovery.
 Latest user limits override the saved long-running loop. A request to finish the
 current slice and stop remains binding across retries and compaction. Record it
 in the continuation handoff and do not select another slice after publication.
+
+## Specification-preserving documentation changes
+
+Normative prose is an input to implementation and review. A source-syntax
+migration identifies actual code regions with the owning syntax service and
+preserves surrounding prose and trivia. Never apply declaration-rewrite regexes
+to an entire Markdown document. Intentional prose edits are a separately listed,
+reviewed part of the change; unaffected prose must remain byte-identical.
+
+When corruption is suspected, compare the last coherent Git revision and later
+accepted amendments. Restore the smallest verified region; do not invent rules
+from damaged words or roll back later semantic decisions. Audit sibling files
+affected by the same transformation. Check headings/links/fences and documented
+code forms, then review meaning. Mechanical checks do not certify prose meaning.
+
+Examples distinguish implemented/admitted source, expected rejection, and
+future/candidate design. A future example is not executable evidence. Source
+examples use the same compiler parser/formatter when their syntax is admitted;
+no Markdown-specific Buk grammar or second semantic checker is introduced.

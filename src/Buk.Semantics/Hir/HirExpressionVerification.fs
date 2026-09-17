@@ -95,7 +95,7 @@ module internal HirExpressionVerification =
 
         match pattern with
         | HirWildcard -> Ok locals
-        | HirBinding local when not (Map.containsKey local locals) -> Ok(Map.add local (subjectType, false) locals)
+        | HirBinding(local, _) when not (Map.containsKey local locals) -> Ok(Map.add local (subjectType, false) locals)
         | HirInt32Pattern _ when subjectType = builtins.I32 -> Ok locals
         | HirInt32RangePattern(lower, upper, inclusive) when
             subjectType = builtins.I32 && (lower < upper || (inclusive && lower = upper))
@@ -338,7 +338,7 @@ module internal HirExpressionVerification =
         | HirPass(_, _, _, _, operand)
         | HirUnary(_, operand)
         | HirField(operand, _)
-        | HirIs(operand, _, _, _)
+        | HirIs(operand, _, _, _, _)
         | HirAwait(_, operand) -> capturedFailures operand
         | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
         | HirProduct(_, values) -> values |> List.collect (snd >> capturedFailures)
@@ -2601,13 +2601,16 @@ module internal HirExpressionVerification =
                             |> Result.bind (fun armLocals ->
                                 match arm.Condition with
                                 | Some condition when condition.Type = builtins.Bool ->
-                                    verifyCondition armLocals condition
+                                    if not (negatedPatternLocalsInExpression condition |> List.distinct).IsEmpty then
+                                        Error "HIR019 negated is bindings require a standalone if without else"
+                                    else
+                                        verifyCondition armLocals condition
                                 | Some _ -> Error "HIR018 invalid match condition"
                                 | None -> Ok armLocals)
                             |> Result.bind (fun resultLocals -> verifyExpression resultLocals arm.Value))
                     |> List.tryFind Result.isError
                     |> Option.defaultValue (Ok()))
-            | HirIs(subject, subjectLocal, pattern, resultLocal) when
+            | HirIs(subject, subjectLocal, pattern, resultLocal, _) when
                 expression.Type = builtins.Bool
                 && not (isBox subject.Type)
                 && subjectLocal <> resultLocal
@@ -2859,6 +2862,17 @@ module internal HirExpressionVerification =
             | _ -> Error $"HIR003 malformed expression {expression.Kind}"
 
 
+    and borrowedPatternLocalsWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
+        match verifyingBody with
+        | None -> Set.empty
+        | Some body ->
+            HirBorrowedFacts.borrowedPatternLocals
+                context.GenericParameterTypes
+                context.Builtins
+                context.FixedArrays
+                context.TypeDefinitions
+                body
+
     and verifyConditionWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
         locals
@@ -2868,6 +2882,15 @@ module internal HirExpressionVerification =
         let typeDefinitions = context.TypeDefinitions
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
+        let dispositionCopy =
+            HirTypes.dispositionCopyWithFacts (context.Builtins, context.FixedArrays, context.TypeDefinitions)
+
+        let isBorrowedType typeId =
+            match Map.tryFind typeId context.TypeDefinitions |> Option.map _.Kind with
+            | Some(HirView _)
+            | Some(HirMutView _) -> true
+            | _ -> not (dispositionCopy Set.empty typeId)
+
         let verifyCondition =
             verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
@@ -2875,6 +2898,25 @@ module internal HirExpressionVerification =
             verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
         let verifyPattern = verifyPatternWithFacts (context)
+
+        let rec patternHasTake (pattern: HirPattern) =
+            match pattern with
+            | HirBinding(_, true) -> true
+            | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
+            | _ -> false
+
+        let rec subjectRoot (candidate: HirExpression) =
+            match candidate with
+            | { Kind = HirLocal local } -> Some local
+            | { Kind = HirField(receiver, _) } -> subjectRoot receiver
+            | { Kind = HirBinary(receiver, HirFixedArrayIndex, _) } -> subjectRoot receiver
+            | { Kind = HirTransfer(false, _, nested) }
+            | { Kind = HirPass(_, _, false, _, nested) }
+            | { Kind = HirUnary(HirViewRead, nested) } -> subjectRoot nested
+            | _ -> None
+
+        let borrowedPatternLocals = borrowedPatternLocalsWithFacts context verifyingBody
 
         if condition.Type <> builtins.Bool then
             Error "HIR018 invalid condition type"
@@ -2888,14 +2930,21 @@ module internal HirExpressionVerification =
                 |> Result.bind (fun _ -> verifyCondition locals right)
                 |> Result.map (fun _ -> locals)
             | HirUnary(HirNot, operand) -> verifyCondition locals operand |> Result.map (fun _ -> locals)
-            | HirIs(subject, subjectLocal, pattern, resultLocal) when
+            | HirIs(subject, subjectLocal, pattern, resultLocal, _) when
                 not (isBox subject.Type)
                 && subjectLocal <> resultLocal
                 && not (Map.containsKey subjectLocal locals)
                 && not (Map.containsKey resultLocal locals)
                 ->
-                verifyExpression locals subject
-                |> Result.bind (fun () -> verifyPattern subject.Type locals pattern)
+                let borrowedSubject =
+                    isBorrowedType subject.Type
+                    && subjectRoot subject |> Option.exists borrowedPatternLocals.Contains
+
+                if patternHasTake pattern && borrowedSubject then
+                    Error "HIR032 explicit pattern take requires an owned scrutinee"
+                else
+                    verifyExpression locals subject
+                    |> Result.bind (fun () -> verifyPattern subject.Type locals pattern)
             | _ -> verifyExpression locals condition |> Result.map (fun () -> locals)
 
 
@@ -2935,7 +2984,7 @@ module internal HirExpressionVerification =
         | HirPass(_, _, _, _, value)
         | HirUnary(_, value)
         | HirField(value, _)
-        | HirIs(value, _, _, _) -> retiresLocal local value
+        | HirIs(value, _, _, _, _) -> retiresLocal local value
         | HirBinary(left, _, right) -> retiresLocal local left || retiresLocal local right
         | HirProduct(_, fields) -> fields |> List.exists (snd >> retiresLocal local)
         | HirFixedArray values -> any values
@@ -3045,6 +3094,11 @@ module internal HirExpressionVerification =
         let retiresLocal = retiresLocalWithFacts (context)
         let validOrigin = HirCallContracts.validOrigin
 
+        let isNeverType typeId =
+            HirTypes.isNeverWithFacts (program, typeDefinitions) typeId
+
+        let sequenceDiverges = sequenceDivergesWithFacts isNeverType
+
         let verifyCondition =
             verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
@@ -3073,7 +3127,7 @@ module internal HirExpressionVerification =
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
-            | HirIs(value, _, _, _) -> containsLocal value
+            | HirIs(value, _, _, _, _) -> containsLocal value
             | HirBinary(left, _, right) -> containsLocal left || containsLocal right
             | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> any
             | HirProduct(_, fields) -> fields |> List.exists (snd >> containsLocal)
@@ -3215,17 +3269,39 @@ module internal HirExpressionVerification =
                     validOrigin origin && condition.Type = builtins.Bool
                     ->
                     verifyCondition locals condition
-                    |> Result.bind (fun trueLocals ->
-                        verifyStatements resultType failureType trueLocals loopDepth whenTrue
-                        |> Result.map ignore)
-                    |> Result.bind (fun () ->
-                        verifyStatements resultType failureType locals loopDepth whenFalse
-                        |> Result.map (fun _ -> locals))
+                    |> Result.bind (fun conditionLocals ->
+                        let negativePatternLocals =
+                            negatedPatternLocalsInExpression condition |> List.distinct
+
+                        let directNegated =
+                            match condition.Kind with
+                            | HirIs(_, _, _, _, true) -> not negativePatternLocals.IsEmpty
+                            | _ -> false
+
+                        if
+                            not negativePatternLocals.IsEmpty
+                            && (not directNegated || not whenFalse.IsEmpty)
+                        then
+                            Error "HIR019 negated is bindings require a standalone if without else"
+                        else
+                            let trueLocals = if directNegated then locals else conditionLocals
+
+                            verifyStatements resultType failureType trueLocals loopDepth whenTrue
+                            |> Result.bind (fun _ ->
+                                verifyStatements resultType failureType locals loopDepth whenFalse)
+                            |> Result.map (fun _ ->
+                                if directNegated && sequenceDiverges whenTrue then
+                                    conditionLocals
+                                else
+                                    locals))
                 | HirWhile(condition, body, origin) when validOrigin origin && condition.Type = builtins.Bool ->
                     verifyCondition locals condition
                     |> Result.bind (fun bodyLocals ->
-                        verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
-                        |> Result.map (fun _ -> locals))
+                        if not (negatedPatternLocalsInExpression condition |> List.distinct).IsEmpty then
+                            Error "HIR019 negated is bindings require a standalone if without else"
+                        else
+                            verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
+                            |> Result.map (fun _ -> locals))
                 | HirLoop(body, origin) when validOrigin origin ->
                     verifyStatements resultType failureType locals (loopDepth + 1) body
                     |> Result.map (fun _ -> locals)
@@ -3399,7 +3475,7 @@ module internal HirExpressionVerification =
                 arms
                 |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ])
                 |> many)
-        | HirIs(subject, _, _, _) -> verifyFailureExpression ambient allowCapture subject
+        | HirIs(subject, _, _, _, _) -> verifyFailureExpression ambient allowCapture subject
         | HirFail(_, value, source, failure) ->
             match failure, ambient with
             | HirCapture, _ when allowCapture && source = value.Type -> verifyFailureExpression ambient true value

@@ -50,61 +50,154 @@ module internal HirFacts =
                     known)
             owners
 
-    let rec expressionStops (expression: HirExpression) =
-        match expression.Kind with
-        | HirFail _
-        | HirPanic
-        | HirTrap -> true
-        | HirTransfer(_, _, operand)
-        | HirOpaquePack(_, operand)
-        | HirErasedPack(_, _, operand)
-        | HirPass(_, _, _, _, operand)
-        | HirUnary(_, operand)
-        | HirField(operand, _)
-        | HirIs(operand, _, _, _)
-        | HirAwait(_, operand) -> expressionStops operand
-        | HirBinary(left, (HirAnd | HirOr), _) -> expressionStops left
-        | HirBinary(left, _, right) -> expressionStops left || expressionStops right
-        | HirCall(_, _, _, arguments)
-        | HirBoxCreate(_, _, arguments)
-        | HirInterfaceCall(_, _, _, _, _, arguments, _)
-        | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
-        | HirCallableCall(callable, _, _, arguments) ->
-            expressionStops callable || (arguments |> List.exists expressionStops)
-        | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
-        | HirFixedArray values -> values |> List.exists expressionStops
-        | HirFixedArrayRepeat(value, _) -> expressionStops value
-        | HirMatch(subject, _, arms, _) ->
-            expressionStops subject
-            || (arms |> List.forall (fun arm -> expressionStops arm.Value))
-        | HirCatch(value, _, handler, _) -> expressionStops value && expressionStops handler
-        | HirAttempt _
-        | HirTryResult _ -> false
-        | _ -> false
+    let rec expressionStopsWithFacts isNever (expression: HirExpression) =
+        if isNever expression.Type then
+            true
+        else
+            match expression.Kind with
+            | HirFail _
+            | HirPanic
+            | HirTrap -> true
+            | HirTransfer(_, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
+            | HirPass(_, _, _, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _)
+            | HirIs(operand, _, _, _, _)
+            | HirAwait(_, operand) -> expressionStopsWithFacts isNever operand
+            | HirBinary(left, (HirAnd | HirOr), _) -> expressionStopsWithFacts isNever left
+            | HirBinary(left, _, right) ->
+                expressionStopsWithFacts isNever left || expressionStopsWithFacts isNever right
+            | HirCall(_, _, _, arguments)
+            | HirBoxCreate(_, _, arguments)
+            | HirInterfaceCall(_, _, _, _, _, arguments, _)
+            | HirSumCase(_, _, arguments) -> arguments |> List.exists (expressionStopsWithFacts isNever)
+            | HirCallableCall(callable, _, _, arguments) ->
+                expressionStopsWithFacts isNever callable
+                || (arguments |> List.exists (expressionStopsWithFacts isNever))
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStopsWithFacts isNever)
+            | HirFixedArray values -> values |> List.exists (expressionStopsWithFacts isNever)
+            | HirFixedArrayRepeat(value, _) -> expressionStopsWithFacts isNever value
+            | HirMatch(subject, _, arms, _) ->
+                expressionStopsWithFacts isNever subject
+                || (arms |> List.forall (fun arm -> expressionStopsWithFacts isNever arm.Value))
+            | HirCatch(value, _, handler, _) ->
+                expressionStopsWithFacts isNever value
+                && expressionStopsWithFacts isNever handler
+            | HirAttempt _
+            | HirTryResult _ -> false
+            | _ -> false
 
+    let expressionStops expression =
+        expressionStopsWithFacts (fun _ -> false) expression
 
-    let rec conditionCanReturn expected (value: HirExpression) =
+    let rec conditionCanReturnWithFacts isNever expected (value: HirExpression) =
         match value.Kind with
         | HirBooleanConstant actual -> actual = expected
-        | HirUnary(HirNot, operand) -> conditionCanReturn (not expected) operand
+        | HirUnary(HirNot, operand) -> conditionCanReturnWithFacts isNever (not expected) operand
         | HirBinary(left, HirAnd, right) ->
             if expected then
-                conditionCanReturn true left && conditionCanReturn true right
+                conditionCanReturnWithFacts isNever true left
+                && conditionCanReturnWithFacts isNever true right
             else
-                conditionCanReturn false left
-                || (conditionCanReturn true left && conditionCanReturn false right)
+                conditionCanReturnWithFacts isNever false left
+                || (conditionCanReturnWithFacts isNever true left
+                    && conditionCanReturnWithFacts isNever false right)
         | HirBinary(left, HirOr, right) ->
             if expected then
-                conditionCanReturn true left
-                || (conditionCanReturn false left && conditionCanReturn true right)
+                conditionCanReturnWithFacts isNever true left
+                || (conditionCanReturnWithFacts isNever false left
+                    && conditionCanReturnWithFacts isNever true right)
             else
-                conditionCanReturn false left && conditionCanReturn false right
-        | _ -> not (expressionStops value)
+                conditionCanReturnWithFacts isNever false left
+                && conditionCanReturnWithFacts isNever false right
+        | _ -> not (expressionStopsWithFacts isNever value)
+
+    let conditionCanReturn expected value =
+        conditionCanReturnWithFacts (fun _ -> false) expected value
+
+    let rec patternLocals =
+        function
+        | HirBinding(local, _) -> [ local ]
+        | HirCasePattern(_, _, payload) -> payload |> List.collect patternLocals
+        | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+        | _ -> []
+
+    let rec negatedPatternLocalsInExpression (expression: HirExpression) =
+        let nested =
+            HirExpression.children expression
+            |> List.collect negatedPatternLocalsInExpression
+
+        match expression.Kind with
+        | HirIs(_, _, pattern, _, true) -> patternLocals pattern @ nested
+        | _ -> nested
+
+    let rec negatedPatternLocalsInStatements statements =
+        statements
+        |> List.collect (function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirReturn(_, value, _)
+            | HirExpressionStatement(value, _) -> negatedPatternLocalsInExpression value
+            | HirFieldAssignment(target, value, _) ->
+                negatedPatternLocalsInExpression target @ negatedPatternLocalsInExpression value
+            | HirIf(condition, yes, no, _) ->
+                negatedPatternLocalsInExpression condition
+                @ negatedPatternLocalsInStatements yes
+                @ negatedPatternLocalsInStatements no
+            | HirWhile(condition, body, _) ->
+                negatedPatternLocalsInExpression condition
+                @ negatedPatternLocalsInStatements body
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> negatedPatternLocalsInStatements body
+            | HirUse(_, _, _, value, _) -> negatedPatternLocalsInExpression value
+            | _ -> [])
+
+    let rec containsBreakForCurrentLoop =
+        function
+        | HirBreak _ -> true
+        | HirIf(_, whenTrue, whenFalse, _) ->
+            List.exists containsBreakForCurrentLoop whenTrue
+            || List.exists containsBreakForCurrentLoop whenFalse
+        | HirBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
+        | HirWhile _
+        | HirLoop _ -> false
+        | _ -> false
+
+    let rec statementDivergesWithFacts isNever statement =
+        match statement with
+        | HirReturn _
+        | HirBreak _
+        | HirContinue _ -> true
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _) -> expressionStopsWithFacts isNever value
+        | HirFieldAssignment(target, value, _) ->
+            expressionStopsWithFacts isNever target
+            || expressionStopsWithFacts isNever value
+        | HirIf(_, whenTrue, whenFalse, _) ->
+            sequenceDivergesWithFacts isNever whenTrue
+            && sequenceDivergesWithFacts isNever whenFalse
+        | HirWhile({ Kind = HirBooleanConstant true }, body, _)
+        | HirLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | HirBlock(body, _) -> sequenceDivergesWithFacts isNever body
+        | _ -> false
+
+    and sequenceDivergesWithFacts isNever statements =
+        List.exists (statementDivergesWithFacts isNever) statements
+
+    let statementDiverges statement =
+        statementDivergesWithFacts (fun _ -> false) statement
+
+    let sequenceDiverges statements =
+        sequenceDivergesWithFacts (fun _ -> false) statements
 
     let bodyLocals (body: HirBody) =
         let rec pattern =
             function
-            | HirBinding local -> [ local ]
+            | HirBinding(local, _) -> [ local ]
             | HirCasePattern(_, _, values) -> values |> List.collect pattern
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
             | _ -> []
@@ -143,7 +236,7 @@ module internal HirFacts =
                        pattern arm.Pattern
                        @ (arm.Condition |> Option.map expression |> Option.defaultValue [])
                        @ expression arm.Value))
-            | HirIs(subject, subjectLocal, valuePattern, resultLocal) ->
+            | HirIs(subject, subjectLocal, valuePattern, resultLocal, _) ->
                 subjectLocal :: resultLocal :: expression subject @ pattern valuePattern
             | HirFail(local, nested, _, _) -> local :: expression nested
             | HirCatch(value, local, handler, resultLocal) -> local :: resultLocal :: many [ value; handler ]
@@ -410,7 +503,7 @@ module internal HirFacts =
             | HirErasedPack(_, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
-            | HirIs(value, _, _, _)
+            | HirIs(value, _, _, _, _)
             | HirAttempt(value, _, _, _, _)
             | HirAwait(_, value) -> expressionFacts value
             | HirFail(_, value, _, failure)

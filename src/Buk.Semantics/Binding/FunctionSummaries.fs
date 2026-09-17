@@ -109,7 +109,7 @@ module internal FunctionSummaries =
                 | BoundPass(_, _, _, _, value)
                 | BoundUnary(_, value)
                 | BoundField(value, _)
-                | BoundIs(value, _, _, _)
+                | BoundIs(value, _, _, _, _)
                 | BoundFail(_, value, _, _)
                 | BoundAttempt(value, _, _, _, _)
                 | BoundTryResult(value, _, _, _, _, _, _, _)
@@ -245,7 +245,7 @@ module internal FunctionSummaries =
                     | BoundErasedPack(_, _, nested)
                     | BoundPass(_, _, _, _, nested)
                     | BoundField(nested, _)
-                    | BoundIs(nested, _, _, _) -> expressionSafe nested
+                    | BoundIs(nested, _, _, _, _) -> expressionSafe nested
                     | BoundUnary(BoundNegate, _) -> false
                     | BoundUnary(_, nested) -> expressionSafe nested
                     | BoundBinary(left, operation, right) ->
@@ -388,7 +388,7 @@ module internal FunctionSummaries =
                     | BoundErasedPack(_, _, nested)
                     | BoundPass(_, _, _, _, nested)
                     | BoundField(nested, _)
-                    | BoundIs(nested, _, _, _)
+                    | BoundIs(nested, _, _, _, _)
                     | BoundFail(_, nested, _, _)
                     | BoundAttempt(nested, _, _, _, _)
                     | BoundTryResult(nested, _, _, _, _, _, _, _)
@@ -547,7 +547,7 @@ module internal FunctionSummaries =
                     | BoundPass(_, _, _, _, value)
                     | BoundUnary(_, value)
                     | BoundField(value, _)
-                    | BoundIs(value, _, _, _)
+                    | BoundIs(value, _, _, _, _)
                     | BoundFail(_, value, _, _)
                     | BoundAttempt(value, _, _, _, _)
                     | BoundTryResult(value, _, _, _, _, _, _, _)
@@ -672,7 +672,7 @@ module internal FunctionSummaries =
                     | BoundPass(_, _, _, _, nested)
                     | BoundUnary(_, nested)
                     | BoundField(nested, _)
-                    | BoundIs(nested, _, _, _)
+                    | BoundIs(nested, _, _, _, _)
                     | BoundFail(_, nested, _, _)
                     | BoundAttempt(nested, _, _, _, _)
                     | BoundTryResult(nested, _, _, _, _, _, _, _)
@@ -977,7 +977,7 @@ module internal FunctionSummaries =
                 | BoundOpaquePack(_, nested)
                 | BoundErasedPack(_, _, nested)
                 | BoundUnary(_, nested)
-                | BoundIs(nested, _, _, _)
+                | BoundIs(nested, _, _, _, _)
                 | BoundFail(_, nested, _, _)
                 | BoundAttempt(nested, _, _, _, _)
                 | BoundTryResult(nested, _, _, _, _, _, _, _)
@@ -1611,7 +1611,7 @@ module internal FunctionSummaries =
                 | BoundPass(_, _, _, _, nested)
                 | BoundUnary(_, nested)
                 | BoundField(nested, _)
-                | BoundIs(nested, _, _, _) -> analyzeExpression inFailurePayload nested
+                | BoundIs(nested, _, _, _, _) -> analyzeExpression inFailurePayload nested
                 | BoundBinary(left, _, right) -> many [ left; right ]
                 | BoundProduct(_, fields) -> fields |> List.map snd |> many
                 | BoundFixedArray values -> many values

@@ -154,6 +154,7 @@ The owner has adopted these tooling requirements and requested the complete Grok
 | Delivery | Current design/assignment truth | Minimum completion witness |
 | --- | --- | --- |
 | TOOL-FORMAT-001 | Owner-requested full assignment; execution not verified here. | Full admitted syntax/corpus, file/stdin/project/range/check/write behavior, preservation and hostile-input evidence, three reviews and qualified integration. |
+| DOC-INTEGRITY-002 | Designed formatter/source-service example corpus; not yet an executable gate. | Classified admitted/rejected/future examples, compiler-owned parsing/formatting, fragment fixtures and an executable prose-preservation migration regression. |
 | TOOL-EDITOR-001 | Designed; workspace/service foundations required. | Actual CLion unsaved cross-file edit, current diagnostics, formatting, hover and source/source-free navigation, lifecycle and malformed-protocol tests. |
 | TOOL-EDITOR-002 | Designed; depends on the first editor vertical. | Actual compiler-context completion/signature help/references/symbols/hints and scoped contract explanations; lazy imports, cancellation and recorded latency/memory evidence. |
 | TOOL-REFACTOR-001 | Designed; dependency-aware transactions required. | Rule proof/intent records, previews, rename/capture and unsafe-neighbor tests, stale/partial application, recheck and undo in the actual client. S14 gates its pattern actions. |
@@ -162,3 +163,37 @@ The owner has adopted these tooling requirements and requested the complete Grok
 | DEBUG-003 / generated tooling | Designed; gated by actual Runtime/Meta/optimization consumers. | Real logical stacks, frame/cancellation state, generated origins and optimized/remote/dump behavior for each advertised supported combination. |
 
 Each editor delivery includes installation, version/cohort configuration, capability reporting, restart recovery and actual tested CLion compatibility. Public packaging/Marketplace release is a separate explicit publication action, not implied by a local plugin smoke test. Build/run/test integration uses actual services; a compilation result cannot be relabeled a passed test. No new language test syntax is admitted by this plan. Human/AI clients share the same facts and edit preconditions. Foundation/product performance budgets are fixed against a named corpus before candidate comparison, with limitations reported honestly.
+
+## Future generator admission
+
+[CORE-GENERATOR-001](generator-iterators-plan.md) extends the ordinary lossless
+parser/formatter with yields and yield statements when the language lane is
+implemented. Do not block the current formatter worker on unimplemented syntax
+or make formatting perform a state-machine refactor. Compiler services must
+explain factory versus Next effects, yielded Item/Error/backing and captured
+cleanup policies. CLion navigation/debugging uses compiler source maps for
+parked yield, pending await, live locals and cleanup; step/inspect must not run
+Next or re-evaluate a callback. Typed refactoring from a manual adapter requires
+full outcome/ownership equivalence, including nonfused None and retryable
+errors, and an explicit preview. No generator UI implementation is claimed.
+
+## Documentation example qualification
+
+DOC-INTEGRITY-002 is part of formatter/source-service qualification, following
+the immediate reference/fence gate repair. Build an explicit inventory of
+normative Buk examples, separating admitted source, intended rejection and
+future/candidate syntax. Use the existing compiler syntax/formatting owner;
+record fragment context or compile fixtures where required. Do not create a
+regex Buk parser or claim future examples compile. Existing non-Buk fence tags
+used for highlighting are not evidence of the embedded language: classify the
+examples explicitly and correct misleading tags during that inventory.
+
+Acceptance includes preserved non-code prose/trivia during a syntax migration,
+all admitted declaration positions (including named sum payloads), targeted
+rejection diagnostics, deterministic formatting and reparse/idempotence checks.
+Keep an executable prose-preservation fixture containing declaration-like prose
+and actual Buk declarations so a whole-document rewrite demonstrably fails.
+Every excluded/future example has a reason and owning language lane, not an
+unbounded skip list. Full semantic/native claims require the corresponding
+compiler/package/runtime evidence. Extend the normal harness only after that
+corpus is qualified; current reference checking is not parser qualification.

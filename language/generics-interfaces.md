@@ -364,3 +364,16 @@ Land with a real Duration/Instant or scalar-domain consumer. Nominal bit-operato
 interfaces wait for an actual bitset consumer and do not overload Boolean not.
 General same-name call overload selection is not introduced as a documentation
 fix; the existing exact conformance-fulfillment rule is a separate boundary.
+
+## Future generator opaque results
+
+[CORE-GENERATOR-001](generators.md) produces an ordinary declaration-scoped
+static opaque Iterator with projected Item, Error, normalized ItemRelation,
+execution, backing, cleanup and producer-owned body capsules. Complete the
+general generic/associated/default-method/resource opaque-result contracts
+first; generator-specific SEM182/SEM188/SEM189 bypasses are forbidden. Each
+factory call has fresh state while representation identity is stable per
+declaration/application. No boxing, erased dispatch or consumer source search
+is implied. Named static opaque syntax is required only by an actual stored-
+name consumer, not by all generator declarations. This is accepted future
+design, not additional implemented opaque capability.

@@ -522,8 +522,8 @@ module ImportedGenericHir =
                                 Value = expression arm.Value }),
                         resultLocal
                     )
-                | HirIs(subject, subjectLocal, pattern, resultLocal) ->
-                    HirIs(expression subject, subjectLocal, pattern, resultLocal)
+                | HirIs(subject, subjectLocal, pattern, resultLocal, negated) ->
+                    HirIs(expression subject, subjectLocal, pattern, resultLocal, negated)
                 | HirFail(local, nested, failureType, edge) ->
                     HirFail(local, expression nested, failureType, callFailure edge)
                 | HirCatch(nested, local, handler, resultLocal) ->

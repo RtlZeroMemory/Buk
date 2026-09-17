@@ -1,6 +1,6 @@
 # CORE-RESOURCE-002 acceptance inventory
 
-Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06).
+Current publication and reconciliation status: [historical exception](roadmap.md#historical-exception--2026-09-06).
 
 ## Accepted bounded construction slice — 2026-09-06
 

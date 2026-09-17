@@ -25,7 +25,7 @@ module internal HirLowering =
     let rec private lowerPattern pattern =
         match pattern with
         | BoundWildcard -> HirWildcard
-        | BoundBinding local -> HirBinding local
+        | BoundBinding(local, take) -> HirBinding(local, take)
         | BoundInt32Pattern value -> HirInt32Pattern value
         | BoundInt32RangePattern(lower, upper, inclusive) -> HirInt32RangePattern(lower, upper, inclusive)
         | BoundBooleanPattern value -> HirBooleanPattern value
@@ -252,8 +252,8 @@ module internal HirLowering =
                           Origin = arm.Origin }),
                     resultLocal
                 )
-            | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
-                HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal)
+            | BoundIs(subject, subjectLocal, pattern, resultLocal, negated) ->
+                HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal, negated)
             | BoundFail(local, value, failureType, failure) ->
                 HirFail(local, lowerExpression value, failureType, lowerCallFailure failure)
             | BoundPanic -> HirPanic

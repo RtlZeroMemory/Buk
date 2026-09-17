@@ -27,7 +27,8 @@ type internal MirOwnershipFacts =
       Function: MirFunction
       Phase: MirPhase
       GenericParameters: Set<TypeId>
-      LocalTypes: Map<LocalId, TypeId> }
+      LocalTypes: Map<LocalId, TypeId>
+      BorrowedLocals: Set<LocalId> }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -389,44 +390,12 @@ module internal MirFlowVerification =
             Some "MIR033 conflicting call authority"
 
     let singleFieldRoot (context: MirOwnershipFacts) (value: MirValue) =
-        match value.Kind with
-        | MirField({ Kind = MirLoadLocal owner
-                     Type = ownerType },
-                   field) ->
-            Map.tryFind ownerType context.Definitions
-            |> Option.bind (fun definition ->
-                definition.Fields
-                |> List.tryFind (fun owned -> owned.FieldId = field)
-                |> Option.filter (fun _ ->
-                    definition.Fields
-                    |> List.filter (fun candidate -> candidate.FieldId <> field)
-                    |> List.forall (fun candidate -> isCopy context Set.empty candidate.Type))
-                |> Option.map (fun _ -> owner))
-        | MirCasePayload({ Kind = MirLoadLocal owner
-                           Type = ownerType },
-                         caseId,
-                         field) ->
-            Map.tryFind ownerType context.Definitions
-            |> Option.bind (fun definition ->
-                definition.Cases
-                |> List.tryFind (fun case -> case.CaseId = caseId)
-                |> Option.filter (fun case ->
-                    (case.Fields |> List.exists (fun candidate -> candidate.FieldId = field))
-                    && (case.Fields
-                        |> List.filter (fun candidate -> candidate.FieldId <> field)
-                        |> List.forall (fun candidate -> isCopy context Set.empty candidate.Type)))
-                |> Option.map (fun _ -> owner))
-        | _ -> None
+        MirFacts.singleFieldRoot context.Definitions (isCopy context) value
 
     let retireOwnedLocal (context: MirOwnershipFacts) available local =
-        if
-            (context.Function.Parameters
-             |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look))
-            && (Map.tryFind local context.LocalTypes
-                |> Option.exists (fun typeId ->
-                    not (isCopy context Set.empty typeId)
-                    && not (context.Phase = SemanticGeneric && context.GenericParameters.Contains typeId)))
-        then
+        let typeId = context.LocalTypes[local]
+
+        if context.BorrowedLocals.Contains local && not (isCopy context Set.empty typeId) then
             Error "MIR032 borrowed non-Copy parameter cannot transfer ownership"
         else
             Ok(Set.remove local available)
@@ -970,6 +939,15 @@ module internal MirFlowVerification =
                 |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
                 |> Set.ofList
 
+            let borrowedPatternLocals =
+                MirCleanupVerification.borrowedLocals
+                    expectedPhase
+                    genericParameterTypes
+                    builtins
+                    typeDefinitions
+                    fixedArrays
+                    function'
+
             let scratchLocals =
                 function'.Blocks
                 |> List.collect _.Instructions
@@ -1503,7 +1481,8 @@ module internal MirFlowVerification =
                       Function = function'
                       Phase = expectedPhase
                       GenericParameters = genericParameterTypes
-                      LocalTypes = provenanceTypes }
+                      LocalTypes = provenanceTypes
+                      BorrowedLocals = borrowedPatternLocals }
 
                 let rec mutablePlace (value: MirValue) =
                     match value.Kind with

@@ -218,6 +218,11 @@ needed.
 
 Buk does not currently admit general block-tail values, `if let`, `while let`,
 `let else`, standalone guard, generator/yield control, or an `if` expression.
+The admitted `is not` extension only lets a standalone `if` export positive
+pattern bindings after an all-exiting body; its `while`, match-guard, compound,
+`else`, and value-position forms remain rejected.
+Generator/yield now has an accepted future [contract](generators.md), separately
+gated from current admission; the other exclusions are unchanged.
 An `if` expression is not permanently impossible, but it is not admitted without
 new dogfood evidence showing a capability/readability problem that `match`
 cannot solve without creating more normal-source entropy.
@@ -386,9 +391,10 @@ forwarding relation must normalize to exact finite truth. A generic adapter whos
 relation depends symbolically on an upstream associated relation projects that
 symbolic application/dependency, not merely a bare `.Forwarded` tag.
 
-No `yield`, generator frame, AsyncIterator, LendingIterator, or second iterator
-universe is introduced. Mutable collection iteration remains the already-frozen
-normal form:
+The sealed-inference change introduces no generator implementation. The
+separate [CORE-GENERATOR-001 amendment](generators.md) accepts future generator
+source for the existing Iterator; AsyncIterator, LendingIterator and a second
+iterator universe remain excluded. Mutable collection iteration keeps its form:
 
 ```buk
 for value in values.Mut()
@@ -614,7 +620,8 @@ This reconciliation explicitly rejects:
 - universal `?` across semantically distinct failure/data domains;
 - exceptions or universal Result-returning functions;
 - Task/Future return coloring;
-- generator/yield syntax before evidence survives sealed Iterator inference;
+- generator/yield implementation before its separate CORE-GENERATOR-001
+  opaque/ownership/import and equivalent-consumer acceptance gate;
 - multiple Iterator protocol universes;
 - structural interface satisfaction or general associated-item inference;
 - arbitrary relation theorem/preset-composition syntax;
@@ -631,10 +638,11 @@ such a form can be reconsidered.
 
 ## 11. Implementation boundary
 
-This document is final design authority for the post-Phase-5 migration, not a
-claim that the current compiler accepts the new spelling/inference today.
-Machine truth remains owned by `status/project-state.json` and executable
-evidence.
+This document is final design authority for the post-Phase-5 migration. The
+admitted `is not` pattern form is specified in
+[`language/control-patterns.md`](control-patterns.md); machine truth for
+remaining future syntax and inference remains owned by
+`status/project-state.json` and executable evidence.
 
 While Phase 5 is active:
 

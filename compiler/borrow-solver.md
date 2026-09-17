@@ -475,6 +475,21 @@ Telemetry records relation count, fallback count, partition queries/proof depth,
 worklist iterations, and time. Adversarial CFG/range inputs must demonstrate
 bounded behavior. There is no default whole-body theorem prover.
 
+Record deterministic stress families that grow CFG edges, live loans, partitions
+and generic/import combinations separately. Compare fact/worklist counts,
+allocated/retained memory and measured time against named baselines; cancellation
+and configured limit outcomes remain explicit and can never establish proof.
+Keep one semantic fact owner and independent HIR/MIR/import admission checks;
+this law does not require one monolithic implementation module.
+
+Stable-address acceptance includes inline owner relocation rejection, movement
+of a handle whose backing remains fixed, replacement/removal/reset prevention,
+partial construction, dependent-before-backing cleanup and pending-operation
+drain before frame/storage reuse. A fixed-capacity pool or separate allocation
+alone proves none of these lifecycle facts. Qualify actual Pool/Handle, foreign
+buffer and suspending consumers when their owning lanes are implemented; this
+adds no Pin wrapper or new requirement on an unrelated current feature.
+
 ## Test closure
 
 Tests retain all existing coverage: loops/last use, fields, two-phase Change,

@@ -214,7 +214,8 @@ The reconciliation specifically rejects:
   Shared to satisfy escape or concurrency;
 - universal `?`, exceptions, universal Result-returning functions, or
   Task/Future coloring;
-- generator/yield before post-inference Iterator dogfood proves a real need;
+- generator/yield implementation before the separately accepted
+  [CORE-GENERATOR-001 contract and qualification](generator-iterators-plan.md);
 - AsyncIterator/LendingIterator/FallibleIterator parallel protocols;
 - structural interface satisfaction or general associated-item inference;
 - arbitrary relation theorem/preset-composition syntax;
@@ -294,3 +295,14 @@ rebasing and closed consuming-name whitelist. Preserve ordinary ownership,
 source-free authority, user-derive imitability and explicit cleanup. No new
 compiler behavior or review clearance follows from these amendments.
 The roadmap preserves S11/S12 and places each prerequisite before its consumer.
+
+## 2026-09-16 generator amendment
+
+The owner accepts [yields/yield/yield-next](../language/generators.md) to remove
+adapter state/conformance boilerplate after ordinary static opaque completion.
+It creates the one existing Iterator with explicit ownership/error/execution
+contracts, not another protocol. The factory is lazy-body, Direct and inline;
+forwarded None/error is nonterminal, ordinary return/fail terminal. Complete
+never-started and parked cleanup, backing, source-free import and equivalence
+evidence gate implementation. Earlier generator exclusions are superseded only
+by this future gate; historical receipts and S13 scope are unchanged.

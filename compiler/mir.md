@@ -277,3 +277,20 @@ authenticated direct cleanup calls on transferred use locals after primitive
 cleanup expansion, alongside registration/cancellation metadata. A surviving
 cleanup on one exit cannot excuse missing cleanup on another; ordinary ownership
 verification still checks every controlled exit.
+
+## Designed generator continuation extension
+
+[CORE-GENERATOR-001](../language/generators.md) must authenticate iterator
+continuations and state-indexed live/cleanup plans through specialization.
+NotStarted owns captures, parked states retain reached scopes, pending Next
+retains operation loans, and Done is empty. A forwarded yield-next error/None
+publishes an outcome and saves the successor; it is not an ordinary terminal
+Return/Fail cleanup edge. Validate transfers, one outcome per advancement,
+backing/partition facts and finite inline layout before lowering.
+
+Reuse ordinary ownership/cleanup and the existing async resume ABI only where
+Next actually awaits. Direct erasure removes async machinery, never required
+persistent iterator state. Do not add universal runtime armed flags, hidden
+allocation, a second scheduler or weaker MIR contracts. Source maps preserve
+yield/capture/cleanup origins. These are future requirements, not new MIR/native
+evidence.

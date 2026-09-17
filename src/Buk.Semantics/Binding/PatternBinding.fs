@@ -31,7 +31,7 @@ module internal PatternBinding =
         checkWork ()
 
         match pattern with
-        | BindingPattern name -> Map.remove name.Text locals
+        | BindingPattern(name, _) -> Map.remove name.Text locals
         | CasePattern(_, _, children, _)
         | TuplePattern(children, _) -> List.fold (maskEvidence checkWork) locals children
         | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (maskEvidence checkWork) locals
@@ -74,7 +74,7 @@ module internal PatternBinding =
             | _ -> []
 
         match syntax with
-        | BindingPattern name -> Map.add name.Text subjectType locals
+        | BindingPattern(name, _) -> Map.add name.Text subjectType locals
         | _ ->
             children
             |> List.fold
@@ -119,11 +119,12 @@ module internal PatternBinding =
         =
         match syntax with
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
-        | BindingPattern token when allowBindings ->
+        | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
-            | Some local -> Ok(ReadyPattern(BoundBinding local))
+            | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
             | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
-        | BindingPattern token -> Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
+        | BindingPattern(token, _) ->
+            Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
         | IntegerRangePattern(lower, Some upper, inclusive, range) when subjectType = builtins.I32 ->
             match
                 Int32.TryParse(lower.Text, NumberStyles.None, CultureInfo.InvariantCulture),

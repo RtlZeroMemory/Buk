@@ -611,7 +611,7 @@ module internal SemanticExplanations =
                     | BoundUnary(_, value)
                     | BoundFixedArrayRepeat(value, _)
                     | BoundField(value, _)
-                    | BoundIs(value, _, _, _)
+                    | BoundIs(value, _, _, _, _)
                     | BoundFail(_, value, _, _)
                     | BoundAttempt(value, _, _, _, _)
                     | BoundTryResult(value, _, _, _, _, _, _, _)

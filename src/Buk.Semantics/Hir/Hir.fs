@@ -130,7 +130,9 @@ module Hir =
                 let rendered = payload |> List.map expression |> String.concat ", "
                 $"type#{TypeId.value typeId}.case#{CaseId.value caseId}({rendered})"
             | HirMatch(subject, _, arms, _) -> $"match {expression subject} {{ {arms.Length} arms }}"
-            | HirIs(subject, _, pattern, _) -> $"is ({expression subject}) {pattern}"
+            | HirIs(subject, _, pattern, _, negated) ->
+                let prefix = if negated then "is not" else "is"
+                $"{prefix} ({expression subject}) {pattern}"
             | HirFail(_, value, _, _) -> $"fail ({expression value})"
             | HirCatch(value, _, handler, _) -> $"catch ({expression value}) ({expression handler})"
             | HirAttempt(value, _, _, _, _) -> $"attempt ({expression value})"

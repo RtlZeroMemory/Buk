@@ -32,6 +32,7 @@ module internal MirLowering =
         (fieldDefinitions: Map<FieldId, HirFieldDefinition>)
         (cases: Map<CaseId, HirCaseDefinition>)
         (exactCleanupOwners: Set<TypeId>)
+        (cleanupFunctions: Map<TypeId, FunctionId>)
         (panicFunctions: Set<FunctionId>)
         (panicInterfaceMethods: Set<FunctionId>)
         (interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>)
@@ -102,6 +103,15 @@ module internal MirLowering =
                                 | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
                                 | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
                 typeId
+
+        let isBorrowedType typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(HirView _)
+            | Some(HirMutView _) -> true
+            | _ -> not (isCopy Set.empty typeId)
+
+        let borrowedPatternLocals =
+            HirBorrowedFacts.borrowedPatternLocals unresolvedTypes builtins fixedArrays typeDefinitions body
 
         let rec intrinsicCleanup visiting typeId =
             if Set.contains typeId visiting then
@@ -230,7 +240,7 @@ module internal MirLowering =
             | HirInt32Pattern _
             | HirInt32RangePattern _
             | HirBooleanPattern _ -> []
-            | HirBinding local -> [ local, subject ]
+            | HirBinding(local, take) -> [ local, subject, take ]
             | HirCasePattern(_, caseId, payload) ->
                 let definition = cases[caseId]
 
@@ -250,14 +260,14 @@ module internal MirLowering =
 
         let bindPattern consuming retiringAggregate (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
             patternBindings subject pattern
-            |> List.iter (fun (local, subject) ->
+            |> List.iter (fun (local, subject, take) ->
                 let transferOwnerType =
                     match subject.Kind with
                     | MirCasePayload(receiver, _, _) -> receiver.Type
                     | _ -> subject.Type
 
                 let value =
-                    match consuming, subject.Kind with
+                    match consuming || take, subject.Kind with
                     | true, (MirLoadLocal _ | MirCasePayload _) when
                         not retiringAggregate
                         && not (isBorrowingView transferOwnerType)
@@ -426,7 +436,7 @@ module internal MirLowering =
             | HirErasedPack(_, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
-            | HirIs(operand, _, _, _)
+            | HirIs(operand, _, _, _, _)
             | HirAwait(_, operand) -> capturedFailures operand
             | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
             | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
@@ -704,7 +714,7 @@ module internal MirLowering =
             | HirUnary(HirNot, operand) ->
                 let yes, no = lowerCondition block operand failure success
                 no, yes
-            | HirIs(subjectExpression, subjectLocal, pattern, _) ->
+            | HirIs(subjectExpression, subjectLocal, pattern, _, negated) ->
                 let ending, subject = lowerExpression block subjectExpression
 
                 if ending.Terminator.IsSome then
@@ -715,6 +725,21 @@ module internal MirLowering =
                         | HirLocal _
                         | HirField _ -> false
                         | _ -> not (isBorrowingView subject.Type)
+
+                    let rec subjectRoot (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirLocal local -> Some local
+                        | HirField(receiver, _) -> subjectRoot receiver
+                        | HirBinary(receiver, HirFixedArrayIndex, _) -> subjectRoot receiver
+                        | HirTransfer(false, _, nested)
+                        | HirPass(_, _, false, _, nested)
+                        | HirUnary(HirViewRead, nested) -> subjectRoot nested
+                        | _ -> None
+
+                    let subjectBorrowed =
+                        isBorrowingView subject.Type
+                        || (isBorrowedType subject.Type
+                            && subjectRoot subjectExpression |> Option.exists borrowedPatternLocals.Contains)
 
                     let subject = observePatternSubject ending subjectLocal subject
                     let matched = createBlock ()
@@ -730,25 +755,91 @@ module internal MirLowering =
                         match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
                         | true, HirCasePattern(_, selected, payload), Some definition when
                             not (isCopy Set.empty subject.Type)
-                            && not definition.MustDropRoot
+                            && not subjectBorrowed
+                            && (negated || not definition.MustDropRoot)
                             && not (exactCleanupOwners.Contains subject.Type)
                             && payload |> List.forall irrefutable
+                            && (negated
+                                || (definition.Cases
+                                    |> List.filter (fun case -> case.CaseId <> selected)
+                                    |> List.forall (fun case ->
+                                        case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))))
+                            && (definition.Cases
+                                |> List.filter (fun case -> case.CaseId <> selected)
+                                |> List.forall (fun case ->
+                                    case.Fields
+                                    |> List.forall (fun field ->
+                                        let fieldType = projectedType subject.Type field.Type
+                                        isCopy Set.empty fieldType || Map.containsKey fieldType cleanupFunctions)))
                             ->
                             let other = definition.Cases |> List.filter (fun case -> case.CaseId <> selected)
 
-                            if
-                                other
-                                |> List.forall (fun case ->
-                                    case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))
-                            then
-                                Some other
-                            else
-                                None
+                            Some other
                         | _ -> None
 
-                    let failure =
+                    let originalSuccess, originalFailure = success, failure
+
+                    let makeCaseCleanupPattern (case: HirCaseDefinition) =
+                        HirCasePattern(
+                            subject.Type,
+                            case.CaseId,
+                            case.Fields
+                            |> List.map (fun field ->
+                                let fieldType = projectedType subject.Type field.Type
+
+                                if isCopy Set.empty fieldType then
+                                    HirWildcard
+                                else
+                                    HirBinding(allocateLocal (), false))
+                        )
+
+                    let addCaseCleanup (block: BlockDraft) (cleanupPattern: HirPattern) =
+                        let cleanupBindings =
+                            patternBindings subject cleanupPattern
+                            |> List.map (fun (local, value, _) -> local, value.Type)
+
+                        bindPattern true true block subject cleanupPattern
+                        retirePatternOwner block subject cleanupPattern
+
+                        for local, typeId in cleanupBindings do
+                            match Map.tryFind typeId cleanupFunctions with
+                            | Some target ->
+                                block.Instructions.Add(
+                                    MirEvaluate
+                                        { Kind =
+                                            MirCall(
+                                                target,
+                                                [ { Kind =
+                                                      MirPass(
+                                                          0,
+                                                          Take,
+                                                          true,
+                                                          None,
+                                                          { Kind = MirLoadLocal local
+                                                            Type = typeId }
+                                                      )
+                                                    Type = typeId } ]
+                                            )
+                                          Type = builtins.Unit }
+                                )
+                            | None -> invalidOp "MustDrop pattern payload lacks an exact cleanup function"
+
+                    let cleanupCases =
                         match remaining with
-                        | None -> failure
+                        | Some _ -> remaining
+                        | None ->
+                            match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
+                            | true, HirCasePattern _, Some definition when
+                                not (isCopy Set.empty subject.Type)
+                                && not subjectBorrowed
+                                && not (exactCleanupOwners.Contains subject.Type)
+                                ->
+                                Some definition.Cases
+                            | _ -> None
+
+                    let remainingFailure =
+                        match cleanupCases with
+                        | None -> None
                         | Some remaining ->
                             let first = createBlock ()
                             let mutable current = first
@@ -757,24 +848,70 @@ module internal MirLowering =
                                 let retired = createBlock ()
                                 let next = createBlock ()
 
-                                let empty =
-                                    HirCasePattern(
-                                        subject.Type,
-                                        case.CaseId,
-                                        List.replicate case.Fields.Length HirWildcard
-                                    )
+                                let cleanupPattern = makeCaseCleanupPattern case
 
-                                branchPattern current subject empty retired.Id next.Id
-                                retirePatternOwner retired subject empty
-                                retired.Terminator <- Some(MirGoto failure)
+                                branchPattern current subject cleanupPattern retired.Id next.Id
+                                addCaseCleanup retired cleanupPattern
+
+                                retired.Terminator <-
+                                    Some(MirGoto(if negated then originalSuccess else originalFailure))
+
                                 current <- next
 
                             current.Terminator <- Some MirUnreachable
-                            first.Id
+                            Some first.Id
 
-                    branchPattern ending subject pattern matched.Id failure
-                    bindPattern true false matched subject pattern
-                    matched.Terminator <- Some(MirGoto success)
+                    let selectedCleanup =
+                        match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
+                        | true, HirCasePattern(_, selected, _), Some definition when
+                            patternBindings subject pattern |> List.isEmpty
+                            && not (isCopy Set.empty subject.Type)
+                            && not subjectBorrowed
+                            && not (exactCleanupOwners.Contains subject.Type)
+                            && (definition.Cases
+                                |> List.tryFind (fun case -> case.CaseId = selected)
+                                |> Option.exists (fun case ->
+                                    case.Fields
+                                    |> List.forall (fun field ->
+                                        let fieldType = projectedType subject.Type field.Type
+                                        isCopy Set.empty fieldType || Map.containsKey fieldType cleanupFunctions)))
+                            ->
+                            definition.Cases |> List.tryFind (fun case -> case.CaseId = selected)
+                        | _ -> None
+
+                    let unmatchedTarget =
+                        remainingFailure
+                        |> Option.defaultValue (if negated then originalSuccess else originalFailure)
+
+                    let matchedTarget, mismatchTarget =
+                        if negated then
+                            originalFailure, unmatchedTarget
+                        else
+                            originalSuccess, unmatchedTarget
+
+                    branchPattern ending subject pattern matched.Id mismatchTarget
+
+                    let retireMatchedOwner =
+                        not subjectBorrowed
+                        && not (patternBindings subject pattern).IsEmpty
+                        && decomposesWholeOwner subject.Type pattern
+                        && (fresh
+                            || (match subject.Kind with
+                                | MirLoadLocal local ->
+                                    body.Parameters
+                                    |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look)
+                                    |> not
+                                | _ -> false))
+
+                    bindPattern (not subjectBorrowed) retireMatchedOwner matched subject pattern
+
+                    if retireMatchedOwner then
+                        retirePatternOwner matched subject pattern
+
+                    selectedCleanup
+                    |> Option.iter (fun case -> addCaseCleanup matched (makeCaseCleanupPattern case))
+
+                    matched.Terminator <- Some(MirGoto matchedTarget)
 
                     let rec canFail =
                         function
@@ -2201,7 +2338,7 @@ module internal MirLowering =
                     block,
                     { Kind = MirSumCase(typeId, caseId, payload |> List.map transferOwnedLocal)
                       Type = expression.Type }
-            | HirIs(subject, subjectLocal, pattern, resultLocal) ->
+            | HirIs(subject, subjectLocal, pattern, resultLocal, negated) ->
                 let block, subject = lowerExpression block subject
 
                 if block.Terminator.IsSome then
@@ -2214,9 +2351,9 @@ module internal MirLowering =
 
                     branchPattern block subject pattern whenTrue.Id whenFalse.Id
 
-                    whenTrue.Instructions.Add(MirStoreLocal(resultLocal, boolValue true))
+                    whenTrue.Instructions.Add(MirStoreLocal(resultLocal, boolValue (not negated)))
                     whenTrue.Terminator <- Some(MirGoto joinBlock.Id)
-                    whenFalse.Instructions.Add(MirStoreLocal(resultLocal, boolValue false))
+                    whenFalse.Instructions.Add(MirStoreLocal(resultLocal, boolValue negated))
                     whenFalse.Terminator <- Some(MirGoto joinBlock.Id)
 
                     joinBlock,
@@ -2457,7 +2594,11 @@ module internal MirLowering =
                     for arm in arms do
                         let armBlock = createBlock ()
                         let nextTest = createBlock ()
-                        let preview = patternBindings observedSubject arm.Pattern |> Map.ofList
+
+                        let preview =
+                            patternBindings observedSubject arm.Pattern
+                            |> List.map (fun (local, projected, _) -> local, projected)
+                            |> Map.ofList
 
                         branchPattern testBlock observedSubject arm.Pattern armBlock.Id nextTest.Id
 
@@ -2529,7 +2670,7 @@ module internal MirLowering =
             | HirErasedPack(_, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _)
+            | HirIs(nested, _, _, _, _)
             | HirFixedArrayRepeat(nested, _) -> disarmedCleanups nested
             | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
             | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
@@ -3297,6 +3438,31 @@ module internal MirLowering =
             localContext <- next
             local
 
+        let cleanupFunctions =
+            [ yield!
+                  hir.Bodies
+                  |> List.choose (fun body ->
+                      if body.IsCleanup then
+                          body.OwnerTypeId |> Option.map (fun owner -> owner, body.FunctionId)
+                      else
+                          None)
+              yield!
+                  hir.FunctionTemplates
+                  |> List.map _.Body
+                  |> List.choose (fun body ->
+                      if body.IsCleanup then
+                          body.OwnerTypeId |> Option.map (fun owner -> owner, body.FunctionId)
+                      else
+                          None)
+              yield!
+                  hir.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      if function'.IsCleanup then
+                          function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                      else
+                          None) ]
+            |> Map.ofList
+
         let lowerBody =
             lowerFunction
                 allocateLocal
@@ -3318,14 +3484,15 @@ module internal MirLowering =
                 applicationsByKey
                 fieldDefinitions
                 cases
-                (Set.ofList
-                    [ yield! hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId
-                      yield!
-                          hir.FunctionTemplates
-                          |> List.map _.Body
-                          |> List.filter _.IsCleanup
-                          |> List.choose _.OwnerTypeId
-                      yield! hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId ])
+                (Set.ofList (
+                    (hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
+                    @ (hir.FunctionTemplates
+                       |> List.map _.Body
+                       |> List.filter _.IsCleanup
+                       |> List.choose _.OwnerTypeId)
+                    @ (hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
+                ))
+                cleanupFunctions
                 panicFunctions
                 panicInterfaceMethods
                 interfaceMethods
@@ -3337,6 +3504,75 @@ module internal MirLowering =
             |> List.map (fun template -> template, lowerBody template.Body)
 
         let loweredBodies = hir.Bodies |> List.map (fun body -> body, lowerBody body)
+
+        let loweredFunctions =
+            (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
+            @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
+
+        let cleanupFunctionIds = cleanupFunctions |> Map.values |> Set.ofSeq
+
+        let cleanupContracts =
+            [ yield!
+                  loweredFunctions
+                  |> List.map (fun function' ->
+                      function'.FunctionId, (function'.Pure, function'.NoAlloc, function'.Effects, function'.Blocking))
+              yield!
+                  hir.ImportedFunctions
+                  |> List.map (fun function' ->
+                      function'.FunctionId, (function'.Pure, function'.NoAlloc, function'.Effects, function'.Blocking)) ]
+            |> Map.ofList
+
+        let generatedCleanupTargets (function': MirFunction) =
+            let rec valueTargets (value: MirValue) =
+                let own =
+                    match value.Kind with
+                    | MirCall(target, _) when cleanupFunctionIds.Contains target -> [ target ]
+                    | _ -> []
+
+                own @ (MirValue.children value |> List.collect valueTargets)
+
+            function'.Blocks
+            |> List.collect (fun block ->
+                block.Instructions
+                |> List.collect (function
+                    | MirEvaluate value -> valueTargets value
+                    | _ -> []))
+            |> Set.ofList
+
+        let addGeneratedCleanupContracts (function': MirFunction) =
+            let contracts =
+                generatedCleanupTargets function'
+                |> Set.toList
+                |> List.choose (fun target -> Map.tryFind target cleanupContracts)
+
+            if contracts.IsEmpty then
+                function'
+            else
+                let effects =
+                    contracts
+                    |> List.fold
+                        (fun facts (_, _, domains, blocking) ->
+                            { Domains = Set.union facts.Domains domains
+                              Blocking = BlockingPolicy.join facts.Blocking blocking })
+                        EffectFacts.none
+
+                { function' with
+                    Pure = function'.Pure && (contracts |> List.forall (fun (isPure, _, _, _) -> isPure))
+                    NoAlloc =
+                        function'.NoAlloc
+                        && (contracts |> List.forall (fun (_, noAlloc, _, _) -> noAlloc))
+                    NonBlocking = function'.NonBlocking && effects.Blocking = NonBlocking
+                    Effects = Set.union function'.Effects effects.Domains
+                    Blocking = BlockingPolicy.join function'.Blocking effects.Blocking }
+
+        let loweredTemplates =
+            loweredTemplates
+            |> List.map (fun (template, (function', points)) ->
+                template, (addGeneratedCleanupContracts function', points))
+
+        let loweredBodies =
+            loweredBodies
+            |> List.map (fun (body, (function', points)) -> body, (addGeneratedCleanupContracts function', points))
 
         let templateSnapshots =
             loweredTemplates

@@ -398,3 +398,17 @@ The strict report inventory identity is `c2efe30cbb12182a262c83cf5e2dae336cf3f3a
 | `lib/Std.Sys.Time/src/windows.buk` | `717382dc5d9720f8e7068492e600e7e1506eb7156b4b92bed3d8fae30eb38e34` | KEEP |
 | `lib/Std.Testing/src/testing.buk` | `b7324bbaf8761f7035b01b3db5ec5e576ede90bbec2462e3f3b18d345ea17814` | KEEP |
 | `lib/Std.Thread/src/thread.buk` | `12e2c0cd59b4b3db86a8be1f18d358e7546f856a83f6c8a69663aea7efc6ff71` | KEEP |
+
+## Future generator-based Iterator modernization
+
+The owner accepted [CORE-GENERATOR-001](generator-iterators-plan.md) on
+2026-09-16. After ordinary generic/static opaque results and the complete
+generator ownership/import lane qualify, replace eligible handwritten adapter
+state/conformance boilerplate with the [prospective source](generator-iterators-plan.md#prospective-source-after-modernization).
+Preserve exact callback modes, local Error selection, retryable failure and
+nonfused None, capture cleanup, resource/lending/partition relations and native
+behavior. Copy examples are not evidence for resource items. Collect remains
+an ordinary terminal with its reservation/failure ordering. Remove replaced
+structs/helpers in the migration, not through compatibility aliases. Broader
+Std subsystems, algorithms, collections and OS integration still get their
+separate concrete roadmap once their language dependencies mature.

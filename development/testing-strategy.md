@@ -329,3 +329,21 @@ fixed corpus, compiler/client/debugger/toolchain/profile identities and measured
 latency/memory limits. Do not add fragile wall-clock unit assertions or rerun
 unchanged full towers. Designed future tooling does not become a gate on S13
 or another unrelated language feature merely through this section.
+
+## Documentation integrity and example evidence
+
+Documentation mutations use the existing harness tests: valid and missing local
+files/headings, same-file and percent-encoded fragments, repeated headings,
+headings hidden inside fenced examples, and unterminated or mismatched fences.
+Generated `.buk` evidence remains outside canonical documentation checks. A
+prose-migration regression must prove that prose outside explicitly selected
+code regions is unchanged, including prose resembling declarations.
+
+Parser-backed example qualification is delivered with the formatter/source
+service corpus. Explicitly classify admitted examples, expected rejections and
+future candidates; retain the fixture/context needed to parse or compile each
+claimed executable example. Exercise whole and fragment forms, generic modes,
+named payloads, comments, recovery and formatting round trips. Rejections assert
+the intended diagnostic; future syntax is not silently counted as passing or
+allowed to block unrelated language work. Syntax checks do not prove semantics,
+native outcomes or the truth of surrounding prose.

@@ -259,7 +259,8 @@ module internal ProjectionRehydration =
         let rec pattern node =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "pattern.wildcard", [], [], [], [], [] -> Ok HirWildcard
-            | "pattern.binding", [], [ index ], [], [], [] -> local index |> Result.map HirBinding
+            | "pattern.binding", [], [ index ], [ take ], [], [] ->
+                local index |> Result.map (fun local -> HirBinding(local, take))
             | "pattern.i32", [], [ value ], [], [], [] when
                 value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue
                 ->
@@ -878,7 +879,7 @@ module internal ProjectionRehydration =
                                 |> collect
                                 |> Result.bind (fun arms ->
                                     finish (HirMatch(subject, subjectLocal, arms, resultLocal))))))
-                | "is", [], [ subjectLocal; resultLocal ], [], [], [ subject; patternNode ] ->
+                | "is", [], [ subjectLocal; resultLocal ], [ negated ], [], [ subject; patternNode ] ->
                     local subjectLocal
                     |> Result.bind (fun subjectLocal ->
                         local resultLocal
@@ -887,7 +888,7 @@ module internal ProjectionRehydration =
                             |> Result.bind (fun subject ->
                                 pattern patternNode
                                 |> Result.bind (fun valuePattern ->
-                                    finish (HirIs(subject, subjectLocal, valuePattern, resultLocal))))))
+                                    finish (HirIs(subject, subjectLocal, valuePattern, resultLocal, negated))))))
                 | "fail", [ failureTypeKey ], [ localIndex ], [], [], [ child; failureNode ] ->
                     required resolveType "failure type" failureTypeKey
                     |> Result.bind (fun failureType ->

@@ -1,6 +1,6 @@
 # S14 — early-exit patterns and surviving bindings
 
-Prepared successor to the verified S13 publication. The owner prioritizes this complete source feature before numeric/flags, ranges and generated-program optimization. `lang.surviving-pattern-bindings` depends on ordinary control flow and borrowing; the later numeric/LLVM lanes are not prerequisites. This plan schedules implementation and does not claim admission or completed evidence.
+Prepared successor to the verified S13 publication. The owner prioritizes this complete source feature before numeric/flags, ranges and generated-program optimization. `lang.surviving-pattern-bindings` depends on ordinary control flow and borrowing; the later numeric/LLVM lanes are not prerequisites. This plan records the implementation boundary; admission and executed evidence are reconciled by the final S3 receipt.
 
 ## Outcome and semantic authority
 

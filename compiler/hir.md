@@ -182,3 +182,15 @@ Retained Thread.Spawn admits only retiring Take or nonretiring, cleanup-free
 proven Copy captures. Each independently proves Send. Field-owner/order, argument
 index, wrapper/payload type and target signature are authenticated; existing
 outcome and backing checks remain independent of Copy.
+
+## Designed generator extension
+
+[CORE-GENERATOR-001](../language/generators.md) extends existing typed bodies
+with generator origin, separate factory/Next contracts and yield/forwarded-step
+continuations. Preserve exact capture/policy identity, yielded ownership and
+result relations. Ordinary sealed Iterator inference constructs the generated
+conformance; generic/default/opaque identity uses current owners. HIR verifies
+lazy construction, valid yield scope, principal Item/Error, terminal versus
+forwarded failure, and cleanup/backing before later lowering. No parallel HIR
+pipeline or adapter-name special case is admitted. This extension is design
+only until its [full acceptance](../roadmap/generator-iterators-plan.md).

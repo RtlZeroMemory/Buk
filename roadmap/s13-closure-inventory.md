@@ -10,7 +10,7 @@ fresh-process work described by the wider S13 scope.
 | LLVM is not the checked algorithm owner | `src/Buk.Backend.Llvm/LlvmTerminators.fs` consumes the typed checked operation after the ordinary source validator has completed and materializes request-ordered views; `LlvmPrimitives.fs` emits only authenticated constant fixed-array projections used by MIR proof metadata | `pwsh ./tools/buk.ps1 build`; native disjoint tests pass | Implemented; source owns validation and typed failure mapping, while LLVM performs no collection-specific validation or predicate recomputation |
 | Typed MIR transport and hostile identity rejection | MIR arity transport updated through facts, flow, authority, cleanup, relation, async, codegen and verifier paths; canonical owner identity is retained through specialization and authority capture; exact imported declaration identity is required by source binding | `pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~CompilerPrimitiveInventoryTests|FullyQualifiedName~ProjectionConcurrencyTests|FullyQualifiedName~ProjectionFormatTests|FullyQualifiedName~BorrowRelationNativeTests|FullyQualifiedName~IteratorTests|FullyQualifiedName~MIR verifier rejects forged typed disjoint failure identity"` — 154/154, plus `MirVerifierTests` 59/59 | Implemented and green |
 | MustDrop collection consumer | `tests/Buk.Tests/IteratorTests.fs` checks that the explicit Discharge policy materializes two items in source order and routes each item through its selected cleanup owner | `pwsh ./tools/buk.ps1 test -Filter "Collect materializes MustDrop"` — 1/1 | Focused regression green; cleanup remains intentionally owned by the selected policy |
-| File/read/parse/collect consumer | `IteratorTests.fs` adds a typed `ParseError`, `MapError` conversion to `AppError`, explicit `Collect[List[i32], Error = AppError]`, an equivalent direct loop, valid/malformed files and source-free reruns | `pwsh ./tools/buk.ps1 test -Filter "file read parse Collect"` — 1/1 | Focused regression green; valid result 42, mapped parse result 9, and file rewrite after each run |
+| File/read/parse/collect consumer | `IteratorTests.fs` compares direct `Error = AppError`, `MapError`, and explicit loop routes over valid and malformed files, with source-present and same-process source-free reruns | `pwsh ./tools/buk.ps1 test -Filter "file read parse Collect"` — 1/1 | Focused regression green; success result 42 and independently observed malformed payloads 254 and 255 on both source-present and same-process source-free runs. The existing real cleanup-counter test is cited separately; no fresh-process claim |
 | Documentation/tooling overlays | Four accepted S13 documentation batches integrated in manifest order | Staged-file SHA-256 checks matched each accepted manifest; coordinator callback sent `TOOLING DESIGN INTEGRATED` | Integrated; drafts and source semantics were not changed |
 | Capability/state reconciliation | `status/stdlib-capabilities.json`, `status/project-state.json` | This inventory plus final strict receipt | Bounded `std.disjoint-mutable-access` implementation evidence recorded; broader S13 remains limited |
 
@@ -21,8 +21,11 @@ fresh-process work described by the wider S13 scope.
   count-derived result. The selected `Discharge` implementation remains the
   cleanup owner.
 - COORD-S13-02: the file experiment now includes a typed parse failure,
-  `MapError` conversion and explicit `Error = AppError` collection alongside
-  the direct loop.
+  direct `Error = AppError`, `MapError` conversion and explicit loop routes.
+  Its success result is 42; malformed payloads 254 and 255 are independently
+  observed in source-present and same-process source-free runs. The cleanup
+  counter is established by the separate real MustDrop collection test, not by
+  this parse-result oracle.
 - COORD-S13-03: the protocol inventory already names the canonical
   `Buk.Std.Kernel/Std.Kernel/interface/Discharge` identity; no compatibility
   alias was added.

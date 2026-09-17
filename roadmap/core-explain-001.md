@@ -47,7 +47,7 @@ historical chronology below does not provide new review or test exceptions.
 
 ## Historical delivery
 
-Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06). This inventory does not certify full acceptance.
+Current publication and reconciliation status: [historical exception](roadmap.md#historical-exception--2026-09-06). This inventory does not certify full acceptance.
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.
 

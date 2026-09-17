@@ -3276,6 +3276,183 @@ name = "{sdkName}"
         finally
             Directory.Delete(root, true)
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``negated pattern cleanup retires selected and residual resources exactly once``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let program =
+            "@link(test) module Main; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } union Choice { Left(Resource), Right(Resource) } union E { Bad } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func ReturnPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { return 0; } let result = resource.Value; resource.Close(); return result; } func FailPick(flag: bool): i32 fails E { if Make(flag) is not .Left(resource) { fail E.Bad; } let result = resource.Value; resource.Close(); return result; } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } let result = resource.Value; resource.Close(); return result; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } let result = resource.Value; resource.Close(); return result; } func RefutablePick(): i32 { if Make(true) is not .Left(Resource { Value: 9 }) { return 0; } return 42; } export func Main(): i32 { let returned = ReturnPick(true) + ReturnPick(false); let failed = (FailPick(true) catch { _ => 0, }) + (FailPick(false) catch { _ => 0, }); let refutable = RefutablePick(); unsafe \"the linked trace distinguishes selected and residual cleanup\" { if returned == 1 and failed == 1 and refutable == 0 { if cleanup_count() == 5 and cleanup_trace() == 12121 { return 42; } } } return 0; }"
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let artifact =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitObject
+            |> Helpers.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-negated-cleanup-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let bukObject = Path.Combine(root, "cleanup.obj")
+            let cSource = Path.Combine(root, "cleanup.c")
+            let cObject = Path.Combine(root, "cleanup-c.obj")
+            let executable = Path.Combine(root, "cleanup.exe")
+            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+            File.WriteAllText(
+                cSource,
+                "static int count; static int trace; void mark_cleanup(int value) { ++count; trace = trace * 10 + value; } int cleanup_count(void) { return count; } int cleanup_trace(void) { return trace; }"
+            )
+
+            let run tool arguments =
+                let start =
+                    ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+                arguments |> List.iter start.ArgumentList.Add
+                use child = Process.Start start
+                let error = child.StandardError.ReadToEnd()
+                child.WaitForExit()
+                Assert.True(child.ExitCode = 0, error)
+
+            run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+
+            Buk.Compiler.Service.createLinkPlanMany
+                (Target.admittedHost () |> Helpers.get)
+                (Helpers.nativeLinker ())
+                [ bukObject; cObject ]
+                executable
+            |> Buk.Compiler.Service.verifyLinkPlan
+            |> Helpers.get
+            |> LinkPlan.value
+            |> fun plan -> run plan.LinkerPath plan.Arguments
+
+            use child = Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+            child.WaitForExit()
+            Assert.Equal(42, child.ExitCode)
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``negated pattern cleanup covers panic and trap process boundaries``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let prefix =
+            "@link(test) module Main; export extern unsafe func arm(mode: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } union Choice { Left(Resource), Right(Resource) } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } use selected = take resource; panic; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } use selected = take resource; trap; }"
+
+        let compile mainBody =
+            (prefix + " export func Main(): i32 { " + mainBody + " }")
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitObject
+            |> Helpers.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-negated-exit-cleanup-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let cSource = Path.Combine(root, "cleanup.c")
+            let cObject = Path.Combine(root, "cleanup-c.obj")
+
+            File.WriteAllText(
+                cSource,
+                if OperatingSystem.IsWindows() then
+                    "static int count; static int trace; static int mode; __declspec(dllimport) void ExitProcess(unsigned int); void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { ExitProcess(42); } if (mode == 2) { ExitProcess(44); } if (mode == 3 && count == 1 && value == 2) { ExitProcess(43); } if (mode == 4 && count == 1 && value == 2) { ExitProcess(45); } }"
+                else
+                    "#include <stdlib.h>\nstatic int count; static int trace; static int mode; void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { exit(42); } if (mode == 2) { exit(44); } if (mode == 3 && count == 1 && value == 2) { exit(43); } if (mode == 4 && count == 1 && value == 2) { exit(45); } }"
+            )
+
+            let run tool arguments =
+                let start =
+                    ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+                arguments |> List.iter start.ArgumentList.Add
+                use child = Process.Start start
+                let error = child.StandardError.ReadToEnd()
+                child.WaitForExit()
+                Assert.True(child.ExitCode = 0, error)
+
+            run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+
+            let linkAndRun name artifact =
+                let bukObject = Path.Combine(root, name + ".obj")
+                let executable = Path.Combine(root, name + ".exe")
+                File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+                let plan =
+                    Buk.Compiler.Service.createLinkPlanMany
+                        (Target.admittedHost () |> Helpers.get)
+                        (Helpers.nativeLinker ())
+                        [ bukObject; cObject ]
+                        executable
+                    |> Buk.Compiler.Service.verifyLinkPlan
+                    |> Helpers.get
+                    |> LinkPlan.value
+
+                run plan.LinkerPath plan.Arguments
+                use child = Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+                child.WaitForExit()
+                child.ExitCode
+
+            let panicExit =
+                compile "unsafe \"arm the selected panic cleanup oracle\" { arm(1); } PanicPick(true); return 0;"
+                |> linkAndRun "panic"
+
+            Assert.Equal(42, panicExit)
+
+            let trapExit =
+                compile "unsafe \"arm the selected trap cleanup oracle\" { arm(2); } TrapPick(true); return 0;"
+                |> linkAndRun "trap"
+
+            Assert.NotEqual(0, trapExit)
+            Assert.NotEqual(44, trapExit)
+
+            let panicResidualExit =
+                compile "unsafe \"arm the unmatched panic cleanup oracle\" { arm(3); } PanicPick(false); return 0;"
+                |> linkAndRun "panic-residual"
+
+            Assert.Equal(43, panicResidualExit)
+
+            let trapResidualExit =
+                compile "unsafe \"arm the unmatched trap cleanup oracle\" { arm(4); } TrapPick(false); return 0;"
+                |> linkAndRun "trap-residual"
+
+            Assert.Equal(45, trapResidualExit)
+        finally
+            Directory.Delete(root, true)
+
     [<Fact>]
     member _.``Native C aggregate return parameter and out storage share the verified ABI plan``() =
         let context = Helpers.semanticContext ()

@@ -463,3 +463,23 @@ must remain truthful: `general-meta` stays designed/unimplemented until
 executable evidence advances its capability ledger. If implementation reveals a
 true semantic contradiction, stop and reopen the smallest owning doctrine;
 normal engineering difficulty is not a design blocker.
+
+## Early useful derive delivery
+
+The 17 September 2026 reconciliation confirms the existing order: From/Eq/Hash
+delivery must not wait for provider expressions or package-wide expansion.
+At the first eligible Meta vertical, deliver one real error-domain
+`@derive(From)` consumer with the minimal settled evaluator, immutable semantic
+view, generated admission, diagnostic/origin and source-free requirements.
+Compiler-known code uses ordinary nominal conformance admission; no privileged
+conversion bypass or second evaluator is allowed. Demonstrate user-imitability
+through the restricted derive surface before claiming that contract complete.
+
+Acceptance includes distinct unary payloads, normalized duplicate-source refusal
+(aliases/substitution), MoveOnly/MustDrop payload preservation and cleanup,
+generic/source-free use and unchanged identity/Never/one-direct-From propagation.
+Publish an end-to-end consumer, not only a list of recognized derive names.
+Intrinsic finite-enum Eq/Hash stays in CORE-ENUM-001 and needs no general derive
+completion. Clone keeps CORE-CLONE-BACKING-001's reconstruction prerequisites.
+The current language queue stays authoritative; this milestone sharpens staged
+Meta delivery without pulling all Meta ahead of S14 or its immediate successors.

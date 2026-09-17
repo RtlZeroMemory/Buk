@@ -152,7 +152,7 @@ type BinaryOperator =
 
 type PatternSyntax =
     | WildcardPattern of TextRange
-    | BindingPattern of Token
+    | BindingPattern of Token * bool
     | IntegerPattern of Token
     | BooleanPattern of Token * bool
     | IntegerRangePattern of Token * Token option * bool * TextRange
@@ -253,7 +253,7 @@ and ExpressionSyntax =
     | FixedArrayExpression of ExpressionSyntax list * TextRange
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
-    | IsExpression of ExpressionSyntax * PatternSyntax * TextRange
+    | IsExpression of ExpressionSyntax * bool * PatternSyntax * TextRange
     | ClosureExpression of
         ClosureCaptureSyntax list option *
         ClosureParameterSyntax list *
@@ -273,7 +273,7 @@ and StatementSyntax =
     | FieldAssignmentStatement of ExpressionSyntax * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
     | ReturnStatement of ExpressionSyntax option * TextRange
-    | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * TextRange
+    | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * bool * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
     | ForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
     | AwaitForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
@@ -722,7 +722,7 @@ module Parser =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
-        | IsExpression(_, _, range)
+        | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
 
@@ -1378,7 +1378,15 @@ module Parser =
                         depth <- depth + 1
                         let start = expressionStart left in
                         advance () |> ignore
-                        left <- IsExpression(left, parsePattern (), rangeFrom start)
+
+                        let negated =
+                            if at NotKeyword then
+                                advance () |> ignore
+                                true
+                            else
+                                false
+
+                        left <- IsExpression(left, negated, parsePattern (), rangeFrom start)
                     else
                         recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
                         running <- false
@@ -1512,6 +1520,13 @@ module Parser =
         and parsePatternCore () =
             let start = (current ()).Range.Start
 
+            let explicitTake =
+                if at TakeKeyword then
+                    advance () |> ignore
+                    true
+                else
+                    false
+
             let payload () =
                 let values = ResizeArray<PatternSyntax>()
 
@@ -1551,7 +1566,7 @@ module Parser =
                                 parsePattern ()
                             else
                                 match fieldName with
-                                | Some name -> BindingPattern name
+                                | Some name -> BindingPattern(name, false)
                                 | None -> WildcardPattern((current ()).Range)
 
                         fields.Add(fieldName, pattern)
@@ -1571,70 +1586,85 @@ module Parser =
                 expect "SYN049" RightBrace "expected '}' after product pattern" |> ignore
                 ProductPattern(name, fields |> Seq.toList, rest, rangeFrom start)
 
-            match (current ()).Kind with
-            | Dot ->
-                advance () |> ignore
-                let caseName = expect "SYN034" Identifier "expected case name"
-                CasePattern(None, caseName, payload (), rangeFrom start)
-            | Identifier ->
-                let name = advance ()
-
-                if name.Text = "_" then
-                    WildcardPattern name.Range
-                elif at Dot then
+            let parsed =
+                match (current ()).Kind with
+                | Dot ->
                     advance () |> ignore
                     let caseName = expect "SYN034" Identifier "expected case name"
-                    CasePattern(Some name, caseName, payload (), rangeFrom start)
-                elif at LeftBrace then
-                    product name
-                else
-                    BindingPattern name
-            | Integer ->
-                let lower = advance ()
+                    CasePattern(None, caseName, payload (), rangeFrom start)
+                | Identifier ->
+                    let name = advance ()
 
-                if at DotDot || at DotDotEqual then
-                    let inclusive = at DotDotEqual
+                    if name.Text = "_" then
+                        WildcardPattern name.Range
+                    elif at Dot then
+                        advance () |> ignore
+                        let caseName = expect "SYN034" Identifier "expected case name"
+                        CasePattern(Some name, caseName, payload (), rangeFrom start)
+                    elif at LeftBrace then
+                        product name
+                    else
+                        BindingPattern(name, explicitTake)
+                | Integer ->
+                    let lower = advance ()
+
+                    if at DotDot || at DotDotEqual then
+                        let inclusive = at DotDotEqual
+                        advance () |> ignore
+                        let upper = expect "SYN050" Integer "expected integer after range operator"
+                        IntegerRangePattern(lower, upper, inclusive, rangeFrom start)
+                    else
+                        IntegerPattern lower
+                | TrueKeyword
+                | FalseKeyword ->
+                    let token = advance ()
+                    BooleanPattern(token, token.Kind = TrueKeyword)
+                | LeftParen ->
                     advance () |> ignore
-                    let upper = expect "SYN050" Integer "expected integer after range operator"
-                    IntegerRangePattern(lower, upper, inclusive, rangeFrom start)
-                else
-                    IntegerPattern lower
-            | TrueKeyword
-            | FalseKeyword ->
-                let token = advance ()
-                BooleanPattern(token, token.Kind = TrueKeyword)
-            | LeftParen ->
-                advance () |> ignore
-                let values = ResizeArray<PatternSyntax>()
-                values.Add(parsePattern ())
+                    let values = ResizeArray<PatternSyntax>()
+                    values.Add(parsePattern ())
 
-                while at Comma do
-                    advance () |> ignore
+                    while at Comma do
+                        advance () |> ignore
 
-                    if not (at RightParen) then
-                        values.Add(parsePattern ())
+                        if not (at RightParen) then
+                            values.Add(parsePattern ())
 
-                if values.Count < 2 then
-                    diagnostics.Add
-                        { Id = "SYN186"
+                    if values.Count < 2 then
+                        diagnostics.Add
+                            { Id = "SYN186"
+                              Range = rangeFrom start
+                              Message = "tuple pattern requires at least two elements" }
+
+                    expect "SYN033" RightParen "expected ')' after tuple pattern" |> ignore
+                    TuplePattern(values |> Seq.toList, rangeFrom start)
+                | _ ->
+                    let range = (current ()).Range
+
+                    diagnostics.Add(
+                        { Id = "SYN035"
+                          Range = range
+                          Message = "expected pattern" }
+                    )
+
+                    if not (at EndOfFile) then
+                        advance () |> ignore
+
+                    WildcardPattern range
+
+            if explicitTake then
+                match parsed with
+                | BindingPattern(_, true) -> parsed
+                | _ ->
+                    diagnostics.Add(
+                        { Id = "SYN198"
                           Range = rangeFrom start
-                          Message = "tuple pattern requires at least two elements" }
+                          Message = "'take' is only valid on a binding pattern" }
+                    )
 
-                expect "SYN033" RightParen "expected ')' after tuple pattern" |> ignore
-                TuplePattern(values |> Seq.toList, rangeFrom start)
-            | _ ->
-                let range = (current ()).Range
-
-                diagnostics.Add(
-                    { Id = "SYN035"
-                      Range = range
-                      Message = "expected pattern" }
-                )
-
-                if not (at EndOfFile) then
-                    advance () |> ignore
-
-                WildcardPattern range
+                    parsed
+            else
+                parsed
 
         and parsePrimary () =
             let mutable value = parseAtom ()
@@ -2066,18 +2096,18 @@ module Parser =
                 let condition = parseExpression ()
                 let whenTrue = parseBlock ()
 
-                let whenFalse =
+                let hasElse, whenFalse =
                     if at ElseKeyword then
                         advance () |> ignore
 
                         if at IfKeyword then
-                            [ parseStatement () ]
+                            true, [ parseStatement () ]
                         else
-                            parseBlock ()
+                            true, parseBlock ()
                     else
-                        []
+                        false, []
 
-                IfStatement(condition, whenTrue, whenFalse, rangeFrom start)
+                IfStatement(condition, whenTrue, whenFalse, hasElse, rangeFrom start)
             | WhileKeyword ->
                 advance () |> ignore
                 let condition = parseExpression ()

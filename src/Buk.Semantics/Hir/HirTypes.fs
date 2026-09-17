@@ -1470,7 +1470,7 @@ module internal HirTypes =
             | HirPass(_, _, _, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _) -> containsTransfer nested
+            | HirIs(nested, _, _, _, _) -> containsTransfer nested
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
@@ -1514,7 +1514,7 @@ module internal HirTypes =
             | HirPass(_, _, _, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _) -> mayExit nested
+            | HirIs(nested, _, _, _, _) -> mayExit nested
             | HirBinary(left, _, right) -> mayExit left || mayExit right
             | HirProduct(_, fields) -> fields |> List.exists (snd >> mayExit)
             | HirFixedArray values -> values |> List.exists mayExit
@@ -1592,7 +1592,7 @@ module internal HirTypes =
         | HirErasedPack(_, _, value)
         | HirUnary(_, value)
         | HirField(value, _)
-        | HirIs(value, _, _, _) -> validTransferExpression cleanupOwner false value
+        | HirIs(value, _, _, _, _) -> validTransferExpression cleanupOwner false value
         | HirBinary(left, _, right) ->
             validTransferExpression cleanupOwner false left
             && validTransferExpression cleanupOwner false right
@@ -2626,7 +2626,7 @@ module internal HirTypes =
                 | HirErasedPack(_, _, value)
                 | HirUnary(_, value)
                 | HirField(value, _)
-                | HirIs(value, _, _, _)
+                | HirIs(value, _, _, _, _)
                 | HirFail(_, value, _, _)
                 | HirAttempt(value, _, _, _, _)
                 | HirTryResult(value, _, _, _, _, _, _, _)
@@ -3004,7 +3004,7 @@ module internal HirTypes =
                 | HirPass(_, _, _, _, operand)
                 | HirUnary(_, operand)
                 | HirField(operand, _)
-                | HirIs(operand, _, _, _) -> nested operand
+                | HirIs(operand, _, _, _, _) -> nested operand
                 | HirBinary(left, _, right) -> nested left && nested right
                 | HirProduct(_, fields) -> fields |> List.forall (snd >> nested)
                 | HirFixedArray values -> values |> List.forall nested
@@ -3059,7 +3059,7 @@ module internal HirTypes =
             | HirPass(_, _, _, _, nested)
             | HirUnary(_, nested)
             | HirField(nested, _)
-            | HirIs(nested, _, _, _) -> opaquePacks nested
+            | HirIs(nested, _, _, _, _) -> opaquePacks nested
             | HirBinary(left, _, right) -> opaquePacks left @ opaquePacks right
             | HirProduct(_, fields) -> fields |> List.collect (snd >> opaquePacks)
             | HirFixedArray values -> many values

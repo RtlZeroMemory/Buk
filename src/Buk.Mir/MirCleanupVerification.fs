@@ -22,6 +22,101 @@ type internal MirRetirementFacts =
 module internal MirCleanupVerification =
     open MirFacts
 
+    let borrowedLocals
+        expectedPhase
+        (genericParameterTypes: Set<TypeId>)
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (function': MirFunction)
+        =
+        let localTypes =
+            (function'.Parameters
+             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+            @ (function'.Blocks
+               |> List.collect (fun block ->
+                   block.Instructions
+                   |> List.choose (function
+                       | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                       | _ -> None)))
+            |> Map.ofList
+
+        let isCopy typeId =
+            isDispositionCopyType builtins typeDefinitions fixedArrays typeId
+
+        let isBorrowedType typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _)
+            | Some(MirMutView _) -> true
+            | _ -> not (isCopy typeId)
+
+        let direct =
+            function'.Parameters
+            |> List.choose (fun parameter ->
+                if
+                    parameter.Mode = Look
+                    && isBorrowedType parameter.Type
+                    && not (expectedPhase = SemanticGeneric && genericParameterTypes.Contains parameter.Type)
+                then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList
+
+        let changeRoots =
+            function'.Parameters
+            |> List.choose (fun parameter ->
+                if
+                    parameter.Mode = Change
+                    && isBorrowedType parameter.Type
+                    && not (expectedPhase = SemanticGeneric && genericParameterTypes.Contains parameter.Type)
+                then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList
+
+        let rec projectionRoot (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Some local
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _)
+            | MirBinary(receiver, MirFixedArrayIndex, _)
+            | MirUnary(MirViewRead, receiver)
+            | MirOpaquePack(_, receiver)
+            | MirErasedPack(_, _, receiver)
+            | MirTransfer(false, _, receiver) -> projectionRoot receiver
+            | _ -> None
+
+        let stores =
+            function'.Blocks
+            |> List.collect (fun block ->
+                block.Instructions
+                |> List.choose (function
+                    | MirSnapshotLocal(local, value)
+                    | MirStoreLocal(local, value) -> Some(local, value)
+                    | _ -> None))
+
+        let mutable borrowed = direct
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for local, value in stores do
+                if
+                    projectionRoot value
+                    |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
+                    && Map.tryFind local localTypes |> Option.exists isBorrowedType
+                then
+                    let next = Set.add local borrowed
+
+                    if next <> borrowed then
+                        borrowed <- next
+                        changed <- true
+
+        borrowed
+
     let verifyCleanupFlow
         expectedPhase
         (builtins: BuiltinTypes)
@@ -911,6 +1006,31 @@ module internal MirCleanupVerification =
                             validTransferValue false payload
                         | _ -> false
 
+                    let rec projectionRoot (value: MirValue) =
+                        match value with
+                        | { Kind = MirLoadLocal local } -> Some local
+                        | { Kind = MirField(receiver, _) }
+                        | { Kind = MirCasePayload(receiver, _, _) } -> projectionRoot receiver
+                        | _ -> None
+
+                    let borrowedPatternLocals =
+                        borrowedLocals
+                            expectedPhase
+                            Set.empty
+                            builtins
+                            effectiveTypeDefinitions
+                            retirementFacts.FixedArrays
+                            function'
+
+                    let validBorrowedPatternProjection (value: MirValue) =
+                        not (retirementCopy Set.empty value.Type)
+                        && (match value.Kind with
+                            | MirField _
+                            | MirCasePayload _ ->
+                                projectionRoot value
+                                |> Option.exists (fun local -> borrowedPatternLocals.Contains local)
+                            | _ -> false)
+
                     let validExplicitLocalTransfer (value: MirValue) =
                         match value.Kind with
                         | MirTransfer(true, _, _) -> validTransferValue true value
@@ -1100,6 +1220,7 @@ module internal MirCleanupVerification =
                                      || validMatchResultHandoff local value
                                      || validReturnSpill local value
                                      || validPatternTransfer value
+                                     || validBorrowedPatternProjection value
                                      || validProductRetirementInitializer index local value
                                  )
                              | MirStoreField(_, _, value) ->

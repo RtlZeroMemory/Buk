@@ -291,7 +291,7 @@ module internal NumericBinding =
     // IDs arrive only after successful case admission, allocated by SemanticContext.
     let ordering (builtins: BuiltinTypes) range operation (call: BoundExpression) caseId subjectLocal resultLocal =
         let test =
-            { Kind = BoundIs(call, subjectLocal, BoundCasePattern(call.Type, caseId, []), resultLocal)
+            { Kind = BoundIs(call, subjectLocal, BoundCasePattern(call.Type, caseId, []), resultLocal, false)
               Type = builtins.Bool
               Origin = range }
 

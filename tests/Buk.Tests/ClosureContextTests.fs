@@ -158,7 +158,14 @@ type ClosureContextTests() =
             |> Result.bind Pipeline.codegenReady
 
         match result with
-        | Error problem -> Assert.Contains("MIR032 borrowed non-Copy parameter", problem)
+        | Error problem ->
+            Assert.Contains(
+                (if generic then
+                     "MIR032 borrowed non-Copy parameter"
+                 else
+                     "SEM207"),
+                problem
+            )
         | Ok _ -> failwith "borrowed alias acquired owning capture authority"
 
     [<Fact; Trait("Category", "Callable")>]
