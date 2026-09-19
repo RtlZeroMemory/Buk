@@ -62,6 +62,11 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Later, after relevant language and consumer qualification | OPT-GEN-002 verified facts into LLVM, then eligible deeper campaigns | [Dispatch gate](generated-program-performance-plan.md#opt-gen-002--verified-facts-lifetimes-and-branch-evidence); not the immediate successor to OPT-GEN-001. Qualified generic/opaque/import contracts, representative production consumers and measured opportunities; include relevant Meta/derive or Runtime consumers before optimizing their paths |
 | At their consumers | Named static opaque storage, Pool/Handle, Clone derivation and remaining Foundation/advanced breadth | CORE-NAMED-OPAQUE-001 after static opaque results/N2 and before stored hidden adapters; STD-POOL-001 after contiguous disjoint/partition support and before graph/ECS breadth; CORE-CLONE-BACKING-001's rebase-or-reject derive gate before Clone generation. Foundation polish and nominal arithmetic remain consumer-led |
 
+OPT-GEN-001 is the bounded ordinary LLVM optimized-build and measurement
+slice described by the canonical performance plan; first-party generic
+specialization remains a separate language capability and is not implemented
+by this milestone.
+
 The owner's performance review is reconciled in the
 [claim-by-claim assessment](fable-performance-reassessment-2026-09-16.md) and
 [generated-program optimization plan](generated-program-performance-plan.md).

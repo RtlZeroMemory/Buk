@@ -28,6 +28,49 @@ type FiniteScalarNativeTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    let buildFfi (source: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let source =
+            source
+                .Replace("@link(test) module Main;", "@link(test) module Std.Kernel;")
+                .Replace(
+                    "import Std.Kernel.{Hash,HashState};",
+                    "export opaque HashState: i32; export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } export interface Hash requires Self: Eq { func Hash(self, state: HashState): HashState [pure, noalloc]; }"
+                )
+
+        let tree = Helpers.parse source
+        let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
+
+        let authority =
+            Ffi.grantRawFfi true "Buk.Std.Kernel" (Set.singleton moduleName) "finite scalar hash oracle"
+            |> Helpers.get
+
+        Binding.bindPackageModule
+            "Buk.Std.Kernel"
+            (Some authority)
+            None
+            (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+            context
+            tree
+        |> Result.map (fun module' -> { module' with Name = "Main" })
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> Helpers.get
+        |> Abi.plan (Target.admittedHost () |> Helpers.get)
+        |> Helpers.get
+        |> Backend.emitObject
+        |> Helpers.get
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
     member _.``represented enum hole is rejected while admitted tags convert natively``() =
         let artifact =
@@ -263,25 +306,170 @@ export func Main(): i32 {
     [<Fact; Trait("Category", "Native")>]
     member _.``Hash mixes HashState seed policy rather than a constant tag``() =
         let artifact =
-            build
-                """module Main;
+            buildFfi
+                """@link(test) module Main;
 import Std.Kernel.{Hash,HashState};
 enum Color { Red, Blue }
+flags enum Access: u8 { Read = 1, Write = 2, Both = 3 }
 func Mix[T](value: T, state: HashState): HashState requires T: Hash { return value.Hash(state); }
+export func HashRed(seedBits: u32): HashState { return Mix(Color.Red, HashState.Seed(seedBits)); }
+export func HashBlue(seedBits: u32): HashState { return Mix(Color.Blue, HashState.Seed(seedBits)); }
+export func HashRead(seedBits: u32): HashState { return Mix(Access.Read, HashState.Seed(seedBits)); }
+export extern unsafe func hash_verdict(): i32;
 export func Main(): i32 {
-    let seedBits: u32 = 1;
-    let first = Mix(Color.Red, HashState.Seed(seedBits));
-    let second = Mix(Color.Red, HashState.Seed(seedBits));
-    let other = Mix(Color.Blue, HashState.Seed(seedBits));
-    let extraBits: u32 = 7;
-    let mixed = first.Mix(extraBits);
-    mixed;
-    second;
-    other;
-    return 42;
+    unsafe "the test-only native boundary observes opaque HashState representation" {
+        return hash_verdict();
+    }
 }"""
 
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let root = Helpers.testArtifactRoot "finite-hash-oracle"
+        let bukObject = Path.Combine(root, "hash.buk.obj")
+        let llvmSource = Path.Combine(root, "hash-oracle.ll")
+        let executable = Path.Combine(root, "hash-oracle.exe")
+
+        // Keep the representation observer inside the same native module; HashState stays opaque to Buk source and public FFI.
+        let hashFunctions =
+            System.Text.RegularExpressions.Regex.Matches(
+                artifact.LlvmText,
+                @"define private (?<type>%\S+) @(?<name>buk_fn_\d+)\(i32 %0\) \{(?<body>.*?)\n\}",
+                System.Text.RegularExpressions.RegexOptions.Singleline
+            )
+            |> Seq.cast<System.Text.RegularExpressions.Match>
+            |> Seq.filter (fun m -> m.Groups["body"].Value.Contains("call "))
+            |> Seq.toList
+
+        let findHashFunction tag =
+            hashFunctions
+            |> List.find (fun m -> m.Groups["body"].Value.Contains($"(i32 {tag},"))
+
+        let flagsHashFunction =
+            hashFunctions |> List.find (fun m -> m.Groups["body"].Value.Contains("(i8 1,"))
+
+        let red = findHashFunction 0
+        let blue = findHashFunction 1
+        let flagsRead = flagsHashFunction
+        let hashStateType = red.Groups["type"].Value
+
+        let expectedRed =
+            let golden = 0x9E3779B9UL
+            let seed = golden
+            uint32 ((seed * golden) &&& 0xFFFFFFFFUL)
+
+        let expectedRedSeedTwo =
+            let golden = 0x9E3779B9UL
+            let seed = 2UL * golden
+            uint32 ((seed * golden) &&& 0xFFFFFFFFUL)
+
+        let expectedBlue =
+            let golden = 0x9E3779B9UL
+            let seed = golden
+            uint32 (((seed + 1UL) * golden) &&& 0xFFFFFFFFUL)
+
+        let signed (value: uint32) =
+            BitConverter.ToInt32(BitConverter.GetBytes(value), 0)
+
+        let wrapper =
+            "define i32 @hash_verdict() {\n"
+            + "entry:\n"
+            + "  %red_state = call "
+            + hashStateType
+            + " @"
+            + red.Groups["name"].Value
+            + "(i32 1)\n"
+            + "  %red = extractvalue "
+            + hashStateType
+            + " %red_state, 0\n"
+            + "  %red_again_state = call "
+            + hashStateType
+            + " @"
+            + red.Groups["name"].Value
+            + "(i32 1)\n"
+            + "  %red_again = extractvalue "
+            + hashStateType
+            + " %red_again_state, 0\n"
+            + "  %red_seed_two_state = call "
+            + hashStateType
+            + " @"
+            + red.Groups["name"].Value
+            + "(i32 2)\n"
+            + "  %red_seed_two = extractvalue "
+            + hashStateType
+            + " %red_seed_two_state, 0\n"
+            + "  %blue_state = call "
+            + hashStateType
+            + " @"
+            + blue.Groups["name"].Value
+            + "(i32 1)\n"
+            + "  %blue = extractvalue "
+            + hashStateType
+            + " %blue_state, 0\n"
+            + "  %flags_read_state = call "
+            + hashStateType
+            + " @"
+            + flagsRead.Groups["name"].Value
+            + "(i32 1)\n"
+            + "  %flags_read = extractvalue "
+            + hashStateType
+            + " %flags_read_state, 0\n"
+            + "  %red_expected = icmp eq i32 %red, "
+            + string (signed expectedRed)
+            + "\n"
+            + "  %red_again_expected = icmp eq i32 %red_again, "
+            + string (signed expectedRed)
+            + "\n"
+            + "  %red_seed_two_expected = icmp eq i32 %red_seed_two, "
+            + string (signed expectedRedSeedTwo)
+            + "\n"
+            + "  %blue_expected = icmp eq i32 %blue, "
+            + string (signed expectedBlue)
+            + "\n"
+            + "  %flags_read_expected = icmp eq i32 %flags_read, "
+            + string (signed expectedBlue)
+            + "\n"
+            + "  %same_red = icmp eq i32 %red, %red_again\n"
+            + "  %red_ok = and i1 %red_expected, %red_again_expected\n"
+            + "  %red_seed_ok = and i1 %red_ok, %red_seed_two_expected\n"
+            + "  %equal_ok = and i1 %red_seed_ok, %same_red\n"
+            + "  %blue_ok = and i1 %blue_expected, %flags_read_expected\n"
+            + "  %all_ok = and i1 %equal_ok, %blue_ok\n"
+            + "  %result = select i1 %all_ok, i32 42, i32 0\n"
+            + "  ret i32 %result\n"
+            + "}\n"
+
+        let llvm = artifact.LlvmText.Replace("declare i32 @hash_verdict()", wrapper)
+        Assert.NotEqual<string>(artifact.LlvmText, llvm)
+        File.WriteAllText(llvmSource, llvm)
+
+        let compile =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments llvmSource bukObject
+        |> List.iter compile.ArgumentList.Add
+
+        use compiler = Process.Start compile
+        let compileError = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, compileError)
+
+        Service.createLinkPlanMany
+            (Target.admittedHost () |> Helpers.get)
+            (Helpers.nativeLinker ())
+            [ bukObject ]
+            executable
+        |> Service.verifyLinkPlan
+        |> Helpers.get
+        |> LinkPlan.value
+        |> fun plan ->
+            let link =
+                ProcessStartInfo(plan.LinkerPath, UseShellExecute = false, RedirectStandardError = true)
+
+            plan.Arguments |> List.iter link.ArgumentList.Add
+            use linker = Process.Start link
+            let linkError = linker.StandardError.ReadToEnd()
+            linker.WaitForExit()
+            Assert.True(linker.ExitCode = 0, linkError)
+
+        Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``represented enum conversions survive source-deleted import``() =
@@ -338,6 +526,62 @@ export func Main(): i32 {
             NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
 
         Assert.Equal(3, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic Hash conformance survives source-deleted import``() =
+        let source =
+            "module Main; import Colors.{Color,Probe}; import Std.Kernel.{HashState}; export func Main(): i32 { return Probe(Color.Red, HashState.Seed(1)); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "colors")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "colors.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Colors; import Std.Kernel.{Hash,HashState}; export enum Color { Red, Blue } export func Probe[T](value: T, state: HashState): i32 requires T: Hash { value.Hash(state); return 42; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"finite-scalar-hash\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "colors = { path = \"colors\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        File.Delete(Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk"))
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "finite-scalar-hash" |> Helpers.get,
+                  Path.Combine(output, "finite-scalar-hash.bki"),
+                  [ "Color"; "Probe" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "Hash"; "HashState" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``flags Empty and All survive source-deleted import``() =
