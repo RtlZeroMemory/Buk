@@ -1226,11 +1226,39 @@ module internal MirValueVerification =
                     | _ -> Error "MIR083 invalid raw span reconstruction"
                 | MirBinary(left, (MirSpanPrefix | MirSpanSuffix), right) ->
                     match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
-                    | Some { Kind = MirSpan payload }, Some { Kind = MirSpan result } when
+                    | Some { Kind = MirSpan payload }, Some { Kind = MirSpan result }
+                    | Some { Kind = MirMutableSpan payload }, Some { Kind = MirMutableSpan result } when
                         payload = result && right.Type = builtins.USize
                         ->
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR071 invalid Span partition"
+                | MirBinary(left, (MirSpanSlice | MirMutableSpanSlice as operation), right) ->
+                    let applicationPayload identity typeId =
+                        match Map.tryFind identity authenticatedTypes, Map.tryFind typeId typeApplications with
+                        | Some template, Some application when
+                            application.TemplateTypeId = template && application.Arguments.Length = 1
+                            ->
+                            Some application.Arguments.Head
+                        | _ -> None
+
+                    let admitted =
+                        match
+                            operation,
+                            Map.tryFind left.Type typeDefinitions |> Option.map _.Kind,
+                            Map.tryFind value.Type typeDefinitions |> Option.map _.Kind,
+                            applicationPayload RangeType right.Type
+                        with
+                        | MirSpanSlice, Some(MirSpan payload), Some(MirSpan result), Some boundPayload
+                        | MirMutableSpanSlice,
+                          Some(MirMutableSpan payload),
+                          Some(MirMutableSpan result),
+                          Some boundPayload -> payload = result && boundPayload = builtins.USize
+                        | _ -> false
+
+                    if admitted then
+                        verify left |> Result.bind (fun () -> verify right)
+                    else
+                        Error "MIR071 invalid span slice"
                 | MirBinary(left, MirMutableSpanSplitAt, right) ->
                     match left.Kind, Map.tryFind value.Type typeDefinitions with
                     | MirTransfer(true, _, source), Some { Kind = MirTuple [ first; second ] } ->
@@ -1899,6 +1927,36 @@ module internal MirValueVerification =
                       [ left; right ] when isInteger left.Type && left.Type = right.Type && value.Type = left.Type ->
                         verifyOperands 2
                     | _ -> Error "MIR004 invalid arithmetic"
+                | MirBinary(left, MirRangeContains, right) ->
+                    let applicationPayload identity typeId =
+                        match Map.tryFind identity authenticatedTypes, Map.tryFind typeId typeApplications with
+                        | Some template, Some application when
+                            application.TemplateTypeId = template && application.Arguments.Length = 1
+                            ->
+                            Some application.Arguments.Head
+                        | _ -> None
+
+                    let payload =
+                        applicationPayload RangeType left.Type
+                        |> Option.orElseWith (fun () -> applicationPayload RangeInclusiveType left.Type)
+
+                    match payload with
+                    | Some payload when isInteger payload && right.Type = payload && value.Type = builtins.Bool ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR080 invalid range Contains"
+                | MirBinary(left, MirRangeIterStepBy, right) ->
+                    let applicationPayload identity typeId =
+                        match Map.tryFind identity authenticatedTypes, Map.tryFind typeId typeApplications with
+                        | Some template, Some application when
+                            application.TemplateTypeId = template && application.Arguments.Length = 1
+                            ->
+                            Some application.Arguments.Head
+                        | _ -> None
+
+                    match applicationPayload RangeIterType left.Type with
+                    | Some payload when isInteger payload && right.Type = builtins.USize && value.Type = left.Type ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR080 invalid range StepBy"
                 | MirBinary(left, operation, right) when
                     left.Type = right.Type || operation = MirShiftLeft || operation = MirShiftRight
                     ->
@@ -1953,6 +2011,14 @@ module internal MirValueVerification =
                         Error "MIR005 invalid comparison"
                     else
                         verify left |> Result.bind (fun () -> verify right)
+                | MirProduct(typeId, _) when
+                    Map.tryFind RangeIterType authenticatedTypes
+                    |> Option.exists (fun template ->
+                        Map.tryFind typeId typeApplications
+                        |> Option.exists (fun application ->
+                            application.TemplateTypeId = template && application.Arguments.Length = 1))
+                    ->
+                    Error $"MIR017 invalid product type #{TypeId.value typeId}"
                 | MirProduct(typeId, values) when typeId = value.Type ->
                     match Map.tryFind typeId typeDefinitions with
                     | Some definition when
@@ -2207,6 +2273,54 @@ module internal MirValueVerification =
                         Error(
                             $"MIR035 invalid invoke failure edge value from bb{BlockId.value predecessor} to bb{BlockId.value currentBlock} type #{TypeId.value value.Type}; expected {expectedDesc}"
                         )
+                | MirUnary((MirRangeIsEmpty | MirRangeTryLength | MirRangeIter | MirRangeIterNext | MirRangeIterRev as operation),
+                           operand) ->
+                    let applicationPayload identity typeId =
+                        match Map.tryFind identity authenticatedTypes, Map.tryFind typeId typeApplications with
+                        | Some template, Some application when
+                            application.TemplateTypeId = template && application.Arguments.Length = 1
+                            ->
+                            Some application.Arguments.Head
+                        | _ -> None
+
+                    let rangePayload typeId =
+                        applicationPayload RangeType typeId
+                        |> Option.orElseWith (fun () -> applicationPayload RangeInclusiveType typeId)
+
+                    match
+                        operation,
+                        rangePayload operand.Type,
+                        applicationPayload RangeIterType operand.Type,
+                        applicationPayload RangeIterType value.Type,
+                        operand.Kind
+                    with
+                    | MirRangeIsEmpty, Some payload, _, _, _ when isInteger payload && value.Type = builtins.Bool ->
+                        verify operand
+                    | MirRangeTryLength, Some payload, _, _, _ when
+                        isInteger payload
+                        && (Map.tryFind value.Type typeDefinitions
+                            |> Option.exists (validOption builtins.USize))
+                        ->
+                        verify operand
+                    | MirRangeIter, Some payload, _, Some resultPayload, _ when
+                        isInteger payload && payload = resultPayload
+                        ->
+                        verify operand
+                    | MirRangeIterRev, Some payload, _, Some resultPayload, _ when
+                        isInteger payload && payload = resultPayload
+                        ->
+                        verify operand
+                    | MirRangeIterRev, None, Some payload, Some resultPayload, _ when
+                        isInteger payload && payload = resultPayload && operand.Type = value.Type
+                        ->
+                        verify operand
+                    | MirRangeIterNext, None, Some payload, _, MirLoadLocal local when
+                        isInteger payload
+                        && mutableLocals.Contains local
+                        && (Map.tryFind value.Type typeDefinitions |> Option.exists (validOption payload))
+                        ->
+                        verify operand
+                    | _ -> Error "MIR080 invalid range operation"
                 | _ -> Error $"MIR006 malformed value %A{value.Kind}"
 
         verify value

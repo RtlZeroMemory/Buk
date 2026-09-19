@@ -1132,7 +1132,13 @@ module internal MirBorrow =
         | MirUnary(MirSpanNext, operand) -> Some(operand, [ SharedLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
         | MirUnary(MirMutableSpanNext, operand) ->
             Some(operand, [ ExclusiveLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-        | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix), _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+        | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _) ->
+            let exclusive =
+                match Map.tryFind loanValue.Type typeDefinitions |> Option.map _.Kind with
+                | Some(MirMutableSpan _) -> true
+                | _ -> false
+
+            Some(operand, [ (if exclusive then ExclusiveLoan else SharedLoan); BackingLoan ], [])
         | MirBinary(operand, MirSpanFromRaw _, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
         | MirBinary(operand, MirMutableSpanFromRaw _, _) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
         | MirBinary(operand, operation, _) when
@@ -1759,7 +1765,7 @@ module internal MirBorrow =
                             visiting
                         )
                 | None -> recoveryProblem.Problem <- Some "MIR061 pointer payload backing is not resolved at this read"
-            | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix), _) ->
+            | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _) ->
                 // Shared partitions preserve external backing, not the storage of
                 // the input descriptor. Recover its reaching origin at this point:
                 // same-input narrowing is legal, foreign/local origins still flow
@@ -4152,6 +4158,13 @@ module internal MirBorrow =
                               Place = source
                               Kind = WriteAccess })
                 | MirUnary(MirListNext, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
+                | MirUnary(MirRangeIterNext, operand) ->
                     place [] operand
                     |> Option.iter (fun source ->
                         accesses.Add

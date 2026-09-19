@@ -780,7 +780,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
         let directory = FindDataIsDirectory(self.Value.Data);
         let reparsePoint = FindDataIsReparsePoint(self.Value.Data);
         let fullName = self.Value.Data.FileName.AsSpan();
-        let name = fullName.Prefix(count);
+        let name = fullName[..count];
         return Option[DirectoryEntry].Some(DirectoryEntry { Value: DirectoryEntryValue
         {
             Name: name,

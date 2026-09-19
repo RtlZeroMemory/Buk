@@ -101,7 +101,7 @@ module internal NativeBuild =
                     |> Result.bind (fun compilation ->
                         let dependencyObjects =
                             compiled.Values
-                            |> Seq.map (fun (_, objectPath, _) -> objectPath)
+                            |> Seq.map (fun (_, objectPath, _, _) -> objectPath)
                             |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                             |> Seq.toList
 

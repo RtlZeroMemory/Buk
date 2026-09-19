@@ -268,6 +268,7 @@ module internal BindingModel =
         | LabeledExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
+        | RangeExpression(_, _, _, range)
         | GroupedExpression(_, range)
         | BracketExpression(_, _, range)
         | CallExpression(_, _, range)

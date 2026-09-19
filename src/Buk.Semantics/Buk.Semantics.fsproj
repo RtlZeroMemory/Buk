@@ -43,6 +43,7 @@
     <Compile Include="Binding/MemberBinding.fs" />
     <Compile Include="Binding/ConstantBinding.fs" />
     <Compile Include="Binding/NumericBinding.fs" />
+    <Compile Include="Binding/RangeIdentity.fs" />
     <Compile Include="Binding/AtomicBinding.fs" />
     <Compile Include="Binding/BodyState.fs" />
     <Compile Include="Binding/PatternBinding.fs" />
@@ -52,6 +53,7 @@
     <Compile Include="Binding/PlaceBinding.fs" />
     <Compile Include="Binding/ConstructionBinding.fs" />
     <Compile Include="Binding/StorageBinding.fs" />
+    <Compile Include="Binding/RangeBinding.fs" />
     <Compile Include="Binding/FiniteScalarBinding.fs" />
     <Compile Include="Binding/ForeignExpressionBinding.fs" />
     <Compile Include="Binding/FailureBinding.fs" />

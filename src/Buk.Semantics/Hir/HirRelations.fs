@@ -291,7 +291,7 @@ module internal HirRelations =
                     | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
                     | HirBinary(value,
-                                (HirSpanPrefix | HirSpanSuffix | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirFixedArrayIndex | HirPointerOffset),
+                                (HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirFixedArrayIndex | HirPointerOffset),
                                 _)
                     | HirBinary(value, (HirSpanFromRaw _ | HirMutableSpanFromRaw _), _) -> origin value
                     | HirField(value, field) ->

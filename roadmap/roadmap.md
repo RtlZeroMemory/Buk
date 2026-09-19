@@ -20,7 +20,11 @@ compiler throughput remains published history:
 [acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are
 published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
 [Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
-S14 is published at `42e8a135`. S15 implements CORE-ENUM-001 with CORE-BITS-001 on this candidate. Next is CORE-RANGE-001.
+S14 is published at `42e8a135`. S15 is published at
+`b64b89038d7a0a79527d0049810c759c10562be3`. S16 validates CORE-RANGE-001
+with STD-STRUCTURAL-LITERALS-001 on this candidate, including Windows
+native/source-deleted execution; Linux native is not claimed. Next after
+publication is OPT-GEN-001.
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
@@ -50,8 +54,8 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
 | Published S13-CLOSURE | Bounded checked disjoint ownership, typed MIR/native transport, iterator/resource experiments and accepted documentation integration | [Closure inventory](s13-closure-inventory.md); strict `stdlib-core` receipt binds the reviewed candidate, with broader callable/partition/resource, source-deleted/fresh-process, Linux and ZST limits explicit |
 | Published S14 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001 published at 42e8a135 after independent review closure |
-| Next CORE-RANGE-001 | Bounded ranges after published finite scalars | S15 implements CORE-ENUM-001 with CORE-BITS-001 on this candidate ([S15 scope](s15-finite-scalars-plan.md)). Native HashState Mix equality has no admitted observer. Ranges, extra integer widths, derive and general Meta remain later |
-| Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
+| Published S15 | Represented finite enums, flags, and named integer operations | [S15 scope](s15-finite-scalars-plan.md); published at `b64b89038d7a0a79527d0049810c759c10562be3` with HashState remaining opaque and native Mix equality observed only by the test oracle |
+| Current CORE-RANGE-001 | Range values, iteration, slicing and structural Start-zero | S16 validates the settled range/slice vertical on this candidate ([S16 scope](s16-ranges-plan.md)); full suite is 2749/2749 and Windows native/source-deleted is 463/463. Linux native is not claimed. FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. Next is OPT-GEN-001 |
 | Then OPT-GEN-001 | Ordinary LLVM optimization and reproducible generated-code profiles | [Performance program](generated-program-performance-plan.md); preserve unoptimized baseline, run pinned measured LLVM pipelines, record target/ISA/profile identities and independent success/failure/Panic/cleanup evidence. No ABI rewrite or LTO prerequisite |
 | Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
 | Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |

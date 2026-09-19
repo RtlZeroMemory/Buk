@@ -316,7 +316,7 @@ module internal BoundFlow =
         | BoundBoxCreate _
         | BoundInterfaceCall _ -> true
         | BoundBinary(_,
-                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex),
+                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundRangeIterStepBy),
                       _) -> true
         | BoundUnary(BoundNegate, _) -> true
         | BoundTransfer(_, _, value)

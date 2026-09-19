@@ -1043,7 +1043,8 @@ type MirVerifierTests() =
 
             let fields =
                 shape.Fields
-                |> List.map (fun (field, index) -> $"{field}: {typeAt index};")
+                |> List.map (fun (field, fieldType) ->
+                    $"{field}: {AuthenticatedTypeIdentity.fieldSourceType shape fieldType};")
                 |> String.concat " "
 
             let cases =

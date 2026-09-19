@@ -71,6 +71,7 @@
     <Compile Include="NativeIoTests.fs" />
     <Compile Include="NativeConcurrencyTests.fs" />
     <Compile Include="NativeCollectionTests.fs" />
+    <Compile Include="RangeTests.fs" />
     <Compile Include="NativeCallableTests.fs" />
     <Compile Include="NativeGenericTests.fs" />
     <Compile Include="NativeStdTests.fs" />

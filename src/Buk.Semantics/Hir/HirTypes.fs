@@ -1519,7 +1519,7 @@ module internal HirTypes =
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
             | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
+                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirFixedArrayIndex | HirRangeIterStepBy),
                         _) -> true
             | HirUnary(HirNegate, _) -> true
             | HirTransfer(_, _, nested)

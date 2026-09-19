@@ -261,7 +261,10 @@ module internal FunctionSummaries =
                             | BoundRemainder
                             | BoundShiftLeft
                             | BoundShiftRight
-                            | BoundListAddReserved -> false
+                            | BoundListAddReserved
+                            | BoundRangeIterStepBy
+                            | BoundSpanSlice
+                            | BoundMutableSpanSlice -> false
                             | _ -> true)
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | BoundFixedArray values -> many values
@@ -418,10 +421,15 @@ module internal FunctionSummaries =
                                 && operation <> BoundShiftRight
                                 && operation <> BoundSpanPrefix
                                 && operation <> BoundSpanSuffix
+                                && operation <> BoundSpanSlice
+                                && operation <> BoundMutableSpanSlice
                                 && operation <> BoundMutableSpanSplitAt
                                 && operation <> BoundMutableSpanGetDisjointMut
                                 && operation <> BoundFixedArrayIndex
-                                && operation <> BoundListAddReserved))
+                                && operation <> BoundListAddReserved
+                                && operation <> BoundRangeIterStepBy
+                                && operation <> BoundSpanSlice
+                                && operation <> BoundMutableSpanSlice))
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | BoundFixedArrayRepeat(value, _) -> expressionSafe value
                     | BoundMatch(subject, _, arms, _) ->

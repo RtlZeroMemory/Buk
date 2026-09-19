@@ -10,7 +10,9 @@ and [Buk source code standards](../../../development/buk-code-standards.md).
 Language owners define semantics; these standards define first-party source.
 
 Use expected-contract inference and existing protocols. Numeric literals belong
-only inside named const initializers; constants name semantic roles, not digits.
+only inside named const initializers, except literal zero as Start of a
+semantically admitted `Range[usize]` or `RangeInclusive[usize]`. Open slices need
+no numeric token. Constants name semantic roles, not digits.
 Do not delete authority, cleanup, first-class scope or native obligations to make
 source shorter. Repair a required compiler owner instead of keeping ceremony.
 

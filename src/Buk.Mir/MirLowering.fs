@@ -2064,7 +2064,7 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(operation, operand)
                   Type = expression.Type }
-            | HirUnary((HirSpanIter | HirMutableSpanIter | HirMutableSpanMut | HirSpanNext | HirMutableSpanNext as operation),
+            | HirUnary((HirSpanIter | HirMutableSpanIter | HirMutableSpanMut | HirSpanNext | HirMutableSpanNext | HirRangeIsEmpty | HirRangeTryLength | HirRangeIter | HirRangeIterNext | HirRangeIterRev as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -2075,6 +2075,11 @@ module internal MirLowering =
                     | HirMutableSpanMut -> MirMutableSpanMut
                     | HirSpanNext -> MirSpanNext
                     | HirMutableSpanNext -> MirMutableSpanNext
+                    | HirRangeIsEmpty -> MirRangeIsEmpty
+                    | HirRangeTryLength -> MirRangeTryLength
+                    | HirRangeIter -> MirRangeIter
+                    | HirRangeIterNext -> MirRangeIterNext
+                    | HirRangeIterRev -> MirRangeIterRev
                     | _ -> invalidOp "unreachable span iterator intrinsic"
 
                 block,
@@ -2267,6 +2272,10 @@ module internal MirLowering =
                     | HirStringGetByteChecked
                     | HirSpanPrefix
                     | HirSpanSuffix
+                    | HirRangeContains
+                    | HirRangeIterStepBy
+                    | HirSpanSlice
+                    | HirMutableSpanSlice
                     | HirSpanFromRaw _
                     | HirMutableSpanFromRaw _
                     | HirSpanGetChecked when not block.Terminator.IsSome -> snapshotValue leftOrigin block left
@@ -2328,6 +2337,10 @@ module internal MirLowering =
                     | HirRetainedCallbackStart target -> MirRetainedCallbackStart target
                     | HirScopeSpawn target -> MirScopeSpawn target
                     | HirStructuredChildStart target -> MirStructuredChildStart target
+                    | HirRangeContains -> MirRangeContains
+                    | HirRangeIterStepBy -> MirRangeIterStepBy
+                    | HirSpanSlice -> MirSpanSlice
+                    | HirMutableSpanSlice -> MirMutableSpanSlice
 
                 if block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
                     block,

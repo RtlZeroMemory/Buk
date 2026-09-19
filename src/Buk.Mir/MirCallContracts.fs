@@ -799,7 +799,12 @@ module internal MirCallContracts =
                                 | MirRemainder
                                 | MirShiftLeft
                                 | MirShiftRight
-                                | MirListAddReserved -> false
+                                | MirListAddReserved
+                                | MirRangeIterStepBy
+                                | MirSpanPrefix
+                                | MirSpanSuffix
+                                | MirSpanSlice
+                                | MirMutableSpanSlice -> false
                                 | _ -> true)
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values -> many values
@@ -881,6 +886,9 @@ module internal MirCallContracts =
                             && operation <> MirShiftLeft
                             && operation <> MirShiftRight
                             && operation <> MirListAddReserved
+                            && operation <> MirRangeIterStepBy
+                            && operation <> MirSpanSlice
+                            && operation <> MirMutableSpanSlice
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values -> many values
                         | MirFixedArrayRepeat(value, _) -> valueSafe value
@@ -997,7 +1005,12 @@ module internal MirCallContracts =
                                     && operation <> MirRemainder
                                     && operation <> MirShiftLeft
                                     && operation <> MirShiftRight
-                                    && operation <> MirListAddReserved))
+                                    && operation <> MirListAddReserved
+                                    && operation <> MirRangeIterStepBy
+                                    && operation <> MirSpanPrefix
+                                    && operation <> MirSpanSuffix
+                                    && operation <> MirSpanSlice
+                                    && operation <> MirMutableSpanSlice))
                         | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> many
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values

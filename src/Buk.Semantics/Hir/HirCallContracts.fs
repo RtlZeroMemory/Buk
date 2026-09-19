@@ -290,7 +290,10 @@ module internal HirCallContracts =
                         && (match operation with
                             | HirDivide
                             | HirRemainder
-                            | HirListAddReserved -> false
+                            | HirListAddReserved
+                            | HirRangeIterStepBy
+                            | HirSpanSlice
+                            | HirMutableSpanSlice -> false
                             | _ -> true)
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | HirFixedArray values -> many values
@@ -573,10 +576,15 @@ module internal HirCallContracts =
                                 && operation <> HirShiftRight
                                 && operation <> HirSpanPrefix
                                 && operation <> HirSpanSuffix
+                                && operation <> HirSpanSlice
+                                && operation <> HirMutableSpanSlice
                                 && operation <> HirMutableSpanSplitAt
                                 && operation <> HirMutableSpanGetDisjointMut
                                 && operation <> HirFixedArrayIndex
-                                && operation <> HirListAddReserved))
+                                && operation <> HirListAddReserved
+                                && operation <> HirRangeIterStepBy
+                                && operation <> HirSpanSlice
+                                && operation <> HirMutableSpanSlice))
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | HirFixedArrayRepeat(value, _) -> expressionSafe value
                     | HirMatch(subject, _, arms, _) ->

@@ -29,13 +29,20 @@ ceremony is a prerequisite to repair, not final clearance.
 ## Numeric values: named constants only
 
 Every numeric literal or fixed encoded value used by Std source must be expressed
-through a meaningful named `const`. Computed runtime values remain ordinary
-expressions; this rule does not turn dynamic data into constants. Numeric literal
-tokens are permitted only in the initializer of
-a named constant declaration. This includes zero, one, negative values, floating
-values when admitted, masks, shifts, status/sentinel codes, array capacities,
-indexes, repetition counts, enum discriminants, defaults, layout and FFI
-attribute arguments. There is no small-number or platform-code exemption.
+through a meaningful named `const`, with one typed structural exception: literal
+zero may appear as Start of a semantically admitted `Range[usize]` or
+`RangeInclusive[usize]`, including endpoint types established by surrounding
+context. Recognition uses the authenticated compiler shape after a successful
+package bind, never spelling, nearby names, a file allowlist or a second parser.
+Open slice bounds (`[..end]`, `[start..]`, `[..]`) express the same first-index
+or current-Count structure without a numeric token and need no exemption.
+Computed runtime values remain ordinary expressions; this rule does not turn
+dynamic data into constants. Every other numeric literal token is permitted only
+in the initializer of a named constant declaration. This includes one, negative
+values, floating values when admitted, masks, shifts, status/sentinel codes,
+array capacities, indexes, repetition counts, enum discriminants, defaults,
+layout and FFI attribute arguments. There is no small-number or platform-code
+exemption.
 
 Implicit compiler-assigned enum tags require no artificial discriminants;
 explicit discriminants follow the rule. Character/byte spelling must not be used
@@ -198,20 +205,14 @@ standalone linter or writing a clear report is not a substitute.
 See [validation policy](validation-policy.md) for exact settlement and
 [the modernization plan](../roadmap/stdlib-modernization-plan.md) for execution.
 
-## Planned structural range exception
+## Structural range Start zero
 
-STD-STRUCTURAL-LITERALS-001 accepts one future contextual exception with
-CORE-RANGE-001: literal zero as Start of a semantically admitted Range[usize] or
-RangeInclusive[usize] value denotes the first index. Recognition must use typed
-compiler shape, including contextually inferred endpoint types, not spelling,
-variable names or a second parser. Open slice bounds express the same structure
-without a numeric token.
-
-This exception is **not active**. The named-constants-only policy above remains
-the current strict gate until the range slice atomically changes the compiler
-policy, this standard, the repository skill/agent instructions, report/cache
-identity and migrated production source. Positive range cases and negative
-protocol/status/mask/capacity/offset cases must be executable evidence.
+STD-STRUCTURAL-LITERALS-001 is active with CORE-RANGE-001. Literal zero is
+admitted only as Start of a semantically authenticated `Range[usize]` or
+`RangeInclusive[usize]` value. Direct product construction of those types follows
+the same typed Start rule. End, Last, stride, index, protocol, status, mask,
+capacity and offset zeros stay named. Unresolved, failed or unqualified sources
+cannot produce the exemption. Report identity is `buk.numeric-policy.v2`.
 
 There is no blanket 0/1/2/-1 exemption, arbitrary stride/index exemption, or rule
 that an identifier near a mask makes its literal meaningful. Other semantic

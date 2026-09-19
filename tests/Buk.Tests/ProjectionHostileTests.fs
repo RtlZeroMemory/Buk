@@ -189,7 +189,8 @@ type ProjectionHostileTests() =
 
             let fields =
                 shape.Fields
-                |> List.map (fun (field, index) -> $"{field}: {typeAt index};")
+                |> List.map (fun (field, fieldType) ->
+                    $"{field}: {AuthenticatedTypeIdentity.fieldSourceType shape fieldType};")
                 |> String.concat " "
 
             let cases =
@@ -256,6 +257,86 @@ type ProjectionHostileTests() =
             finally
                 if File.Exists path then
                     File.Delete path
+
+    [<Fact; Trait("Category", "Projection"); HostileTestId("PROJ-AUTHENTICATED-TYPE-FORGERY")>]
+    member _.``projection rejects RangeIter BuiltinField swapped onto generic T``() =
+        let identity = AuthenticatedTypeIdentity.RangeIterType
+        let key = AuthenticatedTypeIdentity.stableKey identity
+        let parts = key.Split('/')
+        let package = parts[0]
+        let moduleName = parts[1]
+        let name = parts[3]
+        let shape = AuthenticatedTypeIdentity.shape identity
+
+        let genericParameters = "[" + String.concat "," shape.GenericParameters + "]"
+
+        let fields =
+            shape.Fields
+            |> List.map (fun (field, fieldType) ->
+                $"{field}: {AuthenticatedTypeIdentity.fieldSourceType shape fieldType};")
+            |> String.concat " "
+
+        let source =
+            $"module {moduleName}; export struct {name}{genericParameters} {{ {fields} }} export func Probe(): i32 {{ return 0; }}"
+
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule package None None (Helpers.canonicalStdAuthority package) context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                (ProjectionFixture.key package)
+                ProjectionFixture.cohort
+                builtins
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let usize =
+            BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize
+            |> StableKey.create
+            |> Helpers.get
+
+        let forged =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.Name = name then
+                    match declaration.Shape with
+                    | TypeDeclaration type' ->
+                        let parameter = snd type'.GenericParameters.Head
+
+                        { declaration with
+                            Shape =
+                                TypeDeclaration
+                                    { type' with
+                                        Fields =
+                                            type'.Fields
+                                            |> List.map (fun field ->
+                                                match field.Name with
+                                                | "NextValue" -> { field with TypeKey = usize }
+                                                | "Step" -> { field with TypeKey = parameter }
+                                                | _ -> field) } }
+                    | _ -> failwith "expected RangeIter type declaration"
+                else
+                    declaration)
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-rangeiter-field-{Guid.NewGuid():N}.bki")
+
+        try
+            match Projection.emit ProjectionFixture.trust path { projected with Declarations = forged } with
+            | Error(VerificationFailed _) -> ()
+            | result -> failwithf "forged RangeIter BuiltinField reached projection: %A" result
+        finally
+            if File.Exists path then
+                File.Delete path
 
     [<Fact;
       Trait("Category", "Projection");

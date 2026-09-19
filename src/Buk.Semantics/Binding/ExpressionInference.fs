@@ -347,6 +347,8 @@ module internal ExpressionInference =
           View: bool -> TypeId -> TypeId
           IsCopy: TypeId -> bool
           Definition: TypeId -> SemanticTypeDefinition option
+          AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+          Applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>
           ResolveType: ExpressionSyntax -> TypeId option
           ContextualNominal: ExpressionSyntax -> TypeId option -> TypeId option
           ResolveAnnotation: TypeSyntax -> TypeId option
@@ -450,6 +452,47 @@ module internal ExpressionInference =
                             ->
                             expression allowIntegerDefault locals (Some rightType) left
                         | _ -> None
+            | RangeExpression(left, right, _, _) ->
+                let expectedPayload =
+                    RangeIdentity.endpointType
+                        queries.Builtins
+                        queries.AuthenticatedTypes
+                        queries.Applications
+                        queries.Definition
+                        expected
+                    |> Option.orElseWith (fun () ->
+                        expected |> Option.filter (NumericBinding.isInteger queries.Builtins))
+
+                match expectedPayload with
+                | Some payload ->
+                    match
+                        expression allowIntegerDefault locals (Some payload) left,
+                        expression allowIntegerDefault locals (Some payload) right
+                    with
+                    | Some leftType, Some rightType when leftType = rightType -> expected
+                    | _ -> None
+                | None ->
+                    let leftType = expression allowIntegerDefault locals None left
+                    let rightType = expression allowIntegerDefault locals None right
+
+                    match leftType, rightType with
+                    | Some leftType, Some rightType when
+                        leftType = rightType && NumericBinding.isInteger queries.Builtins leftType
+                        ->
+                        None
+                    | Some leftType, None when
+                        NumericBinding.isInteger queries.Builtins leftType
+                        && NumericBinding.isIntegerSyntax right
+                        ->
+                        expression allowIntegerDefault locals (Some leftType) right
+                        |> Option.bind (fun _ -> None)
+                    | None, Some rightType when
+                        NumericBinding.isInteger queries.Builtins rightType
+                        && NumericBinding.isIntegerSyntax left
+                        ->
+                        expression allowIntegerDefault locals (Some rightType) left
+                        |> Option.bind (fun _ -> None)
+                    | _ -> None
             | ProductExpression(owner, fields, range) ->
                 match queries.Nominal owner with
                 | Some(header, definition, explicit) ->

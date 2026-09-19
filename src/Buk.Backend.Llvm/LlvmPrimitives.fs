@@ -1170,6 +1170,347 @@ module internal LlvmPrimitives =
             result.AddIncoming([| selected; empty |], [| hasItemBlock; emptyBlock |], 2u)
             result
         | MirUnary(MirListNext, _) -> invalidOp "verified consuming iterator Next has no mutable local"
+        | MirUnary((MirRangeIsEmpty | MirRangeTryLength | MirRangeIter | MirRangeIterRev as operation), operand) when
+            (mirTypes[operand.Type].Fields |> List.exists (fun field -> field.Name = "Start"))
+            ->
+            let definition = mirTypes[operand.Type]
+            let range = emitValue functionState operand
+
+            let extract name =
+                let field = definition.Fields |> List.find (fun field -> field.Name = name)
+                builder.BuildExtractValue(range, fieldIndexes[field.FieldId], $"range_{name}")
+
+            let start = extract "Start"
+
+            let inclusive = definition.Fields |> List.exists (fun field -> field.Name = "Last")
+            let bound = extract (if inclusive then "Last" else "End")
+
+            let payload =
+                (definition.Fields |> List.find (fun field -> field.Name = "Start")).Type
+
+            let signed = integerShape payload |> Option.exists snd
+            let bits = integerShape payload |> Option.map fst |> Option.defaultValue 64
+            let payloadLlvm = llvmType payload
+
+            let emptyPredicate =
+                if inclusive then
+                    if signed then
+                        LLVMIntPredicate.LLVMIntSGT
+                    else
+                        LLVMIntPredicate.LLVMIntUGT
+                else if signed then
+                    LLVMIntPredicate.LLVMIntSGE
+                else
+                    LLVMIntPredicate.LLVMIntUGE
+
+            let empty = builder.BuildICmp(emptyPredicate, start, bound, "range_empty")
+
+            match operation with
+            | MirRangeIsEmpty -> empty
+            | MirRangeTryLength ->
+                let distanceBits = builder.BuildSub(bound, start, "range_distance")
+
+                let distanceUSize =
+                    if bits = 64 then
+                        distanceBits
+                    else
+                        builder.BuildZExt(distanceBits, context.Int64Type, "range_distance_usize")
+
+                let emptyLength =
+                    someOption (LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false))
+
+                if inclusive then
+                    let outcome =
+                        overflowCall
+                            "u"
+                            "add"
+                            64
+                            unit.Builtins.USize
+                            distanceUSize
+                            (LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false))
+
+                    let length = builder.BuildExtractValue(outcome, 0u, "range_inclusive_length")
+                    let overflowed = builder.BuildExtractValue(outcome, 1u, "range_inclusive_overflow")
+
+                    let occupied =
+                        builder.BuildSelect(overflowed, noneOption (), someOption length, "range_inclusive_try_length")
+
+                    builder.BuildSelect(empty, emptyLength, occupied, "range_try_length")
+                else
+                    builder.BuildSelect(empty, emptyLength, someOption distanceUSize, "range_try_length")
+            | MirRangeIter
+            | MirRangeIterRev ->
+                let resultDefinition = mirTypes[value.Type]
+
+                let fieldIndex name =
+                    let field = resultDefinition.Fields |> List.find (fun field -> field.Name = name)
+                    fieldIndexes[field.FieldId]
+
+                let one = LLVMValueRef.CreateConstInt(payloadLlvm, 1UL, false)
+                let lastInclusive = builder.BuildSub(bound, one, "range_last_inclusive")
+                let stopValue = if inclusive then bound else lastInclusive
+                let reversed = operation = MirRangeIterRev
+                let nextValue = if reversed then stopValue else start
+                let stop = if reversed then start else stopValue
+
+                let ascending =
+                    LLVMValueRef.CreateConstInt(context.Int1Type, (if reversed then 0UL else 1UL), false)
+
+                let trueFlag = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+                let stepOne = LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
+
+                let emptyNext = start
+                let emptyStop = start
+
+                let chosenNext = builder.BuildSelect(empty, emptyNext, nextValue, "range_iter_next")
+                let chosenStop = builder.BuildSelect(empty, emptyStop, stop, "range_iter_stop")
+
+                let chosenExhausted =
+                    builder.BuildSelect(
+                        empty,
+                        trueFlag,
+                        LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false),
+                        "range_iter_exhausted"
+                    )
+
+                let insert product name fieldValue =
+                    builder.BuildInsertValue(product, fieldValue, fieldIndex name, $"range_iter_{name}")
+
+                insert
+                    (insert
+                        (insert
+                            (insert (insert (llvmType value.Type).Undef "NextValue" chosenNext) "Stop" chosenStop)
+                            "Step"
+                            stepOne)
+                        "Ascending"
+                        ascending)
+                    "Exhausted"
+                    chosenExhausted
+            | _ -> invalidOp "unreachable range query"
+        | MirUnary(MirRangeIterRev, operand) ->
+            let iteratorValue = emitValue functionState operand
+            let definition = mirTypes[operand.Type]
+
+            let fieldIndex name =
+                let field = definition.Fields |> List.find (fun field -> field.Name = name)
+                fieldIndexes[field.FieldId]
+
+            let extract name =
+                builder.BuildExtractValue(iteratorValue, fieldIndex name, $"range_rev_{name}")
+
+            let insert product name fieldValue =
+                builder.BuildInsertValue(product, fieldValue, fieldIndex name, $"range_rev_set_{name}")
+
+            let nextValue = extract "NextValue"
+            let stop = extract "Stop"
+            let step = extract "Step"
+            let ascending = extract "Ascending"
+            let exhausted = extract "Exhausted"
+            let prior = builder.InsertBlock
+            let parent = prior.Parent
+            let live = context.AppendBasicBlock(parent, "range_rev_live")
+            let doneBlock = context.AppendBasicBlock(parent, "range_rev_done")
+            let stepRejected = context.AppendBasicBlock(parent, "range_rev_step_zero")
+            let stepValid = context.AppendBasicBlock(parent, "range_rev_step_nonzero")
+
+            builder.BuildCondBr(exhausted, doneBlock, live) |> ignore
+            builder.PositionAtEnd live
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    step,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
+                    "range_rev_step_is_zero"
+                ),
+                stepRejected,
+                stepValid
+            )
+            |> ignore
+
+            builder.PositionAtEnd stepRejected
+            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+            builder.BuildUnreachable() |> ignore
+            builder.PositionAtEnd stepValid
+
+            let payload =
+                (definition.Fields |> List.find (fun field -> field.Name = "NextValue")).Type
+
+            let bits = integerShape payload |> Option.map fst |> Option.defaultValue 64
+            let payloadLlvm = llvmType payload
+            let trueFlag = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+            let flipped = builder.BuildXor(ascending, trueFlag, "range_rev_ascending")
+
+            let remainingBits =
+                builder.BuildSelect(
+                    ascending,
+                    builder.BuildSub(stop, nextValue, "range_rev_remaining_asc"),
+                    builder.BuildSub(nextValue, stop, "range_rev_remaining_desc"),
+                    "range_rev_remaining_bits"
+                )
+
+            let remaining =
+                if bits = 64 then
+                    remainingBits
+                else
+                    builder.BuildZExt(remainingBits, context.Int64Type, "range_rev_remaining")
+
+            let steps = builder.BuildUDiv(remaining, step, "range_rev_steps")
+            let delta = builder.BuildMul(steps, step, "range_rev_delta")
+
+            let deltaTrunc =
+                if bits = 64 then
+                    delta
+                else
+                    builder.BuildTrunc(delta, payloadLlvm, "range_rev_delta_trunc")
+
+            let last =
+                builder.BuildSelect(
+                    ascending,
+                    builder.BuildAdd(nextValue, deltaTrunc, "range_rev_last_asc"),
+                    builder.BuildSub(nextValue, deltaTrunc, "range_rev_last_desc"),
+                    "range_rev_last"
+                )
+
+            let reversed =
+                insert (insert (insert iteratorValue "NextValue" last) "Stop" nextValue) "Ascending" flipped
+
+            builder.BuildBr doneBlock |> ignore
+            let reversedBlock = builder.InsertBlock
+            builder.PositionAtEnd doneBlock
+            let result = builder.BuildPhi(llvmType operand.Type, "range_rev")
+            result.AddIncoming([| iteratorValue; reversed |], [| prior; reversedBlock |], 2u)
+            result
+        | MirUnary(MirRangeIterNext, ({ Kind = MirLoadLocal local } as operand)) ->
+            let address = locals[local]
+            let iterator = builder.BuildLoad2(llvmType operand.Type, address, "range_iter")
+            let definition = mirTypes[operand.Type]
+
+            let fieldIndex name =
+                let field = definition.Fields |> List.find (fun field -> field.Name = name)
+                fieldIndexes[field.FieldId]
+
+            let extract name =
+                builder.BuildExtractValue(iterator, fieldIndex name, $"range_iter_{name}")
+
+            let insert product name fieldValue =
+                builder.BuildInsertValue(product, fieldValue, fieldIndex name, $"range_iter_set_{name}")
+
+            let nextValue = extract "NextValue"
+            let stop = extract "Stop"
+            let step = extract "Step"
+            let ascending = extract "Ascending"
+            let exhausted = extract "Exhausted"
+            let zeroStep = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+
+            let liveZero =
+                builder.BuildAnd(
+                    builder.BuildNot(exhausted, "range_iter_live"),
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, step, zeroStep, "range_iter_step_is_zero"),
+                    "range_iter_live_zero_step"
+                )
+
+            let stepValid =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "range_iter_step_nonzero")
+
+            let stepRejected =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "range_iter_step_zero")
+
+            builder.BuildCondBr(liveZero, stepRejected, stepValid) |> ignore
+
+            builder.PositionAtEnd stepRejected
+            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+            builder.BuildUnreachable() |> ignore
+            builder.PositionAtEnd stepValid
+
+            let payload =
+                (definition.Fields |> List.find (fun field -> field.Name = "NextValue")).Type
+
+            let signed = integerShape payload |> Option.exists snd
+            let bits = integerShape payload |> Option.map fst |> Option.defaultValue 64
+            let payloadLlvm = llvmType payload
+
+            let gt =
+                if signed then
+                    LLVMIntPredicate.LLVMIntSGT
+                else
+                    LLVMIntPredicate.LLVMIntUGT
+
+            let lt =
+                if signed then
+                    LLVMIntPredicate.LLVMIntSLT
+                else
+                    LLVMIntPredicate.LLVMIntULT
+
+            let past =
+                builder.BuildSelect(
+                    ascending,
+                    builder.BuildICmp(gt, nextValue, stop, "range_iter_past_asc"),
+                    builder.BuildICmp(lt, nextValue, stop, "range_iter_past_desc"),
+                    "range_iter_past"
+                )
+
+            let inactive = builder.BuildOr(exhausted, past, "range_iter_inactive")
+
+            let remainingBits = builder.BuildSub(stop, nextValue, "range_iter_remaining_bits")
+
+            let remaining =
+                let magnitude =
+                    builder.BuildSelect(
+                        ascending,
+                        remainingBits,
+                        builder.BuildSub(nextValue, stop, "range_iter_remaining_desc"),
+                        "range_iter_remaining_signed"
+                    )
+
+                if bits = 64 then
+                    magnitude
+                else
+                    builder.BuildZExt(magnitude, context.Int64Type, "range_iter_remaining")
+
+            let zeroRemaining =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    remaining,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
+                    "range_iter_last"
+                )
+
+            let stridePast =
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntUGT, step, remaining, "range_iter_stride_past")
+
+            let terminate = builder.BuildOr(zeroRemaining, stridePast, "range_iter_terminate")
+            let trueFlag = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+
+            let nextExhausted =
+                builder.BuildSelect(terminate, trueFlag, exhausted, "range_iter_next_exhausted")
+
+            let stepTrunc =
+                if bits = 64 then
+                    step
+                else
+                    builder.BuildTrunc(step, payloadLlvm, "range_iter_step_trunc")
+
+            let advanced =
+                builder.BuildSelect(
+                    ascending,
+                    builder.BuildAdd(nextValue, stepTrunc, "range_iter_add"),
+                    builder.BuildSub(nextValue, stepTrunc, "range_iter_sub"),
+                    "range_iter_advanced"
+                )
+
+            let storedNext =
+                builder.BuildSelect(terminate, nextValue, advanced, "range_iter_stored_next")
+
+            let updated =
+                insert (insert iterator "NextValue" storedNext) "Exhausted" nextExhausted
+
+            builder.BuildStore(updated, address) |> ignore
+
+            let some = someOption nextValue
+            let none = noneOption ()
+            builder.BuildSelect(inactive, none, some, "range_iter_item")
+        | MirUnary(MirRangeIterNext, _) -> invalidOp "verified range iterator Next has no mutable local"
         | MirUnary(MirProcessArgumentCount _, operand) ->
             emitValue functionState operand |> ignore
             builder.BuildLoad2(context.Int64Type, processArgumentCount, "process_argument_count")
@@ -1289,7 +1630,53 @@ module internal LlvmPrimitives =
             let result = builder.BuildPhi(llvmType value.Type, "text_checked")
             result.AddIncoming([| absent; present |], [| priorBlock; presentBlock |], 2u)
             result
-        | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt), _) ->
+        | MirBinary(range, MirRangeContains, needle) ->
+            let definition = mirTypes[range.Type]
+            let rangeValue = emitValue functionState range
+            let value' = emitValue functionState needle
+
+            let extract name =
+                let field = definition.Fields |> List.find (fun field -> field.Name = name)
+                builder.BuildExtractValue(rangeValue, fieldIndexes[field.FieldId], $"range_{name}")
+
+            let start = extract "Start"
+            let inclusive = definition.Fields |> List.exists (fun field -> field.Name = "Last")
+            let bound = extract (if inclusive then "Last" else "End")
+
+            let payload =
+                (definition.Fields |> List.find (fun field -> field.Name = "Start")).Type
+
+            let signed = integerShape payload |> Option.exists snd
+
+            let ge =
+                if signed then
+                    LLVMIntPredicate.LLVMIntSGE
+                else
+                    LLVMIntPredicate.LLVMIntUGE
+
+            let lt =
+                if signed then
+                    LLVMIntPredicate.LLVMIntSLT
+                else
+                    LLVMIntPredicate.LLVMIntULT
+
+            let le =
+                if signed then
+                    LLVMIntPredicate.LLVMIntSLE
+                else
+                    LLVMIntPredicate.LLVMIntULE
+
+            let afterStart = builder.BuildICmp(ge, value', start, "range_contains_start")
+
+            let beforeBound =
+                if inclusive then
+                    builder.BuildICmp(le, value', bound, "range_contains_last")
+                else
+                    builder.BuildICmp(lt, value', bound, "range_contains_end")
+
+            builder.BuildAnd(afterStart, beforeBound, "range_contains")
+        | MirBinary(_, MirRangeIterStepBy, _) -> invalidOp "nested checked range StepBy reached LLVM emission"
+        | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt), _) ->
             invalidOp "nested checked span partition reached LLVM emission"
         | MirBinary(array, MirFixedArrayIntoIter, discharge) ->
             let representation =
@@ -1727,4 +2114,8 @@ module internal LlvmPrimitives =
             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
             | MirRetainedCallbackStart _ -> invalidOp "verified retained callback start missed intrinsic lowering"
             | MirScopeSpawn _ -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
+            | MirRangeContains -> invalidOp "verified range Contains missed intrinsic lowering"
+            | MirRangeIterStepBy -> invalidOp "verified range StepBy missed intrinsic lowering"
+            | MirSpanSlice
+            | MirMutableSpanSlice -> invalidOp "verified slice missed intrinsic lowering"
         | _ -> invalidOp "verified MIR value reached the wrong LLVM emission family"

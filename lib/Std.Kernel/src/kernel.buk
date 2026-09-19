@@ -27,6 +27,28 @@ export struct Rejected[T,E] { Value: T; Error: E; }
 export enum CapacityError { Full }
 export enum DisjointIndexError { OutOfBounds, Duplicate }
 
+// Interval values are Copy when T is Copy and stay separate from iterator state.
+export struct Range[T]
+{
+    Start: T;
+    End: T;
+}
+
+export struct RangeInclusive[T]
+{
+    Start: T;
+    Last: T;
+}
+
+export struct RangeIter[T]
+{
+    NextValue: T;
+    Stop: T;
+    Step: usize;
+    Ascending: bool;
+    Exhausted: bool;
+}
+
 // The member surface is an ordinary generic function. Its final member call
 // is compiler-authenticated result construction after these checks return.
 export func GetDisjointMut[T, const K: usize](change span: MutableSpan[T], indices: [usize; K]): [MutView[T]; K] fails DisjointIndexError [borrows(result, span), backed_by(result, span)]

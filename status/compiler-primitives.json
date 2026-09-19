@@ -128,10 +128,10 @@
     },
     {
       "familyId": "semantic-support-types",
-      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
+      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Kernel/Std.Kernel/type/HashState", "Buk.Std.Kernel/Std.Kernel/type/Range", "Buk.Std.Kernel/Std.Kernel/type/RangeInclusive", "Buk.Std.Kernel/Std.Kernel/type/RangeIter", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.AuthenticatedTypeIdentity",
-      "reason": "These canonical source types carry compiler-consumed option, failure, rejection, comparison, capacity, and bounds roles that ordinary lookalikes must not acquire.",
+      "reason": "These canonical source types carry compiler-consumed option, failure, rejection, comparison, capacity, bounds, and integer interval/cursor roles that ordinary lookalikes must not acquire.",
       "irreducibilityRationale": "The bootstrap compiler must authenticate their exact package and declaration identities before their source-defined shapes can participate in language semantics.",
       "admittedPhases": ["binding", "HIR", "MIR", "projection"],
       "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, Buk.Mir.Pipeline, and Buk.Semantics.Projection",

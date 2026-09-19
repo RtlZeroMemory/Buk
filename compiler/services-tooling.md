@@ -6,7 +6,7 @@ numeric literals through the existing lexer/parser and ordinary library compiler
 `bukc numeric-policy <root> --out <report.json> [--strict]`. Report mode writes
 current debt and qualification failures; strict mode exits unsuccessfully unless
 all discovered sources and package/target pairs qualify and no diagnostic or
-numeric violation remains. Reports use `buk.numeric-policy.v1` and record source,
+numeric violation remains. Reports use `buk.numeric-policy.v2` and record source,
 manifest, snapshot and authority inputs with per-file/per-target diagnostics.
 
 Inventory discovers every manifest and `.buk` file, including ignored/generated

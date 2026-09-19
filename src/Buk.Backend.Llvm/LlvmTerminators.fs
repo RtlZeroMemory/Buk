@@ -1719,7 +1719,8 @@ module internal LlvmTerminators =
                     if operation = MirSpanSuffix then
                         let payload =
                             match mirTypes[left.Type].Kind with
-                            | MirSpan payload -> payload
+                            | MirSpan payload
+                            | MirMutableSpan payload -> payload
                             | _ -> invalidOp "verified Span.Suffix lacks span input"
 
                         builder.BuildGEP2(llvmType payload, address, [| rightValue |], "span_suffix_address"),
@@ -1736,6 +1737,48 @@ module internal LlvmTerminators =
                     )
 
                 builder.BuildStore(prefix, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirSpanSlice
+            | MirMutableSpanSlice ->
+                let count = builder.BuildExtractValue(leftValue, 1u, "span_slice_source_count")
+                let start = builder.BuildExtractValue(rightValue, 0u, "span_slice_start")
+                let finish = builder.BuildExtractValue(rightValue, 1u, "span_slice_end")
+
+                let ordered =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, start, finish, "span_slice_ordered")
+
+                let inBounds =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, finish, count, "span_slice_end_in_bounds")
+
+                let valid = context.AppendBasicBlock(functionValue, "span_slice_in_bounds")
+
+                builder.BuildCondBr(builder.BuildAnd(ordered, inBounds, "span_slice_valid"), valid, blocks[panic])
+                |> ignore
+
+                builder.PositionAtEnd valid
+
+                let address = builder.BuildExtractValue(leftValue, 0u, "span_slice_address")
+
+                let payload =
+                    match mirTypes[left.Type].Kind with
+                    | MirSpan payload
+                    | MirMutableSpan payload -> payload
+                    | _ -> invalidOp "verified slice lacks span input"
+
+                let sliced =
+                    builder.BuildInsertValue(
+                        builder.BuildInsertValue(
+                            (llvmType resultType).Undef,
+                            builder.BuildGEP2(llvmType payload, address, [| start |], "span_slice_start_address"),
+                            0u,
+                            "span_slice_result_address"
+                        ),
+                        builder.BuildSub(finish, start, "span_slice_count"),
+                        1u,
+                        "span_slice_result_count"
+                    )
+
+                builder.BuildStore(sliced, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
             | MirMutableSpanSplitAt ->
                 let count = builder.BuildExtractValue(leftValue, 1u, "span_split_source_count")
@@ -1866,6 +1909,66 @@ module internal LlvmTerminators =
                     | MirShiftRight, false -> builder.BuildAShr(leftValue, count, "shift_right")
                     | _ -> invalidOp "unreachable checked shift"
 
+                builder.BuildStore(result, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirRangeIterStepBy ->
+                let zero = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+
+                let invalid =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, rightValue, zero, "range_step_is_zero")
+
+                let valid = context.AppendBasicBlock(functionValue, "range_step_nonzero")
+                builder.BuildCondBr(invalid, blocks[panic], valid) |> ignore
+                builder.PositionAtEnd valid
+
+                let definition = mirTypes[left.Type]
+
+                let fieldIndex name =
+                    let field = definition.Fields |> List.find (fun field -> field.Name = name)
+
+                    layoutsByType[left.Type].Fields
+                    |> List.find (fun planned -> planned.FieldId = field.FieldId)
+                    |> _.ElementIndex
+
+                let extract name =
+                    builder.BuildExtractValue(leftValue, fieldIndex name, $"range_step_{name}")
+
+                let insert product name fieldValue =
+                    builder.BuildInsertValue(product, fieldValue, fieldIndex name, $"range_step_set_{name}")
+
+                let nextValue = extract "NextValue"
+                let stop = extract "Stop"
+                let step = extract "Step"
+                let exhausted = extract "Exhausted"
+                let name = "llvm.umul.with.overflow.i64"
+                let usizeType = llvmType unit.Builtins.USize
+
+                let intrinsic, intrinsicType =
+                    match overflowIntrinsics.TryGetValue name with
+                    | true, value -> value
+                    | false, _ ->
+                        let resultType = context.GetStructType([| usizeType; context.Int1Type |], false)
+
+                        let functionType =
+                            LLVMTypeRef.CreateFunction(resultType, [| usizeType; usizeType |], false)
+
+                        let value = llvmModule.AddFunction(name, functionType), functionType
+                        overflowIntrinsics.Add(name, value)
+                        value
+
+                let outcome =
+                    builder.BuildCall2(intrinsicType, intrinsic, [| step; rightValue |], "range_step_mul")
+
+                let product = builder.BuildExtractValue(outcome, 0u, "range_step_product")
+                let overflowed = builder.BuildExtractValue(outcome, 1u, "range_step_overflow")
+                let chosenStep = builder.BuildSelect(overflowed, step, product, "range_step_value")
+
+                let overflowStop =
+                    builder.BuildSelect(overflowed, nextValue, stop, "range_step_stop")
+
+                let updated = insert (insert leftValue "Step" chosenStep) "Stop" overflowStop
+
+                let result = builder.BuildSelect(exhausted, leftValue, updated, "range_step_by")
                 builder.BuildStore(result, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
             | _ -> invalidOp "unsupported operator reached checked binary terminator"

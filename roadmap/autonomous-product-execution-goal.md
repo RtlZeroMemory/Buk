@@ -16,7 +16,7 @@ CORE-ARCH-001 extraction schedules remain closed history.
 
 ## Coordinator contract
 
-Coordinator task: `01a09924-89fc-7940-8004-c61ebda768ed`, host `local`.
+Coordinator task: `01a0b937-a7ed-79b2-8f0d-1d062b950b88`, host `local`.
 Saved project: Buk, `F:\Buk`. Preserve the established direct-checkout workflow:
 one tracked writer/harness runner on main, with no competing worktree publisher.
 Each executor is a fresh **task** in that project using Luna XHigh. Review
@@ -126,7 +126,7 @@ No coordinator polling or additional supervision loop is introduced.
 Save `.buk/product-workers/<slice>/handoff.md`, then use the Codex app
 `send_message_to_thread` tool targeting:
 
-- threadId: `01a09924-89fc-7940-8004-c61ebda768ed`
+- threadId: `01a0b937-a7ed-79b2-8f0d-1d062b950b88`
 - hostId: `local`
 
 The message begins `BUK SLICE PUBLISHED — <slice>` and gives predecessor/final
@@ -170,10 +170,19 @@ and publish. Unfinished tooling does not automatically block S14; completed
 branch evidence is not an origin/main publication. This exception grants no
 blanket parallel scope, alternate semantic owner or relaxed validation rule.
 
-## Owner S15 assignment — 17 September 2026
+## Owner S15 closure — 17 September 2026
 
-S14 review closure is published at `42e8a135`. The active worker is one Grok
-task for the complete S15 CORE-ENUM-001/CORE-BITS-001 vertical. Do not split it
-into the former S15–S19 Luna tasks, and do not start ranges or another slice
-from this thread. Three independent deep reviews, strict `stdlib-core` S3 and a
-completion callback still apply.
+S14 review closure is published at `42e8a135`. S15 is published at
+`b64b89038d7a0a79527d0049810c759c10562be3`; its bounded HashState Mix observer
+and F13 test-only oracle are closed within that publication. HashState remains
+opaque and no public Bits window is claimed.
+
+## Owner S16 assignment — 19 September 2026
+
+The active worker is one gpt-5.6-luna/xhigh task for CORE-RANGE-001 with atomic
+STD-STRUCTURAL-LITERALS-001. The preserved S16 candidate is recovered on the
+published S15 base and has full-suite and Windows native/source-deleted
+evidence; strict `stdlib-core` S3, three final independent reviews and harness
+publication remain required in this task. Linux native is not claimed.
+FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. Do not start
+OPT-GEN-001 or another slice from this task. See [S16 acceptance](s16-ranges-plan.md).

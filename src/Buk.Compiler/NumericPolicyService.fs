@@ -174,7 +174,7 @@ module internal NumericPolicyService =
                             List.contains kind [ "diagnostics"; "infrastructure"; "cancelled"; "capacity" ])))
 
         present report
-        && report.SchemaVersion = "buk.numeric-policy.v1"
+        && report.SchemaVersion = "buk.numeric-policy.v2"
         && text report.Root
         && hash report.InventoryIdentity
         && report.Violations >= 0
@@ -368,6 +368,7 @@ module internal NumericPolicyService =
                         let qualifications = ResizeArray<NumericPolicyQualificationV1>()
                         let qualified = HashSet<string>(pathComparer)
                         let mutable terminalFailure = None
+                        let mutable files = files
 
                         let matchesInventory snapshot =
                             let visited = HashSet<string * ContentHash>()
@@ -442,8 +443,7 @@ module internal NumericPolicyService =
                                                             libraryCompiler work snapshot staging
 
                                                         compileLibrary snapshot
-                                                        |> Result.map ignore
-                                                        |> Result.bind (fun () ->
+                                                        |> Result.bind (fun (_, _, _, zeros) ->
                                                             cancellation.ThrowIfCancellationRequested()
 
                                                             numericPolicyAuthority cancellation limits snapshot
@@ -452,7 +452,7 @@ module internal NumericPolicyService =
                                                                     current = (inputs.AuthorityInputs,
                                                                                inputs.AuthorityState)
                                                                 then
-                                                                    Ok()
+                                                                    Ok zeros
                                                                 else
                                                                     Error(
                                                                         InfrastructureFailure
@@ -470,12 +470,27 @@ module internal NumericPolicyService =
                                             inputs.Source
                                             |> Option.iter (fun source -> qualified.Add source.Path |> ignore)
 
+                                            match validation, inputs.Source with
+                                            | Ok zeros, Some source ->
+                                                files <-
+                                                    files
+                                                    |> List.map (fun file ->
+                                                        if pathComparer.Equals(file.Path, source.Path) then
+                                                            { file with
+                                                                Diagnostics =
+                                                                    file.Diagnostics
+                                                                    |> NumericPolicy.exemptSemanticStructuralZeros
+                                                                        zeros }
+                                                        else
+                                                            file)
+                                            | _ -> ()
+
                                         qualifications.Add
                                             { inputs with
                                                 Passed = Result.isOk validation
                                                 FailureKind =
                                                     match validation with
-                                                    | Ok() -> None
+                                                    | Ok _ -> None
                                                     | Error(UserDiagnostics _) -> Some "diagnostics"
                                                     | Error(InfrastructureFailure _) -> Some "infrastructure"
                                                     | Error CompilationCancelled -> Some "cancelled"
@@ -489,7 +504,7 @@ module internal NumericPolicyService =
                                                     | _ -> []
                                                 Failure =
                                                     match validation with
-                                                    | Ok() -> None
+                                                    | Ok _ -> None
                                                     | Error failure -> Some(numericPolicyFailure failure) }
 
                         let qualifications = qualifications |> Seq.toList
@@ -510,7 +525,7 @@ module internal NumericPolicyService =
                             let statistics = work.Queries.Statistics()
 
                             let report =
-                                { SchemaVersion = "buk.numeric-policy.v1"
+                                { SchemaVersion = "buk.numeric-policy.v2"
                                   Root = inventory.Root
                                   InventoryIdentity = ContentHash.value inventory.Identity
                                   Strict = strict

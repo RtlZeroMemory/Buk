@@ -216,6 +216,9 @@ type AuthenticatedTypeIdentity =
     | CompareExchangeType
     | WeakCompareExchangeType
     | HashStateType
+    | RangeType
+    | RangeInclusiveType
+    | RangeIterType
 
 type AuthenticatedTypeKind =
     | AuthenticatedStruct
@@ -223,10 +226,14 @@ type AuthenticatedTypeKind =
     | AuthenticatedEnum
     | AuthenticatedOpaque
 
+type AuthenticatedFieldType =
+    | GenericArgument of int
+    | BuiltinField of BuiltinTypeIdentity
+
 type AuthenticatedTypeShape =
     { GenericParameters: string list
       Kind: AuthenticatedTypeKind
-      Fields: (string * int) list
+      Fields: (string * AuthenticatedFieldType) list
       Cases: (string * int list) list }
 
 // AuthenticatedTypeIdentity describes canonical owner keys and expected shapes; lookup
@@ -249,7 +256,10 @@ module AuthenticatedTypeIdentity =
           CompareFailureOrderType, "Buk.Std.Sync", "Std.Sync", "CompareFailureOrder"
           CompareExchangeType, "Buk.Std.Sync", "Std.Sync", "CompareExchange"
           WeakCompareExchangeType, "Buk.Std.Sync", "Std.Sync", "WeakCompareExchange"
-          HashStateType, "Buk.Std.Kernel", "Std.Kernel", "HashState" ]
+          HashStateType, "Buk.Std.Kernel", "Std.Kernel", "HashState"
+          RangeType, "Buk.Std.Kernel", "Std.Kernel", "Range"
+          RangeInclusiveType, "Buk.Std.Kernel", "Std.Kernel", "RangeInclusive"
+          RangeIterType, "Buk.Std.Kernel", "Std.Kernel", "RangeIter" ]
 
     let tryLocal package moduleName name =
         owners
@@ -277,6 +287,11 @@ module AuthenticatedTypeIdentity =
             else
                 None)
 
+    let fieldSourceType (shape: AuthenticatedTypeShape) =
+        function
+        | GenericArgument index -> shape.GenericParameters[index]
+        | BuiltinField identity -> BuiltinTypeIdentity.name identity
+
     let shape =
         function
         | OptionType ->
@@ -297,7 +312,7 @@ module AuthenticatedTypeIdentity =
         | RejectedType ->
             { GenericParameters = [ "T"; "E" ]
               Kind = AuthenticatedStruct
-              Fields = [ "Value", 0; "Error", 1 ]
+              Fields = [ "Value", GenericArgument 0; "Error", GenericArgument 1 ]
               Cases = [] }
         | CapacityErrorType ->
             { GenericParameters = []
@@ -358,6 +373,26 @@ module AuthenticatedTypeIdentity =
             { GenericParameters = []
               Kind = AuthenticatedOpaque
               Fields = []
+              Cases = [] }
+        | RangeType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedStruct
+              Fields = [ "Start", GenericArgument 0; "End", GenericArgument 0 ]
+              Cases = [] }
+        | RangeInclusiveType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedStruct
+              Fields = [ "Start", GenericArgument 0; "Last", GenericArgument 0 ]
+              Cases = [] }
+        | RangeIterType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedStruct
+              Fields =
+                [ "NextValue", GenericArgument 0
+                  "Stop", GenericArgument 0
+                  "Step", BuiltinField USize
+                  "Ascending", BuiltinField Bool
+                  "Exhausted", BuiltinField Bool ]
               Cases = [] }
 
 type AuthenticatedProtocolIdentity =

@@ -346,7 +346,7 @@ module internal HirOwnershipVerification =
                         | _ -> false)
                 | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), _)
                 | HirBinary(_,
-                            (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirSpanPrefix | HirSpanSuffix | HirMutableSpanSplitAt | HirFixedArrayIndex | HirListAddReserved),
+                            (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirMutableSpanSplitAt | HirFixedArrayIndex | HirListAddReserved | HirRangeIterStepBy),
                             _)
                 | HirListAdd(false, _, _, _, _, _, _) -> true
                 | _ -> false

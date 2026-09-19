@@ -208,6 +208,11 @@ module internal ProjectionRehydration =
             | "small-list-into-iter" -> Some HirSmallListIntoIter
             | "small-list-as-span" -> Some HirSmallListAsSpan
             | "small-list-as-mutable-span" -> Some HirSmallListAsMutableSpan
+            | "range-is-empty" -> Some HirRangeIsEmpty
+            | "range-try-length" -> Some HirRangeTryLength
+            | "range-iter" -> Some HirRangeIter
+            | "range-iter-next" -> Some HirRangeIterNext
+            | "range-iter-rev" -> Some HirRangeIterRev
             | _ -> None
 
         let atomic =
@@ -260,6 +265,10 @@ module internal ProjectionRehydration =
             | "list-add-reserved" -> Some HirListAddReserved
             | "small-list-remove" -> Some HirSmallListRemove
             | "small-list-drain" -> Some HirSmallListDrain
+            | "range-contains" -> Some HirRangeContains
+            | "range-iter-step-by" -> Some HirRangeIterStepBy
+            | "span-slice" -> Some HirSpanSlice
+            | "mutable-span-slice" -> Some HirMutableSpanSlice
             | _ -> None
 
         let rec pattern node =

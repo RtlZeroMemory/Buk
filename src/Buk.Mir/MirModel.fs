@@ -93,6 +93,11 @@ type MirUnaryOperator =
     | MirRetainedCallbackFinish of FunctionId
     | MirProcessArgumentCount of FunctionId
     | MirProcessArgument of FunctionId
+    | MirRangeIsEmpty
+    | MirRangeTryLength
+    | MirRangeIter
+    | MirRangeIterNext
+    | MirRangeIterRev
 
 type MirBinaryOperator =
     | MirAdd
@@ -135,6 +140,10 @@ type MirBinaryOperator =
     | MirRetainedCallbackStart of FunctionId
     | MirScopeSpawn of FunctionId
     | MirStructuredChildStart of FunctionId
+    | MirRangeContains
+    | MirRangeIterStepBy
+    | MirSpanSlice
+    | MirMutableSpanSlice
 
 type MirClosureCleanupAction =
     | MirClosureDeferredThunk of FunctionId * (FieldId * PassingMode * TypeId) list

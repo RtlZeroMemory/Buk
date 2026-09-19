@@ -502,7 +502,7 @@ module internal MirFacts =
         match value.Kind with
         | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant _ }) -> valueHasCheckedIndex left
         | MirBinary(_,
-                    (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
+                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
                     _) -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
@@ -532,8 +532,11 @@ module internal MirFacts =
         | MirShiftRight
         | MirSpanPrefix
         | MirSpanSuffix
+        | MirSpanSlice
+        | MirMutableSpanSlice
         | MirMutableSpanSplitAt
         | MirMutableSpanGetDisjointMut
+        | MirRangeIterStepBy
         | MirListAddReserved
         | MirFixedArrayIndex -> true
         | _ -> false

@@ -181,6 +181,11 @@ module internal HirLowering =
                 HirUnary(HirProcessArgumentCount target, lowerExpression operand)
             | BoundUnary(BoundProcessArgument target, operand) ->
                 HirUnary(HirProcessArgument target, lowerExpression operand)
+            | BoundUnary(BoundRangeIsEmpty, operand) -> HirUnary(HirRangeIsEmpty, lowerExpression operand)
+            | BoundUnary(BoundRangeTryLength, operand) -> HirUnary(HirRangeTryLength, lowerExpression operand)
+            | BoundUnary(BoundRangeIter, operand) -> HirUnary(HirRangeIter, lowerExpression operand)
+            | BoundUnary(BoundRangeIterNext, operand) -> HirUnary(HirRangeIterNext, lowerExpression operand)
+            | BoundUnary(BoundRangeIterRev, operand) -> HirUnary(HirRangeIterRev, lowerExpression operand)
             | BoundAtomicOperation(operation, plan, operands) ->
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
             | BoundIntegerNamed(operation, operands) -> HirIntegerNamed(operation, operands |> List.map lowerExpression)
@@ -239,6 +244,10 @@ module internal HirLowering =
                     | BoundRetainedCallbackStart target -> HirRetainedCallbackStart target
                     | BoundScopeSpawn target -> HirScopeSpawn target
                     | BoundStructuredChildStart target -> HirStructuredChildStart target
+                    | BoundRangeContains -> HirRangeContains
+                    | BoundRangeIterStepBy -> HirRangeIterStepBy
+                    | BoundSpanSlice -> HirSpanSlice
+                    | BoundMutableSpanSlice -> HirMutableSpanSlice
 
                 HirBinary(lowerExpression left, operation, lowerExpression right)
             | BoundProduct(typeId, fields) ->

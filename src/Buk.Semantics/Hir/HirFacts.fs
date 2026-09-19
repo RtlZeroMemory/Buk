@@ -527,8 +527,11 @@ module internal HirFacts =
                 || operation = HirShiftRight
                 || operation = HirSpanPrefix
                 || operation = HirSpanSuffix
+                || operation = HirSpanSlice
+                || operation = HirMutableSpanSlice
                 || operation = HirMutableSpanSplitAt
                 || operation = HirMutableSpanGetDisjointMut
+                || operation = HirRangeIterStepBy
                 || operation = HirFixedArrayIndex
                 || operation = HirListAddReserved,
                 trap,

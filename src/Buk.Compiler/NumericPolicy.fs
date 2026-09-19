@@ -68,3 +68,27 @@ module NumericPolicy =
                             Related = []
                             Notes = [] }
               | _ -> () ]
+
+    let admittedZeroSpans (zeros: TextRange list) =
+        zeros |> Seq.map (fun range -> range.Start, range.Length) |> Set.ofSeq
+
+    let isStructuralZeroExemption admitted id start length =
+        id = "STD001" && Set.contains (start, length) admitted
+
+    let exemptStructuralZeros (zeros: TextRange list) (problems: Diagnostic list) =
+        let admitted = admittedZeroSpans zeros
+
+        problems
+        |> List.filter (fun problem ->
+            match problem.Id, problem.Range with
+            | id, Some range -> not (isStructuralZeroExemption admitted id range.Start range.Length)
+            | _ -> true)
+
+    let exemptSemanticStructuralZeros (zeros: TextRange list) (problems: SemanticDiagnosticV1 list) =
+        let admitted = admittedZeroSpans zeros
+
+        problems
+        |> List.filter (fun problem ->
+            match problem.Id, problem.Range with
+            | id, Some range -> not (isStructuralZeroExemption admitted id range.Start range.Length)
+            | _ -> true)

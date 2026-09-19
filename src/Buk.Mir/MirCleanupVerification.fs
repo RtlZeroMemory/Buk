@@ -751,7 +751,7 @@ module internal MirCleanupVerification =
             | MirInterfaceCall _
             | MirStructuredCallbackScope _ -> true
             | MirBinary(_,
-                        (MirAdd | MirSubtract | MirMultiply | MirDivide | MirRemainder | MirShiftLeft | MirShiftRight),
+                        (MirAdd | MirSubtract | MirMultiply | MirDivide | MirRemainder | MirShiftLeft | MirShiftRight | MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirListAddReserved | MirFixedArrayIndex | MirRangeIterStepBy),
                         _) -> true
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)

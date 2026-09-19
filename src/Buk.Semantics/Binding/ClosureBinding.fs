@@ -424,7 +424,7 @@ module internal ClosureBinding =
             | BoundPass(_, Take, true, _, value) ->
                 captureRoot Take expression.Origin value
                 visit value
-            | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan),
+            | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan | BoundRangeIterNext),
                          value) ->
                 captureRoot Change expression.Origin value
                 visit value

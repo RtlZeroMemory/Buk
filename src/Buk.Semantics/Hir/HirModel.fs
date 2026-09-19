@@ -72,6 +72,11 @@ type HirUnaryOperator =
     | HirRetainedCallbackFinish of FunctionId
     | HirProcessArgumentCount of FunctionId
     | HirProcessArgument of FunctionId
+    | HirRangeIsEmpty
+    | HirRangeTryLength
+    | HirRangeIter
+    | HirRangeIterNext
+    | HirRangeIterRev
 
 type HirFailureConversion =
     | HirFailureIdentity
@@ -123,6 +128,10 @@ type HirBinaryOperator =
     | HirRetainedCallbackStart of FunctionId
     | HirScopeSpawn of FunctionId
     | HirStructuredChildStart of FunctionId
+    | HirRangeContains
+    | HirRangeIterStepBy
+    | HirSpanSlice
+    | HirMutableSpanSlice
 
 type HirPattern =
     | HirWildcard

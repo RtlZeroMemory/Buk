@@ -19,6 +19,64 @@ open Xunit
 type SourceSyntaxTests() =
 
     [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``range expressions are nonassociative and keep endpoint precedence``() =
+        let expression body =
+            let tree = Helpers.parse ($"module Main; func Probe(): i32 {{ return {body}; }}")
+            tree, tree.Functions.Head.Body.Head
+
+        let halfOpen, halfOpenStatement = expression "1 + 2..8 | 1"
+        Assert.Empty halfOpen.Diagnostics
+
+        match halfOpenStatement with
+        | ReturnStatement(Some(RangeExpression(BinaryExpression(IntegerExpression _, Add, IntegerExpression _, _),
+                                               BinaryExpression(IntegerExpression _, BitOr, IntegerExpression _, _),
+                                               false,
+                                               _)),
+                          _) -> ()
+        | value -> failwithf "unexpected half-open range syntax: %A" value
+
+        let inclusive, inclusiveStatement = expression "1..=8"
+        Assert.Empty inclusive.Diagnostics
+
+        match inclusiveStatement with
+        | ReturnStatement(Some(RangeExpression(IntegerExpression _, IntegerExpression _, true, _)), _) -> ()
+        | value -> failwithf "unexpected inclusive range syntax: %A" value
+
+        Assert.Contains((fst (expression "1..2..3")).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN201")
+        Assert.Contains((fst (expression "1..2 == 3")).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN200")
+
+        let openStart = Helpers.parse "module Main; func Probe(): i32 { return ..3; }"
+        Assert.Contains(openStart.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN019")
+
+        let openEnd = Helpers.parse "module Main; func Probe(): i32 { return 3..; }"
+        Assert.Contains(openEnd.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN019")
+
+        let sliced =
+            Helpers.parse "module Main; func Probe(values: Span[i32]): Span[i32] { return values[1..3]; }"
+
+        Assert.Empty sliced.Diagnostics
+
+        match sliced.Functions.Head.Body.Head with
+        | ReturnStatement(Some(BracketExpression(NameExpression _, [ item ], _)), _) ->
+            Assert.Contains(item.Tokens, fun token -> token.Kind = DotDot)
+        | value -> failwithf "unexpected slice syntax: %A" value
+
+        let suffix =
+            Helpers.parse "module Main; func Probe(values: Span[i32]): Span[i32] { return values[1..]; }"
+
+        Assert.Empty suffix.Diagnostics
+
+        let prefix =
+            Helpers.parse "module Main; func Probe(values: Span[i32]): Span[i32] { return values[..2]; }"
+
+        Assert.Empty prefix.Diagnostics
+
+        let identity =
+            Helpers.parse "module Main; func Probe(values: Span[i32]): Span[i32] { return values[..]; }"
+
+        Assert.Empty identity.Diagnostics
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``negated is and empty else remain explicit in syntax``() =
         let parse body =
             let tree =

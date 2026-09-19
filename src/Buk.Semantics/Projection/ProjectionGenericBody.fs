@@ -323,6 +323,11 @@ module internal ProjectionGenericBody =
             | HirRetainedCallbackFinish _ -> "retained-callback-finish"
             | HirProcessArgumentCount _ -> "process-argument-count"
             | HirProcessArgument _ -> "process-argument"
+            | HirRangeIsEmpty -> "range-is-empty"
+            | HirRangeTryLength -> "range-try-length"
+            | HirRangeIter -> "range-iter"
+            | HirRangeIterNext -> "range-iter-next"
+            | HirRangeIterRev -> "range-iter-rev"
 
         let binary =
             function
@@ -367,6 +372,10 @@ module internal ProjectionGenericBody =
             | HirRetainedCallbackStart _ -> "retained-callback-start"
             | HirScopeSpawn _ -> "scope-spawn"
             | HirStructuredChildStart _ -> "structured-child-start"
+            | HirRangeContains -> "range-contains"
+            | HirRangeIterStepBy -> "range-iter-step-by"
+            | HirSpanSlice -> "span-slice"
+            | HirMutableSpanSlice -> "mutable-span-slice"
 
         let failure =
             function

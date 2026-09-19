@@ -551,7 +551,8 @@ module internal PackageCompilation =
                                                 cohort
                                                 bundlePath
                                                 (SemanticContext.create ())
-                                            |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
+                                            |> Result.map (fun dependency ->
+                                                dependency, objectPath, mir, bound.UsizeRangeStartZeros))))))))))
 
     let importedDeclarations
         work
@@ -852,7 +853,11 @@ module internal PackageCompilation =
                                     cohort
                                     bundlePath
                                     (SemanticContext.create ())
-                                |> Result.map (fun projected -> projected, objectPath, compilation.Mir)))))))
+                                |> Result.map (fun projected ->
+                                    projected,
+                                    objectPath,
+                                    compilation.Mir,
+                                    compilation.Bound.UsizeRangeStartZeros)))))))
 
     let libraryCompiler work (root: WorkspaceSnapshot) staging =
         let cohort = projectionCohort
@@ -863,7 +868,7 @@ module internal PackageCompilation =
         // This build-local cache publishes only completed artifacts, so recursion
         // shares a dependency once without serving a partially compiled library.
         let compiled =
-            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
+            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady * TextRange list>(
                 if OperatingSystem.IsWindows() then
                     StringComparer.OrdinalIgnoreCase
                 else
@@ -886,7 +891,7 @@ module internal PackageCompilation =
                                 Catalog = ImportedTypeCatalog.withContext context dependency.Catalog })
                     )
                 | (_, snapshot: WorkspaceSnapshot) :: rest ->
-                    let bundlePath, _, _ = compiled[snapshot.ManifestPath]
+                    let bundlePath, _, _, _ = compiled[snapshot.ManifestPath]
 
                     StableKey.create snapshot.Manifest.Name
                     |> Result.mapError InfrastructureFailure
@@ -914,8 +919,8 @@ module internal PackageCompilation =
                     | dependencies ->
                         loadDirectDependencies dependencies
                         |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot))
-                |> Result.map (fun (_, objectPath, mir) ->
-                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
+                |> Result.map (fun (_, objectPath, mir, zeros) ->
+                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir, zeros
                     compiled.Add(snapshot.ManifestPath, artifact)
                     artifact)
 

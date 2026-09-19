@@ -33,7 +33,8 @@ module internal BodyBinding =
           ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
           UnsafeOperations: ResizeArray<UnsafeOperation>
           PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
-          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate> }
+          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
+          UsizeRangeStartZeros: ResizeArray<TextRange> }
 
     let private prepareDefinition
         (moduleState: ModuleState)
@@ -53,6 +54,7 @@ module internal BodyBinding =
         let constantNames = moduleState.ConstantNames
         let ownedConstantNames = moduleState.OwnedConstantNames
         let canonicalFixCandidates = moduleState.CanonicalFixCandidates
+        let usizeRangeStartZeros = moduleState.UsizeRangeStartZeros
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
         let unsafeOperations = moduleState.UnsafeOperations
         let patternCallChecks = moduleState.PatternCallChecks
@@ -742,6 +744,15 @@ module internal BodyBinding =
                               FiniteScalar = None
                               Origin = TextRange.create 0 0 }))
 
+            let bodyApplications =
+                DeclarationIndex.applicationsById declarationState.SourceApplications
+
+            let bodyRangeShape typeId =
+                RangeBinding.tryShape bodyAuthenticatedTypes bodyApplications tryDefinition typeId
+
+            let bodyRangeIterShape typeId =
+                RangeBinding.tryIterShape bodyAuthenticatedTypes bodyApplications tryDefinition typeId
+
             let isCopy _ typeId =
                 OwnershipObligations.isDispositionCopy
                     (TypeDefinitions.dispositionCopyBuiltin builtins)
@@ -790,6 +801,8 @@ module internal BodyBinding =
                     fun mutableView typeId ->
                         bodyRequestBuiltinApplication (if mutableView then BuiltinMutView else BuiltinView) typeId
                   Definition = tryDefinition
+                  AuthenticatedTypes = bodyAuthenticatedTypes
+                  Applications = bodyApplications
                   ResolveType = bodyResolveTypeExpression scope >> Result.toOption
                   ContextualNominal = DeclarationCompletion.contextualNominal declarationState
                   ResolveAnnotation = Some >> bodyResolveType scope >> Result.toOption
@@ -1301,6 +1314,65 @@ module internal BodyBinding =
                 match PlaceBinding.copyViewPayload (tryDefinition value.Type) with
                 | Some payload when isCopy Set.empty payload -> PlaceBinding.readView value payload
                 | _ -> value
+
+            let integerValueType typeId =
+                if NumericBinding.isInteger builtins typeId then
+                    Some typeId
+                else
+                    match tryDefinition typeId with
+                    | Some { Kind = ViewType payload } when
+                        isCopy Set.empty payload && NumericBinding.isInteger builtins payload
+                        ->
+                        Some payload
+                    | _ -> None
+
+            let recordUsizeRangeStartZero (shape: RangeBinding.RangeShape) (start: BoundExpression) =
+                if shape.Payload = builtins.USize then
+                    match start.Kind with
+                    | BoundUnsignedConstant 0UL -> usizeRangeStartZeros.Add start.Origin
+                    | _ -> ()
+
+            let completeRangeValue inclusive (range: TextRange) (start: BoundExpression) (finish: BoundExpression) =
+                let payload =
+                    if start.Type = finish.Type && NumericBinding.isInteger builtins start.Type then
+                        Some start.Type
+                    else
+                        None
+
+                match payload with
+                | None ->
+                    if start.Type <> finish.Type then
+                        Error(
+                            diagnostic "SEM345" bodyTree range "range endpoints must use the same admitted integer type"
+                        )
+                    else
+                        Error(diagnostic "SEM345" bodyTree range "range endpoints must use an admitted integer type")
+                | Some payload ->
+                    let identity = if inclusive then RangeInclusiveType else RangeType
+
+                    match bodyRequestAuthenticatedApplication identity payload with
+                    | None ->
+                        Error(
+                            diagnostic
+                                "SEM206"
+                                bodyTree
+                                range
+                                (if inclusive then
+                                     "inclusive ranges require authenticated RangeInclusive[T]"
+                                 else
+                                     "ranges require authenticated Range[T]")
+                        )
+                    | Some typeId ->
+                        match bodyRangeShape typeId with
+                        | None ->
+                            Error(
+                                diagnostic "SEM206" bodyTree range "range value is not the authenticated interval type"
+                            )
+                        | Some shape ->
+                            RangeBinding.complete builtins bodyTree range shape start finish
+                            |> Result.map (fun value ->
+                                recordUsizeRangeStartZero shape start
+                                value)
 
             // Each diagnostic pass repeats these demands in capture order. Do not
             // cache the first pass: failure precedence retains the second traversal.
@@ -1911,47 +1983,52 @@ module internal BodyBinding =
                 match syntax with
                 | GroupedExpression(inner, _) -> bindPlace inner
                 | BracketExpression(receiverSyntax, [ item ], range) ->
-                    bindPlace receiverSyntax
-                    |> Result.bind (fun receiver ->
-                        let kind = tryDefinition receiver.Type |> Option.map _.Kind
+                    match RangeBinding.classifyBracketItem bodyTree item with
+                    | Error problem -> Error problem
+                    | Ok(Choice2Of2 _) ->
+                        Error(diagnostic "SEM346" bodyTree range "slice expressions are not assignable places")
+                    | Ok(Choice1Of2 _) ->
+                        bindPlace receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            let kind = tryDefinition receiver.Type |> Option.map _.Kind
 
-                        let arrayType =
-                            match kind with
-                            | Some(ViewType payload)
-                            | Some(MutViewType payload) -> payload
-                            | _ -> receiver.Type
+                            let arrayType =
+                                match kind with
+                                | Some(ViewType payload)
+                                | Some(MutViewType payload) -> payload
+                                | _ -> receiver.Type
 
-                        let crossesShared =
-                            kind
-                            |> Option.exists (function
-                                | ViewType _ -> true
-                                | _ -> false)
-                            || (PlaceBinding.fieldReceivers receiver
-                                |> Seq.exists (fun owner ->
-                                    tryDefinition owner.Type |> PlaceBinding.sharedViewBoundary))
+                            let crossesShared =
+                                kind
+                                |> Option.exists (function
+                                    | ViewType _ -> true
+                                    | _ -> false)
+                                || (PlaceBinding.fieldReceivers receiver
+                                    |> Seq.exists (fun owner ->
+                                        tryDefinition owner.Type |> PlaceBinding.sharedViewBoundary))
 
-                        let mutableReceiver =
-                            kind
-                            |> Option.exists (function
-                                | MutViewType _ -> true
-                                | _ -> false)
-                            || PlaceBinding.mutableSyntax bodyState receiverSyntax
+                            let mutableReceiver =
+                                kind
+                                |> Option.exists (function
+                                    | MutViewType _ -> true
+                                    | _ -> false)
+                                || PlaceBinding.mutableSyntax bodyState receiverSyntax
 
-                        if crossesShared || not mutableReceiver then
-                            Error(diagnostic "SEM202" bodyTree range "indexed mutation requires mutable backing")
-                        else
-                            PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
-                            |> Result.bind (fun array ->
-                                PlaceBinding.indexSyntax bodyTree item
-                                |> Result.bind (bindExpected builtins.USize bindExpression)
-                                |> Result.bind (fun index ->
-                                    PlaceBinding.validateIndex bodyTree builtins item.Range array index
-                                    |> Result.map (fun () ->
-                                        PlaceBinding.index
-                                            range
-                                            (bodyRequestBuiltinApplication BuiltinMutView array.ElementTypeId)
-                                            receiver
-                                            index))))
+                            if crossesShared || not mutableReceiver then
+                                Error(diagnostic "SEM202" bodyTree range "indexed mutation requires mutable backing")
+                            else
+                                PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
+                                |> Result.bind (fun array ->
+                                    PlaceBinding.indexSyntax bodyTree item
+                                    |> Result.bind (bindExpected builtins.USize bindExpression)
+                                    |> Result.bind (fun index ->
+                                        PlaceBinding.validateIndex bodyTree builtins item.Range array index
+                                        |> Result.map (fun () ->
+                                            PlaceBinding.index
+                                                range
+                                                (bodyRequestBuiltinApplication BuiltinMutView array.ElementTypeId)
+                                                receiver
+                                                index))))
                 | MemberExpression(receiverSyntax, Some name, range) ->
                     bindPlace receiverSyntax
                     |> Result.bind (fun receiver ->
@@ -1962,17 +2039,30 @@ module internal BodyBinding =
                             | _ -> receiver.Type
 
                         PlaceBinding.field bodyTree name (tryDefinition owner)
-                        |> Result.map (fun field ->
-                            let resultType =
-                                if isCopy Set.empty field.Type || PlaceBinding.isView (tryDefinition field.Type) then
-                                    field.Type
-                                else
-                                    match tryDefinition receiver.Type |> Option.map _.Kind with
-                                    | Some(MutViewType _) -> bodyRequestBuiltinApplication BuiltinMutView field.Type
-                                    | Some(ViewType _) -> bodyRequestBuiltinApplication BuiltinView field.Type
-                                    | _ -> field.Type
+                        |> Result.bind (fun field ->
+                            match bodyRangeIterShape owner with
+                            | Some _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM206"
+                                        bodyTree
+                                        range
+                                        "RangeIter cursor fields are produced by Iter, StepBy and Rev"
+                                )
+                            | None ->
+                                let resultType =
+                                    if
+                                        isCopy Set.empty field.Type || PlaceBinding.isView (tryDefinition field.Type)
+                                    then
+                                        field.Type
+                                    else
+                                        match tryDefinition receiver.Type |> Option.map _.Kind with
+                                        | Some(MutViewType _) ->
+                                            bodyRequestBuiltinApplication BuiltinMutView field.Type
+                                        | Some(ViewType _) -> bodyRequestBuiltinApplication BuiltinView field.Type
+                                        | _ -> field.Type
 
-                            PlaceBinding.project range resultType receiver field.FieldId))
+                                Ok(PlaceBinding.project range resultType receiver field.FieldId)))
                 | _ -> bindWithoutExpected bindExpression syntax
 
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
@@ -2004,7 +2094,7 @@ module internal BodyBinding =
                             ->
                             validatePatternOwners bodyState.PatternOwners None expression.Origin
                         | BoundBinary(_,
-                                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved),
+                                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved | BoundRangeIterStepBy),
                                       _)
                         | BoundUnary((BoundNegate | BoundBitNot | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade),
                                      _)
@@ -2188,6 +2278,197 @@ module internal BodyBinding =
                                                 case'.CaseId
                                                 subjectLocal
                                                 resultLocal)))
+
+            and bindRangeMember
+                (callRange: TextRange)
+                (methodName: Token)
+                (arguments: ExpressionSyntax list)
+                (receiverSyntax: ExpressionSyntax)
+                (receiver: BoundExpression)
+                =
+                let missingOption message =
+                    Error(diagnostic "SEM206" bodyTree callRange message)
+
+                let optionType payload message =
+                    match
+                        bodyRequestNamedApplication
+                            (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
+                            payload
+                    with
+                    | Some typeId -> Ok typeId
+                    | None -> missingOption message
+
+                let iterType payload =
+                    match bodyRequestAuthenticatedApplication RangeIterType payload with
+                    | Some typeId -> Ok typeId
+                    | None -> missingOption "range iteration requires authenticated RangeIter[T]"
+
+                match
+                    RangeBinding.tryUnaryMethod
+                        bodyAuthenticatedTypes
+                        bodyApplications
+                        tryDefinition
+                        receiver.Type
+                        methodName.Text
+                with
+                | Some RangeBinding.RangeIsEmpty when arguments.IsEmpty ->
+                    Ok(RangeBinding.query callRange BoundRangeIsEmpty builtins.Bool receiver)
+                | Some RangeBinding.RangeTryLength when arguments.IsEmpty ->
+                    optionType builtins.USize "Range.TryLength requires Option[usize]"
+                    |> Result.map (fun resultType ->
+                        RangeBinding.query callRange BoundRangeTryLength resultType receiver)
+                | Some RangeBinding.RangeIter when arguments.IsEmpty ->
+                    match bodyRangeShape receiver.Type with
+                    | Some shape ->
+                        iterType shape.Payload
+                        |> Result.map (fun resultType ->
+                            RangeBinding.query callRange BoundRangeIter resultType receiver)
+                    | None -> missingOption "range iteration requires authenticated Range[T]"
+                | Some RangeBinding.RangeIterRev when arguments.IsEmpty ->
+                    match bodyRangeShape receiver.Type with
+                    | Some shape ->
+                        iterType shape.Payload
+                        |> Result.map (fun resultType ->
+                            RangeBinding.query callRange BoundRangeIterRev resultType receiver)
+                    | None when (bodyRangeIterShape receiver.Type).IsSome ->
+                        Ok(RangeBinding.query callRange BoundRangeIterRev receiver.Type receiver)
+                    | None -> missingOption "range reversal requires authenticated range iteration"
+                | Some RangeBinding.RangeIterNext when arguments.IsEmpty ->
+                    match bodyRangeIterShape receiver.Type with
+                    | None -> missingOption "range Next requires authenticated RangeIter[T]"
+                    | Some shape ->
+                        match PlaceBinding.mutableSyntax bodyState receiverSyntax with
+                        | false ->
+                            Error(
+                                diagnostic "SEM202" bodyTree callRange "range iterator Next requires a mutable iterator"
+                            )
+                        | true when
+                            match receiverSyntax with
+                            | NameExpression _ -> false
+                            | _ -> true
+                            ->
+                            Error(
+                                diagnostic
+                                    "SEM202"
+                                    bodyTree
+                                    callRange
+                                    "range iterator Next requires a mutable local iterator"
+                            )
+                        | true ->
+                            optionType shape.Payload "RangeIter.Next requires Option[T]"
+                            |> Result.map (fun resultType ->
+                                RangeBinding.query callRange BoundRangeIterNext resultType receiver)
+                | Some _ ->
+                    Error(diagnostic "SEM018" bodyTree callRange $"function '{methodName.Text}' expects no arguments")
+                | None ->
+                    match
+                        RangeBinding.tryContains
+                            bodyAuthenticatedTypes
+                            bodyApplications
+                            tryDefinition
+                            receiver.Type
+                            methodName.Text
+                    with
+                    | Some payload ->
+                        match arguments with
+                        | [ value ] ->
+                            bindExpected payload bindExpression value
+                            |> Result.map (fun value -> RangeBinding.containsBool builtins callRange receiver value)
+                        | _ -> Error(diagnostic "SEM018" bodyTree callRange "function 'Contains' expects one argument")
+                    | None when
+                        RangeBinding.tryStepBy
+                            bodyAuthenticatedTypes
+                            bodyApplications
+                            tryDefinition
+                            receiver.Type
+                            methodName.Text
+                        ->
+                        match arguments with
+                        | [ stride ] ->
+                            let steppedReceiver =
+                                match bodyRangeShape receiver.Type with
+                                | Some shape ->
+                                    iterType shape.Payload
+                                    |> Result.map (fun resultType ->
+                                        RangeBinding.query callRange BoundRangeIter resultType receiver)
+                                | None -> Ok receiver
+
+                            steppedReceiver
+                            |> Result.bind (fun receiver ->
+                                bindExpected builtins.USize bindExpression stride
+                                |> Result.map (fun stride -> RangeBinding.stepBy callRange receiver stride))
+                        | _ -> Error(diagnostic "SEM018" bodyTree callRange "function 'StepBy' expects one argument")
+                    | None ->
+                        Error(diagnostic "SEM039" bodyTree methodName.Range $"type has no function '{methodName.Text}'")
+
+            and bindSlice (callRange: TextRange) (receiverSyntax: ExpressionSyntax) (bounds: RangeBinding.SliceBounds) =
+                if bounds.Inclusive then
+                    Error(diagnostic "SEM346" bodyTree bounds.Range "inclusive slicing is not admitted")
+                else
+                    let exclusiveSource = RangeBinding.exclusiveSliceSource receiverSyntax
+                    let exclusive = exclusiveSource.IsSome
+                    let sourceSyntax = exclusiveSource |> Option.defaultValue receiverSyntax
+
+                    let convert (source: BoundExpression) =
+                        let view operation template payload =
+                            Ok
+                                { Kind = BoundUnary(operation, source)
+                                  Type = bodyRequestBuiltinApplication template payload
+                                  Origin = source.Origin }
+
+                        match
+                            tryDefinition source.Type |> Option.map _.Kind, exclusive, bodyTryFixedArray source.Type
+                        with
+                        | Some(SpanType _), false, _ -> Ok source
+                        | Some(SpanType _), true, _ ->
+                            Error(
+                                diagnostic
+                                    "SEM346"
+                                    bodyTree
+                                    callRange
+                                    "exclusive slicing requires a mutable contiguous source"
+                            )
+                        | Some(MutableSpanType payload), false, _ -> view BoundMutableSpanAsSpan BuiltinSpan payload
+                        | Some(MutableSpanType _), true, _ -> Ok source
+                        | Some(ListType payload), false, _
+                        | Some(OwnedArrayType payload), false, _ -> view BoundListAsSpan BuiltinSpan payload
+                        | Some(ListType payload), true, _
+                        | Some(OwnedArrayType payload), true, _ ->
+                            view BoundListAsMutableSpan BuiltinMutableSpan payload
+                        | Some(SmallListType(payload, _, _)), false, _ -> view BoundSmallListAsSpan BuiltinSpan payload
+                        | Some(SmallListType(payload, _, _)), true, _ ->
+                            view BoundSmallListAsMutableSpan BuiltinMutableSpan payload
+                        | _, false, Some array -> view BoundFixedArrayAsSpan BuiltinSpan array.ElementTypeId
+                        | _, true, Some array ->
+                            view BoundFixedArrayAsMutableSpan BuiltinMutableSpan array.ElementTypeId
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM347"
+                                    bodyTree
+                                    callRange
+                                    "slice requires a contiguous array, span or collection"
+                            )
+
+                    bindWithoutExpected bindExpression sourceSyntax
+                    |> Result.bind convert
+                    |> Result.bind (fun span ->
+                        match bounds.Start, bounds.End with
+                        | None, None -> Ok span
+                        | None, Some finishSyntax ->
+                            bindExpected builtins.USize bindExpression finishSyntax
+                            |> Result.map (fun finish -> RangeBinding.partition callRange false span finish span.Type)
+                        | Some startSyntax, None ->
+                            bindExpected builtins.USize bindExpression startSyntax
+                            |> Result.map (fun start -> RangeBinding.partition callRange true span start span.Type)
+                        | Some startSyntax, Some finishSyntax ->
+                            bindExpected builtins.USize bindExpression startSyntax
+                            |> Result.bind (fun start ->
+                                bindExpected builtins.USize bindExpression finishSyntax
+                                |> Result.bind (fun finish ->
+                                    completeRangeValue false bounds.Range start finish
+                                    |> Result.map (fun rangeValue ->
+                                        RangeBinding.slice callRange exclusive span rangeValue span.Type))))
 
             and bindExpressionCore (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 let range = expressionRange syntax
@@ -3747,6 +4028,110 @@ module internal BodyBinding =
                     NumericBinding.integerLiteral builtins bodyTree typeId token
                 | StringExpression token -> NumericBinding.stringLiteral builtins bodyTree bodyState.ExpectedType token
                 | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
+                | RangeExpression(startSyntax, finishSyntax, inclusive, range) ->
+                    let expectedPayload =
+                        RangeBinding.endpointType
+                            builtins
+                            bodyAuthenticatedTypes
+                            bodyApplications
+                            tryDefinition
+                            bodyState.ExpectedType
+                        |> Option.orElseWith (fun () ->
+                            bodyState.ExpectedType |> Option.filter (NumericBinding.isInteger builtins))
+
+                    let bindPayload payload syntax =
+                        bindExpected payload bindExpression syntax |> Result.map readCopyView
+
+                    let start, finish =
+                        match expectedPayload with
+                        | Some payload -> bindPayload payload startSyntax, bindPayload payload finishSyntax
+                        | None ->
+                            match
+                                NumericBinding.isIntegerSyntax startSyntax, NumericBinding.isIntegerSyntax finishSyntax
+                            with
+                            | true, false ->
+                                let finish =
+                                    bindWithoutExpected bindExpression finishSyntax |> Result.map readCopyView
+
+                                match finish with
+                                | Ok value ->
+                                    match integerValueType value.Type with
+                                    | Some typeId -> bindPayload typeId startSyntax, finish
+                                    | None ->
+                                        bindWithoutExpected bindExpression startSyntax |> Result.map readCopyView,
+                                        finish
+                                | _ -> bindWithoutExpected bindExpression startSyntax |> Result.map readCopyView, finish
+                            | false, true ->
+                                let start =
+                                    bindWithoutExpected bindExpression startSyntax |> Result.map readCopyView
+
+                                match start with
+                                | Ok value ->
+                                    match integerValueType value.Type with
+                                    | Some typeId -> start, bindPayload typeId finishSyntax
+                                    | None ->
+                                        start,
+                                        bindWithoutExpected bindExpression finishSyntax |> Result.map readCopyView
+                                | _ -> start, bindWithoutExpected bindExpression finishSyntax |> Result.map readCopyView
+                            | _ ->
+                                let start =
+                                    bindWithoutExpected bindExpression startSyntax |> Result.map readCopyView
+
+                                match start with
+                                | Ok value ->
+                                    match integerValueType value.Type with
+                                    | Some typeId when NumericBinding.isIntegerSyntax finishSyntax ->
+                                        start, bindPayload typeId finishSyntax
+                                    | _ ->
+                                        start,
+                                        bindWithoutExpected bindExpression finishSyntax |> Result.map readCopyView
+                                | _ -> start, bindWithoutExpected bindExpression finishSyntax |> Result.map readCopyView
+
+                    match start, finish with
+                    | Ok start, Ok finish when
+                        start.Type <> finish.Type
+                        && NumericBinding.isInteger builtins start.Type
+                        && NumericBinding.isInteger builtins finish.Type
+                        ->
+                        Error(
+                            diagnostic "SEM345" bodyTree range "range endpoints must use the same admitted integer type"
+                        )
+                    | Ok start, Ok finish ->
+                        let start, finish =
+                            match integerValueType start.Type, integerValueType finish.Type with
+                            | Some payload, Some finishPayload when payload = finishPayload ->
+                                readCopyView start, readCopyView finish
+                            | Some payload, None when NumericBinding.isIntegerSyntax finishSyntax ->
+                                match bindPayload payload finishSyntax with
+                                | Ok finish -> readCopyView start, finish
+                                | Error _ -> start, finish
+                            | None, Some payload when NumericBinding.isIntegerSyntax startSyntax ->
+                                match bindPayload payload startSyntax with
+                                | Ok start -> start, readCopyView finish
+                                | Error _ -> start, finish
+                            | _ -> start, finish
+
+                        let start, finish =
+                            if
+                                start.Type = builtins.I32
+                                && finish.Type = builtins.I32
+                                && expectedPayload.IsNone
+                            then
+                                start, finish
+                            elif
+                                not (NumericBinding.isInteger builtins start.Type)
+                                && NumericBinding.isIntegerSyntax startSyntax
+                                && NumericBinding.isIntegerSyntax finishSyntax
+                            then
+                                match bindPayload builtins.I32 startSyntax, bindPayload builtins.I32 finishSyntax with
+                                | Ok start, Ok finish -> start, finish
+                                | _ -> start, finish
+                            else
+                                start, finish
+
+                        completeRangeValue inclusive range start finish
+                    | Error problem, _ -> Error problem
+                    | _, Error problem -> Error problem
                 | ClosureExpression _ ->
                     match bodyState.ExpectedType |> Option.bind tryDefinition with
                     | Some { Kind = CallableType contract } ->
@@ -4847,6 +5232,9 @@ module internal BodyBinding =
                     | Some { Kind = SmallListType(_, _, _) }, "IsEmpty" ->
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.map (StorageBinding.isEmpty builtins range BoundSmallListCount)
+                    | _ when (bodyRangeShape local.Type).IsSome || (bodyRangeIterShape local.Type).IsSome ->
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (bindRangeMember range methodName [] receiverSyntax)
                     | _ when
                         (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
                          && NumericBinding.isInteger builtins local.Type)
@@ -5059,6 +5447,9 @@ module internal BodyBinding =
                                             convertedType
                                             receiver
                                             index)))
+                    | _, _, _ when (bodyRangeShape receiverType).IsSome || (bodyRangeIterShape receiverType).IsSome ->
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (bindRangeMember range methodName arguments receiverSyntax)
                     | Some { Kind = SpanType _ }, "Prefix", [ count ] ->
                         bindSpanAccess BoundSpanPrefix receiverType count
                     | Some { Kind = SpanType _ }, "Suffix", [ start ] ->
@@ -5906,6 +6297,11 @@ module internal BodyBinding =
                                         bindUnsafeOperation range PointerReinterpret (fun () -> expression)
                                     else
                                         Ok expression))
+                        | _, _ when
+                            (bodyRangeShape receiver.Type).IsSome
+                            || (bodyRangeIterShape receiver.Type).IsSome
+                            ->
+                            bindRangeMember range methodName arguments receiverSyntax receiver
                         | _, _ when checkedAccess.IsSome ->
                             checkedAccess.Value
                             |> Result.bind (fun contract ->
@@ -6464,6 +6860,8 @@ module internal BodyBinding =
                 | ProductExpression(typeExpression, fields, _) ->
                     match resolveConstructionType typeExpression with
                     | Error problem -> Error problem
+                    | Ok typeId when (bodyRangeIterShape typeId).IsSome ->
+                        Error(diagnostic "SEM206" bodyTree range "RangeIter is produced by Iter, StepBy and Rev")
                     | Ok typeId ->
                         let definition = tryDefinition typeId
 
@@ -6483,30 +6881,42 @@ module internal BodyBinding =
                                     range
                                     typeId
                                     values
-                                    (transferPrecedesExit (values |> List.map snd))))
+                                    (transferPrecedesExit (values |> List.map snd))
+                                |> Result.map (fun product ->
+                                    match bodyRangeShape typeId with
+                                    | Some shape ->
+                                        values
+                                        |> List.tryFind (fun (field, _) -> field.FieldId = shape.Start.FieldId)
+                                        |> Option.iter (fun (_, start) -> recordUsizeRangeStartZero shape start)
+                                    | None -> ()
+
+                                    product)))
                 | BracketExpression(receiverSyntax, [ item ], _) ->
-                    bindWithoutExpected bindExpression receiverSyntax
-                    |> Result.bind (fun receiver ->
-                        let arrayType =
-                            match tryDefinition receiver.Type |> Option.map _.Kind with
-                            | Some(ViewType payload)
-                            | Some(MutViewType payload) -> payload
-                            | _ -> receiver.Type
+                    RangeBinding.classifyBracketItem bodyTree item
+                    |> Result.bind (function
+                        | Choice2Of2 bounds -> bindSlice range receiverSyntax bounds
+                        | Choice1Of2 indexSyntax ->
+                            bindWithoutExpected bindExpression receiverSyntax
+                            |> Result.bind (fun receiver ->
+                                let arrayType =
+                                    match tryDefinition receiver.Type |> Option.map _.Kind with
+                                    | Some(ViewType payload)
+                                    | Some(MutViewType payload) -> payload
+                                    | _ -> receiver.Type
 
-                        PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
-                        |> Result.bind (fun array ->
-                            PlaceBinding.indexSyntax bodyTree item
-                            |> Result.bind (bindExpected builtins.USize bindExpression)
-                            |> Result.bind (fun index ->
-                                PlaceBinding.validateIndex bodyTree builtins item.Range array index
-                                |> Result.map (fun () ->
-                                    let resultType =
-                                        if isCopy Set.empty array.ElementTypeId then
-                                            array.ElementTypeId
-                                        else
-                                            bodyRequestBuiltinApplication BuiltinView array.ElementTypeId
+                                PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
+                                |> Result.bind (fun array ->
+                                    bindExpected builtins.USize bindExpression indexSyntax
+                                    |> Result.bind (fun index ->
+                                        PlaceBinding.validateIndex bodyTree builtins item.Range array index
+                                        |> Result.map (fun () ->
+                                            let resultType =
+                                                if isCopy Set.empty array.ElementTypeId then
+                                                    array.ElementTypeId
+                                                else
+                                                    bodyRequestBuiltinApplication BuiltinView array.ElementTypeId
 
-                                    PlaceBinding.index range resultType receiver index))))
+                                            PlaceBinding.index range resultType receiver index)))))
                 | MemberExpression((NameExpression typeName as typeExpression), Some caseName, _) when
                     bodyIsKnownType typeName.Text && BodyState.unshadowedName bodyState typeName
                     ->
@@ -7800,6 +8210,19 @@ module internal BodyBinding =
                         PlaceBinding.fieldReceivers expression
                         |> Seq.exists (fun receiver -> tryDefinition receiver.Type |> PlaceBinding.sharedViewBoundary)
 
+                    let writesRangeIterCursor expression =
+                        let rec rangeIterOwner typeId =
+                            match bodyRangeIterShape typeId with
+                            | Some _ -> true
+                            | None ->
+                                match tryDefinition typeId |> Option.map _.Kind with
+                                | Some(ViewType payload)
+                                | Some(MutViewType payload) -> rangeIterOwner payload
+                                | _ -> false
+
+                        PlaceBinding.fieldReceivers expression
+                        |> Seq.exists (fun receiver -> rangeIterOwner receiver.Type)
+
                     let boundValue =
                         match boundTarget with
                         | Ok target ->
@@ -7832,6 +8255,16 @@ module internal BodyBinding =
                         None
                     | Ok target, Ok value ->
                         match target.Kind, PlaceBinding.fieldRoot target with
+                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when writesRangeIterCursor target ->
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM206"
+                                    bodyTree
+                                    range
+                                    "RangeIter cursor fields are produced by Iter, StepBy and Rev"
+                            )
+
+                            None
                         | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), Some localId ->
                             match bodyState.Locals.Values |> Seq.tryFind (fun local -> local.Id = localId) with
                             | Some _ when crossesSharedView target ->
@@ -8121,14 +8554,52 @@ module internal BodyBinding =
                     bindStatement loopDepth (ForStatement(pattern, source, body, range))
                     |> Option.map (ConcurrencyBinding.awaitFor range)
                 | ForStatement(pattern, source, body, range) ->
+                    let isRangeOrIteratorType typeId =
+                        bodyRangeShape typeId |> Option.isSome
+                        || bodyRangeIterShape typeId |> Option.isSome
+
+                    let rec trySourceType syntax =
+                        match syntax with
+                        | NameExpression name when bodyState.Locals.ContainsKey name.Text ->
+                            Some bodyState.Locals[name.Text].Type
+                        | GroupedExpression(inner, _)
+                        | PassingExpression(_, inner, _) -> trySourceType inner
+                        | MemberExpression(receiver, Some fieldName, _) ->
+                            trySourceType receiver
+                            |> Option.bind (fun receiverType ->
+                                tryDefinition receiverType
+                                |> Option.bind (fun definition ->
+                                    definition.Fields
+                                    |> List.tryFind (fun field -> field.Name = fieldName.Text)
+                                    |> Option.map _.Type))
+                        | CallExpression(NameExpression name, _, _) ->
+                            bodyFindFunctionHeader name.Text
+                            |> Result.toOption
+                            |> Option.flatten
+                            |> Option.map _.ResultType
+                        | CallExpression(MemberExpression(receiver, Some methodName, _), _, _) ->
+                            trySourceType receiver
+                            |> Option.bind (fun receiverType ->
+                                bodyResolveOwnedFunction true receiverType methodName
+                                |> Result.toOption
+                                |> Option.flatten
+                                |> Option.map _.ResultType)
+                        | _ -> None
+
+                    let isRangeIteratorSource =
+                        RangeBinding.isIteratorSyntax isRangeOrIteratorType trySourceType
+
                     let alreadyIterator =
                         match source with
                         | CallExpression(MemberExpression(_, Some methodName, _), [], _) ->
                             methodName.Text = "Iter"
                             || methodName.Text = "Mut"
                             || methodName.Text = "IntoIter"
+                            || isRangeIteratorSource source
                         | PassingExpression(Take, CallExpression(MemberExpression(_, Some methodName, _), [], _), _) ->
                             methodName.Text = "IntoIter"
+                        | PassingExpression(_, inner, _) when isRangeIteratorSource inner -> true
+                        | _ when isRangeIteratorSource source -> true
                         | NameExpression name when
                             bodyState.Locals.ContainsKey name.Text
                             && bodyTryFixedArray bodyState.Locals[name.Text].Type |> Option.isSome
@@ -8141,6 +8612,7 @@ module internal BodyBinding =
                             | Some { Kind = ListType _ }
                             | Some { Kind = OwnedArrayType _ }
                             | Some { Kind = SmallListType _ } -> false
+                            | _ when (bodyRangeShape bodyState.Locals[name.Text].Type).IsSome -> false
                             | _ -> true
                         | _ -> false
 

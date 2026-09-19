@@ -183,7 +183,7 @@ origin/main and clean state. Never downgrade to deferred mode for convenience.
 
 Save `.buk/product-workers/S13/handoff.md`, then send
 `BUK SLICE PUBLISHED — S13` to coordinator task
-`01a09924-89fc-7940-8004-c61ebda768ed` on `local` using
+`01a0b937-a7ed-79b2-8f0d-1d062b950b88` on `local` using
 `send_message_to_thread`, with full publication/review/evidence identities and
 remaining limits. State that all commands/reviewers are finished and no further
 writes will occur; immediately finish. Use an attention callback only for a real

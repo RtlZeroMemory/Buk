@@ -47,7 +47,7 @@ export func WriteAll[W](change output: W, bytes: Span[u8])
     var written = InitialByteCount;
     while written < bytes.Count()
     {
-        let remaining = bytes.Suffix(written);
+        let remaining = bytes[written..];
         let count = output.Write(remaining) catch
         {
             error => fail WriteAllError[W.Error].Writer(take error),
@@ -80,7 +80,7 @@ export func Copy[R, W](change input: R, change output: W, change buffer: Mutable
         };
         if count > buffer.Count() { panic; }
         if count == NoProgressCount { return total; }
-        WriteAll(change output, buffer.AsSpan().Prefix(count)) catch
+        WriteAll(change output, buffer.AsSpan()[..count]) catch
         {
             .Writer(error) => fail CopyError[R.Error, W.Error].Writer(take error),
             .NoProgress => fail CopyError[R.Error, W.Error].NoProgress,

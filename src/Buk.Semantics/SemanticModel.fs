@@ -143,6 +143,11 @@ type BoundUnaryOperator =
     | BoundRetainedCallbackFinish of FunctionId
     | BoundProcessArgumentCount of FunctionId
     | BoundProcessArgument of FunctionId
+    | BoundRangeIsEmpty
+    | BoundRangeTryLength
+    | BoundRangeIter
+    | BoundRangeIterNext
+    | BoundRangeIterRev
 
 and IntegerConversionMode =
     | ExactIntegerConversion
@@ -253,6 +258,10 @@ type BoundBinaryOperator =
     | BoundRetainedCallbackStart of FunctionId
     | BoundScopeSpawn of FunctionId
     | BoundStructuredChildStart of FunctionId
+    | BoundRangeContains
+    | BoundRangeIterStepBy
+    | BoundSpanSlice
+    | BoundMutableSpanSlice
 
 type IntegerNamedOperation =
     | IntegerWrappingAdd
@@ -1118,7 +1127,8 @@ type BoundModule =
       ClosureAuthorityFacts: ClosureAuthorityFact list
       ExpressionInferenceFacts: ExpressionInferenceFact list
       CanonicalFixCandidates: CanonicalFixCandidate list
-      CanonicalDisjointFunctionId: FunctionId option }
+      CanonicalDisjointFunctionId: FunctionId option
+      UsizeRangeStartZeros: TextRange list }
 
 // Executable entry selection is separate from general module binding. Library
 // and non-entry workflows can carry the same BoundModule without a chosen Main.

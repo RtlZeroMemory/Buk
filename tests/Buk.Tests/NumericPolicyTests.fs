@@ -103,6 +103,102 @@ type NumericPolicyTests() =
         |> ignore
 
     [<Fact>]
+    member _.``numeric policy exempts only typed usize range Start zeros``() =
+        let kernelPrelude =
+            """
+export union Option[T] { None, Some(T) }
+export union Never {}
+export struct Range[T] { Start: T; End: T; }
+export struct RangeInclusive[T] { Start: T; Last: T; }
+export struct RangeIter[T] { NextValue: T; Stop: T; Step: usize; Ascending: bool; Exhausted: bool; }
+"""
+
+        let bindAndDiagnose source =
+            let text = $"module Main;{kernelPrelude}{source}"
+            let kernelText = text.Replace("module Main;", "module Std.Kernel;")
+
+            let program =
+                Helpers.bindKernelFixture (Helpers.semanticContext ()) text |> Helpers.get
+
+            let tree = Helpers.parse kernelText
+            let problems = NumericPolicy.diagnostics CancellationToken.None tree
+            kernelText, program, problems
+
+        let kernelText, program, problems =
+            bindAndDiagnose
+                """
+const Done: i32 = 1;
+func Take(values: Range[usize]): bool {
+    return values.IsEmpty();
+}
+func Run(): i32 {
+    if Take(0..5) {
+        return Done;
+    }
+    return Done;
+}
+export func Main(): i32 {
+    return Run();
+}
+"""
+
+        Assert.Empty (Helpers.parse kernelText).Diagnostics
+        Assert.NotEmpty program.Module.UsizeRangeStartZeros
+
+        let recorded =
+            program.Module.UsizeRangeStartZeros
+            |> List.map (fun range -> kernelText.Substring(range.Start, range.Length))
+
+        Assert.Equal<string list>([ "0" ], recorded)
+
+        let before =
+            problems
+            |> List.map (fun problem -> kernelText.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
+
+        Assert.Equal<string list>([ "0"; "5" ], before)
+
+        let remaining =
+            NumericPolicy.exemptStructuralZeros program.Module.UsizeRangeStartZeros problems
+            |> List.map (fun problem -> kernelText.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
+
+        Assert.Equal<string list>([ "5" ], remaining)
+
+        let _, i32Program, i32Problems =
+            bindAndDiagnose
+                """
+const Done: i32 = 1;
+func Probe(): i32 {
+    let values = 0..5;
+    return Done;
+}
+export func Main(): i32 {
+    return Probe();
+}
+"""
+
+        Assert.Empty i32Program.Module.UsizeRangeStartZeros
+
+        Assert.Equal(2, i32Problems.Length)
+
+        Assert.Equal(
+            i32Problems.Length,
+            (NumericPolicy.exemptStructuralZeros i32Program.Module.UsizeRangeStartZeros i32Problems).Length
+        )
+
+    [<Fact>]
+    member _.``numeric policy report reader rejects a well-formed v1 schema``() =
+        let hash = String.replicate 64 "a"
+
+        let json =
+            sprintf
+                """{"schemaVersion":"buk.numeric-policy.v1","root":"C:/policy-root","inventoryIdentity":"%s","strict":false,"compliant":true,"violations":0,"mirWork":0,"importedBytes":0,"inputs":[],"files":[],"qualifications":[],"unqualifiedSources":[]}"""
+                hash
+
+        let path = Path.Combine(temporaryInventory (), "report.json")
+        File.WriteAllText(path, json)
+        Assert.True(Service.readNumericPolicyReport path |> Result.isError)
+
+    [<Fact>]
     member _.``numeric policy inventory discovers all roots targets and generated source``() =
         let root = temporaryInventory ()
 
@@ -359,6 +455,35 @@ type NumericPolicyTests() =
             fun value ->
                 value.Path = source
                 && value.Sha256 = (File.ReadAllBytes source |> ContentHash.ofBytes |> ContentHash.value)
+        )
+
+    [<Fact>]
+    member _.``numeric policy qualifies canonical usize range Start zero end to end``() =
+        let root = temporaryInventory ()
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let packageRoot = Path.Combine(root, "Std.Kernel")
+        let sourceRoot = Path.Combine(packageRoot, "src")
+        Directory.CreateDirectory sourceRoot |> ignore
+
+        let manifest = Path.Combine(packageRoot, "buk.toml")
+        let source = Path.Combine(sourceRoot, "kernel.buk")
+        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), manifest)
+        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"), source)
+
+        for target in Target.admittedTargets do
+            Service.grantResolvedAuthorityForTarget target.Triple manifest [ "Buk.Std.Kernel" ]
+            |> Helpers.get
+            |> ignore
+
+        let report = Service.numericPolicy root true |> Helpers.get
+
+        Assert.True(report.Compliant, sprintf "%A" report)
+        Assert.Equal(0, report.Violations)
+        Assert.Empty report.UnqualifiedSources
+
+        Assert.All(
+            report.Qualifications,
+            fun qualification -> Assert.True(qualification.Passed, sprintf "%A" qualification)
         )
 
     [<Theory>]

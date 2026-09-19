@@ -578,7 +578,7 @@ func Advance(change state: DirectoryState): bool fails FileError
         let directory = FindDataIsDirectory(self.Value.Data);
         let reparsePoint = FindDataIsReparsePoint(self.Value.Data);
         let fullName = self.Value.Data.FileName.AsSpan();
-        let name = fullName.Prefix(count);
+        let name = fullName[..count];
         let entry = DirectoryEntry { Value: DirectoryEntryValue {
             Name: name,
             Directory: directory,

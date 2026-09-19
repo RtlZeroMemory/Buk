@@ -100,6 +100,12 @@ type SemanticClosureTests() =
 
         Assert.Equal("Std.Kernel", module'.Name)
 
+        let actualTypes =
+            (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))
+            |> List.map _.Name
+            |> List.filter (fun name -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
+            |> List.sort
+
         Assert.Equal<string list>(
             [ "CapacityError"
               "DisjointIndexError"
@@ -112,12 +118,12 @@ type SemanticClosureTests() =
               "Option"
               "Ordering"
               "PanicReport"
+              "Range"
+              "RangeInclusive"
+              "RangeIter"
               "Rejected"
               "Result" ],
-            (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))
-            |> List.map _.Name
-            |> List.filter (fun name -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
-            |> List.sort
+            actualTypes
         )
 
         Assert.Equal<string list>(

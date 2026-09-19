@@ -279,6 +279,7 @@ and ExpressionSyntax =
     | LabeledExpression of Token * ExpressionSyntax * TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
+    | RangeExpression of ExpressionSyntax * ExpressionSyntax * bool * TextRange
     | GroupedExpression of ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
     | MemberExpression of ExpressionSyntax * Token option * TextRange
@@ -793,6 +794,7 @@ module Parser =
         | LabeledExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
+        | RangeExpression(_, _, _, range)
         | GroupedExpression(_, range)
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
@@ -1431,6 +1433,18 @@ module Parser =
 
             left
 
+        and ungroupedRange expression =
+            match expression with
+            | RangeExpression _ -> true
+            | _ -> false
+
+        and rejectMixedRangeComparison range left right =
+            if ungroupedRange left || ungroupedRange right then
+                diagnostics.Add
+                    { Id = "SYN200"
+                      Range = range
+                      Message = "range and comparison operators require parentheses when mixed" }
+
         and parseEquality () =
             let mutable left = parseComparison ()
             let mutable depth = 0
@@ -1441,14 +1455,16 @@ module Parser =
                     let start = expressionStart left
                     let operator = if at EqualEqual then EqualTo else NotEqualTo
                     advance () |> ignore
-                    left <- BinaryExpression(left, operator, parseComparison (), rangeFrom start)
+                    let right = parseComparison ()
+                    rejectMixedRangeComparison (rangeFrom start) left right
+                    left <- BinaryExpression(left, operator, right, rangeFrom start)
                 else
                     recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
 
             left
 
         and parseComparison () =
-            let mutable left = parseBitOr ()
+            let mutable left = parseRange ()
             let mutable running = true
             let mutable depth = 0
 
@@ -1484,13 +1500,38 @@ module Parser =
                         depth <- depth + 1
                         let start = expressionStart left in
                         advance () |> ignore
-                        left <- BinaryExpression(left, operator, parseBitOr (), rangeFrom start)
+                        let right = parseRange ()
+                        rejectMixedRangeComparison (rangeFrom start) left right
+                        left <- BinaryExpression(left, operator, right, rangeFrom start)
                     | Some _ ->
                         recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
                         running <- false
                     | None -> running <- false
 
             left
+
+        and parseRange () =
+            let left = parseBitOr ()
+
+            if at DotDot || at DotDotEqual then
+                let start = expressionStart left
+                let inclusive = at DotDotEqual
+                advance () |> ignore
+                let right = parseBitOr ()
+                let value = RangeExpression(left, right, inclusive, rangeFrom start)
+
+                if at DotDot || at DotDotEqual then
+                    diagnostics.Add
+                        { Id = "SYN201"
+                          Range = (current ()).Range
+                          Message = "range operators are nonassociative" }
+
+                    advance () |> ignore
+                    parseBitOr () |> ignore
+
+                value
+            else
+                left
 
         and isUngroupedArithmetic expression =
             match expression with

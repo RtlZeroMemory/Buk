@@ -1903,11 +1903,19 @@ module internal ProjectionIndexVerify =
                         expected.Fields
                         |> List.tryFindIndex (fst >> (=) field.Name)
                         |> Option.bind (fun fieldIndex ->
-                            let _, parameterIndex = expected.Fields[fieldIndex]
-
-                            parameter parameterIndex
-                            |> Option.filter ((=) field.TypeKey)
-                            |> Option.map (fun _ -> field.Name)))
+                            match expected.Fields[fieldIndex] with
+                            | _, GenericArgument parameterIndex ->
+                                parameter parameterIndex
+                                |> Option.filter ((=) field.TypeKey)
+                                |> Option.map (fun _ -> field.Name)
+                            | _, BuiltinField identity ->
+                                if
+                                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value field.TypeKey) = Some
+                                        identity
+                                then
+                                    Some field.Name
+                                else
+                                    None))
 
                 let cases =
                     type'.Cases

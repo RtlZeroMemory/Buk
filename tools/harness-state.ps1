@@ -291,7 +291,7 @@ function Assert-ReceiptNumericPolicyEvidence([string] $ProfileName, $Results, [s
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
         (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $record.sha256) { throw 'numeric-policy report is missing or changed' }
     $report = Read-Json $path
-    if ($report.schemaVersion -cne 'buk.numeric-policy.v1' -or $report.root -cne $root -or
+    if ($report.schemaVersion -cne 'buk.numeric-policy.v2' -or $report.root -cne $root -or
         $report.strict -isnot [bool] -or $report.strict -ne ($mode -eq 'strict') -or
         $report.inventoryIdentity -cne $record.inventoryIdentity -or
         $report.compliant -isnot [bool] -or $report.compliant -ne $record.compliant -or
@@ -748,7 +748,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         $policyRoot = [IO.Path]::GetFullPath((Join-Path $temporaryRoot 'lib'))
         $policyPath = Join-Path $temporaryRoot '.buk/numeric-policy-fixture.json'
         # Synthetic report metadata exercises refusal paths only, never compiler compliance.
-        $policyReport = [ordered]@{ schemaVersion = 'buk.numeric-policy.v1'; root = $policyRoot; strict = $false; inventoryIdentity = 'a' * 64; compliant = $true; violations = 0; files = @(); qualifications = @(); unqualifiedSources = @() }
+        $policyReport = [ordered]@{ schemaVersion = 'buk.numeric-policy.v2'; root = $policyRoot; strict = $false; inventoryIdentity = 'a' * 64; compliant = $true; violations = 0; files = @(); qualifications = @(); unqualifiedSources = @() }
         Write-HarnessJson $policyPath $policyReport
         $policyRecord = [ordered]@{ path = '.buk/numeric-policy-fixture.json'; sha256 = (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant(); mode = 'report'; root = $policyRoot; inventoryIdentity = $policyReport.inventoryIdentity; compliant = $true; violations = 0 }
         $policyCommand = [ordered]@{ executable = 'bukc'; arguments = @('numeric-policy', $policyRoot, '--out', $policyPath) }

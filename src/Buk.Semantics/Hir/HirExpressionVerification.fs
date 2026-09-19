@@ -2313,12 +2313,39 @@ module internal HirExpressionVerification =
                 Error "HIR083 unsafe evidence does not authenticate this raw span reconstruction site"
             | HirBinary(left, (HirSpanPrefix | HirSpanSuffix), right) ->
                 match Map.tryFind left.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
-                | Some { Kind = HirSpan payload }, Some { Kind = HirSpan result } when
+                | Some { Kind = HirSpan payload }, Some { Kind = HirSpan result }
+                | Some { Kind = HirMutableSpan payload }, Some { Kind = HirMutableSpan result } when
                     payload = result && right.Type = builtins.USize
                     ->
                     verifyExpression locals left
                     |> Result.bind (fun () -> verifyExpression locals right)
                 | _ -> Error "HIR055 invalid Span partition"
+            | HirBinary(left, (HirSpanSlice | HirMutableSpanSlice as operation), right) ->
+                let applicationPayload identity typeId =
+                    match Map.tryFind identity program.AuthenticatedTypes, Map.tryFind typeId applications with
+                    | Some template, Some application when
+                        application.TemplateTypeId = template && application.Arguments.Length = 1
+                        ->
+                        Some application.Arguments.Head
+                    | _ -> None
+
+                let admitted =
+                    match
+                        operation,
+                        Map.tryFind left.Type typeDefinitions |> Option.map _.Kind,
+                        Map.tryFind expression.Type typeDefinitions |> Option.map _.Kind,
+                        applicationPayload RangeType right.Type
+                    with
+                    | HirSpanSlice, Some(HirSpan payload), Some(HirSpan result), Some boundPayload
+                    | HirMutableSpanSlice, Some(HirMutableSpan payload), Some(HirMutableSpan result), Some boundPayload ->
+                        payload = result && boundPayload = builtins.USize
+                    | _ -> false
+
+                if admitted then
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                else
+                    Error "HIR055 invalid span slice"
             | HirBinary(left, HirMutableSpanSplitAt, right) ->
                 match left.Kind, Map.tryFind expression.Type typeDefinitions with
                 | HirTransfer(true, _, source), Some { Kind = HirTuple [ first; second ] } ->
@@ -2490,6 +2517,46 @@ module internal HirExpressionVerification =
                     |> Result.bind (fun () -> verifyExpression locals right)
                 | _ -> Error "HIR060 invalid raw pointer offset"
             | HirBinary(_, (HirAnd | HirOr), _) -> verifyCondition locals expression |> Result.map ignore
+            | HirBinary(left, HirRangeContains, right) ->
+                let applicationPayload identity typeId =
+                    match Map.tryFind identity program.AuthenticatedTypes, Map.tryFind typeId applications with
+                    | Some template, Some application when
+                        application.TemplateTypeId = template && application.Arguments.Length = 1
+                        ->
+                        Some application.Arguments.Head
+                    | _ -> None
+
+                let payload =
+                    applicationPayload RangeType left.Type
+                    |> Option.orElseWith (fun () -> applicationPayload RangeInclusiveType left.Type)
+
+                match payload with
+                | Some payload when
+                    (IntegerConversion.admitted builtins payload).IsSome
+                    && right.Type = payload
+                    && expression.Type = builtins.Bool
+                    ->
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                | _ -> Error "HIR080 invalid range Contains"
+            | HirBinary(left, HirRangeIterStepBy, right) ->
+                let applicationPayload identity typeId =
+                    match Map.tryFind identity program.AuthenticatedTypes, Map.tryFind typeId applications with
+                    | Some template, Some application when
+                        application.TemplateTypeId = template && application.Arguments.Length = 1
+                        ->
+                        Some application.Arguments.Head
+                    | _ -> None
+
+                match applicationPayload RangeIterType left.Type with
+                | Some payload when
+                    (IntegerConversion.admitted builtins payload).IsSome
+                    && right.Type = builtins.USize
+                    && expression.Type = left.Type
+                    ->
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                | _ -> Error "HIR080 invalid range StepBy"
             | HirBinary(left, operation, right) ->
                 let integer typeId =
                     (IntegerConversion.admitted builtins typeId).IsSome
@@ -2545,6 +2612,14 @@ module internal HirExpressionVerification =
                 else
                     verifyExpression locals left
                     |> Result.bind (fun () -> verifyExpression locals right)
+            | HirProduct(typeId, _) when
+                Map.tryFind RangeIterType program.AuthenticatedTypes
+                |> Option.exists (fun template ->
+                    Map.tryFind typeId applications
+                    |> Option.exists (fun application ->
+                        application.TemplateTypeId = template && application.Arguments.Length = 1))
+                ->
+                Error "HIR009 invalid product type"
             | HirProduct(typeId, values) when typeId = expression.Type ->
                 match Map.tryFind typeId typeDefinitions with
                 | Some definition when
@@ -3001,6 +3076,53 @@ module internal HirExpressionVerification =
                   [ left; right ] when integer left.Type && left.Type = right.Type && expression.Type = left.Type ->
                     verifyOperands 2
                 | _ -> Error "HIR007 invalid binary operation"
+            | HirUnary((HirRangeIsEmpty | HirRangeTryLength | HirRangeIter | HirRangeIterNext | HirRangeIterRev as operation),
+                       operand) ->
+                let applicationPayload identity typeId =
+                    match Map.tryFind identity program.AuthenticatedTypes, Map.tryFind typeId applications with
+                    | Some template, Some application when
+                        application.TemplateTypeId = template && application.Arguments.Length = 1
+                        ->
+                        Some application.Arguments.Head
+                    | _ -> None
+
+                let rangePayload typeId =
+                    applicationPayload RangeType typeId
+                    |> Option.orElseWith (fun () -> applicationPayload RangeInclusiveType typeId)
+
+                let integer payload =
+                    (IntegerConversion.admitted builtins payload).IsSome
+
+                match
+                    operation,
+                    rangePayload operand.Type,
+                    applicationPayload RangeIterType operand.Type,
+                    applicationPayload RangeIterType expression.Type
+                with
+                | HirRangeIsEmpty, Some payload, _, _ when integer payload && expression.Type = builtins.Bool ->
+                    verifyExpression locals operand
+                | HirRangeTryLength, Some payload, _, _ when
+                    integer payload && validOptionApplication builtins.USize expression.Type
+                    ->
+                    verifyExpression locals operand
+                | HirRangeIter, Some payload, _, Some resultPayload when integer payload && payload = resultPayload ->
+                    verifyExpression locals operand
+                | HirRangeIterRev, Some payload, _, Some resultPayload when integer payload && payload = resultPayload ->
+                    verifyExpression locals operand
+                | HirRangeIterRev, None, Some payload, Some resultPayload when
+                    integer payload && payload = resultPayload && operand.Type = expression.Type
+                    ->
+                    verifyExpression locals operand
+                | HirRangeIterNext, None, Some payload, _ ->
+                    match operand.Kind with
+                    | HirLocal local when
+                        Map.tryFind local locals |> Option.exists snd
+                        && integer payload
+                        && validOptionApplication payload expression.Type
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR080 invalid range operation"
+                | _ -> Error "HIR080 invalid range operation"
             | HirAwait(_, value) when
                 value.Type = expression.Type
                 && (match value.Kind with
