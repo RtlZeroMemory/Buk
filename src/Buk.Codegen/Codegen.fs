@@ -18,13 +18,22 @@ type VerifiedCodegenUnit = private VerifiedCodegenUnit of CodegenUnit
 
 [<RequireQualifiedAccess>]
 module Abi =
-    // The native route supplies this exact toolchain identity from the linker bytes.
-    // Keeping the admission value pinned prevents a stale but well-shaped hash from qualifying O2.
+    // The host supplies this identity from the selected linker bytes. The prefix is
+    // compiler policy; the hash is an observed input, not a machine allowlist.
     let private admittedToolchainPrefix = "dotnet-10.0.303|llvm-20.1.2|linker:"
 
-    let private admittedToolchainIdentity =
-        admittedToolchainPrefix
-        + "89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+    let private isHex value =
+        (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f')
+
+    let private validToolchainIdentity (value: string) =
+        if
+            String.IsNullOrWhiteSpace value
+            || not (value.StartsWith(admittedToolchainPrefix, StringComparison.Ordinal))
+        then
+            false
+        else
+            let hash = value.Substring admittedToolchainPrefix.Length
+            hash.Length = 64 && hash |> Seq.forall isHex
 
     let toolchainIdentity linkerHash = admittedToolchainPrefix + linkerHash
 
@@ -64,9 +73,7 @@ module Abi =
         else
             Error $"CGN002 unsupported compiler profile '{loaderProfile}'"
 
-    let private validPolicy policy =
-        let validToolchainIdentity (value: string) = value = admittedToolchainIdentity
-
+    let private validPolicy observation policy =
         let stableFields =
             policy.TargetCpu = "generic"
             && policy.TargetFeatures = ""
@@ -84,9 +91,11 @@ module Abi =
             | _ -> false
 
         let toolchainBound =
-            match policy.Profile, policy.ToolchainIdentity with
-            | Baseline, "unbound" -> true
-            | _, value -> validToolchainIdentity value
+            match observation, policy.Profile, policy.ToolchainIdentity with
+            | None, Baseline, "unbound" -> true
+            | Some observed, (Baseline | O2), value ->
+                validToolchainIdentity value && ToolchainObservation.value observed = value
+            | _ -> false
 
         not (String.IsNullOrWhiteSpace policy.ToolchainIdentity)
         && toolchainBound
@@ -94,8 +103,8 @@ module Abi =
         && stableFields
         && pipeline
 
-    let planWithPolicy policy mir =
-        if not (validPolicy policy) then
+    let private planWithObservation observation policy mir =
+        if not (validPolicy observation policy) then
             Error "CGN003 codegen policy does not match the admitted MIR target"
         else
             AbiPlanning.plan policy.Target mir
@@ -111,10 +120,11 @@ module Abi =
                       Layout = layoutPlan
                       Abi = abiPlan
                       Runtime = runtime
-                      Policy = policy }))
+                      Policy = policy
+                      ToolchainObservation = observation }))
 
     let plan target mir =
-        planWithPolicy (baseline target "unbound") mir
+        planWithObservation None (baseline target "unbound") mir
 
     let loaderProfile (profile: string) =
         match profile.Trim().ToLowerInvariant() with
@@ -122,12 +132,17 @@ module Abi =
         | "o2" -> Ok "o2"
         | value -> Error $"CGN002 unsupported optimization profile '{value}'"
 
-    let planForLoaderProfile loaderProfile target toolchainIdentity mir =
-        policyForLoaderProfile loaderProfile target toolchainIdentity
-        |> Result.bind (fun policy -> planWithPolicy policy mir)
+    let planForLoaderProfile loaderProfile target observation mir =
+        let toolchainIdentity = ToolchainObservation.value observation
+
+        if not (validToolchainIdentity toolchainIdentity) then
+            Error "CGN001 toolchain identity is missing or malformed"
+        else
+            policyForLoaderProfile loaderProfile target toolchainIdentity
+            |> Result.bind (fun policy -> planWithObservation (Some observation) policy mir)
 
     let verify unit =
-        planWithPolicy unit.Policy unit.Mir = Ok unit
+        planWithObservation unit.ToolchainObservation unit.Policy unit.Mir = Ok unit
 
     let admit unit =
         if verify unit then Some(VerifiedCodegenUnit unit) else None

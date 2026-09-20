@@ -442,7 +442,46 @@ module internal LlvmStorage =
         (systemContextType: LLVMTypeRef)
         =
         let trapType = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
-        let trapFunction = llvmModule.AddFunction("llvm.trap", trapType)
+
+        let trapFunction =
+            match unit.Abi.ProcessExitSymbol with
+            | Some processExitSymbol ->
+                let exitType =
+                    LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
+
+                let exitFunction =
+                    let existing = llvmModule.GetNamedFunction processExitSymbol
+
+                    if existing.Handle = IntPtr.Zero then
+                        llvmModule.AddFunction(processExitSymbol, exitType)
+                    else
+                        existing
+
+                let trap = llvmModule.AddFunction("buk.trap", trapType)
+
+                if emitStartup then
+                    let block = context.AppendBasicBlock(trap, "entry")
+
+                    use builder = context.CreateBuilder()
+                    builder.PositionAtEnd block
+
+                    builder.BuildCall2(
+                        exitType,
+                        exitFunction,
+                        [| LLVMValueRef.CreateConstInt(
+                               context.Int32Type,
+                               uint64 (uint32 (unit.Abi.PanicExitCode + 2)),
+                               false
+                           ) |],
+                        ""
+                    )
+                    |> ignore
+
+                    builder.BuildUnreachable() |> ignore
+
+                trap
+            | None -> llvmModule.AddFunction("llvm.trap", trapType)
+
         let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
         let systemContextPointerType = LLVMTypeRef.CreatePointer(systemContextType, 0u)
         let processArguments = unit.Abi.ProcessArguments

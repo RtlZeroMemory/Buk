@@ -17,8 +17,10 @@ module Abi =
     val plan: TargetIdentity -> VerifiedCodegenReady -> Result<CodegenUnit, string>
     val toolchainIdentity: string -> string
     val loaderProfile: string -> Result<string, string>
-    val planWithPolicy: CodegenPolicy -> VerifiedCodegenReady -> Result<CodegenUnit, string>
-    val planForLoaderProfile: string -> TargetIdentity -> string -> VerifiedCodegenReady -> Result<CodegenUnit, string>
+
+    val planForLoaderProfile:
+        string -> TargetIdentity -> ToolchainObservation -> VerifiedCodegenReady -> Result<CodegenUnit, string>
+
     val verify: CodegenUnit -> bool
     val admit: CodegenUnit -> VerifiedCodegenUnit option
     val value: VerifiedCodegenUnit -> CodegenUnit

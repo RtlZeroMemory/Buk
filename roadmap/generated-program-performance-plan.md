@@ -46,6 +46,15 @@ native equivalence/negative matrix. It does not select a new default, add O3 or
 size profiles, change ISA targeting, add LTO/PGO, or claim a speedup. Those are
 separate follow-up decisions after the published evidence.
 
+The S17 toolchain-admission closure binds each baseline/O2 plan to the selected
+host linker observation and rejects malformed, missing, stale or mismatched
+facts at the existing opaque admission boundary. The retained predecessor
+measurement remains bounded evidence only: its single basic sample has no
+warmups or repeated corpus, does not freeze the initial kernel set or assembly
+comparison, and does not establish a default or speedup. Not frozen/measured
+is not a semantic claim of unsupported behavior; the remaining OPT-GEN-001
+qualification stays open.
+
 ## OPT-GEN-002 — verified facts, lifetimes and branch evidence
 
 **Depends on:** OPT-GEN-001, published S13 callable/partition/backing contracts, and the qualified generic/opaque/import contracts actually consumed by the chosen optimization workload.

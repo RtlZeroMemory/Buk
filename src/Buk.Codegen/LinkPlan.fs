@@ -15,6 +15,7 @@ open Buk.Project
 type LinkPlan =
     { Target: TargetIdentity
       LinkerPath: string
+      LinkerIdentity: ContentHash option
       ObjectPaths: string list
       OutputPath: string
       EntrySymbol: string
@@ -190,8 +191,16 @@ module LinkPlan =
                     @ nativeArguments
                     @ systemLibraries
 
+                let fullLinkerPath = Path.GetFullPath linkerPath
+
                 { Target = target
-                  LinkerPath = Path.GetFullPath linkerPath
+                  LinkerPath = fullLinkerPath
+                  LinkerIdentity =
+                    if File.Exists fullLinkerPath then
+                        use linker = File.OpenRead fullLinkerPath
+                        Some(ContentHash.ofStream linker)
+                    else
+                        None
                   ObjectPaths = objectPaths |> List.map Path.GetFullPath
                   OutputPath = Path.GetFullPath outputPath
                   EntrySymbol =
@@ -252,8 +261,14 @@ module LinkPlan =
                  not (linkerName.Equals("clang", StringComparison.OrdinalIgnoreCase)))
         then
             Error $"LNK003 target requires {plan.Target.LinkerKind}"
-        elif not (File.Exists plan.LinkerPath) then
+        elif not (File.Exists plan.LinkerPath) || plan.LinkerIdentity.IsNone then
             Error "LNK004 linker does not exist"
+        elif
+            plan.LinkerIdentity
+            <> (use linker = File.OpenRead plan.LinkerPath
+                Some(ContentHash.ofStream linker))
+        then
+            Error "LNK012 linker identity changed"
         elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
             Error "LNK005 object file does not exist"
         elif expectedArguments <> Ok plan.Arguments then
@@ -319,5 +334,10 @@ module LinkPlan =
             Error "LNK008 System import library identity changed"
         else
             Ok(VerifiedLinkPlan plan)
+
+    let matchesToolchainIdentity expected (plan: LinkPlan) =
+        match plan.LinkerIdentity with
+        | Some identity -> Abi.toolchainIdentity (ContentHash.value identity) = expected
+        | None -> false
 
     let value (VerifiedLinkPlan plan) = plan

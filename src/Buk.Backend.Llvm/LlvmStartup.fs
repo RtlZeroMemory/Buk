@@ -50,7 +50,15 @@ module internal LlvmStartup =
                 let exitType =
                     LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
 
-                exitType, llvmModule.AddFunction(symbol, exitType))
+                let exitFunction =
+                    let existing = llvmModule.GetNamedFunction symbol
+
+                    if existing.Handle = IntPtr.Zero then
+                        llvmModule.AddFunction(symbol, exitType)
+                    else
+                        existing
+
+                exitType, exitFunction)
 
         let finishStartup (builder: LLVMBuilderRef) result =
             match processExit with

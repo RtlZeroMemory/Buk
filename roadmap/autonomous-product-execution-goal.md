@@ -197,3 +197,11 @@ LTO/PGO and OPT-GEN-002 remain later. Strict `stdlib-core` S3, three independent
 final reviews, harness publication and the S17 handoff are required; no Linux or
 positive-speedup claim is implied without executed evidence. See [generated
 program performance plan](generated-program-performance-plan.md#s17-focused-split--opt-gen-001-part-a).
+
+The S17 toolchain-admission closure is a bounded repair within OPT-GEN-001
+part A: fresh host linker observations now bind baseline and opt-in O2 plans
+through the existing opaque Codegen admission route. It does not complete
+OPT-GEN-001. The predecessor's one-sample measurement remains retained but
+not frozen/measured for the initial kernel corpus, assembly inspection,
+comparison or default selection; that limitation is not semantic
+"unsupported" evidence and remains for the next qualification task.

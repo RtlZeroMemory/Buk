@@ -3,6 +3,9 @@
     <ProjectReference Include="..\Buk.Mir\Buk.Mir.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="bukc" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="RuntimePlanModel.fs" />
     <Compile Include="CodegenModel.fs" />
     <Compile Include="LinkPlanModel.fs" />

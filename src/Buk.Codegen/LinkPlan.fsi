@@ -13,6 +13,7 @@ open Buk.Project
 type LinkPlan =
     { Target: TargetIdentity
       LinkerPath: string
+      LinkerIdentity: ContentHash option
       ObjectPaths: string list
       OutputPath: string
       EntrySymbol: string
@@ -43,4 +44,5 @@ module LinkPlan =
             Result<LinkPlan, string>
 
     val verify: ResolvedLinkInputs -> LinkPlan -> Result<VerifiedLinkPlan, string>
+    val matchesToolchainIdentity: string -> LinkPlan -> bool
     val value: VerifiedLinkPlan -> LinkPlan

@@ -15,6 +15,20 @@ open Buk.Project
 open Buk.Mir
 open Buk.Semantics
 
+// What this type is: the linker identity observed at the host boundary.
+// What it does: binds a loader-profile CodegenUnit to the immutable observation used to plan it.
+// Why and how: its private case prevents raw plan consumers from manufacturing a mismatched fact.
+type ToolchainObservation = private ToolchainObservation of string
+
+// What this module is: the observation accessor owned by Codegen.
+// What it does: exposes the identity only to the admission owner.
+// Why and how: construction remains private so verification compares policy to the bound fact.
+[<RequireQualifiedAccess>]
+module internal ToolchainObservation =
+    let internal create identity = ToolchainObservation identity
+
+    let value (ToolchainObservation identity) = identity
+
 // What this module is: ValueLayout is the shared builtin size table.
 // What it does: Returns fixed layouts or target-specific C scalar layouts.
 // Why and how: None delegates nominal layout to its owner; target errors remain errors.
@@ -339,7 +353,8 @@ type CodegenUnit =
       Layout: LayoutPlan
       Abi: AbiPlan
       Runtime: RuntimePrimitivePlan
-      Policy: CodegenPolicy }
+      Policy: CodegenPolicy
+      ToolchainObservation: ToolchainObservation option }
 
 and OptimizationProfile =
     | Baseline

@@ -72,6 +72,7 @@ type ParameterRole =
     | StorageDestination
 
 open System
+open System.IO
 open System.Security.Cryptography
 open System.Text
 
@@ -92,6 +93,9 @@ type ContentHash = private ContentHash of string
 module ContentHash =
     let ofBytes (bytes: byte array) =
         ContentHash(Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant())
+
+    let ofStream (stream: Stream) =
+        ContentHash(Convert.ToHexString(SHA256.HashData stream).ToLowerInvariant())
 
     let ofString (value: string) =
         value |> Encoding.UTF8.GetBytes |> ofBytes

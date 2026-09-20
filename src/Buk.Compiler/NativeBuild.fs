@@ -94,7 +94,7 @@ module internal NativeBuild =
                                     (FfiBindgen.authenticateTrusted session.Snapshot)
                                     (FfiBindgen.authenticateCanonicalStd session.Snapshot)
                                     session.Snapshot.Profile
-                                    session.Snapshot.ToolchainIdentity
+                                    (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
                                     true
                                     None
                                     session.Snapshot.Target
@@ -157,7 +157,10 @@ module internal NativeBuild =
                                 work.Queries.Measure(
                                     "link-verify",
                                     fun () ->
-                                        CompilationHost.verifyLinkPlan plan |> Result.mapError InfrastructureFailure
+                                        CompilationHost.verifyLinkPlanForToolchain
+                                            session.Snapshot.ToolchainIdentity
+                                            plan
+                                        |> Result.mapError InfrastructureFailure
                                 ))
                             |> Result.bind (fun verifiedPlan ->
                                 let plan = LinkPlan.value verifiedPlan

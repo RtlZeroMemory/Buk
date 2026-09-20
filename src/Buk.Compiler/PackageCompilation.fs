@@ -481,7 +481,7 @@ module internal PackageCompilation =
                                 Abi.planForLoaderProfile
                                     snapshot.Profile
                                     snapshot.Target
-                                    snapshot.ToolchainIdentity
+                                    (ToolchainObservation.create snapshot.ToolchainIdentity)
                                     mir
                         )
                         |> Result.mapError InfrastructureFailure
@@ -777,7 +777,7 @@ module internal PackageCompilation =
                             (FfiBindgen.authenticateTrustedIn root snapshot)
                             (FfiBindgen.authenticateCanonicalStdIn root snapshot)
                             root.Profile
-                            root.ToolchainIdentity
+                            (ToolchainObservation.create root.ToolchainIdentity)
                             false
                             (Some package)
                             snapshot.Target

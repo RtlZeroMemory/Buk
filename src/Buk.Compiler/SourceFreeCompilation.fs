@@ -198,7 +198,7 @@ module internal SourceFreeCompilationHost =
         trustedAuthority
         canonicalStdAuthority
         loaderProfile
-        toolchainIdentity
+        toolchainObservation
         requireExecutable
         package
         target
@@ -378,7 +378,7 @@ module internal SourceFreeCompilationHost =
                     |> Result.bind (fun mir ->
                         work.Queries.Measure(
                             "source-free-abi-plan",
-                            fun () -> Abi.planForLoaderProfile loaderProfile target toolchainIdentity mir
+                            fun () -> Abi.planForLoaderProfile loaderProfile target toolchainObservation mir
                         )
                         |> Result.bind (fun unit ->
                             let planned =
@@ -485,22 +485,25 @@ module internal SourceFreeCompilationHost =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
-        querySourceFree work (fun () ->
-            compileSourceFreeModules
-                work
-                None
-                ""
-                None
-                None
-                None
-                "release"
-                "unbound"
-                requireExecutable
-                package
-                target
-                fileId
-                source
-                [ requiredDeclarations, dependency ])
+        match findLinker () with
+        | None -> Error(ConsumerVerification "TOOL001 native linker was not found")
+        | Some linker ->
+            querySourceFree work (fun () ->
+                compileSourceFreeModules
+                    work
+                    None
+                    ""
+                    None
+                    None
+                    None
+                    "release"
+                    (toolchainObservation linker)
+                    requireExecutable
+                    package
+                    target
+                    fileId
+                    source
+                    [ requiredDeclarations, dependency ])
 
     let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
         compileSourceFreeModule true None target fileId source requiredDeclarations dependency
@@ -513,7 +516,7 @@ module internal SourceFreeCompilationHost =
         | Error message, _ -> Error(ConsumerVerification message)
         | _, None -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | Ok selected, Some linker ->
-            let toolchain = toolchainIdentity linker
+            let observation = toolchainObservation linker
 
             let rec load context dependencies remaining =
                 match remaining with
@@ -591,7 +594,7 @@ module internal SourceFreeCompilationHost =
                         None
                         None
                         selected
-                        toolchain
+                        observation
                         true
                         None
                         target

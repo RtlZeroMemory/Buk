@@ -23,6 +23,9 @@ module internal LlvmModule =
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
 
+    // ponytail: one native-emission gate; use isolated compiler processes if throughput matters.
+    let private nativeEmissionGate = obj ()
+
     // Each scope owns one successful acquisition. An Error or thrown exception is
     // already the primary outcome; a failing cleanup must not replace it. On Ok,
     // cleanup failure escapes to the native-owner classifier. The broad handler
@@ -129,7 +132,7 @@ module internal LlvmModule =
 
                     Error $"LLVM007 pass pipeline '{pipeline}': {detail}")
 
-    let internal withModule
+    let private withModuleCore
         functionSymbols
         emitStartup
         (providedAsyncAbiAnchor: string option)
@@ -206,6 +209,25 @@ module internal LlvmModule =
         | :? DllNotFoundException as problem -> Error $"LLVM006 native library: {problem}"
         | :? EntryPointNotFoundException as problem -> Error $"LLVM006 native library: {problem}"
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
+
+    let internal withModule
+        functionSymbols
+        emitStartup
+        (providedAsyncAbiAnchor: string option)
+        (requiredAsyncAbiAnchors: string list)
+        needsTargetMachine
+        unit
+        action
+        =
+        lock nativeEmissionGate (fun () ->
+            withModuleCore
+                functionSymbols
+                emitStartup
+                providedAsyncAbiAnchor
+                requiredAsyncAbiAnchors
+                needsTargetMachine
+                unit
+                action)
 
     let render (unit: VerifiedCodegenUnit) =
         withModule (Abi.value unit).CExports true None [] false unit (fun llvmModule _ _ ->

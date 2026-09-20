@@ -117,7 +117,7 @@ module internal CompilationHost =
                 projectDiagnostic category problem)
             |> UserDiagnostics
 
-    let findLinker () =
+    let private discoverLinker () =
         let windows = OperatingSystem.IsWindows()
 
         let start =
@@ -136,17 +136,19 @@ module internal CompilationHost =
         else
             None
 
+    let findLinker () = discoverLinker ()
+
     let toolchainIdentity linker =
         // Native requests repeatedly fingerprint the linker. Stream its bytes so
         // each request does not allocate a linker-sized object on the managed heap.
         use linkerStream = File.OpenRead linker
 
-        let linkerHash =
-            System.Security.Cryptography.SHA256.HashData linkerStream
-            |> Convert.ToHexString
-            |> fun hash -> hash.ToLowerInvariant()
+        let linkerHash = ContentHash.ofStream linkerStream |> ContentHash.value
 
         Abi.toolchainIdentity linkerHash
+
+    let toolchainObservation linker =
+        ToolchainObservation.create (toolchainIdentity linker)
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -415,6 +417,16 @@ module internal CompilationHost =
               SystemLibraryHashes = plan.SystemLibraryHashes
               SdkLibraries = sdk }
             plan
+
+    let verifyLinkPlanForToolchain expectedToolchainIdentity plan =
+        verifyLinkPlan plan
+        |> Result.bind (fun verified ->
+            let actual = LinkPlan.value verified
+
+            if LinkPlan.matchesToolchainIdentity expectedToolchainIdentity actual then
+                Ok verified
+            else
+                Error "LNK013 linker identity differs from the admitted toolchain")
 
     let measureJsonOptions () =
         JsonSerializerOptions(WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)

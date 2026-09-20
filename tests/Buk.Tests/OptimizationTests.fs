@@ -12,7 +12,6 @@ open System.IO
 open System.IO.Compression
 open System.Text.Json
 open Buk.Base
-open Buk.Backend.Llvm
 open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
@@ -23,29 +22,19 @@ open Xunit
 [<Trait("Slice", "optimization")>]
 type OptimizationTests() =
 
-    let toolchainIdentity =
-        let linkerHash =
-            Helpers.nativeLinker ()
-            |> File.ReadAllBytes
-            |> ContentHash.ofBytes
-            |> ContentHash.value
-
-        $"dotnet-10.0.303|llvm-20.1.2|linker:{linkerHash}"
-
     [<Fact; Trait("Category", "LLVM")>]
     member _.``O2 plan verifies and emits with an explicit identity``() =
-        let unit =
-            Abi.planForLoaderProfile "o2" Helpers.target toolchainIdentity (Helpers.codegenReady 42)
+        let root = Helpers.tempSourcePackage Helpers.canonical
+
+        let artifact =
+            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "o2"))
             |> Helpers.get
 
-        let artifact = Backend.emitObject unit |> Helpers.get
-
-        Assert.True(Abi.verify unit)
         Assert.Contains("o2|", artifact.CodegenIdentity)
         Assert.Contains("default<O2>", artifact.CodegenIdentity)
         Assert.False(String.Equals(artifact.RawLlvmText, artifact.LlvmText, StringComparison.Ordinal))
         Assert.NotEmpty artifact.RawLlvmText
-        Assert.NotEmpty artifact.ObjectBytes
+        Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
 
         let evidence =
             Path.Combine(
@@ -61,10 +50,25 @@ type OptimizationTests() =
         File.WriteAllText(Path.Combine(evidence, "o2-optimized.ll"), artifact.LlvmText)
 
     [<Fact; Trait("Category", "LLVM")>]
-    member _.``forged optimization policy is rejected at the codegen boundary``() =
-        let unit =
-            Abi.planForLoaderProfile "o2" Helpers.target toolchainIdentity (Helpers.codegenReady 42)
+    member _.``host observations bind baseline and O2 plans``() =
+        let root = Helpers.tempSourcePackage Helpers.canonical
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let baseline =
+            Service.buildWithOptimization "baseline" manifest (Path.Combine(root, "baseline"))
             |> Helpers.get
+
+        let o2 =
+            Service.buildWithOptimization "o2" manifest (Path.Combine(root, "o2"))
+            |> Helpers.get
+
+        Assert.Contains("baseline|", baseline.CodegenIdentity)
+        Assert.Contains("o2|", o2.CodegenIdentity)
+        Assert.False(String.Equals(baseline.CodegenIdentity, o2.CodegenIdentity, StringComparison.Ordinal))
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``forged optimization policy is rejected at the codegen boundary``() =
+        let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
 
         let forged =
             { unit with
@@ -83,21 +87,15 @@ type OptimizationTests() =
                             { unit.Policy.Target with
                                 Triple = "x86_64-unknown-linux-gnu" } } }
 
-        let forgedToolchain =
-            { unit with
-                Policy =
-                    { unit.Policy with
-                        ToolchainIdentity = "" } }
-
-        let forgedStaleToolchain =
-            { unit with
-                Policy =
-                    { unit.Policy with
-                        ToolchainIdentity = toolchainIdentity.Substring(0, toolchainIdentity.Length - 1) + "0" } }
-
         Assert.False(Abi.verify forgedTarget)
-        Assert.False(Abi.verify forgedToolchain)
-        Assert.False(Abi.verify forgedStaleToolchain)
+
+        Assert.False(
+            Abi.verify
+                { unit with
+                    Policy =
+                        { unit.Policy with
+                            ToolchainIdentity = "" } }
+        )
 
     [<Fact; Trait("Category", "Native")>]
     member _.``baseline and O2 native builds preserve the executable result``() =
@@ -300,21 +298,50 @@ type OptimizationTests() =
             Service.buildWithOptimization "o2" (Path.Combine(app, "buk.toml")) (Path.Combine(app, "out"))
             |> Helpers.get
 
-        let output = Path.Combine(app, "out")
         let consumerSource = File.ReadAllBytes(Path.Combine(app, "src", "main.buk"))
         File.Delete(Path.Combine(app, "src", "main.buk"))
         File.Delete(Path.Combine(library, "src", "lib.buk"))
 
         let package = StableKey.create "lib" |> Helpers.get
 
+        let profile = "o2"
+        let output = Path.Combine(app, "out")
+
         let sourceFree =
             Service.compilePublishedSourceFreeWithOptimization
-                "o2"
+                profile
                 Helpers.target
                 (SourceFileId.create 1)
                 consumerSource
                 [ package, Path.Combine(output, "lib.bki"), [ "Answer"; "Identity" ] ]
             |> Helpers.get
+
+        let forgedPipeline =
+            { sourceFree.Abi with
+                Policy =
+                    { sourceFree.Abi.Policy with
+                        PassPipeline = Some "default<O3>" } }
+
+        let forgedToolchain =
+            { sourceFree.Abi with
+                Policy =
+                    { sourceFree.Abi.Policy with
+                        ToolchainIdentity = Abi.toolchainIdentity (String.replicate 64 "0") } }
+
+        let malformedToolchain =
+            { sourceFree.Abi with
+                Policy =
+                    { sourceFree.Abi.Policy with
+                        ToolchainIdentity = "not-a-toolchain" } }
+
+        let missingObservation =
+            { sourceFree.Abi with
+                ToolchainObservation = None }
+
+        Assert.False(Abi.verify forgedPipeline)
+        Assert.False(Abi.verify forgedToolchain)
+        Assert.False(Abi.verify malformedToolchain)
+        Assert.False(Abi.verify missingObservation)
 
         let consumerObject = Path.Combine(output, "source-free.obj")
         File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
@@ -344,8 +371,8 @@ type OptimizationTests() =
         link.WaitForExit()
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
-        Assert.Contains("o2|", artifact.CodegenIdentity)
-        Assert.Contains("o2|", sourceFree.Artifact.CodegenIdentity)
+        Assert.Contains($"{profile}|", artifact.CodegenIdentity)
+        Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
     member _.``O2 preserves representative range collection and file consumers``() =

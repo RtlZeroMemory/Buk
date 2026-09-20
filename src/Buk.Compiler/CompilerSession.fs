@@ -378,7 +378,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.Mir()
                 |> Result.bind (
-                    Abi.planForLoaderProfile snapshot.Profile snapshot.Target snapshot.ToolchainIdentity
+                    Abi.planForLoaderProfile
+                        snapshot.Profile
+                        snapshot.Target
+                        (ToolchainObservation.create snapshot.ToolchainIdentity)
                     >> Result.mapError InfrastructureFailure
                 ))
             (fun unit ->
