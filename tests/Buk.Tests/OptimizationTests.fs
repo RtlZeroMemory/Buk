@@ -378,13 +378,21 @@ type OptimizationTests() =
             File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
             let executable = Path.Combine(output, $"{profile}-source-free.exe")
 
-            let plan =
+            let rawPlan =
                 Service.createLinkPlanMany
                     Helpers.target
                     (Helpers.executableOnPath "lld-link.exe")
                     [ consumerObject; Path.Combine(output, "lib.obj") ]
                     executable
-                |> CompilationHost.verifyLinkPlanForToolchain sourceFree.Abi.Policy.ToolchainIdentity
+
+            match
+                CompilationHost.verifyLinkPlanForToolchain (Abi.toolchainIdentity (String.replicate 64 "0")) rawPlan
+            with
+            | Error message -> Assert.Equal("LNK013 linker identity differs from the admitted toolchain", message)
+            | Ok _ -> failwith "mismatched linker identity was admitted"
+
+            let plan =
+                CompilationHost.verifyLinkPlanForToolchain sourceFree.Abi.Policy.ToolchainIdentity rawPlan
                 |> Helpers.get
                 |> LinkPlan.value
 

@@ -1299,7 +1299,15 @@ type CheckedArithmeticSemanticTests() =
         match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
         | Error diagnostics ->
             Assert.Equal(31, diagnostics.Length)
-            Assert.All(diagnostics, fun diagnostic -> Assert.Equal("SEM015", diagnostic.Id))
+
+            Assert.All(
+                diagnostics,
+                fun diagnostic ->
+                    Assert.Equal("SEM015", diagnostic.Id)
+                    Assert.Equal("binding", diagnostic.Stage)
+                    Assert.Equal("unknown value 'Missing'", diagnostic.Message)
+                    Assert.True(diagnostic.Range.IsSome)
+            )
         | Ok _ -> failwith "failed constant dependencies were admitted"
 
     [<Theory;
@@ -1325,6 +1333,137 @@ type CheckedArithmeticSemanticTests() =
             let first = program.Module.Constants |> List.find (fun value -> value.Name = "C0")
             Assert.Equal(BoundInt32Constant 42, first.Value.Kind)
         | other -> failwithf "unexpected constant dependency boundary result: %A" other
+
+    [<Theory;
+      InlineData(128, false);
+      InlineData(128, true);
+      InlineData(129, false);
+      InlineData(129, true);
+      Trait("Category", "SemanticCore")>]
+    member _.``module constants bind reversed declaration order at finite boundary``(count: int, arithmetic: bool) =
+        let operation = if arithmetic then " + 0" else ""
+        let annotation = if arithmetic then ": i32" else ""
+
+        let declarations =
+            [ yield $"const R{count - 1} = 42;"
+              for index in count - 2 .. -1 .. 0 do
+                  yield $"const R{index}{annotation} = R{index + 1}{operation};" ]
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return R0; }}" with
+        | Error diagnostics when count > 128 ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+        | Ok program when count = 128 ->
+            let first = program.Module.Constants |> List.find (fun value -> value.Name = "R0")
+            Assert.Equal(BoundInt32Constant 42, first.Value.Kind)
+        | other -> failwithf "unexpected reversed declaration result: %A" other
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants reject a cached deep suffix at the next boundary``() =
+        let declarations =
+            [ for index in 1..127 do
+                  yield $"const S{index} = S{index + 1};"
+              yield "const S128 = 42;"
+              yield "const Root = S1;" ]
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return Root; }}" with
+        | Error diagnostics ->
+            let diagnostic = Assert.Single(diagnostics)
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.Equal("constant dependency depth exceeds its finite limit", diagnostic.Message)
+            Assert.True(diagnostic.Range.IsSome)
+        | Ok _ -> failwith "cached 128-deep suffix was admitted at depth 129"
+
+    [<Theory; InlineData(128); InlineData(129); Trait("Category", "SemanticCore")>]
+    member _.``module constant aliases feed extents at the finite boundary``(count: int) =
+        let declarations =
+            [ for index in 0 .. count - 2 do
+                  yield $"const A{index}: usize = A{index + 1};"
+              yield $"const A{count - 1}: usize = 2;"
+              yield "type Bytes = [u8; A0];" ]
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Ok _ when count = 128 -> ()
+        | Error diagnostics when count = 129 ->
+            let diagnostic = Assert.Single(diagnostics)
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.Equal("constant dependency depth exceeds its finite limit", diagnostic.Message)
+            Assert.True(diagnostic.Range.IsSome)
+        | other -> failwithf "unexpected aliased extent boundary result: %A" other
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants preserve a shared tail at the admitted boundary``() =
+        let source includeOverLimit =
+            let tail =
+                [ for index in 0..124 do
+                      yield $"const Tail{index} = Tail{index + 1};"
+                  yield "const Tail125 = 40;" ]
+                |> String.concat " "
+
+            let overLimit =
+                if includeOverLimit then
+                    " const TooDeep = Root + Tail0;"
+                else
+                    ""
+
+            $"module Main; {tail} const Left = Tail0 + 1; const Right = Tail0 + 1; const Root = Left + Right;{overLimit} export func Main(): i32 {{ return Root; }}"
+
+        match Helpers.bind (source false) with
+        | Ok program ->
+            let root = program.Module.Constants |> List.find (fun value -> value.Name = "Root")
+            Assert.Equal(BoundInt32Constant 82, root.Value.Kind)
+        | Error diagnostics -> failwithf "shuffled shared dependency tail failed: %A" diagnostics
+
+        match Helpers.bind (source true) with
+        | Error diagnostics ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+        | Ok _ -> failwith "shared tail admitted a depth-129 consumer"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants reject an indirect cycle after suspension``() =
+        let source =
+            "module Main; const Alpha = Beta; const Beta = Gamma; const Gamma = Alpha; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.Equal(3, diagnostics.Length)
+
+            Assert.All(
+                diagnostics,
+                fun diagnostic ->
+                    Assert.Equal("SEM325", diagnostic.Id)
+                    Assert.Equal("binding", diagnostic.Stage)
+                    Assert.Equal("cyclic constant dependency through 'Alpha'", diagnostic.Message)
+                    Assert.True(diagnostic.Range.IsSome)
+            )
+        | Ok _ -> failwith "indirect module constant cycle was admitted"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants preserve public identity across declaration reordering``() =
+        let identity source =
+            Helpers.bind source
+            |> Helpers.get
+            |> fun program ->
+                program.Module.Constants
+                |> List.filter _.Exported
+                |> List.map (fun value -> value.Name, value.OwnerTypeId, value.Value.Type)
+                |> List.sort
+
+        let ordered =
+            "module Main; const Seed = 40; export const Answer = Seed + 2; export const Alias = Answer; export func Main(): i32 { return 42; }"
+
+        let reordered =
+            "module Main; const Seed = 40; export const Alias = Answer; export const Answer = Seed + 2; export func Main(): i32 { return 42; }"
+
+        let renamed =
+            "module Main; const Seed = 40; export const Changed = Seed + 2; export const Alias = Changed; export func Main(): i32 { return 42; }"
+
+        Assert.True(identity ordered = identity reordered)
+        Assert.True(identity ordered <> identity renamed)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore")>]
     member _.``module constants bound typed evaluation work``(deep: bool) =

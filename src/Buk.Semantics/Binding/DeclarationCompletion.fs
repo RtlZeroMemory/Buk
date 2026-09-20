@@ -6,7 +6,8 @@
 // Why and how:
 // One concrete state shares the existing owners and declaration context. The only
 // reverse body edge is a typed ordinary-initializer callback passed to demands;
-// preparation returns before that callback executes recursive constant bodies.
+// preparation returns before that callback executes demanded constant bodies, and
+// the bounded scheduler retries any dependency discovered by ordinary binding.
 // Binding owns outer phases and growing application drains. This owner sequences
 // member, conformance and cleanup demands through concrete family facts.
 namespace Buk.Semantics
@@ -19,6 +20,9 @@ open Buk.SourceSyntax
 module internal DeclarationCompletion =
     open BindingModel
     open SignatureBinding
+
+    exception private PendingConstantDependency of TypeId option * string
+    type private ConstantKey = TypeId option * string
 
     // These are shared owner references and current facts, never copied tables or
     // a service registry. Context is the one declaration-side ID authority cursor;
@@ -43,6 +47,10 @@ module internal DeclarationCompletion =
           Headers: ResizeArray<FunctionHeader>
           ConstantDeclarations: DeclarationIndex.ConstantSources
           ConstantState: ConstantBinding.State
+          mutable ConstantScheduling: bool
+          ConstantPending: Stack<ConstantKey>
+          ConstantQueued: HashSet<ConstantKey>
+          ConstantWaiting: Dictionary<ConstantKey, ConstantKey>
           SourceApplications: DeclarationIndex.ApplicationIndex
           SourceTemplates: DeclarationIndex.TemplateIndex
           TypeCatalog: SemanticTypeCatalog.Catalog
@@ -77,6 +85,58 @@ module internal DeclarationCompletion =
     let synchronizeContext (state: State) context =
         state.Context <- SemanticContext.merge state.Context context
         state.Context
+
+    let private beginConstantSchedule (state: State) key =
+        state.ConstantScheduling <- true
+        state.ConstantPending.Clear()
+        state.ConstantQueued.Clear()
+        state.ConstantWaiting.Clear()
+        state.ConstantPending.Push key
+        state.ConstantQueued.Add key |> ignore
+
+    let private endConstantSchedule (state: State) =
+        state.ConstantScheduling <- false
+        state.ConstantPending.Clear()
+        state.ConstantQueued.Clear()
+        state.ConstantWaiting.Clear()
+
+    let private tryTakeConstantPending (state: State) =
+        if state.ConstantPending.Count = 0 then
+            None
+        else
+            let key = state.ConstantPending.Pop()
+            state.ConstantQueued.Remove key |> ignore
+            state.ConstantWaiting.Remove key |> ignore
+            Some key
+
+    let private requestConstantDependency (state: State) current dependency =
+        let seen = HashSet<ConstantKey>()
+        let mutable cursor = dependency
+        let mutable cycle = false
+        let mutable searching = true
+
+        while searching && not cycle do
+            if not (seen.Add cursor) then
+                searching <- false
+            elif cursor = current then
+                cycle <- true
+            else
+                match state.ConstantWaiting.TryGetValue cursor with
+                | true, next -> cursor <- next
+                | _ -> searching <- false
+
+        if cycle then
+            true
+        else
+            state.ConstantWaiting[current] <- dependency
+            false
+
+    let private queueConstantRetry (state: State) current dependency =
+        if state.ConstantQueued.Add current then
+            state.ConstantPending.Push current
+
+        if state.ConstantQueued.Add dependency then
+            state.ConstantPending.Push dependency
 
     let private trustedPrimitive (state: State) key =
         state.TrustedAuthority
@@ -216,10 +276,12 @@ module internal DeclarationCompletion =
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         constraints
+        preparedKey
         (constantScope, parameters, names, name, declaredType, valueSyntax, range)
         =
         let header, next =
-            ConstantBinding.prepareInitializer state.Builtins state.Context parameters name declaredType range
+            ConstantBinding.preparedInitializer state.ConstantState preparedKey state.Context (fun () ->
+                ConstantBinding.prepareInitializer state.Builtins state.Context parameters name declaredType range)
 
         state.Context <- next
 
@@ -241,11 +303,14 @@ module internal DeclarationCompletion =
         admitted
 
     let bindConstantExpression state bindInitializer request =
-        bindConstantExpressionWithConstraints state bindInitializer [] request
+        bindConstantExpressionWithConstraints state bindInitializer [] None request
 
-    let bindConstantInitializer state bindInitializer ((_, _, _, _, _, _, range) as request) =
-        bindConstantExpression state bindInitializer request
+    let bindConstantInitializerWithKey state bindInitializer preparedKey ((_, _, _, _, _, _, range) as request) =
+        bindConstantExpressionWithConstraints state bindInitializer [] preparedKey request
         |> Result.bind (ConstantBinding.evaluateInitializer state.ConstantState state.Builtins state.Tree range)
+
+    let bindConstantInitializer state bindInitializer request =
+        bindConstantInitializerWithKey state bindInitializer None request
 
 
     // Generic associated initializers retain typed scalar recipes. The shared
@@ -254,9 +319,10 @@ module internal DeclarationCompletion =
         state
         bindInitializer
         constraints
+        preparedKey
         ((_, parameters, _, _, _, _, range) as request)
         =
-        bindConstantExpressionWithConstraints state bindInitializer constraints request
+        bindConstantExpressionWithConstraints state bindInitializer constraints preparedKey request
         |> Result.bind (fun value ->
             ConstantBinding.normalizeRecipe state.ConstantState state.Builtins state.Tree Map.empty value)
         |> Result.bind (fun term ->
@@ -301,7 +367,10 @@ module internal DeclarationCompletion =
         |> Result.map (Meta.expressionOfConstantTerm range)
 
     let bindConstantRecipe state bindInitializer request =
-        bindConstantRecipeWithConstraints state bindInitializer [] request
+        bindConstantRecipeWithConstraints state bindInitializer [] None request
+
+    let bindConstantRecipeWithKey state bindInitializer preparedKey request =
+        bindConstantRecipeWithConstraints state bindInitializer [] preparedKey request
 
     let finishNormalization (state: State) (outcome: TypeNormalization.Outcome<'Value>) =
         // Shape and proof requests can allocate before reporting a failure.
@@ -375,6 +444,7 @@ module internal DeclarationCompletion =
                     state
                     bindInitializer
                     constraints
+                    None
                     (constantScope,
                      parameters,
                      substitution,
@@ -3647,7 +3717,7 @@ module internal DeclarationCompletion =
             |> Seq.filter (fun parameter -> substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
             |> Seq.toList
 
-        (bindConstantExpressionWithConstraints state bindInitializer constraints) (
+        (bindConstantExpressionWithConstraints state bindInitializer constraints None) (
             constantScope,
             parameters,
             substitution,
@@ -3942,7 +4012,55 @@ module internal DeclarationCompletion =
                             range
                             "inherent constant owner has an invalid generic application"
                     ))
-        | None -> resolveConstantDeclaration state bindInitializer owner name range
+        | None ->
+            let key = owner, name
+
+            let resolveCurrent () =
+                match ConstantBinding.beginNamed state.ConstantState state.Tree key range with
+                | Some result -> result
+                | None when state.ConstantScheduling ->
+                    match DeclarationIndex.tryConstantSource state.ConstantDeclarations key with
+                    | true, _ ->
+                        let dependency = fst key, snd key
+
+                        match ConstantBinding.currentNamed state.ConstantState with
+                        | Some current when requestConstantDependency state current dependency ->
+                            Error(
+                                diagnostic "SEM325" state.Tree range $"cyclic constant dependency through '{snd key}'"
+                            )
+                        | _ -> raise (PendingConstantDependency(fst key, snd key))
+                    | _ -> resolveConstantDeclaration state bindInitializer owner name range
+                | None -> resolveConstantDeclaration state bindInitializer owner name range
+
+            if state.ConstantScheduling then
+                resolveCurrent ()
+            else
+                beginConstantSchedule state key
+
+                try
+                    let mutable pending = tryTakeConstantPending state
+
+                    while pending.IsSome do
+                        let current = pending.Value
+
+                        let currentRange =
+                            match DeclarationIndex.tryConstantSource state.ConstantDeclarations current with
+                            | true, syntax -> syntax.Range
+                            | _ -> range
+
+                        try
+                            resolveConstantDeclaration state bindInitializer (fst current) (snd current) currentRange
+                            |> ignore
+                        with PendingConstantDependency(dependencyOwner, dependencyName) ->
+                            queueConstantRetry state current (dependencyOwner, dependencyName)
+
+                        pending <- tryTakeConstantPending state
+                finally
+                    endConstantSchedule state
+
+                match ConstantBinding.beginNamed state.ConstantState state.Tree key range with
+                | Some result -> result
+                | None -> invalidOp $"constant scheduler did not complete '{name}'"
 
     and resolveConstantDeclaration (state: State) bindInitializer owner name range =
         let key = owner, name
@@ -3965,27 +4083,31 @@ module internal DeclarationCompletion =
                 |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                 |> Map.ofList
 
-            let result =
-                (match syntax.Type with
-                 | Some type' ->
-                     (resolveType state bindInitializer) Map.empty substitution (Some type')
-                     |> Result.map Some
-                 | None -> Ok None)
-                |> Result.bind (fun declaredType ->
-                    (if parameters.IsEmpty then
-                         bindConstantInitializer state bindInitializer
-                     else
-                         bindConstantRecipe state bindInitializer) (
-                        Map.empty,
-                        parameters,
-                        substitution,
-                        syntax.Name,
-                        declaredType,
-                        syntax.Value,
-                        syntax.Range
-                    ))
+            try
+                let result =
+                    (match syntax.Type with
+                     | Some type' ->
+                         (resolveType state bindInitializer) Map.empty substitution (Some type')
+                         |> Result.map Some
+                     | None -> Ok None)
+                    |> Result.bind (fun declaredType ->
+                        (if parameters.IsEmpty then
+                             bindConstantInitializerWithKey state bindInitializer (Some key)
+                         else
+                             bindConstantRecipeWithKey state bindInitializer (Some key)) (
+                            Map.empty,
+                            parameters,
+                            substitution,
+                            syntax.Name,
+                            declaredType,
+                            syntax.Value,
+                            syntax.Range
+                        ))
 
-            ConstantBinding.finishNamed state.ConstantState key syntax range result
+                ConstantBinding.finishNamed state.ConstantState key syntax range result
+            with PendingConstantDependency _ ->
+                ConstantBinding.abortNamed state.ConstantState key
+                reraise ()
 
     // Partial call inference substitutes the completed header in its original
     // owner/constraint/parameter/result/failure order. Each demand may intern a
@@ -5164,7 +5286,7 @@ module internal DeclarationCompletion =
                             (if conformance.Parameters.IsEmpty then
                                  bindConstantInitializer
                              else
-                                 bindConstantRecipeWithConstraints state bindInitializer conformance.Constraints) (
+                                 bindConstantRecipeWithConstraints state bindInitializer conformance.Constraints None) (
                                 Map.empty,
                                 conformance.Parameters,
                                 nameSubstitution,

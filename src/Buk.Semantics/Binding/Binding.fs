@@ -348,6 +348,10 @@ module Binding =
                       Headers = headers
                       ConstantDeclarations = constantDeclarations
                       ConstantState = constantState
+                      ConstantScheduling = false
+                      ConstantPending = Stack()
+                      ConstantQueued = HashSet()
+                      ConstantWaiting = Dictionary()
                       SourceApplications = sourceApplications
                       SourceTemplates = sourceTemplates
                       TypeCatalog = typeCatalog
@@ -861,8 +865,7 @@ module Binding =
                                         $"constant '{name}' conflicts with another declaration"
                                 )
 
-                        for KeyValue((owner, name), syntax) in
-                            DeclarationIndex.constantSources constantDeclarations |> Seq.rev do
+                        for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
                             match resolveConstant owner name syntax.Range with
                             | Ok _ -> ()
                             | Error problem -> errors.Add problem
@@ -881,6 +884,7 @@ module Binding =
                                         | Some(DefaultInitializer syntax) ->
                                             bindConstantRecipe
                                                 draft.Constraints
+                                                None
                                                 (Map.empty,
                                                  draft.Parameters,
                                                  (("Self", draft.SelfTypeId)

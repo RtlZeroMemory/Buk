@@ -4,10 +4,11 @@
 // Keeps completed/failed/active keys and the module budget, builds the ordinary
 // initializer header and evaluates the resulting bound scalar through Meta.
 // Why and how:
-// Source admission and recursive dependency resolution stay with their owners.
-// Preparation returns before ordinary binding executes. Named completion removes
-// active membership after Result completion, preserving the existing exception
-// behavior; runtime-name masks and lexical substitutions pass through unchanged.
+// Source admission and typed dependency discovery stay with their owners.
+// Prepared headers let DeclarationCompletion's bounded demand scheduler unwind
+// ordinary binding before retrying a dependency. Named completion removes active
+// membership after Result completion, preserving existing failure behavior;
+// runtime-name masks and lexical substitutions pass through unchanged.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -25,6 +26,7 @@ module internal ConstantBinding =
               Active: HashSet<TypeId option * string>
               Frames: Dictionary<TypeId option * string, int>
               Stack: ResizeArray<TypeId option * string>
+              Prepared: Dictionary<TypeId option * string, FunctionHeader>
               ConformanceValues:
                   Dictionary<
                       ConformanceId,
@@ -41,6 +43,7 @@ module internal ConstantBinding =
         let active = HashSet<TypeId option * string>()
         let frames = Dictionary<TypeId option * string, int>()
         let stack = ResizeArray<TypeId option * string>()
+        let prepared = Dictionary<TypeId option * string, FunctionHeader>()
         let budget = Meta.constantBudget ()
         let problems = ResizeArray<Diagnostic>()
 
@@ -56,6 +59,7 @@ module internal ConstantBinding =
           Active = active
           Frames = frames
           Stack = stack
+          Prepared = prepared
           ConformanceValues =
             Dictionary<ConformanceId, Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>>()
           Budget = budget
@@ -94,6 +98,30 @@ module internal ConstantBinding =
         state.Active.Add key |> ignore
         state.Frames[key] <- 0
         state.Stack.Add key
+
+    let currentNamed state =
+        if state.Stack.Count = 0 then
+            None
+        else
+            Some state.Stack[state.Stack.Count - 1]
+
+    let abortNamed state key =
+        state.Active.Remove key |> ignore
+        state.Frames.Remove key |> ignore
+
+        if state.Stack.Count > 0 && state.Stack[state.Stack.Count - 1] = key then
+            state.Stack.RemoveAt(state.Stack.Count - 1)
+
+    let preparedInitializer state key context create =
+        match key with
+        | Some key ->
+            match state.Prepared.TryGetValue key with
+            | true, header -> header, context
+            | _ ->
+                let header, next = create ()
+                state.Prepared.Add(key, header)
+                header, next
+        | None -> create ()
 
     let finishNamed state (owner, name) (syntax: ConstantSyntax) range result =
         let key = owner, name
