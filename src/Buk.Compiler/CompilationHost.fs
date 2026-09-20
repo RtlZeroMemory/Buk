@@ -161,20 +161,55 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
+    let private createSessionWithLoaderProfileMeasuredForLinker
+        cancellation
+        limits
+        manifestPath
+        loaderProfile
+        measure
+        target
+        linker
+        =
+        let toolchain = toolchainIdentity linker
+
+        match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
+        | Ok snapshot ->
+            Ok(
+                CompilerSession(snapshot, QueryExecutor(limits, measure = measure), cancellation),
+                Path.GetFullPath linker
+            )
+        | Error problems -> Error(projectFailure problems)
+
+    // The normal route delegates to the shared private helper after discovery;
+    // qualification can supply an isolated host observation without changing
+    // admission or launching it.
+    let createSessionWithLoaderProfileMeasuredAtLinker cancellation limits manifestPath loaderProfile measure linker =
+        match Target.admittedHost () with
+        | Error problem -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
+        | Ok target ->
+            createSessionWithLoaderProfileMeasuredForLinker
+                cancellation
+                limits
+                manifestPath
+                loaderProfile
+                measure
+                target
+                (Path.GetFullPath linker)
+            |> Result.map fst
+
     let createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile measure =
         match Target.admittedHost (), findLinker () with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
-            let toolchain = toolchainIdentity linker
-
-            match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
-            | Ok snapshot ->
-                Ok(
-                    CompilerSession(snapshot, QueryExecutor(limits, measure = measure), cancellation),
-                    Path.GetFullPath linker
-                )
-            | Error problems -> Error(projectFailure problems)
+            createSessionWithLoaderProfileMeasuredForLinker
+                cancellation
+                limits
+                manifestPath
+                loaderProfile
+                measure
+                target
+                linker
 
     let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
         createSessionWithLoaderProfileMeasured cancellation limits manifestPath "release" measure

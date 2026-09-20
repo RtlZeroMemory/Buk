@@ -10,6 +10,7 @@ open System
 open System.Diagnostics
 open System.IO
 open System.IO.Compression
+open System.Security.Cryptography
 open System.Text.Json
 open Buk.Base
 open Buk.Codegen
@@ -53,18 +54,69 @@ type OptimizationTests() =
     member _.``host observations bind baseline and O2 plans``() =
         let root = Helpers.tempSourcePackage Helpers.canonical
         let manifest = Path.Combine(root, "buk.toml")
+        let actualLinker = Helpers.executableOnPath "lld-link.exe"
+        let observations = Helpers.testArtifactRoot "optimization-toolchain-observations"
+        let firstLinker = Path.Combine(observations, "first", "lld-link.exe")
+        let secondLinker = Path.Combine(observations, "second", "lld-link.exe")
 
-        let baseline =
-            Service.buildWithOptimization "baseline" manifest (Path.Combine(root, "baseline"))
-            |> Helpers.get
+        Directory.CreateDirectory(Path.GetDirectoryName firstLinker) |> ignore
+        Directory.CreateDirectory(Path.GetDirectoryName secondLinker) |> ignore
+        File.Copy(actualLinker, firstLinker)
+        File.Copy(actualLinker, secondLinker)
 
-        let o2 =
-            Service.buildWithOptimization "o2" manifest (Path.Combine(root, "o2"))
-            |> Helpers.get
+        // Observation-only fixture: the alternate bytes are never launched.
+        do
+            use append =
+                new FileStream(secondLinker, FileMode.Append, FileAccess.Write, FileShare.Read)
 
-        Assert.Contains("baseline|", baseline.CodegenIdentity)
-        Assert.Contains("o2|", o2.CodegenIdentity)
-        Assert.False(String.Equals(baseline.CodegenIdentity, o2.CodegenIdentity, StringComparison.Ordinal))
+            append.WriteByte 0uy
+
+        let plan profile linker : CodegenUnit * string =
+            let session =
+                CompilationHost.createSessionWithLoaderProfileMeasuredAtLinker
+                    System.Threading.CancellationToken.None
+                    QueryLimits.defaults
+                    manifest
+                    profile
+                    false
+                    linker
+                |> Helpers.get
+
+            let unit = session.CodegenUnit() |> Helpers.get
+
+            let publicIdentity =
+                session.PublicProjection()
+                |> Helpers.get
+                |> Projection.inputPublicContract
+                |> ContentHash.value
+
+            unit, publicIdentity
+
+        let linkerHash (identity: string) =
+            identity.Substring(identity.LastIndexOf(':') + 1)
+
+        let observedLinkerHash linker =
+            use stream = File.OpenRead linker
+
+            SHA256.HashData stream
+            |> Convert.ToHexString
+            |> fun value -> value.ToLowerInvariant()
+
+        for profile, expected in [ "release", Baseline; "o2", O2 ] do
+            let first, firstPublic = plan profile firstLinker
+            let second, secondPublic = plan profile secondLinker
+
+            Assert.Equal(expected, first.Policy.Profile)
+            Assert.Equal(expected, second.Policy.Profile)
+            Assert.Equal(Helpers.target, first.Policy.Target)
+            Assert.Equal(Helpers.target, second.Policy.Target)
+            Assert.Equal(64, linkerHash first.Policy.ToolchainIdentity |> String.length)
+            Assert.Equal(64, linkerHash second.Policy.ToolchainIdentity |> String.length)
+            Assert.Equal(observedLinkerHash firstLinker, linkerHash first.Policy.ToolchainIdentity)
+            Assert.Equal(observedLinkerHash secondLinker, linkerHash second.Policy.ToolchainIdentity)
+            Assert.True(first.Policy.ToolchainIdentity <> second.Policy.ToolchainIdentity)
+            Assert.True(CodegenPolicy.identity first.Policy <> CodegenPolicy.identity second.Policy)
+            Assert.Equal(firstPublic, secondPublic)
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``forged optimization policy is rejected at the codegen boundary``() =
@@ -294,8 +346,16 @@ type OptimizationTests() =
             "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"../Lib\" }\n"
         )
 
+        let baselineOutput = Path.Combine(app, "baseline")
+
+        let baselineArtifact =
+            Service.buildWithOptimization "baseline" (Path.Combine(app, "buk.toml")) baselineOutput
+            |> Helpers.get
+
+        let o2Output = Path.Combine(app, "o2")
+
         let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(app, "buk.toml")) (Path.Combine(app, "out"))
+            Service.buildWithOptimization "o2" (Path.Combine(app, "buk.toml")) o2Output
             |> Helpers.get
 
         let consumerSource = File.ReadAllBytes(Path.Combine(app, "src", "main.buk"))
@@ -304,17 +364,49 @@ type OptimizationTests() =
 
         let package = StableKey.create "lib" |> Helpers.get
 
-        let profile = "o2"
-        let output = Path.Combine(app, "out")
+        let compileSourceFree profile output =
+            let sourceFree =
+                Service.compilePublishedSourceFreeWithOptimization
+                    profile
+                    Helpers.target
+                    (SourceFileId.create 1)
+                    consumerSource
+                    [ package, Path.Combine(output, "lib.bki"), [ "Answer"; "Identity" ] ]
+                |> Helpers.get
 
-        let sourceFree =
-            Service.compilePublishedSourceFreeWithOptimization
-                profile
-                Helpers.target
-                (SourceFileId.create 1)
-                consumerSource
-                [ package, Path.Combine(output, "lib.bki"), [ "Answer"; "Identity" ] ]
-            |> Helpers.get
+            let consumerObject = Path.Combine(output, $"{profile}-source-free.obj")
+            File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
+            let executable = Path.Combine(output, $"{profile}-source-free.exe")
+
+            let plan =
+                Service.createLinkPlanMany
+                    Helpers.target
+                    (Helpers.executableOnPath "lld-link.exe")
+                    [ consumerObject; Path.Combine(output, "lib.obj") ]
+                    executable
+                |> CompilationHost.verifyLinkPlanForToolchain sourceFree.Abi.Policy.ToolchainIdentity
+                |> Helpers.get
+                |> LinkPlan.value
+
+            let start =
+                ProcessStartInfo(
+                    plan.LinkerPath,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            plan.Arguments |> List.iter start.ArgumentList.Add
+            use link = Process.Start start
+            link.WaitForExit()
+            let output = link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd()
+            Assert.True(link.ExitCode = 0, output)
+            Assert.Equal(42, Helpers.run executable)
+            Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
+            sourceFree
+
+        let baselineSourceFree = compileSourceFree "baseline" baselineOutput
+        let sourceFree = compileSourceFree "o2" o2Output
 
         let forgedPipeline =
             { sourceFree.Abi with
@@ -338,41 +430,15 @@ type OptimizationTests() =
             { sourceFree.Abi with
                 ToolchainObservation = None }
 
+        Assert.NotEmpty baselineArtifact.CodegenIdentity
+        Assert.True(baselineArtifact.CodegenIdentity <> artifact.CodegenIdentity)
         Assert.False(Abi.verify forgedPipeline)
         Assert.False(Abi.verify forgedToolchain)
         Assert.False(Abi.verify malformedToolchain)
         Assert.False(Abi.verify missingObservation)
 
-        let consumerObject = Path.Combine(output, "source-free.obj")
-        File.WriteAllBytes(consumerObject, sourceFree.Artifact.ObjectBytes)
-        let executable = Path.Combine(output, "source-free.exe")
-        let linker = Helpers.executableOnPath "lld-link.exe"
-
-        let plan =
-            Service.createLinkPlanMany
-                Helpers.target
-                linker
-                [ consumerObject; Path.Combine(output, "lib.obj") ]
-                executable
-            |> Service.verifyLinkPlan
-            |> Helpers.get
-            |> LinkPlan.value
-
-        let start =
-            ProcessStartInfo(
-                plan.LinkerPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
-        plan.Arguments |> List.iter start.ArgumentList.Add
-        use link = Process.Start start
-        link.WaitForExit()
-        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
-        Assert.Equal(42, Helpers.run executable)
-        Assert.Contains($"{profile}|", artifact.CodegenIdentity)
-        Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
+        Assert.Contains("baseline|", baselineSourceFree.Artifact.CodegenIdentity)
+        Assert.Contains("o2|", sourceFree.Artifact.CodegenIdentity)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
     member _.``O2 preserves representative range collection and file consumers``() =

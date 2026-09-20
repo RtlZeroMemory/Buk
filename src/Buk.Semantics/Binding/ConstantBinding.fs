@@ -20,8 +20,11 @@ module internal ConstantBinding =
     type State =
         private
             { Values: Dictionary<TypeId option * string, SemanticConstant>
+              Depths: Dictionary<TypeId option * string, int>
               Failed: Dictionary<TypeId option * string, Diagnostic>
               Active: HashSet<TypeId option * string>
+              Frames: Dictionary<TypeId option * string, int>
+              Stack: ResizeArray<TypeId option * string>
               ConformanceValues:
                   Dictionary<
                       ConformanceId,
@@ -33,18 +36,26 @@ module internal ConstantBinding =
 
     let create tree (imports: SemanticConstant list) =
         let values = Dictionary<TypeId option * string, SemanticConstant>()
+        let depths = Dictionary<TypeId option * string, int>()
         let failed = Dictionary<TypeId option * string, Diagnostic>()
         let active = HashSet<TypeId option * string>()
+        let frames = Dictionary<TypeId option * string, int>()
+        let stack = ResizeArray<TypeId option * string>()
         let budget = Meta.constantBudget ()
         let problems = ResizeArray<Diagnostic>()
 
         for constant in imports do
             if not (values.TryAdd((constant.OwnerTypeId, constant.Name), constant)) then
                 problems.Add(diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'")
+            else
+                depths[(constant.OwnerTypeId, constant.Name)] <- 1
 
         { Values = values
+          Depths = depths
           Failed = failed
           Active = active
+          Frames = frames
+          Stack = stack
           ConformanceValues =
             Dictionary<ConformanceId, Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>>()
           Budget = budget
@@ -58,7 +69,20 @@ module internal ConstantBinding =
         let key = owner, name
 
         match state.Values.TryGetValue key with
-        | true, constant -> Some(Ok { constant.Value with Origin = range })
+        | true, constant ->
+            let depth =
+                match state.Depths.TryGetValue key with
+                | true, value -> value
+                | _ -> 1
+
+            if state.Active.Count + depth > 128 then
+                Some(Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit"))
+            else
+                if state.Stack.Count > 0 then
+                    let parent = state.Stack[state.Stack.Count - 1]
+                    state.Frames[parent] <- max state.Frames[parent] depth
+
+                Some(Ok { constant.Value with Origin = range })
         | _ when state.Failed.ContainsKey key -> Some(Error state.Failed[key])
         | _ when state.Active.Contains key ->
             Some(Error(diagnostic "SEM325" tree range $"cyclic constant dependency through '{name}'"))
@@ -66,15 +90,26 @@ module internal ConstantBinding =
             Some(Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit"))
         | _ -> None
 
-    let enterNamed state key = state.Active.Add key |> ignore
+    let enterNamed state key =
+        state.Active.Add key |> ignore
+        state.Frames[key] <- 0
+        state.Stack.Add key
 
     let finishNamed state (owner, name) (syntax: ConstantSyntax) range result =
         let key = owner, name
+        let depth = 1 + state.Frames[key]
         state.Active.Remove key |> ignore
+        state.Frames.Remove key |> ignore
+        state.Stack.RemoveAt(state.Stack.Count - 1)
 
         match result with
         | Error problem -> state.Failed[key] <- problem
-        | Ok _ -> ()
+        | Ok _ ->
+            state.Depths[key] <- depth
+
+            if state.Stack.Count > 0 then
+                let parent = state.Stack[state.Stack.Count - 1]
+                state.Frames[parent] <- max state.Frames[parent] depth
 
         result
         |> Result.map (fun value ->

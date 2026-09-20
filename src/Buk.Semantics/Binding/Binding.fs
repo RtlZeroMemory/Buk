@@ -861,7 +861,8 @@ module Binding =
                                         $"constant '{name}' conflicts with another declaration"
                                 )
 
-                        for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
+                        for KeyValue((owner, name), syntax) in
+                            DeclarationIndex.constantSources constantDeclarations |> Seq.rev do
                             match resolveConstant owner name syntax.Range with
                             | Ok _ -> ()
                             | Error problem -> errors.Add problem

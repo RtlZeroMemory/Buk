@@ -48,12 +48,17 @@ separate follow-up decisions after the published evidence.
 
 The S17 toolchain-admission closure binds each baseline/O2 plan to the selected
 host linker observation and rejects malformed, missing, stale or mismatched
-facts at the existing opaque admission boundary. The retained predecessor
-measurement remains bounded evidence only: its single basic sample has no
-warmups or repeated corpus, does not freeze the initial kernel set or assembly
-comparison, and does not establish a default or speedup. Not frozen/measured
-is not a semantic claim of unsupported behavior; the remaining OPT-GEN-001
-qualification stays open.
+facts at the existing opaque admission boundary. Qualification observes two
+distinct linker identities through the real host/loader/plan path; the second
+identity is an isolated byte-difference fixture that is never launched. The
+two identities produce different toolchain/codegen identities while preserving
+the same public semantic projection, and source-backed plus source-deleted
+baseline/O2 consumers execute with the real installed linker. The retained
+predecessor measurement remains bounded evidence only: its single basic sample
+has no warmups or repeated corpus, does not freeze the initial kernel set or
+assembly comparison, and does not establish a default or speedup. Not
+frozen/measured is not a semantic claim of unsupported behavior; the remaining
+OPT-GEN-001 qualification stays open.
 
 ## OPT-GEN-002 — verified facts, lifetimes and branch evidence
 

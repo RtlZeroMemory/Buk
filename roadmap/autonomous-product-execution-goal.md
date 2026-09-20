@@ -200,7 +200,13 @@ program performance plan](generated-program-performance-plan.md#s17-focused-spli
 
 The S17 toolchain-admission closure is a bounded repair within OPT-GEN-001
 part A: fresh host linker observations now bind baseline and opt-in O2 plans
-through the existing opaque Codegen admission route. It does not complete
+through the existing opaque Codegen admission route. Qualification exercises
+two distinct observed linker identities through the real host/loader/plan path;
+the second identity is an isolated byte-difference observation fixture and is
+never launched. Both profiles retain the same public semantic projection,
+while source-backed and source-deleted baseline/O2 consumers execute with the
+real installed linker. Malformed, missing, forged, stale and mismatched
+observations remain rejected at the existing boundary. It does not complete
 OPT-GEN-001. The predecessor's one-sample measurement remains retained but
 not frozen/measured for the initial kernel corpus, assembly inspection,
 comparison or default selection; that limitation is not semantic
