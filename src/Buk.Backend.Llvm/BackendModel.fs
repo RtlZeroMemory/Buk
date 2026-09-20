@@ -7,5 +7,7 @@
 namespace Buk.Backend.Llvm
 
 type BackendArtifact =
-    { LlvmText: string
+    { RawLlvmText: string
+      LlvmText: string
+      CodegenIdentity: string
       ObjectBytes: byte array }

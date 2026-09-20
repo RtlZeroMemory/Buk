@@ -66,10 +66,40 @@ module Program =
                 Console.WriteLine "numeric-policy inputs verified"
                 0
             | Error failure -> printFailure failure
+        | [| "build"; manifest; "--out"; output; "--profile"; profile |]
+        | [| "build"; manifest; "--profile"; profile; "--out"; output |] ->
+            match Service.buildWithOptimization profile manifest output with
+            | Ok artifact ->
+                Console.WriteLine artifact.ExecutablePath
+                0
+            | Error failure -> printFailure failure
         | [| "build"; manifest; "--out"; output |] ->
             match Service.build manifest output with
             | Ok artifact ->
                 Console.WriteLine artifact.ExecutablePath
+                0
+            | Error failure -> printFailure failure
+        | [| "measure"; "native"; manifest; "--out"; output; "--profile"; profile |]
+        | [| "measure"; "native"; manifest; "--profile"; profile; "--out"; output |] ->
+            let buildOut =
+                Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
+
+            try
+                match Service.measureNativeWithOptimization profile manifest buildOut output with
+                | Ok path ->
+                    Console.WriteLine path
+                    0
+                | Error failure -> printFailure failure
+            finally
+                if Directory.Exists buildOut then
+                    Directory.Delete(buildOut, true)
+        | [| "measure"; "native"; manifest; "--out"; output; "--build-out"; buildOut; "--profile"; profile |]
+        | [| "measure"; "native"; manifest; "--profile"; profile; "--out"; output; "--build-out"; buildOut |]
+        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--out"; output; "--profile"; profile |]
+        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--profile"; profile; "--out"; output |] ->
+            match Service.measureNativeWithOptimization profile manifest buildOut output with
+            | Ok path ->
+                Console.WriteLine path
                 0
             | Error failure -> printFailure failure
         | [| "measure"; "native"; manifest; "--out"; output |] ->
@@ -103,8 +133,24 @@ module Program =
                 Console.WriteLine artifact.ExecutablePath
                 0
             | Error failure -> printFailure failure
+        | [| "build"; manifest; "--out"; output; "--locked"; "--profile"; profile |]
+        | [| "build"; manifest; "--locked"; "--profile"; profile; "--out"; output |]
+        | [| "build"; "--locked"; manifest; "--out"; output; "--profile"; profile |]
+        | [| "build"; "--locked"; "--profile"; profile; manifest; "--out"; output |] ->
+            match Service.buildLockedWithOptimization profile manifest output with
+            | Ok artifact ->
+                Console.WriteLine artifact.ExecutablePath
+                0
+            | Error failure -> printFailure failure
         | [| "resolve"; manifest |] ->
             match Service.resolvePackages manifest with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
+        | [| "resolve"; manifest; "--profile"; profile |]
+        | [| "resolve"; "--profile"; profile; manifest |] ->
+            match Service.resolvePackagesWithOptimization profile manifest with
             | Ok path ->
                 Console.WriteLine path
                 0
@@ -115,6 +161,18 @@ module Program =
                 Console.WriteLine path
                 0
             | Error failure -> printFailure failure
+        | [| "package"; manifest; "--out"; output; "--profile"; profile |]
+        | [| "package"; manifest; "--profile"; profile; "--out"; output |] ->
+            match Service.packageWithOptimization profile manifest output with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
+        | [| "emit"; "llvm"; manifest; "--profile"; profile; "--raw" |]
+        | [| "emit"; "llvm"; manifest; "--raw"; "--profile"; profile |] ->
+            Service.emitLlvmWithOptimization profile true manifest |> printResult
+        | [| "emit"; "llvm"; manifest; "--profile"; profile |] ->
+            Service.emitLlvmWithOptimization profile false manifest |> printResult
         | [| "emit"; "hir"; manifest |] -> Service.emitHir manifest |> printResult
         | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
         | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
@@ -186,7 +244,7 @@ module Program =
             |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc measure native <buk.toml> --out <sample.json> [--build-out <directory>] | bukc measure session <buk.toml> --out <sample.json> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> [--profile baseline|o2] | bukc measure native <buk.toml> --out <sample.json> [--profile baseline|o2] [--build-out <directory>] | bukc measure session <buk.toml> --out <sample.json> | bukc resolve <buk.toml> [--profile baseline|o2] | bukc package <buk.toml> --out <archive.zip> [--profile baseline|o2] | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

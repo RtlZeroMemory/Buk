@@ -338,4 +338,44 @@ type CodegenUnit =
       CExports: Map<FunctionId, string>
       Layout: LayoutPlan
       Abi: AbiPlan
-      Runtime: RuntimePrimitivePlan }
+      Runtime: RuntimePrimitivePlan
+      Policy: CodegenPolicy }
+
+and OptimizationProfile =
+    | Baseline
+    | O2
+
+and CodegenPolicy =
+    { Profile: OptimizationProfile
+      Target: TargetIdentity
+      PassPipeline: string option
+      TargetCpu: string
+      TargetFeatures: string
+      CodegenOptLevel: string
+      RelocationModel: string
+      SectionPolicy: string
+      CodeModel: string
+      DebugInfo: string
+      Instrumentation: string
+      ToolchainIdentity: string }
+
+[<RequireQualifiedAccess>]
+module CodegenPolicy =
+    let identity policy =
+        [ match policy.Profile with
+          | Baseline -> "baseline"
+          | O2 -> "o2"
+          policy.Target.Triple
+          policy.Target.DataLayout
+          policy.Target.LinkerKind
+          policy.PassPipeline |> Option.defaultValue "none"
+          policy.TargetCpu
+          policy.TargetFeatures
+          policy.CodegenOptLevel
+          policy.RelocationModel
+          policy.SectionPolicy
+          policy.CodeModel
+          policy.DebugInfo
+          policy.Instrumentation
+          policy.ToolchainIdentity ]
+        |> String.concat "|"

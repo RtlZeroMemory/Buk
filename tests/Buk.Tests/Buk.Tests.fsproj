@@ -59,6 +59,7 @@
     <Compile Include="MirAsyncTests.fs" />
     <Compile Include="SemanticClosureTests.fs" />
     <Compile Include="BackendTests.fs" />
+    <Compile Include="OptimizationTests.fs" />
     <Compile Include="FfiTests.fs" />
     <Compile Include="AsyncExecutionTests.fs" />
     <Compile Include="RuntimeScopeTests.fs" />

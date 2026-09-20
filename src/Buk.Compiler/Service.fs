@@ -23,6 +23,9 @@ module Service =
     let compilePublishedSourceFree =
         SourceFreeCompilationHost.compilePublishedSourceFree
 
+    let compilePublishedSourceFreeWithOptimization =
+        SourceFreeCompilationHost.compilePublishedSourceFreeWithOptimization
+
     let projectPackageInterface = PackageCompilation.projectPackageInterface
     let emitPackageInterface = PackageCompilation.emitPackageInterface
 
@@ -35,9 +38,13 @@ module Service =
     let writeNumericPolicyReport = NumericPolicyService.writeNumericPolicyReport
     let readNumericPolicyReport = NumericPolicyService.readNumericPolicyReport
     let build = NativeBuild.build
+    let buildWithOptimization = NativeBuild.buildWithOptimization
     let resolvePackages = NativeBuild.resolvePackages
+    let resolvePackagesWithOptimization = NativeBuild.resolvePackagesWithOptimization
     let buildLocked = NativeBuild.buildLocked
+    let buildLockedWithOptimization = NativeBuild.buildLockedWithOptimization
     let package = NativeBuild.package
+    let packageWithOptimization = NativeBuild.packageWithOptimization
 
     let grantResolvedAuthorityForTarget =
         SemanticOperations.grantResolvedAuthorityForTarget
@@ -67,11 +74,13 @@ module Service =
     let queryTrace = SemanticOperations.queryTrace
     let queryBaseline = SemanticOperations.queryBaseline
     let measureNative = NativeBuild.measureNative
+    let measureNativeWithOptimization = NativeBuild.measureNativeWithOptimization
     let measureSession = SemanticOperations.measureSession
     let semanticReport = SemanticOperations.semanticReport
     let emitHir = SemanticOperations.emitHir
     let emitMir = SemanticOperations.emitMir
     let emitLlvm = SemanticOperations.emitLlvm
+    let emitLlvmWithOptimization = SemanticOperations.emitLlvmWithOptimization
     let applySemanticFixes = CanonicalFixes.applySemanticFixes
     let applySemanticFix = CanonicalFixes.applySemanticFix
 

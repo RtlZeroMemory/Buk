@@ -325,6 +325,37 @@ module FfiBindgen =
         |> List.distinct
         |> List.sort
 
+    // Resolved authority is about source/native declarations, not machine-code policy.
+    // Keep optimization profile out of this identity so one authenticated grant serves
+    // baseline and opt-in LLVM profiles without weakening source or native invalidation.
+    let rec private authorityIdentity (snapshot: WorkspaceSnapshot) =
+        let nativeIdentity =
+            [ snapshot.NativeInputs
+              |> List.map (fun input -> $"{input.Id}={ContentHash.value input.Identity}")
+              |> String.concat ","
+              snapshot.NativeOrder |> sprintf "%A"
+              snapshot.RuntimePayloads
+              |> List.map (fun payload ->
+                  $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
+              |> String.concat ","
+              snapshot.NativeResources
+              |> List.map (fun resource ->
+                  $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
+              |> String.concat "," ]
+            |> String.concat "|"
+
+        String.concat
+            "|"
+            [ ContentHash.value snapshot.Manifest.Hash
+              ContentHash.value (Text.hash snapshot.EntrySource)
+              snapshot.Dependencies
+              |> List.map (fun (alias, dependency) -> $"{alias}={authorityIdentity dependency}")
+              |> String.concat ","
+              nativeIdentity
+              snapshot.Target.Triple
+              snapshot.ToolchainIdentity ]
+        |> ContentHash.ofString
+
     let private grantPackages (root: WorkspaceSnapshot) =
         flatten root
         |> List.distinctBy (fun (snapshot: WorkspaceSnapshot) -> snapshot.ManifestPath)
@@ -344,7 +375,7 @@ module FfiBindgen =
                 Some
                     { Package = snapshot.Manifest.Name
                       ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
-                      Identity = ContentHash.value snapshot.Identity
+                      Identity = ContentHash.value (authorityIdentity snapshot)
                       RawFfiModules = rawFfiModules
                       CanonicalSemantics = canonicalSemantics
                       TrustedPrimitives = trustedPrimitives })
@@ -397,7 +428,7 @@ module FfiBindgen =
             let grant =
                 { Schema = "buk.resolved-authority.v4"
                   Root = root.Manifest.Name
-                  RootIdentity = ContentHash.value root.Identity
+                  RootIdentity = ContentHash.value (authorityIdentity root)
                   Target = root.Target.Triple
                   Packages = packages
                   Signature = "" }
@@ -483,7 +514,7 @@ module FfiBindgen =
                 if
                     grant.Schema = "buk.resolved-authority.v4"
                     && grant.Root = root.Manifest.Name
-                    && grant.RootIdentity = ContentHash.value root.Identity
+                    && grant.RootIdentity = ContentHash.value (authorityIdentity root)
                     && grant.Target = root.Target.Triple
                     && rowsAreCurrent
                     && verify "resolved-authority-grant" (grantPayload { grant with Signature = "" }) grant.Signature
@@ -491,7 +522,7 @@ module FfiBindgen =
                     grant.Packages
                     |> List.tryFind (fun package ->
                         package.Package = snapshot.Manifest.Name
-                        && package.Identity = ContentHash.value snapshot.Identity)
+                        && package.Identity = ContentHash.value (authorityIdentity snapshot))
                     |> Option.map (fun package -> package, grantIdentity grant)
                 else
                     None

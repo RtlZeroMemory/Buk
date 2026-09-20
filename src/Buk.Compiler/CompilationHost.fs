@@ -146,7 +146,7 @@ module internal CompilationHost =
             |> Convert.ToHexString
             |> fun hash -> hash.ToLowerInvariant()
 
-        $"dotnet-10.0.303|llvm-20.1.2|linker:{linkerHash}"
+        Abi.toolchainIdentity linkerHash
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -159,20 +159,26 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
+    let createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile measure =
         match Target.admittedHost (), findLinker () with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
             let toolchain = toolchainIdentity linker
 
-            match Loader.loadWithPolicy cancellation limits manifestPath target "release" toolchain with
+            match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
             | Ok snapshot ->
                 Ok(
                     CompilerSession(snapshot, QueryExecutor(limits, measure = measure), cancellation),
                     Path.GetFullPath linker
                 )
             | Error problems -> Error(projectFailure problems)
+
+    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
+        createSessionWithLoaderProfileMeasured cancellation limits manifestPath "release" measure
+
+    let createSessionWithLoaderProfile cancellation limits manifestPath loaderProfile =
+        createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile false
 
     let createSessionWithPolicy cancellation limits manifestPath =
         createSessionWithPolicyMeasured cancellation limits manifestPath false
@@ -181,10 +187,12 @@ module internal CompilationHost =
         createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
 
     // Bounded MSVC layout search replaces AllDirectories enumeration of the
-    // Visual Studio tree. The admitted x64 CRT is always
-    // VC/Tools/MSVC/<toolset>/lib/x64/libcmt.lib; walking every VS file was
-    // hundreds of milliseconds per fresh process and selected the same path.
-    let stackProbeLibraryPath =
+    // Visual Studio tree. The admitted x64 CRT is normally
+    // VC/Tools/MSVC/<toolset>/lib/x64; onecore installations expose the same
+    // runtime under lib/onecore/x64. Pick one highest toolset and keep its
+    // runtime pair together; walking every VS file was hundreds of
+    // milliseconds per fresh process.
+    let stackProbeLibraryPaths =
         lazy
             ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
@@ -201,14 +209,35 @@ module internal CompilationHost =
 
                              if Directory.Exists msvc then
                                  Directory.EnumerateDirectories msvc
-                                 |> Seq.map (fun version -> Path.Combine(version, "lib", "x64", "libcmt.lib"))
-                                 |> Seq.filter File.Exists
+
                              else
                                  Seq.empty))
                  else
                      Seq.empty)
-             |> Seq.sortDescending
-             |> Seq.tryHead)
+             |> Seq.sortWith (fun left right ->
+                 let parseVersion (path: string) =
+                     match Version.TryParse(Path.GetFileName path) with
+                     | true, value -> value
+                     | false, _ -> Version(0, 0)
+
+                 let byVersion = (parseVersion right).CompareTo(parseVersion left)
+
+                 if byVersion <> 0 then
+                     byVersion
+                 else
+                     StringComparer.Ordinal.Compare(right, left))
+             |> Seq.tryPick (fun version ->
+                 let normalCrt = Path.Combine(version, "lib", "x64")
+                 let oneCoreCrt = Path.Combine(version, "lib", "onecore", "x64")
+
+                 [ [ Path.Combine(normalCrt, "libcmt.lib")
+                     Path.Combine(normalCrt, "libvcruntime.lib") ]
+                   [ Path.Combine(oneCoreCrt, "libcmt.lib")
+                     Path.Combine(oneCoreCrt, "libvcruntime.lib") ] ]
+                 |> List.tryFind (List.forall File.Exists))
+             |> function
+                 | Some paths -> paths
+                 | None -> [])
 
     let compilerRuntimePath linkerPath =
         let root =
@@ -273,7 +302,7 @@ module internal CompilationHost =
     let private resolvedSystemLibraries (target: TargetIdentity) linker =
         if target.Triple = "x86_64-pc-windows-msvc" then
             (compilerRuntimePath linker |> Option.toList)
-            @ (stackProbeLibraryPath.Value |> Option.toList)
+            @ stackProbeLibraryPaths.Value
             @ systemLibraryPaths ()
         else
             []

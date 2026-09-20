@@ -40,7 +40,9 @@ type BuildArtifact =
       Bound: BoundModule
       HirText: string
       MirText: string
-      LlvmText: string }
+      RawLlvmText: string
+      LlvmText: string
+      CodegenIdentity: string }
 
 type MeasurePhaseV1 =
     { Name: string
@@ -69,6 +71,19 @@ type MeasureSampleV1 =
     { SchemaVersion: string
       Mode: string
       Manifest: string
+      Profile: string
+      CodegenIdentity: string
+      CorrectnessIdentity: string
+      ExecutionExitCode: int option
+      MeasuredObjectBytes: int64
+      MeasuredExecutableBytes: int64
+      MeasuredRawLlvmChars: int
+      MeasuredLlvmChars: int
+      MeasuredAssemblyBytes: int64
+      WarmupCount: int
+      RepetitionCount: int
+      NoisePolicy: string
+      HardwareIdentity: string
       Outcome: string
       Failure: string
       WallMilliseconds: float

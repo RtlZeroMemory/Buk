@@ -30,6 +30,9 @@ module internal NativeBuild =
     open PackageCompilation
     open NumericPolicyService
 
+    let private loaderProfile profile =
+        Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
+
     let buildWithSessionMeasured
         (session: Result<CompilerSession * string, CompilerFailure>)
         refreshLock
@@ -90,6 +93,8 @@ module internal NativeBuild =
                                     (FfiBindgen.authenticate session.Snapshot)
                                     (FfiBindgen.authenticateTrusted session.Snapshot)
                                     (FfiBindgen.authenticateCanonicalStd session.Snapshot)
+                                    session.Snapshot.Profile
+                                    session.Snapshot.ToolchainIdentity
                                     true
                                     None
                                     session.Snapshot.Target
@@ -201,7 +206,9 @@ module internal NativeBuild =
                                       Bound = compilation.ProjectionBound
                                       HirText = hirText
                                       MirText = mirText
-                                      LlvmText = compilation.Artifact.LlvmText },
+                                      RawLlvmText = compilation.Artifact.RawLlvmText
+                                      LlvmText = compilation.Artifact.LlvmText
+                                      CodegenIdentity = compilation.Artifact.CodegenIdentity },
                                     work.Queries))
 
                         linked))
@@ -212,22 +219,58 @@ module internal NativeBuild =
         buildWithSessionMeasured session refreshLock outputDirectory false
         |> Result.map fst
 
-    let build manifestPath outputDirectory =
-        buildWithSession (createSession manifestPath) true outputDirectory
+    let buildWithOptimization profile manifestPath outputDirectory =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            buildWithSession
+                (createSessionWithLoaderProfile
+                    System.Threading.CancellationToken.None
+                    QueryLimits.defaults
+                    manifestPath
+                    selected)
+                true
+                outputDirectory)
 
-    let resolvePackages manifestPath =
-        createSession manifestPath
+    let build manifestPath outputDirectory =
+        buildWithOptimization "baseline" manifestPath outputDirectory
+
+    let resolvePackagesWithOptimization profile manifestPath =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected)
         |> Result.map (fun (session, _) -> Loader.writeLock session.Snapshot)
 
-    let buildLocked manifestPath outputDirectory =
-        createSession manifestPath
-        |> Result.bind (fun ((session, _) as resolved) ->
-            Loader.verifyLock session.Snapshot
-            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
-            |> Result.bind (fun _ -> buildWithSession (Ok resolved) false outputDirectory))
+    let resolvePackages manifestPath =
+        resolvePackagesWithOptimization "baseline" manifestPath
 
-    let package manifestPath archivePath =
-        createSession manifestPath
+    let buildLockedWithOptimization profile manifestPath outputDirectory =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected
+            |> Result.bind (fun ((session, _) as resolved) ->
+                Loader.verifyLock session.Snapshot
+                |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+                |> Result.bind (fun _ -> buildWithSession (Ok resolved) false outputDirectory)))
+
+    let buildLocked manifestPath outputDirectory =
+        buildLockedWithOptimization "baseline" manifestPath outputDirectory
+
+    let packageWithOptimization profile manifestPath archivePath =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected)
         |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Manifest.Kind <> "executable" then
                 Error(InfrastructureFailure "PKG001 only executable products can be packaged")
@@ -316,17 +359,39 @@ module internal NativeBuild =
                     if Directory.Exists staging then
                         Directory.Delete(staging, true))
 
-    let measureNative manifestPath outputDirectory jsonPath =
+    let package manifestPath archivePath =
+        packageWithOptimization "baseline" manifestPath archivePath
+
+    let measureNativeWithOptimization (profile: string) manifestPath outputDirectory jsonPath =
+        let mutable profileName = "invalid"
         let proc = Process.GetCurrentProcess()
         proc.Refresh()
         let cpuStarted = proc.TotalProcessorTime
         let allocatedStarted = GC.GetTotalAllocatedBytes true
         let wall = Stopwatch.StartNew()
         let load = Stopwatch.StartNew()
-        let session = createSession manifestPath
-        let loadMilliseconds = load.Elapsed.TotalMilliseconds
 
-        let write outcome failure (queries: QueryExecutor option) =
+        let session =
+            loaderProfile profile
+            |> Result.bind (fun selected ->
+                profileName <- if selected = "o2" then "o2" else "baseline"
+
+                createSessionWithLoaderProfileMeasured
+                    System.Threading.CancellationToken.None
+                    QueryLimits.defaults
+                    manifestPath
+                    selected
+                    true)
+
+        let loadMilliseconds = load.Elapsed.TotalMilliseconds
+        let mutable observedObjectBytes = 0L
+        let mutable observedExecutableBytes = 0L
+        let mutable observedRawLlvmChars = 0
+        let mutable observedLlvmChars = 0
+        let mutable observedExitCode: int option = None
+        let mutable correctnessIdentity = "not-executed-by-compiler-measurement"
+
+        let write outcome failure codegenIdentity (queries: QueryExecutor option) =
             wall.Stop()
             proc.Refresh()
 
@@ -343,6 +408,19 @@ module internal NativeBuild =
                 { SchemaVersion = "buk.measure.v1"
                   Mode = "native"
                   Manifest = Path.GetFullPath manifestPath
+                  Profile = profileName
+                  CodegenIdentity = codegenIdentity
+                  CorrectnessIdentity = correctnessIdentity
+                  ExecutionExitCode = observedExitCode
+                  MeasuredObjectBytes = observedObjectBytes
+                  MeasuredExecutableBytes = observedExecutableBytes
+                  MeasuredRawLlvmChars = observedRawLlvmChars
+                  MeasuredLlvmChars = observedLlvmChars
+                  MeasuredAssemblyBytes = 0L
+                  WarmupCount = 0
+                  RepetitionCount = 1
+                  NoisePolicy = "single cold compiler invocation followed by one fresh runtime execution"
+                  HardwareIdentity = Environment.OSVersion.VersionString
                   Outcome = outcome
                   Failure = failure
                   WallMilliseconds = wall.Elapsed.TotalMilliseconds
@@ -358,13 +436,36 @@ module internal NativeBuild =
 
         match session with
         | Error failure ->
-            write "error" (compilerFailureText failure) None
+            write "error" (compilerFailureText failure) "" None
             Error failure
         | Ok resolved ->
             match buildWithSessionMeasured (Ok resolved) true outputDirectory true with
             | Ok(artifact, queries) ->
-                write "ok" "" (Some queries)
+                observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
+                observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
+                observedRawLlvmChars <- artifact.RawLlvmText.Length
+                observedLlvmChars <- artifact.LlvmText.Length
+
+                let start =
+                    ProcessStartInfo(
+                        artifact.ExecutablePath,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        WorkingDirectory = Path.GetFullPath outputDirectory
+                    )
+
+                use child = Process.Start start
+                child.StandardOutput.ReadToEnd() |> ignore
+                child.StandardError.ReadToEnd() |> ignore
+                child.WaitForExit()
+                observedExitCode <- Some child.ExitCode
+                correctnessIdentity <- $"exit:{child.ExitCode}"
+                write "ok" "" artifact.CodegenIdentity (Some queries)
                 Ok artifact.ExecutablePath
             | Error failure ->
-                write "error" (compilerFailureText failure) None
+                write "error" (compilerFailureText failure) "" None
                 Error failure
+
+    let measureNative manifestPath outputDirectory jsonPath =
+        measureNativeWithOptimization "baseline" manifestPath outputDirectory jsonPath

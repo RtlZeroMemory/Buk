@@ -30,6 +30,9 @@ param(
     [ValidateSet('native', 'session')]
     [string] $Mode,
 
+    [ValidateSet('baseline', 'o2')]
+    [string] $Optimization,
+
     [string] $ReviewReport,
 
     [string] $Receipt,
@@ -1560,6 +1563,7 @@ try {
         'measure' {
             if ($Mode -cnotin @('native', 'session')) { throw 'measure requires -Mode native|session' }
             if (-not $Manifest -or -not $Output) { throw 'measure requires -Manifest <buk.toml> -Output <sample.json>' }
+            if ($Mode -eq 'session' -and $Optimization) { throw '-Optimization is only valid for native measurements' }
             $outputPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Output))
             $rebuildMilliseconds = 0
             $neededRebuild = -not (Test-CurrentReleaseBuild)
@@ -1569,7 +1573,9 @@ try {
             if ($neededRebuild) { $rebuildMilliseconds = $rebuildTimer.Elapsed.TotalMilliseconds }
             $hostTimer = [Diagnostics.Stopwatch]::StartNew()
             if ($Mode -eq 'native') {
-                Invoke-BukCompiler @('measure', 'native', $Manifest, '--out', $outputPath) -RequireCurrentBuild
+                $arguments = @('measure', 'native', $Manifest, '--out', $outputPath)
+                if ($Optimization) { $arguments += @('--profile', $Optimization) }
+                Invoke-BukCompiler $arguments -RequireCurrentBuild
             }
             else {
                 Invoke-BukCompiler @('measure', 'session', $Manifest, '--out', $outputPath) -RequireCurrentBuild
@@ -1587,11 +1593,15 @@ try {
         }
         'resolve' {
             if (-not $Manifest) { throw 'resolve requires -Manifest <buk.toml>' }
-            Invoke-BukCompiler @('resolve', $Manifest)
+            $arguments = @('resolve', $Manifest)
+            if ($Optimization) { $arguments += @('--profile', $Optimization) }
+            Invoke-BukCompiler $arguments
         }
         'package' {
             if (-not $Manifest -or -not $Output) { throw 'package requires -Manifest <buk.toml> -Output <archive.zip>' }
-            Invoke-BukCompiler @('package', $Manifest, '--out', $Output)
+            $arguments = @('package', $Manifest, '--out', $Output)
+            if ($Optimization) { $arguments += @('--profile', $Optimization) }
+            Invoke-BukCompiler $arguments
         }
         'ffi-authorize' {
             if (-not $Manifest -or -not $Package) {

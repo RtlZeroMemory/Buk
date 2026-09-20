@@ -197,6 +197,8 @@ module internal SourceFreeCompilationHost =
         rawFfiAuthority
         trustedAuthority
         canonicalStdAuthority
+        loaderProfile
+        toolchainIdentity
         requireExecutable
         package
         target
@@ -374,7 +376,10 @@ module internal SourceFreeCompilationHost =
                         >> Result.mapError ConsumerVerification
                     )
                     |> Result.bind (fun mir ->
-                        work.Queries.Measure("source-free-abi-plan", fun () -> Abi.plan target mir)
+                        work.Queries.Measure(
+                            "source-free-abi-plan",
+                            fun () -> Abi.planForLoaderProfile loaderProfile target toolchainIdentity mir
+                        )
                         |> Result.bind (fun unit ->
                             let planned =
                                 unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -488,6 +493,8 @@ module internal SourceFreeCompilationHost =
                 None
                 None
                 None
+                "release"
+                "unbound"
                 requireExecutable
                 package
                 target
@@ -498,13 +505,16 @@ module internal SourceFreeCompilationHost =
     let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
         compileSourceFreeModule true None target fileId source requiredDeclarations dependency
 
-    let compilePublishedSourceFree target fileId source packages =
+    let compilePublishedSourceFreeWithOptimization profile target fileId source packages =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
-        match findLinker () with
-        | None -> Error(ConsumerVerification "TOOL001 native linker was not found")
-        | Some _ ->
+        match Abi.loaderProfile profile, findLinker () with
+        | Error message, _ -> Error(ConsumerVerification message)
+        | _, None -> Error(ConsumerVerification "TOOL001 native linker was not found")
+        | Ok selected, Some linker ->
+            let toolchain = toolchainIdentity linker
+
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
@@ -572,4 +582,22 @@ module internal SourceFreeCompilationHost =
 
             querySourceFree work (fun () ->
                 load (SemanticContext.create ()) [] packages
-                |> Result.bind (compileSourceFreeModules work None "" None None None true None target fileId source))
+                |> Result.bind (
+                    compileSourceFreeModules
+                        work
+                        None
+                        ""
+                        None
+                        None
+                        None
+                        selected
+                        toolchain
+                        true
+                        None
+                        target
+                        fileId
+                        source
+                ))
+
+    let compilePublishedSourceFree target fileId source packages =
+        compilePublishedSourceFreeWithOptimization "baseline" target fileId source packages

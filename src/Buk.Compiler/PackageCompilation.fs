@@ -475,7 +475,15 @@ module internal PackageCompilation =
                             |> Result.mapError InfrastructureFailure
                     )
                     |> Result.bind (fun mir ->
-                        work.Queries.Measure("leaf-abi-plan", fun () -> Abi.plan snapshot.Target mir)
+                        work.Queries.Measure(
+                            "leaf-abi-plan",
+                            fun () ->
+                                Abi.planForLoaderProfile
+                                    snapshot.Profile
+                                    snapshot.Target
+                                    snapshot.ToolchainIdentity
+                                    mir
+                        )
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun unit ->
                             work.Queries.Measure(
@@ -768,6 +776,8 @@ module internal PackageCompilation =
                             (FfiBindgen.authenticateIn root snapshot)
                             (FfiBindgen.authenticateTrustedIn root snapshot)
                             (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                            root.Profile
+                            root.ToolchainIdentity
                             false
                             (Some package)
                             snapshot.Target

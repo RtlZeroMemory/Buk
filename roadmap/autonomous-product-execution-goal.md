@@ -186,3 +186,14 @@ evidence; strict `stdlib-core` S3, three final independent reviews and harness
 publication remain required in this task. Linux native is not claimed.
 FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. Do not start
 OPT-GEN-001 or another slice from this task. See [S16 acceptance](s16-ranges-plan.md).
+
+## Owner S17 assignment — 20 September 2026
+
+The active worker is one gpt-5.6-luna/xhigh task for OPT-GEN-001 part A. The
+worker preserves the baseline, adds one opt-in O2 profile through the existing
+LLVM/backend/compiler/build owners, and records raw/optimized identity and
+bounded native measurements. O3, size, default selection, ISA campaigns,
+LTO/PGO and OPT-GEN-002 remain later. Strict `stdlib-core` S3, three independent
+final reviews, harness publication and the S17 handoff are required; no Linux or
+positive-speedup claim is implied without executed evidence. See [generated
+program performance plan](generated-program-performance-plan.md#s17-focused-split--opt-gen-001-part-a).

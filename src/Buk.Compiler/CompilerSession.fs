@@ -377,12 +377,14 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "CodegenUnit:Main"
             (fun () ->
                 this.Mir()
-                |> Result.bind (Abi.plan snapshot.Target >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    Abi.planForLoaderProfile snapshot.Profile snapshot.Target snapshot.ToolchainIdentity
+                    >> Result.mapError InfrastructureFailure
+                ))
             (fun unit ->
                 ContentHash.ofString (
                     ContentHash.value (Pipeline.verifiedFingerprint unit.Mir)
-                    + unit.Abi.Target.Triple
-                    + unit.Abi.Symbol
+                    + CodegenPolicy.identity unit.Policy
                 ))
 
     member this.ObjectFile() =

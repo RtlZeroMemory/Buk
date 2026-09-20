@@ -829,6 +829,22 @@ module internal SemanticOperations =
         |> Result.bind (fun (session, _) -> session.CodegenUnit())
         |> Result.bind (Backend.render >> Result.mapError InfrastructureFailure)
 
+    let emitLlvmWithOptimization (profile: string) raw manifestPath =
+        let loaderProfile =
+            Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
+
+        loaderProfile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected)
+        |> Result.bind (fun (session, _) ->
+            session.CodegenUnit()
+            |> Result.bind (Backend.emitObject >> Result.mapError InfrastructureFailure)
+            |> Result.map (fun artifact -> if raw then artifact.RawLlvmText else artifact.LlvmText))
+
     let emitCHeader manifestPath =
         createSession manifestPath
         |> Result.bind (fun (session, _) -> session.BindModule())
@@ -949,6 +965,19 @@ module internal SemanticOperations =
                 { SchemaVersion = "buk.measure.v1"
                   Mode = "session"
                   Manifest = Path.GetFullPath manifestPath
+                  Profile = "baseline"
+                  CodegenIdentity = "not-emitted"
+                  CorrectnessIdentity = "not-executed-by-compiler-measurement"
+                  ExecutionExitCode = None
+                  MeasuredObjectBytes = 0L
+                  MeasuredExecutableBytes = 0L
+                  MeasuredRawLlvmChars = 0
+                  MeasuredLlvmChars = 0
+                  MeasuredAssemblyBytes = 0L
+                  WarmupCount = 0
+                  RepetitionCount = 1
+                  NoisePolicy = "single cold compiler invocation; runtime execution measured separately"
+                  HardwareIdentity = Environment.OSVersion.VersionString
                   Outcome = outcome
                   Failure = failure
                   WallMilliseconds = wall.Elapsed.TotalMilliseconds

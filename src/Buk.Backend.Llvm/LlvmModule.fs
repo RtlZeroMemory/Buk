@@ -5,10 +5,12 @@
 // Why and how:
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
+#nowarn "9" // LLVMSharp's pass-builder/error pointers are the declared C API boundary.
 namespace Buk.Backend.Llvm
 
 open System
 open System.IO
+open Microsoft.FSharp.NativeInterop
 open LLVMSharp.Interop
 open Buk.Codegen
 open LlvmLowering
@@ -41,11 +43,98 @@ module internal LlvmModule =
                 with _ ->
                     ()
 
+    let private targetMachine unit =
+        let facts = Abi.value unit
+        let policy = facts.Policy
+        let mutable target = Unchecked.defaultof<LLVMTargetRef>
+        let mutable targetError = ""
+
+        if not (LLVMTargetRef.TryGetTargetFromTriple(facts.Abi.Target.Triple.AsSpan(), &target, &targetError)) then
+            Error $"LLVM006 target: {targetError}"
+        else
+            let optLevel =
+                match policy.CodegenOptLevel with
+                | "default" -> Ok LLVMCodeGenOptLevel.LLVMCodeGenLevelDefault
+                | "none" -> Ok LLVMCodeGenOptLevel.LLVMCodeGenLevelNone
+                | "less" -> Ok LLVMCodeGenOptLevel.LLVMCodeGenLevelLess
+                | "aggressive" -> Ok LLVMCodeGenOptLevel.LLVMCodeGenLevelAggressive
+                | value -> Error $"LLVM007 unsupported codegen level '{value}'"
+
+            let reloc =
+                match policy.RelocationModel with
+                | "default" -> Ok LLVMRelocMode.LLVMRelocDefault
+                | "static" -> Ok LLVMRelocMode.LLVMRelocStatic
+                | "pic" -> Ok LLVMRelocMode.LLVMRelocPIC
+                | value -> Error $"LLVM007 unsupported relocation model '{value}'"
+
+            let codeModel =
+                match policy.CodeModel with
+                | "default" -> Ok LLVMCodeModel.LLVMCodeModelDefault
+                | "small" -> Ok LLVMCodeModel.LLVMCodeModelSmall
+                | "large" -> Ok LLVMCodeModel.LLVMCodeModelLarge
+                | value -> Error $"LLVM007 unsupported code model '{value}'"
+
+            optLevel
+            |> Result.bind (fun optLevel ->
+                reloc
+                |> Result.bind (fun reloc ->
+                    codeModel
+                    |> Result.map (fun codeModel ->
+                        target.CreateTargetMachine(
+                            facts.Abi.Target.Triple,
+                            policy.TargetCpu,
+                            policy.TargetFeatures,
+                            optLevel,
+                            reloc,
+                            codeModel
+                        ))))
+            |> Result.bind (fun machine ->
+                if machine.Handle = IntPtr.Zero then
+                    Error "LLVM006 target machine creation returned no handle"
+                else
+                    Ok machine)
+
+    let private optimize llvmModule machine pipeline =
+        let options = LLVM.CreatePassBuilderOptions()
+
+        if NativePtr.isNullPtr options then
+            Error "LLVM006 pass-builder options creation returned no handle"
+        else
+            withCleanup (fun () -> LLVM.DisposePassBuilderOptions options) (fun () ->
+                LLVM.PassBuilderOptionsSetVerifyEach(options, 1)
+
+                use passName = new MarshaledString(pipeline: string)
+
+                let error =
+                    LLVM.RunPasses(
+                        LLVMModuleRef.op_Implicit llvmModule,
+                        passName.Value,
+                        LLVMTargetMachineRef.op_Implicit machine,
+                        options
+                    )
+
+                if NativePtr.isNullPtr error then
+                    Ok()
+                else
+                    let message = LLVM.GetErrorMessage error
+
+                    let detail =
+                        if NativePtr.isNullPtr message then
+                            "unknown LLVM pass-pipeline error"
+                        else
+                            SpanExtensions.AsString message
+
+                    if not (NativePtr.isNullPtr message) then
+                        LLVM.DisposeErrorMessage message
+
+                    Error $"LLVM007 pass pipeline '{pipeline}': {detail}")
+
     let internal withModule
         functionSymbols
         emitStartup
         (providedAsyncAbiAnchor: string option)
         (requiredAsyncAbiAnchors: string list)
+        needsTargetMachine
         unit
         action
         =
@@ -70,10 +159,42 @@ module internal LlvmModule =
 
                     let mutable verificationError = ""
 
-                    if llvmModule.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, &verificationError) then
-                        action llvmModule
+                    if
+                        not (
+                            llvmModule.TryVerify(LLVMVerifierFailureAction.LLVMReturnStatusAction, &verificationError)
+                        )
+                    then
+                        Error $"LLVM004 verification: {verificationError}"
                     else
-                        Error $"LLVM004 verification: {verificationError}"))
+                        let rawLlvmText = llvmModule.PrintToString()
+                        let pipeline = (Abi.value unit).Policy.PassPipeline
+
+                        let run machine =
+                            let passes =
+                                match pipeline with
+                                | None -> Ok()
+                                | Some value -> optimize llvmModule machine value
+
+                            passes
+                            |> Result.bind (fun () ->
+                                let mutable postVerificationError = ""
+
+                                if
+                                    llvmModule.TryVerify(
+                                        LLVMVerifierFailureAction.LLVMReturnStatusAction,
+                                        &postVerificationError
+                                    )
+                                then
+                                    action llvmModule machine rawLlvmText
+                                else
+                                    Error $"LLVM004 post-pass verification: {postVerificationError}")
+
+                        if needsTargetMachine || pipeline.IsSome then
+                            targetMachine unit
+                            |> Result.bind (fun machine ->
+                                withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () -> run machine))
+                        else
+                            run Unchecked.defaultof<LLVMTargetMachineRef>))
         // These are infrastructure/invariant categories, not source diagnostics.
         // Preserve ToString (including the invariant message, stack and inner cause).
         // Cancellation, OOM, native faults and other exceptions propagate unchanged.
@@ -87,17 +208,25 @@ module internal LlvmModule =
         | :? BadImageFormatException as problem -> Error $"LLVM006 native library: {problem}"
 
     let render (unit: VerifiedCodegenUnit) =
-        withModule (Abi.value unit).CExports true None [] unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
-
-    let renderLibrary functionSymbols unit =
-        withModule functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit (fun llvmModule ->
+        withModule (Abi.value unit).CExports true None [] false unit (fun llvmModule _ _ ->
             Ok(llvmModule.PrintToString()))
 
+    let renderLibrary functionSymbols unit =
+        withModule
+            functionSymbols
+            false
+            (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
+            []
+            false
+            unit
+            (fun llvmModule _ _ -> Ok(llvmModule.PrintToString()))
+
     let renderWithAsyncAbiAnchors required unit =
-        withModule (Abi.value unit).CExports true None required unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule (Abi.value unit).CExports true None required false unit (fun llvmModule _ _ ->
+            Ok(llvmModule.PrintToString()))
 
     let private emitObjectWith functionSymbols emitStartup provided required unit =
-        withModule functionSymbols emitStartup provided required unit (fun llvmModule ->
+        withModule functionSymbols emitStartup provided required true unit (fun llvmModule machine rawLlvmText ->
             let root =
                 Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
 
@@ -121,46 +250,18 @@ module internal LlvmModule =
             // later target lookup/machine failure must still leave this scope.
             withCleanup cleanupDirectory (fun () ->
                 Directory.CreateDirectory root |> ignore
-                let triple = (Abi.value unit).Abi.Target.Triple
-                let mutable target = Unchecked.defaultof<LLVMTargetRef>
-                let mutable targetError = ""
+                let mutable emissionError = ""
 
-                if not (LLVMTargetRef.TryGetTargetFromTriple(triple.AsSpan(), &target, &targetError)) then
-                    Error $"LLVM006 target: {targetError}"
+                if machine.TryEmitToFile(llvmModule, path, LLVMCodeGenFileType.LLVMObjectFile, &emissionError) then
+                    // Copy native output while module/machine/directory are all live;
+                    // no native handle escapes in this result.
+                    Ok
+                        { RawLlvmText = rawLlvmText
+                          LlvmText = llvmModule.PrintToString()
+                          CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
+                          ObjectBytes = File.ReadAllBytes path }
                 else
-                    // The target is borrowed from LLVM's registry; only the created
-                    // machine is owned here. LLVMSharp exposes native disposal for it.
-                    let machine =
-                        target.CreateTargetMachine(
-                            triple,
-                            "generic",
-                            "",
-                            LLVMCodeGenOptLevel.LLVMCodeGenLevelDefault,
-                            LLVMRelocMode.LLVMRelocDefault,
-                            LLVMCodeModel.LLVMCodeModelDefault
-                        )
-
-                    if machine.Handle = IntPtr.Zero then
-                        Error "LLVM006 target machine creation returned no handle"
-                    else
-                        withCleanup (fun () -> LLVM.DisposeTargetMachine machine) (fun () ->
-                            let mutable emissionError = ""
-
-                            if
-                                machine.TryEmitToFile(
-                                    llvmModule,
-                                    path,
-                                    LLVMCodeGenFileType.LLVMObjectFile,
-                                    &emissionError
-                                )
-                            then
-                                // Copy native output while module/machine/directory are
-                                // all live; no native handle escapes in this result.
-                                Ok
-                                    { LlvmText = llvmModule.PrintToString()
-                                      ObjectBytes = File.ReadAllBytes path }
-                            else
-                                Error $"LLVM005 native object emission: {emissionError}")))
+                    Error $"LLVM005 native object emission: {emissionError}"))
 
     let emitObject (unit: VerifiedCodegenUnit) =
         emitObjectWith (Abi.value unit).CExports true None [] unit

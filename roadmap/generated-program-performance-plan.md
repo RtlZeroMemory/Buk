@@ -36,6 +36,16 @@ Each optimization has a named measured hypothesis, existing owner, exact proof/i
 
 **Review surfaces:** backend pipeline/target/lifetimes; semantic preservation and negative tests; identities/profiles/benchmark fairness/architecture and compiler cost.
 
+### S17 focused split — OPT-GEN-001 part A
+
+The owner-authorized S17 slice implements one normal LLVM O2 profile beside the
+preserved baseline. Part A owns exact profile/target/toolchain identity, the
+existing LLVM new-pass-manager call and pre/post verification, the existing
+build/package/measure selection path, raw/optimized inspection, and a bounded
+native equivalence/negative matrix. It does not select a new default, add O3 or
+size profiles, change ISA targeting, add LTO/PGO, or claim a speedup. Those are
+separate follow-up decisions after the published evidence.
+
 ## OPT-GEN-002 — verified facts, lifetimes and branch evidence
 
 **Depends on:** OPT-GEN-001, published S13 callable/partition/backing contracts, and the qualified generic/opaque/import contracts actually consumed by the chosen optimization workload.
