@@ -1,0 +1,45 @@
+module Main;
+import Input.{Count};
+
+struct Cell
+{
+    Value: i32;
+}
+
+@must_drop struct Resource
+{
+    Target: MutView[Cell];
+    Code: i32;
+
+    @cleanup func Close(take self)
+    {
+        self.Target.Value = self.Code;
+        return;
+    }
+}
+
+func Work(take resource: Resource, failNow: bool): i32 fails i32
+{
+    use owned = take resource;
+    if failNow { fail 7; }
+    return 0;
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let argumentCount = Count();
+    let cleanupCode = 42;
+    var box = Box[Cell].Create(Cell { Value: 0 });
+    let failNow = argumentCount > 0;
+    use resource = Resource { Target: box.GetMut(), Code: cleanupCode };
+    let result = Work(take resource, failNow) catch { _ => 42, };
+    let observed = box.Get().Value;
+
+    if result == 42 and observed == cleanupCode { return 42; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}

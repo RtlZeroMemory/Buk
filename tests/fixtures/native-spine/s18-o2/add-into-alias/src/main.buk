@@ -1,0 +1,11 @@
+module Main;
+// The S18 scalar AddInto prerequisite is currently blocked at the existing
+// mutable-span index admission; this source preserves the minimized canonical
+// witness from optimization/simd.md.
+func AddInto(change output: MutableSpan[i32]): i32
+{
+    output[0] = 1;
+    return 0;
+}
+
+export func Main(): i32 { return 42; }

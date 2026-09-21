@@ -16,7 +16,7 @@ CORE-ARCH-001 extraction schedules remain closed history.
 
 ## Coordinator contract
 
-Coordinator task: `01a0b937-a7ed-79b2-8f0d-1d062b950b88`, host `local`.
+Coordinator task: `01a0c230-ecd9-7021-bfa1-8763b824628e`, host `local`.
 Saved project: Buk, `F:\Buk`. Preserve the established direct-checkout workflow:
 one tracked writer/harness runner on main, with no competing worktree publisher.
 Each executor is a fresh **task** in that project using Luna XHigh. Review
@@ -126,7 +126,7 @@ No coordinator polling or additional supervision loop is introduced.
 Save `.buk/product-workers/<slice>/handoff.md`, then use the Codex app
 `send_message_to_thread` tool targeting:
 
-- threadId: `01a0b937-a7ed-79b2-8f0d-1d062b950b88`
+- threadId: `01a0c230-ecd9-7021-bfa1-8763b824628e`
 - hostId: `local`
 
 The message begins `BUK SLICE PUBLISHED — <slice>` and gives predecessor/final
@@ -211,3 +211,20 @@ OPT-GEN-001. The predecessor's one-sample measurement remains retained but
 not frozen/measured for the initial kernel corpus, assembly inspection,
 comparison or default selection; that limitation is not semantic
 "unsupported" evidence and remains for the next qualification task.
+
+## Owner S18 assignment — 21 September 2026
+
+The active worker is one gpt-5.6-luna/xhigh task for the retained C2
+baseline/O2 measurement qualification. S18 freezes a finite Windows x64 corpus,
+repeated cold-process/noise method, independent semantic oracles, raw and
+optimized LLVM, object/disassembly evidence, and startup/compile/link/runtime
+cost fields through the existing measurement/build/profile owners. Five
+applicable consumers are measured under both preserved baseline and opt-in O2;
+mutable AddInto aliasing, Arena and Unicode remain explicit open prerequisites
+with canonical owner references. See [S18 inventory](s18-o2-measurement-inventory.md).
+
+S18 does not select a default or add O3, size, ISA, LTO, PGO, a new ABI,
+OPT-GEN-002, Linux qualification or unrelated language work. O3/size/default
+qualification is the next focused optimization task. The inherited S17 P2 test
+repair is included in S18's evidence and disposition, not treated as a second
+publication.

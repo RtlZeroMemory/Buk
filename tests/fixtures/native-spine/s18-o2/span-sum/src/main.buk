@@ -1,0 +1,30 @@
+module Main;
+import Input.{Count};
+
+func Sum(value: Span[u8], start: usize): usize
+{
+    let pointer = unsafe "the live span supplies initialized UTF-8 bytes" { value.AsPointer().Offset(start) };
+    let first = unsafe "the span contains the first byte" { pointer.Read() };
+    let second = unsafe "the span contains the second byte" { pointer.Offset(1).Read() };
+    let third = unsafe "the span contains the third byte" { pointer.Offset(2).Read() };
+    return usize.From(first) + usize.From(second) + usize.From(third);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(6);
+    values.AddReserved(66);
+    values.AddReserved(117);
+    values.AddReserved(107);
+    values.AddReserved(66);
+    values.AddReserved(117);
+    values.AddReserved(107);
+    let start = Count() % 3;
+    if Sum(values.AsSpan(), start) == 290 { return 42; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}

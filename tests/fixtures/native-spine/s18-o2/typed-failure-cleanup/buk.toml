@@ -1,0 +1,8 @@
+[package]
+name = "s18-typed-failure-cleanup"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+input = { path = "../process-input", version = "0.0.0" }

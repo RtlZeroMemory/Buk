@@ -89,6 +89,8 @@ type MeasureSampleV1 =
       WallMilliseconds: float
       LoadMilliseconds: float
       ProcessCpuMilliseconds: float
+      RuntimeWallMilliseconds: float option
+      RuntimeProcessCpuMilliseconds: float option
       PeakWorkingSetBytes: int64
       GcAllocatedBytes: int64
       GcAllocatedBytesLimitation: string

@@ -1,0 +1,4 @@
+module Input;
+
+@trusted(process-argument-count)
+export func Count(): usize [pure, noalloc, nonblocking, no_panic, no_trap];

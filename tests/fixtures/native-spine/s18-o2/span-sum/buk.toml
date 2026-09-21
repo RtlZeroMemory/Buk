@@ -1,0 +1,9 @@
+[package]
+name = "s18-span-sum"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+kernel = { path = "../../../../../lib/Std.Kernel", version = "0.1.0" }
+input = { path = "../process-input", version = "0.0.0" }

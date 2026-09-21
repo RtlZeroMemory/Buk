@@ -16,7 +16,7 @@ S13 continues unchanged. S14 delivers early-exit patterns, followed by finite-en
 
 The inspected backend currently has no ordinary LLVM IR optimization pipeline, uses a generic CPU/empty features with default machine-codegen level, and largely stack-lowers locals. It has real Codegen/LLVM verification and some layout/inbounds/linkage facts. LLVM packages are pinned at 20.1.2. This is a source audit, not a runtime benchmark or proof that every local spills. Preserve this correct baseline as an explicit profile when optimization is implemented; no duplicated compiler route.
 
-Before the first transform, freeze workload sources/inputs, independent correctness oracles, toolchain/target, safety/allocator policy, warm/cold/repetition/noise method and reporting metrics. Capture baseline IR, object/assembly and actual execution for available cases. Use the initial six kernels in [benchmarking](../optimization/benchmarking.md); absent Unicode/float/other prerequisites are recorded as unsupported, not replaced with fabricated passing results. Add representative current file/iterator/collection/package programs and expand to the assessment's 22 scenarios as their features become real.
+Before the first transform, freeze workload sources/inputs, independent correctness oracles, toolchain/target, safety/allocator policy, warm/cold/repetition/noise method and reporting metrics. Capture baseline IR, object/assembly and actual execution for available cases. Use the initial six kernels in [benchmarking](../optimization/benchmarking.md); absent Unicode/float/other prerequisites are recorded as open prerequisites with canonical owner/state evidence, not replaced with fabricated passing results. Add representative current file/iterator/collection/package programs and expand to the assessment's 22 scenarios as their features become real.
 
 Each optimization has a named measured hypothesis, existing owner, exact proof/identity inputs, fire/non-fire and missing/stale/contradictory evidence, independent semantic oracle, affected native targets and measured cost. Differential optimized/unoptimized runs supplement independent expectations. Freeze thresholds before examining a candidate; include failed and losing results. No fragile wall-clock assertion enters the ordinary unit suite.
 
@@ -59,6 +59,25 @@ has no warmups or repeated corpus, does not freeze the initial kernel set or
 assembly comparison, and does not establish a default or speedup. Not
 frozen/measured is not a semantic claim of unsupported behavior; the remaining
 OPT-GEN-001 qualification stays open.
+
+### S18 focused split — frozen baseline/O2 measurement qualification
+
+S18 closes the retained C2 measurement work in
+[the S18 inventory](s18-o2-measurement-inventory.md). It freezes the applicable
+Windows x64 corpus, independent output/failure/cleanup oracles, five serial cold
+repetitions per baseline/O2 row, median/p95 reporting, and raw/optimized
+LLVM/object/disassembly hashes. It measures the existing span-sum, iterator
+filter/map/fold, typed-failure cleanup, package consumers and a real file-read
+consumer with finalization. Compiler aggregate cost is reported separately
+from generated-child startup-plus-execution timing.
+Mutable AddInto aliasing, Arena allocate/reset and Unicode scan remain open
+prerequisites with exact design/ledger references; they are not semantic
+"unsupported" claims.
+
+S18 preserves baseline as the default and O2 as opt-in. It does not choose a
+speedup threshold or a new default, and does not qualify O3, size, ISA, LTO,
+PGO, Linux, source-deleted fresh-process behavior, OPT-GEN-002 or a new ABI.
+The next optimization task is the separate O3/size/default qualification.
 
 ## OPT-GEN-002 — verified facts, lifetimes and branch evidence
 

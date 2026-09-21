@@ -1961,7 +1961,9 @@ module Loader =
         writer.WriteEndArray()
         writer.WriteEndObject()
         writer.Flush()
-        stream.ToArray()
+
+        Encoding.UTF8.GetString(stream.ToArray()).Replace("\r\n", "\n")
+        |> Encoding.UTF8.GetBytes
 
     let lockPath (snapshot: WorkspaceSnapshot) =
         Path.Combine(Path.GetDirectoryName snapshot.ManifestPath, "buk.lock")

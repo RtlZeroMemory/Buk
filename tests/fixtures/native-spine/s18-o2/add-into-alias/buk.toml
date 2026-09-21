@@ -1,0 +1,8 @@
+[package]
+name = "s18-add-into-alias"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+kernel = { path = "../../../../../lib/Std.Kernel", version = "0.1.0" }

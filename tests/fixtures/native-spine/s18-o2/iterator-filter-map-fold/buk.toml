@@ -1,0 +1,8 @@
+[package]
+name = "s18-iterator-filter-map-fold"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+kernel = { path = "../../../../../lib/Std.Kernel" }

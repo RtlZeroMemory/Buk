@@ -1283,9 +1283,26 @@ type CheckedArithmeticSemanticTests() =
     member _.``module constants reject invalid evaluation at its owner``
         (declarations: string, expected: string, stage: string)
         =
-        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        let source = $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
         | Error diagnostics ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected && diagnostic.Stage = stage)
+            if expected = "SEM325" then
+                Assert.Equal(2, diagnostics.Length)
+
+                Assert.All(
+                    diagnostics,
+                    fun diagnostic ->
+                        Assert.Equal(expected, diagnostic.Id)
+                        Assert.Equal(stage, diagnostic.Stage)
+                        Assert.Equal("cyclic constant dependency through 'Answer'", diagnostic.Message)
+
+                        match diagnostic.Range with
+                        | Some range -> Assert.Equal("Answer", source.Substring(range.Start, range.Length))
+                        | None -> failwith "cycle diagnostic did not identify its owning constant"
+                )
+            else
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected && diagnostic.Stage = stage)
         | Ok _ -> failwith "invalid constant was admitted"
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -1326,9 +1343,19 @@ type CheckedArithmeticSemanticTests() =
               $"const C{count - 1} = 42;" ]
             |> String.concat " "
 
-        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return C0; }}" with
+        let source = $"module Main; {declarations} export func Main(): i32 {{ return C0; }}"
+
+        match Helpers.bind source with
         | Error diagnostics when count > 128 ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+            Assert.Equal(1, diagnostics.Length)
+            let diagnostic = diagnostics.Head
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.Equal("constant dependency depth exceeds its finite limit", diagnostic.Message)
+
+            match diagnostic.Range with
+            | Some range -> Assert.Equal("C1", source.Substring(range.Start, range.Length))
+            | None -> failwith "depth diagnostic did not identify its owning constant"
         | Ok program when count = 128 ->
             let first = program.Module.Constants |> List.find (fun value -> value.Name = "C0")
             Assert.Equal(BoundInt32Constant 42, first.Value.Kind)
@@ -1350,9 +1377,19 @@ type CheckedArithmeticSemanticTests() =
                   yield $"const R{index}{annotation} = R{index + 1}{operation};" ]
             |> String.concat " "
 
-        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return R0; }}" with
+        let source = $"module Main; {declarations} export func Main(): i32 {{ return R0; }}"
+
+        match Helpers.bind source with
         | Error diagnostics when count > 128 ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+            Assert.Equal(1, diagnostics.Length)
+            let diagnostic = diagnostics.Head
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.Equal("constant dependency depth exceeds its finite limit", diagnostic.Message)
+
+            match diagnostic.Range with
+            | Some range -> Assert.Equal("R1", source.Substring(range.Start, range.Length))
+            | None -> failwith "depth diagnostic did not identify its owning constant"
         | Ok program when count = 128 ->
             let first = program.Module.Constants |> List.find (fun value -> value.Name = "R0")
             Assert.Equal(BoundInt32Constant 42, first.Value.Kind)
@@ -1420,7 +1457,15 @@ type CheckedArithmeticSemanticTests() =
 
         match Helpers.bind (source true) with
         | Error diagnostics ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+            Assert.Equal(1, diagnostics.Length)
+            let diagnostic = diagnostics.Head
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.Equal("constant dependency depth exceeds its finite limit", diagnostic.Message)
+
+            match diagnostic.Range with
+            | Some range -> Assert.Equal("Root", (source true).Substring(range.Start, range.Length))
+            | None -> failwith "shared-tail depth diagnostic did not identify its owning constant"
         | Ok _ -> failwith "shared tail admitted a depth-129 consumer"
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -1438,7 +1483,10 @@ type CheckedArithmeticSemanticTests() =
                     Assert.Equal("SEM325", diagnostic.Id)
                     Assert.Equal("binding", diagnostic.Stage)
                     Assert.Equal("cyclic constant dependency through 'Alpha'", diagnostic.Message)
-                    Assert.True(diagnostic.Range.IsSome)
+
+                    match diagnostic.Range with
+                    | Some range -> Assert.Equal("Alpha", source.Substring(range.Start, range.Length))
+                    | None -> failwith "indirect cycle diagnostic did not identify its owning constant"
             )
         | Ok _ -> failwith "indirect module constant cycle was admitted"
 

@@ -598,6 +598,12 @@ type OptimizationTests() =
         Assert.Equal(42, document.RootElement.GetProperty("executionExitCode").GetInt32())
         Assert.True(document.RootElement.GetProperty("measuredObjectBytes").GetInt64() > 0L)
         Assert.True(document.RootElement.GetProperty("measuredExecutableBytes").GetInt64() > 0L)
+        let runtimeWall = document.RootElement.GetProperty("runtimeWallMilliseconds")
+        let runtimeCpu = document.RootElement.GetProperty("runtimeProcessCpuMilliseconds")
+        Assert.Equal(JsonValueKind.Number, runtimeWall.ValueKind)
+        Assert.Equal(JsonValueKind.Number, runtimeCpu.ValueKind)
+        Assert.True(runtimeWall.GetDouble() > 0.0)
+        Assert.True(runtimeCpu.GetDouble() >= 0.0)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``unknown optimization profile fails before loading a manifest``() =

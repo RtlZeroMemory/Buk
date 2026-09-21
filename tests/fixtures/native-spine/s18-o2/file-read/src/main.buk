@@ -1,0 +1,46 @@
+module Main;
+
+import Std.Kernel.{From};
+import Std.Platform.{File, FileError, Path, PathFromTextError, PathView};
+
+union AppError
+{
+    Path(PathFromTextError),
+    File(FileError),
+}
+
+func Borrow(path: Path): PathView [noalloc]
+{
+    return path.AsView();
+}
+
+conform AppError to From[PathFromTextError]
+{
+    func From(take value: PathFromTextError): AppError { return AppError.Path(value); }
+}
+
+conform AppError to From[FileError]
+{
+    func From(take value: FileError): AppError { return AppError.File(value); }
+}
+
+func Run(in storage: Allocator): i32 fails AppError
+{
+    let path = Path.FromText("records.txt");
+    use file = File.OpenRead(Borrow(path));
+    var bytes: [u8; 128] = [0; 128];
+    var buffer = bytes.AsMutableSpan();
+    let first = file.Read(change buffer);
+    if first == 4
+        and bytes[0] == 66 and bytes[1] == 117 and bytes[2] == 107
+        and bytes[3] == 10
+    {
+        return 42;
+    }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}

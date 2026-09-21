@@ -1,0 +1,8 @@
+[package]
+name = "s18-process-input"
+kind = "library"
+root = "src"
+
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Input"]

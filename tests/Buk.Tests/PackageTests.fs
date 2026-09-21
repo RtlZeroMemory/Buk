@@ -191,6 +191,7 @@ type PackageTests() =
         Assert.Equal("2.0.0", snapshot.Manifest.Version)
         let first = Loader.writeLock snapshot
         let bytes = File.ReadAllBytes first
+        Assert.True(bytes |> Array.forall (fun value -> value <> 13uy))
         Assert.Equal(first, Loader.writeLock snapshot)
         Assert.Equal<byte>(bytes, File.ReadAllBytes first)
         Assert.Empty(Directory.GetFiles(tool, "buk.lock.*.tmp"))

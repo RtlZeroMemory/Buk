@@ -1,0 +1,4 @@
+[package]
+name = "s18-package-lib"
+kind = "library"
+root = "src"

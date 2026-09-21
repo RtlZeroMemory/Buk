@@ -1,0 +1,9 @@
+[package]
+name = "s18-file-read"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+kernel = { path = "../../../../../lib/Std.Kernel", version = "0.1.0" }
+platform = { path = "../../../../../lib/Std.Platform", version = "0.1.0" }

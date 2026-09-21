@@ -33,6 +33,18 @@ module internal NativeBuild =
     let private loaderProfile profile =
         Abi.loaderProfile profile |> Result.mapError InfrastructureFailure
 
+    let private hardwareIdentity () =
+        let processor = Environment.GetEnvironmentVariable "PROCESSOR_IDENTIFIER"
+
+        let processor =
+            if String.IsNullOrWhiteSpace processor then
+                "unknown"
+            else
+                processor
+
+        let architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
+        $"{Environment.OSVersion.VersionString};arch={architecture};processor={processor}"
+
     let buildWithSessionMeasured
         (session: Result<CompilerSession * string, CompilerFailure>)
         refreshLock
@@ -393,6 +405,8 @@ module internal NativeBuild =
         let mutable observedLlvmChars = 0
         let mutable observedExitCode: int option = None
         let mutable correctnessIdentity = "not-executed-by-compiler-measurement"
+        let mutable observedRuntimeWallMilliseconds: float option = None
+        let mutable observedRuntimeProcessCpuMilliseconds: float option = None
 
         let write outcome failure codegenIdentity (queries: QueryExecutor option) =
             wall.Stop()
@@ -423,12 +437,14 @@ module internal NativeBuild =
                   WarmupCount = 0
                   RepetitionCount = 1
                   NoisePolicy = "single cold compiler invocation followed by one fresh runtime execution"
-                  HardwareIdentity = Environment.OSVersion.VersionString
+                  HardwareIdentity = hardwareIdentity ()
                   Outcome = outcome
                   Failure = failure
                   WallMilliseconds = wall.Elapsed.TotalMilliseconds
                   LoadMilliseconds = loadMilliseconds
                   ProcessCpuMilliseconds = (proc.TotalProcessorTime - cpuStarted).TotalMilliseconds
+                  RuntimeWallMilliseconds = observedRuntimeWallMilliseconds
+                  RuntimeProcessCpuMilliseconds = observedRuntimeProcessCpuMilliseconds
                   PeakWorkingSetBytes = proc.PeakWorkingSet64
                   GcAllocatedBytes = GC.GetTotalAllocatedBytes true - allocatedStarted
                   GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
@@ -455,14 +471,18 @@ module internal NativeBuild =
                         UseShellExecute = false,
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
-                        WorkingDirectory = Path.GetFullPath outputDirectory
+                        WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
                     )
 
+                let runtimeWall = Stopwatch.StartNew()
                 use child = Process.Start start
                 child.StandardOutput.ReadToEnd() |> ignore
                 child.StandardError.ReadToEnd() |> ignore
                 child.WaitForExit()
+                runtimeWall.Stop()
                 observedExitCode <- Some child.ExitCode
+                observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
+                observedRuntimeProcessCpuMilliseconds <- Some child.TotalProcessorTime.TotalMilliseconds
                 correctnessIdentity <- $"exit:{child.ExitCode}"
                 write "ok" "" artifact.CodegenIdentity (Some queries)
                 Ok artifact.ExecutablePath

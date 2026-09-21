@@ -1,0 +1,8 @@
+[package]
+name = "s18-package-app"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+s18-package-lib = { path = "../Lib" }

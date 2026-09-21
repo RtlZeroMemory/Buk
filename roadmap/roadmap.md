@@ -21,10 +21,11 @@ compiler throughput remains published history:
 published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
 [Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
 S14 is published at `42e8a135`. S15 is published at
-`b64b89038d7a0a79527d0049810c759c10562be3`. S16 validates CORE-RANGE-001
-with STD-STRUCTURAL-LITERALS-001 on this candidate, including Windows
-native/source-deleted execution; Linux native is not claimed. Next after
-publication is OPT-GEN-001.
+`b64b89038d7a0a79527d0049810c759c10562be3`. S16 is published at
+`1404c79a596ea6d04e092a5b5420a57a6bb26f72` and S17's O2/profile/toolchain
+closure is published at `44413ab3d2feb5bf98ef54d1c46b08a33568f114`. S18 now
+closes the retained baseline/O2 measurement qualification; Linux native is not
+claimed. See [S18 inventory](s18-o2-measurement-inventory.md).
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
@@ -55,8 +56,10 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Published S13-CLOSURE | Bounded checked disjoint ownership, typed MIR/native transport, iterator/resource experiments and accepted documentation integration | [Closure inventory](s13-closure-inventory.md); strict `stdlib-core` receipt binds the reviewed candidate, with broader callable/partition/resource, source-deleted/fresh-process, Linux and ZST limits explicit |
 | Published S14 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001 published at 42e8a135 after independent review closure |
 | Published S15 | Represented finite enums, flags, and named integer operations | [S15 scope](s15-finite-scalars-plan.md); published at `b64b89038d7a0a79527d0049810c759c10562be3` with HashState remaining opaque and native Mix equality observed only by the test oracle |
-| Current CORE-RANGE-001 | Range values, iteration, slicing and structural Start-zero | S16 validates the settled range/slice vertical on this candidate ([S16 scope](s16-ranges-plan.md)); full suite is 2749/2749 and Windows native/source-deleted is 463/463. Linux native is not claimed. FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. Next is OPT-GEN-001 |
-| Then OPT-GEN-001 | Ordinary LLVM optimization and reproducible generated-code profiles | [Performance program](generated-program-performance-plan.md); preserve unoptimized baseline, run pinned measured LLVM pipelines, record target/ISA/profile identities and independent success/failure/Panic/cleanup evidence. No ABI rewrite or LTO prerequisite |
+| Published S16 | Range values, iteration, slicing and structural Start-zero | S16 acceptance is published at `1404c79a596ea6d04e092a5b5420a57a6bb26f72`; FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. |
+| Published S17 | Ordinary LLVM O2/profile/toolchain closure | Baseline remains default and O2 remains opt-in; O3, size, ISA, LTO/PGO and default selection remain open. |
+| Current S18 | Frozen baseline/O2 measurement qualification | [S18 inventory](s18-o2-measurement-inventory.md); five cold repetitions across five applicable consumers, separate compiler/runtime timing, raw/optimized LLVM and assembly/cost evidence, with AddInto/Arena/Unicode explicitly open. |
+| Next | O3/size qualification and default decision | A separate focused task must freeze its own corpus/thresholds; no decision is implied by S18. |
 | Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
 | Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
 | After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
