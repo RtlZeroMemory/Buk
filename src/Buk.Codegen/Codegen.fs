@@ -70,6 +70,48 @@ module Abi =
                   DebugInfo = "none"
                   Instrumentation = "none"
                   ToolchainIdentity = toolchainIdentity }
+        elif loaderProfile = "o3" then
+            Ok
+                { Profile = O3
+                  Target = target
+                  PassPipeline = Some "default<O3>"
+                  TargetCpu = "generic"
+                  TargetFeatures = ""
+                  CodegenOptLevel = "default"
+                  RelocationModel = "default"
+                  SectionPolicy = "default"
+                  CodeModel = "default"
+                  DebugInfo = "none"
+                  Instrumentation = "none"
+                  ToolchainIdentity = toolchainIdentity }
+        elif loaderProfile = "size" then
+            Ok
+                { Profile = Size
+                  Target = target
+                  PassPipeline = Some "default<Os>"
+                  TargetCpu = "generic"
+                  TargetFeatures = ""
+                  CodegenOptLevel = "default"
+                  RelocationModel = "default"
+                  SectionPolicy = "default"
+                  CodeModel = "default"
+                  DebugInfo = "none"
+                  Instrumentation = "none"
+                  ToolchainIdentity = toolchainIdentity }
+        elif loaderProfile = "size-aggressive" then
+            Ok
+                { Profile = SizeAggressive
+                  Target = target
+                  PassPipeline = Some "default<Oz>"
+                  TargetCpu = "generic"
+                  TargetFeatures = ""
+                  CodegenOptLevel = "default"
+                  RelocationModel = "default"
+                  SectionPolicy = "default"
+                  CodeModel = "default"
+                  DebugInfo = "none"
+                  Instrumentation = "none"
+                  ToolchainIdentity = toolchainIdentity }
         else
             Error $"CGN002 unsupported compiler profile '{loaderProfile}'"
 
@@ -87,13 +129,16 @@ module Abi =
         let pipeline =
             match policy.Profile, policy.PassPipeline with
             | Baseline, None
-            | O2, Some "default<O2>" -> true
+            | O2, Some "default<O2>"
+            | O3, Some "default<O3>"
+            | Size, Some "default<Os>"
+            | SizeAggressive, Some "default<Oz>" -> true
             | _ -> false
 
         let toolchainBound =
             match observation, policy.Profile, policy.ToolchainIdentity with
             | None, Baseline, "unbound" -> true
-            | Some observed, (Baseline | O2), value ->
+            | Some observed, (Baseline | O2 | O3 | Size | SizeAggressive), value ->
                 validToolchainIdentity value && ToolchainObservation.value observed = value
             | _ -> false
 
@@ -130,6 +175,9 @@ module Abi =
         match profile.Trim().ToLowerInvariant() with
         | "baseline" -> Ok "release"
         | "o2" -> Ok "o2"
+        | "o3" -> Ok "o3"
+        | "size" -> Ok "size"
+        | "size-aggressive" -> Ok "size-aggressive"
         | value -> Error $"CGN002 unsupported optimization profile '{value}'"
 
     let planForLoaderProfile loaderProfile target observation mir =

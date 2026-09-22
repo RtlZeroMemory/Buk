@@ -27,10 +27,12 @@ param(
 
     [string] $Output,
 
+    [string] $BuildOut,
+
     [ValidateSet('native', 'session')]
     [string] $Mode,
 
-    [ValidateSet('baseline', 'o2')]
+    [ValidateSet('baseline', 'o2', 'o3', 'size', 'size-aggressive')]
     [string] $Optimization,
 
     [string] $ReviewReport,
@@ -1564,7 +1566,14 @@ try {
             if ($Mode -cnotin @('native', 'session')) { throw 'measure requires -Mode native|session' }
             if (-not $Manifest -or -not $Output) { throw 'measure requires -Manifest <buk.toml> -Output <sample.json>' }
             if ($Mode -eq 'session' -and $Optimization) { throw '-Optimization is only valid for native measurements' }
-            $outputPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Output))
+            if ($Mode -eq 'session' -and $BuildOut) { throw '-BuildOut is only valid for native measurements' }
+            $outputPath =
+                if ([IO.Path]::IsPathRooted($Output)) {
+                    [IO.Path]::GetFullPath($Output)
+                }
+                else {
+                    [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Output))
+                }
             $rebuildMilliseconds = 0
             $neededRebuild = -not (Test-CurrentReleaseBuild)
             $rebuildTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -1574,6 +1583,17 @@ try {
             $hostTimer = [Diagnostics.Stopwatch]::StartNew()
             if ($Mode -eq 'native') {
                 $arguments = @('measure', 'native', $Manifest, '--out', $outputPath)
+                if ($BuildOut) {
+                    $buildPath =
+                        if ([IO.Path]::IsPathRooted($BuildOut)) {
+                            [IO.Path]::GetFullPath($BuildOut)
+                        }
+                        else {
+                            [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $BuildOut))
+                        }
+
+                    $arguments += @('--build-out', $buildPath)
+                }
                 if ($Optimization) { $arguments += @('--profile', $Optimization) }
                 Invoke-BukCompiler $arguments -RequireCurrentBuild
             }

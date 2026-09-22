@@ -79,6 +79,28 @@ speedup threshold or a new default, and does not qualify O3, size, ISA, LTO,
 PGO, Linux, source-deleted fresh-process behavior, OPT-GEN-002 or a new ABI.
 The next optimization task is the separate O3/size/default qualification.
 
+### S19 focused split — O3, size and default qualification
+
+S19 extends the same production Codegen/LLVM/build/measure owners with four
+opt-in candidates: `o3` binds `default<O3>`, `size` binds `default<Os>`, and
+`size-aggressive` binds `default<Oz>` under the unchanged generic CPU, empty
+features and default machine-codegen policy. `baseline` remains the omitted
+profile and explicit default. The five-consumer S18 corpus is measured with
+five serial cold repetitions and zero warmups, retaining raw/optimized LLVM,
+object/executable/disassembly hashes, exact identities, independent exit-42
+oracles and separate compiler/native costs.
+
+The executed 125-sample report qualifies all 25 rows for this bounded host and
+toolchain. O3 does not meet the frozen runtime-default rule: its runtime
+median improves by at least 5% on no consumer. The size candidates each shrink
+executable size by at least 10% on four consumers, but `size` exceeds the
+frozen runtime-median/p95 bounds and `size-aggressive` exceeds those bounds on
+the fresh file-read/iterator observations. Baseline therefore remains the default; O2,
+O3, `size` and `size-aggressive` remain supported opt-in profiles. This is a
+Windows x64 cold startup-plus-execution qualification only. AddInto/Arena/
+Unicode, Linux, source-deleted fresh-process behavior, stronger ISA, LTO/PGO
+and OPT-GEN-002 remain outside the evidence.
+
 ## OPT-GEN-002 — verified facts, lifetimes and branch evidence
 
 **Depends on:** OPT-GEN-001, published S13 callable/partition/backing contracts, and the qualified generic/opaque/import contracts actually consumed by the chosen optimization workload.

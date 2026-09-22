@@ -10,7 +10,7 @@ It adds no new language primitive, does not admit restricted-if, and does not
 reorder the active S14/finite-scalars/ranges queue. Parser-backed documentation
 examples belong to the formatter/source-service qualification lane.
 
-## Current execution order — 16 September 2026
+## Current execution order — 21 September 2026
 
 S01-S11 are published; their acceptance inventories and receipts retain their
 bounded evidence. The test-suite integration is pushed at `6b72836`; the
@@ -23,9 +23,12 @@ published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
 S14 is published at `42e8a135`. S15 is published at
 `b64b89038d7a0a79527d0049810c759c10562be3`. S16 is published at
 `1404c79a596ea6d04e092a5b5420a57a6bb26f72` and S17's O2/profile/toolchain
-closure is published at `44413ab3d2feb5bf98ef54d1c46b08a33568f114`. S18 now
-closes the retained baseline/O2 measurement qualification; Linux native is not
-claimed. See [S18 inventory](s18-o2-measurement-inventory.md).
+closure is published at `44413ab3d2feb5bf98ef54d1c46b08a33568f114`. S18's
+baseline/O2 measurement history is published, and the S19 O3/size/default
+candidate is frozen for final clearance; baseline remains the default and
+Linux native is not claimed.
+See [S18 inventory](s18-o2-measurement-inventory.md) and
+[S19 acceptance](s19-o3-size-default-acceptance.md).
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
@@ -58,9 +61,9 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Published S15 | Represented finite enums, flags, and named integer operations | [S15 scope](s15-finite-scalars-plan.md); published at `b64b89038d7a0a79527d0049810c759c10562be3` with HashState remaining opaque and native Mix equality observed only by the test oracle |
 | Published S16 | Range values, iteration, slicing and structural Start-zero | S16 acceptance is published at `1404c79a596ea6d04e092a5b5420a57a6bb26f72`; FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. |
 | Published S17 | Ordinary LLVM O2/profile/toolchain closure | Baseline remains default and O2 remains opt-in; O3, size, ISA, LTO/PGO and default selection remain open. |
-| Current S18 | Frozen baseline/O2 measurement qualification | [S18 inventory](s18-o2-measurement-inventory.md); five cold repetitions across five applicable consumers, separate compiler/runtime timing, raw/optimized LLVM and assembly/cost evidence, with AddInto/Arena/Unicode explicitly open. |
-| Next | O3/size qualification and default decision | A separate focused task must freeze its own corpus/thresholds; no decision is implied by S18. |
-| Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
+| Published S18 | Frozen baseline/O2 measurement qualification | [S18 inventory](s18-o2-measurement-inventory.md); five cold repetitions across five applicable consumers, separate compiler/runtime timing, raw/optimized LLVM and assembly/cost evidence, with AddInto/Arena/Unicode explicitly open. |
+| Current S19 candidate | O3/size profile qualification and default decision | [S19 acceptance](s19-o3-size-default-acceptance.md); 125 cold samples across the retained five-consumer corpus, exact `O3`/`Os`/`Oz` identities, baseline remains default, all candidates remain opt-in; strict S3 and publication are pending. |
+| Next | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
 | Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
 | After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
 | During language completion, after qualified ordinary static opaque results | Generator iterators and one equivalent adapter consumer | [CORE-GENERATOR-001](generator-iterators-plan.md); yields/yield/yield-next, inline ownership/cleanup, one Iterator, source-free and Direct/suspending proof. Before Iterator modernization and generator-specific optimization; full Meta and named opaque are not blanket prerequisites |

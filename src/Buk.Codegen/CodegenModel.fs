@@ -359,6 +359,9 @@ type CodegenUnit =
 and OptimizationProfile =
     | Baseline
     | O2
+    | O3
+    | Size
+    | SizeAggressive
 
 and CodegenPolicy =
     { Profile: OptimizationProfile
@@ -380,6 +383,9 @@ module CodegenPolicy =
         [ match policy.Profile with
           | Baseline -> "baseline"
           | O2 -> "o2"
+          | O3 -> "o3"
+          | Size -> "size"
+          | SizeAggressive -> "size-aggressive"
           policy.Target.Triple
           policy.Target.DataLayout
           policy.Target.LinkerKind

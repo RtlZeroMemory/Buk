@@ -22,6 +22,7 @@ open Xunit
 
 [<Trait("Slice", "optimization")>]
 type OptimizationTests() =
+    let candidateProfiles = [ "baseline"; "o2"; "o3"; "size"; "size-aggressive" ]
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``O2 plan verifies and emits with an explicit identity``() =
@@ -49,6 +50,28 @@ type OptimizationTests() =
         Directory.CreateDirectory evidence |> ignore
         File.WriteAllText(Path.Combine(evidence, "o2-raw.ll"), artifact.RawLlvmText)
         File.WriteAllText(Path.Combine(evidence, "o2-optimized.ll"), artifact.LlvmText)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``normal LLVM profile candidates bind exact pass pipelines``() =
+        let root = Helpers.tempSourcePackage Helpers.canonical
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let expected =
+            [ "o2", "default<O2>"
+              "o3", "default<O3>"
+              "size", "default<Os>"
+              "size-aggressive", "default<Oz>" ]
+
+        for profile, pipeline in expected do
+            let artifact =
+                Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
+                |> Helpers.get
+
+            Assert.Contains($"{profile}|", artifact.CodegenIdentity)
+            Assert.Contains(pipeline, artifact.CodegenIdentity)
+            Assert.NotEqual<string>(artifact.RawLlvmText, artifact.LlvmText)
+            Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
+
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``host observations bind baseline and O2 plans``() =
@@ -131,6 +154,12 @@ type OptimizationTests() =
         Assert.False(Abi.verify forged)
         Assert.True(Abi.admit forged |> Option.isNone)
 
+        Assert.False(
+            Abi.verify
+                { unit with
+                    Policy = { unit.Policy with Profile = O3 } }
+        )
+
         let forgedTarget =
             { unit with
                 Policy =
@@ -191,17 +220,13 @@ type OptimizationTests() =
 
         let root = Helpers.tempSourcePackage source
 
-        let baseline =
-            Service.buildWithOptimization "baseline" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "baseline"))
-            |> Helpers.get
+        for profile in candidateProfiles do
+            let artifact =
+                Service.buildWithOptimization profile (Path.Combine(root, "buk.toml")) (Path.Combine(root, profile))
+                |> Helpers.get
 
-        let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
-            |> Helpers.get
-
-        Assert.Equal(42, Helpers.run baseline.ExecutablePath)
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("o2|", artifact.CodegenIdentity)
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            Assert.Contains($"{profile}|", artifact.CodegenIdentity)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``O2 preserves multiple cleanup owners and source evaluation order``() =
@@ -211,7 +236,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
 
-        for profile in [ "baseline"; "o2" ] do
+        for profile in candidateProfiles do
             let artifact =
                 Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
                 |> Helpers.get
@@ -226,7 +251,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
 
-        for profile in [ "baseline"; "o2" ] do
+        for profile in candidateProfiles do
             let artifact =
                 Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
                 |> Helpers.get
@@ -282,7 +307,7 @@ type OptimizationTests() =
 
             Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
 
-            [ "baseline"; "o2" ]
+            candidateProfiles
             |> List.map (fun profile ->
                 let artifact =
                     Service.buildWithOptimization profile manifest (Path.Combine(root, $"{mode}-{profile}"))
@@ -346,17 +371,12 @@ type OptimizationTests() =
             "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib = { path = \"../Lib\" }\n"
         )
 
-        let baselineOutput = Path.Combine(app, "baseline")
-
-        let baselineArtifact =
-            Service.buildWithOptimization "baseline" (Path.Combine(app, "buk.toml")) baselineOutput
-            |> Helpers.get
-
-        let o2Output = Path.Combine(app, "o2")
-
-        let artifact =
-            Service.buildWithOptimization "o2" (Path.Combine(app, "buk.toml")) o2Output
-            |> Helpers.get
+        let builtArtifacts =
+            candidateProfiles
+            |> List.map (fun profile ->
+                profile,
+                Service.buildWithOptimization profile (Path.Combine(app, "buk.toml")) (Path.Combine(app, profile))
+                |> Helpers.get)
 
         let consumerSource = File.ReadAllBytes(Path.Combine(app, "src", "main.buk"))
         File.Delete(Path.Combine(app, "src", "main.buk"))
@@ -413,8 +433,23 @@ type OptimizationTests() =
             Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
             sourceFree
 
-        let baselineSourceFree = compileSourceFree "baseline" baselineOutput
-        let sourceFree = compileSourceFree "o2" o2Output
+        let sourceFreeArtifacts =
+            candidateProfiles
+            |> List.map (fun profile -> profile, compileSourceFree profile (Path.Combine(app, profile)))
+
+        let baselineArtifact =
+            builtArtifacts |> List.find (fun (profile, _) -> profile = "baseline") |> snd
+
+        let artifact =
+            builtArtifacts |> List.find (fun (profile, _) -> profile = "o2") |> snd
+
+        let baselineSourceFree =
+            sourceFreeArtifacts
+            |> List.find (fun (profile, _) -> profile = "baseline")
+            |> snd
+
+        let sourceFree =
+            sourceFreeArtifacts |> List.find (fun (profile, _) -> profile = "o2") |> snd
 
         let forgedPipeline =
             { sourceFree.Abi with
@@ -445,14 +480,41 @@ type OptimizationTests() =
         Assert.False(Abi.verify malformedToolchain)
         Assert.False(Abi.verify missingObservation)
 
+        for profile, pipeline in [ "o3", "default<Os>"; "size", "default<Oz>"; "size-aggressive", "default<O3>" ] do
+            let candidate =
+                sourceFreeArtifacts |> List.find (fun (value, _) -> value = profile) |> snd
+
+            let forged =
+                { candidate.Abi with
+                    Policy =
+                        { candidate.Abi.Policy with
+                            PassPipeline = Some pipeline } }
+
+            Assert.False(Abi.verify forged)
+
+        for profile in [ "o3"; "size"; "size-aggressive" ] do
+            let candidate =
+                sourceFreeArtifacts |> List.find (fun (value, _) -> value = profile) |> snd
+
+            let forged =
+                { candidate.Abi with
+                    Policy =
+                        { candidate.Abi.Policy with
+                            ToolchainIdentity = Abi.toolchainIdentity (String.replicate 64 "0") } }
+
+            Assert.False(Abi.verify forged)
+
         Assert.Contains("baseline|", baselineSourceFree.Artifact.CodegenIdentity)
         Assert.Contains("o2|", sourceFree.Artifact.CodegenIdentity)
+
+        for profile, sourceFree in sourceFreeArtifacts do
+            Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
     member _.``O2 preserves representative range collection and file consumers``() =
         let assertProfiles (root: string) (manifest: string) (expected: int) (run: Buk.Compiler.BuildArtifact -> int) =
             let exits =
-                [ "baseline"; "o2" ]
+                candidateProfiles
                 |> List.map (fun profile ->
                     let artifact =
                         Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
@@ -524,8 +586,6 @@ type OptimizationTests() =
     member _.``O2 locked build, package and measurement retain profile identity``() =
         let root = Helpers.tempSourcePackage Helpers.canonical
         let manifest = Path.Combine(root, "buk.toml")
-        let archive = Path.Combine(root, "o2.zip")
-        let sample = Path.Combine(root, "o2.json")
 
         let compiler =
             Path.Combine(
@@ -558,55 +618,88 @@ type OptimizationTests() =
         |> Helpers.get
         |> ignore
 
-        match Service.buildLockedWithOptimization "o2" manifest (Path.Combine(root, "stale-o2")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
-        | Error failure -> failwithf "expected PRJ024 stale-lock rejection, got %A" failure
-        | Ok _ -> failwith "O2 accepted a baseline lock without profile resolution"
+        for profile in [ "o2"; "o3"; "size"; "size-aggressive" ] do
+            match Service.buildLockedWithOptimization profile manifest (Path.Combine(root, $"stale-{profile}")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
+            | Error failure -> failwithf "expected PRJ024 stale-lock rejection, got %A" failure
+            | Ok _ -> failwithf "$profile accepted a stale lock without profile resolution"
 
+            let archive = Path.Combine(root, $"{profile}.zip")
+            let sample = Path.Combine(root, $"{profile}.json")
+            runCli [ "resolve"; manifest; "--profile"; profile ]
+
+            runCli
+                [ "build"
+                  manifest
+                  "--locked"
+                  "--profile"
+                  profile
+                  "--out"
+                  Path.Combine(root, $"locked-{profile}") ]
+
+            Assert.Equal(42, Helpers.run (Path.Combine(root, $"locked-{profile}", "test.exe")))
+
+            runCli [ "package"; manifest; "--profile"; profile; "--out"; archive ]
+            use zip = ZipFile.OpenRead archive
+
+            Assert.Contains(
+                zip.Entries,
+                fun entry -> entry.FullName.EndsWith("test.exe", StringComparison.OrdinalIgnoreCase)
+            )
+
+            let lockEntry =
+                zip.Entries
+                |> Seq.find (fun entry -> entry.FullName.EndsWith("buk.lock", StringComparison.OrdinalIgnoreCase))
+
+            use lockReader = new StreamReader(lockEntry.Open())
+            Assert.Contains($"\"profile\": \"{profile}\"", lockReader.ReadToEnd())
+
+            runCli [ "measure"; "native"; manifest; "--profile"; profile; "--out"; sample ]
+            use document = JsonDocument.Parse(File.ReadAllText sample)
+            Assert.Equal(profile, document.RootElement.GetProperty("profile").GetString())
+            Assert.Contains($"{profile}|", document.RootElement.GetProperty("codegenIdentity").GetString())
+            Assert.Equal(42, document.RootElement.GetProperty("executionExitCode").GetInt32())
+            Assert.True(document.RootElement.GetProperty("measuredObjectBytes").GetInt64() > 0L)
+            Assert.True(document.RootElement.GetProperty("measuredExecutableBytes").GetInt64() > 0L)
+            let runtimeWall = document.RootElement.GetProperty("runtimeWallMilliseconds")
+            let runtimeCpu = document.RootElement.GetProperty("runtimeProcessCpuMilliseconds")
+            Assert.Equal(JsonValueKind.Number, runtimeWall.ValueKind)
+            Assert.Equal(JsonValueKind.Number, runtimeCpu.ValueKind)
+            Assert.True(runtimeWall.GetDouble() > 0.0)
+            Assert.True(runtimeCpu.GetDouble() >= 0.0)
+            let rawLlvm = File.ReadAllText(Path.Combine(root, $"{profile}.raw.ll"))
+            let optimizedLlvm = File.ReadAllText(Path.Combine(root, $"{profile}.optimized.ll"))
+            Assert.NotEmpty rawLlvm
+            Assert.NotEmpty optimizedLlvm
+            Assert.NotEqual<string>(rawLlvm, optimizedLlvm)
+
+        let firstSample = Path.Combine(root, "sidecar-first.json")
+        let secondSample = Path.Combine(root, "sidecar-second.json")
         runCli [ "resolve"; manifest; "--profile"; "o2" ]
+        runCli [ "measure"; "native"; manifest; "--profile"; "o2"; "--out"; firstSample ]
+        let firstRaw = File.ReadAllText(Path.Combine(root, "sidecar-first.raw.ll"))
 
-        runCli
-            [ "build"
-              manifest
-              "--locked"
-              "--profile"
-              "o2"
-              "--out"
-              Path.Combine(root, "locked") ]
+        let firstOptimized =
+            File.ReadAllText(Path.Combine(root, "sidecar-first.optimized.ll"))
 
-        Assert.Equal(42, Helpers.run (Path.Combine(root, "locked", "test.exe")))
-
-        runCli [ "package"; manifest; "--profile"; "o2"; "--out"; archive ]
-        use zip = ZipFile.OpenRead archive
+        runCli [ "resolve"; manifest; "--profile"; "o3" ]
+        runCli [ "measure"; "native"; manifest; "--profile"; "o3"; "--out"; secondSample ]
+        Assert.Equal(firstRaw, File.ReadAllText(Path.Combine(root, "sidecar-first.raw.ll")))
+        Assert.Equal(firstOptimized, File.ReadAllText(Path.Combine(root, "sidecar-first.optimized.ll")))
 
         Assert.Contains(
-            zip.Entries,
-            fun entry -> entry.FullName.EndsWith("test.exe", StringComparison.OrdinalIgnoreCase)
+            "o2|",
+            JsonDocument.Parse(File.ReadAllText firstSample).RootElement.GetProperty("codegenIdentity").GetString()
         )
 
-        let lockEntry =
-            zip.Entries
-            |> Seq.find (fun entry -> entry.FullName.EndsWith("buk.lock", StringComparison.OrdinalIgnoreCase))
-
-        use lockReader = new StreamReader(lockEntry.Open())
-        Assert.Contains("\"profile\": \"o2\"", lockReader.ReadToEnd())
-
-        runCli [ "measure"; "native"; manifest; "--profile"; "o2"; "--out"; sample ]
-        use document = JsonDocument.Parse(File.ReadAllText sample)
-        Assert.Equal("o2", document.RootElement.GetProperty("profile").GetString())
-        Assert.Contains("o2|", document.RootElement.GetProperty("codegenIdentity").GetString())
-        Assert.Equal(42, document.RootElement.GetProperty("executionExitCode").GetInt32())
-        Assert.True(document.RootElement.GetProperty("measuredObjectBytes").GetInt64() > 0L)
-        Assert.True(document.RootElement.GetProperty("measuredExecutableBytes").GetInt64() > 0L)
-        let runtimeWall = document.RootElement.GetProperty("runtimeWallMilliseconds")
-        let runtimeCpu = document.RootElement.GetProperty("runtimeProcessCpuMilliseconds")
-        Assert.Equal(JsonValueKind.Number, runtimeWall.ValueKind)
-        Assert.Equal(JsonValueKind.Number, runtimeCpu.ValueKind)
-        Assert.True(runtimeWall.GetDouble() > 0.0)
-        Assert.True(runtimeCpu.GetDouble() >= 0.0)
+        Assert.Contains(
+            "o3|",
+            JsonDocument.Parse(File.ReadAllText secondSample).RootElement.GetProperty("codegenIdentity").GetString()
+        )
 
     [<Fact; Trait("Category", "Native")>]
     member _.``unknown optimization profile fails before loading a manifest``() =
-        match Service.buildWithOptimization "o3" "missing/buk.toml" "unused" with
+        match Service.buildWithOptimization "unknown" "missing/buk.toml" "unused" with
         | Error(InfrastructureFailure message) -> Assert.Contains("CGN002", message)
         | other -> failwithf "expected CGN002, got %A" other

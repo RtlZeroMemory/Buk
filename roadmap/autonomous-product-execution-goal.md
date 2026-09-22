@@ -228,3 +228,26 @@ OPT-GEN-002, Linux qualification or unrelated language work. O3/size/default
 qualification is the next focused optimization task. The inherited S17 P2 test
 repair is included in S18's evidence and disposition, not treated as a second
 publication.
+
+## Owner S19 assignment — 21 September 2026
+
+The active worker is one gpt-5.6-luna/xhigh task for OPT-GEN-001's bounded O3,
+size and default qualification. It extends the existing production route with
+`o3`/`default<O3>`, `size`/`default<Os>` and
+`size-aggressive`/`default<Oz>`, while preserving baseline as the omitted
+profile/default and keeping generic CPU, empty features and the existing
+target/toolchain policy. The retained five-consumer S18 corpus is measured in
+125 serial cold samples with independent exit-42 oracles, exact identities,
+raw/optimized LLVM, object/disassembly/executable evidence and separate
+compiler/native cost fields. See [S19 acceptance](s19-o3-size-default-acceptance.md).
+
+All 25 rows qualify on the Windows x64 host and toolchain. O3 fails the frozen
+runtime-default threshold; both size candidates meet the executable-size
+objective on four consumers but fail their complete runtime/p95 rules. Baseline
+therefore remains the default and O2/O3/size/size-aggressive remain opt-in.
+AddInto/SEM079, Arena and Unicode remain open canonical prerequisites. Linux,
+source-deleted fresh-process behavior, stronger ISA, LTO/PGO and OPT-GEN-002
+are not claimed. The next roadmap boundary is sealed validated aggregates and
+hidden inline opaque representation; strict `stdlib-core` S3, three final
+independent reviews, harness publication and callback remain required before
+this assignment is closed.

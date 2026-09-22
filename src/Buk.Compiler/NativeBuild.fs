@@ -389,7 +389,7 @@ module internal NativeBuild =
         let session =
             loaderProfile profile
             |> Result.bind (fun selected ->
-                profileName <- if selected = "o2" then "o2" else "baseline"
+                profileName <- if selected = "release" then "baseline" else selected
 
                 createSessionWithLoaderProfileMeasured
                     System.Threading.CancellationToken.None
@@ -460,6 +460,14 @@ module internal NativeBuild =
         | Ok resolved ->
             match buildWithSessionMeasured (Ok resolved) true outputDirectory true with
             | Ok(artifact, queries) ->
+                let evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath jsonPath)
+
+                let evidenceStem =
+                    Path.Combine(evidenceDirectory, Path.GetFileNameWithoutExtension jsonPath)
+
+                Directory.CreateDirectory evidenceDirectory |> ignore
+                File.WriteAllText(evidenceStem + ".raw.ll", artifact.RawLlvmText)
+                File.WriteAllText(evidenceStem + ".optimized.ll", artifact.LlvmText)
                 observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
                 observedRawLlvmChars <- artifact.RawLlvmText.Length
