@@ -357,6 +357,9 @@ type HirTypeDefinition =
       Name: string
       Kind: HirTypeKind
       Representation: CRepresentation option
+      Sealed: bool
+      InlineOpaque: bool
+      ModuleOwned: bool
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSendRoot: bool
@@ -476,6 +479,11 @@ type HirErasedInterface =
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
 
+type HirOpaqueAccess =
+    { Construction: Set<TypeId>
+      Fields: Set<TypeId * FieldId>
+      Operations: Set<TypeId * FieldId * OpaqueReceiverMode * BoundaryAccessKind> }
+
 type HirImportedFunction =
     { FunctionId: FunctionId
       Name: string
@@ -505,7 +513,8 @@ type HirImportedFunction =
       EntersRuntimeHost: bool
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
-      AccessSummary: AccessSummary }
+      AccessSummary: AccessSummary
+      OpaqueAccess: HirOpaqueAccess option }
 
 type HirPrimitiveAuthority =
     private | HirPrimitiveAuthority of
@@ -521,7 +530,12 @@ type HirPrimitiveAuthority =
         importedFunctions: Map<FunctionId, HirImportedFunction> *
         importedFunctionTemplates: Map<FunctionId, HirImportedFunction> *
         interfaceMethods: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list> *
-        conformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>
+        conformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list> *
+        opaqueOwnerRows: Map<FunctionId, TypeId> *
+        opaqueAccessRows: Map<FunctionId, HirOpaqueAccess> *
+        opaqueOwnedTypes: Set<TypeId> *
+        sealedTypes: Set<TypeId> *
+        sealedOwnedTypes: Set<TypeId>
 
 // What this module is:
 // HirPrimitiveAuthority exposes the authenticated authority facts carried into HIR.
@@ -546,6 +560,11 @@ module HirPrimitiveAuthority =
         importedFunctionTemplates
         interfaceMethods
         conformanceBindings
+        opaqueOwnerRows
+        opaqueAccessRows
+        opaqueOwnedTypes
+        sealedTypes
+        sealedOwnedTypes
         =
         HirPrimitiveAuthority(
             primitives,
@@ -560,23 +579,51 @@ module HirPrimitiveAuthority =
             importedFunctions,
             importedFunctionTemplates,
             interfaceMethods,
-            conformanceBindings
+            conformanceBindings,
+            opaqueOwnerRows,
+            opaqueAccessRows,
+            opaqueOwnedTypes,
+            sealedTypes,
+            sealedOwnedTypes
         )
 
-    let primitives (HirPrimitiveAuthority(primitives, _, _, _, _, _, _, _, _, _, _, _, _)) = primitives
-    let concurrencyPrimitives (HirPrimitiveAuthority(_, primitives, _, _, _, _, _, _, _, _, _, _, _)) = primitives
-    let runtimeLinks (HirPrimitiveAuthority(_, _, links, _, _, _, _, _, _, _, _, _, _)) = links
-    let cExports (HirPrimitiveAuthority(_, _, _, cExports, _, _, _, _, _, _, _, _, _)) = cExports
-    let bodyPresence (HirPrimitiveAuthority(_, _, _, _, bodyPresence, _, _, _, _, _, _, _, _)) = bodyPresence
-    let runtimeHosts (HirPrimitiveAuthority(_, _, _, _, _, runtimeHosts, _, _, _, _, _, _, _)) = runtimeHosts
-    let options (HirPrimitiveAuthority(_, _, _, _, _, _, options, _, _, _, _, _, _)) = options
-    let authenticatedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, types, _, _, _, _, _)) = types
-    let authenticatedProtocols (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, protocols, _, _, _, _)) = protocols
-    let importedFunctions (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, imports, _, _, _)) = imports
-    let importedFunctionTemplates (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, imports, _, _)) = imports
-    let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods, _)) = methods
+    let primitives (HirPrimitiveAuthority(primitives, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _)) = primitives
 
-    let conformanceBindings (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, bindings)) = bindings
+    let concurrencyPrimitives (HirPrimitiveAuthority(_, primitives, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _)) =
+        primitives
+
+    let runtimeLinks (HirPrimitiveAuthority(_, _, links, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _)) = links
+    let cExports (HirPrimitiveAuthority(_, _, _, cExports, _, _, _, _, _, _, _, _, _, _, _, _, _, _)) = cExports
+
+    let bodyPresence (HirPrimitiveAuthority(_, _, _, _, bodyPresence, _, _, _, _, _, _, _, _, _, _, _, _, _)) =
+        bodyPresence
+
+    let runtimeHosts (HirPrimitiveAuthority(_, _, _, _, _, runtimeHosts, _, _, _, _, _, _, _, _, _, _, _, _)) =
+        runtimeHosts
+
+    let options (HirPrimitiveAuthority(_, _, _, _, _, _, options, _, _, _, _, _, _, _, _, _, _, _)) = options
+    let authenticatedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, types, _, _, _, _, _, _, _, _, _, _)) = types
+
+    let authenticatedProtocols (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, protocols, _, _, _, _, _, _, _, _, _)) =
+        protocols
+
+    let importedFunctions (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, imports, _, _, _, _, _, _, _, _)) = imports
+
+    let importedFunctionTemplates (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, imports, _, _, _, _, _, _, _)) =
+        imports
+
+    let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods, _, _, _, _, _, _)) = methods
+
+    let conformanceBindings (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, bindings, _, _, _, _, _)) =
+        bindings
+
+    let opaqueOwnerRows (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, _, rows, _, _, _, _)) = rows
+
+    let opaqueAccessRows (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, _, _, _)) = rows
+
+    let opaqueOwnedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, types, _, _)) = types
+    let sealedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, types, _)) = types
+    let sealedOwnedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, types)) = types
 
     // Authenticated import canonicalization may merge duplicate application IDs.
     // Rewrite the already-sealed choices with that exact alias map; never recapture
@@ -595,7 +642,12 @@ module HirPrimitiveAuthority =
                                imports,
                                templates,
                                methods,
-                               bindings))
+                               bindings,
+                               opaqueOwnerRows,
+                               opaqueAccessRows,
+                               opaqueOwnedTypes,
+                               sealedTypes,
+                               sealedOwnedTypes))
         =
         let bindings =
             bindings
@@ -619,7 +671,12 @@ module HirPrimitiveAuthority =
             imports,
             templates,
             methods,
-            bindings
+            bindings,
+            opaqueOwnerRows,
+            opaqueAccessRows,
+            opaqueOwnedTypes,
+            sealedTypes,
+            sealedOwnedTypes
         )
 
 type HirProgram =
@@ -640,6 +697,7 @@ type HirProgram =
       FunctionApplications: HirFunctionApplication list
       ImportedFunctions: HirImportedFunction list
       ImportedFunctionTemplates: HirImportedFunction list
+      ImportedFunctionTemplateBodyIds: Set<FunctionId>
       Interfaces: HirInterface list
       Conformances: HirConformance list
       OpaqueInterfaces: HirOpaqueInterface list

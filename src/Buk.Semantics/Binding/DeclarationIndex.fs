@@ -478,6 +478,7 @@ module internal DeclarationIndex =
                 { Syntax =
                     { Attributes = []
                       ExportKeyword = None
+                      Sealed = false
                       Kind =
                         match definition.Kind with
                         | StructType -> StructDeclaration

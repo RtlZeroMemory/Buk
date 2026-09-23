@@ -101,7 +101,7 @@ module internal Provenance =
                         { Root = local
                           Projections = projections }
                 | MirField(receiver, field) -> loop (FieldProjection field :: projections) receiver
-                | MirCasePayload(receiver, caseId, field) ->
+                | MirCasePayload(receiver, caseId, field, _) ->
                     loop (CaseFieldProjection(caseId, field) :: projections) receiver
                 | MirPass(_, _, _, _, nested)
                 | MirTransfer(_, _, nested) -> loop projections nested
@@ -404,7 +404,7 @@ module internal Provenance =
                     | MirAwait nested
                     | MirField(nested, _)
                     | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _) -> validate nested
+                    | MirCasePayload(nested, _, _, _) -> validate nested
                     | MirBinary(left, _, right) -> validateMany [ left; right ]
                     | MirFixedArrayRepeat(nested, _) -> validate nested
                     | _ -> None

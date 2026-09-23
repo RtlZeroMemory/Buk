@@ -65,7 +65,7 @@ module internal MirRelationInference =
                 | Some { Kind = MirView _ }
                 | Some { Kind = MirMutView _ } -> place projections receiver
                 | _ -> place (FieldProjection field :: projections) receiver
-            | MirCasePayload(receiver, caseId, field) ->
+            | MirCasePayload(receiver, caseId, field, _) ->
                 place (CaseFieldProjection(caseId, field) :: projections) receiver
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested)
@@ -258,7 +258,7 @@ module internal MirRelationInference =
             | MirErasedPack(_, _, nested)
             | MirUnary(_, nested)
             | MirField(nested, _)
-            | MirCasePayload(nested, _, _) -> owned nested
+            | MirCasePayload(nested, _, _, _) -> owned nested
             | MirBinary(left, _, right) -> owned left && owned right
             | MirProduct(_, fields) -> fields |> List.forall (snd >> owned)
             | MirFixedArrayValue values -> values |> List.forall owned
@@ -557,7 +557,7 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     facts { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
-            | MirCasePayload(nested, caseId, field) ->
+            | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
                     let path =
@@ -739,7 +739,7 @@ module internal MirRelationInference =
                 |> Option.bind (fun name ->
                     sourceFacts { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
-            | MirCasePayload(nested, caseId, field) ->
+            | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
                     let path =
@@ -919,7 +919,7 @@ module internal MirRelationInference =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _)
+            | MirCasePayload(nested, _, _, _)
             | MirAwait nested
             | MirFixedArrayRepeat(nested, _) -> changesValue nested
             | MirBinary(left, _, right) -> changesValue left || changesValue right
@@ -1214,7 +1214,7 @@ module internal MirRelationInference =
                         | MirUnary(_, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _)
+                        | MirCasePayload(nested, _, _, _)
                         | MirAwait nested
                         | MirFixedArrayRepeat(nested, _) -> pending.Push nested
                         | MirBinary(left, _, right) -> push [ left; right ]

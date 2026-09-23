@@ -157,6 +157,15 @@ identity-bound private companion if needed, never the private name. Imports
 consume the resolved result and never repeat shape search or manufacture
 wrappers.
 
+For each resolved member, independently verify the fully substituted selected
+implementation against the required slot: signature/effects/execution facts,
+boundary relation guarantees, and the public access ceiling are all obligations.
+Signature and relation agreement alone is insufficient. Use the shared relation
+and access refinement owners; selected access may be narrower but must not exceed
+the slot's ceiling. Authenticate a semantic-negative fixture far enough to reach
+this check; an unrelated hash or signer refusal is not evidence of conformance
+verification. See the required [boundary repair](../roadmap/bki-contract-reconciliation-2026-09-23.md#bki-contract-001--required-boundary-repair).
+
 Resolved conformance identity includes each slot's explicit/inherent/default
 fulfillment kind and selected declaration. Complete this information through the
 existing authenticated conformance contract, not a second dispatch table model.
@@ -268,6 +277,14 @@ executable capsules go through schema, semantic, relation/ownership/access, loca
 lowering, ABI, and backend verification and never directly emit native code.
 Incompatible executable cohorts require rebuild. Source remains rebuild truth
 when available.
+
+These checks have distinct assurance limits. Content hashes identify bytes and
+signatures authenticate an admitted producer. Semantic verification checks the
+admitted contract obligations; executable-capsule verification checks its
+supported executable obligations. Neither is a proof that arbitrary accompanying
+native machine code obeys every declared contract. Admitted native producers and
+explicit unsafe/FFI boundaries remain trust assumptions, and producer admission
+does not grant separate execution or FFI authority.
 
 The alpha implementation makes the trust pipeline explicit: bytes decode to a
 bounded `ParsedBundle`, an admitted `ProjectionTrust` verifies an RSA-SHA256

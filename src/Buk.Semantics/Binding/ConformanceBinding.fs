@@ -478,7 +478,7 @@ module internal ConformanceBinding =
                 contract.ParameterTypes
                 @ [ contract.ResultType ]
                 @ (contract.FailureType |> Option.toList)
-            | OpaqueType representation -> [ representation ]
+            | OpaqueType representation when not definition.InlineOpaque -> [ representation ]
             | _ -> TypeDefinitions.storedFields definition |> List.map _.Type
         | None -> []
 

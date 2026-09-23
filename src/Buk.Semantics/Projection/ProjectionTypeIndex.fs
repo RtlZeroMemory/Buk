@@ -37,7 +37,8 @@ module internal ProjectionTypeIndex =
             match declaration.Shape with
             | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
                 match shape.Kind with
-                | OpaqueContract _ -> ()
+                | OpaqueContract _
+                | OpaqueInlineContract -> ()
                 | ScalarConstantArgumentContract { Kind = ScalarValueContract _ } ->
                     realized.Add declaration.DeclarationKey |> ignore
                 | ScalarConstantArgumentContract _ -> ()
@@ -530,6 +531,7 @@ module internal ProjectionTypeIndex =
                                 let kind =
                                     match shape.Kind with
                                     | OpaqueContract representation -> OpaqueContract(replace representation)
+                                    | OpaqueInlineContract -> OpaqueInlineContract
                                     | TupleContract elements -> TupleContract(elements |> List.map replace)
                                     | CallableTypeContract(unsafeCallerObligation,
                                                            scoped,
@@ -690,6 +692,7 @@ module internal ProjectionTypeIndex =
             let representation =
                 match shape.Kind with
                 | OpaqueContract typeKey -> [ typeKey ]
+                | OpaqueInlineContract -> []
                 | _ -> []
 
             DispositionAggregate(

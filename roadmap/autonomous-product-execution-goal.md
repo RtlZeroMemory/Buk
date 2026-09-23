@@ -1,4 +1,18 @@
-# Single-slice executor and completion-driven Luna dispatch
+# Single-slice executor and owner-gated dispatch
+
+## Current owner authority — 23 September 2026
+
+The current S20 `gpt-6-sol / high` task continues through its existing
+implementation, three-review and publication gate. The owner authorizes serial
+continuation after its verified publication and stopped writer. For main
+successor slices, one fresh `gpt-5.6-luna / xhigh` task is the sole tracked
+writer and publisher. It spawns three independent `gpt-6-sol / high` review
+subagents inside that task. A separate COMPILER-PERF-001 worktree exception is
+defined below. The `gpt-6-astra`
+coordinator owns scope, difficult cross-cutting decisions, handoff
+reconciliation and publication clearance; it does not become a competing
+writer. The current S20 worker and its review assignment are an explicit
+exception to these future model assignments.
 
 ## Current owner authority — 15 September 2026
 
@@ -19,8 +33,9 @@ CORE-ARCH-001 extraction schedules remain closed history.
 Coordinator task: `01a0c230-ecd9-7021-bfa1-8763b824628e`, host `local`.
 Saved project: Buk, `F:\Buk`. Preserve the established direct-checkout workflow:
 one tracked writer/harness runner on main, with no competing worktree publisher.
-Each executor is a fresh **task** in that project using Luna XHigh. Review
-subagents are subordinate to the executor and never a second product writer.
+Each future owner-authorized executor is a fresh **task** in that project using
+Luna XHigh. Review subagents are subordinate to the executor and never a second
+product writer.
 
 1. On this owner request or a worker completion callback, inspect the ignored
    dispatch note, live task state and current published identities. Do not start
@@ -31,7 +46,8 @@ subagents are subordinate to the executor and never a second product writer.
    hashes, actual review policy, three real reviews from S13 onward, resolved
    findings and bounded acceptance. Reuse retained passing evidence; do not
    rerun a complete tower merely to dispatch.
-3. Select the next eligible substantial slice from [the roadmap](roadmap.md),
+3. For the owner-authorized continuation, select the next eligible substantial
+   slice from [the roadmap](roadmap.md),
    reconcile its prerequisites, and prepare exact scope, canonical owners,
    acceptance, three distinct review surfaces, terminal profile and callback.
    Each task gets one complete slice, not a helper, a horizontal compiler phase
@@ -41,10 +57,13 @@ subagents are subordinate to the executor and never a second product writer.
    Planning changes prepared before dispatch belong to the worker's candidate
    and receive its real reviews/gate; no standalone receipt is fabricated.
 5. Wait for the worker's completion message or clarification. No periodic
-   polling, heartbeat, sleep/recheck loop, status pings or supervision automation.
+   progress polling, sleep/recheck loop or status pings.
    A bounded event wait for initial setup or a completion callback still racing
    the worker's final return is allowed; do not repeatedly inspect unchanged
-   work. Never launch the next merely because a commit or partial report exists.
+   work. A coordinator-only quiet hourly recovery heartbeat may inspect saved
+   handoff records and dispatch an unprocessed verified completion; it never
+   polls healthy worker progress. Never launch the next merely because a commit
+   or partial report exists.
 6. On verified completion repeat with the next fresh task, while capacity and
    actual prerequisites permit. The sleeping owner is not a reason to pause
    routine authorized execution. A real owner decision/human gate or external
@@ -119,7 +138,7 @@ replacement reviewers, they must actually review their complete assigned surface
 and the original findings/repairs against the final candidate. Record their own
 identities and reports; never attribute their acknowledgement to the originals.
 Three real independent final reviews, exact standards and strict S3 still apply.
-No coordinator polling or additional supervision loop is introduced.
+No coordinator progress polling or worker-created supervision loop is introduced.
 
 ## Required completion callback
 
@@ -229,7 +248,7 @@ qualification is the next focused optimization task. The inherited S17 P2 test
 repair is included in S18's evidence and disposition, not treated as a second
 publication.
 
-## Owner S19 assignment — 21 September 2026
+## Owner S19 assignment — published 21 September 2026
 
 The active worker is one gpt-5.6-luna/xhigh task for OPT-GEN-001's bounded O3,
 size and default qualification. It extends the existing production route with
@@ -247,7 +266,35 @@ objective on four consumers but fail their complete runtime/p95 rules. Baseline
 therefore remains the default and O2/O3/size/size-aggressive remain opt-in.
 AddInto/SEM079, Arena and Unicode remain open canonical prerequisites. Linux,
 source-deleted fresh-process behavior, stronger ISA, LTO/PGO and OPT-GEN-002
-are not claimed. The next roadmap boundary is sealed validated aggregates and
-hidden inline opaque representation; strict `stdlib-core` S3, three final
-independent reviews, harness publication and callback remain required before
-this assignment is closed.
+are not claimed. S19 is published at `e08d0bccbe499299947bf8959db13f160ff828ad`.
+
+## Owner S20 assignment — 23 September 2026
+
+The active worker owns one bounded `CORE-OPAQUE-AGGREGATE-001` slice: sealed
+struct/union authority, inline opaque projection, authenticated receiver-mode
+facts, generic executable transport, owner-side View/MutView APIs and
+source-deleted refusal. The canonical acceptance is
+[S20 acceptance](s20-sealed-opaque-acceptance.md). Keep physical layout,
+named static opaque storage, serialization, fresh-process distribution, Linux
+native execution and failure/Panic/partial-construction lifecycle parity as
+explicit nonclaims unless separately evidenced. One integration writer owns
+tracked edits and publication; three independent reviews, one strict terminal
+profile, coordinator clearance and the callback are required. The coordinator
+then verifies the handoff and launches the next owner-authorized slice.
+
+## Owner-authorized COMPILER-PERF-001 worktree exception — 23 September 2026
+
+After S20 is published and its writer has stopped, the coordinator may launch
+one fresh `gpt-5.6-luna / xhigh` task in a managed worktree based on the
+verified S20 commit. It owns the bounded
+[compiler rebuild performance plan](compiler-rebuild-performance-plan.md) and
+three independent `gpt-6-sol / high` review subagents. BKI-CONTRACT-001 remains
+the next main writer; its D10 and BKI-INFERENCE successors retain their order.
+The worktree writer uses isolated sources, outputs and evidence. Heavy builds
+and timing windows require an acknowledged quiet window with the main writer.
+It returns a reviewed branch-ready callback to the coordinator and stops; it
+does not publish or merge main. The sole main integration writer reconciles the
+branch at a safe boundary, obtains review of the actual integrated candidate,
+runs one matching strict S3 and publishes through the harness to origin/main.
+This exception does not grant a second main publisher or relax S20's review,
+correctness and publication requirements.

@@ -70,6 +70,9 @@ module internal ClosureBinding =
         { TypeId = typeId
           Name = $"Closure{TypeId.value typeId}"
           Exported = false
+          Sealed = false
+          InlineOpaque = false
+          ModuleOwned = false
           Kind = StructType
           Representation = None
           MoveOnlyRoot = true
@@ -85,6 +88,7 @@ module internal ClosureBinding =
         { Syntax =
             { Attributes = []
               ExportKeyword = None
+              Sealed = false
               Kind = StructDeclaration
               Name = None
               GenericParameters = []
@@ -213,6 +217,7 @@ module internal ClosureBinding =
             | BinaryExpression(left, _, right, _) -> terminal left || terminal right
             | CallExpression(callee, values, _) -> terminal callee || List.exists terminal values
             | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminal)
+            | WithUpdateExpression(_, owner, fields, _) -> terminal owner || fields |> List.exists (snd >> terminal)
             | TupleExpression(values, _)
             | FixedArrayExpression(values, _) -> List.exists terminal values
             | FixedArrayRepeatExpression(value, _, _) -> terminal value

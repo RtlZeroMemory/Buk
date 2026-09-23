@@ -507,6 +507,7 @@ module internal ExpressionInference =
 
                     nominal allowIntegerDefault locals header explicit expected fields range
                 | None -> queries.ResolveType owner
+            | WithUpdateExpression(_, owner, _, _) -> expression allowIntegerDefault locals expected owner
             | TupleExpression(values, _) ->
                 let expectedElements =
                     expected

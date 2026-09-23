@@ -216,6 +216,7 @@ module Projection =
     let authenticate = ProjectionBundle.authenticate
     let verify = ProjectionBundle.verify
     let declarations = ProjectionBundle.declarations
+    let opaqueRepresentations = ProjectionBundle.opaqueRepresentations
     let typeApplications = ProjectionBundle.typeApplications
     let fixedArrays = ProjectionBundle.fixedArrays
     let conformances = ProjectionBundle.conformances

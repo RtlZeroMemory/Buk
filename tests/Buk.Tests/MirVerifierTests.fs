@@ -15,6 +15,380 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-CHANGE-ROW")>]
+    member _.``MIR Change pass requires imported opaque Change operation``(invoking: bool) =
+        let source =
+            if invoking then
+                "module Main; opaque Hidden { Value: i32; } func Bump(change item: i32) [noalloc] { item = 42; return; } func Borrow(change value: MutView[Hidden]): MutView[i32] [borrows(result, value), backed_by(result, value)] { return value.Value; } func Probe(change hidden: Hidden): i32 { let seen = hidden.Value; var local = seen; Bump(change local); return local; } export func Main(): i32 { return 42; }"
+            else
+                "module Main; opaque Hidden { Value: i32; } func Bump(change item: i32) [noalloc, no_panic, no_trap] { item = 42; return; } func Borrow(change value: MutView[Hidden]): MutView[i32] [borrows(result, value), backed_by(result, value)] { return value.Value; } func Probe(change hidden: Hidden): i32 { let seen = hidden.Value; var local = seen; Bump(change local); return local; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let local = Hir.lower bound
+        let hidden = local.Types |> List.find (fun definition -> definition.Name = "Hidden")
+
+        let probeId =
+            local.Bodies |> List.find (fun body -> body.Name = "Probe") |> _.FunctionId
+
+        let borrowId =
+            local.Bodies |> List.find (fun body -> body.Name = "Borrow") |> _.FunctionId
+
+        let bumpId =
+            local.Bodies |> List.find (fun body -> body.Name = "Bump") |> _.FunctionId
+
+        let generic = local |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable sourceBody: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                sourceBody <- Some body
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        let sourceBody = sourceBody.Value
+
+        let imported =
+            { sourceBody with
+                Types =
+                    sourceBody.Types
+                    |> List.map (fun definition ->
+                        if definition.TypeId = hidden.TypeId then
+                            { definition with ModuleOwned = false }
+                        else
+                            definition) }
+
+        let authority = MirAuthority.captureEventEffectAuthority builtins imported
+
+        let admitWith authority candidate =
+            MirAuthority.verifyEventEffectAuthority authority candidate
+            |> Result.bind (fun _ ->
+                MirVerification.verifyUncheckedWithWork
+                    ignore
+                    SemanticGeneric
+                    builtins
+                    authority.ConcurrencyPrimitives
+                    authority.ConcurrencySignatures
+                    authority.ImportedOpaqueBodyIds
+                    authority.OpaqueAccessRows
+                    authority.ImportedFunctionIds
+                    authority.FieldProjectionFunctionIds
+                    authority.OpaqueOwnerRows
+                    authority.OpaqueOwnedTypes
+                    authority.SealedTypes
+                    authority.SealedOwnedTypes
+                    candidate)
+
+        let admit = admitWith authority
+
+        admit imported |> Helpers.get |> ignore
+
+        let hiddenField = Assert.Single hidden.Fields
+        let borrowed = imported.OpaqueAccessRows[borrowId]
+        let mutableChange = hidden.TypeId, hiddenField.FieldId, OpaqueMutView, AccessChange
+        Assert.Contains(mutableChange, borrowed.Operations)
+
+        let lookOnlyBorrow =
+            { imported with
+                OpaqueAccessRows =
+                    imported.OpaqueAccessRows
+                    |> Map.add
+                        borrowId
+                        { borrowed with
+                            Operations =
+                                borrowed.Operations
+                                |> Set.remove mutableChange
+                                |> Set.add (hidden.TypeId, hiddenField.FieldId, OpaqueMutView, AccessLook) } }
+
+        let lookOnlyAuthority =
+            MirAuthority.captureEventEffectAuthority builtins lookOnlyBorrow
+
+        match admitWith lookOnlyAuthority lookOnlyBorrow with
+        | Error problem -> Assert.StartsWith("MIR018 invalid opaque field authority", problem)
+        | Ok _ -> failwith "MIR admitted a mutable opaque field view under a Look-only row"
+
+        let mutable changed = 0
+
+        let forge (body: UncheckedMir) =
+            let hidden = body.Types |> List.find (fun definition -> definition.Name = "Hidden")
+            let field = Assert.Single hidden.Fields
+
+            let probe =
+                body.Functions |> List.find (fun function' -> function'.FunctionId = probeId)
+
+            let hiddenParameter = Assert.Single probe.Parameters
+            let access = body.OpaqueAccessRows[probe.FunctionId]
+            Assert.Contains((hidden.TypeId, field.FieldId, OpaqueDirect, AccessLook), access.Operations)
+            Assert.DoesNotContain((hidden.TypeId, field.FieldId, OpaqueDirect, AccessChange), access.Operations)
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> probe.FunctionId then
+                            function'
+                        else
+                            let replacement: MirValue =
+                                { Kind =
+                                    MirField(
+                                        { Kind = MirLoadLocal hiddenParameter.LocalId
+                                          Type = hidden.TypeId },
+                                        field.FieldId
+                                    )
+                                  Type = field.Type }
+
+                            let rewrite (arguments: MirValue list) =
+                                arguments
+                                |> List.map (fun argument ->
+                                    match argument.Kind with
+                                    | MirPass(index, Change, retires, cleanup, _) ->
+                                        changed <- changed + 1
+
+                                        { argument with
+                                            Kind = MirPass(index, Change, retires, cleanup, replacement) }
+                                    | _ -> argument)
+
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirEvaluate({ Kind = MirCall(target, arguments) } as value) when
+                                                        target = bumpId
+                                                        ->
+                                                        MirEvaluate
+                                                            { value with
+                                                                Kind = MirCall(target, rewrite arguments) }
+                                                    | instruction -> instruction)
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirInvokePanic(target, arguments, success, panic) when
+                                                        target = bumpId
+                                                        ->
+                                                        MirInvokePanic(target, rewrite arguments, success, panic)
+                                                    | terminator -> terminator) }) }) }
+
+        match admit (forge imported) with
+        | Error problem -> Assert.StartsWith("MIR018 invalid opaque field authority", problem)
+        | Ok _ -> failwith "MIR admitted Change through a Look-only opaque row"
+
+        Assert.Equal(1, changed)
+
+        let mutable transfers = 0
+
+        let retiringField =
+            { imported with
+                Functions =
+                    imported.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> probeId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirStoreLocal(local, ({ Kind = MirField _ } as fieldValue)) ->
+                                                        transfers <- transfers + 1
+
+                                                        MirStoreLocal(
+                                                            local,
+                                                            { fieldValue with
+                                                                Kind = MirTransfer(true, None, fieldValue) }
+                                                        )
+                                                    | instruction -> instruction) }) }) }
+
+        Assert.Equal(1, transfers)
+
+        match admit retiringField with
+        | Error problem -> Assert.StartsWith("MIR018 invalid opaque field authority", problem)
+        | Ok _ -> failwith "MIR admitted a retiring opaque field under a Look-only row"
+
+    [<Fact; Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-TAKE-ROW")>]
+    member _.``opaque owner field Take carries its exact operation row``() =
+        let source =
+            "module Main; @move_only struct Payload { Value: i32; } @move_only opaque Hidden { Value: Payload; } func Extract(take hidden: Hidden): Payload { return take hidden.Value; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let local = Hir.lower bound
+        let hidden = local.Types |> List.find (fun definition -> definition.Name = "Hidden")
+
+        let extractId =
+            local.Bodies |> List.find (fun body -> body.Name = "Extract") |> _.FunctionId
+
+        let generic = local |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable lowered: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                lowered <- Some body
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        let field = Assert.Single hidden.Fields
+        let row = lowered.Value.OpaqueAccessRows[extractId]
+        Assert.Contains((hidden.TypeId, field.FieldId, OpaqueDirect, AccessTake), row.Operations)
+
+    [<Fact; Trait("Category", "MIR"); HostileTestId("S20-SEALED-CASE-TAKE-ROW")>]
+    member _.``MIR rejects foreign sealed case retirement under a Look-only row``() =
+        let source =
+            "module Main; sealed union Choice { Some(i32), Empty } func Inspect(value: Choice): i32 { return match value { .Some(item) => item, .Empty => 0, }; } export func Main(): i32 { return Inspect(Choice.Some(42)); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let local = Hir.lower bound
+        let choice = local.Types |> List.find (fun definition -> definition.Name = "Choice")
+
+        let inspectId =
+            local.Bodies |> List.find (fun body -> body.Name = "Inspect") |> _.FunctionId
+
+        let field = choice.Cases |> List.collect _.Fields |> List.exactlyOne
+        let generic = local |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable lowered: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                lowered <- Some body
+                body)
+            generic
+        |> Helpers.get
+        |> ignore
+
+        let body = lowered.Value
+
+        let access: MirOpaqueAccess =
+            { Construction = Set.empty
+              Fields = Set.singleton (choice.TypeId, field.FieldId)
+              Operations = Set.singleton (choice.TypeId, field.FieldId, OpaqueDirect, AccessLook) }
+
+        let imported =
+            { body with
+                Types =
+                    body.Types
+                    |> List.map (fun definition ->
+                        if definition.TypeId = choice.TypeId then
+                            { definition with ModuleOwned = false }
+                        else
+                            definition)
+                OpaqueAccessRows = Map.add inspectId access body.OpaqueAccessRows }
+
+        let authority = MirAuthority.captureEventEffectAuthority builtins imported
+
+        let admit candidate =
+            MirAuthority.verifyEventEffectAuthority authority candidate
+            |> Result.bind (fun _ ->
+                MirVerification.verifyUncheckedWithWork
+                    ignore
+                    SemanticGeneric
+                    builtins
+                    authority.ConcurrencyPrimitives
+                    authority.ConcurrencySignatures
+                    authority.ImportedOpaqueBodyIds
+                    authority.OpaqueAccessRows
+                    authority.ImportedFunctionIds
+                    authority.FieldProjectionFunctionIds
+                    authority.OpaqueOwnerRows
+                    authority.OpaqueOwnedTypes
+                    authority.SealedTypes
+                    authority.SealedOwnedTypes
+                    candidate)
+
+        admit imported |> Helpers.get |> ignore
+
+        let mutable changed = 0
+
+        let forged =
+            { imported with
+                Functions =
+                    imported.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> inspectId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirStoreLocal(local, ({ Kind = MirCasePayload _ } as payload)) ->
+                                                        changed <- changed + 1
+
+                                                        MirStoreLocal(
+                                                            local,
+                                                            { payload with
+                                                                Kind = MirTransfer(true, None, payload) }
+                                                        )
+                                                    | instruction -> instruction) }) }) }
+
+        Assert.Equal(1, changed)
+
+        match admit forged with
+        | Error problem -> Assert.StartsWith("MIR190 sealed payload extraction is module-owned", problem)
+        | Ok _ -> failwith "MIR admitted foreign sealed case retirement under a Look-only row"
+
+    [<Fact; Trait("Category", "MIR"); HostileTestId("ASTRA-001-OPAQUE-MIR-OWNER")>]
+    member _.``MIR rejects forged external represented opaque construction and projection``() =
+        let source =
+            "module Main; opaque Hidden: i32 { } func Make(): Hidden { return Hidden { Value: 1 }; } func Read(value: Hidden): i32 { return value.Value; } export func Main(): i32 { return 0; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun (body: UncheckedMir) ->
+                    { body with
+                        Types =
+                            body.Types
+                            |> List.map (fun definition ->
+                                match definition.Kind with
+                                | MirOpaque _ -> { definition with ModuleOwned = false }
+                                | _ -> definition) })
+                generic
+        with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwith "MIR admitted forged external opaque construction or projection"
+
+        let forgeAccessAuthority (body: UncheckedMir) =
+            match body.OpaqueAccessRows |> Map.toList with
+            | (functionId, access) :: _ ->
+                { body with
+                    OpaqueAccessRows =
+                        body.OpaqueAccessRows
+                        |> Map.add
+                            functionId
+                            { access with
+                                Fields = Set.add (TypeId.create 999999, FieldId.create 999999) access.Fields } }
+            | [] -> failwith "expected an authenticated opaque access row"
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forgeAccessAuthority generic with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwith "MIR admitted forged opaque access authority"
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``SemanticGeneric cleanup facts honor generic Look and Change authority``() =
         let source =
@@ -2512,6 +2886,12 @@ type MirVerifierTests() =
             Assert.True(changed)
             { body with Functions = functions }
 
+        let casePayload (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, ({ Kind = MirCasePayload _ } as payload)) -> payload
+            | MirCasePayload _ -> value
+            | _ -> failwith "expected case payload move"
+
         let invalid changes =
             changes
             |> List.iter (fun change ->
@@ -2528,6 +2908,8 @@ type MirVerifierTests() =
                       | MirStoreLocal(_, value) -> value
                       | _ -> failwith "expected case payload move"
 
+                  let duplicate = casePayload duplicate
+
                   instructions
                   |> List.mapi (fun current instruction ->
                       if current = index - 3 then
@@ -2541,14 +2923,22 @@ type MirVerifierTests() =
                   |> List.updateAt
                       (index - 1)
                       (match instructions[index - 1] with
-                       | MirStoreLocal(local,
-                                       { Kind = MirCasePayload(receiver, caseId, fieldId)
-                                         Type = typeId }) ->
-                           MirStoreLocal(
-                               local,
-                               { Kind = MirCasePayload(receiver, CaseId.create (CaseId.value caseId + 1000000), fieldId)
-                                 Type = typeId }
-                           )
+                       | MirStoreLocal(local, value) ->
+                           match casePayload value with
+                           | { Kind = MirCasePayload(receiver, caseId, fieldId, consuming)
+                               Type = typeId } ->
+                               MirStoreLocal(
+                                   local,
+                                   { Kind =
+                                       MirCasePayload(
+                                           receiver,
+                                           CaseId.create (CaseId.value caseId + 1000000),
+                                           fieldId,
+                                           consuming
+                                       )
+                                     Type = typeId }
+                               )
+                           | _ -> failwith "expected case payload move"
                        | _ -> failwith "expected case payload move")
               fun _ instructions index ->
                   let marker = instructions[index]
@@ -2647,7 +3037,8 @@ type MirVerifierTests() =
                     { Kind = MirLoadLocal subjectLocal
                       Type = definition.TypeId },
                     case.CaseId,
-                    field.FieldId
+                    field.FieldId,
+                    false
                 )
               Type = field.Type }
 
@@ -3505,6 +3896,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               Name = "ForgedI32"
               Kind = HirStruct
               Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
               MoveOnlyRoot = false
               MustDropRoot = false
               NoSendRoot = false
@@ -3569,6 +3963,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               Name = "Holder"
               Kind = MirStruct
               Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
               MoveOnlyRoot = false
               MustDropRoot = false
               NoSendRoot = false
@@ -3585,6 +3982,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
               Name = "ForgedI32"
               Kind = MirStruct
               Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
               MoveOnlyRoot = false
               MustDropRoot = false
               NoSendRoot = false
@@ -3997,6 +4397,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         Name = "Recursive"
                         Kind = MirStruct
                         Representation = None
+                        Sealed = false
+                        InlineOpaque = false
+                        ModuleOwned = false
                         MoveOnlyRoot = false
                         MustDropRoot = false
                         NoSendRoot = false

@@ -247,6 +247,381 @@ type ProjectionExecutionTests() =
             if Directory.Exists root then
                 Directory.Delete(root, true)
 
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``sealed public shape and opaque whole-value transport survive source-free projection``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-sealed-opaque-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+        let kernel = Path.Combine(root, "Std.Kernel")
+
+        try
+            for directory in [ library; tool; kernel ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+            File.Copy(
+                Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
+                Path.Combine(kernel, "src", "kernel.buk")
+            )
+
+            File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "aggregate.buk"),
+                "module Aggregate.Api; export sealed struct Public { Value: i32; } @move_only export sealed struct MovePublic { Value: i32; } export sealed struct GenericPublic[T] { Value: T; } export sealed union GenericChoice[T] { Some(T), Empty } export interface Marker { func Mark(self): i32; } export struct HiddenStorage { Data: i32; } conform HiddenStorage to Marker { func Mark(self): i32 { return self.Data; } } export opaque Hidden { Value: HiddenStorage; export func Read(self): i32 { return self.Value.Data; } } @move_only export opaque MoveHidden { Value: i32; export func Read(self): i32 { return self.Value; } } @must_drop export opaque DropHidden { Value: i32; @cleanup func Close(take self) { return; } } export opaque Explicit { Value: i32; } conform Explicit to Marker { func Mark(self): i32 { return 40; } } export opaque Represented: HiddenStorage { } export union ParseError { Invalid } export func MakePublic(): Public { return Public { Value: 40 }; } export func IncrementPublic(change value: Public): i32 { let updated = take value with { Value: value.Value + 1 }; return updated.Value; } export func ParsePublic(input: i32): Public fails ParseError { if input == 40 { return Public { Value: input }; } fail ParseError.Invalid; } export func ParseAndRead(input: i32): i32 fails ParseError { let value = ParsePublic(input); return value.Value; } export func ParseHeader(input: [u8; 2]): Public fails ParseError { if input[0] == 40 and input[1] == 2 { return Public { Value: 42 }; } fail ParseError.Invalid; } export func ParseHiddenHeader(input: [u8; 2]): Hidden fails ParseError { if input[0] == 40 and input[1] == 2 { return Hidden { Value: HiddenStorage { Data: 42 } }; } fail ParseError.Invalid; } export func EchoPublic(take value: Public): Public { return take value; } export func ValidatePublic(value: Public): bool { return value.Value == 40; } export func BorrowPublic(value: View[Public]): View[Public] [borrows(result, value), backed_by(result, value)] { return value; } export func ReadPublic(value: View[Public]): i32 { return value.Value; } export func UpdatePublic(value: MutView[Public]): i32 { value.Value = value.Value + 1; return value.Value; } export func MakeMovePublic(): MovePublic { return MovePublic { Value: 40 }; } export func EchoMovePublic(take value: MovePublic): MovePublic { return take value; } export func MakeGenericPublic(): GenericPublic[i32] { return GenericPublic[i32] { Value: 40 }; } export func MakeGenericChoice[T](value: T): GenericChoice[T] { return GenericChoice[T].Some(value); } export func ConsumeGenericChoice[T](take value: GenericChoice[T]): T { return match value { .Some(item) => item, .Empty => panic, }; } export func MakeHidden(): Hidden { return Hidden { Value: HiddenStorage { Data: 0 } }; } export func ReadHiddenView(value: View[Hidden]): i32 { return value.Value.Data; } export func UpdateHiddenView(value: MutView[Hidden]): i32 { value.Value.Data = value.Value.Data + 1; return value.Value.Data; } export func MakeMoveHidden(): MoveHidden { return MoveHidden { Value: 0 }; } export func EchoMoveHidden(take value: MoveHidden): MoveHidden { return take value; } export func MakeDropHidden(): DropHidden { return DropHidden { Value: 42 }; } export func ConsumeDropHidden(take value: DropHidden): i32 { let result = value.Value; value.Close(); return result; } export func MakeExplicit(): Explicit { return Explicit { Value: 40 }; } export func MakeRepresented(): Represented { return Represented { Value: HiddenStorage { Data: 0 } }; } export func MakeGenericHidden(): GenericHidden[i32] { return GenericHidden[i32] { First: 0, Second: 0 }; } export opaque GenericHidden[T] { First: T; Second: i32; export func Read(self): i32 { return self.Second; } } @move_only export struct Payload { Value: i32; } export sealed union PayloadChoice { Some(Payload), Empty } export func MakePayloadChoice(): PayloadChoice { return PayloadChoice.Some(Payload { Value: 40 }); } export opaque Legacy: i32 { } export func MakeLegacy(): Legacy { return Legacy { Value: 0 }; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"aggregate-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            let toolManifest =
+                "[package]\nname = \"aggregate-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\naggregate = { path = \"../library\" }\nkernel = { path = \"../Std.Kernel\" }\n"
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Std.Kernel.{Option}; import Aggregate.Api.{MakePublic, IncrementPublic, BorrowPublic, ReadPublic, UpdatePublic, ParsePublic, ParseAndRead, ParseHeader, ParseHiddenHeader, ParseError, EchoPublic, ValidatePublic, MakeMovePublic, EchoMovePublic, MakeGenericPublic, MakeGenericChoice, ConsumeGenericChoice, MakeHidden, ReadHiddenView, UpdateHiddenView, MakeMoveHidden, EchoMoveHidden, MakeDropHidden, ConsumeDropHidden, MakeExplicit, MakeRepresented, MakeGenericHidden, Hidden, MoveHidden, DropHidden, Explicit, Represented, Marker, GenericHidden, GenericChoice, MakePayloadChoice, PayloadChoice, Payload, MakeLegacy, Legacy, Public}; struct HiddenHolder { Value: Hidden; } func BorrowMutableHidden(change owner: HiddenHolder): MutView[Hidden] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct PublicHolder { Value: Public; } func BorrowPublicField(owner: View[PublicHolder]): View[Public] [borrows(result, owner), backed_by(result, owner)] { return owner.Value; } func BorrowMutablePublicField(change owner: PublicHolder): MutView[Public] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } struct Cell { Value: i32; } struct CleanupCell { Value: i32; } struct CleanupOwner { Value: CleanupCell; } func BorrowCleanup(change owner: CleanupOwner): MutView[CleanupCell] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } @must_drop struct CleanupProbe { Target: MutView[CleanupCell]; Code: i32; @cleanup func Close(take self) { self.Target.Value = self.Code; return; } } func CleanupFailure(change owner: CleanupOwner): i32 fails ParseError { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; fail ParseError.Invalid; } func ObserveCleanup(change owner: CleanupOwner): i32 { { use probe = CleanupProbe { Target: BorrowCleanup(change owner), Code: 43 }; } return owner.Value.Value; } func ObserveCleanupFailure(change owner: CleanupOwner): i32 { let ignored = CleanupFailure(change owner) catch { _ => 0, }; return owner.Value.Value; } func Echo(take value: Hidden): Hidden { return take value; } func EchoGeneric(take value: GenericHidden[i32]): GenericHidden[i32] { return take value; } func ComposeView(input: View[Cell]): i32 { return input.Value; } func ComposeMut(input: MutView[Cell]): i32 { input.Value = input.Value + 1; return input.Value; } func RunView(values: [Cell; 1]): i32 { let span = values.AsSpan(); return match span.GetChecked(0) { .None => 0, .Some(item) => ComposeView(item), }; } func RunMut(change values: [Cell; 1]): i32 { var mutable = values.AsMutableSpan(); return match mutable.GetMutChecked(0) { .None => 0, .Some(item) => ComposeMut(item), }; } func Observe(value: Public): i32 { return value.Value; } func Use[T](value: T): i32 requires T: Marker { return value.Mark(); } func AcceptView(value: View[Represented]) { return; } func AcceptMut(change value: MutView[Represented]) { return; } export func Main(): i32 { let validHeader: [u8; 2] = [40, 2]; let invalidHeader: [u8; 2] = [40, 3]; let header = ParseHeader(validHeader) catch { _ => MakePublic(), }; if header.Value != 42 { return 0; } let invalid = ParseHeader(invalidHeader) catch { _ => MakePublic(), }; if invalid.Value != 40 { return 0; } let opaqueHeader = ParseHiddenHeader(validHeader) catch { _ => MakeHidden(), }; if opaqueHeader.Read() != 42 { return 0; } let invalidOpaque = ParseHiddenHeader(invalidHeader) catch { _ => MakeHidden(), }; if invalidOpaque.Read() != 0 { return 0; } let parsed = ParsePublic(40) catch { _ => MakePublic(), }; if not ValidatePublic(parsed) { return 0; } if (ParseAndRead(41) catch { _ => 0, }) != 0 { return 0; } let viewOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunView(viewOwner) != 40 { return 0; } var mutOwner: [Cell; 1] = [Cell { Value: 40 }]; if RunMut(change mutOwner) != 41 { return 0; } var publicOwner = MakePublic(); if IncrementPublic(change publicOwner) != 41 { return 0; } let viewHolders: [PublicHolder; 1] = [PublicHolder { Value: MakePublic() }]; let viewSpan = viewHolders.AsSpan(); let publicView = match viewSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadPublic(BorrowPublic(BorrowPublicField(publicView))) != 40 { return 0; } var mutablePublicHolder = PublicHolder { Value: MakePublic() }; if UpdatePublic(BorrowMutablePublicField(change mutablePublicHolder)) != 41 { return 0; } if mutablePublicHolder.Value.Value != 41 { return 0; } var cleanupOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanup(change cleanupOwner) != 43 { return 0; } var failureOwner = CleanupOwner { Value: CleanupCell { Value: 40 } }; if ObserveCleanupFailure(change failureOwner) != 43 { return 0; } if EchoPublic(take MakePublic()).Value != 40 { return 0; } if Observe(MakePublic()) != 40 { return 0; } let movedPublic = EchoMovePublic(take MakeMovePublic()); if movedPublic.Value != 40 { return 0; } let wholeMatched = match MakeMovePublic() { owned => owned.Value, }; if wholeMatched != 40 { return 0; } let wholeTaken = match MakeMovePublic() { take owned => owned.Value, }; if wholeTaken != 40 { return 0; } let move = MakeMoveHidden(); let movedHidden = EchoMoveHidden(take move); if movedHidden.Read() != 0 { return 0; } let dropped = ConsumeDropHidden(take MakeDropHidden()); if Use[Explicit](MakeExplicit()) != 40 { return 0; } let represented = MakeRepresented(); represented; let genericPublic = MakeGenericPublic(); if genericPublic.Value != 40 { return 0; } if match MakePublic() { Public { Value: item } => item, } != 40 { return 0; } let choiceResult = match MakeGenericChoice[i32](2) { .Some(item) => item, .Empty => 0, }; if choiceResult != 2 { return 0; } let genericChoice = MakeGenericChoice[i32](2); let genericChoiceResult = ConsumeGenericChoice[i32](take genericChoice); if genericChoiceResult != 2 { return 0; } let hiddenOwners: [Hidden; 1] = [MakeHidden()]; let hiddenSpan = hiddenOwners.AsSpan(); let hiddenView = match hiddenSpan.GetChecked(0) { .Some(item) => item, .None => panic, }; if ReadHiddenView(hiddenView) != 0 { return 0; } var hiddenHolder = HiddenHolder { Value: MakeHidden() }; if UpdateHiddenView(BorrowMutableHidden(change hiddenHolder)) != 1 { return 0; } if hiddenHolder.Value.Read() != 1 { return 0; } let hidden = MakeHidden(); let observed = hidden.Read(); if observed != 0 { return 0; } let moved = Echo(take hidden); if moved.Read() != 0 { return 0; } let generic = MakeGenericHidden(); let genericObserved = generic.Read(); if genericObserved != 0 { return 0; } let genericMoved = EchoGeneric(take generic); if genericMoved.Read() != 0 { return 0; } return dropped; }"
+            )
+
+            File.WriteAllText(Path.Combine(tool, "buk.toml"), toolManifest)
+
+            Service.grantResolvedAuthority (Path.Combine(tool, "buk.toml")) [ "Buk.Std.Kernel" ]
+            |> ProjectionFixture.get
+            |> ignore
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            let optimized =
+                Service.buildWithOptimization "o2" (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "o2"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run optimized.ExecutablePath)
+            let consumerSource = File.ReadAllText(Path.Combine(tool, "src", "main.buk"))
+            let negativeCases = ResizeArray<string * string>()
+
+            let expectDiagnostic _index expected (source: string) =
+                let declarationStart =
+                    [ "struct "; "func "; "export "; "@" ]
+                    |> List.choose (fun marker ->
+                        let position = source.IndexOf(marker, StringComparison.Ordinal)
+                        if position >= 0 then Some position else None)
+                    |> List.min
+
+                let sharedImports =
+                    consumerSource
+                        .Substring(0, consumerSource.IndexOf("struct Cell", StringComparison.Ordinal))
+                        .Replace("import Std.Kernel.{Option}; ", "")
+
+                let source = sharedImports + source.Substring(declarationStart)
+
+                negativeCases.Add((expected, source))
+                File.WriteAllText(Path.Combine(tool, "src", "main.buk"), source)
+
+            expectDiagnostic
+                0
+                "SEM176"
+                "module Main; import Aggregate.Api.{MakeLegacy, Legacy}; export func Main(): i32 { var value = MakeLegacy(); value.Value = 42; return 0; }"
+
+            expectDiagnostic
+                1
+                "SEM176"
+                "module Main; import Aggregate.Api.{MakeLegacy, Legacy}; func Set(change value: i32) { value = 42; } export func Main(): i32 { var value = MakeLegacy(); Set(change value.Value); return 0; }"
+
+            expectDiagnostic
+                2
+                "SEM039"
+                "module Main; import Aggregate.Api.{MakeLegacy, Legacy}; func Take(take value: i32): i32 { return value; } export func Main(): i32 { let value = MakeLegacy(); return Take(take value.Value); }"
+
+            expectDiagnostic
+                3
+                "SEM190"
+                "module Main; import Aggregate.Api.{Public}; export func Main(): i32 { let value = Public { Value: 1 }; return value.Value; }"
+
+            expectDiagnostic
+                5
+                "SEM039"
+                "module Main; import Aggregate.Api.{MakeHidden, Hidden}; export func Main(): i32 { let value = MakeHidden(); return value.Value; }"
+
+            expectDiagnostic
+                6
+                "SEM176"
+                "module Main; import Aggregate.Api.{Hidden}; export func Main(): i32 { let value = Hidden { Value: 1 }; return 0; }"
+
+            expectDiagnostic
+                7
+                "SEM176"
+                "module Main; import Aggregate.Api.{MakeHidden, Hidden}; export func Main(): i32 { var value = MakeHidden(); value.Item1 = 42; return 0; }"
+
+            expectDiagnostic
+                9
+                "SEM262"
+                "module Main; export opaque Bad: i32 { Value: i32; } export func Main(): i32 { return 0; }"
+
+            expectDiagnostic
+                10
+                "SEM190"
+                "module Main; import Aggregate.Api.{MakePublic, Public}; func Take(take value: Public): Public { return take value; } export func Main(): i32 { let value = MakePublic(); let changed = Take(take value with { Value: 2 }); return changed.Value; }"
+
+            expectDiagnostic
+                11
+                "SEM190"
+                "module Main; import Aggregate.Api.{MakePublic, Public}; func Set(change value: MutView[Public]) { value.Value = 2; } export func Main(): i32 { let value = MakePublic(); Set(change value); return 0; }"
+
+            expectDiagnostic
+                12
+                "SEM039"
+                "module Main; import Aggregate.Api.{MakeHidden, Hidden}; export func Main(): i32 { let value = MakeHidden(); return value.Value.Data; }"
+
+            expectDiagnostic
+                13
+                "SEM039"
+                "module Main; import Aggregate.Api.{Represented, HiddenStorage}; func ReadView(value: View[Represented]): View[HiddenStorage] { return value.Value; } export func Main(): i32 { return 0; }"
+
+            expectDiagnostic
+                14
+                "SEM039"
+                "module Main; import Aggregate.Api.{Represented, HiddenStorage}; func ReadMut(value: MutView[Represented]): MutView[HiddenStorage] { return value.Value; } export func Main(): i32 { return 0; }"
+
+            expectDiagnostic
+                15
+                "SEM176"
+                "module Main; import Aggregate.Api.{Represented}; func Change(change value: MutView[Represented]) { value.Value = value.Value; } export func Main(): i32 { return 0; }"
+
+            expectDiagnostic
+                16
+                "SEM095"
+                "module Main; import Aggregate.Api.{MakeHidden, Hidden, Marker}; func Use[T](value: T): i32 requires T: Marker { return value.Mark(); } export func Main(): i32 { return Use[Hidden](MakeHidden()); }"
+
+            expectDiagnostic
+                17
+                "SEM190"
+                "module Main; import Aggregate.Api.{MakePublic, Public}; export func Main(): i32 { var value = MakePublic(); value.Value = 2; return 0; }"
+
+            expectDiagnostic
+                18
+                "SEM190"
+                "module Main; import Aggregate.Api.{MakeGenericChoice, GenericChoice}; export func Main(): i32 { let value = MakeGenericChoice[i32](2); return match value { .Some(take item) => item, .Empty => 0, }; }"
+
+            expectDiagnostic
+                19
+                "SEM202"
+                "module Main; import Aggregate.Api.{MakePublic, Public}; struct Holder { Value: Public; } func Borrow(change owner: Holder): MutView[Public] [borrows(result, owner.Value), backed_by(result, owner.Value)] { return owner.Value; } export func Main(): i32 { var owner = Holder { Value: MakePublic() }; let borrowed = Borrow(change owner); owner = Holder { Value: MakePublic() }; return borrowed.Value; }"
+
+            expectDiagnostic
+                20
+                "SEM069"
+                "module Main; import Aggregate.Api.{MakeHidden, Hidden}; export func Main(): i32 { let value = MakeHidden(); return match value { Hidden { Value: inner } => inner.Data, }; }"
+
+            expectDiagnostic
+                21
+                "SEM190"
+                "module Main; import Aggregate.Api.{MakePayloadChoice, PayloadChoice}; export func Main(): i32 { let value = MakePayloadChoice(); return match value { .Some(payload) => payload.Value, .Empty => 0, }; }"
+
+            let negativeTool = Path.Combine(root, "negative-tool")
+            Directory.CreateDirectory(Path.Combine(negativeTool, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(negativeTool, "buk.toml"),
+                "[package]\nname = \"aggregate-negative-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\naggregate = { path = \"../library\" }\n"
+            )
+
+            for index, (expected, source) in negativeCases |> Seq.indexed do
+                File.WriteAllText(Path.Combine(negativeTool, "src", "main.buk"), source)
+
+                match
+                    Service.build (Path.Combine(negativeTool, "buk.toml")) (Path.Combine(root, $"out-rejected-{index}"))
+                with
+                | Error(UserDiagnostics diagnostics) ->
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+                | Ok _ -> failwithf "expected source-present %s at %d, found success" expected index
+                | other -> failwithf "expected source-present %s at %d, found %A" expected index other
+
+            File.Delete(Path.Combine(library, "src", "aggregate.buk"))
+
+            let publishedPackages =
+                [ ProjectionFixture.key "aggregate-api",
+                  Path.Combine(root, "out", "aggregate-api.bki"),
+                  [ "MakePublic"
+                    "IncrementPublic"
+                    "ParsePublic"
+                    "ParseAndRead"
+                    "ParseHeader"
+                    "ParseHiddenHeader"
+                    "ParseError"
+                    "EchoPublic"
+                    "ValidatePublic"
+                    "BorrowPublic"
+                    "ReadPublic"
+                    "UpdatePublic"
+                    "MakeMovePublic"
+                    "EchoMovePublic"
+                    "MovePublic"
+                    "MakeGenericPublic"
+                    "MakeGenericChoice"
+                    "MakePayloadChoice"
+                    "PayloadChoice"
+                    "Payload"
+                    "ConsumeGenericChoice"
+                    "MakeExplicit"
+                    "MakeRepresented"
+                    "MakeHidden"
+                    "ReadHiddenView"
+                    "UpdateHiddenView"
+                    "MakeMoveHidden"
+                    "EchoMoveHidden"
+                    "MakeDropHidden"
+                    "ConsumeDropHidden"
+                    "MakeGenericHidden"
+                    "Hidden"
+                    "MoveHidden"
+                    "DropHidden"
+                    "Explicit"
+                    "Represented"
+                    "Marker"
+                    "HiddenStorage"
+                    "GenericHidden"
+                    "GenericChoice"
+                    "MakeLegacy"
+                    "Legacy" ]
+                  ProjectionFixture.key "Buk.Std.Kernel", Path.Combine(root, "out", "Buk.Std.Kernel.bki"), [ "Option" ] ]
+
+            let sourceFree =
+                Service.compilePublishedSourceFree
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 906)
+                    (Encoding.UTF8.GetBytes consumerSource)
+                    publishedPackages
+                |> ProjectionFixture.get
+
+            let sourceFreeExecutable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    sourceFree.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run sourceFreeExecutable)
+
+            for index, (expected, source) in negativeCases |> Seq.indexed do
+                match
+                    Service.compilePublishedSourceFree
+                        (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                        (SourceFileId.create (907 + index))
+                        (Encoding.UTF8.GetBytes source)
+                        publishedPackages
+                with
+                | Error(ConsumerDiagnostics diagnostics) ->
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+                | Error(ConsumerVerification message) when index = 17 && expected = "SEM202" ->
+                    // BKI-CONTRACT-001 owns source-free relation diagnostics for this borrowed owner.
+                    Assert.Equal("MIR061 conflicting imported boundary relation", message)
+                | other -> failwithf "expected source-free %s at %d, found %A" expected index other
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``external Copy payload Look survives move-only sealed owner source deletion``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-sealed-copy-look-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        let consumer =
+            "module Main; import Aggregate.Api.{Choice,MakeChoice}; export func Main(): i32 { return match MakeChoice() { .Some(item) => item, .Empty => 0, }; }"
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "aggregate.buk"),
+                "module Aggregate.Api; @move_only export sealed union Choice { Some(i32), Empty } export func MakeChoice(): Choice { return Choice.Some(42); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"aggregate-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(Path.Combine(tool, "src", "main.buk"), consumer)
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"aggregate-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\naggregate = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            File.Delete(Path.Combine(library, "src", "aggregate.buk"))
+
+            let published =
+                [ ProjectionFixture.key "aggregate-api",
+                  Path.Combine(root, "out", "aggregate-api.bki"),
+                  [ "Choice"; "MakeChoice" ] ]
+
+            let sourceFree =
+                Service.compilePublishedSourceFree
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 974)
+                    (Encoding.UTF8.GetBytes consumer)
+                    published
+                |> ProjectionFixture.get
+
+            let mainId =
+                sourceFree.Bound.Functions
+                |> List.find (fun function' -> function'.Name = "Main")
+                |> _.FunctionId
+
+            let mir = MirAdmission.value sourceFree.Mir
+
+            match Map.tryFind mainId mir.OpaqueAccessRows with
+            | Some row -> Assert.DoesNotContain(row.Operations, fun (_, _, _, operation) -> operation = AccessTake)
+            | None -> ()
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    sourceFree.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable)
+
+            let forbidden = consumer.Replace(".Some(item)", ".Some(take item)")
+
+            match
+                Service.compilePublishedSourceFree
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 975)
+                    (Encoding.UTF8.GetBytes forbidden)
+                    published
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM190")
+            | other -> failwithf "expected source-free SEM190 for explicit payload Take, found %A" other
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``defining module can consume an ordinary aggregate with-update``() =
+        Helpers.codegenReadySource
+            "module Main; struct Point { X: i32; Y: i32; } export func Main(): i32 { let point = Point { X: 40, Y: 2 }; let changed = take point with { X: 41 }; return changed.X + changed.Y; }"
+        |> ignore
+
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "Projection")>]
     member _.``target pairing resolves a deep public generic chain``() =
         let root =
@@ -2470,6 +2845,7 @@ export func Snapshot[T](ignored: T): i32
                   "fixed-arrays"
                   "manifest"
                   $"native/{ContentHash.value ProjectionFixture.native.Hash}"
+                  "opaque-representations"
                   $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
                   "type-applications" ],
                 Service.dependencyLoadedSections dependency
@@ -2495,6 +2871,7 @@ export func Snapshot[T](ignored: T): i32
                   "fixed-arrays"
                   "manifest"
                   $"native/{ContentHash.value ProjectionFixture.native.Hash}"
+                  "opaque-representations"
                   $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
                   "type-applications" ],
                 Service.dependencyLoadedSections dependency
@@ -2593,6 +2970,8 @@ export func Snapshot[T](ignored: T): i32
                               GenericParameters = []
                               Constraints = []
                               Representation = None
+                              Sealed = false
+                              InlineOpaque = false
                               MoveOnlyRoot = false
                               MustDropRoot = false
                               NoSendRoot = false
@@ -2776,6 +3155,8 @@ export func Snapshot[T](ignored: T): i32
                               "Reserved", ProjectionFixture.key "model.core/packet/Reserved" ]
                           Constraints = []
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSendRoot = false
@@ -2801,6 +3182,8 @@ export func Snapshot[T](ignored: T): i32
                               GenericParameters = []
                               Constraints = []
                               Representation = None
+                              Sealed = false
+                              InlineOpaque = false
                               MoveOnlyRoot = false
                               MustDropRoot = false
                               NoSendRoot = false
@@ -2926,6 +3309,8 @@ export func Snapshot[T](ignored: T): i32
                           GenericParameters = []
                           Constraints = []
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSendRoot = false
@@ -2998,6 +3383,8 @@ export func Snapshot[T](ignored: T): i32
                           GenericParameters = []
                           Constraints = []
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSendRoot = false

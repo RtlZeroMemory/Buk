@@ -1129,8 +1129,8 @@ module internal HirTypes =
                         | HirList payload
                         | HirOwnedArray payload
                         | HirSmallList(payload, _, _) -> [ payload ]
-                        | HirSmallListIterator representation
-                        | HirOpaque representation -> [ representation ]
+                        | HirSmallListIterator representation -> [ representation ]
+                        | HirOpaque representation when not definition.InlineOpaque -> [ representation ]
                         | _ -> []
 
                     Some(
@@ -1740,6 +1740,10 @@ module internal HirTypes =
                 || definition.Cases.IsEmpty
                 || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
             | HirUnion -> not definition.Fields.IsEmpty
+            | HirOpaque representation when definition.InlineOpaque ->
+                definition.Fields.IsEmpty
+                || representation <> builtins.Unit
+                || not definition.Cases.IsEmpty
             | HirOpaque representation ->
                 definition.Fields.Length <> 1
                 || definition.Fields.Head.Type <> representation
@@ -2248,6 +2252,9 @@ module internal HirTypes =
                           Name = name
                           Kind = kind
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
+                          ModuleOwned = false
                           MoveOnlyRoot = moveOnly
                           MustDropRoot =
                             match kind with

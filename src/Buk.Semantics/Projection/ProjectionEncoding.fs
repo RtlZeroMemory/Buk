@@ -696,6 +696,45 @@ module internal ProjectionCodec =
 
             kind + ":" + relationPlace value.Target
 
+        let opaqueAccess =
+            function
+            | None -> "-"
+            | Some value ->
+                let construction =
+                    value.Construction |> List.map StableKey.value |> String.concat ","
+
+                let fields =
+                    value.Fields
+                    |> List.map (fun (owner, field) -> StableKey.value owner + ":" + StableKey.value field)
+                    |> String.concat ";"
+
+                let operationKind =
+                    function
+                    | AccessLook -> "l"
+                    | AccessChange -> "c"
+                    | AccessTake -> "t"
+                    | _ -> invalidOp "invalid opaque access operation"
+
+                let receiverMode =
+                    function
+                    | OpaqueDirect -> "d"
+                    | OpaqueView -> "v"
+                    | OpaqueMutView -> "m"
+
+                let operations =
+                    value.Operations
+                    |> List.map (fun (owner, field, mode, operation) ->
+                        StableKey.value owner
+                        + ":"
+                        + StableKey.value field
+                        + ":"
+                        + receiverMode mode
+                        + ":"
+                        + operationKind operation)
+                    |> String.concat ";"
+
+                construction + "~" + fields + "~" + operations
+
         let kind =
             function
             | ScalarConstantArgumentContract term -> "k:" + encodeText (scalarConstantShape term)
@@ -706,6 +745,7 @@ module internal ProjectionCodec =
             | UnionContract -> "u"
             | TupleContract elements -> "j:" + items StableKey.value elements
             | OpaqueContract payload -> "o:" + StableKey.value payload
+            | OpaqueInlineContract -> "oi"
             | CFunctionPointerContract(convention, parameters, result) ->
                 let convention = if convention = C then "c" else "w"
 
@@ -872,6 +912,8 @@ module internal ProjectionCodec =
                       items generic value.GenericParameters
                       items encodeConstraint value.Constraints
                       representation value.Representation
+                      boolean value.Sealed
+                      boolean value.InlineOpaque
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
                       boolean value.NoSendRoot
@@ -913,6 +955,7 @@ module internal ProjectionCodec =
                       encodeConcurrencyPrimitive value.ConcurrencyPrimitive
                       encodeRuntimeLinkRole value.RuntimeLinkRole
                       items access value.Accesses
+                      opaqueAccess value.OpaqueAccess
                       encodeLockOrder value.LockOrder
                       takeFailures value.TakeFailureDispositions ]
             | InterfaceDeclaration value ->
@@ -1103,6 +1146,7 @@ module internal ProjectionCodec =
             | [| "u" |] -> Ok UnionContract
             | [| "j"; elements |] -> parseItems key elements |> Result.map TupleContract
             | [| "o"; payload |] -> key payload |> Result.map OpaqueContract
+            | [| "oi" |] -> Ok OpaqueInlineContract
             | [| "x"; convention; result; parameters |] ->
                 (match convention with
                  | "c" -> Ok C
@@ -1274,6 +1318,82 @@ module internal ProjectionCodec =
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
 
+        let parseOpaqueAccess value =
+            if value = "-" then
+                Ok None
+            else
+                splitDelimited '~' 3 "BKI156 invalid opaque access row" value
+                |> Result.bind (function
+                    | [| construction; fields; operations |] ->
+                        let construction = splitComma construction |> Result.bind (List.map key >> collect)
+
+                        let field value =
+                            splitDelimited ':' 2 "BKI156 invalid opaque field row" value
+                            |> Result.bind (function
+                                | [| owner; field |] ->
+                                    key owner
+                                    |> Result.bind (fun owner -> key field |> Result.map (fun field -> owner, field))
+                                | _ -> invalid ())
+
+                        let operation value =
+                            splitDelimited ':' 4 "BKI156 invalid opaque operation row" value
+                            |> Result.bind (function
+                                | [| owner; field; mode; kind |] ->
+                                    let operation =
+                                        match kind with
+                                        | "l" -> Ok AccessLook
+                                        | "c" -> Ok AccessChange
+                                        | "t" -> Ok AccessTake
+                                        | _ -> invalid ()
+
+                                    let receiverMode =
+                                        match mode with
+                                        | "d" -> Ok OpaqueDirect
+                                        | "v" -> Ok OpaqueView
+                                        | "m" -> Ok OpaqueMutView
+                                        | _ -> invalid ()
+
+                                    key owner
+                                    |> Result.bind (fun owner ->
+                                        key field
+                                        |> Result.bind (fun field ->
+                                            receiverMode
+                                            |> Result.bind (fun receiverMode ->
+                                                operation
+                                                |> Result.map (fun operation ->
+                                                    owner, field, receiverMode, operation))))
+                                | _ -> invalid ())
+
+                        construction
+                        |> Result.bind (fun construction ->
+                            let parsedFields =
+                                if String.IsNullOrEmpty fields then
+                                    Ok []
+                                else
+                                    splitDelimited ';' maxRows "BKI156 opaque field count exceeds limit" fields
+                                    |> Result.bind (Array.toList >> List.map field >> collect)
+
+                            parsedFields
+                            |> Result.bind (fun fields ->
+                                let parsedOperations =
+                                    if String.IsNullOrEmpty operations then
+                                        Ok []
+                                    else
+                                        splitDelimited
+                                            ';'
+                                            maxRows
+                                            "BKI156 opaque operation count exceeds limit"
+                                            operations
+                                        |> Result.bind (Array.toList >> List.map operation >> collect)
+
+                                parsedOperations
+                                |> Result.map (fun operations ->
+                                    Some
+                                        { Construction = construction
+                                          Fields = fields
+                                          Operations = operations })))
+                    | _ -> invalid ())
+
         let parseMethod value =
             splitDelimited '|' 21 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
@@ -1437,7 +1557,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 27 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 28 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
                 | [| "c"; typeKey; value |] ->
                     key typeKey
@@ -1449,6 +1569,8 @@ module internal ProjectionCodec =
                      genericParameters
                      constraints
                      representation
+                     sealed'
+                     inlineOpaque
                      moveOnly
                      mustDrop
                      noSend
@@ -1464,33 +1586,43 @@ module internal ProjectionCodec =
                             |> Result.bind (fun constraints ->
                                 parseRepresentation representation
                                 |> Result.bind (fun representation ->
-                                    parseBool moveOnly
-                                    |> Result.bind (fun moveOnly ->
-                                        parseBool mustDrop
-                                        |> Result.bind (fun mustDrop ->
-                                            parseBool noSend
-                                            |> Result.bind (fun noSend ->
-                                                parseBool noSuspend
-                                                |> Result.bind (fun noSuspend ->
-                                                    parseItems parseField fields
-                                                    |> Result.bind (fun fields ->
-                                                        parseItems parseCase cases
-                                                        |> Result.bind (fun cases ->
-                                                            parseOptionKey integerRepresentation
-                                                            |> Result.map (fun integerRepresentation ->
-                                                                TypeDeclaration
-                                                                    { Kind = kind
-                                                                      GenericParameters = genericParameters
-                                                                      Constraints = constraints
-                                                                      Representation = representation
-                                                                      MoveOnlyRoot = moveOnly
-                                                                      MustDropRoot = mustDrop
-                                                                      NoSendRoot = noSend
-                                                                      NoSuspendRoot = noSuspend
-                                                                      Fields = fields
-                                                                      Cases = cases
-                                                                      IntegerRepresentation =
-                                                                        integerRepresentation })))))))))))
+                                    parseBool sealed'
+                                    |> Result.bind (fun sealed' ->
+                                        parseBool inlineOpaque
+                                        |> Result.bind (fun inlineOpaque ->
+                                            parseBool moveOnly
+                                            |> Result.bind (fun moveOnly ->
+                                                parseBool mustDrop
+                                                |> Result.bind (fun mustDrop ->
+                                                    parseBool noSend
+                                                    |> Result.bind (fun noSend ->
+                                                        parseBool noSuspend
+                                                        |> Result.bind (fun noSuspend ->
+                                                            parseItems parseField fields
+                                                            |> Result.bind (fun fields ->
+                                                                parseItems parseCase cases
+                                                                |> Result.bind (fun cases ->
+                                                                    parseOptionKey integerRepresentation
+                                                                    |> Result.map
+                                                                        (fun integerRepresentation ->
+                                                                            TypeDeclaration
+                                                                                { Kind = kind
+                                                                                  GenericParameters =
+                                                                                    genericParameters
+                                                                                  Constraints = constraints
+                                                                                  Representation =
+                                                                                    representation
+                                                                                  Sealed = sealed'
+                                                                                  InlineOpaque =
+                                                                                    inlineOpaque
+                                                                                  MoveOnlyRoot = moveOnly
+                                                                                  MustDropRoot = mustDrop
+                                                                                  NoSendRoot = noSend
+                                                                                  NoSuspendRoot = noSuspend
+                                                                                  Fields = fields
+                                                                                  Cases = cases
+                                                                                  IntegerRepresentation =
+                                                                                    integerRepresentation })))))))))))))
                 | [| "a"; genericParameters; targetType |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -1524,6 +1656,7 @@ module internal ProjectionCodec =
                      concurrencyPrimitive
                      runtimeLinkRole
                      accesses
+                     opaqueAccess
                      lockOrder
                      takeFailures |] ->
                     parseItems parseGeneric genericParameters
@@ -1584,28 +1717,35 @@ module internal ProjectionCodec =
                                                                                                             |> Result.bind
                                                                                                                 (fun
                                                                                                                     accesses ->
-                                                                                                                    decodeLockOrder
-                                                                                                                        lockOrder
+                                                                                                                    parseOpaqueAccess
+                                                                                                                        opaqueAccess
                                                                                                                     |> Result.bind
                                                                                                                         (fun
-                                                                                                                            lockOrder ->
-                                                                                                                            splitComma
-                                                                                                                                takeFailures
-                                                                                                                            |> Result
-                                                                                                                                .bind (
-                                                                                                                                    List.map
-                                                                                                                                        parseTakeFailure
-                                                                                                                                    >> collect
-                                                                                                                                )
-                                                                                                                            |> Result.map
+                                                                                                                            opaqueAccess ->
+                                                                                                                            decodeLockOrder
+                                                                                                                                lockOrder
+                                                                                                                            |> Result.bind
                                                                                                                                 (fun
-                                                                                                                                    takeFailures ->
-                                                                                                                                    accesses,
-                                                                                                                                    lockOrder,
-                                                                                                                                    takeFailures)))
+                                                                                                                                    lockOrder ->
+                                                                                                                                    splitComma
+                                                                                                                                        takeFailures
+                                                                                                                                    |> Result
+                                                                                                                                        .bind (
+                                                                                                                                            List.map
+                                                                                                                                                parseTakeFailure
+                                                                                                                                            >> collect
+                                                                                                                                        )
+                                                                                                                                    |> Result.map
+                                                                                                                                        (fun
+                                                                                                                                            takeFailures ->
+                                                                                                                                            accesses,
+                                                                                                                                            opaqueAccess,
+                                                                                                                                            lockOrder,
+                                                                                                                                            takeFailures))))
                                                                                                             |> Result.map
                                                                                                                 (fun
                                                                                                                     (accesses,
+                                                                                                                     opaqueAccess,
                                                                                                                      lockOrder,
                                                                                                                      takeFailures) ->
                                                                                                                     FunctionDeclaration
@@ -1657,6 +1797,8 @@ module internal ProjectionCodec =
                                                                                                                             runtimeLinkRole
                                                                                                                           Accesses =
                                                                                                                             accesses
+                                                                                                                          OpaqueAccess =
+                                                                                                                            opaqueAccess
                                                                                                                           LockOrder =
                                                                                                                             lockOrder
                                                                                                                           TakeFailureDispositions =
@@ -2244,6 +2386,45 @@ module internal ProjectionCodec =
 
             kind + ":" + relationPlace value.Target
 
+        let opaqueAccess =
+            function
+            | None -> "-"
+            | Some value ->
+                let construction =
+                    value.Construction |> List.map StableKey.value |> String.concat ","
+
+                let fields =
+                    value.Fields
+                    |> List.map (fun (owner, field) -> StableKey.value owner + ":" + StableKey.value field)
+                    |> String.concat ";"
+
+                let operationKind =
+                    function
+                    | AccessLook -> "l"
+                    | AccessChange -> "c"
+                    | AccessTake -> "t"
+                    | _ -> invalidOp "invalid opaque access operation"
+
+                let receiverMode =
+                    function
+                    | OpaqueDirect -> "d"
+                    | OpaqueView -> "v"
+                    | OpaqueMutView -> "m"
+
+                let operations =
+                    value.Operations
+                    |> List.map (fun (owner, field, mode, operation) ->
+                        StableKey.value owner
+                        + ":"
+                        + StableKey.value field
+                        + ":"
+                        + receiverMode mode
+                        + ":"
+                        + operationKind operation)
+                    |> String.concat ";"
+
+                construction + "~" + fields + "~" + operations
+
         String.concat
             "\t"
             [ StableKey.value value.DefinitionKey
@@ -2284,6 +2465,7 @@ module internal ProjectionCodec =
               if value.EntersRuntimeHost then "1" else "0"
               value.Relations |> List.map ContentHash.value |> String.concat ","
               value.Accesses |> List.map access |> String.concat ","
+              opaqueAccess value.OpaqueAccess
               encodeLockOrder value.LockOrder
               value.TakeFailureDispositions
               |> List.map (fun (index, dispositions) ->
@@ -2416,7 +2598,77 @@ module internal ProjectionCodec =
                     parsePlace (value.Substring 2)
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
-        match splitTabs 26 value with
+        let opaqueAccess value =
+            if value = "-" then
+                Ok None
+            else
+                splitDelimited '~' 3 "BKI156 invalid opaque access row" value
+                |> Result.bind (function
+                    | [| construction; fields; operations |] ->
+                        let construction = splitComma construction |> Result.bind (List.map key >> collect)
+
+                        let field value =
+                            splitDelimited ':' 2 "BKI156 invalid opaque field row" value
+                            |> Result.bind (function
+                                | [| owner; field |] ->
+                                    key owner
+                                    |> Result.bind (fun owner -> key field |> Result.map (fun field -> owner, field))
+                                | _ -> Error(Malformed "BKI156 invalid opaque field row"))
+
+                        let operation value =
+                            splitDelimited ':' 4 "BKI156 invalid opaque operation row" value
+                            |> Result.bind (function
+                                | [| owner; field; mode; kind |] ->
+                                    let operation =
+                                        match kind with
+                                        | "l" -> Ok AccessLook
+                                        | "c" -> Ok AccessChange
+                                        | "t" -> Ok AccessTake
+                                        | _ -> Error(Malformed "BKI156 invalid opaque operation row")
+
+                                    let receiverMode =
+                                        match mode with
+                                        | "d" -> Ok OpaqueDirect
+                                        | "v" -> Ok OpaqueView
+                                        | "m" -> Ok OpaqueMutView
+                                        | _ -> Error(Malformed "BKI156 invalid opaque operation row")
+
+                                    key owner
+                                    |> Result.bind (fun owner ->
+                                        key field
+                                        |> Result.bind (fun field ->
+                                            receiverMode
+                                            |> Result.bind (fun receiverMode ->
+                                                operation
+                                                |> Result.map (fun operation ->
+                                                    owner, field, receiverMode, operation))))
+                                | _ -> Error(Malformed "BKI156 invalid opaque operation row"))
+
+                        construction
+                        |> Result.bind (fun construction ->
+                            (if String.IsNullOrEmpty fields then
+                                 Ok []
+                             else
+                                 splitDelimited ';' maxRows "BKI156 opaque field count exceeds limit" fields
+                                 |> Result.bind (Array.toList >> List.map field >> collect))
+                            |> Result.bind (fun fields ->
+                                (if String.IsNullOrEmpty operations then
+                                     Ok []
+                                 else
+                                     splitDelimited
+                                         ';'
+                                         maxRows
+                                         "BKI156 opaque operation count exceeds limit"
+                                         operations
+                                     |> Result.bind (Array.toList >> List.map operation >> collect))
+                                |> Result.map (fun operations ->
+                                    Some
+                                        { Construction = construction
+                                          Fields = fields
+                                          Operations = operations })))
+                    | _ -> Error(Malformed "BKI156 invalid opaque access row"))
+
+        match splitTabs 27 value with
         | Ok [| definition
                 genericParameters
                 generativeParameter
@@ -2440,6 +2692,7 @@ module internal ProjectionCodec =
                 entersRuntimeHostText
                 relations
                 accesses
+                opaqueAccessText
                 lockOrder
                 takeFailures
                 body |] ->
@@ -2498,78 +2751,93 @@ module internal ProjectionCodec =
                                                                             List.map access >> collect
                                                                         )
                                                                         |> Result.bind (fun accesses ->
-                                                                            decodeLockOrder lockOrder
+                                                                            opaqueAccess
+                                                                                opaqueAccessText
                                                                             |> Result.bind
-                                                                                (fun lockOrder ->
-                                                                                    splitComma
-                                                                                        takeFailures
-                                                                                    |> Result.bind (
-                                                                                        List.map
-                                                                                            takeFailure
-                                                                                        >> collect
-                                                                                    )
+                                                                                (fun opaqueAccess ->
+                                                                                    decodeLockOrder
+                                                                                        lockOrder
                                                                                     |> Result.bind
-                                                                                        (fun
-                                                                                            takeFailures ->
-                                                                                            decodeText
-                                                                                                body
-                                                                                            |> Result.bind
-                                                                                                decodeGenericHir
+                                                                                        (fun lockOrder ->
+                                                                                            splitComma
+                                                                                                takeFailures
+                                                                                            |> Result
+                                                                                                .bind (
+                                                                                                    List.map
+                                                                                                        takeFailure
+                                                                                                    >> collect
+                                                                                                )
                                                                                             |> Result.map
                                                                                                 (fun
-                                                                                                    body ->
-                                                                                                    { DefinitionKey =
-                                                                                                        definition
-                                                                                                      GenericParameters =
-                                                                                                        genericParameters
-                                                                                                      GenerativeParameter =
-                                                                                                        generativeParameter
-                                                                                                      Constraints =
-                                                                                                        constraints
-                                                                                                      Parameters =
-                                                                                                        parameters
-                                                                                                      ResultType =
-                                                                                                        resultType
-                                                                                                      FailureType =
-                                                                                                        failureType
-                                                                                                      IsCleanup =
-                                                                                                        effects[0]
-                                                                                                      UnsafeCallerObligation =
-                                                                                                        effects[1]
-                                                                                                      CompilerPrimitive =
-                                                                                                        compilerPrimitive
-                                                                                                      ConcurrencyPrimitive =
-                                                                                                        concurrencyPrimitive
-                                                                                                      RuntimeLinkRole =
-                                                                                                        runtimeLinkRole
-                                                                                                      Pure =
-                                                                                                        effects[2]
-                                                                                                      NoAlloc =
-                                                                                                        effects[3]
-                                                                                                      NonBlocking =
-                                                                                                        effects[4]
-                                                                                                      Effects =
-                                                                                                        effectContract
-                                                                                                      MayPanic =
-                                                                                                        effects[5]
-                                                                                                      MayTrap =
-                                                                                                        effects[6]
-                                                                                                      ActualExecution =
-                                                                                                        actualExecution
-                                                                                                      Execution =
-                                                                                                        execution
-                                                                                                      EntersRuntimeHost =
-                                                                                                        effects[7]
-                                                                                                      Relations =
-                                                                                                        relations
-                                                                                                      Accesses =
-                                                                                                        accesses
-                                                                                                      LockOrder =
-                                                                                                        lockOrder
-                                                                                                      TakeFailureDispositions =
-                                                                                                        takeFailures
-                                                                                                      Body =
-                                                                                                        body })))))))))))))))))))
+                                                                                                    takeFailures ->
+                                                                                                    accesses,
+                                                                                                    opaqueAccess,
+                                                                                                    lockOrder,
+                                                                                                    takeFailures))))
+                                                                        |> Result.bind
+                                                                            (fun
+                                                                                (accesses,
+                                                                                 opaqueAccess,
+                                                                                 lockOrder,
+                                                                                 takeFailures) ->
+                                                                                decodeText body
+                                                                                |> Result.bind
+                                                                                    decodeGenericHir
+                                                                                |> Result.map
+                                                                                    (fun body ->
+                                                                                        { DefinitionKey =
+                                                                                            definition
+                                                                                          GenericParameters =
+                                                                                            genericParameters
+                                                                                          GenerativeParameter =
+                                                                                            generativeParameter
+                                                                                          Constraints =
+                                                                                            constraints
+                                                                                          Parameters =
+                                                                                            parameters
+                                                                                          ResultType =
+                                                                                            resultType
+                                                                                          FailureType =
+                                                                                            failureType
+                                                                                          IsCleanup =
+                                                                                            effects[0]
+                                                                                          UnsafeCallerObligation =
+                                                                                            effects[1]
+                                                                                          CompilerPrimitive =
+                                                                                            compilerPrimitive
+                                                                                          ConcurrencyPrimitive =
+                                                                                            concurrencyPrimitive
+                                                                                          RuntimeLinkRole =
+                                                                                            runtimeLinkRole
+                                                                                          Pure =
+                                                                                            effects[2]
+                                                                                          NoAlloc =
+                                                                                            effects[3]
+                                                                                          NonBlocking =
+                                                                                            effects[4]
+                                                                                          Effects =
+                                                                                            effectContract
+                                                                                          MayPanic =
+                                                                                            effects[5]
+                                                                                          MayTrap =
+                                                                                            effects[6]
+                                                                                          ActualExecution =
+                                                                                            actualExecution
+                                                                                          Execution =
+                                                                                            execution
+                                                                                          EntersRuntimeHost =
+                                                                                            effects[7]
+                                                                                          Relations =
+                                                                                            relations
+                                                                                          Accesses =
+                                                                                            accesses
+                                                                                          OpaqueAccess =
+                                                                                            opaqueAccess
+                                                                                          LockOrder =
+                                                                                            lockOrder
+                                                                                          TakeFailureDispositions =
+                                                                                            takeFailures
+                                                                                          Body = body })))))))))))))))))
         | _ -> Error(Malformed "BKI151 invalid generic definition")
 
     let encodeGeneric (value: GenericCapsule) =

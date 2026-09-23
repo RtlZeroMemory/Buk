@@ -13,6 +13,11 @@ type internal HirAuthorityChecks =
     { AllBodies: HirBody list
       PrimitiveRows: Map<FunctionId, CompilerPrimitive>
       InvalidPrimitiveAuthority: bool
+      OpaqueOwnerRows: Map<FunctionId, TypeId>
+      OpaqueAccessRows: Map<FunctionId, HirOpaqueAccess>
+      OpaqueOwnedTypes: Set<TypeId>
+      SealedTypes: Set<TypeId>
+      SealedOwnedTypes: Set<TypeId>
       InvalidAuthenticatedIdentityAuthority: bool
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       InvalidConcurrencyPrimitiveAuthority: bool
@@ -83,6 +88,297 @@ module internal HirAuthority =
                                                     FieldId =
                                                         Map.tryFind field.FieldId fieldIds
                                                         |> Option.defaultValue field.FieldId }) }) })))
+
+        let semanticDefinitions =
+            [ yield! program.Types
+              yield! program.TypeTemplates |> List.map _.Definition
+              yield!
+                  program.TypeApplications
+                  |> List.choose (fun application -> materializedDefinition application.TypeId) ]
+            |> List.distinctBy _.TypeId
+
+        let builtins = SemanticContext.builtins program.Context
+
+        let dispositionCopy =
+            let definitions =
+                semanticDefinitions
+                |> List.map (fun definition -> definition.TypeId, definition)
+                |> Map.ofList
+
+            let arrays =
+                program.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+            OwnershipObligations.isDispositionCopy
+                (fun typeId ->
+                    typeId = builtins.I32
+                    || typeId = builtins.I64
+                    || typeId = builtins.U8
+                    || typeId = builtins.U16
+                    || typeId = builtins.U32
+                    || typeId = builtins.USize
+                    || typeId = builtins.Bool
+                    || typeId = builtins.Unit
+                    || typeId = builtins.StringView
+                    || typeId = builtins.AllocError
+                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+                (fun typeId ->
+                    match Map.tryFind typeId definitions with
+                    | Some { Kind = HirBox _ }
+                    | Some { Kind = HirList _ }
+                    | Some { Kind = HirOwnedArray _ }
+                    | Some { Kind = HirErasedInterface _ }
+                    | Some { Kind = HirMutView _ }
+                    | Some { Kind = HirMutableSpan _ } -> Some DispositionStorageOwner
+                    | Some definition ->
+                        Some(
+                            DispositionAggregate(
+                                definition.MoveOnlyRoot,
+                                definition.MustDropRoot,
+                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.map _.Type
+                            )
+                        )
+                    | None ->
+                        Map.tryFind typeId arrays
+                        |> Option.map (fun array ->
+                            match array.Length with
+                            | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                            | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+
+        let rec patternHasBinding pattern =
+            match pattern with
+            | HirBinding _ -> true
+            | HirCasePattern(_, _, payload) -> List.exists patternHasBinding payload
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | _ -> false
+
+        let rec patternTakes pattern =
+            match pattern with
+            | HirBinding(_, true) -> true
+            | HirCasePattern(_, _, payload) -> List.exists patternTakes payload
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | _ -> false
+
+        let rec addCaseTake (access: HirOpaqueAccess) pattern =
+            match pattern with
+            | HirCasePattern(typeId, caseId, payload) ->
+                let access =
+                    match materializedDefinition typeId with
+                    | Some definition when definition.ModuleOwned && definition.Sealed ->
+                        match definition.Cases |> List.tryFind (fun case' -> case'.CaseId = caseId) with
+                        | Some case' when case'.Fields.Length = payload.Length ->
+                            (access, List.zip case'.Fields payload)
+                            ||> List.fold (fun access (field, nested) ->
+                                if
+                                    patternTakes nested
+                                    || (patternHasBinding nested && not (dispositionCopy field.Type))
+                                then
+                                    let owner, fieldId =
+                                        Map.tryFind typeId applications
+                                        |> Option.map (fun application ->
+                                            let templateField =
+                                                application.FieldIds
+                                                |> List.tryPick (fun (candidate, concrete) ->
+                                                    if concrete = field.FieldId then Some candidate else None)
+                                                |> Option.defaultValue field.FieldId
+
+                                            application.TemplateTypeId, templateField)
+                                        |> Option.defaultValue (typeId, field.FieldId)
+
+                                    { access with
+                                        Fields = Set.add (owner, fieldId) access.Fields
+                                        Operations =
+                                            Set.add (owner, fieldId, OpaqueDirect, AccessTake) access.Operations }
+                                else
+                                    access)
+                        | _ -> access
+                    | _ -> access
+
+                List.fold addCaseTake access payload
+            | HirProductPattern(_, fields) ->
+                fields |> List.fold (fun access (_, nested) -> addCaseTake access nested) access
+            | _ -> access
+
+        let builtinViewApplication typeId =
+            Map.tryFind typeId applications
+            |> Option.bind (fun application ->
+                match application.Arguments with
+                | [ payload ] when application.TemplateTypeId = builtins.View -> Some(OpaqueView, payload)
+                | [ payload ] when application.TemplateTypeId = builtins.MutView -> Some(OpaqueMutView, payload)
+                | _ -> None)
+
+        let rec opaqueOwner typeId =
+            match materializedDefinition typeId with
+            | Some { Kind = HirOpaque _ } -> Some typeId
+            | Some definition when definition.Sealed -> Some typeId
+            | Some { Kind = HirView payload }
+            | Some { Kind = HirMutView payload } -> opaqueOwner payload
+            | _ -> builtinViewApplication typeId |> Option.bind (snd >> opaqueOwner)
+
+        let opaqueReceiverMode typeId =
+            match materializedDefinition typeId with
+            | Some { Kind = HirView _ } -> OpaqueView
+            | Some { Kind = HirMutView _ } -> OpaqueMutView
+            | _ ->
+                builtinViewApplication typeId
+                |> Option.map fst
+                |> Option.defaultValue OpaqueDirect
+
+        let rec opaqueFieldRoot (expression: HirExpression) =
+            match expression.Kind with
+            | HirField(receiver, field) ->
+                match opaqueOwner receiver.Type with
+                | Some owner -> Some(owner, field, opaqueReceiverMode receiver.Type)
+                | None -> opaqueFieldRoot receiver
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested) -> opaqueFieldRoot nested
+            | _ -> None
+
+        let addOperation operation (access: HirOpaqueAccess) (expression: HirExpression) =
+            match opaqueFieldRoot expression with
+            | Some(owner, field, mode) ->
+                { access with
+                    Operations = Set.add (owner, field, mode, operation) access.Operations }
+            | None -> access
+
+        let rec subjectRoot (subject: HirExpression) =
+            match subject.Kind with
+            | HirLocal local -> Some local
+            | HirField(receiver, _) -> subjectRoot receiver
+            | HirTransfer(false, _, nested)
+            | HirPass(_, _, false, _, nested) -> subjectRoot nested
+            | _ -> None
+
+        let borrowedSubject lookParameters (subject: HirExpression) =
+            opaqueReceiverMode subject.Type <> OpaqueDirect
+            || (not (dispositionCopy subject.Type)
+                && subjectRoot subject
+                   |> Option.exists (fun local -> Set.contains local lookParameters))
+
+        let rec addAccess lookParameters (access: HirOpaqueAccess) expression =
+            let access =
+                HirExpression.children expression |> List.fold (addAccess lookParameters) access
+
+            match expression.Kind with
+            | HirProduct(typeId, _) when opaqueOwner typeId |> Option.isSome ->
+                { access with
+                    Construction = Set.add typeId access.Construction }
+            | HirSumCase(typeId, _, _) when opaqueOwner typeId |> Option.isSome ->
+                { access with
+                    Construction = Set.add typeId access.Construction }
+            | HirField(receiver, field) ->
+                opaqueOwner receiver.Type
+                |> Option.map (fun owner ->
+                    let operation =
+                        if opaqueReceiverMode expression.Type = OpaqueMutView then
+                            AccessChange
+                        else
+                            AccessLook
+
+                    { access with
+                        Fields = Set.add (owner, field) access.Fields
+                        Operations =
+                            Set.add (owner, field, opaqueReceiverMode receiver.Type, operation) access.Operations })
+                |> Option.defaultValue access
+            | HirPass(_, Take, _, _, value)
+            | HirTransfer(true, _, value) -> addOperation AccessTake access value
+            | HirPass(_, Change, _, _, value) -> addOperation AccessChange access value
+            | HirMatch(subject, _, arms, _) when not (borrowedSubject lookParameters subject) ->
+                arms |> List.fold (fun access arm -> addCaseTake access arm.Pattern) access
+            | HirIs(subject, _, pattern, _, _) when not (borrowedSubject lookParameters subject) ->
+                addCaseTake access pattern
+            | _ -> access
+
+        let rec addStatement lookParameters access statement =
+            match statement with
+            | HirLocalDeclaration(_, _, expression, _)
+            | HirAssignment(_, expression, _)
+            | HirExpressionStatement(expression, _)
+            | HirReturn(_, expression, _)
+            | HirUse(_, _, _, expression, _) -> addAccess lookParameters access expression
+            | HirFieldAssignment(receiver, value, _) ->
+                let access =
+                    addAccess lookParameters (addAccess lookParameters access receiver) value
+
+                addOperation AccessChange access receiver
+            | HirIf(condition, consequent, alternate, _) ->
+                (consequent @ alternate)
+                |> List.fold (addStatement lookParameters) (addAccess lookParameters access condition)
+            | HirWhile(condition, statements, _) ->
+                List.fold (addStatement lookParameters) (addAccess lookParameters access condition) statements
+            | HirLoop(statements, _)
+            | HirAwaitFor(statements, _)
+            | HirBlock(statements, _) -> List.fold (addStatement lookParameters) access statements
+            | HirDefer _
+            | HirBreak _
+            | HirContinue _ -> access
+
+        let opaqueAccessRows =
+            bodies
+            |> List.choose (fun body ->
+                let lookParameters =
+                    body.Parameters
+                    |> List.choose (fun parameter ->
+                        if parameter.Mode = Look then
+                            Some parameter.LocalId
+                        else
+                            None)
+                    |> Set.ofList
+
+                let access =
+                    List.fold
+                        (addStatement lookParameters)
+                        { Construction = Set.empty
+                          Fields = Set.empty
+                          Operations = Set.empty }
+                        body.Statements
+
+                if access.Construction.IsEmpty && access.Fields.IsEmpty then
+                    None
+                else
+                    Some(body.FunctionId, access))
+            |> Map.ofList
+
+        let opaqueAccessRows =
+            (program.ImportedFunctions @ program.ImportedFunctionTemplates)
+            |> List.choose (fun function' ->
+                function'.OpaqueAccess
+                |> Option.map (fun access -> function'.FunctionId, access))
+            |> List.fold (fun rows (functionId, access) -> Map.add functionId access rows) opaqueAccessRows
+
+        let opaqueOwnerRows =
+            bodies
+            |> List.choose (fun body ->
+                body.OwnerTypeId
+                |> Option.bind (fun owner ->
+                    materializedDefinition owner
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | HirOpaque _ -> Some(body.FunctionId, owner)
+                        | _ -> None)))
+            |> Map.ofList
+
+        let opaqueOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                match definition.Kind, definition.ModuleOwned with
+                | HirOpaque _, true -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let sealedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition -> if definition.Sealed then Some definition.TypeId else None)
+            |> Set.ofList
+
+        let sealedOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                if definition.Sealed && definition.ModuleOwned then
+                    Some definition.TypeId
+                else
+                    None)
+            |> Set.ofList
 
         let runtimeHost functionId concurrencyPrimitive parameterTypes failureType =
             if
@@ -257,6 +553,11 @@ module internal HirAuthority =
              |> List.map (fun method' -> method'.FunctionId, (method'.AccessSummary, method'.TakeFailureDispositions))
              |> Map.ofList)
             (conformanceBindings program)
+            opaqueOwnerRows
+            opaqueAccessRows
+            opaqueOwnedTypes
+            sealedTypes
+            sealedOwnedTypes
 
     let internal sealPrimitiveAuthority program =
         { program with
@@ -305,6 +606,20 @@ module internal HirAuthority =
             program.ImportedFunctionTemplates
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
+
+        let expectedOpaqueOwnerRows =
+            HirPrimitiveAuthority.opaqueOwnerRows current
+            |> Map.fold
+                (fun rows functionId owner -> Map.add functionId owner rows)
+                (HirPrimitiveAuthority.opaqueOwnerRows candidate
+                 |> Map.filter (fun functionId _ -> Map.containsKey functionId importedTemplateHeaders))
+
+        let expectedOpaqueAccessRows =
+            HirPrimitiveAuthority.opaqueAccessRows current
+            |> Map.fold
+                (fun rows functionId access -> Map.add functionId access rows)
+                (HirPrimitiveAuthority.opaqueAccessRows candidate
+                 |> Map.filter (fun functionId _ -> Map.containsKey functionId importedTemplateHeaders))
 
         let importedTemplateSignatureProblems =
             program.FunctionTemplates
@@ -422,6 +737,25 @@ module internal HirAuthority =
                   <> HirPrimitiveAuthority.conformanceBindings current
               then
                   "conformance fulfillment selections"
+              if HirPrimitiveAuthority.opaqueOwnerRows candidate <> expectedOpaqueOwnerRows then
+                  "opaque owner authority"
+              if HirPrimitiveAuthority.opaqueAccessRows candidate <> expectedOpaqueAccessRows then
+                  "opaque access authority"
+              if
+                  HirPrimitiveAuthority.opaqueOwnedTypes candidate
+                  <> HirPrimitiveAuthority.opaqueOwnedTypes current
+              then
+                  "opaque module ownership authority"
+              if
+                  HirPrimitiveAuthority.sealedTypes candidate
+                  <> HirPrimitiveAuthority.sealedTypes current
+              then
+                  "sealed type authority"
+              if
+                  HirPrimitiveAuthority.sealedOwnedTypes candidate
+                  <> HirPrimitiveAuthority.sealedOwnedTypes current
+              then
+                  "sealed module ownership authority"
               if not importedTemplateSignatureProblems.IsEmpty then
                   let detail = String.concat ";" importedTemplateSignatureProblems
                   $"imported template signatures {detail}" ]
@@ -436,6 +770,7 @@ module internal HirAuthority =
 
     let checkAuthority (builtins: BuiltinTypes, program: HirProgram) : HirAuthorityChecks =
         let allBodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+        let capturedAuthority = capturePrimitiveAuthority program
 
         let bodyPrimitiveRows =
             allBodies
@@ -455,6 +790,16 @@ module internal HirAuthority =
 
         let invalidPrimitiveAuthority =
             primitiveRows <> HirPrimitiveAuthority.primitives program.PrimitiveAuthority
+            || HirPrimitiveAuthority.opaqueOwnerRows capturedAuthority
+               <> HirPrimitiveAuthority.opaqueOwnerRows program.PrimitiveAuthority
+            || HirPrimitiveAuthority.opaqueAccessRows capturedAuthority
+               <> HirPrimitiveAuthority.opaqueAccessRows program.PrimitiveAuthority
+            || HirPrimitiveAuthority.opaqueOwnedTypes capturedAuthority
+               <> HirPrimitiveAuthority.opaqueOwnedTypes program.PrimitiveAuthority
+            || HirPrimitiveAuthority.sealedTypes capturedAuthority
+               <> HirPrimitiveAuthority.sealedTypes program.PrimitiveAuthority
+            || HirPrimitiveAuthority.sealedOwnedTypes capturedAuthority
+               <> HirPrimitiveAuthority.sealedOwnedTypes program.PrimitiveAuthority
 
         let invalidAuthenticatedIdentityAuthority =
             program.AuthenticatedTypes
@@ -726,6 +1071,11 @@ module internal HirAuthority =
         { AllBodies = allBodies
           PrimitiveRows = primitiveRows
           InvalidPrimitiveAuthority = invalidPrimitiveAuthority
+          OpaqueOwnerRows = HirPrimitiveAuthority.opaqueOwnerRows program.PrimitiveAuthority
+          OpaqueAccessRows = HirPrimitiveAuthority.opaqueAccessRows program.PrimitiveAuthority
+          OpaqueOwnedTypes = HirPrimitiveAuthority.opaqueOwnedTypes program.PrimitiveAuthority
+          SealedTypes = HirPrimitiveAuthority.sealedTypes program.PrimitiveAuthority
+          SealedOwnedTypes = HirPrimitiveAuthority.sealedOwnedTypes program.PrimitiveAuthority
           InvalidAuthenticatedIdentityAuthority = invalidAuthenticatedIdentityAuthority
           ConcurrencyPrimitiveRows = concurrencyPrimitiveRows
           InvalidConcurrencyPrimitiveAuthority = invalidConcurrencyPrimitiveAuthority

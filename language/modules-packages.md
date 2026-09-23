@@ -366,10 +366,11 @@ program behavior, not package resolution.
 
 ## Restricted-construction aggregates
 
-CORE-OPAQUE-AGGREGATE-001 accepts future `sealed struct` and `sealed union`
-forms. [N2](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+CORE-OPAQUE-AGGREGATE-001 accepts the implemented `sealed struct` and
+`sealed union` forms. [N2](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
 supersedes P6's earlier opaque-aggregate spelling; there is no dual syntax.
-This amendment does not claim parser/compiler implementation.
+The implementation is bounded to the ownership, projection, and source-free
+consumer rules below; it does not add per-field visibility or auto-forwarding.
 They expose one readable aggregate shape at their declaration visibility while
 reserving construction and field/payload mutation or extraction to the defining
 module. Existing `opaque Name: Repr` retains hidden representation/extraction.

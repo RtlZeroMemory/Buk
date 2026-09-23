@@ -183,11 +183,15 @@ module internal ProjectionPresentation =
                 | UnionContract -> "union"
                 | TupleContract _ -> "tuple"
                 | OpaqueContract _ -> "opaque"
+                | OpaqueInlineContract -> "opaque"
                 | CFunctionPointerContract _ -> "extern function pointer"
                 | CallableTypeContract _ -> "callable"
 
             let members =
-                value.Fields
+                (if value.Kind = OpaqueInlineContract then
+                     []
+                 else
+                     value.Fields)
                 |> List.map (fun field -> field.Name + ": " + typeName field.TypeKey)
                 |> fun fields ->
                     fields
@@ -214,6 +218,7 @@ module internal ProjectionPresentation =
                     | values -> " [" + String.concat ", " values + "]"
 
             let members = String.concat "; " members
+            let kind = if value.Sealed then "sealed " + kind else kind
             $"{kind} {declaration.Name}{generics value.GenericParameters}{ownership} {{ {members} }}{relations declaration.Relations}"
         | ConstantDeclaration(typeKey, value) -> $"const {declaration.Name}: {typeName typeKey} = {constant value}"
         | TypeAliasDeclaration value ->

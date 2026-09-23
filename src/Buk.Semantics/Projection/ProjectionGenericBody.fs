@@ -1041,6 +1041,8 @@ module internal ProjectionGenericBody =
                                         else
                                             [ relationHash template.Function.Relations ]
                                       Accesses = template.Function.AccessSummary |> AccessSummary.accesses
+                                      OpaqueAccess =
+                                        ProjectionDeclarations.opaqueAccessContract source template.Function
                                       LockOrder =
                                         Map.tryFind template.Function.FunctionId lockOrder
                                         |> Option.defaultValue LockOrderSummary.empty

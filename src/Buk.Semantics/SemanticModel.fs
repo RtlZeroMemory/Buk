@@ -634,7 +634,13 @@ type ImportedFunction =
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
       LockOrder: LockOrderSummary
-      AccessSummary: AccessSummary }
+      AccessSummary: AccessSummary
+      OpaqueAccess: OpaqueAccess option }
+
+and OpaqueAccess =
+    { Construction: Set<TypeId>
+      Fields: Set<TypeId * FieldId>
+      Operations: Set<TypeId * FieldId * OpaqueReceiverMode * BoundaryAccessKind> }
 
 type CallableContract =
     { UnsafeCallerObligation: bool
@@ -881,6 +887,9 @@ type SemanticTypeDefinition =
     { TypeId: TypeId
       Name: string
       Exported: bool
+      Sealed: bool
+      InlineOpaque: bool
+      ModuleOwned: bool
       Kind: SemanticTypeKind
       Representation: CRepresentation option
       MoveOnlyRoot: bool

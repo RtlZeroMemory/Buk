@@ -40,7 +40,7 @@ module internal MirAsync =
             | MirField(_, field) -> MirField(one (), field)
             | MirSumCase(typeId, caseId, _) -> MirSumCase(typeId, caseId, children)
             | MirCaseTest(_, caseId) -> MirCaseTest(one (), caseId)
-            | MirCasePayload(_, caseId, fieldId) -> MirCasePayload(one (), caseId, fieldId)
+            | MirCasePayload(_, caseId, fieldId, consuming) -> MirCasePayload(one (), caseId, fieldId, consuming)
             | MirAwait _ -> MirAwait(one ())
             | other -> other
 

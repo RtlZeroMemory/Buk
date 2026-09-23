@@ -337,9 +337,9 @@ module internal MirTransforms =
             | MirCaseTest(receiver, caseId) ->
                 value receiver
                 |> Result.bind (fun receiver -> result (MirCaseTest(receiver, caseId)))
-            | MirCasePayload(receiver, caseId, fieldId) ->
+            | MirCasePayload(receiver, caseId, fieldId, consuming) ->
                 value receiver
-                |> Result.bind (fun receiver -> result (MirCasePayload(receiver, caseId, fieldId)))
+                |> Result.bind (fun receiver -> result (MirCasePayload(receiver, caseId, fieldId, consuming)))
             | MirAwait awaited -> value awaited |> Result.bind (fun awaited -> result (MirAwait awaited))
             | _ ->
                 Ok
@@ -1097,7 +1097,7 @@ module internal MirTransforms =
                         | MirUnary(_, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _)
+                        | MirCasePayload(nested, _, _, _)
                         | MirAwait nested -> concreteValue nested
                         | MirBinary(left, _, right) -> many [ left; right ]
                         | MirAtomicOperation(_, _, values)
@@ -1215,7 +1215,7 @@ module internal MirTransforms =
                     | MirUnary(_, nested)
                     | MirField(nested, _)
                     | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _)
+                    | MirCasePayload(nested, _, _, _)
                     | MirAwait nested
                     | MirFixedArrayRepeat(nested, _) -> valueUsesNativeThread nested
                     | MirBinary(left, _, right) -> many [ left; right ]
@@ -1869,7 +1869,7 @@ module internal MirTransforms =
                 | MirUnary(_, nested)
                 | MirField(nested, _)
                 | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _) -> visit available nested
+                | MirCasePayload(nested, _, _, _) -> visit available nested
                 | MirCall(_, values)
                 | MirInterfaceCall(_, _, _, values, _)
                 | MirAtomicOperation(_, _, values)
@@ -1901,7 +1901,7 @@ module internal MirTransforms =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> containsAwait nested
+            | MirCasePayload(nested, _, _, _) -> containsAwait nested
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirAtomicOperation(_, _, values)
@@ -2281,12 +2281,12 @@ module internal MirTransforms =
                     stack,
                     { value with
                         Kind = MirCaseTest(nested, caseId) }
-                | MirCasePayload(nested, caseId, fieldId) ->
+                | MirCasePayload(nested, caseId, fieldId, consuming) ->
                     let stack, nested = rewriteValue preserveTransfers stack nested
 
                     stack,
                     { value with
-                        Kind = MirCasePayload(nested, caseId, fieldId) }
+                        Kind = MirCasePayload(nested, caseId, fieldId, consuming) }
                 | MirSumCase(typeId, caseId, values) ->
                     let stack, values = rewriteMany stack values
 

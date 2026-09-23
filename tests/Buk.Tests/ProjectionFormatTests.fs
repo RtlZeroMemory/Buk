@@ -1951,6 +1951,8 @@ type ProjectionFormatTests() =
                           GenericParameters = []
                           Constraints = []
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSendRoot = false
@@ -2193,6 +2195,8 @@ type ProjectionFormatTests() =
                                   GenericParameters = []
                                   Constraints = []
                                   Representation = None
+                                  Sealed = false
+                                  InlineOpaque = false
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
                                   NoSendRoot = false
@@ -2244,6 +2248,19 @@ type ProjectionFormatTests() =
             Assert.Equal(ProjectionFixture.next, key)
             Assert.Equal<string list>([ "signature"; "ownership"; "failure"; "execution"; "relation" ], channels)
         | changes -> failwithf "unexpected API diff: %A" changes
+
+        let sealedChanged =
+            before
+            |> List.map (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration type' ->
+                    { declaration with
+                        Shape = TypeDeclaration { type' with Sealed = not type'.Sealed } }
+                | _ -> declaration)
+
+        match Projection.semanticDiff before sealedChanged with
+        | [ Changed(_, [ "signature" ]) ] -> ()
+        | changes -> failwithf "sealedness API diff was not reported: %A" changes
 
         let changeNext update =
             before
@@ -2390,6 +2407,8 @@ type ProjectionFormatTests() =
                       GenericParameters = []
                       Constraints = []
                       Representation = None
+                      Sealed = false
+                      InlineOpaque = false
                       MoveOnlyRoot = false
                       MustDropRoot = false
                       NoSendRoot = false
@@ -2716,6 +2735,8 @@ type ProjectionFormatTests() =
                           GenericParameters = [ "T", chainParameter ]
                           Constraints = []
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSendRoot = false

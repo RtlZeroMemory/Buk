@@ -722,9 +722,9 @@ type MirBorrowTests() =
                                         |> List.collect (fun instruction ->
                                             match instruction with
                                             | MirSnapshotLocal(_,
-                                                               ({ Kind = MirCasePayload(_, caseId, field) } as value))
+                                                               ({ Kind = MirCasePayload(_, caseId, field, _) } as value))
                                             | MirStoreLocal(_,
-                                                            ({ Kind = MirCasePayload(_, caseId, field) } as value)) when
+                                                            ({ Kind = MirCasePayload(_, caseId, field, _) } as value)) when
                                                 shape.StartsWith("sum-")
                                                 && caseId = case.CaseId
                                                 && field = case.Fields[if reject then 0 else 1].FieldId

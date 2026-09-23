@@ -3282,7 +3282,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } union Choice { Left(Resource), Right(Resource) } union E { Bad } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func ReturnPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { return 0; } let result = resource.Value; resource.Close(); return result; } func FailPick(flag: bool): i32 fails E { if Make(flag) is not .Left(resource) { fail E.Bad; } let result = resource.Value; resource.Close(); return result; } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } let result = resource.Value; resource.Close(); return result; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } let result = resource.Value; resource.Close(); return result; } func RefutablePick(): i32 { if Make(true) is not .Left(Resource { Value: 9 }) { return 0; } return 42; } export func Main(): i32 { let returned = ReturnPick(true) + ReturnPick(false); let failed = (FailPick(true) catch { _ => 0, }) + (FailPick(false) catch { _ => 0, }); let refutable = RefutablePick(); unsafe \"the linked trace distinguishes selected and residual cleanup\" { if returned == 1 and failed == 1 and refutable == 0 { if cleanup_count() == 5 and cleanup_trace() == 12121 { return 42; } } } return 0; }"
+            "@link(test) module Main; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } @must_drop opaque DropHidden { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes opaque cleanup\" { mark_cleanup(self.Value); } return; } } @must_drop opaque PairHidden { First: Resource; Second: Resource; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { PairHidden { First: first, Second: second } => ClosePair(take first, take second), }; } } func ClosePair(take first: Resource, take second: Resource) [noalloc, no_panic, no_trap] { first.Close(); second.Close(); return; } union Choice { Left(Resource), Right(Resource) } union E { Bad } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func ReturnPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { return 0; } let result = resource.Value; resource.Close(); return result; } func FailPick(flag: bool): i32 fails E { if Make(flag) is not .Left(resource) { fail E.Bad; } let result = resource.Value; resource.Close(); return result; } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } let result = resource.Value; resource.Close(); return result; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } let result = resource.Value; resource.Close(); return result; } func RefutablePick(): i32 { if Make(true) is not .Left(Resource { Value: 9 }) { return 0; } return 42; } func HiddenSuccess() { use hidden = DropHidden { Value: 3 }; } func HiddenFailure(): i32 fails E { use hidden = DropHidden { Value: 4 }; fail E.Bad; } func PairSuccess() { use first = Resource { Value: 5 }; use second = Resource { Value: 6 }; use pair = PairHidden { First: take first, Second: take second }; } func PairStagedFailure(): i32 fails E { use first = Resource { Value: 7 }; fail E.Bad; } export func Main(): i32 { let returned = ReturnPick(true) + ReturnPick(false); let failed = (FailPick(true) catch { _ => 0, }) + (FailPick(false) catch { _ => 0, }); let refutable = RefutablePick(); HiddenSuccess(); let ignored = HiddenFailure() catch { _ => 0, }; PairSuccess(); let stagedFailure = PairStagedFailure() catch { _ => 0, }; unsafe \"the linked trace distinguishes selected and residual cleanup\" { if returned == 1 and failed == 1 and refutable == 0 { if cleanup_count() == 10 and cleanup_trace() == 1212134567 { return 42; } } } return 0; }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3355,7 +3355,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let prefix =
-            "@link(test) module Main; export extern unsafe func arm(mode: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } union Choice { Left(Resource), Right(Resource) } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } use selected = take resource; panic; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } use selected = take resource; trap; }"
+            "@link(test) module Main; export extern unsafe func arm(mode: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes each exact cleanup\" { mark_cleanup(self.Value); } return; } } @must_drop opaque Hidden { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native trace observes opaque cleanup\" { mark_cleanup(self.Value); } return; } } func PanicHidden(): i32 { use hidden = Hidden { Value: 3 }; panic; } func TrapHidden(): i32 { use hidden = Hidden { Value: 3 }; trap; } func PanicStaged(): i32 { use first = Resource { Value: 7 }; use second = Resource { Value: 8 }; panic; } union Choice { Left(Resource), Right(Resource) } func Make(flag: bool): Choice { if flag { return Choice.Left(Resource { Value: 1 }); } return Choice.Right(Resource { Value: 2 }); } func PanicPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { panic; } use selected = take resource; panic; } func TrapPick(flag: bool): i32 { if Make(flag) is not .Left(resource) { trap; } use selected = take resource; trap; }"
 
         let compile mainBody =
             (prefix + " export func Main(): i32 { " + mainBody + " }")
@@ -3389,9 +3389,9 @@ name = "{sdkName}"
             File.WriteAllText(
                 cSource,
                 if OperatingSystem.IsWindows() then
-                    "static int count; static int trace; static int mode; __declspec(dllimport) void ExitProcess(unsigned int); void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { ExitProcess(42); } if (mode == 2) { ExitProcess(44); } if (mode == 3 && count == 1 && value == 2) { ExitProcess(43); } if (mode == 4 && count == 1 && value == 2) { ExitProcess(45); } }"
+                    "static int count; static int trace; static int mode; __declspec(dllimport) void ExitProcess(unsigned int); void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { ExitProcess(42); } if (mode == 2) { ExitProcess(44); } if (mode == 3 && count == 1 && value == 2) { ExitProcess(43); } if (mode == 4 && count == 1 && value == 2) { ExitProcess(45); } if (mode == 5 && count == 1 && value == 3) { ExitProcess(46); } if (mode == 6 && count == 1 && value == 3) { ExitProcess(47); } if (mode == 7 && count == 2 && trace == 87) { ExitProcess(48); } }"
                 else
-                    "#include <stdlib.h>\nstatic int count; static int trace; static int mode; void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { exit(42); } if (mode == 2) { exit(44); } if (mode == 3 && count == 1 && value == 2) { exit(43); } if (mode == 4 && count == 1 && value == 2) { exit(45); } }"
+                    "#include <stdlib.h>\nstatic int count; static int trace; static int mode; void arm(int value) { mode = value; } void mark_cleanup(int value) { ++count; trace = trace * 10 + value; if (mode == 1 && count == 1 && value == 1) { exit(42); } if (mode == 2) { exit(44); } if (mode == 3 && count == 1 && value == 2) { exit(43); } if (mode == 4 && count == 1 && value == 2) { exit(45); } if (mode == 5 && count == 1 && value == 3) { exit(46); } if (mode == 6 && count == 1 && value == 3) { exit(47); } if (mode == 7 && count == 2 && trace == 87) { exit(48); } }"
             )
 
             let run tool arguments =
@@ -3450,6 +3450,24 @@ name = "{sdkName}"
                 |> linkAndRun "trap-residual"
 
             Assert.Equal(45, trapResidualExit)
+
+            let panicHiddenExit =
+                compile "unsafe \"arm the inline opaque panic cleanup oracle\" { arm(5); } PanicHidden(); return 0;"
+                |> linkAndRun "panic-hidden"
+
+            Assert.Equal(46, panicHiddenExit)
+
+            let trapHiddenExit =
+                compile "unsafe \"arm the inline opaque Trap oracle\" { arm(6); } TrapHidden(); return 0;"
+                |> linkAndRun "trap-hidden"
+
+            Assert.NotEqual(47, trapHiddenExit)
+
+            let panicStagedExit =
+                compile "unsafe \"arm the staged panic cleanup oracle\" { arm(7); } PanicStaged(); return 0;"
+                |> linkAndRun "panic-staged"
+
+            Assert.Equal(48, panicStagedExit)
         finally
             Directory.Delete(root, true)
 

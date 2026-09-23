@@ -200,7 +200,7 @@ module internal MirBorrow =
         | MirPass(_, _, _, _, nested)
         | MirTransfer(_, _, nested)
         | MirField(nested, _)
-        | MirCasePayload(nested, _, _) -> passedLocalRoot nested
+        | MirCasePayload(nested, _, _, _) -> passedLocalRoot nested
         | _ -> None
 
     let private changedArgumentRoots (modes: PassingMode list) (arguments: MirValue list) =
@@ -1028,7 +1028,7 @@ module internal MirBorrow =
             | Some { Kind = MirView _ }
             | Some { Kind = MirMutView _ } -> place typeDefinitions projections receiver
             | _ -> place typeDefinitions (FieldProjection field :: projections) receiver
-        | MirCasePayload(receiver, caseId, field) ->
+        | MirCasePayload(receiver, caseId, field, _) ->
             place typeDefinitions (CaseFieldProjection(caseId, field) :: projections) receiver
         | MirPass(_, _, _, _, nested)
         | MirTransfer(_, _, nested)
@@ -1911,7 +1911,7 @@ module internal MirBorrow =
                 | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewRead), child)
                 | MirBinary(child, MirPointerOffset, _) -> push (child, prefix, selection)
                 | MirField(child, field) -> push (child, prefix, FieldProjection field :: selection)
-                | MirCasePayload(child, case, field) ->
+                | MirCasePayload(child, case, field, _) ->
                     push (child, prefix, CaseFieldProjection(case, field) :: selection)
                 | MirProduct(_, fields) ->
                     for field, child in fields do
@@ -2956,7 +2956,7 @@ module internal MirBorrow =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> values nested
+            | MirCasePayload(nested, _, _, _) -> values nested
             | MirBinary(left, _, right) -> values left @ values right
             | MirProduct(_, fields) -> fields |> List.collect (snd >> values)
             | MirFixedArrayValue items -> items |> List.collect values
@@ -4004,7 +4004,7 @@ module internal MirBorrow =
             | MirPass(_, Look, _, _, nested)
             | MirOpaquePack(_, nested) -> descriptorReads nested
             | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _) ->
+            | MirCasePayload(receiver, _, _, _) ->
                 match Map.tryFind receiver.Type typeDefinitions with
                 | Some { Kind = MirView _ }
                 | Some { Kind = MirMutView _ } -> readValuePlaces value
@@ -4738,7 +4738,7 @@ module internal MirBorrow =
                     | MirOpaquePack(_, nested)
                     | MirErasedPack(_, _, nested)
                     | MirField(nested, _)
-                    | MirCasePayload(nested, _, _) -> materializedBorrowedCalls nested
+                    | MirCasePayload(nested, _, _, _) -> materializedBorrowedCalls nested
                     | MirProduct(_, fields) -> fields |> List.collect (snd >> materializedBorrowedCalls)
                     | MirFixedArrayValue values -> values |> List.collect materializedBorrowedCalls
                     | MirFixedArrayRepeat(value, _) -> materializedBorrowedCalls value
@@ -4754,7 +4754,7 @@ module internal MirBorrow =
                 else
                     match value.Kind with
                     | MirField(nested, _)
-                    | MirCasePayload(nested, _, _) ->
+                    | MirCasePayload(nested, _, _, _) ->
                         not (canCarryBorrow Set.empty value.Type)
                         && (nested = borrowed || scalarProjectionOf borrowed nested)
                     | _ -> false

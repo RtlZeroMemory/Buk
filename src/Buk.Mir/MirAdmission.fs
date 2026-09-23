@@ -29,6 +29,14 @@ module internal MirAdmission =
                 builtins
                 authority.ConcurrencyPrimitives
                 authority.ConcurrencySignatures
+                authority.ImportedOpaqueBodyIds
+                authority.OpaqueAccessRows
+                authority.ImportedFunctionIds
+                authority.FieldProjectionFunctionIds
+                authority.OpaqueOwnerRows
+                authority.OpaqueOwnedTypes
+                authority.SealedTypes
+                authority.SealedOwnedTypes
         )
 
     let lower builtins verifiedHir : MirBody<SemanticGenericState> =
@@ -64,6 +72,8 @@ module internal MirAdmission =
     let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, string> =
         prepareSpecializationWithWork checkWork body
         |> Result.bind (fun (builtins, authority, specialized, conflicts) ->
+            let authority = MirAuthority.afterInstantiation authority specialized
+
             (match conflicts with
              | (_, problem) :: _ -> Error problem
              | [] -> MirAuthority.verifyEventEffectAuthority authority specialized)
@@ -74,6 +84,14 @@ module internal MirAdmission =
                     builtins
                     authority.ConcurrencyPrimitives
                     authority.ConcurrencySignatures
+                    authority.ImportedOpaqueBodyIds
+                    authority.OpaqueAccessRows
+                    authority.ImportedFunctionIds
+                    authority.FieldProjectionFunctionIds
+                    authority.OpaqueOwnerRows
+                    authority.OpaqueOwnedTypes
+                    authority.SealedTypes
+                    authority.SealedOwnedTypes
             )
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 

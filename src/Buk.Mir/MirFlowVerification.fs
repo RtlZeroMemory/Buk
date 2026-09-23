@@ -53,7 +53,16 @@ type internal MirFunctionVerificationFacts =
       Retirement: MirRetirementFacts
       ExactCleanupOwners: Set<TypeId>
       AllocatorConstrainedTypes: Set<TypeId>
-      TypeTemplates: Map<TypeId, MirTypeTemplate> }
+      TypeTemplates: Map<TypeId, MirTypeTemplate>
+      ImportedFunctionIds: Set<FunctionId>
+      ImportedFunctionTemplateIds: Set<FunctionId>
+      ImportedOpaqueBodyIds: Set<FunctionId>
+      OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
+      FieldProjectionFunctionIds: Map<FunctionId, Set<TypeId * FieldId>>
+      OpaqueOwnerRows: Map<FunctionId, TypeId>
+      OpaqueOwnedTypes: Set<TypeId>
+      SealedTypes: Set<TypeId>
+      SealedOwnedTypes: Set<TypeId> }
 // One simulation owns this mutable block state. Instructions publish their complete
 // next triple in source order; the terminator reads that triple and emits edge facts.
 type private MirBlockState =
@@ -452,6 +461,7 @@ module internal MirFlowVerification =
             |> Result.bind (fun available ->
                 match retires, transferred.Kind with
                 | true, MirLoadLocal local -> retireOwnedLocal context available local
+                | true, MirCasePayload _ -> Ok available
                 | true, _ ->
                     singleFieldRoot context transferred
                     |> Option.map (retireOwnedLocal context available)
@@ -472,7 +482,7 @@ module internal MirFlowVerification =
         | MirAwait operand
         | MirField(operand, _)
         | MirCaseTest(operand, _)
-        | MirCasePayload(operand, _, _) -> ownership context available operand
+        | MirCasePayload(operand, _, _, _) -> ownership context available operand
         | MirBinary(left, MirListAddReserved, right) ->
             ownership context available left
             |> Result.bind (fun available -> ownershipArguments context available [ right ])
@@ -753,7 +763,7 @@ module internal MirFlowVerification =
             | MirUnary(_, value)
             | MirField(value, _)
             | MirCaseTest(value, _)
-            | MirCasePayload(value, _, _) -> containsLoad value
+            | MirCasePayload(value, _, _, _) -> containsLoad value
             | MirBinary(left, _, right) -> containsLoad left || containsLoad right
             | MirProduct(_, fields) -> fields |> List.exists (snd >> containsLoad)
             | MirFixedArrayValue values -> values |> List.exists containsLoad
@@ -1307,7 +1317,7 @@ module internal MirFlowVerification =
                     | MirUnary(_, operand)
                     | MirField(operand, _)
                     | MirCaseTest(operand, _)
-                    | MirCasePayload(operand, _, _) -> hasUnauthenticatedPanicCall operand
+                    | MirCasePayload(operand, _, _, _) -> hasUnauthenticatedPanicCall operand
                     | MirBinary(left, _, right) -> hasUnauthenticatedPanicCall left || hasUnauthenticatedPanicCall right
                     | MirProduct(_, fields) -> fields |> List.exists (snd >> hasUnauthenticatedPanicCall)
                     | MirFixedArrayValue values -> values |> List.exists hasUnauthenticatedPanicCall
@@ -1322,7 +1332,7 @@ module internal MirFlowVerification =
                      | _ -> false)
                     || (MirValue.children value |> List.exists hasUncheckedOperation)
 
-                let verifyForm checkedRoot currentBlock assigned facts value =
+                let verifyFormWithMode checkedRoot passedMode currentBlock assigned facts value =
                     let rec invalidDispatch (value: MirValue) =
                         (match value.Kind with
                          | MirInterfaceCall(subject, interfaceId, slot, _, interfaceArguments) ->
@@ -1358,6 +1368,13 @@ module internal MirFlowVerification =
                             functionRoles
                             interfaceMethods
                             functionApplicationsById
+                            context.OpaqueOwnedTypes
+                            context.ImportedOpaqueBodyIds
+                            context.OpaqueAccessRows
+                            context.SealedTypes
+                            context.SealedOwnedTypes
+                            function'.FunctionId
+                            function'.OwnerTypeId
                             opaqueTypes
                             opaqueInterfaces
                             checkWork
@@ -1373,11 +1390,14 @@ module internal MirFlowVerification =
                             mutableLocals
                             assigned
                             facts
+                            context.ImportedFunctionTemplateIds
                             invokeValues
                             flowFacts
                             currentBlock
+                            passedMode
                             value
 
+                let verifyForm checkedRoot = verifyFormWithMode checkedRoot None
                 let verify = verifyForm false
 
                 let rec mutablePlace (candidate: MirValue) =
@@ -1436,7 +1456,7 @@ module internal MirFlowVerification =
                                 && compatibleType passed.Type
                                 && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                 ->
-                                verify currentBlock assigned facts passed
+                                verifyFormWithMode false (Some mode) currentBlock assigned facts passed
                             | _ -> Error "MIR002 call argument passing mode mismatch")
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
@@ -1456,7 +1476,7 @@ module internal MirFlowVerification =
                     | MirAwait operand
                     | MirField(operand, _)
                     | MirCaseTest(operand, _)
-                    | MirCasePayload(operand, _, _) -> usesLocal local operand
+                    | MirCasePayload(operand, _, _, _) -> usesLocal local operand
                     | MirBinary(left, _, right) -> usesLocal local left || usesLocal local right
                     | MirProduct(_, values) -> values |> List.exists (snd >> usesLocal local)
                     | MirFixedArrayValue values -> values |> List.exists (usesLocal local)
@@ -1688,7 +1708,7 @@ module internal MirFlowVerification =
                         | MirUnary(_, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> claimInvokeOwners false nested
+                        | MirCasePayload(nested, _, _, _) -> claimInvokeOwners false nested
                         | MirBinary(left, operation, right) ->
                             let consumesLeft, consumesRight =
                                 match operation with
@@ -1712,7 +1732,7 @@ module internal MirFlowVerification =
                         | MirErasedPack(_, _, nested)
                         | MirPass(_, _, _, _, nested)
                         | MirField(nested, _)
-                        | MirCasePayload(nested, _, _) -> rootLocal nested
+                        | MirCasePayload(nested, _, _, _) -> rootLocal nested
                         | _ -> None
 
                     let rec changedRoots (value: MirValue) =
@@ -1731,7 +1751,7 @@ module internal MirFlowVerification =
                         | MirAwait nested
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> changedRoots nested
+                        | MirCasePayload(nested, _, _, _) -> changedRoots nested
                         | MirCall(_, arguments)
                         | MirInterfaceCall(_, _, _, arguments, _)
                         | MirSumCase(_, _, arguments) -> all arguments
@@ -1768,7 +1788,7 @@ module internal MirFlowVerification =
 
                     let rec dependsOnCasePayload receiver caseId (value: MirValue) =
                         match value.Kind with
-                        | MirCasePayload(parent, selected, _) ->
+                        | MirCasePayload(parent, selected, _, _) ->
                             (parent = receiver && selected = caseId)
                             || dependsOnCasePayload receiver caseId parent
                         | MirTransfer(_, _, nested)
@@ -1780,7 +1800,7 @@ module internal MirFlowVerification =
 
                     let rec dependsOnOtherCasePayload receiver caseId (value: MirValue) =
                         match value.Kind with
-                        | MirCasePayload(parent, selected, _) ->
+                        | MirCasePayload(parent, selected, _, _) ->
                             (parent = receiver && selected <> caseId)
                             || dependsOnOtherCasePayload receiver caseId parent
                         | MirTransfer(_, _, nested)
@@ -1814,7 +1834,7 @@ module internal MirFlowVerification =
                                 | MirLoadLocal root -> root = local && value.Type = ownerType
                                 | MirTransfer(true, None, nested)
                                 | MirField(nested, _) -> authenticatedProjection nested
-                                | MirCasePayload(receiver, caseId, _) ->
+                                | MirCasePayload(receiver, caseId, _, _) ->
                                     Set.contains (receiver, caseId) facts && authenticatedProjection receiver
                                 | _ -> false
 
@@ -1989,6 +2009,110 @@ module internal MirFlowVerification =
 
                                 let afterValueFacts = factsAfterChanges value facts
 
+                                let aggregateStoreAuthority =
+                                    destination
+                                    |> Option.bind (fun _ ->
+                                        let opaqueReceiverMode typeId =
+                                            match Map.tryFind typeId typeDefinitions with
+                                            | Some { Kind = MirView _ } -> OpaqueView
+                                            | Some { Kind = MirMutView _ } -> OpaqueMutView
+                                            | _ -> OpaqueDirect
+
+                                        let receiverMode =
+                                            Map.tryFind local locals
+                                            |> Option.map opaqueReceiverMode
+                                            |> Option.defaultValue OpaqueDirect
+
+                                        let rootType =
+                                            Map.tryFind local locals
+                                            |> Option.bind (fun typeId ->
+                                                match Map.tryFind typeId typeDefinitions with
+                                                | Some { Kind = MirMutView payload } -> Some payload
+                                                | Some _ -> Some typeId
+                                                | None -> None)
+
+                                        let ownerType =
+                                            path |> List.tryHead |> Option.map fst |> Option.orElse rootType
+
+                                        ownerType
+                                        |> Option.bind (fun owner -> Map.tryFind owner typeDefinitions)
+                                        |> Option.bind (fun definition ->
+                                            let importedOpaqueAccess =
+                                                Map.tryFind function'.FunctionId context.OpaqueAccessRows
+
+                                            let importedOpaqueFieldAccess =
+                                                match path |> List.tryHead, importedOpaqueAccess with
+                                                | Some(owner, field), Some access when
+                                                    Set.contains (owner, field) access.Fields
+                                                    ->
+                                                    true
+                                                | Some(owner, field), Some access ->
+                                                    Map.tryFind owner typeApplications
+                                                    |> Option.exists (fun application ->
+                                                        access.Fields
+                                                        |> Set.exists (fun (sourceOwner, sourceField) ->
+                                                            sourceOwner = application.TemplateTypeId
+                                                            && application.FieldIds
+                                                               |> List.exists (fun (candidate, concrete) ->
+                                                                   candidate = sourceField && concrete = field)))
+                                                | _ -> false
+
+                                            let operationAuthorized =
+                                                match path |> List.tryHead with
+                                                | Some(owner, field) ->
+                                                    importedOpaqueAccess
+                                                    |> Option.exists (fun access ->
+                                                        access.Operations.Contains(
+                                                            owner,
+                                                            field,
+                                                            receiverMode,
+                                                            AccessChange
+                                                        )
+                                                        || (Map.tryFind owner typeApplications
+                                                            |> Option.exists (fun application ->
+                                                                access.Operations
+                                                                |> Set.exists
+                                                                    (fun
+                                                                        (sourceOwner,
+                                                                         sourceField,
+                                                                         sourceMode,
+                                                                         operation) ->
+                                                                        operation = AccessChange
+                                                                        && sourceMode = receiverMode
+                                                                        && sourceOwner = application.TemplateTypeId
+                                                                        && (sourceField = field
+                                                                            || application.FieldIds
+                                                                               |> List.exists
+                                                                                   (fun (candidate, concrete) ->
+                                                                                       candidate = sourceField
+                                                                                       && concrete = field))))))
+                                                | None -> false
+
+                                            let importedOpaqueFieldAccess =
+                                                importedOpaqueFieldAccess && operationAuthorized
+
+                                            if
+                                                (match definition.Kind with
+                                                 | MirOpaque _ -> true
+                                                 | _ -> false)
+                                                && not (
+                                                    context.OpaqueOwnedTypes.Contains definition.TypeId
+                                                    || function'.OwnerTypeId = Some definition.TypeId
+                                                    || (path
+                                                        |> List.tryHead
+                                                        |> Option.exists (fun (owner, _) -> owner = definition.TypeId)
+                                                        && importedOpaqueFieldAccess)
+                                                )
+                                            then
+                                                Some "MIR018 invalid opaque field authority"
+                                            elif
+                                                definition.Sealed
+                                                && not (context.SealedOwnedTypes.Contains definition.TypeId)
+                                            then
+                                                Some "MIR190 sealed field mutation is module-owned"
+                                            else
+                                                None))
+
                                 let emptyUpdate =
                                     destination
                                     |> Option.exists (fun destination ->
@@ -2033,7 +2157,9 @@ module internal MirFlowVerification =
                                                 validPath fieldType rest
                                             | _ -> false
 
-                                if
+                                if aggregateStoreAuthority.IsSome then
+                                    flowState.Problem <- aggregateStoreAuthority
+                                elif
                                     (path.IsEmpty
                                      && (Map.tryFind local locals
                                          |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)

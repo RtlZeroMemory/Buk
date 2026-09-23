@@ -94,6 +94,30 @@ Associated `relation Name = ...;` descriptors are compile-time-only normalized
 values over this algebra. They project through `.bki` and let interfaces such as
 Iterator express lending generically without runtime data or lifetime variables.
 
+### Refinement and joins
+
+A supplied implementation contract refines a required contract only when it
+satisfies every required guarantee and stays within the permitted access and
+dependency ceilings. Compare each relation constructor by its meaning; there
+is no universal direction for public-place prefix matching. Exact matching is
+conservative where a stronger implication has not been established.
+
+In particular, `Disjoint(A.Inner, B.Inner)` does not imply `Disjoint(A, B)`.
+Disjoint whole regions do imply disjoint contained regions when containment is
+established under the same region interpretation. Endpoint order is immaterial.
+Equal fact counts or syntactic prefix compatibility cannot substitute for this
+implication. Access permissions and possible backing sources describe what may
+occur; a positive guarantee describes what must hold.
+
+At a control-flow join, potential accesses and backing dependencies account for
+all relevant incoming paths. An unconditional guarantee must hold on every
+relevant path; unknown information cannot create a Disjoint guarantee. Alternative
+exclusive sources require an admitted finite normal form: two conjunctive
+`ExclusiveBorrow` facts must not be silently interpreted as alternatives.
+`Owned` does not erase a value's external backing, generation or invalidator
+dependencies. The [boundary reconciliation](../roadmap/bki-contract-reconciliation-2026-09-23.md)
+records current implementation gaps and their qualification gates.
+
 ## Access summaries and view-like callable contracts
 
 Place sensitivity survives calls through a separate finite `AccessSummary`.

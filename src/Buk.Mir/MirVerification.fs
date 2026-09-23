@@ -24,6 +24,14 @@ module internal MirVerification =
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
         (concurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>)
+        (importedOpaqueBodyIds: Set<FunctionId>)
+        (opaqueAccessRows: Map<FunctionId, MirOpaqueAccess>)
+        (importedFunctionIds: Set<FunctionId>)
+        (fieldProjectionFunctionIds: Map<FunctionId, Set<TypeId * FieldId>>)
+        (opaqueOwnerRows: Map<FunctionId, TypeId>)
+        (opaqueOwnedTypes: Set<TypeId>)
+        (sealedTypes: Set<TypeId>)
+        (sealedOwnedTypes: Set<TypeId>)
         (body: UncheckedMir)
         =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -118,14 +126,16 @@ module internal MirVerification =
         elif body.ModuleName = "" then
             Error "MIR008 module has no name"
         else
-            let effectiveTypes =
+            let materializedTypes, materializedApplications =
                 if expectedPhase = SemanticGeneric then
-                    let materializedTypes, _, _ =
+                    let materializedTypes, materializedApplications, _ =
                         materializeApplicationsWithWork checkWork builtins constantFailures false body
 
-                    body.Types @ materializedTypes
+                    materializedTypes, materializedApplications
                 else
-                    body.Types
+                    [], []
+
+            let effectiveTypes = body.Types @ materializedTypes
 
             let effectiveTypeDefinitions =
                 effectiveTypes
@@ -150,10 +160,14 @@ module internal MirVerification =
             let functionTargets =
                 MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
 
+            let mutable generatedTypeApplications = []
+
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    let applications, _, _, _ =
+                    let applications, internedApplications, _, _ =
                         materializeFunctionsWithWork checkWork builtins constantFailures false body
+
+                    generatedTypeApplications <- internedApplications
 
                     // Constant typing can leave an application whose call was
                     // short-circuited away. Retain its metadata, but verify a
@@ -257,7 +271,7 @@ module internal MirVerification =
                     typeDefinitions
 
             let typeApplications =
-                body.TypeApplications
+                (body.TypeApplications @ materializedApplications @ generatedTypeApplications)
                 |> List.map (fun application -> application.TypeId, application)
                 |> Map.ofList
 
@@ -1022,7 +1036,16 @@ module internal MirVerification =
                       Retirement = retirementFacts
                       ExactCleanupOwners = exactCleanupOwners
                       AllocatorConstrainedTypes = allocatorConstrainedTypes
-                      TypeTemplates = typeTemplates }
+                      TypeTemplates = typeTemplates
+                      ImportedFunctionIds = importedFunctionIds
+                      ImportedFunctionTemplateIds = body.ImportedFunctionTemplateIds
+                      ImportedOpaqueBodyIds = importedOpaqueBodyIds
+                      OpaqueAccessRows = opaqueAccessRows
+                      FieldProjectionFunctionIds = fieldProjectionFunctionIds
+                      OpaqueOwnerRows = opaqueOwnerRows
+                      OpaqueOwnedTypes = opaqueOwnedTypes
+                      SealedTypes = sealedTypes
+                      SealedOwnedTypes = sealedOwnedTypes }
 
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 
@@ -1044,4 +1067,18 @@ module internal MirVerification =
                         ))
 
     let internal verifyUnchecked phase builtins primitives signatures body =
-        verifyUncheckedWithWork ignore phase builtins primitives signatures body
+        verifyUncheckedWithWork
+            ignore
+            phase
+            builtins
+            primitives
+            signatures
+            Set.empty
+            Map.empty
+            Set.empty
+            Map.empty
+            Map.empty
+            Set.empty
+            Set.empty
+            Set.empty
+            body

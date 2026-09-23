@@ -144,8 +144,8 @@ module internal MirFacts =
                         | MirList payload
                         | MirOwnedArray payload
                         | MirSmallList(payload, _, _) -> [ payload ]
-                        | MirSmallListIterator representation
-                        | MirOpaque representation -> [ representation ]
+                        | MirSmallListIterator representation -> [ representation ]
+                        | MirOpaque representation when not definition.InlineOpaque -> [ representation ]
                         | _ -> []
 
                     Some(
@@ -203,7 +203,8 @@ module internal MirFacts =
                 | Some { Kind = MirMutView _ }
                 | Some { Kind = MirMutableSpan _ } -> Some DispositionStorageOwner
                 | Some { Kind = MirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-                | Some({ Kind = MirOpaque representation } as definition) ->
+                | Some({ Kind = MirOpaque representation
+                         InlineOpaque = false } as definition) ->
                     Some(DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ]))
                 | Some definition ->
                     Some(
@@ -229,7 +230,7 @@ module internal MirFacts =
             | MirField(receiver, field) ->
                 rootAndPath receiver
                 |> Option.map (fun (owner, ownerType, path) -> owner, ownerType, path @ [ Choice1Of2 field ])
-            | MirCasePayload(receiver, caseId, field) ->
+            | MirCasePayload(receiver, caseId, field, _) ->
                 rootAndPath receiver
                 |> Option.map (fun (owner, ownerType, path) -> owner, ownerType, path @ [ Choice2Of2(caseId, field) ])
             | _ -> None
@@ -275,7 +276,10 @@ module internal MirFacts =
                 checkWork ()
 
                 match Map.tryFind typeId definitions with
-                | Some { Kind = MirOpaque representation } -> yield representation
+                | Some { Kind = MirOpaque representation
+                         InlineOpaque = false } -> yield representation
+                | Some({ Kind = MirOpaque _
+                         InlineOpaque = true } as definition) -> yield! definition.Fields |> List.map _.Type
                 | Some { Kind = MirOwnedArray payload } when includeRawPointers -> yield payload
                 | Some definition ->
                     for field in definition.Fields do
@@ -514,7 +518,7 @@ module internal MirFacts =
         | MirUnary(_, nested)
         | MirField(nested, _)
         | MirCaseTest(nested, _)
-        | MirCasePayload(nested, _, _) -> valueHasCheckedIndex nested
+        | MirCasePayload(nested, _, _, _) -> valueHasCheckedIndex nested
         | MirBinary(left, _, right) -> valueHasCheckedIndex left || valueHasCheckedIndex right
         | MirProduct(_, fields) -> fields |> List.exists (snd >> valueHasCheckedIndex)
         | MirFixedArrayValue values -> many values
@@ -699,9 +703,9 @@ module internal MirFacts =
         | MirField(receiver, field) ->
             { value with
                 Kind = MirField(nested receiver, field) }
-        | MirCasePayload(receiver, caseId, field) ->
+        | MirCasePayload(receiver, caseId, field, consuming) ->
             { value with
-                Kind = MirCasePayload(nested receiver, caseId, field) }
+                Kind = MirCasePayload(nested receiver, caseId, field, consuming) }
         | MirPass(index, mode, retires, disarm, passed) ->
             { value with
                 Kind = MirPass(index, mode, retires, disarm, nested passed) }
@@ -1238,7 +1242,7 @@ module internal MirFacts =
                 | MirAwait value
                 | MirField(value, _)
                 | MirCaseTest(value, _)
-                | MirCasePayload(value, _, _)
+                | MirCasePayload(value, _, _, _)
                 | MirFixedArrayRepeat(value, _) -> valueFacts value
                 | MirBinary(left, _, right) -> nested [ left; right ]
                 | MirProduct(_, fields) -> fields |> List.map snd |> nested

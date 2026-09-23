@@ -115,6 +115,7 @@ module internal PatternBinding =
         patternSubjectType
         (definition: SemanticTypeDefinition option)
         allowBindings
+        allowOpaqueProduct
         syntax
         =
         match syntax with
@@ -172,7 +173,15 @@ module internal PatternBinding =
         | ProductPattern(typeName, syntaxFields, hasRest, range) ->
             match definition with
             | None -> Error(diagnostic "SEM069" tree range "product pattern requires a product type")
-            | Some definition when definition.Kind <> StructType && definition.Kind <> ViewStructType ->
+            | Some definition when
+                definition.Kind <> StructType
+                && definition.Kind <> ViewStructType
+                && not (
+                    match definition.Kind with
+                    | OpaqueType _ -> allowOpaqueProduct
+                    | _ -> false
+                )
+                ->
                 Error(diagnostic "SEM069" tree range "product pattern requires a product type")
             | Some definition when definition.Name <> typeName.Text ->
                 Error(

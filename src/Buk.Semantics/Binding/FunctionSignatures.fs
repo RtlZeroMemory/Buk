@@ -513,7 +513,8 @@ module internal FunctionSignatures =
               AsyncAbiDigest = None
               Relations = header.Relations
               LockOrder = LockOrderSummary.empty
-              AccessSummary = header.AccessSummary }
+              AccessSummary = header.AccessSummary
+              OpaqueAccess = None }
 
         bound
 

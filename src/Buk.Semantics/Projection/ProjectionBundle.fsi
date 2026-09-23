@@ -20,6 +20,7 @@ module internal ProjectionBundle =
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>
     val declarations: VerifiedBundle -> DeclarationContract list
+    val opaqueRepresentations: VerifiedBundle -> DeclarationContract list
     val typeApplications: VerifiedBundle -> TypeApplicationContract list
     val fixedArrays: VerifiedBundle -> FixedArrayContract list
     val conformances: VerifiedBundle -> ConformanceContract list

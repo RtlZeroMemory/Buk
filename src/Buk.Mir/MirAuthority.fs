@@ -22,6 +22,17 @@ module internal MirAuthority =
             | GenerationBound _ -> true
             | _ -> false)
 
+    let private importedOpaqueBodyIds (body: UncheckedMir) =
+        Set.union
+            body.ImportedFunctionTemplateIds
+            (body.FunctionApplications
+             |> List.choose (fun application ->
+                 if body.ImportedFunctionTemplateIds.Contains application.TemplateFunctionId then
+                     Some application.FunctionId
+                 else
+                     None)
+             |> Set.ofList)
+
     let private nativeThreadTemplateAuthority (body: UncheckedMir) =
         let typeApplications =
             body.TypeApplications
@@ -215,7 +226,7 @@ module internal MirAuthority =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _)
+            | MirCasePayload(nested, _, _, _)
             | MirAwait nested
             | MirFixedArrayRepeat(nested, _) -> concurrencySignatures nested
             | MirBinary(left, _, right) -> nested [ left; right ]
@@ -504,6 +515,87 @@ module internal MirAuthority =
                         functions)
                 directUnsafeFunctions
 
+        let definitions =
+            [ yield! body.Types; yield! body.TypeTemplates |> List.map _.Definition ]
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let applications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let definitionFor typeId =
+            Map.tryFind typeId definitions
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId applications
+                |> Option.bind (fun application ->
+                    Map.tryFind application.TemplateTypeId definitions
+                    |> Option.map (fun definition ->
+                        { definition with
+                            TypeId = application.TypeId })))
+
+        let currentFunctions =
+            (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+
+        let isOpaqueOwner typeId =
+            definitionFor typeId
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOpaque _ -> true
+                | _ -> false)
+
+        let opaqueOwnerRows =
+            [ yield!
+                  currentFunctions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None))
+              yield!
+                  body.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None)) ]
+            |> Map.ofList
+
+        let semanticDefinitions =
+            [ yield! definitions |> Map.toList |> List.map snd
+              yield!
+                  applications
+                  |> Map.toList
+                  |> List.choose (fun (_, application) -> definitionFor application.TypeId) ]
+            |> List.distinctBy _.TypeId
+
+        let opaqueOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                match definition.Kind, definition.ModuleOwned with
+                | MirOpaque _, true -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let sealedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition -> if definition.Sealed then Some definition.TypeId else None)
+            |> Set.ofList
+
+        let sealedOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                if definition.Sealed && definition.ModuleOwned then
+                    Some definition.TypeId
+                else
+                    None)
+            |> Set.ofList
+
         { I32 = builtins.I32
           USize = builtins.USize
           U8 = builtins.U8
@@ -529,6 +621,9 @@ module internal MirAuthority =
           ConformanceBindings = conformanceBindings body
           FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
           TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+          ImportedFunctionTemplateIds = body.ImportedFunctionTemplateIds
+          ImportedOpaqueBodyIds = importedOpaqueBodyIds body
+          OpaqueAccessRows = body.OpaqueAccessRows
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
           CanonicalDisjointFunctionIds = body.CanonicalDisjointFunctionIds
           PrimitiveGenericArities = primitiveGenericArities
@@ -558,7 +653,13 @@ module internal MirAuthority =
           SourceLocals = body.SourceLocals
           SourcePoints = body.SourcePoints
           FunctionOrigins = body.FunctionOrigins
-          LocalOrigins = body.LocalOrigins }
+          LocalOrigins = body.LocalOrigins
+          ImportedFunctionIds = body.ImportedFunctions |> List.map _.FunctionId |> Set.ofList
+          FieldProjectionFunctionIds = body.OpaqueAccessRows |> Map.map (fun _ access -> access.Fields)
+          OpaqueOwnerRows = opaqueOwnerRows
+          OpaqueOwnedTypes = opaqueOwnedTypes
+          SealedTypes = sealedTypes
+          SealedOwnedTypes = sealedOwnedTypes }
 
     let internal refreshUnsafeEvidence (body: UncheckedMir) =
         let inValue (root: MirValue) =
@@ -756,6 +857,8 @@ module internal MirAuthority =
         let validIdentityDomain =
             body.AuthenticatedTypes = authority.AuthenticatedTypes
             && body.AuthenticatedProtocols = authority.AuthenticatedProtocols
+            && body.ImportedFunctionTemplateIds = authority.ImportedFunctionTemplateIds
+            && body.OpaqueAccessRows = authority.OpaqueAccessRows
             && validFfiImports
             && (if body.Phase = SemanticGeneric then
                     functionIds = expectedFunctionIds
@@ -962,6 +1065,93 @@ module internal MirAuthority =
                     |> Map.forall (fun conformance members ->
                         Map.tryFind conformance authority.ConformanceBindings = Some members))
 
+        let definitions =
+            [ yield! body.Types; yield! body.TypeTemplates |> List.map _.Definition ]
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let applications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let definitionFor typeId =
+            Map.tryFind typeId definitions
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId applications
+                |> Option.bind (fun application ->
+                    Map.tryFind application.TemplateTypeId definitions
+                    |> Option.map (fun definition ->
+                        { definition with
+                            TypeId = application.TypeId })))
+
+        let currentFunctions =
+            (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+
+        let isOpaqueOwner typeId =
+            definitionFor typeId
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOpaque _ -> true
+                | _ -> false)
+
+        let currentOpaqueOwnerRows =
+            [ yield!
+                  currentFunctions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None))
+              yield!
+                  body.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None)) ]
+            |> Map.ofList
+
+        let currentSemanticDefinitions =
+            [ yield! definitions |> Map.toList |> List.map snd
+              yield!
+                  applications
+                  |> Map.toList
+                  |> List.choose (fun (_, application) -> definitionFor application.TypeId) ]
+            |> List.distinctBy _.TypeId
+
+        let currentOpaqueOwnedTypes =
+            currentSemanticDefinitions
+            |> List.choose (fun definition ->
+                match definition.Kind, definition.ModuleOwned with
+                | MirOpaque _, true -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let currentSealedTypes =
+            currentSemanticDefinitions
+            |> List.choose (fun definition -> if definition.Sealed then Some definition.TypeId else None)
+            |> Set.ofList
+
+        let currentSealedOwnedTypes =
+            currentSemanticDefinitions
+            |> List.choose (fun definition ->
+                if definition.Sealed && definition.ModuleOwned then
+                    Some definition.TypeId
+                else
+                    None)
+            |> Set.ofList
+
+        let validAggregateAuthority =
+            currentOpaqueOwnerRows = authority.OpaqueOwnerRows
+            && currentOpaqueOwnedTypes = authority.OpaqueOwnedTypes
+            && currentSealedTypes = authority.SealedTypes
+            && currentSealedOwnedTypes = authority.SealedOwnedTypes
+
         if
             validIdentityDomain
             && validFunctions
@@ -973,6 +1163,7 @@ module internal MirAuthority =
             && validCleanupAuthority
             && validUnsafeAuthority
             && validConformanceBindings
+            && validAggregateAuthority
             && (conformanceApplicationRecipes body
                 |> Map.forall (fun functionId recipe ->
                     Map.tryFind functionId authority.ConformanceApplications = Some recipe))
@@ -984,6 +1175,14 @@ module internal MirAuthority =
             && body.SourcePoints = authority.SourcePoints
             && body.FunctionOrigins = authority.FunctionOrigins
             && body.LocalOrigins = authority.LocalOrigins
+            && (let importedFunctionIds =
+                    body.ImportedFunctions |> List.map _.FunctionId |> Set.ofList
+
+                if body.Phase = SemanticGeneric then
+                    importedFunctionIds = authority.ImportedFunctionIds
+                else
+                    importedFunctionIds.IsSubsetOf authority.ImportedFunctionIds)
+            && (body.OpaqueAccessRows |> Map.map (fun _ access -> access.Fields)) = authority.FieldProjectionFunctionIds
             && body.CanonicalDisjointFunctionIds = authority.CanonicalDisjointFunctionIds
         then
             Ok body
@@ -1002,11 +1201,101 @@ module internal MirAuthority =
             novel
             |> List.fold (fun table function' -> Map.add function'.FunctionId (get function') table) table
 
+        let definitions =
+            [ yield! instantiated.Types
+              yield! instantiated.TypeTemplates |> List.map _.Definition ]
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let applications =
+            instantiated.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let definitionFor typeId =
+            Map.tryFind typeId definitions
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId applications
+                |> Option.bind (fun application ->
+                    Map.tryFind application.TemplateTypeId definitions
+                    |> Option.map (fun definition ->
+                        { definition with
+                            TypeId = application.TypeId })))
+
+        let functions =
+            (instantiated.FunctionTemplates |> List.map _.Function) @ instantiated.Functions
+
+        let isOpaqueOwner typeId =
+            definitionFor typeId
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOpaque _ -> true
+                | _ -> false)
+
+        let opaqueOwnerRows =
+            [ yield!
+                  functions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None))
+              yield!
+                  instantiated.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      function'.OwnerTypeId
+                      |> Option.bind (fun owner ->
+                          if isOpaqueOwner owner then
+                              Some(function'.FunctionId, owner)
+                          else
+                              None)) ]
+            |> Map.ofList
+
+        let semanticDefinitions =
+            [ yield! definitions |> Map.toList |> List.map snd
+              yield!
+                  applications
+                  |> Map.toList
+                  |> List.choose (fun (_, application) -> definitionFor application.TypeId) ]
+            |> List.distinctBy _.TypeId
+
+        let opaqueOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                match definition.Kind, definition.ModuleOwned with
+                | MirOpaque _, true -> Some definition.TypeId
+                | _ -> None)
+            |> Set.ofList
+
+        let sealedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition -> if definition.Sealed then Some definition.TypeId else None)
+            |> Set.ofList
+
+        let sealedOwnedTypes =
+            semanticDefinitions
+            |> List.choose (fun definition ->
+                if definition.Sealed && definition.ModuleOwned then
+                    Some definition.TypeId
+                else
+                    None)
+            |> Set.ofList
+
+        let opaqueAccessRows =
+            instantiated.OpaqueAccessRows
+            |> Map.fold (fun rows functionId access -> Map.add functionId access rows) authority.OpaqueAccessRows
+
+        let fieldProjectionFunctionIds =
+            opaqueAccessRows |> Map.map (fun _ access -> access.Fields)
+
         { authority with
             ApplicationIds =
                 novel
                 |> List.fold (fun ids function' -> Set.add function'.FunctionId ids) authority.ApplicationIds
             CanonicalDisjointFunctionIds = instantiated.CanonicalDisjointFunctionIds
+            ImportedOpaqueBodyIds = Set.union authority.ImportedOpaqueBodyIds (importedOpaqueBodyIds instantiated)
             Rows = add (fun function' -> eventEffects function'.Relations) authority.Rows
             Primitives = add _.CompilerPrimitive authority.Primitives
             ConcurrencyPrimitives = add _.ConcurrencyPrimitive authority.ConcurrencyPrimitives
@@ -1027,7 +1316,13 @@ module internal MirAuthority =
                         match function'.RuntimeHostRoles with
                         | Some role -> Map.add function'.FunctionId role roles
                         | None -> roles)
-                    authority.RuntimeHostRoles }
+                    authority.RuntimeHostRoles
+            OpaqueAccessRows = opaqueAccessRows
+            FieldProjectionFunctionIds = fieldProjectionFunctionIds
+            OpaqueOwnerRows = opaqueOwnerRows
+            OpaqueOwnedTypes = opaqueOwnedTypes
+            SealedTypes = sealedTypes
+            SealedOwnedTypes = sealedOwnedTypes }
 
     let unsafeLocations (authority: EventEffectAuthority) (body: UncheckedMir) =
         let valueTargets (root: MirValue) =

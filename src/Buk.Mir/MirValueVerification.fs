@@ -86,6 +86,13 @@ module internal MirValueVerification =
         (functionRoles: Map<FunctionId, ParameterRole list>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (functionApplications: Map<FunctionId, MirFunctionApplication>)
+        (opaqueOwnedTypes: Set<TypeId>)
+        (importedOpaqueBodyIds: Set<FunctionId>)
+        (opaqueAccessRows: Map<FunctionId, MirOpaqueAccess>)
+        (sealedTypes: Set<TypeId>)
+        (sealedOwnedTypes: Set<TypeId>)
+        (currentFunctionId: FunctionId)
+        (currentFunctionOwner: TypeId option)
         (opaqueTypes: Map<TypeId, TypeId>)
         (opaqueInterfaces: Map<TypeId, InterfaceId>)
         (checkWork: unit -> unit)
@@ -101,9 +108,11 @@ module internal MirValueVerification =
         (mutableLocals: Set<LocalId>)
         (assigned: Set<LocalId>)
         (caseFacts: Set<MirValue * CaseId>)
+        (_importedFunctionTemplateIds: Set<FunctionId>)
         (invokeValues: Map<BlockId, TypeId * TypeId * BlockId * BlockId>)
         (flowFacts: MirFunctionFacts)
         (currentBlock: BlockId)
+        (passedMode: PassingMode option)
         (value: MirValue)
         =
         let crossingFacts = MirFacts.queryCrossingFacts crossingState
@@ -119,6 +128,144 @@ module internal MirValueVerification =
         let callableTargetSafe = MirCallContracts.callableTargetSafe typeFacts callFacts
         let mustDrop = MirFacts.requiresCleanup boundaryTypes
         let ownsStorage typeId = storageReachableTypes.Contains typeId
+
+        let opaqueAccess =
+            Map.tryFind currentFunctionId opaqueAccessRows
+            |> Option.orElseWith (fun () ->
+                Map.tryFind currentFunctionId functionApplications
+                |> Option.bind (fun application -> Map.tryFind application.TemplateFunctionId opaqueAccessRows))
+            |> Option.map id
+
+        let importedBody =
+            importedOpaqueBodyIds.Contains currentFunctionId || opaqueAccess.IsSome
+
+        let opaqueReceiverMode typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some { Kind = MirView _ } -> OpaqueView
+            | Some { Kind = MirMutView _ } -> OpaqueMutView
+            | _ -> OpaqueDirect
+
+        let opaqueAccessAllowed owner =
+            opaqueOwnedTypes.Contains owner || currentFunctionOwner = Some owner
+
+        let applicationTemplate typeId =
+            Map.tryFind typeId typeApplications
+            |> Option.map _.TemplateTypeId
+            |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ApplicationTemplates)
+            |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ConstructorTemplates)
+
+        let opaqueConstructionAllowed typeId =
+            let imported =
+                match importedBody, opaqueAccess with
+                | true, Some access ->
+                    let direct = access.Construction.Contains typeId
+
+                    let selectedApplication =
+                        Map.tryFind typeId typeApplications
+                        |> Option.exists (fun application ->
+                            access.Construction
+                            |> Set.exists (fun authorized ->
+                                authorized = application.TemplateTypeId
+                                || applicationTemplate authorized = Some application.TemplateTypeId))
+
+                    direct || selectedApplication
+                | _ -> false
+
+            opaqueAccessAllowed typeId || imported
+
+        let sealedConstructionAllowed typeId =
+            sealedOwnedTypes.Contains typeId
+            || (importedBody
+                && (opaqueAccess
+                    |> Option.exists (fun access ->
+                        access.Construction.Contains typeId
+                        || (Map.tryFind typeId typeApplications
+                            |> Option.exists (fun application ->
+                                access.Construction.Contains application.TemplateTypeId)))))
+
+        let matchesApplicationField (application: MirTypeApplication) sourceOwner sourceField field =
+            let templateField =
+                Map.tryFind sourceOwner typeApplications
+                |> Option.bind (fun sourceApplication ->
+                    sourceApplication.FieldIds
+                    |> List.tryPick (fun (candidate, concrete) ->
+                        if concrete = sourceField then Some candidate else None))
+                |> Option.defaultValue sourceField
+
+            (sourceOwner = application.TemplateTypeId
+             || applicationTemplate sourceOwner = Some application.TemplateTypeId)
+            && (templateField = field
+                || application.FieldIds
+                   |> List.exists (fun (candidate, concrete) -> candidate = templateField && concrete = field))
+
+        let importedOpaqueOperationAllowed owner field mode required =
+            opaqueAccess
+            |> Option.exists (fun access ->
+                access.Operations.Contains(owner, field, mode, required)
+                || (Map.tryFind owner typeApplications
+                    |> Option.exists (fun application ->
+                        access.Operations
+                        |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
+                            operation = required
+                            && sourceMode = mode
+                            && matchesApplicationField application sourceOwner sourceField field))))
+
+        let importedOpaqueFieldAccess owner field =
+            opaqueAccess
+            |> Option.exists (fun access ->
+                let applicationFieldMatch =
+                    Map.tryFind owner typeApplications
+                    |> Option.exists (fun application ->
+                        access.Fields
+                        |> Set.exists (fun (sourceOwner, sourceField) ->
+                            matchesApplicationField application sourceOwner sourceField field))
+
+                access.Fields.Contains(owner, field) || applicationFieldMatch)
+
+        let opaqueFieldAccessAllowed owner field mode required =
+            opaqueAccessAllowed owner
+            || (importedBody
+                && importedOpaqueFieldAccess owner field
+                && importedOpaqueOperationAllowed owner field mode required)
+
+        let aggregateOwner typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirView payload)
+            | Some(MirMutView payload) -> payload
+            | _ -> typeId
+
+        let fieldOperationAllowed (receiver: MirValue) (field: FieldId) operation =
+            let owner = aggregateOwner receiver.Type
+
+            match Map.tryFind owner typeDefinitions with
+            | Some { Kind = MirOpaque _ } ->
+                opaqueFieldAccessAllowed owner field (opaqueReceiverMode receiver.Type) operation
+            | Some definition when definition.Sealed && operation <> AccessLook ->
+                sealedOwnedTypes.Contains owner
+                || currentFunctionOwner = Some owner
+                || (importedBody
+                    && importedOpaqueOperationAllowed owner field (opaqueReceiverMode receiver.Type) operation)
+            | _ -> true
+
+        let rec takeProjectionAllowed (candidate: MirValue) =
+            match candidate.Kind with
+            | MirTransfer(_, _, nested) -> takeProjectionAllowed nested
+            | MirField(receiver, field) ->
+                if fieldOperationAllowed receiver field AccessTake then
+                    takeProjectionAllowed receiver
+                else
+                    Error "MIR018 invalid opaque field authority"
+            | MirCasePayload(receiver, _, field, _) ->
+                let owner = aggregateOwner receiver.Type
+
+                if fieldOperationAllowed receiver field AccessTake then
+                    takeProjectionAllowed receiver
+                elif sealedTypes.Contains owner then
+                    Error "MIR190 sealed payload extraction is module-owned"
+                else
+                    Error "MIR018 opaque payload extraction is module-owned"
+            | _ -> Ok()
+
         let dominates = MirFacts.dominates flowFacts
 
         // HIR keeps Option[Self.Item]; catalog substitution rebuilds
@@ -200,6 +347,21 @@ module internal MirValueVerification =
             Map.tryFind target concurrencyPrimitives = Some(Some primitive)
             && Map.tryFind target concurrencySignatures = Some(modes, types, result, failure)
 
+        let passedValue mode (passed: MirValue) =
+            match mode, passed.Kind with
+            | Take, _ -> takeProjectionAllowed passed |> Result.map (fun () -> passed)
+            | Change, MirUnary(MirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = MirMutView payload } when payload = passed.Type ->
+                    match operand.Kind with
+                    | MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
+                        Error "MIR018 invalid opaque field authority"
+                    | _ -> Ok operand
+                | _ -> Ok passed
+            | Change, MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
+                Error "MIR018 invalid opaque field authority"
+            | _ -> Ok passed
+
         let rec verify (value: MirValue) =
             let rec place (candidate: MirValue) =
                 match candidate.Kind with
@@ -265,12 +427,7 @@ module internal MirValueVerification =
                 | _ -> false
 
             let verifyPassed mode (passed: MirValue) =
-                match mode, passed.Kind with
-                | Change, MirUnary(MirViewRead, operand) ->
-                    match Map.tryFind operand.Type typeDefinitions with
-                    | Some { Kind = MirMutView payload } when payload = passed.Type -> verify operand
-                    | _ -> verify passed
-                | _ -> verify passed
+                passedValue mode passed |> Result.bind verify
 
             let closedThunkFields (captures: (FieldId * MirValue) list) =
                 match captures with
@@ -578,16 +735,10 @@ module internal MirValueVerification =
                 | MirTransfer(retires, cleanup, transferred) when transferred.Type = value.Type ->
                     match retires, cleanup, transferred.Kind with
                     | true, _, MirLoadLocal _ -> verify transferred
-                    | true, _, _ when singleFieldOwner transferred -> verify transferred
-                    | true, None, MirCasePayload(receiver, _, _) when
-                        Map.tryFind receiver.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | MirView _
-                            | MirMutView _ -> true
-                            | _ -> false)
-                        ->
-                        verify transferred
+                    | true, _, _ when singleFieldOwner transferred ->
+                        takeProjectionAllowed transferred |> Result.bind (fun () -> verify transferred)
+                    | true, _, MirCasePayload _ ->
+                        takeProjectionAllowed transferred |> Result.bind (fun () -> verify transferred)
                     | false, None, _ -> verify transferred
                     | _ -> Error "MIR056 invalid storage transfer"
                 | MirCall(target, arguments) ->
@@ -2021,6 +2172,10 @@ module internal MirValueVerification =
                     Error $"MIR017 invalid product type #{TypeId.value typeId}"
                 | MirProduct(typeId, values) when typeId = value.Type ->
                     match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirOpaque _ } when not (opaqueConstructionAllowed typeId) ->
+                        Error "MIR017 opaque product construction is module-owned"
+                    | Some _ when sealedTypes.Contains typeId && not (sealedConstructionAllowed typeId) ->
+                        Error "MIR190 sealed product construction is module-owned"
                     | Some definition when
                         (definition.Kind = MirStruct
                          || definition.Kind = MirViewStruct
@@ -2093,6 +2248,11 @@ module internal MirValueVerification =
                 | MirField(receiver, field) ->
                     let receiverDefinition = Map.tryFind receiver.Type typeDefinitions
 
+                    let operation =
+                        match Map.tryFind value.Type typeDefinitions with
+                        | Some { Kind = MirMutView _ } -> AccessChange
+                        | _ -> AccessLook
+
                     let owner =
                         receiverDefinition
                         |> Option.bind (fun definition ->
@@ -2106,6 +2266,14 @@ module internal MirValueVerification =
                             | _ -> None)
 
                     match owner |> Option.bind (fun owner -> Map.tryFind owner typeDefinitions) with
+                    | Some definition when
+                        (definition.Sealed
+                         || (match definition.Kind with
+                             | MirOpaque _ -> true
+                             | _ -> false))
+                        && not (fieldOperationAllowed receiver field operation)
+                        ->
+                        Error "MIR018 invalid opaque field authority"
                     | Some definition when
                         definition.Kind = MirStruct
                         || definition.Kind = MirViewStruct
@@ -2173,17 +2341,20 @@ module internal MirValueVerification =
                         | _ -> Error $"MIR018 invalid field projection field#{FieldId.value field}"
                     | _ -> Error $"MIR018 invalid field projection receiver={TypeId.value receiver.Type}"
                 | MirSumCase(typeId, caseId, payload) when typeId = value.Type ->
-                    match Map.tryFind caseId cases with
-                    | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
-                        List.zip case.Fields payload
-                        |> List.map (fun (field, fieldValue) ->
-                            if field.Type <> fieldValue.Type then
-                                Error "MIR020 invalid case payload"
-                            else
-                                verify fieldValue)
-                        |> List.tryFind Result.isError
-                        |> Option.defaultValue (Ok())
-                    | _ -> Error "MIR021 invalid sum construction"
+                    if sealedTypes.Contains typeId && not (sealedConstructionAllowed typeId) then
+                        Error "MIR190 sealed sum construction is module-owned"
+                    else
+                        match Map.tryFind caseId cases with
+                        | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
+                            List.zip case.Fields payload
+                            |> List.map (fun (field, fieldValue) ->
+                                if field.Type <> fieldValue.Type then
+                                    Error "MIR020 invalid case payload"
+                                else
+                                    verify fieldValue)
+                            |> List.tryFind Result.isError
+                            |> Option.defaultValue (Ok())
+                        | _ -> Error "MIR021 invalid sum construction"
                 | MirCaseTest(receiver, caseId) when value.Type = builtins.Bool ->
                     let receiverType =
                         match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
@@ -2194,7 +2365,7 @@ module internal MirValueVerification =
                     match Map.tryFind caseId cases with
                     | Some(owner, _) when owner = receiverType -> verify receiver
                     | _ -> Error "MIR023 invalid case test"
-                | MirCasePayload(receiver, caseId, fieldId) ->
+                | MirCasePayload(receiver, caseId, fieldId, consuming) ->
                     let receiverType, expectedFieldType =
                         match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
                         | Some(MirView payload) ->
@@ -2217,7 +2388,17 @@ module internal MirValueVerification =
                         && (case.Fields |> List.exists (fun field -> field.FieldId = fieldId))
                         ->
                         if caseFacts.Contains(receiver, caseId) then
-                            verify receiver
+                            if consuming then
+                                let owner = aggregateOwner receiver.Type
+
+                                if fieldOperationAllowed receiver fieldId AccessTake then
+                                    verify receiver
+                                elif sealedTypes.Contains owner then
+                                    Error "MIR190 sealed payload extraction is module-owned"
+                                else
+                                    Error "MIR018 opaque payload extraction is module-owned"
+                            else
+                                verify receiver
                         else
                             Error "MIR026 case payload lacks dominating tag proof"
                     | _ -> Error "MIR022 invalid case payload projection"
@@ -2323,4 +2504,6 @@ module internal MirValueVerification =
                     | _ -> Error "MIR080 invalid range operation"
                 | _ -> Error $"MIR006 malformed value %A{value.Kind}"
 
-        verify value
+        match passedMode with
+        | Some mode -> passedValue mode value |> Result.bind verify
+        | None -> verify value

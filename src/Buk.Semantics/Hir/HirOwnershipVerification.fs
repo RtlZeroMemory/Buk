@@ -425,7 +425,12 @@ module internal HirOwnershipVerification =
         let verifyCondition =
             HirExpressionVerification.verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
-        let verifyPattern = HirExpressionVerification.verifyPatternWithFacts (context)
+        let verifyPattern =
+            HirExpressionVerification.verifyPatternWithFacts
+                context
+                (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
+                (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
+
         let exitRequired = Set.difference required deferred
 
         let mustDropRequired =

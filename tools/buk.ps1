@@ -13,6 +13,8 @@ param(
 
     [string] $Slice,
 
+    [switch] $FullSuite,
+
     [string] $Manifest,
 
     [string] $SourceRoot,
@@ -523,6 +525,10 @@ function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblo
 }
 
 function Test-Harness([switch] $WithCompiler) {
+    Assert-HarnessRejects 'implicit full suite' 'explicit Filter/Slice or -FullSuite' { Assert-TestSelection '' }
+    Assert-HarnessRejects 'conflicting selectors' 'exclusively' { Assert-TestSelection 'Category=HIR' -FullSuite }
+    Assert-TestSelection 'Category=HIR'
+    Assert-TestSelection '' -FullSuite
     Assert-SelfTestDetection 'malformed JSON' 'Malformed JSON' { param($r) Set-Content -LiteralPath (Join-Path $r 'status/project-state.json') -Value '{' }
     Assert-SelfTestDetection 'duplicate ID' 'duplicate capability ID' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities=@($j.capabilities)+@($j.capabilities[0]); Write-TestJson $p $j }
     Assert-SelfTestDetection 'unknown dependency' 'unknown capability dependency' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].dependsOn=@('missing.capability'); Write-TestJson $p $j }
@@ -660,12 +666,17 @@ function Invoke-DiffCheck {
     Write-Host 'PASS diff-check'
 }
 
-function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [switch] $LockedRestore, [string] $TestFilter) {
+function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite) {
+    if ($FullSuite -eq [bool]$TestFilter) { throw 'test requires an explicit Filter/Slice or -FullSuite, exclusively' }
+}
+
+function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [switch] $LockedRestore, [string] $TestFilter, [switch] $FullSuite) {
     $workspace = Assert-ImplementationWorkspace
     switch ($Operation) {
         'format' {
-            Add-HarnessCommand 'dotnet' @('tool', 'restore')
-            & dotnet tool restore *> $null
+            $toolArguments = @('tool', 'restore', '--configfile', (Join-Path $script:RepositoryRoot 'NuGet.Config'))
+            Add-HarnessCommand 'dotnet' $toolArguments
+            & dotnet @toolArguments *> $null
             if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
             foreach ($relative in @('src', 'tests/Buk.Tests')) {
                 $arguments = @('tool', 'run', 'fantomas', '--', (Join-Path $script:RepositoryRoot $relative))
@@ -676,24 +687,32 @@ function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [s
             }
         }
         'restore' {
-            Add-HarnessCommand 'dotnet' @('tool', 'restore')
-            & dotnet tool restore
-            if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
-            $arguments = @('restore', $workspace)
+            $config = Join-Path $script:RepositoryRoot 'NuGet.Config'
+            if ((Invoke-TimedDotnet @('tool', 'restore', '--configfile', $config) 'tool restore') -ne 0) { throw 'dotnet tool restore failed' }
+            $arguments = @('restore', $workspace, '--configfile', $config)
             if ($LockedRestore) { $arguments += '--locked-mode' }
-            Add-HarnessCommand 'dotnet' $arguments
-            & dotnet @arguments
+            if ((Invoke-TimedDotnet $arguments 'workspace restore') -ne 0) { throw 'dotnet restore failed' }
         }
         'build' { Invoke-VerifiedReleaseBuild $workspace }
         'test' {
+            Assert-TestSelection $TestFilter -FullSuite:$FullSuite
             Ensure-ReleaseBuild
+            $trackedBefore = Get-TrackedContentDigest
+            $buildBefore = Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph))
+            $testOutputBefore = Get-TestOutputIdentity
             $resultDirectory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $resultDirectory | Out-Null
             $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $resultDirectory)
             if ($TestFilter) { $arguments += @('--filter', $TestFilter) }
-            Add-HarnessCommand 'dotnet' $arguments
-            & dotnet @arguments
-            if ($LASTEXITCODE -ne 0) { throw 'dotnet test failed' }
+            $testExit = Invoke-TimedDotnet $arguments 'selected test execution'
+            if ($trackedBefore -ne (Get-TrackedContentDigest) -or
+                $buildBefore -ne (Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph))) -or
+                $testOutputBefore -ne (Get-TestOutputIdentity)) {
+                $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+                if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
+                throw 'test inputs changed during execution; no test evidence was issued'
+            }
+            if ($testExit -ne 0) { throw 'dotnet test failed' }
             $result = Read-TestEvidence $resultDirectory $TestFilter
             $script:TestEvidence.Add($result)
             if ($Output) {
@@ -1387,7 +1406,7 @@ function Invoke-LinuxTest([string] $TestFilter) {
 
         $linuxEvidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
         $arguments = @($common) + @('test', '-Output', $linuxEvidence)
-        if ($TestFilter) { $arguments += @('-Filter', $TestFilter) }
+        if ($TestFilter) { $arguments += @('-Filter', $TestFilter) } else { $arguments += '-FullSuite' }
         Add-HarnessCommand 'docker' $arguments
         & docker @arguments
         if ($LASTEXITCODE -ne 0) { throw "linux tests failed with exit $LASTEXITCODE" }
@@ -1429,7 +1448,7 @@ function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
         'locked-restore' { Invoke-WorkspaceCommand restore -LockedRestore }
         'release-build' { Invoke-WorkspaceCommand build }
         'tests' {
-            Invoke-WorkspaceCommand test
+            Invoke-WorkspaceCommand test -FullSuite
             $script:FullSuiteEvidence = $script:TestEvidence[$script:TestEvidence.Count - 1]
         }
         'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
@@ -1482,19 +1501,27 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     $profileIdentity = Get-JsonIdentity $profileData
     $review = if ($EmitReceipt) { Read-PublicationEvidence $ReviewReport $Name $identity } else { $null }
     $results = [System.Collections.Generic.List[object]]::new()
-    foreach ($step in @($profileData.rootSteps)) {
-        $commandStart = $script:HarnessCommands.Count
-        $testStart = $script:TestEvidence.Count
-        $policyStart = $script:NumericPolicyEvidence.Count
-        $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
-        Invoke-Step $step $profileData.numericPolicyMode
-        $results.Add([ordered]@{
-            step = $step; result = 'passed'; startedUtc = $stepStart
-            completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
-            commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
-            tests = @($script:TestEvidence | Select-Object -Skip $testStart)
-            numericPolicy = @($script:NumericPolicyEvidence | Select-Object -Skip $policyStart)
-        })
+    try {
+        foreach ($step in @($profileData.rootSteps)) {
+            $commandStart = $script:HarnessCommands.Count
+            $testStart = $script:TestEvidence.Count
+            $policyStart = $script:NumericPolicyEvidence.Count
+            $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
+            Invoke-Step $step $profileData.numericPolicyMode
+            $results.Add([ordered]@{
+                step = $step; result = 'passed'; startedUtc = $stepStart
+                completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+                commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
+                tests = @($script:TestEvidence | Select-Object -Skip $testStart)
+                numericPolicy = @($script:NumericPolicyEvidence | Select-Object -Skip $policyStart)
+            })
+        }
+    }
+    finally {
+        Assert-SameIdentity $identity (Get-HarnessIdentity)
+        if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) {
+            throw 'toolchain changed during validation'
+        }
     }
     if ($EmitReceipt) {
         Assert-ReceiptTestEvidence $results
@@ -1560,7 +1587,10 @@ try {
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }
         'build' { Invoke-WorkspaceCommand build }
-        'test' { Invoke-WorkspaceCommand test -TestFilter (Combine-TestFilter $Filter $Slice) }
+        'test' {
+            $selection = Combine-TestFilter $Filter $Slice
+            Invoke-WorkspaceCommand test -TestFilter $selection -FullSuite:$FullSuite
+        }
         'linux-test' { Invoke-LinuxTest -TestFilter (Combine-TestFilter $Filter $Slice) }
         'measure' {
             if ($Mode -cnotin @('native', 'session')) { throw 'measure requires -Mode native|session' }
@@ -1665,7 +1695,7 @@ try {
                 Invoke-WorkspaceCommand format -VerifyFormat
                 Invoke-WorkspaceCommand restore -LockedRestore
                 Invoke-WorkspaceCommand build
-                Invoke-WorkspaceCommand test
+                Invoke-WorkspaceCommand test -FullSuite
                 Test-Architecture
                 Test-ArchitectureSelfTest
                 Invoke-DiffCheck

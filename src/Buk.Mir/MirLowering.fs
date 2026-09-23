@@ -76,7 +76,8 @@ module internal MirLowering =
                     | Some { Kind = HirMutableSpan _ } -> Some DispositionStorageOwner
                     | Some { Kind = HirSmallList(payload, _, _) } ->
                         Some(DispositionAggregate(false, false, [ payload ]))
-                    | Some({ Kind = HirOpaque representation } as definition) ->
+                    | Some({ Kind = HirOpaque representation
+                             InlineOpaque = false } as definition) ->
                         Some(
                             DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
                         )
@@ -117,8 +118,8 @@ module internal MirLowering =
                             | HirList payload
                             | HirOwnedArray payload
                             | HirSmallList(payload, _, _) -> [ payload ]
-                            | HirSmallListIterator representation
-                            | HirOpaque representation -> [ representation ]
+                            | HirSmallListIterator representation -> [ representation ]
+                            | HirOpaque representation when not definition.InlineOpaque -> [ representation ]
                             | _ -> []
 
                         Some(
@@ -214,7 +215,7 @@ module internal MirLowering =
             match value.Kind with
             | MirLoadLocal _ -> true
             | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _) -> stablePlace receiver
+            | MirCasePayload(receiver, _, _, _) -> stablePlace receiver
             | _ -> false
 
         let rec patternCondition subject pattern =
@@ -276,6 +277,14 @@ module internal MirLowering =
                     application.TemplateTypeId = builtins.View
                     || application.TemplateTypeId = builtins.MutView)
 
+        let isProtectedAggregate typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition ->
+                definition.Sealed
+                || match definition.Kind with
+                   | HirOpaque _ -> true
+                   | _ -> false)
+
         let rec patternBindings (subject: MirValue) (pattern: HirPattern) =
             match pattern with
             | HirWildcard
@@ -289,7 +298,7 @@ module internal MirLowering =
                 List.zip definition.Fields payload
                 |> List.collect (fun (field, pattern) ->
                     patternBindings
-                        { Kind = MirCasePayload(subject, caseId, field.FieldId)
+                        { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
                           Type = projectedType subject.Type field.Type }
                         pattern)
             | HirProductPattern(_, patternFields) ->
@@ -305,13 +314,30 @@ module internal MirLowering =
             |> List.iter (fun (local, subject, take) ->
                 let transferOwnerType =
                     match subject.Kind with
-                    | MirCasePayload(receiver, _, _) -> receiver.Type
+                    | MirCasePayload(receiver, _, _, _) -> receiver.Type
                     | _ -> subject.Type
 
                 let value =
-                    match consuming || take, subject.Kind with
-                    | true, (MirLoadLocal _ | MirCasePayload _) when
-                        not retiringAggregate
+                    match subject.Kind with
+                    | MirCasePayload(receiver, caseId, fieldId, _) when
+                        (retiringAggregate || take)
+                        && not (isBorrowingView transferOwnerType)
+                        && isCopy Set.empty transferOwnerType
+                        && isProtectedAggregate transferOwnerType
+                        ->
+                        { subject with
+                            Kind = MirCasePayload(receiver, caseId, fieldId, true) }
+                    | MirCasePayload _ when
+                        (consuming || take)
+                        && not (isBorrowingView transferOwnerType)
+                        && not (isCopy Set.empty transferOwnerType)
+                        && (take || not (isCopy Set.empty subject.Type))
+                        ->
+                        { Kind = MirTransfer(true, None, subject)
+                          Type = subject.Type }
+                    | MirLoadLocal _ when
+                        (consuming || take)
+                        && not retiringAggregate
                         && not (isBorrowingView transferOwnerType)
                         && not (isCopy Set.empty transferOwnerType)
                         ->
@@ -335,6 +361,7 @@ module internal MirLowering =
                     (definition.Kind = HirStruct
                      || (match definition.Kind with
                          | HirTuple _ -> true
+                         | HirOpaque _ -> definition.InlineOpaque
                          | _ -> false))
                     && not definition.Fields.IsEmpty
                     ->
@@ -423,7 +450,7 @@ module internal MirLowering =
 
                 List.zip definition.Fields payload
                 |> List.map (fun (field, pattern) ->
-                    { Kind = MirCasePayload(subject, caseId, field.FieldId)
+                    { Kind = MirCasePayload(subject, caseId, field.FieldId, false)
                       Type = projectedType subject.Type field.Type },
                     pattern)
                 |> branchPatterns payloadBlock success failure
@@ -612,12 +639,12 @@ module internal MirLowering =
                 block,
                 { value with
                     Kind = MirField(receiver, field) }
-            | MirCasePayload(receiver, caseId, field) when not (isCopy Set.empty value.Type) ->
+            | MirCasePayload(receiver, caseId, field, consuming) when not (isCopy Set.empty value.Type) ->
                 let block, receiver = sequenceValue origin block receiver
 
                 block,
                 { value with
-                    Kind = MirCasePayload(receiver, caseId, field) }
+                    Kind = MirCasePayload(receiver, caseId, field, consuming) }
             | MirUnary(MirViewRead, receiver) when not (isCopy Set.empty value.Type) ->
                 let block, receiver = sequenceValue origin block receiver
 
@@ -1095,7 +1122,7 @@ module internal MirLowering =
                       false,
                       None,
                       HirTryResult(result, okCase, okField, _, _, resultLocal, _, _),
-                      MirCasePayload(({ Kind = MirLoadLocal local } as owner), actualCase, actualField) when
+                      MirCasePayload(({ Kind = MirLoadLocal local } as owner), actualCase, actualField, _) when
                         local = resultLocal
                         && owner.Type = result.Type
                         && actualCase = okCase
@@ -2555,7 +2582,7 @@ module internal MirLowering =
                     block.Terminator <- Some(MirTryResult(value, okCase, successBlock.Id, errorCase, failureBlock.Id))
 
                     let failed =
-                        { Kind = MirCasePayload(value, errorCase, errorField)
+                        { Kind = MirCasePayload(value, errorCase, errorField, false)
                           Type = fieldDefinitions[errorField].Type }
 
                     match failure, capturedFailureTarget with
@@ -2574,7 +2601,7 @@ module internal MirLowering =
                     | _ -> invalidOp "captured try escaped its boundary"
 
                     successBlock,
-                    { Kind = MirCasePayload(value, okCase, okField)
+                    { Kind = MirCasePayload(value, okCase, okField, false)
                       Type = expression.Type }
             | HirMatch(subject, subjectLocal, arms, resultLocal) ->
                 let deferredTransfer, subjectExpression =
@@ -3426,7 +3453,8 @@ module internal MirLowering =
                 ->
                 [ fixedArrays[typeId].ElementTypeId ]
             | None -> []
-            | Some { Kind = HirOpaque representation } -> [ representation ]
+            | Some { Kind = HirOpaque representation
+                     InlineOpaque = false } -> [ representation ]
             | Some definition ->
                 definition.Fields @ (definition.Cases |> List.collect _.Fields)
                 |> List.map _.Type
@@ -3912,6 +3940,9 @@ module internal MirLowering =
                     { TypeId = definition.TypeId
                       Name = definition.Name
                       Representation = definition.Representation
+                      Sealed = definition.Sealed
+                      InlineOpaque = definition.InlineOpaque
+                      ModuleOwned = definition.ModuleOwned
                       MoveOnlyRoot = definition.MoveOnlyRoot
                       MustDropRoot = definition.MustDropRoot
                       NoSendRoot = definition.NoSendRoot
@@ -3959,6 +3990,9 @@ module internal MirLowering =
                         { TypeId = template.Definition.TypeId
                           Name = template.Definition.Name
                           Representation = template.Definition.Representation
+                          Sealed = template.Definition.Sealed
+                          InlineOpaque = template.Definition.InlineOpaque
+                          ModuleOwned = template.Definition.ModuleOwned
                           MoveOnlyRoot = template.Definition.MoveOnlyRoot
                           MustDropRoot = template.Definition.MustDropRoot
                           NoSendRoot = template.Definition.NoSendRoot
@@ -4062,6 +4096,28 @@ module internal MirLowering =
                            |> Option.defaultValue []
                            |> List.map (fun local -> local, allocateLocal ()))
                       Concrete = application.Concrete })
+              ImportedFunctionTemplateIds =
+                Set.union
+                    (HirPrimitiveAuthority.importedFunctionTemplates hir.PrimitiveAuthority
+                     |> Map.keys
+                     |> Set.ofSeq)
+                    (hir.ImportedFunctionTemplates |> List.map _.FunctionId |> Set.ofList)
+                |> Set.union hir.ImportedFunctionTemplateBodyIds
+              OpaqueAccessRows =
+                let accessRows: Map<FunctionId, MirOpaqueAccess> =
+                    HirPrimitiveAuthority.opaqueAccessRows hir.PrimitiveAuthority
+                    |> Map.map (fun _ access ->
+                        { Construction = access.Construction
+                          Fields = access.Fields
+                          Operations = access.Operations })
+
+                hir.FunctionApplications
+                |> List.fold
+                    (fun rows application ->
+                        Map.tryFind application.TemplateFunctionId rows
+                        |> Option.map (fun access -> Map.add application.FunctionId access rows)
+                        |> Option.defaultValue rows)
+                    accessRows
               ImportedFunctions =
                 hir.ImportedFunctions
                 |> List.map (fun imported ->
@@ -4091,7 +4147,13 @@ module internal MirLowering =
                       Execution = imported.ActualExecution
                       AsyncAbiDigest = imported.AsyncAbiDigest
                       Relations = imported.Relations
-                      AccessSummary = imported.AccessSummary })
+                      AccessSummary = imported.AccessSummary
+                      OpaqueAccess =
+                        imported.OpaqueAccess
+                        |> Option.map (fun access ->
+                            { Construction = access.Construction
+                              Fields = access.Fields
+                              Operations = access.Operations }) })
               Interfaces =
                 hir.Interfaces
                 |> List.map (fun interface' ->

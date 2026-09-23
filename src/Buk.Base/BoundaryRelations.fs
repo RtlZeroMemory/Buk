@@ -60,6 +60,11 @@ type BoundaryAccessKind =
     | AccessInvalidate
     | AccessRetain
 
+type OpaqueReceiverMode =
+    | OpaqueDirect
+    | OpaqueView
+    | OpaqueMutView
+
 type BoundaryAccess =
     { AccessKind: BoundaryAccessKind
       Target: BoundaryPlace }

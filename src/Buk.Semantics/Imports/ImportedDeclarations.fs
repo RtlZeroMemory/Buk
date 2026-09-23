@@ -50,6 +50,36 @@ module ImportedDeclarations =
         let importedTypeApplications = catalog.TypeApplications
         let importedTypeConstructors = catalog.TypeConstructors
 
+        let resolveOpaqueAccess (access: OpaqueAccessContract) : OpaqueAccess option =
+            let construction =
+                access.Construction |> List.map (fun key -> Map.tryFind key catalog.Types)
+
+            let fields =
+                access.Fields
+                |> List.map (fun (owner, field) ->
+                    match Map.tryFind owner catalog.Types, catalog.FieldsByKey.TryGetValue field with
+                    | Some owner, (true, field) -> Some(owner, field)
+                    | _ -> None)
+
+            let operations =
+                access.Operations
+                |> List.map (fun (owner, field, mode, operation) ->
+                    match Map.tryFind owner catalog.Types, catalog.FieldsByKey.TryGetValue field with
+                    | Some owner, (true, field) -> Some(owner, field, mode, operation)
+                    | _ -> None)
+
+            if
+                construction |> List.exists Option.isNone
+                || fields |> List.exists Option.isNone
+                || operations |> List.exists Option.isNone
+            then
+                None
+            else
+                Some
+                    { Construction = construction |> List.choose id |> Set.ofList
+                      Fields = fields |> List.choose id |> Set.ofList
+                      Operations = operations |> List.choose id |> Set.ofList }
+
         let relations =
             compilation.Relations
             |> List.map (fun value -> value.Hash, value.Descriptor)
@@ -731,7 +761,8 @@ module ImportedDeclarations =
                                   AsyncAbiDigest = None
                                   Relations = relation definition.Relations
                                   LockOrder = definition.LockOrder
-                                  AccessSummary = AccessSummary.create definition.Accesses }
+                                  AccessSummary = AccessSummary.create definition.Accesses
+                                  OpaqueAccess = definition.OpaqueAccess |> Option.bind resolveOpaqueAccess }
                               GenericParameters =
                                 let named =
                                     Map.tryFind definition.DefinitionKey functionGenericNames
@@ -1089,7 +1120,8 @@ module ImportedDeclarations =
                                             None)
                                   Relations = relation
                                   LockOrder = callable.LockOrder
-                                  AccessSummary = AccessSummary.create callable.Accesses }
+                                  AccessSummary = AccessSummary.create callable.Accesses
+                                  OpaqueAccess = callable.OpaqueAccess |> Option.bind resolveOpaqueAccess }
                         else
                             None)
                 | _ -> None)

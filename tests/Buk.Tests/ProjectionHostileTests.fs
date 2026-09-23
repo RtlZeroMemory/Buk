@@ -24,6 +24,441 @@ open Xunit
 [<Trait("Slice", "projection")>]
 type ProjectionHostileTests() =
 
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``borrowed sealed case pattern does not claim payload Take``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Aggregate.Api; @move_only export struct Token { Value: i32; } export sealed union Choice { Some(Token), Empty } export func Read[T](value: Choice, marker: T): i32 { if value is .Some(item) { return item.Value; } return 0; }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let read =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Read")
+
+        match read.Shape with
+        | FunctionDeclaration function' ->
+            Assert.True(read.GenericCapsule.IsSome)
+            Assert.True(function'.OpaqueAccess.IsNone)
+        | _ -> failwith "expected Read function declaration"
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``inline opaque representation stays outside public declarations``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-opaque-private-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let signer, verifier = ProjectionAuthority.createEphemeral ()
+            let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
+            let project name hiddenType publicType hiddenSize =
+                let context = SemanticContext.create ()
+
+                let bound =
+                    $"module Aggregate.Api; export opaque Hidden {{ Value: {hiddenType}; }} export sealed struct Public {{ Value: {publicType}; }}"
+                    |> Helpers.parse
+                    |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+                    |> ProjectionFixture.get
+
+                let projected =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (SemanticContext.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> ProjectionFixture.get
+
+                let layout key =
+                    let text = StableKey.value key
+
+                    if text.EndsWith("/Hidden", StringComparison.Ordinal) then
+                        { Size = hiddenSize
+                          Alignment = hiddenSize }
+                    elif
+                        text.EndsWith("/Public", StringComparison.Ordinal)
+                        || text.EndsWith("/i32", StringComparison.Ordinal)
+                    then
+                        { Size = 4; Alignment = 4 }
+                    elif text.EndsWith("/i64", StringComparison.Ordinal) then
+                        { Size = 8; Alignment = 8 }
+                    else
+                        { Size = 0; Alignment = 1 }
+
+                let target =
+                    Projection.publicAbiTypeKeys projected.Declarations projected.TypeApplications projected.FixedArrays
+                    |> Set.toList
+                    |> List.map (fun key -> key, layout key)
+                    |> Projection.targetOverlay host.Triple 64
+
+                let path = Path.Combine(root, name + ".bki")
+                let input = { projected with Targets = [ target ] }
+                let publicHash = Projection.emit signer path input |> ProjectionFixture.get
+
+                let verified =
+                    Projection.openBundle path
+                    |> Result.bind (Projection.authenticate verifier ProjectionFixture.package ProjectionFixture.cohort)
+                    |> Result.bind Projection.verify
+                    |> ProjectionFixture.get
+
+                input, verified, publicHash, target.Hash
+
+            let original, verified, publicHash, targetHash = project "original" "i32" "i32" 4
+
+            let changed, changedVerified, changedPublicHash, changedTargetHash =
+                project "private-changed" "i64" "i32" 8
+
+            let hidden (declarations: DeclarationContract list) =
+                declarations |> List.find (fun declaration -> declaration.Name = "Hidden")
+
+            let fields declaration =
+                match declaration.Shape with
+                | TypeDeclaration shape -> shape.Fields
+                | _ -> failwith "expected type declaration"
+
+            Assert.Empty(fields (hidden (Projection.declarations verified)))
+            Assert.Empty(fields (hidden (Projection.declarations changedVerified)))
+
+            Assert.Single(fields (hidden (Projection.opaqueRepresentations verified)))
+            |> ignore
+
+            Assert.Single(fields (hidden (Projection.opaqueRepresentations changedVerified)))
+            |> ignore
+
+            Assert.Equal(publicHash, changedPublicHash)
+            Assert.Empty(Projection.semanticDiff original.Declarations changed.Declarations)
+            Assert.NotEqual(targetHash, changedTargetHash)
+
+            let sealedChanged, _, sealedHash, _ = project "public-changed" "i32" "i64" 4
+            Assert.NotEqual(publicHash, sealedHash)
+            Assert.NotEmpty(Projection.semanticDiff original.Declarations sealedChanged.Declarations)
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); HostileTestId("S20-FOREIGN-SEALED-SUM")>]
+    member _.``foreign generic capsule cannot construct a sealed union``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-foreign-sealed-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let context = SemanticContext.create ()
+            let package = ProjectionFixture.package
+            let cohort = ProjectionFixture.cohort
+            let signer, verifier = ProjectionAuthority.createEphemeral ()
+
+            let bound =
+                "module Aggregate.Api; export sealed union Choice[T] { Some(T), Empty } export func MakeChoice[T](value: T): Choice[T] { return Choice[T].Some(value); } export func Forward[T](value: T): Choice[T] { return MakeChoice[T](value); } export func Consume[T](take value: Choice[T]): T { return match value { .Some(take item) => item, .Empty => panic, }; }"
+                |> Helpers.parse
+                |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+                |> ProjectionFixture.get
+
+            let projected =
+                Service.projectPackageInterface package cohort (SemanticContext.builtins context) bound [] None None
+                |> ProjectionFixture.get
+
+            let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
+            let target =
+                Projection.publicAbiTypeKeys projected.Declarations projected.TypeApplications projected.FixedArrays
+                |> Set.toList
+                |> List.map (fun key -> key, { Size = 0; Alignment = 1 })
+                |> Projection.targetOverlay host.Triple 64
+
+            let projected = { projected with Targets = [ target ] }
+
+            let forward =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Forward")
+
+            let make =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "MakeChoice")
+
+            let consume =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Consume")
+
+            let forwardHash = forward.GenericCapsule.Value
+
+            let forwardCapsule =
+                projected.Generics |> List.find (fun capsule -> capsule.Hash = forwardHash)
+
+            let load name input declaration =
+                let path = Path.Combine(root, name + ".bki")
+                Projection.emit signer path input |> ProjectionFixture.get |> ignore
+
+                Projection.openBundle path
+                |> Result.bind (Projection.authenticate verifier package cohort)
+                |> Result.bind Projection.verify
+                |> Result.bind (Projection.loadGeneric declaration.GenericCapsule.Value cohort)
+
+            load "owner" projected make |> ProjectionFixture.get |> ignore
+            load "owner-consume" projected consume |> ProjectionFixture.get |> ignore
+
+            let foreignModule = ProjectionFixture.key "model/Foreign"
+            let foreignKey = ProjectionFixture.key "model/Foreign/function/Forward"
+
+            let foreignCapsule =
+                { forwardCapsule with
+                    DefinitionKey = foreignKey
+                    BodyKey =
+                        ProjectionFixture.key (
+                            (StableKey.value forwardCapsule.BodyKey)
+                                .Replace(StableKey.value forward.DeclarationKey, StableKey.value foreignKey)
+                        )
+                    Definitions =
+                        forwardCapsule.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = forward.DeclarationKey then
+                                { definition with
+                                    DefinitionKey = foreignKey }
+                            else
+                                definition) }
+                |> Projection.rehashGenericCapsule
+
+            let foreign =
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = forward.DeclarationKey then
+                                { declaration with
+                                    DeclarationKey = foreignKey
+                                    ModuleKey = foreignModule
+                                    GenericCapsule = Some foreignCapsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = forwardHash then
+                                foreignCapsule
+                            else
+                                capsule) }
+
+            let foreignForward =
+                foreign.Declarations
+                |> List.find (fun declaration -> declaration.DeclarationKey = foreignKey)
+
+            load "foreign-valid" foreign foreignForward |> ProjectionFixture.get |> ignore
+
+            let mutable changed = 0
+
+            let rec forgeNode (node: GenericHirNode) =
+                if node.Kind = "call" then
+                    let payload =
+                        node.Children
+                        |> List.pick (fun child ->
+                            if child.Kind = "pass" then
+                                child.Children |> List.tryHead
+                            else
+                                None)
+
+                    let caseKey = ProjectionFixture.key $"{StableKey.value node.NodeTypeKey}/case/Some"
+
+                    changed <- changed + 1
+
+                    { node with
+                        Kind = "sum-case"
+                        Keys = [ node.NodeTypeKey; caseKey ]
+                        Numbers = []
+                        Flags = []
+                        Texts = []
+                        Children = [ payload ] }
+                else
+                    { node with
+                        Children = node.Children |> List.map forgeNode }
+
+            let forgedCapsule =
+                { foreignCapsule with
+                    Definitions =
+                        foreignCapsule.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = foreignKey then
+                                { definition with
+                                    Body = definition.Body |> List.map forgeNode }
+                            else
+                                definition) }
+                |> Projection.rehashGenericCapsule
+
+            Assert.Equal(1, changed)
+
+            let forgedForward =
+                { foreignForward with
+                    GenericCapsule = Some forgedCapsule.Hash }
+
+            let forged =
+                { foreign with
+                    Declarations =
+                        foreign.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = foreignKey then
+                                forgedForward
+                            else
+                                declaration)
+                    Generics =
+                        foreign.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = foreignCapsule.Hash then
+                                forgedCapsule
+                            else
+                                capsule) }
+
+            match load "foreign-forged" forged forgedForward with
+            | Error(VerificationFailed message) -> Assert.Contains("opaque-access", message)
+            | result -> failwithf "foreign sealed construction reached import: %A" result
+
+            let consumeHash = consume.GenericCapsule.Value
+
+            let consumeCapsule =
+                projected.Generics |> List.find (fun capsule -> capsule.Hash = consumeHash)
+
+            let foreignConsumeKey = ProjectionFixture.key "model/Foreign/function/Consume"
+
+            let foreignConsumeCapsule =
+                { consumeCapsule with
+                    DefinitionKey = foreignConsumeKey
+                    BodyKey =
+                        ProjectionFixture.key (
+                            (StableKey.value consumeCapsule.BodyKey)
+                                .Replace(StableKey.value consume.DeclarationKey, StableKey.value foreignConsumeKey)
+                        )
+                    Definitions =
+                        consumeCapsule.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = consume.DeclarationKey then
+                                { definition with
+                                    DefinitionKey = foreignConsumeKey }
+                            else
+                                definition) }
+                |> Projection.rehashGenericCapsule
+
+            let foreignConsume =
+                { consume with
+                    DeclarationKey = foreignConsumeKey
+                    ModuleKey = foreignModule
+                    Shape =
+                        match consume.Shape with
+                        | FunctionDeclaration shape -> FunctionDeclaration { shape with OpaqueAccess = None }
+                        | _ -> failwith "expected function"
+                    GenericCapsule = Some foreignConsumeCapsule.Hash }
+
+            let foreignPattern =
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = consume.DeclarationKey then
+                                foreignConsume
+                            else
+                                declaration)
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = consumeHash then
+                                foreignConsumeCapsule
+                            else
+                                capsule) }
+
+            match load "foreign-pattern" foreignPattern foreignConsume with
+            | Error(VerificationFailed message) -> Assert.Contains("opaque-access", message)
+            | result -> failwithf "foreign sealed consuming pattern reached import: %A" result
+
+            let choice =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Choice")
+
+            let choiceApplication =
+                projected.TypeApplications @ foreignCapsule.PrivateTypeApplications
+                |> List.find (fun application -> application.TemplateKey = choice.DeclarationKey)
+
+            let helperKey =
+                ProjectionFixture.key $"{StableKey.value choiceApplication.TypeKey}/member/Forged"
+
+            let ownerCapsule =
+                projected.Generics
+                |> List.find (fun capsule -> capsule.Hash = make.GenericCapsule.Value)
+
+            let helper =
+                ownerCapsule.Definitions
+                |> List.find (fun definition -> definition.DefinitionKey = make.DeclarationKey)
+                |> fun definition ->
+                    { definition with
+                        DefinitionKey = helperKey }
+
+            let mutable helperCalls = 0
+
+            let rec callHelper (node: GenericHirNode) =
+                if node.Kind = "call" then
+                    helperCalls <- helperCalls + 1
+
+                    { node with
+                        Keys = helperKey :: (node.Keys |> List.tail) }
+                else
+                    { node with
+                        Children = node.Children |> List.map callHelper }
+
+            let spoofedCapsule =
+                { foreignCapsule with
+                    Definitions =
+                        helper
+                        :: (foreignCapsule.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = foreignKey then
+                                    { definition with
+                                        Body = definition.Body |> List.map callHelper }
+                                else
+                                    definition)) }
+                |> Projection.rehashGenericCapsule
+
+            Assert.Equal(1, helperCalls)
+
+            let spoofedForward =
+                { foreignForward with
+                    GenericCapsule = Some spoofedCapsule.Hash }
+
+            let spoofed =
+                { foreign with
+                    Declarations =
+                        foreign.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = foreignKey then
+                                spoofedForward
+                            else
+                                declaration)
+                    Generics =
+                        foreign.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = foreignCapsule.Hash then
+                                spoofedCapsule
+                            else
+                                capsule) }
+
+            match load "foreign-helper" spoofed spoofedForward with
+            | Error(VerificationFailed message) -> Assert.Contains("opaque-access", message)
+            | result -> failwithf "foreign sealed helper spoof reached import: %A" result
+        finally
+            Directory.Delete(root, true)
+
     [<Theory;
       InlineData("unary.integer-counterfeit");
       InlineData("unary.integer-exact");
@@ -165,6 +600,255 @@ type ProjectionHostileTests() =
                 |> Projection.rehashGenericCapsule
 
             Assert.True(load ("numeric-mode-forged-" + hostileKind) (replace forged) |> Result.isError))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``projection rejects impossible sealed and opaque shape flags``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-shapes-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let input = ProjectionFixture.input ()
+            let signer, _ = ProjectionAuthority.createEphemeral ()
+
+            let rewrite shape =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = ProjectionFixture.cell then
+                                { declaration with
+                                    Shape = TypeDeclaration shape }
+                            else
+                                declaration) }
+
+            let cellShape =
+                input.Declarations
+                |> List.find (fun declaration -> declaration.DeclarationKey = ProjectionFixture.cell)
+                |> fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration shape -> shape
+                    | _ -> failwith "cell fixture is not a type declaration"
+
+            let forged =
+                [ "struct-inline", { cellShape with InlineOpaque = true }
+                  "opaque-sealed",
+                  { cellShape with
+                      Kind = OpaqueContract(ProjectionFixture.key "buk.builtin/i32")
+                      Sealed = true
+                      Fields = [] }
+                  "opaque-representation",
+                  { cellShape with
+                      Kind = OpaqueInlineContract
+                      InlineOpaque = true
+                      Representation = Some TransparentRepresentation } ]
+
+            for name, shape in forged do
+                let path = Path.Combine(root, name + ".bki")
+
+                match Projection.emit signer path (rewrite shape) with
+                | Error(VerificationFailed _) -> ()
+                | result -> failwithf "expected impossible shape rejection for %s, got %A" name result
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``projection rejects forged opaque access owner and field keys``() =
+        let context = SemanticContext.create ()
+
+        let source =
+            "module Aggregate.Api; export sealed struct Public { Value: i32; } export opaque Hidden { Value: i32; Other: i32; export func Read[T](self, marker: T): i32 { return self.Value; } }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let read =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Read")
+
+        let access =
+            match read.Shape with
+            | FunctionDeclaration function' ->
+                function'.OpaqueAccess
+                |> Option.defaultWith (fun () -> failwith "expected opaque access contract")
+            | _ -> failwith "expected Read function declaration"
+
+        let reject name forgedAccess =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-opaque-access-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                let forged =
+                    { input with
+                        Declarations =
+                            input.Declarations
+                            |> List.map (fun declaration ->
+                                if declaration.DeclarationKey <> read.DeclarationKey then
+                                    declaration
+                                else
+                                    match declaration.Shape with
+                                    | FunctionDeclaration function' ->
+                                        { declaration with
+                                            Shape =
+                                                FunctionDeclaration
+                                                    { function' with
+                                                        OpaqueAccess = Some forgedAccess } }
+                                    | _ -> declaration) }
+
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed _) -> ()
+                | Ok _ ->
+                    let result =
+                        Projection.openBundle path
+                        |> Result.bind (
+                            Projection.authenticate
+                                ProjectionFixture.verifier
+                                ProjectionFixture.package
+                                ProjectionFixture.cohort
+                        )
+                        |> Result.bind Projection.verify
+                        |> Result.bind (fun verified ->
+                            read.GenericCapsule
+                            |> Option.map (fun hash -> Projection.loadGeneric hash ProjectionFixture.cohort verified)
+                            |> Option.defaultValue (Error(VerificationFailed "missing generic capsule")))
+
+                    match result with
+                    | Error(VerificationFailed _) -> ()
+                    | other -> failwithf "expected forged opaque access rejection for %s, got %A" name other
+                | other -> failwithf "expected forged opaque access rejection for %s, got %A" name other
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        let rejectSelfConsistent name forgedAccess =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-opaque-access-self-consistent-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                let genericHash =
+                    read.GenericCapsule
+                    |> Option.defaultWith (fun () -> failwith "expected Read generic capsule")
+
+                let generic =
+                    input.Generics |> List.find (fun capsule -> capsule.Hash = genericHash)
+
+                let forgedGeneric =
+                    { generic with
+                        Definitions =
+                            generic.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = read.DeclarationKey then
+                                    { definition with
+                                        OpaqueAccess = Some forgedAccess }
+                                else
+                                    definition) }
+                    |> Projection.rehashGenericCapsule
+
+                let forgedDeclarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey <> read.DeclarationKey then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | FunctionDeclaration function' ->
+                                { declaration with
+                                    GenericCapsule = Some forgedGeneric.Hash
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                OpaqueAccess = Some forgedAccess } }
+                            | _ -> declaration)
+
+                let forged =
+                    { input with
+                        Declarations = forgedDeclarations
+                        Generics =
+                            input.Generics
+                            |> List.map (fun capsule ->
+                                if capsule.Hash = generic.Hash then
+                                    forgedGeneric
+                                else
+                                    capsule) }
+
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed _) -> ()
+                | Ok _ ->
+                    let result =
+                        Projection.openBundle path
+                        |> Result.bind (
+                            Projection.authenticate
+                                ProjectionFixture.verifier
+                                ProjectionFixture.package
+                                ProjectionFixture.cohort
+                        )
+                        |> Result.bind Projection.verify
+                        |> Result.bind (Projection.loadGeneric forgedGeneric.Hash ProjectionFixture.cohort)
+
+                    match result with
+                    | Error(VerificationFailed _) -> ()
+                    | other -> failwithf "expected self-consistent forged access rejection for %s, got %A" name other
+                | other -> failwithf "expected self-consistent forged access rejection for %s, got %A" name other
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        let hiddenOwner, hiddenField = access.Fields |> List.exactlyOne
+        let otherField = ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Other"
+
+        reject
+            "unknown-field"
+            { access with
+                Fields = [ hiddenOwner, ProjectionFixture.key $"{StableKey.value hiddenOwner}/field/Unknown" ] }
+
+        reject
+            "mismatched-owner"
+            { access with
+                Fields = [ ProjectionFixture.key "model/Aggregate.Api/type/Public", hiddenField ] }
+
+        reject
+            "unknown-construction"
+            { access with
+                Construction = [ ProjectionFixture.key "model/Aggregate.Api/type/Missing" ] }
+
+        reject
+            "same-module-construction"
+            { access with
+                Construction = [ ProjectionFixture.key "model/Aggregate.Api/type/Public" ] }
+
+        for name, field, operation in
+            [ "forged-look", otherField, AccessLook
+              "forged-change", hiddenField, AccessChange
+              "forged-take", hiddenField, AccessTake ] do
+            reject
+                name
+                { access with
+                    Operations = [ hiddenOwner, field, OpaqueDirect, operation ] }
+
+        rejectSelfConsistent
+            "same-module-body-forgery"
+            { access with
+                Construction = [ ProjectionFixture.key "model/Aggregate.Api/type/Public" ]
+                Operations = [ hiddenOwner, hiddenField, OpaqueDirect, AccessChange ] }
+
+        rejectSelfConsistent
+            "receiver-mode-forgery"
+            { access with
+                Operations = [ hiddenOwner, hiddenField, OpaqueView, AccessLook ] }
 
     [<Fact;
       Trait("Category", "Projection");

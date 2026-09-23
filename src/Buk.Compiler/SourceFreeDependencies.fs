@@ -470,7 +470,17 @@ module internal SourceFreeDependencies =
             |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
 
     let compileSourceFree requiredDeclarations dependency =
-        let declarations = Projection.declarations dependency.Bundle
+        let representations =
+            Projection.opaqueRepresentations dependency.Bundle
+            |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+            |> Map.ofList
+
+        let withRepresentation (declaration: DeclarationContract) : DeclarationContract =
+            Map.tryFind declaration.DeclarationKey representations
+            |> Option.defaultValue declaration
+
+        let declarations =
+            Projection.declarations dependency.Bundle |> List.map withRepresentation
 
         let applicationsByKey =
             Projection.typeApplications dependency.Bundle
@@ -525,7 +535,7 @@ module internal SourceFreeDependencies =
             match
                 ImportedTypeCatalog.contains key dependency.Catalog, Projection.findDeclaration key dependency.Bundle
             with
-            | true, Some declaration -> Ok declaration
+            | true, Some declaration -> Ok(withRepresentation declaration)
             | _ -> Error(MissingSection $"declaration/{StableKey.value key}")
 
         let requireAll keys =
@@ -902,8 +912,7 @@ module internal SourceFreeDependencies =
                                 Projection.fixedArrays dependency.Bundle
                                 @ (generics |> List.collect _.PrivateFixedArrays)
 
-                            let availableDeclarations =
-                                Projection.declarations dependency.Bundle @ privateContracts
+                            let availableDeclarations = declarations @ privateContracts
 
                             let symbolicOwnerGroups =
                                 availableDeclarations
@@ -1020,7 +1029,7 @@ module internal SourceFreeDependencies =
                                       yield! Map.tryFind key symbolicOwners |> Option.toList ])
 
                             let genericPublicContracts =
-                                Projection.declarations dependency.Bundle
+                                declarations
                                 |> List.filter (fun contract ->
                                     genericPublicTypeKeys.Contains contract.DeclarationKey)
 

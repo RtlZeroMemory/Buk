@@ -202,8 +202,10 @@ module OwnershipObligations =
                             | SharedType _
                             | WeakType _ -> CleanupObligation, []
                             | CallableType _ -> CallableEnvironmentObligation, []
-                            | SmallListType(payload, _, _)
-                            | OpaqueType payload -> NoDispositionObligation, [ payload ]
+                            | SmallListType(payload, _, _) -> NoDispositionObligation, [ payload ]
+                            | OpaqueType payload when not definition.InlineOpaque ->
+                                NoDispositionObligation, [ payload ]
+                            | OpaqueType _ -> NoDispositionObligation, []
                             | _ -> NoDispositionObligation, []
 
                         let members =

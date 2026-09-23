@@ -24,6 +24,7 @@ module internal CanonicalFixes =
             | NameExpression token -> token.Range
             | CaseExpression(_, range)
             | PassingExpression(_, _, range)
+            | WithUpdateExpression(_, _, _, range)
             | FailExpression(_, range)
             | CatchExpression(_, _, range)
             | AttemptExpression(_, range)

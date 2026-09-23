@@ -69,9 +69,10 @@ generic_param  = name | "const", name, ":", type |
                  name, constructor_holes ;
 constructor_holes = "[", "_", { ",", "_" }, "]" ;
 
-type_decl       = struct_decl | view_struct_decl | enum_decl |
+type_decl       = sealed_decl | struct_decl | view_struct_decl | enum_decl |
                   flags_enum_decl | union_decl | unsafe_union_decl |
                   opaque_decl ;
+sealed_decl     = "sealed", ( struct_decl | union_decl ) ;
 struct_decl     = "struct", name, [ generic_params ], [ requires_clause ],
                   struct_body ;
 view_struct_decl = "view", "struct", name, [ generic_params ],
@@ -108,7 +109,8 @@ unsafe_union_decl = "unsafe", "union", name, [ generic_params ],
 opaque_decl     = "opaque", name, [ generic_params ], [ ":", type ],
                   ( ";" | opaque_body ) ;
 opaque_body     = "{", { opaque_member }, "}" ;
-opaque_member   = { attribute }, ( method_decl | inherent_const_decl ) ;
+opaque_member   = { attribute },
+                  ( field_decl | method_decl | inherent_const_decl ) ;
 method_decl     = [ visibility ], [ "trusted" ], function ;
 inherent_const_decl = [ visibility ], const_decl ;
 
@@ -282,11 +284,13 @@ Fields and cases inherit the containing type's visibility. Functions inside a
 type independently use default, `internal`, or `export` visibility. A function
 with `self`, `change self`, or `take self` is a method; one without a receiver
 is an associated function. Types cannot be reopened, and foreign packages
-cannot add inherent functions. Opaque bodies expose no representation and admit
-only functions and associated constants; semicolon-only opaques remain legal.
-Associated constants use the same distinct `const` starter in every type body
-and do not expose representation. Semantic checking rejects a declaration that
-has neither a value nor compiler/foreign authority to supply one.
+cannot add inherent functions. Represented opaque bodies expose no source
+representation and admit functions and associated constants; inline opaque
+bodies additionally admit hidden fields. A declaration cannot combine a named
+representation with inline fields, and semicolon-only opaques remain legal.
+Associated constants use the same distinct `const` starter in every type body.
+Semantic checking rejects a declaration that has neither a value nor
+compiler/foreign authority to supply one.
 
 `balanced_token_subtree` is a nonempty lossless token sequence whose nested
 parentheses, brackets, and braces are balanced. A comma or closing bracket at

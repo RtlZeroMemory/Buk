@@ -380,6 +380,311 @@ module internal ProjectionGenericVerify =
             |> List.map (fun definition -> definition.DefinitionKey, definition)
             |> Map.ofList
 
+        let applicationPrefixes =
+            allTypeApplications
+            |> List.sortByDescending (fun application -> (StableKey.value application.TypeKey).Length)
+
+        let declarationShape key =
+            Map.tryFind key declarationsByKey
+            |> Option.bind (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration shape -> Some shape
+                | _ -> None)
+
+        let canonicalTypeKey key =
+            allTypeApplicationsByKey
+            |> Map.tryFind key
+            |> Option.map _.TemplateKey
+            |> Option.defaultValue key
+
+        let canonicalFieldKey key =
+            let value = StableKey.value key
+
+            applicationPrefixes
+            |> List.tryPick (fun application ->
+                let prefix = StableKey.value application.TypeKey + "/"
+
+                if value.StartsWith(prefix, StringComparison.Ordinal) then
+                    StableKey.create (
+                        StableKey.value application.TemplateKey
+                        + value.Substring((StableKey.value application.TypeKey).Length)
+                    )
+                    |> Result.toOption
+                else
+                    None)
+            |> Option.defaultValue key
+
+        let boundaryOwner key =
+            declarationShape key
+            |> Option.exists (fun shape ->
+                shape.Sealed
+                || (match shape.Kind with
+                    | OpaqueContract _
+                    | OpaqueInlineContract -> true
+                    | _ -> false))
+
+        let receiverMode key =
+            let templateKey =
+                allTypeApplicationsByKey
+                |> Map.tryFind key
+                |> Option.map _.TemplateKey
+                |> Option.defaultValue key
+
+            match BuiltinTypeIdentity.tryParseStableKey (StableKey.value templateKey) with
+            | Some BuiltinTypeIdentity.View -> OpaqueView
+            | Some BuiltinTypeIdentity.MutView -> OpaqueMutView
+            | _ -> OpaqueDirect
+
+        let opaqueField key =
+            let key = canonicalFieldKey key
+            let value = StableKey.value key
+            let fieldMarker = "/field/"
+            let fieldIndex = value.IndexOf(fieldMarker, StringComparison.Ordinal)
+
+            if fieldIndex < 0 then
+                None
+            else
+                let prefix = value.Substring(0, fieldIndex)
+                let caseMarker = "/case/"
+                let caseIndex = prefix.IndexOf(caseMarker, StringComparison.Ordinal)
+
+                let ownerText =
+                    if caseIndex < 0 then
+                        prefix
+                    else
+                        prefix.Substring(0, caseIndex)
+
+                match StableKey.create ownerText with
+                | Ok owner when boundaryOwner owner -> Some(owner, key)
+                | _ -> None
+
+        let rec opaqueFieldRoot node =
+            match node.Kind, node.Keys with
+            | "field-get", [ key ] ->
+                match opaqueField key with
+                | Some(owner, field) ->
+                    let mode =
+                        node.Children
+                        |> List.tryHead
+                        |> Option.map (fun receiver -> receiverMode receiver.NodeTypeKey)
+                        |> Option.defaultValue OpaqueDirect
+
+                    Some(owner, field, mode)
+                | None -> node.Children |> List.tryPick opaqueFieldRoot
+            | _ -> node.Children |> List.tryPick opaqueFieldRoot
+
+        let mergeFacts
+            (leftConstruction, leftFields, leftOperations)
+            (rightConstruction, rightFields, rightOperations)
+            =
+            Set.union leftConstruction rightConstruction,
+            Set.union leftFields rightFields,
+            Set.union leftOperations rightOperations
+
+        let addField operation (construction, fields, operations) node =
+            match opaqueFieldRoot node with
+            | Some(owner, field, mode) ->
+                construction, Set.add (owner, field) fields, Set.add (owner, field, mode, operation) operations
+            | None -> construction, fields, operations
+
+        let rec takesPattern node =
+            (node.Kind = "pattern.binding" && node.Flags = [ true ])
+            || (node.Children |> List.exists takesPattern)
+
+        let rec bindsPattern node =
+            node.Kind = "pattern.binding" || (node.Children |> List.exists bindsPattern)
+
+        let caseTakeFacts node =
+            match node.Keys with
+            | [ typeKey; caseKey ] ->
+                let owner = canonicalTypeKey typeKey
+                let caseKey = canonicalFieldKey caseKey
+
+                match declarationShape owner with
+                | Some shape when shape.Sealed ->
+                    shape.Cases
+                    |> List.tryFind (fun case' -> nestedKey owner "case" case'.Name = Some caseKey)
+                    |> Option.filter (fun case' -> case'.Fields.Length = node.Children.Length)
+                    |> Option.map (fun case' ->
+                        List.zip case'.Fields node.Children
+                        |> List.fold
+                            (fun (construction, fields, operations) ((field: FieldContract), nested) ->
+                                if
+                                    takesPattern nested
+                                    || (bindsPattern nested && not (dispositionCopy field.TypeKey))
+                                then
+                                    match nestedKey caseKey "field" field.Name with
+                                    | Some fieldKey ->
+                                        construction,
+                                        Set.add (owner, fieldKey) fields,
+                                        Set.add (owner, fieldKey, OpaqueDirect, AccessTake) operations
+                                    | None -> construction, fields, operations
+                                else
+                                    construction, fields, operations)
+                            (Set.empty, Set.empty, Set.empty))
+                    |> Option.defaultValue (Set.empty, Set.empty, Set.empty)
+                | _ -> Set.empty, Set.empty, Set.empty
+            | _ -> Set.empty, Set.empty, Set.empty
+
+        let rec patternCaseFacts node =
+            let nested =
+                node.Children
+                |> List.map patternCaseFacts
+                |> List.fold mergeFacts (Set.empty, Set.empty, Set.empty)
+
+            if node.Kind = "pattern.case" then
+                mergeFacts nested (caseTakeFacts node)
+            else
+                nested
+
+        let rec subjectRoot node =
+            match node.Kind, node.Numbers, node.Children with
+            | "local", [ local ], _ -> Some local
+            | "field-get", _, receiver :: _
+            | "transfer", _, receiver :: _
+            | "pass", _, receiver :: _ -> subjectRoot receiver
+            | _ -> None
+
+        let borrowedSubject (definition: GenericDefinition) node =
+            receiverMode node.NodeTypeKey <> OpaqueDirect
+            || (not (dispositionCopy node.NodeTypeKey)
+                && subjectRoot node
+                   |> Option.exists (fun local ->
+                       local >= 0L
+                       && local < int64 definition.Parameters.Length
+                       && definition.Parameters[int local].Mode = Look))
+
+        let rec opaqueFacts (definition: GenericDefinition) node =
+            let nested =
+                node.Children
+                |> List.map (opaqueFacts definition)
+                |> List.fold mergeFacts (Set.empty, Set.empty, Set.empty)
+
+            let direct =
+                match node.Kind, node.Keys, node.Flags, node.Texts, node.Children with
+                | "product", [ typeKey ], _, _, _ ->
+                    let owner = canonicalTypeKey typeKey
+
+                    if boundaryOwner owner then
+                        Set.singleton owner, Set.empty, Set.empty
+                    else
+                        Set.empty, Set.empty, Set.empty
+                | "sum-case", typeKey :: _, _, _, _ ->
+                    let owner = canonicalTypeKey typeKey
+
+                    if boundaryOwner owner then
+                        Set.singleton owner, Set.empty, Set.empty
+                    else
+                        Set.empty, Set.empty, Set.empty
+                | "field-get", _, _, _, _ ->
+                    let operation =
+                        if receiverMode node.NodeTypeKey = OpaqueMutView then
+                            AccessChange
+                        else
+                            AccessLook
+
+                    addField operation (Set.empty, Set.empty, Set.empty) node
+                | "pass", _, _, [ "change" ], child :: _ ->
+                    addField AccessChange (Set.empty, Set.empty, Set.empty) child
+                | "pass", _, _, [ "take" ], child :: _ -> addField AccessTake (Set.empty, Set.empty, Set.empty) child
+                | "transfer", _, [ true ], _, child :: _ -> addField AccessTake (Set.empty, Set.empty, Set.empty) child
+                | "statement.field-assign", _, _, _, target :: _ ->
+                    addField AccessChange (Set.empty, Set.empty, Set.empty) target
+                | "match", _, _, _, subject :: arms when not (borrowedSubject definition subject) ->
+                    arms
+                    |> List.choose (fun arm -> arm.Children |> List.tryHead)
+                    |> List.map patternCaseFacts
+                    |> List.fold mergeFacts (Set.empty, Set.empty, Set.empty)
+                | "is", _, _, _, [ subject; pattern ] when not (borrowedSubject definition subject) ->
+                    patternCaseFacts pattern
+                | _ -> Set.empty, Set.empty, Set.empty
+
+            mergeFacts nested direct
+
+        let invalidDefinitionOpaqueAccess (definition: GenericDefinition) =
+            let construction, fields, operations =
+                definition.Body
+                |> List.map (opaqueFacts definition)
+                |> List.fold mergeFacts (Set.empty, Set.empty, Set.empty)
+
+            let expected =
+                if construction.IsEmpty && fields.IsEmpty && operations.IsEmpty then
+                    None
+                else
+                    Some
+                        { Construction = construction |> Set.toList
+                          Fields = fields |> Set.toList
+                          Operations = operations |> Set.toList }
+
+            let definitionModule =
+                let declared =
+                    Map.tryFind definition.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
+
+                let capsuleModule =
+                    Map.tryFind capsule.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
+
+                let text = StableKey.value definition.DefinitionKey
+                let memberIndex = text.LastIndexOf("/member/", StringComparison.Ordinal)
+
+                if memberIndex < 0 then
+                    declared
+                else
+                    StableKey.create (text.Substring(0, memberIndex))
+                    |> Result.toOption
+                    |> Option.bind (fun applicationOwner ->
+                        allTypeApplicationsByKey
+                        |> Map.tryFind applicationOwner
+                        |> Option.bind (fun application ->
+                            if
+                                not (
+                                    (StableKey.value application.TemplateKey)
+                                        .StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
+                                )
+                            then
+                                None
+                            else
+                                match Map.tryFind application.TemplateKey declarationsByKey with
+                                | Some owner when capsuleModule = Some owner.ModuleKey -> Some owner.ModuleKey
+                                | _ -> None))
+                    |> Option.orElse declared
+
+            let rec foreignPatternTake node =
+                let foreignOwner =
+                    match node.Kind, node.Keys with
+                    | ("pattern.case" | "pattern.product"), typeKey :: _ when takesPattern node ->
+                        let owner = canonicalTypeKey typeKey
+
+                        if boundaryOwner owner then
+                            match definitionModule, Map.tryFind owner declarationsByKey with
+                            | Some moduleKey, Some declaration -> moduleKey <> declaration.ModuleKey
+                            | _ -> true
+                        else
+                            false
+                    | _ -> false
+
+                foreignOwner || (node.Children |> List.exists foreignPatternTake)
+
+            let rowMismatch = definition.OpaqueAccess <> expected
+
+            let foreignConstruction =
+                construction
+                |> Set.exists (fun owner ->
+                    match definitionModule, Map.tryFind owner declarationsByKey with
+                    | Some moduleKey, Some declaration -> moduleKey <> declaration.ModuleKey
+                    | _ -> true)
+
+            let foreignTake =
+                operations
+                |> Set.exists (fun (owner, _, _, operation) ->
+                    operation = AccessTake
+                    && (match definitionModule, Map.tryFind owner declarationsByKey with
+                        | Some moduleKey, Some declaration -> moduleKey <> declaration.ModuleKey
+                        | _ -> true))
+
+            let foreignPattern = definition.Body |> List.exists foreignPatternTake
+
+            rowMismatch || foreignConstruction || foreignPattern || foreignTake
+
         let constantKeys =
             (allDeclarations
              |> List.collect (fun declaration ->
@@ -1033,6 +1338,8 @@ module internal ProjectionGenericVerify =
                     Some $"node {node.Kind}"
             elif invalidGenerativeDefinition definition then
                 Some "generative"
+            elif invalidDefinitionOpaqueAccess definition then
+                Some "opaque-access"
             elif invalidDefinitionAccess definition then
                 Some "access"
             elif invalidDefinitionDispositions definition then

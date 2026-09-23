@@ -80,7 +80,7 @@ module internal MirCleanupVerification =
             match value.Kind with
             | MirLoadLocal local -> Some local
             | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _)
+            | MirCasePayload(receiver, _, _, _)
             | MirBinary(receiver, MirFixedArrayIndex, _)
             | MirUnary(MirViewRead, receiver)
             | MirOpaquePack(_, receiver)
@@ -203,7 +203,7 @@ module internal MirCleanupVerification =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> valueLocals nested
+            | MirCasePayload(nested, _, _, _) -> valueLocals nested
             | MirBinary(left, _, right) -> valueLocals left @ valueLocals right
             | MirProduct(_, fields) -> fields |> List.collect (snd >> valueLocals)
             | MirFixedArrayValue values -> many values
@@ -231,7 +231,7 @@ module internal MirCleanupVerification =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> retiredLocals nested
+            | MirCasePayload(nested, _, _, _) -> retiredLocals nested
             | MirBinary(left, _, right) -> retiredLocals left @ retiredLocals right
             | MirProduct(_, fields) -> fields |> List.collect (snd >> retiredLocals)
             | MirFixedArrayValue values -> many values
@@ -350,7 +350,7 @@ module internal MirCleanupVerification =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> evaluateValue stack nested
+            | MirCasePayload(nested, _, _, _) -> evaluateValue stack nested
             | MirSumCase(_, _, values) -> evaluateMany values
             | MirClosedThunk(_, captures, _, _, _) -> evaluateArguments stack (captures |> List.map snd)
             | MirBinary(left, _, right) -> evaluateValue (evaluateValue stack left) right
@@ -732,7 +732,7 @@ module internal MirCleanupVerification =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> containsTransfer nested
+            | MirCasePayload(nested, _, _, _) -> containsTransfer nested
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirStructuredCallbackScope(_, values)
@@ -760,7 +760,7 @@ module internal MirCleanupVerification =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> mayExit nested
+            | MirCasePayload(nested, _, _, _) -> mayExit nested
             | MirBinary(left, _, right) -> mayExit left || mayExit right
             | MirProduct(_, fields) -> fields |> List.exists (snd >> mayExit)
             | MirFixedArrayValue values -> values |> List.exists mayExit
@@ -811,7 +811,7 @@ module internal MirCleanupVerification =
         | MirUnary(_, nested)
         | MirField(nested, _)
         | MirCaseTest(nested, _)
-        | MirCasePayload(nested, _, _) -> validTransferValue false nested
+        | MirCasePayload(nested, _, _, _) -> validTransferValue false nested
         | MirBinary(left, MirListAddReserved, right) -> validTransferValue false left && validTransferValue true right
         | MirBinary(left, _, right) -> validTransferValue false left && validTransferValue false right
         | MirProduct(_, fields) ->
@@ -847,7 +847,7 @@ module internal MirCleanupVerification =
                 |> Option.bind (fun definition ->
                     definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
                 |> Option.map (fun _ -> path @ [ Choice1Of2 field ]))
-        | MirCasePayload(receiver, caseId, field) ->
+        | MirCasePayload(receiver, caseId, field, _) ->
             projectionPath context local ownerType receiver
             |> Option.bind (fun path ->
                 Map.tryFind receiver.Type context.Definitions
@@ -870,11 +870,11 @@ module internal MirCleanupVerification =
             |> Option.map (fun replaced ->
                 { value with
                     Kind = MirField(replaced, field) })
-        | MirCasePayload(receiver, caseId, field) ->
+        | MirCasePayload(receiver, caseId, field, consuming) ->
             replaceLocalRoot source target receiver
             |> Option.map (fun replaced ->
                 { value with
-                    Kind = MirCasePayload(replaced, caseId, field) })
+                    Kind = MirCasePayload(replaced, caseId, field, consuming) })
         | _ -> None
 
     let caseHasOnlyCopyFields (context: MirRetirementFacts) receiverType caseId =
@@ -919,6 +919,13 @@ module internal MirCleanupVerification =
                 match definition.Kind with
                 | MirStruct
                 | MirTuple _ ->
+                    exactFields
+                        (fun field ->
+                            function
+                            | Choice1Of2 head :: tail when head = field.FieldId -> Some tail
+                            | _ -> None)
+                        definition.Fields
+                | MirOpaque _ when definition.InlineOpaque ->
                     exactFields
                         (fun field ->
                             function
@@ -1035,7 +1042,7 @@ module internal MirCleanupVerification =
                         match value with
                         | { Kind = MirLoadLocal local } -> Some local
                         | { Kind = MirField(receiver, _) }
-                        | { Kind = MirCasePayload(receiver, _, _) } -> projectionRoot receiver
+                        | { Kind = MirCasePayload(receiver, _, _, _) } -> projectionRoot receiver
                         | _ -> None
 
                     let borrowedPatternLocals =
@@ -1142,7 +1149,7 @@ module internal MirCleanupVerification =
                         match value.Kind with
                         | MirLoadLocal local -> Some(local, value.Type)
                         | MirField(receiver, _)
-                        | MirCasePayload(receiver, _, _) -> storageRoot receiver
+                        | MirCasePayload(receiver, _, _, _) -> storageRoot receiver
                         | _ -> None
 
                     let rec hasRawOwnerConstituent (value: MirValue) =
@@ -1177,7 +1184,7 @@ module internal MirCleanupVerification =
                         | MirUnary(_, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> containsRetiringTransfer nested
+                        | MirCasePayload(nested, _, _, _) -> containsRetiringTransfer nested
                         | MirCall(_, values)
                         | MirInterfaceCall(_, _, _, values, _)
                         | MirSumCase(_, _, values) -> any values

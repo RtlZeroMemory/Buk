@@ -290,7 +290,7 @@ primitive-evidence attributes are unchanged. Type moves are recorded in
 [test-suite-mapping.md](test-suite-mapping.md).
 
 ```powershell
-pwsh ./tools/buk.ps1 test
+pwsh ./tools/buk.ps1 test -FullSuite
 pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Filter 'Category=HirVerifier'
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
@@ -304,6 +304,14 @@ full-suite TRX instead of compiling and running them again. Coverage, failure
 propagation and TRX provenance stay the same; only redundant execution is
 removed. Isolated category runs still execute when there is no prior unfiltered
 suite in that profile.
+
+An ordinary `test` call requires a `-Filter`, `-Slice`, or explicit `-FullSuite`.
+Use the smallest test that distinguishes an edit, then an affected interaction
+matrix at a coherent checkpoint. The harness verifies content and Release outputs
+before reuse: documentation edits reuse compilation, a test-source edit rebuilds
+the test project, and changed project references rebuild affected dependents.
+Runtime-read inputs still invalidate test evidence. The final strict profile
+does its complete settled qualification once.
 
 
 ## Tooling product acceptance

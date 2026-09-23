@@ -327,6 +327,9 @@ module internal HirLowering =
         { TypeId = definition.TypeId
           Name = definition.Name
           Representation = definition.Representation
+          Sealed = definition.Sealed
+          InlineOpaque = definition.InlineOpaque
+          ModuleOwned = definition.ModuleOwned
           MoveOnlyRoot = definition.MoveOnlyRoot
           MustDropRoot = definition.MustDropRoot
           NoSendRoot = definition.NoSendRoot
@@ -521,7 +524,13 @@ module internal HirLowering =
               EntersRuntimeHost = import.EntersRuntimeHost
               AsyncAbiDigest = import.AsyncAbiDigest
               Relations = import.Relations
-              AccessSummary = import.AccessSummary }
+              AccessSummary = import.AccessSummary
+              OpaqueAccess =
+                import.OpaqueAccess
+                |> Option.map (fun access ->
+                    { Construction = access.Construction
+                      Fields = access.Fields
+                      Operations = access.Operations }) }
 
         { Context = program.Module.Context
           ModuleName = program.Module.Name
@@ -597,6 +606,7 @@ module internal HirLowering =
                   Concrete = application.Concrete })
           ImportedFunctions = program.Module.ImportedFunctions |> List.map lowerImportedFunction
           ImportedFunctionTemplates = program.Module.ImportedFunctionTemplates |> List.map lowerImportedFunction
+          ImportedFunctionTemplateBodyIds = Set.empty
           Interfaces =
             program.Module.Interfaces
             |> List.map (fun interface' ->
@@ -721,6 +731,11 @@ module internal HirLowering =
                 Map.empty
                 Map.empty
                 Map.empty
+                Map.empty
+                Map.empty
+                Set.empty
+                Set.empty
+                Set.empty
           Bodies = program.Module.Functions |> List.map lowerBody }
         |> sealPrimitiveAuthority
 
@@ -742,6 +757,7 @@ module internal HirLowering =
           FunctionApplications = []
           ImportedFunctions = []
           ImportedFunctionTemplates = []
+          ImportedFunctionTemplateBodyIds = Set.empty
           Interfaces = []
           Conformances = []
           OpaqueInterfaces = []
@@ -762,4 +778,9 @@ module internal HirLowering =
                 Map.empty
                 Map.empty
                 Map.empty
+                Map.empty
+                Map.empty
+                Set.empty
+                Set.empty
+                Set.empty
           Bodies = bodies }

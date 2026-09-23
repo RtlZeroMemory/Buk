@@ -54,6 +54,7 @@ type TokenKind =
     | NotKeyword
     | AndKeyword
     | OrKeyword
+    | SealedKeyword
     | StructKeyword
     | ViewKeyword
     | EnumKeyword
@@ -268,6 +269,7 @@ and ExpressionSyntax =
     | NameExpression of Token
     | CaseExpression of Token option * TextRange
     | PassingExpression of PassingMode * ExpressionSyntax * TextRange
+    | WithUpdateExpression of PassingMode * ExpressionSyntax * (Token option * ExpressionSyntax) list * TextRange
     | FailExpression of ExpressionSyntax * TextRange
     | CatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | AttemptExpression of ExpressionSyntax * TextRange
@@ -370,6 +372,7 @@ type FieldSyntax =
 type TypeDeclarationSyntax =
     { Attributes: Token list
       ExportKeyword: Token option
+      Sealed: bool
       Kind: TypeDeclarationKindSyntax
       Name: Token option
       GenericParameters: GenericParameterSyntax list
@@ -507,6 +510,7 @@ module Lexer =
         | "not" -> NotKeyword
         | "and" -> AndKeyword
         | "or" -> OrKeyword
+        | "sealed" -> SealedKeyword
         | "struct" -> StructKeyword
         | "view" -> ViewKeyword
         | "enum" -> EnumKeyword
@@ -783,6 +787,7 @@ module Parser =
         | NameExpression token -> token.Range.Start
         | CaseExpression(_, range)
         | PassingExpression(_, _, range)
+        | WithUpdateExpression(_, _, _, range)
         | FailExpression(_, range)
         | CatchExpression(_, _, range)
         | AttemptExpression(_, range)
@@ -847,6 +852,9 @@ module Parser =
 
         let previous () = tokens[Math.Max(0, position - 1)]
         let at kind = (current ()).Kind = kind
+
+        let atNext kind =
+            position + 1 < tokens.Length && tokens[position + 1].Kind = kind
 
         let advance () =
             let token = current ()
@@ -1745,7 +1753,31 @@ module Parser =
             elif at ChangeKeyword || at TakeKeyword then
                 let token = advance ()
                 let mode = if token.Kind = ChangeKeyword then Change else Take
-                PassingExpression(mode, parseUnary (), rangeFrom token.Range.Start)
+                let operand = parseUnary ()
+
+                if mode = Take && at Identifier && (current ()).Text = "with" then
+                    advance () |> ignore
+                    expect "SYN027" LeftBrace "expected '{' after 'with'" |> ignore
+                    let fields = ResizeArray<Token option * ExpressionSyntax>()
+
+                    while not (at RightBrace) && not (at EndOfFile) do
+                        let name = expect "SYN023" Identifier "expected field name"
+                        expect "SYN024" Colon "expected ':' after field name" |> ignore
+                        fields.Add(name, parseExpression ())
+
+                        if at Comma then
+                            advance () |> ignore
+                        elif not (at RightBrace) then
+                            diagnostics.Add(
+                                { Id = "SYN025"
+                                  Range = (current ()).Range
+                                  Message = "expected ',' between fields" }
+                            )
+
+                    expect "SYN026" RightBrace "expected '}' after with-update" |> ignore
+                    WithUpdateExpression(mode, operand, fields |> Seq.toList, rangeFrom token.Range.Start)
+                else
+                    PassingExpression(mode, operand, rangeFrom token.Range.Start)
             elif at Minus then
                 let start = (advance ()).Range.Start in UnaryExpression(Negate, parseUnary (), rangeFrom start)
             elif at NotKeyword then
@@ -3179,7 +3211,14 @@ module Parser =
                       GenericParameters = genericParameters
                       Value = value
                       Range = rangeFrom start }
-            elif at StructKeyword then
+            elif at StructKeyword || (at SealedKeyword && atNext StructKeyword) then
+                let sealed' =
+                    if at SealedKeyword then
+                        advance () |> ignore
+                        true
+                    else
+                        false
+
                 advance () |> ignore
                 let name = expect "SYN027" Identifier "expected struct name"
                 let genericParameters = parseGenericParameters ()
@@ -3233,6 +3272,7 @@ module Parser =
                 types.Add(
                     { Attributes = attributes
                       ExportKeyword = exportKeyword
+                      Sealed = sealed'
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
                       GenericParameters = genericParameters
@@ -3244,7 +3284,20 @@ module Parser =
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
-            elif not view && (at EnumKeyword || at UnionKeyword || at FlagsKeyword) then
+            elif
+                not view
+                && (at EnumKeyword
+                    || at UnionKeyword
+                    || at FlagsKeyword
+                    || (at SealedKeyword && atNext UnionKeyword))
+            then
+                let sealed' =
+                    if at SealedKeyword then
+                        advance () |> ignore
+                        true
+                    else
+                        false
+
                 let kind =
                     if at UnionKeyword then
                         advance () |> ignore
@@ -3345,6 +3398,7 @@ module Parser =
                 types.Add(
                     { Attributes = attributes
                       ExportKeyword = exportKeyword
+                      Sealed = sealed'
                       Kind = kind
                       Name = name
                       GenericParameters = genericParameters
@@ -3371,6 +3425,7 @@ module Parser =
 
                 let methods = ResizeArray<FunctionSyntax>()
                 let memberConstants = ResizeArray<ConstantSyntax>()
+                let fields = ResizeArray<FieldSyntax>()
 
                 if at LeftBrace then
                     advance () |> ignore
@@ -3386,6 +3441,28 @@ module Parser =
                             methods.Add(parseFunction methodAttributes methodExport methodStart)
                         elif at ConstKeyword then
                             memberConstants.Add(parseInherentConstant methodAttributes methodExport methodStart)
+                        elif at Identifier && atNext Colon then
+                            if not methodAttributes.IsEmpty then
+                                diagnostics.Add
+                                    { Id = "SYN082"
+                                      Range = methodAttributes.Head.Range
+                                      Message = "attributes are only valid on functions" }
+
+                            if methodExport.IsSome then
+                                diagnostics.Add
+                                    { Id = "SYN075"
+                                      Range = methodExport.Value.Range
+                                      Message = "opaque fields inherit type visibility" }
+
+                            let fieldName = expect "SYN029" Identifier "expected field name"
+                            expect "SYN196" Colon "expected ':' after field name" |> ignore
+                            let fieldType = parseType ()
+                            expect "SYN030" Semicolon "expected ';' after field" |> ignore
+
+                            fields.Add
+                                { Type = fieldType
+                                  Name = fieldName
+                                  Range = rangeFrom methodStart }
                         else
                             diagnostics.Add
                                 { Id = "SYN084"
@@ -3402,12 +3479,13 @@ module Parser =
                 types.Add(
                     { Attributes = attributes
                       ExportKeyword = exportKeyword
+                      Sealed = false
                       Kind = OpaqueDeclaration
                       Name = name
                       GenericParameters = genericParameters
                       Constraints = constraints
                       Representation = representation
-                      Fields = []
+                      Fields = fields |> Seq.toList
                       Cases = []
                       Constants = memberConstants |> Seq.toList
                       Methods = methods |> Seq.toList

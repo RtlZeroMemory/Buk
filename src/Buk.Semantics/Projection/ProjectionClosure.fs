@@ -890,10 +890,16 @@ module internal ProjectionClosure =
                                                 candidates.Head
                                             | copies ->
                                                 let semanticShape declaration =
+                                                    let shape =
+                                                        match declaration.Shape with
+                                                        | TypeDeclaration({ Kind = OpaqueInlineContract } as type') ->
+                                                            TypeDeclaration { type' with Fields = [] }
+                                                        | shape -> shape
+
                                                     declaration.ModuleKey,
                                                     declaration.Name,
                                                     declaration.ConstructorParameters,
-                                                    declaration.Shape,
+                                                    shape,
                                                     declaration.Relations
 
                                                 let semanticCopies = copies |> List.distinctBy semanticShape
@@ -918,7 +924,15 @@ module internal ProjectionClosure =
                                                                 $"BKI217 declaration enrichments for '{StableKey.value key}' disagree"
                                                         )
 
-                                                { semanticCopies.Head with
+                                                let preferred =
+                                                    copies
+                                                    |> List.maxBy (fun declaration ->
+                                                        match declaration.Shape with
+                                                        | TypeDeclaration { Kind = OpaqueInlineContract
+                                                                            Fields = fields } -> fields.Length
+                                                        | _ -> 0)
+
+                                                { preferred with
                                                     GenericCapsule = capsules |> List.tryHead
                                                     CodeSymbol = symbols |> List.tryHead })
 
@@ -1007,6 +1021,7 @@ module internal ProjectionClosure =
                                                     | ScalarConstantArgumentContract term ->
                                                         scalarConstantDependencies term
                                                     | OpaqueContract payload -> [ payload ]
+                                                    | OpaqueInlineContract -> []
                                                     | CFunctionPointerContract(_, parameters, result) ->
                                                         result :: parameters
                                                     | CallableTypeContract(_,
@@ -1165,6 +1180,7 @@ module internal ProjectionClosure =
                                              | ScalarConstantArgumentContract term ->
                                                  scalarConstantDependencies term
                                              | OpaqueContract key -> [ key ]
+                                             | OpaqueInlineContract -> []
                                              | CFunctionPointerContract(_, parameters, result) ->
                                                  result :: parameters
                                              | CallableTypeContract(_,
@@ -1528,7 +1544,30 @@ module internal ProjectionClosure =
 
                                         let closureDeclarations =
                                             capsule.PrivateDeclarations @ allDeclarations
-                                            |> canonicalBy _.DeclarationKey "generic closure declarations"
+                                            |> List.groupBy _.DeclarationKey
+                                            |> List.map (fun (_, copies) ->
+                                                let redacted declaration =
+                                                    match declaration.Shape with
+                                                    | TypeDeclaration({ Kind = OpaqueInlineContract } as shape) ->
+                                                        { declaration with
+                                                            Shape = TypeDeclaration { shape with Fields = [] } }
+                                                    | _ -> declaration
+
+                                                if
+                                                    copies |> List.map redacted |> List.distinct |> List.length > 1
+                                                then
+                                                    projectionProblem <-
+                                                        Some(
+                                                            VerificationFailed
+                                                                "BKI217 generic capsules disagree on a shared semantic identity"
+                                                        )
+
+                                                copies
+                                                |> List.maxBy (fun declaration ->
+                                                    match declaration.Shape with
+                                                    | TypeDeclaration { Kind = OpaqueInlineContract
+                                                                        Fields = fields } -> fields.Length
+                                                    | _ -> 0))
 
                                         for definition in capsule.Definitions do
                                             includeDefinition definition
@@ -2026,6 +2065,22 @@ module internal ProjectionClosure =
                                                     GenericCapsule = Some hash }
                                             | None -> declaration)
 
+                                    let opaqueRepresentations =
+                                        publicDeclarations
+                                        |> List.filter (fun declaration ->
+                                            (match declaration.Shape with
+                                             | TypeDeclaration { Kind = OpaqueInlineContract } -> true
+                                             | _ -> false))
+
+                                    let publicDeclarations =
+                                        publicDeclarations
+                                        |> List.map (fun declaration ->
+                                            match declaration.Shape with
+                                            | TypeDeclaration({ Kind = OpaqueInlineContract } as shape) ->
+                                                { declaration with
+                                                    Shape = TypeDeclaration { shape with Fields = [] } }
+                                            | _ -> declaration)
+
                                     let requiredGenericCapsules = HashSet<ContentHash>()
 
                                     let requireCapsules declarations =
@@ -2064,6 +2119,7 @@ module internal ProjectionClosure =
                                             { Package = package
                                               Cohort = cohort
                                               Declarations = publicDeclarations
+                                              OpaqueRepresentations = opaqueRepresentations
                                               TypeApplications = publicTypeApplications
                                               FixedArrays = publicFixedArrays
                                               Conformances = publicConformances

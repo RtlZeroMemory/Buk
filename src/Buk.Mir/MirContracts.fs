@@ -271,7 +271,7 @@ module internal MirContracts =
                     | MirUnary(_, nested)
                     | MirField(nested, _)
                     | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _)
+                    | MirCasePayload(nested, _, _, _)
                     | MirAwait nested
                     | MirFixedArrayRepeat(nested, _) -> closedTargetsValue nested
                     | MirBinary(left, _, right) -> many [ left; right ]
@@ -651,7 +651,7 @@ module internal MirContracts =
                     | MirUnary(_, nested)
                     | MirField(nested, _)
                     | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _)
+                    | MirCasePayload(nested, _, _, _)
                     | MirAwait nested
                     | MirFixedArrayRepeat(nested, _) -> nestedValue nested
                     | MirBinary(left, _, right) -> many [ left; right ]
@@ -1833,7 +1833,7 @@ module internal MirContracts =
             | MirUnary(_, nested)
             | MirField(nested, _)
             | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _) -> opaquePacks nested
+            | MirCasePayload(nested, _, _, _) -> opaquePacks nested
             | MirBinary(left, _, right) -> opaquePacks left @ opaquePacks right
             | MirProduct(_, fields) -> fields |> List.collect (snd >> opaquePacks)
             | MirFixedArrayValue values -> many values
@@ -2122,7 +2122,7 @@ module internal MirContracts =
                 | MirUnary(_, nested)
                 | MirField(nested, _)
                 | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _) -> noErasedPack nested
+                | MirCasePayload(nested, _, _, _) -> noErasedPack nested
                 | MirBinary(left, _, right) -> noErasedPack left && noErasedPack right
                 | MirProduct(_, fields) -> fields |> List.forall (snd >> noErasedPack)
                 | MirFixedArrayValue values -> values |> List.forall noErasedPack
@@ -3355,7 +3355,7 @@ module internal MirContracts =
                 | MirUnary(_, nested)
                 | MirField(nested, _)
                 | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _)
+                | MirCasePayload(nested, _, _, _)
                 | MirAwait nested
                 | MirFixedArrayRepeat(nested, _) -> owners nested
                 | MirBinary(left, _, right) -> many [ left; right ]
@@ -3494,6 +3494,10 @@ module internal MirContracts =
              || definition.Cases.IsEmpty
              || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
          | MirUnion -> not definition.Fields.IsEmpty
+         | MirOpaque representation when definition.InlineOpaque ->
+             definition.Fields.IsEmpty
+             || representation <> builtins.Unit
+             || not definition.Cases.IsEmpty
          | MirOpaque representation ->
              definition.Fields.Length <> 1
              || definition.Fields.Head.Type <> representation
@@ -3618,42 +3622,7 @@ module internal MirContracts =
         if relationInferenceProblem.IsSome then
             Error relationInferenceProblem.Value
         elif invalidTransferPlacement then
-            let retirements =
-                effectiveFunctions
-                |> List.collect (fun function' ->
-                    function'.Blocks
-                    |> List.collect (fun block ->
-                        block.Instructions
-                        |> List.indexed
-                        |> List.choose (fun (index, instruction) ->
-                            match instruction with
-                            | MirRetireLocal(local, ownerType) ->
-                                let moved =
-                                    block.Instructions
-                                    |> List.take index
-                                    |> List.choose (function
-                                        | MirStoreLocal(_, { Kind = MirField({ Kind = MirLoadLocal owner }, field) }) when
-                                            owner = local
-                                            ->
-                                            Some(FieldId.value field)
-                                        | _ -> None)
-
-                                let fields =
-                                    Map.tryFind ownerType typeDefinitions
-                                    |> Option.map (fun definition ->
-                                        definition.Fields |> List.map (fun field -> FieldId.value field.FieldId))
-
-                                Some(
-                                    FunctionId.value function'.FunctionId,
-                                    BlockId.value block.Id,
-                                    LocalId.value local,
-                                    TypeId.value ownerType,
-                                    fields,
-                                    moved
-                                )
-                            | _ -> None)))
-
-            Error $"MIR056 invalid storage transfer placement phase={expectedPhase} retirements={retirements}"
+            Error "MIR056 invalid storage transfer placement"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then

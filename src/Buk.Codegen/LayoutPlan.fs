@@ -180,6 +180,7 @@ module internal LayoutPlanning =
                         | Some facts -> [ facts.IntegerType ]
                         | None -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                    | MirOpaque _ when definition.InlineOpaque -> definition.Fields |> List.map _.Type
                     | MirOpaque representation -> [ representation ]
                     | MirSmallListIterator owner -> [ owner ]
                     | MirAtomic payload -> [ payload ]
@@ -529,6 +530,7 @@ module internal LayoutPlanning =
                     | Some facts -> [ facts.IntegerType ]
                     | None -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                | MirOpaque _ when definition.InlineOpaque -> definition.Fields |> List.map _.Type
                 | MirOpaque representation -> [ representation ]
                 | MirSmallListIterator owner -> [ owner ]
                 | MirAtomic payload -> [ payload ]

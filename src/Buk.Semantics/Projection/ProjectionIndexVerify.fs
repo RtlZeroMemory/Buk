@@ -1939,6 +1939,8 @@ module internal ProjectionIndexVerify =
                     | AuthenticatedOpaque, OpaqueContract payload ->
                         BuiltinTypeIdentity.tryParseStableKey (StableKey.value payload) = Some BuiltinTypeIdentity.I32
                     | _ -> false)
+                && not type'.Sealed
+                && not type'.InlineOpaque
                 && type'.Representation.IsNone
                 && not type'.MoveOnlyRoot
                 && not type'.MustDropRoot
@@ -1972,6 +1974,78 @@ module internal ProjectionIndexVerify =
                 term
             |> Result.map ((=) term)
             |> Result.defaultValue false
+
+        let validOpaqueAccess (declaration: DeclarationContract) =
+            let ownerType key =
+                Map.tryFind key byKey
+                |> Option.bind (fun owner ->
+                    if owner.ModuleKey <> declaration.ModuleKey then
+                        None
+                    else
+                        match owner.Shape with
+                        | TypeDeclaration type' when
+                            type'.Sealed
+                            || (match type'.Kind with
+                                | OpaqueContract _
+                                | OpaqueInlineContract -> true
+                                | _ -> false)
+                            ->
+                            Some type'
+                        | _ -> None)
+
+            let fieldSegment index name =
+                match name with
+                | "" -> $"item{index}"
+                | "<representation>" -> "representation"
+                | name -> name
+
+            let fieldKeys owner (type': TypeDeclarationContract) =
+                let fieldKeysFor owner =
+                    let productFields =
+                        match type'.Kind with
+                        | OpaqueContract _ -> [ $"{StableKey.value owner}/field/Value" ]
+                        | _ ->
+                            type'.Fields
+                            |> List.mapi (fun index field ->
+                                let segment =
+                                    match type'.Kind with
+                                    | OpaqueInlineContract -> $"Item{index + 1}"
+                                    | _ -> fieldSegment index field.Name
+
+                                $"{StableKey.value owner}/field/{segment}")
+
+                    let caseFields =
+                        type'.Cases
+                        |> List.collect (fun case ->
+                            case.Fields
+                            |> List.mapi (fun index field ->
+                                $"{StableKey.value owner}/case/{case.Name}/field/{fieldSegment index field.Name}"))
+
+                    productFields @ caseFields
+
+                Set.ofList (fieldKeysFor owner)
+
+            function
+            | None -> true
+            | Some access ->
+                let valid =
+                    access.Construction |> List.distinct = access.Construction
+                    && access.Fields |> List.distinct = access.Fields
+                    && access.Operations |> List.distinct = access.Operations
+                    && access.Construction |> List.forall (ownerType >> Option.isSome)
+                    && access.Fields
+                       |> List.forall (fun (owner, field) ->
+                           ownerType owner
+                           |> Option.exists (fun type' -> Set.contains (StableKey.value field) (fieldKeys owner type')))
+                    && access.Operations
+                       |> List.forall (fun (owner, field, mode, operation) ->
+                           (mode = OpaqueDirect || mode = OpaqueView || mode = OpaqueMutView)
+                           && (operation = AccessLook || operation = AccessChange || operation = AccessTake)
+                           && (ownerType owner
+                               |> Option.exists (fun type' ->
+                                   Set.contains (StableKey.value field) (fieldKeys owner type'))))
+
+                valid
 
         let shapeProblem (declaration: DeclarationContract) =
             match declaration.Shape with
@@ -2104,7 +2178,21 @@ module internal ProjectionIndexVerify =
                             || not declaration.ConstructorParameters.IsEmpty
                             || not declaration.Relations.IsEmpty
                             || declaration.CodeSymbol.IsSome
-                        | OpaqueContract payload -> not (validType declaration payload)
+                        | OpaqueContract payload ->
+                            not (validType declaration payload)
+                            || type'.Sealed
+                            || type'.InlineOpaque
+                            || not type'.Fields.IsEmpty
+                            || not type'.Cases.IsEmpty
+                        | OpaqueInlineContract ->
+                            type'.Representation.IsSome
+                            || type'.Sealed
+                            || not type'.InlineOpaque
+                            || type'.Cases.Length <> 0
+                            || type'.Fields.IsEmpty
+                            || (type'.Fields
+                                |> List.mapi (fun index field -> field.Name <> $"Item{index + 1}")
+                                |> List.contains true)
                         | TupleContract elements ->
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || type'.Representation.IsSome
@@ -2146,7 +2234,13 @@ module internal ProjectionIndexVerify =
                             || not (callableType result)
                             || (failure |> Option.exists (callableType >> not))
                             || (parameters |> List.exists (callableType >> not))
-                        | _ -> false)
+                        | _ ->
+                            type'.InlineOpaque
+                            || (type'.Sealed
+                                && (match type'.Kind with
+                                    | StructContract
+                                    | UnionContract -> false
+                                    | _ -> true)))
                 then
                     Some "invalid typed declaration shape"
                 else
@@ -2458,6 +2552,8 @@ module internal ProjectionIndexVerify =
                             function'.Parameters
                             function'.Accesses
                     )
+                    || (declaration.GenericCapsule.IsNone && function'.OpaqueAccess.IsSome)
+                    || not (validOpaqueAccess declaration function'.OpaqueAccess)
                     || not (
                         validLockOrderPathsIndexed
                             byKey

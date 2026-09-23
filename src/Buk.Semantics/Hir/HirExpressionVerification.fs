@@ -51,6 +51,11 @@ type internal HirBodyVerificationContext =
       ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
       InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
       OpaqueByType: Map<TypeId, HirOpaqueInterface>
+      OpaqueAccessRows: Map<FunctionId, HirOpaqueAccess>
+      OpaqueOwnerRows: Map<FunctionId, TypeId>
+      OpaqueOwnedTypes: Set<TypeId>
+      SealedTypes: Set<TypeId>
+      SealedOwnedTypes: Set<TypeId>
       PrimitiveRows: Map<FunctionId, CompilerPrimitive>
       Program: HirProgram
       Templates: Map<TypeId, HirTypeTemplate>
@@ -63,11 +68,62 @@ type internal HirBodyVerificationContext =
 module internal HirExpressionVerification =
     open HirFacts
 
-    let rec verifyPatternWithFacts (context: HirBodyVerificationContext) subjectType locals pattern =
+    let rec private patternHasTake (pattern: HirPattern) =
+        match pattern with
+        | HirBinding(_, true) -> true
+        | HirCasePattern(_, _, payload) -> payload |> List.exists patternHasTake
+        | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasTake)
+        | _ -> false
+
+    let private patternExtractsPayloadTake pattern =
+        match pattern with
+        | HirCasePattern _
+        | HirProductPattern _ -> patternHasTake pattern
+        | _ -> false
+
+    let importedBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
+        let importedFunctionTemplateIds =
+            context.Program.ImportedFunctionTemplates |> List.map _.FunctionId |> Set.ofList
+
+        verifyingBody
+        |> Option.exists (fun body ->
+            importedFunctionTemplateIds.Contains body.FunctionId
+            || (Map.tryFind body.FunctionId context.FunctionApplicationsById
+                |> Option.exists (fun application ->
+                    importedFunctionTemplateIds.Contains application.TemplateFunctionId))
+            || Map.containsKey body.FunctionId context.OpaqueAccessRows)
+
+    let localGenericBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
+        verifyingBody
+        |> Option.exists (fun body ->
+            context.Program.FunctionTemplates
+            |> List.exists (fun template -> template.Body.FunctionId = body.FunctionId))
+
+    let importedGenericBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
+        verifyingBody
+        |> Option.exists (fun body ->
+            context.Program.ImportedFunctionTemplateBodyIds.Contains body.FunctionId
+            || (context.Program.ImportedFunctionTemplates
+                |> List.exists (fun template -> template.FunctionId = body.FunctionId)))
+
+    let sealedOwnedWithFacts context importedBody localGenericBody _importedGenericBody typeId =
+        context.SealedOwnedTypes.Contains typeId
+        || ((importedBody || localGenericBody)
+            && (Map.tryFind typeId context.Applications
+                |> Option.exists (fun application ->
+                    context.SealedOwnedTypes.Contains application.TemplateTypeId
+                    || (Map.tryFind application.TemplateTypeId context.Templates
+                        |> Option.exists (fun template ->
+                            template.Definition.Sealed && template.Definition.ModuleOwned)))))
+        || ((importedBody || localGenericBody)
+            && (Map.tryFind typeId context.TypeDefinitions
+                |> Option.exists (fun definition -> definition.Sealed && definition.ModuleOwned)))
+
+    let rec verifyPatternWithFacts context importedBody importedGenericBody subjectType locals pattern =
         let builtins = context.Builtins
         let cases = context.Cases
         let typeDefinitions = context.TypeDefinitions
-        let verifyPattern = verifyPatternWithFacts (context)
+        let verifyPattern = verifyPatternWithFacts context importedBody importedGenericBody
 
         let patternSubjectType, lendField =
             match Map.tryFind subjectType typeDefinitions |> Option.map _.Kind with
@@ -93,46 +149,55 @@ module internal HirExpressionVerification =
                     |> Option.defaultValue fieldType
             | _ -> subjectType, id
 
-        match pattern with
-        | HirWildcard -> Ok locals
-        | HirBinding(local, _) when not (Map.containsKey local locals) -> Ok(Map.add local (subjectType, false) locals)
-        | HirInt32Pattern _ when subjectType = builtins.I32 -> Ok locals
-        | HirInt32RangePattern(lower, upper, inclusive) when
-            subjectType = builtins.I32 && (lower < upper || (inclusive && lower = upper))
-            ->
-            Ok locals
-        | HirBooleanPattern _ when subjectType = builtins.Bool -> Ok locals
-        | HirCasePattern(typeId, caseId, payload) when typeId = patternSubjectType ->
-            match Map.tryFind caseId cases with
-            | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
-                List.zip case.Fields payload
-                |> List.fold
-                    (fun state (field, pattern) ->
-                        state
-                        |> Result.bind (fun locals -> verifyPattern (lendField field.Type) locals pattern))
-                    (Ok locals)
-            | _ -> Error "HIR013 invalid case pattern"
-        | HirProductPattern(typeId, values) when typeId = patternSubjectType ->
-            match Map.tryFind typeId typeDefinitions with
-            | Some definition when
-                (definition.Kind = HirStruct
-                 || definition.Kind = HirViewStruct
-                 || (match definition.Kind with
-                     | HirTuple _ -> true
-                     | _ -> false))
-                && definition.Fields.Length = values.Length
+        let sealedExternal =
+            context.SealedTypes.Contains patternSubjectType
+            && not (sealedOwnedWithFacts context importedBody false importedGenericBody patternSubjectType)
+
+        if sealedExternal && patternExtractsPayloadTake pattern then
+            Error "HIR190 sealed pattern extraction is module-owned"
+        else
+            match pattern with
+            | HirWildcard -> Ok locals
+            | HirBinding(local, _) when not (Map.containsKey local locals) ->
+                Ok(Map.add local (subjectType, false) locals)
+            | HirInt32Pattern _ when subjectType = builtins.I32 -> Ok locals
+            | HirInt32RangePattern(lower, upper, inclusive) when
+                subjectType = builtins.I32 && (lower < upper || (inclusive && lower = upper))
                 ->
-                List.zip definition.Fields values
-                |> List.fold
-                    (fun state (field, (fieldId, pattern)) ->
-                        if field.FieldId <> fieldId then
-                            Error "HIR021 invalid product pattern field"
-                        else
+                Ok locals
+            | HirBooleanPattern _ when subjectType = builtins.Bool -> Ok locals
+            | HirCasePattern(typeId, caseId, payload) when typeId = patternSubjectType ->
+                match Map.tryFind caseId cases with
+                | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
+                    List.zip case.Fields payload
+                    |> List.fold
+                        (fun state (field, pattern) ->
                             state
                             |> Result.bind (fun locals -> verifyPattern (lendField field.Type) locals pattern))
-                    (Ok locals)
-            | _ -> Error "HIR021 invalid product pattern"
-        | _ -> Error "HIR014 invalid pattern"
+                        (Ok locals)
+                | _ -> Error "HIR013 invalid case pattern"
+            | HirProductPattern(typeId, values) when typeId = patternSubjectType ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when
+                    (definition.Kind = HirStruct
+                     || definition.Kind = HirViewStruct
+                     || (match definition.Kind with
+                         | HirTuple _ -> true
+                         | HirOpaque _ -> context.OpaqueOwnedTypes.Contains typeId
+                         | _ -> false))
+                    && definition.Fields.Length = values.Length
+                    ->
+                    List.zip definition.Fields values
+                    |> List.fold
+                        (fun state (field, (fieldId, pattern)) ->
+                            if field.FieldId <> fieldId then
+                                Error "HIR021 invalid product pattern field"
+                            else
+                                state
+                                |> Result.bind (fun locals -> verifyPattern (lendField field.Type) locals pattern))
+                        (Ok locals)
+                | _ -> Error "HIR021 invalid product pattern"
+            | _ -> Error "HIR014 invalid pattern"
 
 
     // A matching signature is not authority to convert a failure. Reconstruct the
@@ -509,6 +574,80 @@ module internal HirExpressionVerification =
         let typeDefinitions = context.TypeDefinitions
         let userTypes = context.UserTypes
 
+        let importedBody = importedBodyWithFacts context verifyingBody
+        let localGenericBody = localGenericBodyWithFacts context verifyingBody
+        let importedGenericBody = importedGenericBodyWithFacts context verifyingBody
+
+        let opaqueAccess =
+            verifyingBody
+            |> Option.bind (fun body ->
+                Map.tryFind body.FunctionId context.OpaqueAccessRows
+                |> Option.orElseWith (fun () ->
+                    Map.tryFind body.FunctionId functionApplicationsById
+                    |> Option.bind (fun application ->
+                        Map.tryFind application.TemplateFunctionId context.OpaqueAccessRows)))
+            |> Option.defaultValue
+                { Construction = Set.empty
+                  Fields = Set.empty
+                  Operations = Set.empty }
+
+        let opaqueReceiverMode typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some { Kind = HirView _ } -> OpaqueView
+            | Some { Kind = HirMutView _ } -> OpaqueMutView
+            | _ -> OpaqueDirect
+
+        let opaqueAccessAllowed typeId =
+            context.OpaqueOwnedTypes.Contains typeId
+            || opaqueAccess.Construction.Contains typeId
+            || (importedBody
+                && (Map.tryFind typeId context.Applications
+                    |> Option.exists (fun application -> opaqueAccess.Construction.Contains application.TemplateTypeId)))
+
+        let importedOpaqueOperationAllowed owner field mode required =
+            let rowAllows owner field =
+                opaqueAccess.Operations.Contains(owner, field, mode, required)
+                || (Map.tryFind owner context.Applications
+                    |> Option.exists (fun application ->
+                        opaqueAccess.Operations
+                        |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
+                            operation = required
+                            && sourceMode = mode
+                            && sourceOwner = application.TemplateTypeId
+                            && (sourceField = field
+                                || application.FieldIds
+                                   |> List.exists (fun (candidate, concrete) ->
+                                       candidate = sourceField && concrete = field)))))
+
+            rowAllows owner field
+
+        let opaqueFieldAccessAllowed owner field mode required =
+            context.OpaqueOwnedTypes.Contains owner
+            || (opaqueAccess.Fields.Contains(owner, field)
+                && (not importedBody || importedOpaqueOperationAllowed owner field mode required))
+            || (importedBody
+                && (Map.tryFind owner context.Applications
+                    |> Option.exists (fun application ->
+                        opaqueAccess.Fields
+                        |> Set.exists (fun (sourceOwner, sourceField) ->
+                            sourceOwner = application.TemplateTypeId
+                            && (sourceField = field
+                                || application.FieldIds
+                                   |> List.exists (fun (candidate, concrete) ->
+                                       candidate = sourceField && concrete = field)))
+                        && importedOpaqueOperationAllowed owner field mode required)))
+
+        let sealedExternal typeId =
+            context.SealedTypes.Contains typeId
+            && not (sealedOwnedWithFacts context importedBody localGenericBody importedGenericBody typeId)
+            && not (
+                importedBody
+                && (opaqueAccess.Construction.Contains typeId
+                    || (Map.tryFind typeId context.Applications
+                        |> Option.exists (fun application ->
+                            opaqueAccess.Construction.Contains application.TemplateTypeId)))
+            )
+
         let rec nominalDefinition visiting typeId =
             if Set.contains typeId visiting then
                 None
@@ -807,7 +946,7 @@ module internal HirExpressionVerification =
         let verifyExpression =
             verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
-        let verifyPattern = verifyPatternWithFacts (context)
+        let verifyPattern = verifyPatternWithFacts context importedBody importedGenericBody
 
         let rec placeRoot (candidate: HirExpression) =
             match candidate.Kind with
@@ -850,8 +989,38 @@ module internal HirExpressionVerification =
                 | (HirClosedThunk _ | HirFunctionAddress _), Some { Kind = HirCallable contract } -> contract.Scoped
                 | _ -> false)
 
+        let rec takeProjectionAllowed (candidate: HirExpression) =
+            match candidate.Kind with
+            | HirTransfer(_, _, nested) -> takeProjectionAllowed nested
+            | HirField(receiver, field) ->
+                let owner =
+                    match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                    | Some(HirView payload)
+                    | Some(HirMutView payload) -> payload
+                    | _ -> receiver.Type
+
+                match Map.tryFind owner typeDefinitions with
+                | Some { Kind = HirOpaque _ } when
+                    not (opaqueFieldAccessAllowed owner field (opaqueReceiverMode receiver.Type) AccessTake)
+                    ->
+                    Error "HIR018 invalid opaque field authority"
+                | Some definition when
+                    definition.Sealed
+                    && sealedExternal owner
+                    && not (
+                        importedBody
+                        && importedOpaqueOperationAllowed owner field (opaqueReceiverMode receiver.Type) AccessTake
+                    )
+                    ->
+                    Error "HIR190 sealed payload extraction is module-owned"
+                | _ -> takeProjectionAllowed receiver
+            | _ -> Ok()
+
         let verifyPassed mode expectedType (passed: HirExpression) =
             match mode, passed.Kind with
+            | Take, _ ->
+                takeProjectionAllowed passed
+                |> Result.bind (fun () -> verifyExpression locals passed)
             | Change, HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
@@ -1132,7 +1301,9 @@ module internal HirExpressionVerification =
                 match retires, cleanup, operand.Kind with
                 | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) ->
                     verifyExpression locals operand
-                | true, _, _ when singleFieldOwner operand -> verifyExpression locals operand
+                | true, _, _ when singleFieldOwner operand ->
+                    takeProjectionAllowed operand
+                    |> Result.bind (fun () -> verifyExpression locals operand)
                 | false, None, _ -> verifyExpression locals operand
                 | _ -> Error "HIR048 invalid storage transfer"
             | HirCall(target, _, _, _) when
@@ -2622,6 +2793,9 @@ module internal HirExpressionVerification =
                 Error "HIR009 invalid product type"
             | HirProduct(typeId, values) when typeId = expression.Type ->
                 match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = HirOpaque _ } when not (opaqueAccessAllowed typeId) ->
+                    Error "HIR009 opaque product construction is module-owned"
+                | Some _ when sealedExternal typeId -> Error "HIR190 sealed product construction is module-owned"
                 | Some definition when
                     (definition.Kind = HirStruct
                      || definition.Kind = HirViewStruct
@@ -2673,6 +2847,12 @@ module internal HirExpressionVerification =
             | HirField(receiver, field) ->
                 let receiverDefinition = Map.tryFind receiver.Type typeDefinitions
 
+                let operation =
+                    if opaqueReceiverMode expression.Type = OpaqueMutView then
+                        AccessChange
+                    else
+                        AccessLook
+
                 let owner =
                     receiverDefinition
                     |> Option.bind (fun definition ->
@@ -2686,7 +2866,21 @@ module internal HirExpressionVerification =
                         | _ -> None)
 
                 match owner, Map.tryFind field fields with
-                | Some projectedOwner, Some(fieldOwner, fieldType) when fieldOwner = projectedOwner ->
+                | Some projectedOwner, Some(fieldOwner, fieldType) when
+                    fieldOwner = projectedOwner
+                    && (match Map.tryFind projectedOwner typeDefinitions with
+                        | Some { Kind = HirOpaque _ } ->
+                            opaqueFieldAccessAllowed projectedOwner field (opaqueReceiverMode receiver.Type) operation
+                        | Some definition when definition.Sealed && operation = AccessChange ->
+                            not (sealedExternal projectedOwner)
+                            || (importedBody
+                                && importedOpaqueOperationAllowed
+                                    projectedOwner
+                                    field
+                                    (opaqueReceiverMode receiver.Type)
+                                    operation)
+                        | _ -> true)
+                    ->
                     let expectedType =
                         if
                             dispositionCopy Set.empty fieldType
@@ -2722,19 +2916,35 @@ module internal HirExpressionVerification =
                         verifyExpression locals receiver
                     else
                         Error "HIR010 invalid field projection"
+                | Some projectedOwner, Some(fieldOwner, _) when fieldOwner = projectedOwner ->
+                    Error "HIR010 invalid field projection"
                 | _ -> Error "HIR010 invalid field projection"
             | HirSumCase(typeId, caseId, payload) when typeId = expression.Type ->
-                match Map.tryFind caseId cases with
-                | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
-                    List.zip case.Fields payload
-                    |> List.map (fun (field, value) ->
-                        if field.Type <> value.Type then
-                            Error "HIR015 invalid case payload"
-                        else
-                            verifyExpression locals value)
-                    |> List.tryFind Result.isError
-                    |> Option.defaultValue (Ok())
-                | _ -> Error "HIR016 invalid sum construction"
+                if sealedExternal typeId then
+                    let templateTypeId = Map.tryFind typeId applications |> Option.map _.TemplateTypeId
+
+                    Error(
+                        sprintf
+                            "HIR190 sealed sum construction is module-owned type=%A template=%A templateOwned=%b localGeneric=%b imported=%b app=%b"
+                            typeId
+                            templateTypeId
+                            (templateTypeId |> Option.exists context.SealedOwnedTypes.Contains)
+                            localGenericBody
+                            importedBody
+                            (Map.containsKey typeId applications)
+                    )
+                else
+                    match Map.tryFind caseId cases with
+                    | Some(owner, case) when owner = typeId && case.Fields.Length = payload.Length ->
+                        List.zip case.Fields payload
+                        |> List.map (fun (field, value) ->
+                            if field.Type <> value.Type then
+                                Error "HIR015 invalid case payload"
+                            else
+                                verifyExpression locals value)
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
+                    | _ -> Error "HIR016 invalid sum construction"
             | HirMatch(subject, subjectLocal, arms, resultLocal) when
                 subjectLocal <> resultLocal
                 && not (isBox subject.Type)
@@ -3181,7 +3391,11 @@ module internal HirExpressionVerification =
         let verifyExpression =
             verifyExpressionWithFacts (context, usedUnsafeCalls, verifyingBody)
 
-        let verifyPattern = verifyPatternWithFacts (context)
+        let verifyPattern =
+            verifyPatternWithFacts
+                context
+                (importedBodyWithFacts context verifyingBody)
+                (importedGenericBodyWithFacts context verifyingBody)
 
         let rec patternHasTake (pattern: HirPattern) =
             match pattern with
@@ -3435,6 +3649,84 @@ module internal HirExpressionVerification =
             | HirField(receiver, _) -> fieldRoot receiver
             | _ -> None
 
+        let importedOpaqueChangeAllowed owner field mode =
+            match verifyingBody with
+            | None -> false
+            | Some body ->
+                let access =
+                    Map.tryFind body.FunctionId context.OpaqueAccessRows
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind body.FunctionId functionApplicationsById
+                        |> Option.bind (fun application ->
+                            Map.tryFind application.TemplateFunctionId context.OpaqueAccessRows))
+
+                access
+                |> Option.exists (fun access ->
+                    access.Operations.Contains(owner, field, mode, AccessChange)
+                    || (Map.tryFind owner context.Applications
+                        |> Option.exists (fun application ->
+                            access.Operations
+                            |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
+                                operation = AccessChange
+                                && sourceMode = mode
+                                && sourceOwner = application.TemplateTypeId
+                                && (sourceField = field
+                                    || application.FieldIds
+                                       |> List.exists (fun (candidate, concrete) ->
+                                           candidate = sourceField && concrete = field))))))
+
+        let externalOpaqueField (expression: HirExpression) =
+            match expression.Kind with
+            | HirField(receiver, field) ->
+                let opaqueReceiverMode typeId =
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = HirView _ } -> OpaqueView
+                    | Some { Kind = HirMutView _ } -> OpaqueMutView
+                    | _ -> OpaqueDirect
+
+                let owner =
+                    Map.tryFind receiver.Type typeDefinitions
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | HirView payload
+                        | HirMutView payload -> Some payload
+                        | HirStruct
+                        | HirViewStruct
+                        | HirTuple _
+                        | HirOpaque _ -> Some receiver.Type
+                        | _ -> None)
+
+                owner
+                |> Option.exists (fun owner ->
+                    Map.tryFind owner typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | HirOpaque _ ->
+                            not definition.ModuleOwned
+                            && not (importedOpaqueChangeAllowed owner field (opaqueReceiverMode receiver.Type))
+                        | _ -> false))
+            | _ -> false
+
+        let externalSealedField (expression: HirExpression) =
+            match expression.Kind with
+            | HirField(receiver, _) ->
+                let owner =
+                    Map.tryFind receiver.Type typeDefinitions
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | HirView payload
+                        | HirMutView payload -> Some payload
+                        | HirStruct
+                        | HirViewStruct
+                        | HirTuple _
+                        | HirOpaque _ -> Some receiver.Type
+                        | _ -> None)
+
+                owner
+                |> Option.bind (fun owner -> Map.tryFind owner typeDefinitions)
+                |> Option.exists (fun definition -> definition.Sealed && not definition.ModuleOwned)
+            | _ -> false
+
         match statements with
         | [] -> Ok locals
         | statement :: rest ->
@@ -3493,6 +3785,8 @@ module internal HirExpressionVerification =
                     && (match target.Kind with
                         | HirField _ -> true
                         | _ -> false)
+                    && not (externalOpaqueField target)
+                    && not (externalSealedField target)
                     && target.Type = value.Type
                     && value.Type <> builtins.Allocator
                     && ((dispositionCopy Set.empty value.Type

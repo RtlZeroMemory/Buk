@@ -63,6 +63,7 @@ module internal ProjectionConformanceVerify =
             && contract.TakeFailureDispositions = definition.TakeFailureDispositions
             && relations = definition.Relations
             && contract.Accesses = definition.Accesses
+            && contract.OpaqueAccess = definition.OpaqueAccess
             && contract.LockOrder = definition.LockOrder
         | _ -> false
 
@@ -720,6 +721,7 @@ module internal ProjectionConformanceVerify =
                                        ConcurrencyPrimitive = definition.ConcurrencyPrimitive
                                        RuntimeLinkRole = definition.RuntimeLinkRole
                                        Accesses = definition.Accesses
+                                       OpaqueAccess = definition.OpaqueAccess
                                        LockOrder = definition.LockOrder
                                        TakeFailureDispositions = definition.TakeFailureDispositions },
                                      definition.Relations)))

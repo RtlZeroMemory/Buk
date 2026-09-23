@@ -231,6 +231,7 @@ pwsh ./tools/buk.ps1 identity
 pwsh ./tools/buk.ps1 test -Filter 'Category=NativeSpine'
 pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
+pwsh ./tools/buk.ps1 test -FullSuite
 pwsh ./tools/buk.ps1 validate -Profile foundation -ReviewReport .buk/reviews/<slice>/review.json
 pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete slice outcome>'
 ```
@@ -239,6 +240,14 @@ Profile/filter above are examples, not defaults for compiler changes. Select
 the profile whose required lanes cover the slice; verify filters against actual
 test declarations. `foundation` covers docs/harness structure, not native compiler
 semantics. Do not weaken a profile to conceal a failing required lane.
+
+Ordinary tests require an explicit filter/slice or `-FullSuite`. Group coherent
+edits, run the smallest discriminating regression, then the affected interaction
+matrix. The harness prints timed input verification, restore, build and test
+commands with its reuse/rebuild reason. A cache miss or ordinary failed test is
+handled by the assigned writer without a new owner approval. Preserve the
+single-writer lock and refresh only invalidated evidence/review surfaces; one
+strict terminal run qualifies the settled candidate.
 
 `identity` includes every prospective changed path: unignored additions,
 deletions and pre-existing edits, plus raw content and Git tree identities. Its

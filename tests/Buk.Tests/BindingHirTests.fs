@@ -18,6 +18,34 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
 
+    [<Fact; Trait("Category", "HIR"); HostileTestId("ASTRA-001-OPAQUE-HIR-OWNER")>]
+    member _.``HIR rejects forged external represented opaque construction and projection``() =
+        let sources =
+            [ "module Main; opaque Hidden: i32 { } func Make(): Hidden { return Hidden { Value: 1 }; } export func Main(): i32 { return 0; }"
+              "module Main; opaque Hidden: i32 { } func Read(value: Hidden): i32 { return value.Value; } export func Main(): i32 { return 0; }" ]
+
+        for source in sources do
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            let hir =
+                Helpers.parse source
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+
+            let forged =
+                { hir with
+                    Types =
+                        hir.Types
+                        |> List.map (fun definition ->
+                            match definition.Kind with
+                            | HirOpaque _ -> { definition with ModuleOwned = false }
+                            | _ -> definition) }
+
+            Assert.True(Hir.verify builtins forged |> Result.isError)
+
     [<Fact; Trait("Category", "Semantics")>]
     member _.``call authority distinguishes disjoint fields``() =
         let context = Helpers.semanticContext ()
@@ -484,7 +512,7 @@ type BindingHirTests() =
                                             block) }) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
-        | Error "MIR056 invalid storage transfer placement phase=SemanticGeneric retirements=[]" -> ()
+        | Error "MIR056 invalid storage transfer placement" -> ()
         | result -> failwithf "expected invalid storage transfer rejection, got %A" result
 
     [<Theory; Trait("Category", "HIR")>]
@@ -577,6 +605,9 @@ type BindingHirTests() =
               Name = "Recursive"
               Kind = HirStruct
               Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
               MoveOnlyRoot = false
               MustDropRoot = false
               NoSendRoot = false
@@ -898,6 +929,9 @@ type BindingHirTests() =
               Name = "Holder"
               Kind = HirStruct
               Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
               MoveOnlyRoot = false
               MustDropRoot = false
               NoSendRoot = false

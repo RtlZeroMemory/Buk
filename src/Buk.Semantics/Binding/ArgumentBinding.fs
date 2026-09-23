@@ -115,6 +115,7 @@ module internal ArgumentBinding =
     let passing syntax =
         match syntax with
         | PassingExpression(mode, operand, _) -> Some mode, operand
+        | WithUpdateExpression(mode, _, _, _) -> Some mode, syntax
         | _ -> None, syntax
 
     let rec rootLocal syntax =

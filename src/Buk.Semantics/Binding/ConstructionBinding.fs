@@ -210,8 +210,15 @@ module internal ConstructionBinding =
         =
         match definition with
         | None -> Error(diagnostic "SEM033" tree range "type is not constructible")
-        | Some { Kind = OpaqueType _ } when not opaqueLocal ->
+        | Some definition when
+            not opaqueLocal
+            && (match definition.Kind with
+                | OpaqueType _ -> true
+                | _ -> false)
+            ->
             Error(diagnostic "SEM176" tree range "opaque representation is module-owned")
+        | Some definition when not opaqueLocal && definition.Sealed ->
+            Error(diagnostic "SEM190" tree range "sealed aggregate construction is module-owned")
         | Some definition when
             (match definition.Kind with
              | ViewType _

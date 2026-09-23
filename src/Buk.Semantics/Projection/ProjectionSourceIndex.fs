@@ -285,6 +285,8 @@ module internal ProjectionSourceIndex =
                                                       GenericParameters = []
                                                       Constraints = []
                                                       Representation = None
+                                                      Sealed = false
+                                                      InlineOpaque = false
                                                       MoveOnlyRoot = false
                                                       MustDropRoot = false
                                                       NoSendRoot = false
@@ -365,6 +367,8 @@ module internal ProjectionSourceIndex =
                                                       GenericParameters = []
                                                       Constraints = []
                                                       Representation = None
+                                                      Sealed = false
+                                                      InlineOpaque = false
                                                       MoveOnlyRoot =
                                                         definition
                                                         |> Option.map _.MoveOnlyRoot
@@ -776,6 +780,9 @@ module internal ProjectionSourceIndex =
                             { TypeId = definition.TypeId
                               Name = definition.Name
                               Exported = false
+                              Sealed = false
+                              InlineOpaque = false
+                              ModuleOwned = false
                               Kind = kind
                               Representation = definition.Representation
                               MoveOnlyRoot = definition.MoveOnlyRoot
@@ -1204,6 +1211,16 @@ module internal ProjectionSourceIndex =
                                 | "<representation>" -> "representation"
                                 | name -> name
 
+                            let fieldSegmentForDefinition (definition: HirTypeDefinition) index name =
+                                match definition.Kind with
+                                | HirOpaque _ when definition.InlineOpaque -> $"Item{index + 1}"
+                                | _ -> fieldSegment index name
+
+                            let fieldSegmentForSemanticDefinition (definition: SemanticTypeDefinition) index name =
+                                match definition.Kind with
+                                | OpaqueType _ when definition.InlineOpaque -> $"Item{index + 1}"
+                                | _ -> fieldSegment index name
+
                             for definition in
                                 hirProgram.Types @ (hirProgram.TypeTemplates |> List.map _.Definition) do
                                 if
@@ -1218,6 +1235,12 @@ module internal ProjectionSourceIndex =
                                             invalidOp "projected type has no stable identity")
 
                                     match definition.Kind with
+                                    | HirOpaque _ when definition.InlineOpaque ->
+                                        for index, field in definition.Fields |> List.indexed do
+                                            fieldKeys[field.FieldId] <-
+                                                stable $"{StableKey.value owner}/field/Item{index + 1}"
+                                                |> Result.defaultWith (fun _ ->
+                                                    invalidOp "invalid projected inline opaque field key")
                                     | HirOpaque _ ->
                                         for field in definition.Fields do
                                             fieldKeys[field.FieldId] <-
@@ -1228,7 +1251,7 @@ module internal ProjectionSourceIndex =
                                         for index, field in definition.Fields |> List.indexed do
                                             fieldKeys[field.FieldId] <-
                                                 stable
-                                                    $"{StableKey.value owner}/field/{fieldSegment index field.Name}"
+                                                    $"{StableKey.value owner}/field/{fieldSegmentForDefinition definition index field.Name}"
                                                 |> Result.defaultWith (fun _ ->
                                                     invalidOp "invalid projected field key")
 
@@ -1242,7 +1265,7 @@ module internal ProjectionSourceIndex =
                                         for index, field in case.Fields |> List.indexed do
                                             fieldKeys[field.FieldId] <-
                                                 stable
-                                                    $"{StableKey.value caseKey}/field/{fieldSegment index field.Name}"
+                                                    $"{StableKey.value caseKey}/field/{fieldSegmentForDefinition definition index field.Name}"
                                                 |> Result.defaultWith (fun _ ->
                                                     invalidOp "invalid projected field key")
 
@@ -1271,7 +1294,7 @@ module internal ProjectionSourceIndex =
                                             for index, field in template.Fields |> List.indexed do
                                                 fieldKeys[appliedFields[field.FieldId]] <-
                                                     stable
-                                                        $"{StableKey.value owner}/field/{fieldSegment index field.Name}"
+                                                        $"{StableKey.value owner}/field/{fieldSegmentForSemanticDefinition template index field.Name}"
                                                     |> Result.defaultWith (fun _ ->
                                                         invalidOp "invalid projected field key")
 
@@ -1286,7 +1309,7 @@ module internal ProjectionSourceIndex =
                                                 for index, field in case'.Fields |> List.indexed do
                                                     fieldKeys[appliedFields[field.FieldId]] <-
                                                         stable
-                                                            $"{StableKey.value caseKey}/field/{fieldSegment index field.Name}"
+                                                            $"{StableKey.value caseKey}/field/{fieldSegmentForSemanticDefinition template index field.Name}"
                                                         |> Result.defaultWith (fun _ ->
                                                             invalidOp "invalid projected field key")
 

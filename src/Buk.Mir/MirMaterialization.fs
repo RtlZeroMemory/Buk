@@ -583,6 +583,9 @@ module internal MirMaterialization =
                           Name = "<callable>"
                           Kind = MirCallable contract
                           Representation = None
+                          Sealed = false
+                          InlineOpaque = false
+                          ModuleOwned = false
                           MoveOnlyRoot = contract.Invocation = Take
                           MustDropRoot = false
                           NoSendRoot = false
@@ -624,6 +627,9 @@ module internal MirMaterialization =
                       Name = "<tuple>"
                       Kind = MirTuple elements
                       Representation = None
+                      Sealed = false
+                      InlineOpaque = false
+                      ModuleOwned = false
                       MoveOnlyRoot = false
                       MustDropRoot = false
                       NoSendRoot = false
@@ -1302,6 +1308,9 @@ module internal MirMaterialization =
                       Name = name
                       Kind = kind
                       Representation = None
+                      Sealed = false
+                      InlineOpaque = false
+                      ModuleOwned = false
                       MoveOnlyRoot = moveOnly
                       MustDropRoot =
                         match kind with
@@ -2506,13 +2515,14 @@ module internal MirMaterialization =
                             | MirCaseTest(receiver, caseId) ->
                                 let replacement = value receiver
                                 MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
-                            | MirCasePayload(receiver, caseId, fieldId) ->
+                            | MirCasePayload(receiver, caseId, fieldId, consuming) ->
                                 let replacement = value receiver
 
                                 MirCasePayload(
                                     replacement,
                                     substituteCase receiver.Type replacement.Type caseId,
-                                    substituteField receiver.Type replacement.Type fieldId
+                                    substituteField receiver.Type replacement.Type fieldId,
+                                    consuming
                                 )
                             | MirOpaquePack(implementer, packed) ->
                                 MirOpaquePack(substituteType substitution implementer, value packed)

@@ -110,6 +110,402 @@ module internal ProjectionDeclarations =
                   TypeKey = typeKey }))
         |> collect
 
+    let opaqueAccessContract
+        (source: ProjectionSourceIndex.PreparedSourceIndex)
+        (function': BoundFunction)
+        : OpaqueAccessContract option =
+        let definitions =
+            source.TypeDefinitions
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let isCopy =
+            OwnershipObligations.isDispositionCopy
+                (fun typeId ->
+                    source.BuiltinTypes
+                    |> List.exists (fun (candidate, name) ->
+                        candidate = typeId
+                        && (match BuiltinTypeIdentity.tryParseStableKey name with
+                            | Some(BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.USize | BuiltinTypeIdentity.Bool | BuiltinTypeIdentity.Unit | BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.AllocError | BuiltinTypeIdentity.CVoid | BuiltinTypeIdentity.CChar | BuiltinTypeIdentity.CSChar | BuiltinTypeIdentity.CUChar | BuiltinTypeIdentity.CShort | BuiltinTypeIdentity.CUShort | BuiltinTypeIdentity.CInt | BuiltinTypeIdentity.CUInt | BuiltinTypeIdentity.CLong | BuiltinTypeIdentity.CULong | BuiltinTypeIdentity.CLongLong | BuiltinTypeIdentity.CULongLong | BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize | BuiltinTypeIdentity.CFloat | BuiltinTypeIdentity.CDouble | BuiltinTypeIdentity.CWChar | BuiltinTypeIdentity.CBool) ->
+                                true
+                            | _ -> false)))
+                (fun typeId ->
+                    match Map.tryFind typeId definitions with
+                    | Some { Kind = BoxType _ }
+                    | Some { Kind = ListType _ }
+                    | Some { Kind = OwnedArrayType _ }
+                    | Some { Kind = ErasedInterfaceType _ }
+                    | Some { Kind = MutViewType _ }
+                    | Some { Kind = MutableSpanType _ } -> Some DispositionStorageOwner
+                    | Some definition ->
+                        Some(
+                            DispositionAggregate(
+                                definition.MoveOnlyRoot,
+                                definition.MustDropRoot,
+                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.map _.Type
+                            )
+                        )
+                    | None ->
+                        Map.tryFind typeId source.FixedArrays
+                        |> Option.map (fun array ->
+                            match array.Length with
+                            | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                            | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+
+        let rec patternHasBinding pattern =
+            match pattern with
+            | BoundBinding _ -> true
+            | BoundCasePattern(_, _, payload) -> List.exists patternHasBinding payload
+            | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | _ -> false
+
+        let rec patternTakes pattern =
+            match pattern with
+            | BoundBinding(_, true) -> true
+            | BoundCasePattern(_, _, payload) -> List.exists patternTakes payload
+            | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | _ -> false
+
+        let rec addCaseTake (access: Buk.Semantics.OpaqueAccess) pattern =
+            match pattern with
+            | BoundCasePattern(typeId, caseId, payload) ->
+                let application = Map.tryFind typeId source.Applications
+
+                let owner = application |> Option.map _.TemplateTypeId |> Option.defaultValue typeId
+
+                let templateCaseId =
+                    application
+                    |> Option.bind (fun application ->
+                        application.CaseIds
+                        |> List.tryPick (fun (candidate, concrete) ->
+                            if concrete = caseId then Some candidate else None))
+                    |> Option.defaultValue caseId
+
+                let access =
+                    match Map.tryFind owner definitions with
+                    | Some definition when definition.ModuleOwned && definition.Sealed ->
+                        match definition.Cases |> List.tryFind (fun case' -> case'.CaseId = templateCaseId) with
+                        | Some case' when case'.Fields.Length = payload.Length ->
+                            (access, List.zip case'.Fields payload)
+                            ||> List.fold (fun access (field, nested) ->
+                                if patternTakes nested || (patternHasBinding nested && not (isCopy field.Type)) then
+                                    { access with
+                                        Fields = Set.add (owner, field.FieldId) access.Fields
+                                        Operations =
+                                            Set.add (owner, field.FieldId, OpaqueDirect, AccessTake) access.Operations }
+                                else
+                                    access)
+                        | _ -> access
+                    | _ -> access
+
+                List.fold addCaseTake access payload
+            | BoundProductPattern(_, fields) ->
+                fields |> List.fold (fun access (_, nested) -> addCaseTake access nested) access
+            | _ -> access
+
+        let rec opaqueOwner typeId =
+            match Map.tryFind typeId definitions with
+            | Some definition ->
+                match definition.Kind with
+                | OpaqueType _ -> Some typeId
+                | _ when definition.Sealed -> Some typeId
+                | ViewType payload
+                | MutViewType payload -> opaqueOwner payload
+                | _ -> None
+            | None ->
+                source.Applications
+                |> Map.tryFind typeId
+                |> Option.bind (fun application -> opaqueOwner application.TemplateTypeId)
+
+        let builtinReceiverMode typeId =
+            source.BuiltinTypes
+            |> List.tryFind (fun (candidate, _) -> candidate = typeId)
+            |> Option.bind (fun (_, name) ->
+                match BuiltinTypeIdentity.tryParseStableKey name with
+                | Some BuiltinTypeIdentity.View -> Some OpaqueView
+                | Some BuiltinTypeIdentity.MutView -> Some OpaqueMutView
+                | _ -> None)
+
+        let rec opaqueReceiverMode typeId =
+            match Map.tryFind typeId definitions with
+            | Some { Kind = ViewType _ } -> OpaqueView
+            | Some { Kind = MutViewType _ } -> OpaqueMutView
+            | Some _ -> OpaqueDirect
+            | None ->
+                source.Applications
+                |> Map.tryFind typeId
+                |> Option.bind (fun application ->
+                    match Map.tryFind application.TemplateTypeId definitions with
+                    | Some { Kind = ViewType _ } -> Some OpaqueView
+                    | Some { Kind = MutViewType _ } -> Some OpaqueMutView
+                    | Some _ -> Some OpaqueDirect
+                    | None -> builtinReceiverMode application.TemplateTypeId)
+                |> Option.defaultValue OpaqueDirect
+
+        let rec subjectRoot (subject: BoundExpression) =
+            match subject.Kind with
+            | BoundLocal local -> Some local
+            | BoundField(receiver, _) -> subjectRoot receiver
+            | BoundTransfer(false, _, nested)
+            | BoundPass(_, _, false, _, nested) -> subjectRoot nested
+            | _ -> None
+
+        let borrowedSubject (subject: BoundExpression) =
+            opaqueReceiverMode subject.Type <> OpaqueDirect
+            || (not (isCopy subject.Type)
+                && subjectRoot subject
+                   |> Option.exists (fun local ->
+                       function'.Parameters
+                       |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look)))
+
+        let rec opaqueFieldRoot (value: BoundExpression) =
+            match value.Kind with
+            | BoundField(receiver, field) ->
+                match opaqueOwner receiver.Type with
+                | Some owner -> Some(owner, field, opaqueReceiverMode receiver.Type)
+                | None -> opaqueFieldRoot receiver
+            | BoundTransfer(_, _, value)
+            | BoundPass(_, _, _, _, value) -> opaqueFieldRoot value
+            | _ -> None
+
+        let rec expression (access: Buk.Semantics.OpaqueAccess) (value: BoundExpression) =
+            let nested = expression
+
+            let fieldOperation
+                (access: Buk.Semantics.OpaqueAccess)
+                (operation: BoundaryAccessKind)
+                (value: BoundExpression)
+                : Buk.Semantics.OpaqueAccess =
+                match opaqueFieldRoot value with
+                | Some(owner, field, mode) ->
+                    { access with
+                        Operations = Set.add (owner, field, mode, operation) access.Operations }
+                | None -> access
+
+            match value.Kind with
+            | BoundProduct(typeId, fields) ->
+                let access =
+                    fields |> List.fold (fun access (_, value) -> nested access value) access
+
+                match opaqueOwner typeId with
+                | Some owner ->
+                    { access with
+                        Construction = Set.add owner access.Construction }
+                | None -> access
+            | BoundField(receiver, _) ->
+                let access = nested access receiver
+
+                match opaqueFieldRoot value with
+                | Some(owner, field, mode) ->
+                    let operation =
+                        if opaqueReceiverMode value.Type = OpaqueMutView then
+                            AccessChange
+                        else
+                            AccessLook
+
+                    { access with
+                        Fields = Set.add (owner, field) access.Fields
+                        Operations = Set.add (owner, field, mode, operation) access.Operations }
+                | None -> access
+            | BoundTransfer(retires, _, value) ->
+                let access = nested access value
+
+                if retires then
+                    fieldOperation access AccessTake value
+                else
+                    access
+            | BoundPass(_, mode, _, _, value) ->
+                let access = nested access value
+
+                match mode with
+                | Take -> fieldOperation access AccessTake value
+                | Change -> fieldOperation access AccessChange value
+                | Look -> access
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
+            | BoundUnary(_, value)
+            | BoundAwait(_, value)
+            | BoundTryResult(value, _, _, _, _, _, _, _)
+            | BoundFail(_, value, _, _)
+            | BoundAttempt(value, _, _, _, _) -> nested access value
+            | BoundAssociatedConstant _ -> access
+            | BoundConstantParameter _
+            | BoundInt32Constant _
+            | BoundInt64Constant _
+            | BoundUnsignedConstant _
+            | BoundStringConstant _
+            | BoundBooleanConstant _
+            | BoundUnitConstant
+            | BoundLocal _
+            | BoundFunctionAddress _
+            | BoundInterfaceMethodAddress _
+            | BoundPanic
+            | BoundTrap
+            | BoundScratchAllocator _ -> access
+            | BoundClosedThunk(_, captures, _, _) ->
+                captures |> List.fold (fun access (_, value) -> nested access value) access
+            | BoundCall(_, _, _, arguments)
+            | BoundAtomicOperation(_, _, arguments)
+            | BoundIntegerNamed(_, arguments)
+            | BoundStructuredCallbackScope(_, arguments) ->
+                arguments |> List.fold (fun access value -> nested access value) access
+            | BoundCallableCall(callable, _, _, arguments) ->
+                let access = nested access callable
+                arguments |> List.fold (fun access value -> nested access value) access
+            | BoundBoxCreate(_, _, arguments) -> arguments |> List.fold (fun access value -> nested access value) access
+            | BoundListReserve(receiver, additional, _)
+            | BoundBinary(receiver, _, additional)
+            | BoundCatch(receiver, _, additional, _) -> nested (nested access receiver) additional
+            | BoundListAdd(_, receiver, value, _, _, _, _)
+            | BoundSmallListSet(receiver, _, value, _, _, _, _) -> nested (nested access receiver) value
+            | BoundInterfaceCall(_, _, _, _, _, arguments, _) ->
+                arguments |> List.fold (fun access value -> nested access value) access
+            | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> nested (nested access left) right
+            | BoundFixedArray values -> values |> List.fold (fun access value -> nested access value) access
+            | BoundFixedArrayRepeat(value, _) -> nested access value
+            | BoundSumCase(typeId, _, values) ->
+                let access = values |> List.fold (fun access value -> nested access value) access
+
+                match opaqueOwner typeId with
+                | Some owner ->
+                    { access with
+                        Construction = Set.add owner access.Construction }
+                | None -> access
+            | BoundIs(subject, _, pattern, _, _) ->
+                let access = nested access subject
+
+                if borrowedSubject subject then
+                    access
+                else
+                    addCaseTake access pattern
+            | BoundMatch(subject, _, arms, _) ->
+                let access = nested access subject
+
+                arms
+                |> List.fold
+                    (fun access arm ->
+                        let access = arm.Condition |> Option.fold nested access
+                        let access = nested access arm.Value
+
+                        if borrowedSubject subject then
+                            access
+                        else
+                            addCaseTake access arm.Pattern)
+                    access
+
+        let rec statement (access: Buk.Semantics.OpaqueAccess) item =
+            match item with
+            | BoundLocalDeclaration(_, _, value, _)
+            | BoundAssignment(_, value, _)
+            | BoundExpressionStatement(value, _)
+            | BoundReturn(_, value, _)
+            | BoundUse(_, _, _, value, _) -> expression access value
+            | BoundFieldAssignment(target, value, _) ->
+                let access = expression access target
+
+                let access =
+                    match opaqueFieldRoot target with
+                    | Some(owner, field, mode) ->
+                        { access with
+                            Operations = Set.add (owner, field, mode, AccessChange) access.Operations }
+                    | None -> access
+
+                expression access value
+            | BoundIf(condition, consequent, alternate, _) ->
+                let access = expression access condition
+                let access = consequent |> List.fold statement access
+                alternate |> List.fold statement access
+            | BoundWhile(condition, consequent, _) ->
+                let access = expression access condition
+                consequent |> List.fold statement access
+            | BoundLoop(statements, _)
+            | BoundAwaitFor(statements, _)
+            | BoundBlock(statements, _) -> statements |> List.fold statement access
+            | BoundDefer _
+            | BoundBreak _
+            | BoundContinue _ -> access
+
+        let access: Buk.Semantics.OpaqueAccess =
+            function'.Body.Statements
+            |> List.fold
+                statement
+                { Construction = Set.empty
+                  Fields = Set.empty
+                  Operations = Set.empty }
+
+        let stableType typeId =
+            match source.TypeKeys.TryGetValue typeId with
+            | true, value -> Some value
+            | _ -> None
+
+        let applicationFieldKeys =
+            source.Applications
+            |> Map.values
+            |> Seq.collect (fun application ->
+                application.FieldIds
+                |> Seq.choose (fun (templateField, concreteField) ->
+                    match source.FieldKeys.TryGetValue templateField with
+                    | true, value -> Some(concreteField, value)
+                    | _ -> None))
+            |> Seq.groupBy fst
+            |> Seq.choose (fun (fieldId, entries) ->
+                let keys = entries |> Seq.map snd |> Seq.distinct |> Seq.toList
+
+                match keys with
+                | [ key ] -> Some(fieldId, key)
+                | _ -> None)
+            |> Map.ofSeq
+
+        let stableField fieldId =
+            match Map.tryFind fieldId applicationFieldKeys with
+            | Some value -> Some value
+            | None ->
+                match source.FieldKeys.TryGetValue fieldId with
+                | true, value -> Some value
+                | _ -> None
+
+        let construction = access.Construction |> Set.toList |> List.choose stableType
+
+        let opaqueFieldKey owner field =
+            match
+                source.TypeDefinitions
+                |> List.tryFind (fun definition -> definition.TypeId = owner)
+            with
+            | Some { Kind = OpaqueType _
+                     InlineOpaque = false } ->
+                stableType owner
+                |> Option.map (fun owner ->
+                    StableKey.create $"{StableKey.value owner}/field/Value"
+                    |> Result.defaultWith (fun _ -> invalidOp "invalid opaque access field key"))
+            | _ -> stableField field
+
+        let fields =
+            access.Fields
+            |> Set.toList
+            |> List.choose (fun (owner, field) ->
+                let fieldKey = opaqueFieldKey owner field
+
+                match stableType owner, fieldKey with
+                | Some owner, Some field -> Some(owner, field)
+                | _ -> None)
+
+        let operations =
+            access.Operations
+            |> Set.toList
+            |> List.choose (fun (owner, field, mode, operation) ->
+                match stableType owner, opaqueFieldKey owner field with
+                | Some owner, Some field -> Some(owner, field, mode, operation)
+                | _ -> None)
+
+        if construction.IsEmpty && fields.IsEmpty && operations.IsEmpty then
+            None
+        else
+            Some
+                { Construction = construction
+                  Fields = fields
+                  Operations = operations }
+
     let interfaceMethodShape (source: ProjectionSourceIndex.PreparedSourceIndex) (method': SemanticInterfaceMethod) =
         let stable = key
         let resolveType = ProjectionSourceIndex.resolveType source
@@ -183,13 +579,17 @@ module internal ProjectionDeclarations =
         |> Result.bind (fun declarationKey ->
             let fieldShapes =
                 match definition.Kind with
-                | OpaqueType _ -> []
+                | OpaqueType _ when not definition.InlineOpaque -> []
                 | _ ->
                     definition.Fields
-                    |> List.map (fun field ->
+                    |> List.mapi (fun index field ->
                         resolveType field.Type
                         |> Result.map (fun fieldType ->
-                            { Name = field.Name
+                            { Name =
+                                if definition.InlineOpaque then
+                                    $"Item{index + 1}"
+                                else
+                                    field.Name
                               TypeKey = fieldType }))
 
             let caseShapes =
@@ -215,6 +615,7 @@ module internal ProjectionDeclarations =
                 |> collect
                 |> Result.bind (fun cases ->
                     (match definition.Kind with
+                     | OpaqueType _ when definition.InlineOpaque -> Ok OpaqueInlineContract
                      | OpaqueType payload -> resolveType payload |> Result.map OpaqueContract
                      | StructType -> Ok StructContract
                      | ViewStructType -> Ok ViewStructContract
@@ -363,6 +764,8 @@ module internal ProjectionDeclarations =
                                                 constraint'.Arguments |> List.map (fun typeId -> typeKeys[typeId]) }))
                                     |> Option.defaultValue []
                                   Representation = definition.Representation
+                                  Sealed = definition.Sealed
+                                  InlineOpaque = definition.InlineOpaque
                                   MoveOnlyRoot = definition.MoveOnlyRoot
                                   MustDropRoot = definition.MustDropRoot
                                   NoSendRoot = definition.NoSendRoot
@@ -626,6 +1029,11 @@ module internal ProjectionDeclarations =
                                           ConcurrencyPrimitive = function'.ConcurrencyPrimitive
                                           RuntimeLinkRole = function'.RuntimeLinkRole
                                           Accesses = function'.AccessSummary |> AccessSummary.accesses
+                                          OpaqueAccess =
+                                            if Map.containsKey function'.FunctionId genericCapsules then
+                                                opaqueAccessContract source function'
+                                            else
+                                                None
                                           LockOrder =
                                             Map.tryFind function'.FunctionId lockOrder
                                             |> Option.defaultValue LockOrderSummary.empty
@@ -903,6 +1311,7 @@ module internal ProjectionDeclarations =
                               ConcurrencyPrimitive = None
                               RuntimeLinkRole = None
                               Accesses = function'.AccessSummary |> AccessSummary.accesses
+                              OpaqueAccess = None
                               LockOrder = function'.LockOrder
                               TakeFailureDispositions = [] }
                       Relations = []

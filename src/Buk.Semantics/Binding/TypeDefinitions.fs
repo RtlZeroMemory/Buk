@@ -216,6 +216,28 @@ module internal TypeDefinitions =
         | None, _ -> ()
 
         if
+            header.Syntax.Sealed
+            && header.Syntax.Kind <> StructDeclaration
+            && header.Syntax.Kind <> UnionDeclaration
+        then
+            problems.Add(
+                diagnostic "SEM190" tree header.Syntax.Range "sealed is only valid on struct and union declarations"
+            )
+
+        if
+            header.Syntax.Kind = OpaqueDeclaration
+            && header.Syntax.Representation.IsSome
+            && not header.Syntax.Fields.IsEmpty
+        then
+            problems.Add(
+                diagnostic
+                    "SEM262"
+                    tree
+                    header.Syntax.Range
+                    "opaque declarations cannot combine a representation with inline fields"
+            )
+
+        if
             header.Syntax.Kind = UnionDeclaration
             && representation.IsSome
             && not (
@@ -242,7 +264,7 @@ module internal TypeDefinitions =
                 None
             else
                 match header.Syntax.Representation with
-                | None ->
+                | None when header.Syntax.Fields.IsEmpty ->
                     problems.Add(
                         diagnostic
                             "SEM177"
@@ -252,6 +274,7 @@ module internal TypeDefinitions =
                     )
 
                     None
+                | None -> None
                 | Some syntax when syntax.Boundary <> NamedTypeSyntax ->
                     problems.Add(diagnostic "SEM178" tree syntax.Range "opaque representation must be a named type")
                     None
@@ -500,6 +523,12 @@ module internal TypeDefinitions =
             { TypeId = header.TypeId
               Name = header.Name
               Exported = header.Syntax.ExportKeyword.IsSome
+              Sealed = header.Syntax.Sealed
+              InlineOpaque =
+                header.Syntax.Kind = OpaqueDeclaration
+                && header.Syntax.Representation.IsNone
+                && not header.Syntax.Fields.IsEmpty
+              ModuleOwned = true
               Representation = representation
               MoveOnlyRoot =
                 header.Syntax.Attributes
@@ -521,9 +550,12 @@ module internal TypeDefinitions =
                 | FlagsEnumDeclaration -> FlagsEnumType
                 | UnionDeclaration -> UnionType
                 | OpaqueDeclaration ->
-                    match fields |> Seq.tryHead with
-                    | Some field -> OpaqueType field.Type
-                    | None -> OpaqueType unitType
+                    if header.Syntax.Representation.IsSome then
+                        match fields |> Seq.tryHead with
+                        | Some field -> OpaqueType field.Type
+                        | None -> OpaqueType unitType
+                    else
+                        OpaqueType unitType
               Fields = fields |> Seq.toList
               Cases = cases |> Seq.toList
               FiniteScalar = draft.FiniteScalar
@@ -582,6 +614,7 @@ module internal TypeDefinitions =
             [ yield! contract.ParameterTypes
               yield contract.ResultType
               yield! contract.FailureType |> Option.toList ]
+        | OpaqueType _ when definition.InlineOpaque -> storedFields definition |> List.map _.Type
         | OpaqueType payload
         | BoxType payload
         | ViewType payload
@@ -649,6 +682,9 @@ module internal TypeDefinitions =
              { TypeId = application.TypeId
                Name = name
                Exported = true
+               Sealed = false
+               InlineOpaque = false
+               ModuleOwned = false
                Kind = kind
                Representation = None
                MoveOnlyRoot = moveOnly
@@ -779,6 +815,9 @@ module internal TypeDefinitions =
         { TypeId = typeId
           Name = ""
           Exported = false
+          Sealed = false
+          InlineOpaque = false
+          ModuleOwned = false
           Kind = kind
           Representation = None
           MoveOnlyRoot = moveOnly
@@ -838,8 +877,8 @@ module internal TypeDefinitions =
             | ListType payload
             | OwnedArrayType payload
             | SmallListType(payload, _, _) -> [ payload ]
-            | SmallListIteratorType representation
-            | OpaqueType representation -> [ representation ]
+            | SmallListIteratorType representation -> [ representation ]
+            | OpaqueType representation when not definition.InlineOpaque -> [ representation ]
             | _ -> []
 
         CleanupAggregate(definition.MustDropRoot, representation @ (storedFields definition |> List.map _.Type))
@@ -1187,7 +1226,7 @@ module internal TypeDefinitions =
         | OwnedArrayType _
         | ErasedInterfaceType _ -> DispositionStorageOwner
         | SmallListType(payload, _, _) -> DispositionAggregate(false, false, [ payload ])
-        | OpaqueType representation ->
+        | OpaqueType representation when not definition.InlineOpaque ->
             DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
         | _ ->
             DispositionAggregate(
@@ -1360,7 +1399,7 @@ module internal TypeDefinitions =
             | OwnedArrayType payload
             | SmallListType(payload, _, _) -> [ payload ]
             | SmallListIteratorType representation -> [ representation ]
-            | OpaqueType representation when includeStorage -> [ representation ]
+            | OpaqueType representation when includeStorage && not definition.InlineOpaque -> [ representation ]
             | _ -> []
 
         CleanupAggregate(

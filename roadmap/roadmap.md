@@ -10,7 +10,17 @@ It adds no new language primitive, does not admit restricted-if, and does not
 reorder the active S14/finite-scalars/ranges queue. Parser-backed documentation
 examples belong to the formatter/source-service qualification lane.
 
-## Current execution order — 21 September 2026
+The [23 September .bki reconciliation](bki-contract-reconciliation-2026-09-23.md)
+keeps the finite contract architecture and records two confirmed boundary-check
+defects. After current S20, the next required work is BKI-CONTRACT-001, then the
+existing D10 distribution qualification and finite ordinary inference work below.
+The owner authorizes serial continuation after S20 publication and a stopped
+writer. A separate [COMPILER-PERF-001 worktree slice](compiler-rebuild-performance-plan.md)
+may run alongside BKI-CONTRACT-001 under the scoped execution-contract exception;
+its branch integrates later through the sole main publisher. Broader lifecycle
+requirements stay with their existing consumer lanes.
+
+## Current execution order — 23 September 2026
 
 S01-S11 are published; their acceptance inventories and receipts retain their
 bounded evidence. The test-suite integration is pushed at `6b72836`; the
@@ -24,16 +34,18 @@ S14 is published at `42e8a135`. S15 is published at
 `b64b89038d7a0a79527d0049810c759c10562be3`. S16 is published at
 `1404c79a596ea6d04e092a5b5420a57a6bb26f72` and S17's O2/profile/toolchain
 closure is published at `44413ab3d2feb5bf98ef54d1c46b08a33568f114`. S18's
-baseline/O2 measurement history is published, and the S19 O3/size/default
-candidate is frozen for final clearance; baseline remains the default and
-Linux native is not claimed.
+baseline/O2 measurement history is published. S19's O3/size/default
+qualification is published at `e08d0bccbe499299947bf8959db13f160ff828ad`;
+baseline remains the default and Linux native is not claimed. S20 is the
+current sealed/opaque implementation candidate; see [S20 acceptance](s20-sealed-opaque-acceptance.md).
 See [S18 inventory](s18-o2-measurement-inventory.md) and
 [S19 acceptance](s19-o3-size-default-acceptance.md).
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
-[S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
-serial **Luna XHigh** tasks, one fresh session per slice, completion callbacks
-only. S13 onward requires [three independent deep reviews](../development/slice-review-policy.md)
+[S11 acceptance](s11-iterator-collect-acceptance.md). The
+[current execution contract](autonomous-product-execution-goal.md) governs
+owner-authorized dispatch; the S20 Sol task continues, then the coordinator
+launches each eligible successor after verified handoff. S13 onward requires [three independent deep reviews](../development/slice-review-policy.md)
 and strict publication. S12 remains exempt; GPT Pro Web stays deferred.
 
 The [fifteen-proposal assessment](fable-design-reassessment-2026-09-14.md),
@@ -62,9 +74,12 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Published S16 | Range values, iteration, slicing and structural Start-zero | S16 acceptance is published at `1404c79a596ea6d04e092a5b5420a57a6bb26f72`; FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. |
 | Published S17 | Ordinary LLVM O2/profile/toolchain closure | Baseline remains default and O2 remains opt-in; O3, size, ISA, LTO/PGO and default selection remain open. |
 | Published S18 | Frozen baseline/O2 measurement qualification | [S18 inventory](s18-o2-measurement-inventory.md); five cold repetitions across five applicable consumers, separate compiler/runtime timing, raw/optimized LLVM and assembly/cost evidence, with AddInto/Arena/Unicode explicitly open. |
-| Current S19 candidate | O3/size profile qualification and default decision | [S19 acceptance](s19-o3-size-default-acceptance.md); 125 cold samples across the retained five-consumer corpus, exact `O3`/`Os`/`Oz` identities, baseline remains default, all candidates remain opt-in; strict S3 and publication are pending. |
-| Next | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
-| Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
+| Published S19 | O3/size profile qualification and default decision | [S19 acceptance](s19-o3-size-default-acceptance.md); published at `e08d0bccbe499299947bf8959db13f160ff828ad`; baseline remains default and all candidates remain opt-in. |
+| Current S20 | Sealed validated aggregates and hidden inline opaque representation with real APIs | [S20 acceptance](s20-sealed-opaque-acceptance.md); exact owner/field/receiver-mode/operation authority, generic executable transport, called owner-side View/MutView APIs, source-free refusal, validated-header baseline/O2 execution and finite native cleanup success/failure/Panic. Owner accepts the bounded harness gains with warm/body misses transferred to COMPILER-PERF-001; final strict review/publication evidence remains pending. |
+| Parallel after S20 publication | COMPILER-PERF-001 compiler rebuild throughput | [Worktree plan](compiler-rebuild-performance-plan.md); preserve S20's measured warm and Semantics-body timing misses, measure compiler edit loops and Buk compilation time, then integrate the reviewed branch through a sole main publisher and strict S3. This does not displace the BKI-CONTRACT-001 → D10 → BKI-INFERENCE-001 product order. |
+| Next, when owner-authorized | BKI-CONTRACT-001 boundary refinement and projected access-ceiling repair | [Required repairs and finite acceptance](bki-contract-reconciliation-2026-09-23.md#bki-contract-001--required-boundary-repair): Disjoint implication, selected-member access refinement, independent finite oracle and intended semantic admission checks; prerequisite of renewed boundary qualification and D10 product acceptance |
+| Then | D10 source-free artifact/trust/import and fresh-process product qualification | Existing package/ProjectionTrust/lock contract; producer exit, unavailable source, independently admitted package/producer pin and offline fresh-process native/generic/borrowing consumers. Same-process deletion is insufficient; [qualification](bki-contract-reconciliation-2026-09-23.md#d10--finish-the-existing-distribution-contract) |
+| Then, with a design gate for exclusive alternatives | BKI-INFERENCE-001 ordinary lending composition and opaque consumer precision; complete contract/failure-site service | [Inference acceptance](bki-contract-reconciliation-2026-09-23.md#ordinary-inference-and-opaque-api-qualification); reuse final S20 evidence, preserve CORE-BORROW-002 store checks, settle finite one-of-source semantics before implementation. CORE-FAILURE-SITES-001 and D02/D08 retain baseline-linked contract drift and proof-qualified repairs; stable JSON/service first, LSP later |
 | After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
 | During language completion, after qualified ordinary static opaque results | Generator iterators and one equivalent adapter consumer | [CORE-GENERATOR-001](generator-iterators-plan.md); yields/yield/yield-next, inline ownership/cleanup, one Iterator, source-free and Direct/suspending proof. Before Iterator modernization and generator-specific optimization; full Meta and named opaque are not blanket prerequisites |
 | Then | Native synchronization/Once and explicit platform authority | Finish actual Runtime dependencies; CORE-PLATFORM-AUTHORITY-001 before extending OS/Runtime IO, preserving FFI grants/effects |

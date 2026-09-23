@@ -733,6 +733,9 @@ module internal BodyBinding =
                             { TypeId = typeId
                               Name = ""
                               Exported = true
+                              Sealed = false
+                              InlineOpaque = false
+                              ModuleOwned = false
                               Kind = kind
                               Representation = None
                               MoveOnlyRoot = moveOnly
@@ -1168,6 +1171,48 @@ module internal BodyBinding =
                                 parameter
                         ))
 
+            let patternOwnerType typeId =
+                match tryDefinition typeId |> Option.map _.Kind with
+                | Some(ViewType payload)
+                | Some(MutViewType payload) -> payload
+                | _ -> typeId
+
+            let externalSealedPattern typeId =
+                let owner = patternOwnerType typeId
+
+                tryDefinition owner
+                |> Option.exists (fun definition -> definition.Sealed && not (bodyIsLocalType owner))
+
+            let rec patternHasTake syntax =
+                match syntax with
+                | PatternSyntax.BindingPattern(_, take) -> take
+                | PatternSyntax.CasePattern(_, _, children, _)
+                | PatternSyntax.TuplePattern(children, _) -> children |> List.exists patternHasTake
+                | PatternSyntax.ProductPattern(_, fields, _, _) -> fields |> List.exists (snd >> patternHasTake)
+                | _ -> false
+
+            let patternExtractsPayloadTake syntax =
+                match syntax with
+                | PatternSyntax.CasePattern _
+                | PatternSyntax.ProductPattern _
+                | PatternSyntax.TuplePattern _ -> patternHasTake syntax
+                | _ -> false
+
+            let rec nonCopyPatternBinding pattern =
+                match pattern with
+                | BoundBinding(local, _) ->
+                    bodyState.Locals.Values
+                    |> Seq.exists (fun binding -> binding.Id = local && not (isCopy Set.empty binding.Type))
+                | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
+                | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
+                | _ -> false
+
+            let patternExtractsNonCopyPayload pattern =
+                match pattern with
+                | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
+                | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
+                | _ -> false
+
             let rec bindPattern subjectType allowBindings syntax =
                 let patternSubjectType, lendField =
                     match tryDefinition subjectType |> Option.map _.Kind with
@@ -1191,6 +1236,7 @@ module internal BodyBinding =
                         patternSubjectType
                         definition
                         allowBindings
+                        (bodyIsLocalType patternSubjectType)
                         syntax
                 with
                 | Error problem -> Error problem
@@ -1935,18 +1981,17 @@ module internal BodyBinding =
                                 isBorrowingView subject.Type
                                 || (isBorrowedType subject.Type && isBorrowed subject)
 
-                            let rec hasTake =
-                                function
-                                | PatternSyntax.BindingPattern(_, take) -> take
-                                | PatternSyntax.CasePattern(_, _, children, _)
-                                | PatternSyntax.TuplePattern(children, _) -> children |> List.exists hasTake
-                                | PatternSyntax.ProductPattern(_, fields, _, _) ->
-                                    fields |> List.exists (snd >> hasTake)
-                                | _ -> false
-
                             let previousLocalIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
 
-                            if borrowedSubject && hasTake patternSyntax then
+                            if externalSealedPattern subject.Type && patternExtractsPayloadTake patternSyntax then
+                                Error(
+                                    diagnostic
+                                        "SEM190"
+                                        bodyTree
+                                        range
+                                        "sealed aggregate pattern extraction is module-owned"
+                                )
+                            elif borrowedSubject && patternHasTake patternSyntax then
                                 Error(
                                     diagnostic
                                         "SEM207"
@@ -1956,6 +2001,19 @@ module internal BodyBinding =
                                 )
                             else
                                 bindPattern subject.Type true patternSyntax
+                                |> Result.bind (fun pattern ->
+                                    if
+                                        externalSealedPattern subject.Type && patternExtractsNonCopyPayload pattern
+                                    then
+                                        Error(
+                                            diagnostic
+                                                "SEM190"
+                                                bodyTree
+                                                range
+                                                "sealed aggregate pattern extraction is module-owned"
+                                        )
+                                    else
+                                        Ok pattern)
                                 |> Result.map (fun pattern ->
                                     if borrowedSubject then
                                         bodyState.Locals.Values
@@ -2040,29 +2098,42 @@ module internal BodyBinding =
 
                         PlaceBinding.field bodyTree name (tryDefinition owner)
                         |> Result.bind (fun field ->
-                            match bodyRangeIterShape owner with
-                            | Some _ ->
+                            match tryDefinition owner with
+                            | Some { Kind = OpaqueType _ } when not (bodyIsLocalType owner) ->
                                 Error(
                                     diagnostic
-                                        "SEM206"
+                                        "SEM176"
                                         bodyTree
                                         range
-                                        "RangeIter cursor fields are produced by Iter, StepBy and Rev"
+                                        "opaque representation mutation is module-owned"
                                 )
-                            | None ->
-                                let resultType =
-                                    if
-                                        isCopy Set.empty field.Type || PlaceBinding.isView (tryDefinition field.Type)
-                                    then
-                                        field.Type
-                                    else
-                                        match tryDefinition receiver.Type |> Option.map _.Kind with
-                                        | Some(MutViewType _) ->
-                                            bodyRequestBuiltinApplication BuiltinMutView field.Type
-                                        | Some(ViewType _) -> bodyRequestBuiltinApplication BuiltinView field.Type
-                                        | _ -> field.Type
+                            | Some definition when definition.Sealed && not (bodyIsLocalType owner) ->
+                                Error(diagnostic "SEM190" bodyTree range "sealed aggregate mutation is module-owned")
+                            | _ ->
+                                match bodyRangeIterShape owner with
+                                | Some _ ->
+                                    Error(
+                                        diagnostic
+                                            "SEM206"
+                                            bodyTree
+                                            range
+                                            "RangeIter cursor fields are produced by Iter, StepBy and Rev"
+                                    )
+                                | None ->
+                                    let resultType =
+                                        if
+                                            isCopy Set.empty field.Type
+                                            || PlaceBinding.isView (tryDefinition field.Type)
+                                        then
+                                            field.Type
+                                        else
+                                            match tryDefinition receiver.Type |> Option.map _.Kind with
+                                            | Some(MutViewType _) ->
+                                                bodyRequestBuiltinApplication BuiltinMutView field.Type
+                                            | Some(ViewType _) -> bodyRequestBuiltinApplication BuiltinView field.Type
+                                            | _ -> field.Type
 
-                                Ok(PlaceBinding.project range resultType receiver field.FieldId)))
+                                    Ok(PlaceBinding.project range resultType receiver field.FieldId)))
                 | _ -> bindWithoutExpected bindExpression syntax
 
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
@@ -2478,22 +2549,28 @@ module internal BodyBinding =
                     (caseName: Token)
                     (arguments: ExpressionSyntax list)
                     =
-                    ConstructionBinding.prepareCase bodyTree range definition caseName arguments.Length
-                    |> Result.bind (fun case ->
-                        List.zip case.Fields arguments
-                        |> List.map (fun (field, argument) -> bindTransfer field.Type argument)
-                        |> ConstructionBinding.collectValues
-                        |> Result.bind (fun values ->
-                            ConstructionBinding.completeCase
-                                bodyTree
-                                range
-                                definition.TypeId
-                                case
-                                values
-                                (transferPrecedesExit values)))
+                    if definition.Sealed && not (bodyIsLocalType definition.TypeId) then
+                        Error(diagnostic "SEM190" bodyTree range "sealed aggregate construction is module-owned")
+                    else
+                        ConstructionBinding.prepareCase bodyTree range definition caseName arguments.Length
+                        |> Result.bind (fun case ->
+                            List.zip case.Fields arguments
+                            |> List.map (fun (field, argument) -> bindTransfer field.Type argument)
+                            |> ConstructionBinding.collectValues
+                            |> Result.bind (fun values ->
+                                ConstructionBinding.completeCase
+                                    bodyTree
+                                    range
+                                    definition.TypeId
+                                    case
+                                    values
+                                    (transferPrecedesExit values)))
 
                 let bindEmptyCaseType typeId (caseName: Token) =
-                    ConstructionBinding.emptyCase bodyTree range (tryDefinition typeId) caseName
+                    match tryDefinition typeId with
+                    | Some definition when definition.Sealed && not (bodyIsLocalType typeId) ->
+                        Error(diagnostic "SEM190" bodyTree range "sealed aggregate construction is module-owned")
+                    | definition -> ConstructionBinding.emptyCase bodyTree range definition caseName
 
                 let resolveConstructionType typeExpression =
                     let queries = discoveryQueries ()
@@ -4309,6 +4386,124 @@ module internal BodyBinding =
                         | _ -> false)
                     ->
                     bindExpression call
+                | WithUpdateExpression(Take, operand, updates, _) ->
+                    bindWithoutExpected bindExpression operand
+                    |> Result.bind (fun value ->
+                        match tryDefinition value.Type with
+                        | Some definition when definition.Sealed && not (bodyIsLocalType value.Type) ->
+                            Error(diagnostic "SEM190" bodyTree range "sealed aggregate with-update is module-owned")
+                        | Some { Kind = OpaqueType _ } when not (bodyIsLocalType value.Type) ->
+                            Error(diagnostic "SEM176" bodyTree range "opaque aggregate with-update is module-owned")
+                        | Some definition when
+                            (match definition.Kind with
+                             | StructType
+                             | ViewStructType
+                             | OpaqueType _ -> true
+                             | _ -> false)
+                            ->
+                            let named =
+                                updates
+                                |> List.choose (fun (name, value) -> name |> Option.map (fun name -> name.Text, value))
+
+                            let duplicate =
+                                named |> List.groupBy fst |> List.tryFind (fun (_, values) -> values.Length > 1)
+
+                            let unknown =
+                                named
+                                |> List.tryFind (fun (name, _) ->
+                                    definition.Fields |> List.exists (fun field -> field.Name = name) |> not)
+
+                            match duplicate, unknown with
+                            | Some(name, _), _ -> Error(diagnostic "SEM034" bodyTree range $"duplicate field '{name}'")
+                            | _, Some(name, _) ->
+                                Error(
+                                    diagnostic "SEM035" bodyTree range $"unknown field '{name}' on '{definition.Name}'"
+                                )
+                            | None, None ->
+                                let updateMap = named |> Map.ofList
+
+                                definition.Fields
+                                |> List.map (fun field ->
+                                    match Map.tryFind field.Name updateMap with
+                                    | Some syntax -> field, bindTransfer field.Type syntax
+                                    | None ->
+                                        field,
+                                        Ok
+                                            { Kind = BoundField(value, field.FieldId)
+                                              Type = field.Type
+                                              Origin = value.Origin })
+                                |> ConstructionBinding.collectFields
+                                |> Result.bind (fun values ->
+                                    let copy = isCopy Set.empty value.Type
+
+                                    if copy then
+                                        ConstructionBinding.completeProduct
+                                            bodyTree
+                                            range
+                                            value.Type
+                                            values
+                                            (transferPrecedesExit (values |> List.map snd))
+                                    else
+                                        match operand with
+                                        | NameExpression token when bodyState.Locals.ContainsKey token.Text ->
+                                            let local = bodyState.Locals[token.Text]
+
+                                            if
+                                                values
+                                                |> List.exists (fun (field, _) ->
+                                                    Map.containsKey field.Name updateMap)
+                                            then
+                                                StorageBinding.transferOwner
+                                                    bodyTree
+                                                    bodyState
+                                                    token
+                                                    range
+                                                    value
+                                                    local
+                                                |> Result.map (fun transferred ->
+                                                    let values =
+                                                        values
+                                                        |> List.map (fun (field, fieldValue) ->
+                                                            if
+                                                                not (Map.containsKey field.Name updateMap)
+                                                                && fieldValue.Kind = BoundField(
+                                                                    value,
+                                                                    field.FieldId
+                                                                )
+                                                            then
+                                                                field,
+                                                                { fieldValue with
+                                                                    Kind = BoundField(transferred, field.FieldId) }
+                                                            else
+                                                                field, fieldValue)
+
+                                                    { Kind =
+                                                        BoundProduct(
+                                                            value.Type,
+                                                            values
+                                                            |> List.map (fun (field, value) -> field.FieldId, value)
+                                                        )
+                                                      Type = value.Type
+                                                      Origin = range })
+                                            else
+                                                Error(
+                                                    diagnostic
+                                                        "SEM118"
+                                                        bodyTree
+                                                        range
+                                                        "aggregate with-update requires an unchanged source field"
+                                                )
+                                        | _ ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM118"
+                                                    bodyTree
+                                                    range
+                                                    "aggregate with-update requires an owned local source"
+                                            ))
+                        | _ -> Error(diagnostic "SEM118" bodyTree range "invalid aggregate with-update"))
+                | WithUpdateExpression _ ->
+                    Error(diagnostic "SEM118" bodyTree range "aggregate with-update requires take")
                 | PassingExpression _ ->
                     Error(diagnostic "SEM118" bodyTree range "change/take is only valid on a call argument")
                 | LabeledExpression _ ->
@@ -6868,6 +7063,7 @@ module internal BodyBinding =
                         let opaqueLocal =
                             match definition with
                             | Some { Kind = OpaqueType _ } -> bodyIsLocalType typeId
+                            | Some definition when definition.Sealed -> bodyIsLocalType typeId
                             | _ -> true
 
                         ConstructionBinding.prepareProduct bodyTree range fields definition opaqueLocal
@@ -6945,7 +7141,10 @@ module internal BodyBinding =
                             |> Option.bind (fun definition ->
                                 match definition with
                                 | ViewType payload
-                                | MutViewType payload -> tryDefinition payload
+                                | MutViewType payload ->
+                                    match tryDefinition payload with
+                                    | Some { Kind = OpaqueType _ } when not (bodyIsLocalType payload) -> None
+                                    | definition -> definition
                                 | _ -> tryDefinition receiver.Type)
                             |> PlaceBinding.field bodyTree name
                         with
@@ -6990,7 +7189,27 @@ module internal BodyBinding =
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
                     | Ok subject ->
-                        bindPattern subject.Type false pattern
+                        (if externalSealedPattern subject.Type && patternExtractsPayloadTake pattern then
+                             Error(
+                                 diagnostic
+                                     "SEM190"
+                                     bodyTree
+                                     range
+                                     "sealed aggregate pattern extraction is module-owned"
+                             )
+                         else
+                             bindPattern subject.Type false pattern
+                             |> Result.bind (fun bound ->
+                                 if externalSealedPattern subject.Type && patternExtractsNonCopyPayload bound then
+                                     Error(
+                                         diagnostic
+                                             "SEM190"
+                                             bodyTree
+                                             range
+                                             "sealed aggregate pattern extraction is module-owned"
+                                     )
+                                 else
+                                     Ok bound))
                         |> Result.bind (fun pattern ->
                             if negated && (BoundFlow.patternLocals pattern |> List.isEmpty |> not) then
                                 restoreLocals before
@@ -7096,7 +7315,31 @@ module internal BodyBinding =
                             restoreAvailability initial
                             bodyState.ArmedUses <- initialUses
 
-                            match bindPattern subject.Type true arm.Pattern with
+                            match
+                                if externalSealedPattern subject.Type && patternExtractsPayloadTake arm.Pattern then
+                                    Error(
+                                        diagnostic
+                                            "SEM190"
+                                            bodyTree
+                                            arm.Range
+                                            "sealed aggregate pattern extraction is module-owned"
+                                    )
+                                else
+                                    bindPattern subject.Type true arm.Pattern
+                                    |> Result.bind (fun pattern ->
+                                        if
+                                            externalSealedPattern subject.Type && patternExtractsNonCopyPayload pattern
+                                        then
+                                            Error(
+                                                diagnostic
+                                                    "SEM190"
+                                                    bodyTree
+                                                    arm.Range
+                                                    "sealed aggregate pattern extraction is module-owned"
+                                            )
+                                        else
+                                            Ok pattern)
+                            with
                             | Error problem -> bodyState.Errors.Add problem
                             | Ok pattern ->
                                 let previousPatternOwners = bodyState.PatternOwners
@@ -7328,6 +7571,7 @@ module internal BodyBinding =
                                             || definition.Kind = ViewStructType
                                             || (match definition.Kind with
                                                 | TupleType _ -> true
+                                                | OpaqueType _ -> bodyIsLocalType definition.TypeId
                                                 | _ -> false)
                                             ->
                                             productCovered
@@ -7517,7 +7761,32 @@ module internal BodyBinding =
                             else
                                 value
 
-                        if
+                        let externalFieldAuthority =
+                            match value.Kind with
+                            | BoundField(receiver, _) ->
+                                let owner =
+                                    match tryDefinition receiver.Type |> Option.map _.Kind with
+                                    | Some(ViewType payload)
+                                    | Some(MutViewType payload) -> payload
+                                    | _ -> receiver.Type
+
+                                tryDefinition owner
+                                |> Option.bind (fun definition ->
+                                    if not (bodyIsLocalType owner) then
+                                        match definition.Kind with
+                                        | OpaqueType _ ->
+                                            Some("SEM176", "opaque representation extraction is module-owned")
+                                        | _ when definition.Sealed ->
+                                            Some("SEM190", "sealed aggregate field extraction is module-owned")
+                                        | _ -> None
+                                    else
+                                        None)
+                            | _ -> None
+
+                        if externalFieldAuthority.IsSome && explicitTake then
+                            let diagnosticId, message = externalFieldAuthority.Value
+                            Error(diagnostic diagnosticId bodyTree (expressionRange operand) message)
+                        elif
                             explicitTake
                             && (match operand with
                                 | MemberExpression _ -> wholeOwnerFieldRoot operand |> Option.isNone

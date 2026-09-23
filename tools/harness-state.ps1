@@ -46,6 +46,25 @@ function Add-HarnessCommand([string] $Executable, [string[]] $Arguments) {
     })
 }
 
+function Invoke-TimedDotnet([string[]] $Arguments, [string] $Reason) {
+    Add-HarnessCommand 'dotnet' $Arguments
+    $record = $script:HarnessCommands[$script:HarnessCommands.Count - 1]
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $exitCode = -1
+    try {
+        & dotnet @Arguments | Out-Host
+        $exitCode = $LASTEXITCODE
+        return $exitCode
+    }
+    finally {
+        $timer.Stop()
+        $record['elapsedMilliseconds'] = $timer.Elapsed.TotalMilliseconds
+        $record['exitCode'] = $exitCode
+        $record['reason'] = $Reason
+        Write-Host "TIMING dotnet $($Arguments[0]): $([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms; $Reason; exit=$exitCode"
+    }
+}
+
 function Write-HarnessJson([string] $Path, $Value) {
     $parent = Split-Path -Parent $Path
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
@@ -96,55 +115,277 @@ function Assert-SameIdentity($Expected, $Actual) {
     }
 }
 
+function Get-BuildProjectGraph {
+    $root = $script:RepositoryRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $projects = @(
+        foreach ($directory in @('src', 'tests')) {
+            Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot $directory) -Filter '*.fsproj' -File -Recurse |
+                Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }
+        }
+    )
+    if ($projects.Count -eq 0) { throw 'Release project graph is missing' }
+    $nodes = @(
+        foreach ($project in $projects) {
+            [xml] $document = Get-Content -LiteralPath $project.FullName -Raw
+            if ($document.Project.Sdk -ne 'Microsoft.NET.Sdk' -or
+                $document.SelectNodes('//Import|//Target|//UsingTask').Count -gt 0) {
+                throw "unsupported MSBuild project behavior: $($project.FullName)"
+            }
+            $directory = $project.DirectoryName
+            $path = [IO.Path]::GetRelativePath($script:RepositoryRoot, $project.FullName).Replace('\', '/')
+            $inputs = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+            [void] $inputs.Add($path)
+            $references = [System.Collections.Generic.List[string]]::new()
+            foreach ($item in $document.SelectNodes('//Compile|//None|//Content|//EmbeddedResource|//ProjectReference')) {
+                $include = $item.GetAttribute('Include')
+                if (-not $include -or $include -match '[*?;$]' -or $item.HasAttribute('Condition') -or
+                    ($item.ParentNode -is [System.Xml.XmlElement] -and $item.ParentNode.HasAttribute('Condition'))) {
+                    throw "unsupported MSBuild item in $path"
+                }
+                $absolute = [IO.Path]::GetFullPath((Join-Path $directory $include))
+                if (-not $absolute.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+                    throw "MSBuild input escapes the repository: $include"
+                }
+                $relative = [IO.Path]::GetRelativePath($script:RepositoryRoot, $absolute).Replace('\', '/')
+                if ($item.LocalName -eq 'ProjectReference') { $references.Add($relative) }
+                else { [void] $inputs.Add($relative) }
+            }
+            foreach ($file in Get-ChildItem -LiteralPath $directory -File -Recurse) {
+                if ($file.FullName -match '[\\/](bin|obj)[\\/]') { continue }
+                if ($file.Extension -in @('.fs', '.fsi', '.props', '.targets')) {
+                    if ($file.Extension -in @('.props', '.targets')) {
+                        [xml] $import = Get-Content -LiteralPath $file.FullName -Raw
+                        if ($import.SelectNodes('//Import|//Target|//UsingTask').Count -gt 0) {
+                            throw "unsupported MSBuild behavior: $($file.FullName)"
+                        }
+                    }
+                    [void] $inputs.Add([IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName).Replace('\', '/'))
+                }
+            }
+            $assembly = @($document.SelectNodes('//AssemblyName') | Select-Object -First 1)
+            [pscustomobject]@{
+                path = $path; full = $project.FullName; directory = $directory
+                assembly = if ($assembly.Count) { $assembly[0].InnerText } else { $project.BaseName }
+                references = @($references); inputs = @($inputs)
+            }
+        }
+    )
+    $byPath = @{}
+    foreach ($node in $nodes) { $byPath[$node.path] = $node }
+    $ordered = [System.Collections.Generic.List[object]]::new()
+    $pending = [System.Collections.Generic.List[object]]::new()
+    foreach ($node in $nodes) { $pending.Add($node) }
+    while ($pending.Count) {
+        $advanced = $false
+        foreach ($node in @($pending)) {
+            foreach ($reference in $node.references) {
+                if (-not $byPath.ContainsKey($reference)) { throw "unknown project reference: $reference" }
+            }
+            if (@($node.references | Where-Object { $_ -cnotin @($ordered | ForEach-Object path) }).Count -eq 0) {
+                $ordered.Add($node)
+                [void] $pending.Remove($node)
+                $advanced = $true
+            }
+        }
+        if (-not $advanced) { throw 'cyclic Release project graph' }
+    }
+    return @($ordered)
+}
+
+function Get-SharedBuildInputs($Projects) {
+    $paths = @('Buk.sln', 'global.json', 'NuGet.Config', 'Directory.Build.props',
+        'Directory.Build.targets', 'Directory.Packages.props', 'Directory.Solution.props',
+        'Directory.Solution.targets', '.config/dotnet-tools.json',
+        'tools/buk.ps1', 'tools/harness-state.ps1')
+    $paths += @(Get-ChildItem -LiteralPath $script:RepositoryRoot -File |
+        Where-Object { $_.Extension -in @('.props', '.targets') } |
+        ForEach-Object Name)
+    $root = $script:RepositoryRoot.TrimEnd('\', '/')
+    $prefix = $root + [IO.Path]::DirectorySeparatorChar
+    $directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($project in $Projects) {
+        $directory = $project.directory
+        while ($directory) {
+            if (-not $directories.Add($directory)) { break }
+            $parent = [IO.Path]::GetDirectoryName($directory)
+            if (-not $parent -or $parent -eq $directory) { break }
+            $directory = $parent
+        }
+    }
+    foreach ($directory in $directories) {
+        $response = Join-Path $directory 'Directory.Build.rsp'
+        if (Test-Path -LiteralPath $response) { throw "unsupported MSBuild response file: $response" }
+        $inside = $directory.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
+            $directory.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+        foreach ($name in @('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
+                'Directory.Solution.props', 'Directory.Solution.targets')) {
+            $full = Join-Path $directory $name
+            if ($inside) { $paths += [IO.Path]::GetRelativePath($root, $full).Replace('\', '/') }
+            elseif (Test-Path -LiteralPath $full) { throw "unsupported ambient MSBuild input: $full" }
+        }
+    }
+    $paths = @($paths | Sort-Object -Unique)
+    foreach ($path in $paths | Where-Object { $_ -match '\.(props|targets)$' }) {
+        $full = Join-Path $script:RepositoryRoot $path
+        if (-not (Test-Path -LiteralPath $full)) { continue }
+        [xml] $document = Get-Content -LiteralPath $full -Raw
+        if ($document.SelectNodes('//Import|//Target|//UsingTask').Count -gt 0) {
+            throw "unsupported shared MSBuild behavior: $path"
+        }
+    }
+    return $paths
+}
+
+function Get-RestoreOutputPaths($Projects) {
+    return @(
+        foreach ($project in $Projects) {
+            $directory = Join-Path $project.directory 'obj'
+            foreach ($name in @('project.assets.json', 'project.nuget.cache')) {
+                [IO.Path]::GetRelativePath($script:RepositoryRoot, (Join-Path $directory $name)).Replace('\', '/')
+            }
+            if (Test-Path -LiteralPath $directory) {
+                Get-ChildItem -LiteralPath $directory -File -Filter '*.nuget.g.*' |
+                    ForEach-Object { [IO.Path]::GetRelativePath($script:RepositoryRoot, $_.FullName).Replace('\', '/') }
+            }
+        }
+    )
+}
+
+function Get-BuildInputSnapshot($Projects) {
+    $shared = @(Get-SharedBuildInputs $Projects)
+    $restore = @($shared) + @($Projects | ForEach-Object path) + @(
+        $Projects | ForEach-Object {
+            [IO.Path]::GetRelativePath($script:RepositoryRoot, (Join-Path $_.directory 'packages.lock.json')).Replace('\', '/')
+        }
+    )
+    return [ordered]@{
+        graphIdentity = Get-JsonIdentity @($Projects | ForEach-Object {
+            [ordered]@{ path = $_.path; assembly = $_.assembly; references = @($_.references) }
+        })
+        sharedIdentity = Get-TrackedContentDigest $shared
+        restoreInputIdentity = Get-TrackedContentDigest $restore
+        projectInputs = @($Projects | ForEach-Object {
+            [ordered]@{ path = $_.path; digest = Get-TrackedContentDigest $_.inputs }
+        })
+    }
+}
+
+function Get-ReleaseTargetSuffix {
+    [xml] $properties = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'Directory.Build.props') -Raw
+    $framework = @($properties.SelectNodes('//TargetFramework') | Select-Object -First 1)
+    if ($framework.Count -ne 1 -or -not $framework[0].InnerText -or $framework[0].InnerText -match '[$;*?]') {
+        throw 'unsupported Release target framework'
+    }
+    $rid = if ($IsWindows) { 'win-x64' } elseif ($IsLinux) { 'linux-x64' } else { throw 'unsupported Release host platform' }
+    return (Join-Path $framework[0].InnerText $rid)
+}
+
+function Get-ProjectReferenceIdentity($Project) {
+    $path = Join-Path $Project.directory (Join-Path 'obj/Release' (Join-Path (Get-ReleaseTargetSuffix) (Join-Path 'ref' "$($Project.assembly).dll")))
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Get-ProjectOutputDirectory($Project) {
+    $directory = Join-Path $Project.directory (Join-Path 'bin/Release' (Get-ReleaseTargetSuffix))
+    if (-not (Test-Path -LiteralPath (Join-Path $directory "$($Project.assembly).dll"))) {
+        throw "Release assembly is missing: $($Project.path)"
+    }
+    return $directory
+}
+
 function Get-BuildOutputs {
+    $segment = [IO.Path]::DirectorySeparatorChar + 'bin' + [IO.Path]::DirectorySeparatorChar +
+        'Release' + [IO.Path]::DirectorySeparatorChar + (Get-ReleaseTargetSuffix) +
+        [IO.Path]::DirectorySeparatorChar
     $paths = @(
         foreach ($directory in @('src', 'tests')) {
             Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot $directory) -File -Recurse |
-                Where-Object { $_.FullName -match '[\\/]bin[\\/]Release[\\/]' } |
+                Where-Object { $_.FullName.Contains($segment, [StringComparison]::OrdinalIgnoreCase) } |
                 ForEach-Object { [IO.Path]::GetRelativePath($script:RepositoryRoot, $_.FullName).Replace('\', '/') }
         }
     )
-    if ($paths.Count -eq 0) { throw 'Release outputs are missing' }
     return [ordered]@{ paths = $paths; digest = Get-TrackedContentDigest $paths }
 }
 
-function Test-BuildStamp($Stamp, [string] $InputIdentity, [string] $ToolchainIdentity, $Outputs) {
-    return $null -ne $Stamp -and $Stamp.schemaVersion -eq 'buk.build.v1' -and
-        $Stamp.inputIdentity -eq $InputIdentity -and $Stamp.toolchainIdentity -eq $ToolchainIdentity -and
-        $Stamp.outputIdentity -eq $Outputs.digest -and $Outputs.paths.Count -gt 0
+function Get-TestOutputIdentity {
+    $tests = @(Get-BuildProjectGraph | Where-Object { $_.path -like 'tests/*' })
+    if ($tests.Count -ne 1) { throw 'expected one Release test project' }
+    $directory = Get-ProjectOutputDirectory $tests[0]
+    $paths = @(Get-ChildItem -LiteralPath $directory -File -Recurse |
+        ForEach-Object { [IO.Path]::GetRelativePath($script:RepositoryRoot, $_.FullName).Replace('\', '/') })
+    return (Get-TrackedContentDigest $paths)
+}
+
+function Get-ReleaseBuildFacts($Projects) {
+    $inputs = Get-BuildInputSnapshot $Projects
+    $outputs = Get-BuildOutputs
+    return [ordered]@{
+        inputs = $inputs; outputs = $outputs
+        restoreOutputIdentity = Get-TrackedContentDigest (Get-RestoreOutputPaths $Projects)
+        referenceOutputs = @($Projects | ForEach-Object {
+            [ordered]@{ path = $_.path; digest = Get-ProjectReferenceIdentity $_ }
+        })
+        toolchainIdentity = Get-JsonIdentity (Get-ToolchainReceipt)
+    }
+}
+
+function Test-BuildStamp($Stamp, $Facts) {
+    return $null -ne $Stamp -and $Stamp.schemaVersion -eq 'buk.build.v2' -and
+        $Stamp.graphIdentity -eq $Facts.inputs.graphIdentity -and
+        $Stamp.sharedIdentity -eq $Facts.inputs.sharedIdentity -and
+        $Stamp.restoreInputIdentity -eq $Facts.inputs.restoreInputIdentity -and
+        (Get-JsonIdentity $Stamp.projectInputs) -eq (Get-JsonIdentity $Facts.inputs.projectInputs) -and
+        $Stamp.restoreOutputIdentity -eq $Facts.restoreOutputIdentity -and
+        (Get-JsonIdentity $Stamp.referenceOutputs) -eq (Get-JsonIdentity $Facts.referenceOutputs) -and
+        $Stamp.toolchainIdentity -eq $Facts.toolchainIdentity -and
+        $Stamp.outputIdentity -eq $Facts.outputs.digest -and $Facts.outputs.paths.Count -gt 0
+}
+
+function Write-ReleaseBuildStamp($Facts) {
+    Write-HarnessJson (Join-Path $script:RepositoryRoot '.buk/build/release.json') ([ordered]@{
+        schemaVersion = 'buk.build.v2'
+        graphIdentity = $Facts.inputs.graphIdentity
+        sharedIdentity = $Facts.inputs.sharedIdentity
+        restoreInputIdentity = $Facts.inputs.restoreInputIdentity
+        projectInputs = $Facts.inputs.projectInputs
+        restoreOutputIdentity = $Facts.restoreOutputIdentity
+        referenceOutputs = $Facts.referenceOutputs
+        toolchainIdentity = $Facts.toolchainIdentity
+        outputIdentity = $Facts.outputs.digest
+        timestampUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    })
 }
 
 function Invoke-VerifiedReleaseBuild([string] $Workspace) {
     $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
     if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
-    $inputIdentity = Get-TrackedContentDigest
+    $projects = @(Get-BuildProjectGraph)
+    $inputIdentity = Get-JsonIdentity (Get-BuildInputSnapshot $projects)
     $toolchainIdentity = Get-JsonIdentity (Get-ToolchainReceipt)
     Invoke-WorkspaceCommand restore -LockedRestore
     # A changed-content build cannot refresh a stamp using timestamp-only reuse.
     $arguments = @('build', $Workspace, '--configuration', 'Release', '--no-restore', '-t:Rebuild')
-    Add-HarnessCommand 'dotnet' $arguments
-    & dotnet @arguments
-    if ($LASTEXITCODE -ne 0) { throw 'Release rebuild failed; no build stamp was issued' }
-    if ($inputIdentity -ne (Get-TrackedContentDigest)) { throw 'build inputs changed during Release rebuild' }
+    if ((Invoke-TimedDotnet $arguments 'full Release rebuild') -ne 0) {
+        throw 'Release rebuild failed; no build stamp was issued'
+    }
+    if ($inputIdentity -ne (Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph)))) {
+        throw 'build inputs changed during Release rebuild'
+    }
     if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'build toolchain changed during Release rebuild' }
-    $outputs = Get-BuildOutputs
-    Write-HarnessJson $stampPath ([ordered]@{
-        schemaVersion = 'buk.build.v1'; inputIdentity = $inputIdentity
-        toolchainIdentity = $toolchainIdentity; outputIdentity = $outputs.digest
-        timestampUtc = [DateTimeOffset]::UtcNow.ToString('O')
-    })
+    Write-ReleaseBuildStamp (Get-ReleaseBuildFacts $projects)
 }
 
 function Test-CurrentReleaseBuild {
     $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
     $stamp = $null
-    $outputs = $null
+    $facts = $null
     try {
         if (Test-Path -LiteralPath $stampPath) { $stamp = Read-Json $stampPath }
-        $outputs = Get-BuildOutputs
+        $facts = Get-ReleaseBuildFacts (Get-BuildProjectGraph)
     }
     catch { $stamp = $null }
-    return (Test-BuildStamp $stamp (Get-TrackedContentDigest) (Get-JsonIdentity (Get-ToolchainReceipt)) $outputs)
+    return (Test-BuildStamp $stamp $facts)
 }
 
 function Assert-ReleaseBuild {
@@ -152,9 +393,91 @@ function Assert-ReleaseBuild {
 }
 
 function Ensure-ReleaseBuild {
-    if (Test-CurrentReleaseBuild) { return }
-    Write-Host 'BUILD required: Release input/toolchain/output identity is absent or stale'
-    Invoke-VerifiedReleaseBuild (Assert-ImplementationWorkspace)
+    Add-HarnessCommand 'harness' @('verify-release')
+    $record = $script:HarnessCommands[$script:HarnessCommands.Count - 1]
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $reason = 'input verification failed'
+    try {
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    $stamp = if (Test-Path -LiteralPath $stampPath) { Read-Json $stampPath } else { $null }
+    $projects = @(Get-BuildProjectGraph)
+    $facts = Get-ReleaseBuildFacts $projects
+    if (Test-BuildStamp $stamp $facts) {
+        $reason = 'reuse: verified Release inputs and outputs'
+        $timer.Stop()
+        Write-Host "BUILD $reason"
+        return
+    }
+    $sameFoundation = $null -ne $stamp -and $stamp.schemaVersion -eq 'buk.build.v2' -and
+        $stamp.graphIdentity -eq $facts.inputs.graphIdentity -and
+        $stamp.sharedIdentity -eq $facts.inputs.sharedIdentity -and
+        $stamp.restoreInputIdentity -eq $facts.inputs.restoreInputIdentity -and
+        $stamp.restoreOutputIdentity -eq $facts.restoreOutputIdentity -and
+        (Get-JsonIdentity $stamp.referenceOutputs) -eq (Get-JsonIdentity $facts.referenceOutputs) -and
+        $stamp.toolchainIdentity -eq $facts.toolchainIdentity -and
+        $stamp.outputIdentity -eq $facts.outputs.digest
+    if ($sameFoundation) {
+        $reason = 'incremental: project source inputs changed'
+        $timer.Stop()
+        Write-Host 'BUILD incremental: project source inputs changed'
+        Invoke-IncrementalReleaseBuild $projects $stamp $facts
+    }
+    else {
+        $reason = 'full: stamp, graph, restore, toolchain or output identity changed'
+        $timer.Stop()
+        Write-Host 'BUILD full: stamp, graph, restore, toolchain or output identity changed'
+        Invoke-VerifiedReleaseBuild (Assert-ImplementationWorkspace)
+    }
+    }
+    finally {
+        $timer.Stop()
+        $record['elapsedMilliseconds'] = $timer.Elapsed.TotalMilliseconds
+        $record['reason'] = $reason
+        Write-Host "TIMING harness verify-release: $([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms; $reason"
+    }
+}
+
+function Invoke-IncrementalReleaseBuild($Projects, $Stamp, $Before) {
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    Remove-Item -LiteralPath $stampPath
+    $changedReferences = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $priorInputs = @($Stamp.projectInputs)
+    for ($index = 0; $index -lt $Projects.Count; $index++) {
+        $project = $Projects[$index]
+        $sourceChanged = $priorInputs[$index].path -ne $project.path -or
+            $priorInputs[$index].digest -ne $Before.inputs.projectInputs[$index].digest
+        $referenceChanged = @($project.references | Where-Object { $changedReferences.Contains($_) }).Count -gt 0
+        if (-not $sourceChanged -and -not $referenceChanged) { continue }
+        $oldReference = $Before.referenceOutputs[$index].digest
+        $arguments = @('build', $project.full, '--configuration', 'Release', '--no-restore',
+            '-t:Rebuild', '-p:BuildProjectReferences=false')
+        if ((Invoke-TimedDotnet $arguments "project rebuild: $($project.path)") -ne 0) {
+            throw "incremental Release rebuild failed: $($project.path)"
+        }
+        $newReference = Get-ProjectReferenceIdentity $project
+        if (-not $oldReference -or -not $newReference -or $oldReference -ne $newReference) {
+            [void] $changedReferences.Add($project.path)
+        }
+        $outputDirectory = Get-ProjectOutputDirectory $project
+        $ownOutputs = @(Get-ChildItem -LiteralPath $outputDirectory -File |
+            Where-Object { $_.Name -eq $project.assembly -or $_.Name.StartsWith($project.assembly + '.', [StringComparison]::Ordinal) })
+        if ($ownOutputs.Count -eq 0) { throw "own Release outputs are missing: $($project.path)" }
+        $descendants = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($candidate in $Projects) {
+            if (@($candidate.references | Where-Object { $_ -eq $project.path -or $descendants.Contains($_) }).Count -eq 0) { continue }
+            [void] $descendants.Add($candidate.path)
+            $destination = Get-ProjectOutputDirectory $candidate
+            foreach ($output in $ownOutputs) { Copy-Item -LiteralPath $output.FullName -Destination (Join-Path $destination $output.Name) -Force }
+        }
+        Write-Host "BUILD project: $($project.path); referenceChanged=$($changedReferences.Contains($project.path))"
+    }
+    if ((Get-JsonIdentity $Before.inputs) -ne (Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph)))) {
+        throw 'build inputs changed during incremental Release rebuild'
+    }
+    if ($Before.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) {
+        throw 'build toolchain changed during incremental Release rebuild'
+    }
+    Write-ReleaseBuildStamp (Get-ReleaseBuildFacts $Projects)
 }
 
 function Read-TestEvidence([string] $Directory, [string] $TestFilter, [string[]] $ReportPaths) {
@@ -653,15 +976,86 @@ function Test-HarnessState([switch] $WithCompiler) {
         [IO.File]::WriteAllText($sourcePath, 'other')
         (Get-Item -LiteralPath $sourcePath).LastWriteTimeUtc = $mtime
         if ((Get-TrackedContentDigest) -eq $before) { throw 'same-mtime content change escaped identity' }
-        $stamp = [pscustomobject]@{ schemaVersion = 'buk.build.v1'; inputIdentity = 'input'; toolchainIdentity = 'sdk'; outputIdentity = 'binary' }
-        $outputs = [pscustomobject]@{ paths = @('compiler.dll'); digest = 'binary' }
-        if (-not (Test-BuildStamp $stamp 'input' 'sdk' $outputs)) { throw 'matching build stamp rejected' }
-        foreach ($scenario in @('source', 'toolchain', 'binary', 'missing', 'failed')) {
-            $inputId = if ($scenario -eq 'source') { 'changed' } else { 'input' }
-            $toolId = if ($scenario -eq 'toolchain') { 'changed' } else { 'sdk' }
-            $out = if ($scenario -eq 'missing') { $null } elseif ($scenario -eq 'binary') { [pscustomobject]@{ paths = @('compiler.dll'); digest = 'changed' } } else { $outputs }
-            $candidate = if ($scenario -eq 'failed') { $null } else { $stamp }
-            if (Test-BuildStamp $candidate $inputId $toolId $out) { throw "stale build stamp accepted: $scenario" }
+        $stamp = [pscustomobject]@{
+            schemaVersion = 'buk.build.v2'; graphIdentity = 'graph'; sharedIdentity = 'shared'
+            restoreInputIdentity = 'restore-input'; projectInputs = @([pscustomobject]@{ path = 'project'; digest = 'input' })
+            restoreOutputIdentity = 'restore-output'; referenceOutputs = @([pscustomobject]@{ path = 'project'; digest = 'ref' })
+            toolchainIdentity = 'sdk'; outputIdentity = 'binary'
+        }
+        $facts = [pscustomobject]@{
+            inputs = [pscustomobject]@{
+                graphIdentity = 'graph'; sharedIdentity = 'shared'; restoreInputIdentity = 'restore-input'
+                projectInputs = @([pscustomobject]@{ path = 'project'; digest = 'input' })
+            }
+            restoreOutputIdentity = 'restore-output'; referenceOutputs = @([pscustomobject]@{ path = 'project'; digest = 'ref' })
+            toolchainIdentity = 'sdk'; outputs = [pscustomobject]@{ paths = @('compiler.dll'); digest = 'binary' }
+        }
+        if (-not (Test-BuildStamp $stamp $facts)) { throw 'matching build stamp rejected' }
+        foreach ($scenario in @('source', 'toolchain', 'binary', 'missing', 'failed', 'old-schema', 'restore', 'reference')) {
+            $candidate = $stamp | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+            $observed = $facts | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+            switch ($scenario) {
+                'source' { $observed.inputs.projectInputs[0].digest = 'changed' }
+                'toolchain' { $observed.toolchainIdentity = 'changed' }
+                'binary' { $observed.outputs.digest = 'changed' }
+                'missing' { $observed.outputs.paths = @() }
+                'failed' { $candidate = $null }
+                'old-schema' { $candidate.schemaVersion = 'buk.build.v1' }
+                'restore' { $observed.restoreOutputIdentity = 'changed' }
+                'reference' { $observed.referenceOutputs[0].digest = 'changed' }
+            }
+            if (Test-BuildStamp $candidate $observed) { throw "stale build stamp accepted: $scenario" }
+        }
+        $graphRoot = Join-Path $temporaryRoot '.buk/graph-fixture'
+        $script:RepositoryRoot = $graphRoot
+        try {
+            New-Item -ItemType Directory -Force -Path (Join-Path $graphRoot 'src/A'), (Join-Path $graphRoot 'tests/B') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'Directory.Build.props'), '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>')
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'src/A/A.fsproj'), '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="A.fs" /><Compile Include="../../generated.fs" /></ItemGroup></Project>')
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'tests/B/B.fsproj'), '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../../src/A/A.fsproj" /><Compile Include="B.fs" /></ItemGroup></Project>')
+            $source = Join-Path $graphRoot 'src/A/A.fs'
+            $generated = Join-Path $graphRoot 'generated.fs'
+            [IO.File]::WriteAllText($source, 'module A')
+            [IO.File]::WriteAllText($generated, 'module Generated')
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'tests/B/B.fs'), 'module B')
+            $graph = @(Get-BuildProjectGraph)
+            if ($graph.Count -ne 2 -or $graph[0].path -ne 'src/A/A.fsproj' -or $graph[1].path -ne 'tests/B/B.fsproj') { throw 'project graph fixture did not follow references' }
+            $input = Get-BuildInputSnapshot $graph
+            $time = (Get-Item -LiteralPath $source).LastWriteTimeUtc
+            [IO.File]::WriteAllText($source, 'module Changed')
+            (Get-Item -LiteralPath $source).LastWriteTimeUtc = $time
+            if ((Get-BuildInputSnapshot (Get-BuildProjectGraph)).projectInputs[0].digest -eq $input.projectInputs[0].digest) { throw 'same-mtime compile edit escaped build identity' }
+            [IO.File]::WriteAllText($source, 'module A')
+            [IO.File]::WriteAllText($generated, 'module Changed')
+            if ((Get-BuildInputSnapshot (Get-BuildProjectGraph)).projectInputs[0].digest -eq $input.projectInputs[0].digest) { throw 'generated compile edit escaped build identity' }
+            [IO.File]::WriteAllText($generated, 'module Generated')
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'src/A/Extra.fs'), 'module Extra')
+            if ((Get-BuildInputSnapshot (Get-BuildProjectGraph)).projectInputs[0].digest -eq $input.projectInputs[0].digest) { throw 'added compile file escaped build identity' }
+            Remove-Item -LiteralPath (Join-Path $graphRoot 'src/A/Extra.fs')
+            $localProps = Join-Path $graphRoot 'src/A/Directory.Build.props'
+            [IO.File]::WriteAllText($localProps, '<Project><Import Project="extra.props" /></Project>')
+            Assert-HarnessRejects 'project-local import' 'unsupported MSBuild behavior' { Get-BuildProjectGraph }
+            Remove-Item -LiteralPath $localProps
+            $ancestorProps = Join-Path $graphRoot 'src/Directory.Build.props'
+            [IO.File]::WriteAllText($ancestorProps, '<Project><PropertyGroup><DefineConstants>FIXTURE</DefineConstants></PropertyGroup></Project>')
+            if ((Get-BuildInputSnapshot (Get-BuildProjectGraph)).sharedIdentity -eq $input.sharedIdentity) { throw 'ancestor build props escaped shared identity' }
+            [IO.File]::WriteAllText($ancestorProps, '<Project><Import Project="extra.props" /></Project>')
+            Assert-HarnessRejects 'ancestor import' 'unsupported shared MSBuild behavior' { Get-BuildInputSnapshot (Get-BuildProjectGraph) }
+            Remove-Item -LiteralPath $ancestorProps
+            $packagesProps = Join-Path $graphRoot 'src/Directory.Packages.props'
+            [IO.File]::WriteAllText($packagesProps, '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup></Project>')
+            if ((Get-BuildInputSnapshot (Get-BuildProjectGraph)).restoreInputIdentity -eq $input.restoreInputIdentity) { throw 'ancestor package props escaped restore identity' }
+            Remove-Item -LiteralPath $packagesProps
+            $response = Join-Path $graphRoot 'src/Directory.Build.rsp'
+            [IO.File]::WriteAllText($response, '-p:DefineConstants=HIDDEN')
+            Assert-HarnessRejects 'ancestor response file' 'unsupported MSBuild response file' { Get-BuildInputSnapshot (Get-BuildProjectGraph) }
+            Remove-Item -LiteralPath $response
+            [IO.File]::WriteAllText((Join-Path $graphRoot 'Directory.Build.props'), '<Project><Import Project="extra.props" /></Project>')
+            Assert-HarnessRejects 'shared import' 'unsupported shared MSBuild behavior' { Get-BuildInputSnapshot (Get-BuildProjectGraph) }
+        }
+        finally {
+            $script:RepositoryRoot = $temporaryRoot
+            Remove-GeneratedDirectory $graphRoot (Join-Path $temporaryRoot '.buk') 'graph-fixture'
         }
         $originalTree = Get-ProspectiveTree
         foreach ($flag in @('assume-unchanged', 'skip-worktree')) {
@@ -1001,6 +1395,21 @@ function Test-HarnessState([switch] $WithCompiler) {
         Invoke-ReviewedPublish $receiptPath 'Retry must preserve original commit'
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $preserved) { throw 'publish retry created a different commit' }
         if ($WithCompiler) {
+            $script:RepositoryRoot = $originalRoot
+            try {
+                Assert-ReleaseBuild
+                $realProjects = @(Get-BuildProjectGraph)
+                $testProject = @($realProjects | Where-Object { $_.path -like 'tests/*' })[0]
+                $copiedOutput = Join-Path (Get-ProjectOutputDirectory $testProject) 'Buk.Semantics.dll'
+                $originalOutput = [IO.File]::ReadAllBytes($copiedOutput)
+                try {
+                    [IO.File]::WriteAllBytes($copiedOutput, ([byte[]]@($originalOutput) + [byte]0))
+                    if (Test-CurrentReleaseBuild) { throw 'corrupted copied runtime output was trusted' }
+                }
+                finally { [IO.File]::WriteAllBytes($copiedOutput, $originalOutput) }
+                Assert-ReleaseBuild
+            }
+            finally { $script:RepositoryRoot = $temporaryRoot }
             # Execute the real compiler against fixture inputs using the original verified build.
             $productionCompilerInvoker = ${function:Invoke-BukCompiler}
             function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild) {

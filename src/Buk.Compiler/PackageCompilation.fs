@@ -333,12 +333,14 @@ module internal PackageCompilation =
                                    required.Contains representationKey
                                    ->
                                    Some representationKey
+                               | TypeDeclaration { Kind = OpaqueInlineContract } when required.Contains key ->
+                                   Some key
                                | _ -> None)
-                           |> Option.bind (fun representationKey ->
+                           |> Option.bind (fun layoutKey ->
                                unit.Layout.Types
                                |> List.tryFind (fun layout -> layout.TypeId = definition.TypeId)
                                |> Option.map (fun layout ->
-                                   representationKey,
+                                   layoutKey,
                                    { Size = layout.Size
                                      Alignment = layout.Alignment }))
                        | _ -> None))

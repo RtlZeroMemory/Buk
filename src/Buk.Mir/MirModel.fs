@@ -198,7 +198,7 @@ type MirValueKind =
     | MirField of MirValue * FieldId
     | MirSumCase of TypeId * CaseId * MirValue list
     | MirCaseTest of MirValue * CaseId
-    | MirCasePayload of MirValue * CaseId * FieldId
+    | MirCasePayload of MirValue * CaseId * FieldId * bool
     | MirInvokeSuccess of BlockId
     | MirInvokeFailure of BlockId
     | MirAwait of MirValue
@@ -218,7 +218,7 @@ module internal MirValue =
         | MirFixedArrayRepeat(nested, _)
         | MirField(nested, _)
         | MirCaseTest(nested, _)
-        | MirCasePayload(nested, _, _)
+        | MirCasePayload(nested, _, _, _)
         | MirAwait nested -> [ nested ]
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
@@ -448,6 +448,9 @@ type MirTypeDefinition =
       Name: string
       Kind: MirTypeKind
       Representation: CRepresentation option
+      Sealed: bool
+      InlineOpaque: bool
+      ModuleOwned: bool
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSendRoot: bool
@@ -578,6 +581,11 @@ type MirErasedInterface =
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
 
+type MirOpaqueAccess =
+    { Construction: Set<TypeId>
+      Fields: Set<TypeId * FieldId>
+      Operations: Set<TypeId * FieldId * OpaqueReceiverMode * BoundaryAccessKind> }
+
 type MirImportedFunction =
     { FunctionId: FunctionId
       Name: string
@@ -605,7 +613,8 @@ type MirImportedFunction =
       Execution: ExecutionKind
       AsyncAbiDigest: string option
       Relations: RelationDescriptor
-      AccessSummary: AccessSummary }
+      AccessSummary: AccessSummary
+      OpaqueAccess: MirOpaqueAccess option }
 
 type MirSourcePoint =
     { FunctionId: FunctionId
@@ -680,6 +689,8 @@ type UncheckedMir =
       FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list
+      ImportedFunctionTemplateIds: Set<FunctionId>
+      OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ImportedFunctions: MirImportedFunction list
       Interfaces: MirInterface list
       Conformances: MirConformance list
@@ -750,6 +761,9 @@ type internal EventEffectAuthority =
       ConformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
+      ImportedFunctionTemplateIds: Set<FunctionId>
+      ImportedOpaqueBodyIds: Set<FunctionId>
+      OpaqueAccessRows: Map<FunctionId, MirOpaqueAccess>
       ApplicationIds: Set<FunctionId>
       CanonicalDisjointFunctionIds: Set<FunctionId>
       PrimitiveGenericArities: Map<FunctionId, int>
@@ -765,4 +779,10 @@ type internal EventEffectAuthority =
       SourceLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
       FunctionOrigins: MirFunctionOrigin list
-      LocalOrigins: MirLocalOrigin list }
+      LocalOrigins: MirLocalOrigin list
+      ImportedFunctionIds: Set<FunctionId>
+      FieldProjectionFunctionIds: Map<FunctionId, Set<TypeId * FieldId>>
+      OpaqueOwnerRows: Map<FunctionId, TypeId>
+      OpaqueOwnedTypes: Set<TypeId>
+      SealedTypes: Set<TypeId>
+      SealedOwnedTypes: Set<TypeId> }

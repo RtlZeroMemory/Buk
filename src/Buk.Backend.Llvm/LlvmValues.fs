@@ -537,7 +537,7 @@ module internal LlvmValues =
                         LLVMValueRef.CreateConstInt(context.Int32Type, uint64 caseTags[caseId], false),
                         "case"
                     )
-            | MirCasePayload(receiver, _, field) ->
+            | MirCasePayload(receiver, _, field, _) ->
                 match mirTypes[receiver.Type].Kind with
                 | MirView payload
                 | MirMutView payload ->

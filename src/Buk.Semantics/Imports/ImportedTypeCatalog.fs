@@ -774,20 +774,29 @@ module ImportedTypeCatalog =
                 match contract.Shape, Map.tryFind contract.DeclarationKey types with
                 | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }, _ -> None
                 | TypeDeclaration shape, Some typeId ->
-                    let field owner (value: FieldContract) : SemanticField option =
+                    let field owner name (value: FieldContract) : SemanticField option =
                         Map.tryFind value.TypeKey types
                         |> Option.map (fun fieldType ->
                             let fieldId, next = SemanticContext.addField context
                             context <- next
-                            fieldsByKey[nestedKey owner "field" value.Name] <- fieldId
+                            fieldsByKey[nestedKey owner "field" name] <- fieldId
 
                             { FieldId = fieldId
-                              Name = value.Name
+                              Name = name
                               Type = fieldType
                               Origin = TextRange.create 0 0 })
 
                     let fields =
-                        let visible = shape.Fields |> List.map (field contract.DeclarationKey)
+                        let visible =
+                            shape.Fields
+                            |> List.mapi (fun index value ->
+                                let name =
+                                    if shape.Kind = OpaqueInlineContract then
+                                        $"Item{index + 1}"
+                                    else
+                                        value.Name
+
+                                field contract.DeclarationKey name value)
 
                         match shape.Kind, visible with
                         | OpaqueContract representation, [] ->
@@ -809,7 +818,9 @@ module ImportedTypeCatalog =
                             context <- next
                             let caseKey = nestedKey contract.DeclarationKey "case" case'.Name
                             casesByKey[caseKey] <- caseId
-                            let fields = case'.Fields |> List.map (field caseKey)
+
+                            let fields =
+                                case'.Fields |> List.map (fun field' -> field caseKey field'.Name field')
 
                             if fields |> List.exists Option.isNone then
                                 None
@@ -840,6 +851,7 @@ module ImportedTypeCatalog =
                             | UnionContract -> UnionType
                             | TupleContract elements -> TupleType(elements |> List.map resolveType)
                             | OpaqueContract target -> OpaqueType(resolveType target)
+                            | OpaqueInlineContract -> OpaqueType builtins.Unit
                             | CFunctionPointerContract(convention, parameters, result) ->
                                 CFunctionPointerType(
                                     convention,
@@ -912,6 +924,9 @@ module ImportedTypeCatalog =
                                 | CallableTypeContract _ -> "<callable>"
                                 | _ -> contract.Name
                               Exported = true
+                              Sealed = shape.Sealed
+                              InlineOpaque = shape.InlineOpaque
+                              ModuleOwned = false
                               Representation = shape.Representation
                               Kind = kind
                               MoveOnlyRoot = shape.MoveOnlyRoot
@@ -1383,6 +1398,9 @@ module ImportedTypeCatalog =
                         { TypeId = resolveType application.TypeKey
                           Name = StableKey.value application.TypeKey
                           Exported = true
+                          Sealed = false
+                          InlineOpaque = false
+                          ModuleOwned = false
                           Kind = kind
                           Representation = None
                           MoveOnlyRoot = false
@@ -1405,13 +1423,13 @@ module ImportedTypeCatalog =
 
                             let typeId = substituteType substitution >> resolveType
 
-                            let field owner (value: FieldContract) =
+                            let field owner name (value: FieldContract) =
                                 let fieldId, next = SemanticContext.addField context
                                 context <- next
-                                fieldsByKey[nestedKey owner "field" value.Name] <- fieldId
+                                fieldsByKey[nestedKey owner "field" name] <- fieldId
 
                                 { FieldId = fieldId
-                                  Name = value.Name
+                                  Name = name
                                   Type = typeId value.TypeKey
                                   Origin = TextRange.create 0 0 }
 
@@ -1425,7 +1443,8 @@ module ImportedTypeCatalog =
 
                                     { CaseId = caseId
                                       Name = case'.Name
-                                      Fields = case'.Fields |> List.map (field caseKey)
+                                      Fields =
+                                        case'.Fields |> List.map (fun field' -> field caseKey field'.Name field')
                                       DiscriminantBits = case'.DiscriminantBits
                                       FlagsRole = case'.FlagsRole
                                       Origin = TextRange.create 0 0 })
@@ -1441,12 +1460,24 @@ module ImportedTypeCatalog =
                                         Name = "Value"
                                         Type = typeId representation
                                         Origin = TextRange.create 0 0 } ]
-                                | _ -> shape.Fields |> List.map (field application.TypeKey)
+                                | _ ->
+                                    shape.Fields
+                                    |> List.mapi (fun index field' ->
+                                        let name =
+                                            if shape.Kind = OpaqueInlineContract then
+                                                $"Item{index + 1}"
+                                            else
+                                                field'.Name
+
+                                        field application.TypeKey name field')
 
                             Some
                                 { TypeId = resolveType application.TypeKey
                                   Name = StableKey.value application.TypeKey
                                   Exported = true
+                                  Sealed = shape.Sealed
+                                  InlineOpaque = shape.InlineOpaque
+                                  ModuleOwned = false
                                   Representation = shape.Representation
                                   Kind =
                                     match shape.Kind with
@@ -1459,6 +1490,7 @@ module ImportedTypeCatalog =
                                     | UnionContract -> UnionType
                                     | TupleContract elements -> TupleType(elements |> List.map typeId)
                                     | OpaqueContract _ -> OpaqueType fields.Head.Type
+                                    | OpaqueInlineContract -> OpaqueType builtins.Unit
                                     | CFunctionPointerContract(convention, parameters, result) ->
                                         CFunctionPointerType(convention, parameters |> List.map typeId, typeId result)
                                     | CallableTypeContract(unsafe',
@@ -1645,10 +1677,17 @@ module ImportedTypeCatalog =
                         | TypeDeclaration shape ->
                             let fields owner =
                                 shape.Fields
-                                |> List.choose (fun field ->
+                                |> List.indexed
+                                |> List.choose (fun (index, field) ->
+                                    let name =
+                                        if shape.Kind = OpaqueInlineContract then
+                                            $"Item{index + 1}"
+                                        else
+                                            field.Name
+
                                     match
-                                        fieldsByKey.TryGetValue(nestedKey contract.DeclarationKey owner field.Name),
-                                        fieldsByKey.TryGetValue(nestedKey application.TypeKey owner field.Name)
+                                        fieldsByKey.TryGetValue(nestedKey contract.DeclarationKey owner name),
+                                        fieldsByKey.TryGetValue(nestedKey application.TypeKey owner name)
                                     with
                                     | (true, templateField), (true, applicationField) ->
                                         Some(templateField, applicationField)
@@ -1664,6 +1703,7 @@ module ImportedTypeCatalog =
                                     | (true, templateField), (true, applicationField) ->
                                         [ templateField, applicationField ]
                                     | _ -> []
+                                | OpaqueInlineContract -> fields "field"
                                 | _ -> fields "field"
 
                             let caseFields =

@@ -42,6 +42,7 @@ type VerifiedBundle =
         { Parsed: ParsedBundle
           Manifest: BundleManifest
           Declarations: DeclarationContract list
+          OpaqueRepresentations: DeclarationContract list
           TypeApplications: TypeApplicationContract list
           FixedArrays: FixedArrayContract list
           Conformances: ConformanceContract list }
@@ -191,6 +192,16 @@ module internal ProjectionBundle =
         |> collect
         |> Result.map (List.choose id >> Set.ofList)
 
+    let private semanticDeclarations declarations representations =
+        let byKey =
+            representations
+            |> List.map (fun (declaration: DeclarationContract) -> declaration.DeclarationKey, declaration)
+            |> Map.ofList
+
+        declarations
+        |> List.map (fun (declaration: DeclarationContract) ->
+            Map.tryFind declaration.DeclarationKey byKey |> Option.defaultValue declaration)
+
     let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
         let targetTypes =
             tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
@@ -220,7 +231,7 @@ module internal ProjectionBundle =
                          (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
                          Set.empty
                          applications
-                         input.Declarations
+                         (semanticDeclarations input.Declarations input.OpaqueRepresentations)
                          input.TypeApplications
                          input.FixedArrays
                          input.Conformances))
@@ -328,6 +339,7 @@ module internal ProjectionBundle =
 
             let payloads =
                 [ yield "declarations", declarations
+                  yield "opaque-representations", encodeDeclarations input.OpaqueRepresentations
                   yield "type-applications", typeApplications
                   yield "fixed-arrays", fixedArrays
                   yield "conformances", conformances
@@ -616,37 +628,40 @@ module internal ProjectionBundle =
                                                 conformances
                                                 knownApplications)
                                         |> Result.bind (fun applications ->
-                                            verifySemanticIndex
-                                                (fun hash ->
-                                                    let name = $"relations/{ContentHash.value hash}"
+                                            (loadSection parsed "opaque-representations"
+                                             |> Result.bind decodeDeclarations)
+                                            |> Result.bind (fun representations ->
+                                                verifySemanticIndex
+                                                    (fun hash ->
+                                                        let name = $"relations/{ContentHash.value hash}"
 
-                                                    loadSection parsed name
-                                                    |> Result.bind decodeRelation
-                                                    |> Result.bind (fun descriptor ->
-                                                        let actual =
-                                                            encodeRelation
-                                                                { Hash = hash; Descriptor = descriptor }
-                                                            |> ContentHash.ofBytes
+                                                        loadSection parsed name
+                                                        |> Result.bind decodeRelation
+                                                        |> Result.bind (fun descriptor ->
+                                                            let actual =
+                                                                encodeRelation
+                                                                    { Hash = hash; Descriptor = descriptor }
+                                                                |> ContentHash.ofBytes
 
-                                                        if actual <> hash then
-                                                            Error(
-                                                                HashMismatch
-                                                                    $"BKI303 relation identity mismatch for '{name}'"
-                                                            )
-                                                        else
-                                                            Ok { Hash = hash; Descriptor = descriptor }))
-                                                (fun hash ->
-                                                    parsed.Entries.ContainsKey
-                                                        $"relations/{ContentHash.value hash}")
-                                                (fun hash ->
-                                                    parsed.Entries.ContainsKey
-                                                        $"generics/{ContentHash.value hash}")
-                                                Set.empty
-                                                applications
-                                                declarations
-                                                typeApplications
-                                                fixedArrays
-                                                conformances)))
+                                                            if actual <> hash then
+                                                                Error(
+                                                                    HashMismatch
+                                                                        $"BKI303 relation identity mismatch for '{name}'"
+                                                                )
+                                                            else
+                                                                Ok { Hash = hash; Descriptor = descriptor }))
+                                                    (fun hash ->
+                                                        parsed.Entries.ContainsKey
+                                                            $"relations/{ContentHash.value hash}")
+                                                    (fun hash ->
+                                                        parsed.Entries.ContainsKey
+                                                            $"generics/{ContentHash.value hash}")
+                                                    Set.empty
+                                                    applications
+                                                    (semanticDeclarations declarations representations)
+                                                    typeApplications
+                                                    fixedArrays
+                                                    conformances))))
                             |> Result.bind (fun () ->
                                 let relationReferences =
                                     ProjectionCompanions.declarationRelationHashes declarations
@@ -681,15 +696,59 @@ module internal ProjectionBundle =
                                 | None when actualPublicContract <> parsed.Manifest.PublicContract ->
                                     Error(HashMismatch "BKI308 public contract identity mismatch")
                                 | None ->
-                                    Ok
-                                        { Parsed = parsed
-                                          Manifest = parsed.Manifest
-                                          Declarations = declarations
-                                          TypeApplications = typeApplications
-                                          FixedArrays = fixedArrays
-                                          Conformances = conformances })))))
+                                    loadSection parsed "opaque-representations"
+                                    |> Result.bind decodeDeclarations
+                                    |> Result.bind (fun representations ->
+                                        let publicByKey =
+                                            declarations
+                                            |> List.map (fun declaration ->
+                                                declaration.DeclarationKey, declaration)
+                                            |> Map.ofList
+
+                                        let invalid =
+                                            representations
+                                            |> List.exists (fun representation ->
+                                                match
+                                                    representation.Shape,
+                                                    Map.tryFind representation.DeclarationKey publicByKey
+                                                with
+                                                | TypeDeclaration { Kind = OpaqueInlineContract },
+                                                  Some publicDeclaration ->
+                                                    let redacted =
+                                                        match representation.Shape with
+                                                        | TypeDeclaration shape ->
+                                                            { representation with
+                                                                Shape =
+                                                                    TypeDeclaration { shape with Fields = [] } }
+                                                        | _ -> representation
+
+                                                    redacted <> publicDeclaration
+                                                | _ -> true)
+
+                                        if
+                                            invalid
+                                            || (representations
+                                                |> List.map _.DeclarationKey
+                                                |> List.distinct
+                                                |> List.length)
+                                               <> representations.Length
+                                        then
+                                            Error(
+                                                VerificationFailed
+                                                    "BKI229 invalid opaque representation companion"
+                                            )
+                                        else
+                                            Ok
+                                                { Parsed = parsed
+                                                  Manifest = parsed.Manifest
+                                                  Declarations = declarations
+                                                  OpaqueRepresentations = representations
+                                                  TypeApplications = typeApplications
+                                                  FixedArrays = fixedArrays
+                                                  Conformances = conformances }))))))
 
     let declarations (verified: VerifiedBundle) = verified.Declarations
+    let opaqueRepresentations (verified: VerifiedBundle) = verified.OpaqueRepresentations
     let typeApplications (verified: VerifiedBundle) = verified.TypeApplications
     let fixedArrays (verified: VerifiedBundle) = verified.FixedArrays
     let conformances (verified: VerifiedBundle) = verified.Conformances
@@ -739,7 +798,7 @@ module internal ProjectionBundle =
             ProjectionGenericVerify.verifyCapsule
                 verified.Manifest.Package
                 verified.Manifest.Cohort
-                verified.Declarations
+                (semanticDeclarations verified.Declarations verified.OpaqueRepresentations)
                 verified.TypeApplications
                 verified.FixedArrays
                 verified.Conformances

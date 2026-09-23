@@ -346,7 +346,7 @@ module internal MirCallContracts =
                 | MirUnary(_, nested)
                 | MirField(nested, _)
                 | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _) -> analyzeValue inFailurePayload nested
+                | MirCasePayload(nested, _, _, _) -> analyzeValue inFailurePayload nested
                 | MirBinary(left, _, right) -> many [ left; right ]
                 | MirProduct(_, fields) -> fields |> List.map snd |> many
                 | MirFixedArrayValue values -> many values
@@ -679,7 +679,7 @@ module internal MirCallContracts =
                 | MirUnary(_, nested)
                 | MirField(nested, _)
                 | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _)
+                | MirCasePayload(nested, _, _, _)
                 | MirAwait nested
                 | MirFixedArrayRepeat(nested, _) -> values.Push nested
                 | MirBinary(left, _, right) -> pushValues [ left; right ]
@@ -785,7 +785,7 @@ module internal MirCallContracts =
                         | MirPass(_, _, _, _, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> valueSafe nested
+                        | MirCasePayload(nested, _, _, _) -> valueSafe nested
                         | MirUnary(MirNegate, _) -> false
                         | MirUnary(_, nested) -> valueSafe nested
                         | MirBinary(left, operation, right) ->
@@ -872,7 +872,7 @@ module internal MirCallContracts =
                         | MirPass(_, _, _, _, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> valueSafe nested
+                        | MirCasePayload(nested, _, _, _) -> valueSafe nested
                         | MirUnary(MirNegate, _) -> false
                         | MirUnary(_, nested) -> valueSafe nested
                         | MirBinary(left, operation, right) ->
@@ -992,7 +992,7 @@ module internal MirCallContracts =
                         | MirPass(_, _, _, _, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _)
+                        | MirCasePayload(nested, _, _, _)
                         | MirFixedArrayRepeat(nested, _) -> valueSafe nested
                         | MirBinary(left, operation, right) ->
                             valueSafe left
@@ -1123,7 +1123,7 @@ module internal MirCallContracts =
                         | MirUnary(_, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _) -> valueSafe nested
+                        | MirCasePayload(nested, _, _, _) -> valueSafe nested
                         | MirBinary(left, _, right) -> valueSafe left && valueSafe right
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values -> many values
@@ -1232,7 +1232,7 @@ module internal MirCallContracts =
                         | MirAwait nested
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _)
+                        | MirCasePayload(nested, _, _, _)
                         | MirFixedArrayRepeat(nested, _) -> valueSafe nested
                         | MirBinary(left, _, right) -> valueSafe left && valueSafe right
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)

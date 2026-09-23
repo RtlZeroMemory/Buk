@@ -669,6 +669,8 @@ type MustDropUseTests() =
                  "SEM173")>]
     [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: R; Code: i32; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop opaque Pair { First: R; Second: R; @cleanup func Close(take self) { return match self { Pair { First: first, Second: second } => CloseBoth(take first, take second), }; } } func CloseBoth(take first: R, take second: R) { first.Close(); second.Close(); return; } func Maybe(): R fails E { fail E.Bad; } func Bad(): Pair fails E { return Pair { First: R { Value: 1 }, Second: Maybe() }; } export func Main(): i32 { return 42; }",
+                 "SEM173")>]
     member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
         match Helpers.bind program with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)

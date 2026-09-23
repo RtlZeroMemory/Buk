@@ -101,12 +101,18 @@ Release build. The ordinary harness self-test remains available before builds.
 
 A green receipt is reusable only while tracked content, toolchain, platform
 requirements, profile definition, and relevant external inputs are unchanged.
-The conservative build stamp hashes the full prospective input set, Release
-outputs and toolchain. Changed inputs, missing/changed outputs or failed builds
-invalidate it. Every stamp-producing build establishes current locked restore
-and forces a Release rebuild; `test` and compiler/native execution first verify
-that stamp. File existence/timestamps alone cannot authorize reuse. Narrowing
-build inputs later requires measured cost and equally strong dependency proof.
+The Release build stamp hashes the admitted project graph, explicit and discovered
+compile inputs (including consumed ignored files), shared build/restore inputs,
+restore assets, project reference assemblies, target outputs and toolchain.
+Unsupported MSBuild imports/targets reject reuse. No-change and documentation-only
+edits reuse verified outputs. Changed project inputs force their compilation;
+dependents rebuild when the actual reference assembly changes, while copied
+runtime outputs are refreshed. Changed restore, graph, SDK, build definitions or
+outputs force locked restore and a full rebuild. Failed/interrupted builds issue
+no stamp. `test` and compiler/native execution verify the current stamp. Content
+and output bytes, never timestamps alone, authorize reuse. Test inputs and full
+candidate identity are checked again after execution; a changed candidate cannot
+acquire a terminal receipt.
 
 Every test invocation gets a unique results directory. Missing/malformed TRX,
 zero execution, all-skipped filters, failed/incomplete runs or disagreement

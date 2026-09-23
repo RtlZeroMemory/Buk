@@ -15,7 +15,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-15|generic-ir-8|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-17|generic-ir-8|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 
@@ -92,6 +92,7 @@ type TypeKindContract =
     | UnionContract
     | TupleContract of StableKey list
     | OpaqueContract of StableKey
+    | OpaqueInlineContract
     | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
     | CallableTypeContract of
         bool *
@@ -129,6 +130,8 @@ type TypeDeclarationContract =
       GenericParameters: (string * StableKey) list
       Constraints: ConstraintContract list
       Representation: CRepresentation option
+      Sealed: bool
+      InlineOpaque: bool
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSendRoot: bool
@@ -184,6 +187,11 @@ type InterfaceContract =
       AssociatedRelations: (string * ContentHash) list
       Methods: InterfaceMethodContract list }
 
+type OpaqueAccessContract =
+    { Construction: StableKey list
+      Fields: (StableKey * StableKey) list
+      Operations: (StableKey * StableKey * OpaqueReceiverMode * BoundaryAccessKind) list }
+
 type FunctionContract =
     { GenericParameters: (string * StableKey) list
       GenerativeParameter: StableKey option
@@ -209,6 +217,7 @@ type FunctionContract =
       ConcurrencyPrimitive: ConcurrencyPrimitive option
       RuntimeLinkRole: RuntimeLinkRole option
       Accesses: BoundaryAccess list
+      OpaqueAccess: OpaqueAccessContract option
       LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
 
@@ -301,6 +310,7 @@ type GenericDefinition =
       EntersRuntimeHost: bool
       Relations: ContentHash list
       Accesses: BoundaryAccess list
+      OpaqueAccess: OpaqueAccessContract option
       LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
       Body: GenericHirNode list }
@@ -348,6 +358,7 @@ type ProjectionInput =
     { Package: StableKey
       Cohort: string
       Declarations: DeclarationContract list
+      OpaqueRepresentations: DeclarationContract list
       TypeApplications: TypeApplicationContract list
       FixedArrays: FixedArrayContract list
       Conformances: ConformanceContract list

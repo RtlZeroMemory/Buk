@@ -932,6 +932,20 @@ module ImportedGenericHir =
         if normalizationFailures.Count > 0 then
             Error(String.concat "\n" normalizationFailures)
         else
+            let importedTemplateBodyIds =
+                importedHirTemplates
+                |> List.map (fun template -> template.Body.FunctionId)
+                |> Set.ofList
+
+            let importedTemplateApplicationIds =
+                applications
+                |> List.choose (fun application ->
+                    if importedTemplateBodyIds.Contains application.TemplateFunctionId then
+                        Some application.FunctionId
+                    else
+                        None)
+                |> Set.ofList
+
             { hir with
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
@@ -942,6 +956,7 @@ module ImportedGenericHir =
                     |> List.map (fun template ->
                         { template with
                             Body = body template.Body })
+                ImportedFunctionTemplateBodyIds = Set.union importedTemplateBodyIds importedTemplateApplicationIds
                 FunctionApplications = applications
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }

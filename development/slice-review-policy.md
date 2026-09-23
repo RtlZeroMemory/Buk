@@ -5,11 +5,20 @@ three independent deep reviewers before publication. S12 and earlier deferred
 receipts remain historical exemptions. The active harness mode is `strict`.
 GPT Pro Web review is separate and remains deferred.
 
-The coordinator assigns one fresh **gpt-5.6-luna / xhigh** task per substantial
-slice. The executor performs implementation and publication; reviewers may be
-subagents of that task. Review is at the completed slice boundary, not after
-each helper. The [completion contract](../roadmap/autonomous-product-execution-goal.md)
-owns serial dispatch and callback delivery.
+For future owner-authorized slices, the coordinator assigns one fresh task per
+substantial slice. The executor performs implementation and publication; three
+independent reviewers are subagents inside that task. Review is at the completed
+slice boundary, not after each helper. The
+[completion contract](../roadmap/autonomous-product-execution-goal.md) owns the
+future Luna XHigh writer, Sol High reviewer and Astra coordinator assignments,
+the current S20 exception, dispatch authorization and callback delivery.
+
+For a harness change, assign explicit review of build input invalidation,
+test/receipt integrity and measured performance across the three surfaces.
+Reviewers check the frozen numeric gates and report misses as misses. The sole
+writer fixes confirmed defects and rechecks only affected surfaces before all
+three acknowledge the final identity. A strict terminal run occurs once after
+that settlement.
 
 ## Assign three distinct surfaces
 
@@ -103,7 +112,9 @@ publication, not unrelated implementation progress.
 
 Before terminal S3/publication, freeze the completed slice candidate and launch
 three independent deep reviewers, each owning the distinct surface specified
-in this prompt. Give exact changed paths, canonical contracts, candidate identity
+in this prompt. Use the designated reviewer model and reasoning effort from the
+completion contract or an explicit current-slice exception; do not silently
+inherit the executor's model. Give exact changed paths, canonical contracts, candidate identity
 and test entry points. Require counterexamples, negative/malformed cases and
 sibling-path analysis, including code quality. Each reviewer independently checks
 `spec-alignment`, `strategic-maintainability` and `test-adequacy`: verify assumptions against the
