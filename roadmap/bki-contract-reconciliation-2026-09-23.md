@@ -2,10 +2,11 @@
 
 This record reconciles the owner-supplied GPT-6 Pro analysis, “Buk’s .bki bet
 is viable—but I would not sign off on the contract boundary yet”, with the
-canonical contracts and current implementation. It records required repairs and
-qualification gates, not implementation completion. The [roadmap](roadmap.md)
-alone owns live order. The owner's 23 September continuation authorizes
-coordinator dispatch after S20 publication and verified handoff.
+canonical contracts and current implementation. It records the repair,
+qualification gates and current disposition; strict S3 and origin publication
+remain separate gates. The [roadmap](roadmap.md) alone owns live order. The
+owner's 23 September continuation authorizes coordinator dispatch after S20
+publication and verified handoff.
 
 ## Provenance and evidence limits
 
@@ -21,10 +22,12 @@ static checks establish an end-to-end accepted invalid program. The ignored
 inspected-file hashes and countermodel; the findings and acceptance below are
 self-contained tracked truth.
 
-S20 is still being repaired and qualified. Its final evidence may close specific
-inference or opaque-consumer cells below; reconcile by scenario and result rather
-than rerunning or discounting valid evidence. No S20 result, publication receipt,
-fresh-process result or new language primitive is inferred from this review.
+S20 is published at `99bc432fbd53643eab2ea106cf905bff56297432` under the
+retained verification record, with bounded Windows/same-process evidence and
+warm/body timing misses transferred to COMPILER-PERF-001. Its final evidence
+does not close the BKI inference cells below; reconcile by scenario and result
+rather than rerunning or discounting valid evidence. No fresh-process result or
+new language primitive is inferred from this review.
 
 ## Architectural decision
 
@@ -50,6 +53,33 @@ Both findings below must close before claiming renewed boundary qualification or
 qualifying the D10 source-free distribution product. Preserve existing evidence
 IDs and receipts as historical bounded results; reopen `projection-core` and
 `borrow-finish` qualification in the status ledgers until the new evidence exists.
+
+## Current integrated disposition — strict publication pending
+
+The integrated candidate now contains the smallest owning repairs and their
+affected-consumer evidence. `BoundaryRelations.refines` uses the contract
+direction for `Owned`/`NoSuspend` and exact unordered endpoint equality for
+`Disjoint`; `ProjectionConformanceVerify` compares the normalized selected
+access ceiling and proves default-member prerequisites; malformed negative roots
+are rejected at both projection admission points. The test-only finite oracle
+remains independent of the production relation helper.
+
+Scenario-linked acceptance is bounded and executed: 133/133 focused cases pass
+(BorrowRelationTests 63, ProjectionFormatTests 69, and the source-present then
+source-deleted generic `Change` consumer 1); the consumer returns 42 in both
+states. The semantic-negative fixture reaches authenticated projection
+admission, while the generic/default and malformed-root checks preserve the
+nearest invalid neighbors. The exact combined TRX and executable witness remain
+retained branch-ready evidence in the worker checkout; this integration checkout
+records the bounded counts and test names but does not copy those ignored files.
+
+This closes the two implementation defects for the bounded BKI scope, but does
+not claim a production CFG lattice that synthesizes `Disjoint`, an end-to-end
+accepted invalid program, D10 fresh-process distribution, or a receiver
+`change` syntax observation as an `AccessChange` mutation summary. Three fresh
+integrated-candidate reviews, strict `stdlib-core` S3, and harness publication
+to `origin/main` are still pending; until those gates pass, the ledgers remain
+`implemented` rather than `validated`.
 
 | Finding | Verified observation and disposition | Production owner and required result |
 | --- | --- | --- |
@@ -97,6 +127,29 @@ Required acceptance:
 5. Obtain the configured three independent reviews and strict harness publication.
    Cross-process cases depend on D10 and remain open there; same-process source
    deletion cannot close them or be required to masquerade as fresh-process proof.
+
+### Retained source-free diagnostic boundary
+
+The S20 borrowed-owner case remains a source-present `SEM202` diagnostic and a
+source-free `MIR061` verification result. That split is owned by the compiler
+diagnostic boundary: `CompilerSession` has the source snapshot and maps the MIR
+conflict to `SEM202`, while `SourceFreeCompilationHost` has no source snapshot
+or diagnostic callback and intentionally preserves the MIR verification text.
+It is not a BKI boundary-fact defect and is not an acceptance claim for this
+slice. BKI source-free semantic coverage is instead the authenticated decoded
+projection fixture, which reaches `Projection.verifyConformanceSemantics` and
+asserts the access-ceiling `BKI202` result. Any future source-free diagnostic
+improvement belongs to the compiler diagnostic owner and must add its own
+source-free evidence.
+
+The Disjoint/unknown wording is likewise a qualification oracle, not an
+uncovered production CFG lattice in this slice. The audited HIR/MIR paths join
+borrow-origin or affine facts; they do not infer `BoundaryRelation.Disjoint`
+across branches. Disjoint enters the production boundary as an explicit
+contract fact and is consumed by `RelationDescriptor.refines` and the existing
+HIR/MIR boundary verifiers. Consequently the finite join witness is the
+smallest applicable evidence for the rule, while adding a new Disjoint CFG
+join owner would be semantic expansion beyond BKI-CONTRACT-001.
 
 ## D10 — finish the existing distribution contract
 

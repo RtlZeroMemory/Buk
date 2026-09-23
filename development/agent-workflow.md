@@ -107,11 +107,12 @@ Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
 unique-capability sentence; the root removes every obsolete grammar, semantic,
 IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
-Broad work uses one tracked integration writer.
-For the current queue, explicitly authorized implementation helpers may stage
-private candidates under ignored .buk/product-workers/<slice>/. Only the assigned
-executor integrates tracked code and runs builds/tests; helpers never review their
-own implementation for clearance.
+Broad work uses one tracked writer per isolated slice and one later serial
+integration writer on main. Explicitly authorized helpers may stage private
+candidates under ignored `.buk/product-workers/<slice>/`; only the assigned
+executor edits tracked files in its worktree and runs the slice checks. Helpers
+never review their own implementation for clearance, and a branch-ready handoff
+does not claim main publication.
 S13 onward requires three independent reviewers on distinct surfaces. Existing
 real reports remain historical evidence and missing reports are never clearance.
 

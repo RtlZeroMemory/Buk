@@ -39,6 +39,7 @@ module internal ProjectionIndexVerify =
         let parameterType place =
             match place.Root with
             | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
+            | ParameterRoot index when index < 0 -> None
             | ParameterRoot index ->
                 let index = index + if hasReceiver then 1 else 0
 
@@ -1663,6 +1664,7 @@ module internal ProjectionIndexVerify =
             let mode place =
                 match place.Root with
                 | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+                | ParameterRoot index when index < 0 -> None
                 | ParameterRoot index ->
                     let index = index + if hasReceiver then 1 else 0
 

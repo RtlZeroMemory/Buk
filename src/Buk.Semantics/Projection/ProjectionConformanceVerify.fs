@@ -609,6 +609,16 @@ module internal ProjectionConformanceVerify =
             elif not defaultNoopBindingValid then
                 Error(VerificationFailed "BKI202 @default_noop cannot discharge an ownership-bearing payload")
             else
+                let accessCeilingMatches required actual =
+                    // AccessSummary.independent is the canonical completed empty
+                    // summary; bodyless producers publish it only after their
+                    // coarse parameter disposition has supplied the boundary fact.
+                    let required = required |> AccessSummary.create
+                    let actual = actual |> AccessSummary.create
+                    let requiredAccesses = required |> AccessSummary.accesses
+
+                    requiredAccesses.IsEmpty || AccessSummary.refines required actual
+
                 interface'.Methods
                 |> List.map (fun method' ->
                     let selected =
@@ -782,32 +792,47 @@ module internal ProjectionConformanceVerify =
                                     if valid then Some(normalized, relations) else None
                             | Some _ -> None)
 
+                    let defaultBinding =
+                        selected
+                        |> Option.exists (fun binding ->
+                            method'.DefaultImplementation = Some binding.Target && recipe.IsNone)
+
                     match boundContract with
                     | _ when not selectionValid ->
                         Error(
                             VerificationFailed
                                 "BKI202 conformance target does not match its fulfillment kind and owner"
                         )
-                    | Some _ when
-                        selected
-                        |> Option.exists (fun binding ->
-                            method'.DefaultImplementation = Some binding.Target && recipe.IsNone)
-                        ->
-                        // Map/Filter/Collect defaults keep method generics until
-                        // the call site. Instantiating them here is SEM095.
-                        Ok()
                     | Some(bound, boundRelations) ->
                         let boundMethodParameters =
                             if recipe.IsSome then
                                 Some bound.GenericParameters
+                            elif
+                                defaultBinding
+                                && bound.GenericParameters.Length >= method'.GenericParameters.Length
+                            then
+                                Some(
+                                    bound.GenericParameters
+                                    |> List.skip (bound.GenericParameters.Length - method'.GenericParameters.Length)
+                                )
                             elif bound.GenericParameters.Length >= conformance.GenericParameters.Length then
                                 Some(bound.GenericParameters |> List.skip conformance.GenericParameters.Length)
                             else
                                 None
 
                         let matchingGenericParameters =
+                            let defaultGenericParameters =
+                                [ interface'.SelfTypeKey ]
+                                @ (interface'.GenericParameters |> List.map snd)
+                                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                                @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                                @ (method'.GenericParameters |> List.map snd)
+
                             boundMethodParameters
-                            |> Option.exists (fun parameters -> method'.GenericParameters.Length = parameters.Length)
+                            |> Option.exists (fun parameters ->
+                                method'.GenericParameters.Length = parameters.Length
+                                && (not defaultBinding
+                                    || (bound.GenericParameters |> List.map snd) = defaultGenericParameters))
 
                         let boundMethodParameters = boundMethodParameters |> Option.defaultValue []
 
@@ -832,6 +857,31 @@ module internal ProjectionConformanceVerify =
                                 substitutionFailure <- Some problem
                                 key
 
+                        let actualConstraints =
+                            bound.Constraints
+                            |> List.map (fun constraint' ->
+                                { constraint' with
+                                    SubjectTypeKey = substitute constraint'.SubjectTypeKey
+                                    ArgumentTypeKeys = constraint'.ArgumentTypeKeys |> List.map substitute })
+
+                        let actualParameters =
+                            bound.Parameters
+                            |> List.map (fun parameter ->
+                                { parameter with
+                                    TypeKey = substitute parameter.TypeKey })
+
+                        let actualResult = substitute bound.ResultType
+                        let actualFailure = bound.FailureType |> Option.map substitute
+
+                        let actualTakeFailureDispositions =
+                            bound.TakeFailureDispositions
+                            |> List.map (fun (index, values) ->
+                                index,
+                                values
+                                |> List.map (function
+                                    | TransferredContract key -> TransferredContract(substitute key)
+                                    | value -> value))
+
                         let expectedParameters =
                             method'.Parameters
                             |> List.map (fun value ->
@@ -841,8 +891,8 @@ module internal ProjectionConformanceVerify =
                         let expectedFailure = method'.FailureType |> Option.map substitute
 
                         let failureMatches =
-                            bound.FailureType = expectedFailure
-                            || (bound.FailureType.IsNone
+                            actualFailure = expectedFailure
+                            || (actualFailure.IsNone
                                 && expectedFailure
                                    |> Option.exists (fun key ->
                                        Map.tryFind key byKey
@@ -854,8 +904,8 @@ module internal ProjectionConformanceVerify =
                                               | _ -> false)))
 
                         let parametersMatch =
-                            bound.Parameters.Length = expectedParameters.Length
-                            && (List.zip bound.Parameters expectedParameters
+                            actualParameters.Length = expectedParameters.Length
+                            && (List.zip actualParameters expectedParameters
                                 |> List.forall (fun (actual, expected) ->
                                     actual.Role = expected.Role
                                     && actual.Mode = expected.Mode
@@ -956,16 +1006,19 @@ module internal ProjectionConformanceVerify =
                                         | TransferredContract key -> TransferredContract(substitute key)
                                         | value -> value))
 
+                            let prerequisiteProof =
+                                Specialization.provesPrerequisites
+                                    (fun requirement -> List.contains requirement available)
+                                    candidates
+                                    actualConstraints
+
                             matchingGenericParameters
-                            && Specialization.provesPrerequisites
-                                (fun requirement -> List.contains requirement available)
-                                candidates
-                                bound.Constraints
+                            && prerequisiteProof
                             && bound.HasReceiver = method'.HasReceiver
                             && parametersMatch
-                            && bound.ResultType = substitute method'.ResultType
+                            && actualResult = substitute method'.ResultType
                             && failureMatches
-                            && bound.TakeFailureDispositions = expectedDispositions
+                            && actualTakeFailureDispositions = expectedDispositions
                             && (not method'.Pure || bound.Pure)
                             && (not method'.NoAlloc || bound.NoAlloc)
                             && (not method'.NonBlocking || bound.NonBlocking)
@@ -1005,15 +1058,17 @@ module internal ProjectionConformanceVerify =
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
                                         let relationsMatch = RelationDescriptor.refines expected actual
+                                        // An omitted slot ceiling remains unconstrained; once a
+                                        // ceiling is published, the selected implementation may
+                                        // only narrow it through the shared access owner.
+                                        let accessesMatch = accessCeilingMatches method'.Accesses bound.Accesses
 
-                                        if signatureMatches && relationsMatch then
+                                        if signatureMatches && relationsMatch && accessesMatch then
                                             Ok()
                                         else
                                             Error(
                                                 VerificationFailed
-                                                    $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={parametersMatch} actual={bound.Parameters
-                                                                                                                                                                                                                 |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} expected={expectedParameters
-                                                                                                                                                                                                                                                                                                                             |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} generics={bound.GenericParameters |> List.map (snd >> StableKey.value)}/{conformance.GenericParameters |> List.map StableKey.value}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={method'.Execution = SelectableContract || bound.Execution = method'.Execution}, relations={relationsMatch}, effects={signatureMatches}"
+                                                    $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={parametersMatch}, generics={bound.GenericParameters |> List.map (snd >> StableKey.value)}/{conformance.GenericParameters |> List.map StableKey.value}, result={actualResult = substitute method'.ResultType}, failure={failureMatches}, execution={method'.Execution = SelectableContract || bound.Execution = method'.Execution}, relations={relationsMatch}, accesses={accessesMatch}, effects={signatureMatches}"
                                             ))))
                     | _ -> Error(VerificationFailed "BKI202 conformance member target is unavailable"))
                 |> collect

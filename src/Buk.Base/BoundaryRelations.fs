@@ -280,7 +280,7 @@ module RelationDescriptor =
             let matches broader narrower =
                 match broader, narrower with
                 | Owned left, Owned right
-                | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers left right
+                | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers right left
                 | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
                 | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
@@ -290,8 +290,12 @@ module RelationDescriptor =
                 | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                     covers leftTarget rightTarget && covers leftSource rightSource
                 | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
-                    (covers leftTarget rightTarget && covers leftSource rightSource)
-                    || (covers leftTarget rightSource && covers leftSource rightTarget)
+                    // Disjointness is a positive region guarantee. A disjoint child pair
+                    // says nothing about overlap in their ancestors, so prefix coverage
+                    // is not sound here. Keep the admitted implication exact and unordered
+                    // until a shared region model proves a weaker one.
+                    (leftTarget = rightTarget && leftSource = rightSource)
+                    || (leftTarget = rightSource && leftSource = rightTarget)
                 | InvalidatedBy(leftTarget, leftEvent), InvalidatedBy(rightTarget, rightEvent)
                 | RetainedUntil(leftTarget, leftEvent), RetainedUntil(rightTarget, rightEvent) ->
                     covers leftTarget rightTarget && eventCovers leftEvent rightEvent

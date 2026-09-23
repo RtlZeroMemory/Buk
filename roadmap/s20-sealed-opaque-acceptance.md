@@ -22,7 +22,7 @@ serialization breadth, fresh-process distribution or Linux native execution.
 | Contract | Evidence | Disposition |
 | --- | --- | --- |
 | Sealed struct and union defining-module construction/Look/Take | `ProjectionExecutionTests.sealed public shape and opaque whole-value transport survive source-free projection` | Accepted for the exercised scalar, generic struct and generic union forms |
-| External sealed construction, Change, Take and nested field refusal | 20 source-present and source-deleted negative cases, including noncopy case-payload extraction, plus positive external sealed struct/union Look patterns and root whole-value match bindings | Accepted for the exercised forms; the borrowed-owner case reports source `SEM202` and exact source-free `MIR061` pending BKI-CONTRACT-001 |
+| External sealed construction, Change, Take and nested field refusal | 20 source-present and source-deleted negative cases, including noncopy case-payload extraction, plus positive external sealed struct/union Look patterns and root whole-value match bindings | Accepted for the exercised forms; the borrowed-owner case retains source `SEM202` and source-free `MIR061` because source-free diagnostic rendering is a separate compiler diagnostic-owner concern, not a BKI boundary-fact claim |
 | Inline opaque whole-value transport and owner APIs | Hidden/MoveHidden/DropHidden/Explicit/Represented source-deleted consumer; `MoveHidden.Read` observes the moved owner | Accepted for the exercised forms |
 | View/MutView owner field access and backing transport | Called `BorrowPublic`/`ReadPublic`/`UpdatePublic` and `ReadHiddenView`/`UpdateHiddenView` APIs receive derived source-deleted views; mutation is read back through the owner | Accepted for the exercised `Public` and `Hidden` paths; arbitrary fabricated views remain refused |
 | Generic sealed-union executable transport | `MakeGenericChoice` and `ConsumeGenericChoice` through source deletion, with external consuming-pattern refusal; a separate move-only sealed union permits external Copy payload Look through source deletion, its admitted Main MIR row has no `AccessTake`, and explicit payload Take reports `SEM190` | Accepted for the exercised generic owner and external Copy payload paths |
@@ -34,7 +34,7 @@ serialization breadth, fresh-process distribution or Linux native execution.
 | Fatal `Trap` boundary | Native process oracle rejects cleanup on `Trap` | Accepted for the exercised inline opaque path under the existing no-cleanup rule |
 | Validated-header/parser consumer | Published package build, source deletion, `compilePublishedSourceFree`, link and exit-42 execution validate `[40,2]`, reject `[40,3]`, read sealed public data and call a hidden-owner API | Accepted for same-process Windows source-free transport; fresh-process distribution remains open |
 | Baseline/O2 parity | The same source-free header, authority, view and opaque consumer returns 42 under baseline and admitted O2 | Accepted for the exercised native semantics and layout; no O3/size or Linux claim |
-| HARNESS-DEV-LOOP-001 | Content-verified Release reuse, bounded ordinary test selection, timed commands, strict receipt integrity and regression fixture | Owner accepts the bounded delivered outcome; frozen docs/test gates pass, while warm and representative Semantics body gates miss and transfer to COMPILER-PERF-001. Final reviewer and terminal evidence remain pending |
+| HARNESS-DEV-LOOP-001 | Content-verified Release reuse, bounded ordinary test selection, timed commands, strict receipt integrity and regression fixture | Published S20 retains the bounded delivered outcome: frozen docs/test gates pass, while warm and representative Semantics body gates miss and transfer to COMPILER-PERF-001. Timing misses remain misses, never passes. |
 
 ## Fresh evidence
 
@@ -82,13 +82,17 @@ The owner accepts this bounded S20/harness delivery and transfers those
 performance targets to the separate
 [COMPILER-PERF-001 worktree slice](compiler-rebuild-performance-plan.md). This does
 not turn either miss into a pass or weaken the correctness, input-integrity,
-review or strict S3 requirements for S20. No strict terminal receipt or
-publication is claimed.
+review or strict S3 requirements for S20. The retained verification record
+confirms the strict terminal receipt and publication; the timing misses remain
+transferred rather than passed.
 
 Release build had zero warnings and errors. Formatter check and `git diff
---check` passed. Three independent final rechecks against this owner-approved
-scope, one strict terminal profile, coordinator clearance and publication remain
-required before S20 is a published identity.
+--check` passed. The retained verification record confirms three independent
+clear reports, 15/15 receipt steps, 2787/2787 executed/passed TRX cases, strict
+terminal/native exit-42 evidence and publication at
+`99bc432fbd53643eab2ea106cf905bff56297432`. Its Windows/same-process scope,
+fresh-process/Linux/layout/static-opaque nonclaims and transferred warm/body
+timing misses remain unchanged.
 
 ## Explicit nonclaims
 
@@ -103,7 +107,9 @@ bounded contracts.
 ## Publication authority
 
 S19 is recorded as published at `e08d0bccbe499299947bf8959db13f160ff828ad`.
-S20 has one integration writer. Terminal clearance, harness publication and
-the coordinator callback are required before this acceptance is marked
-published/validated; the coordinator then dispatches the owner-authorized main
-successor and performance worktree after verified handoff.
+S20 is recorded as published at
+`99bc432fbd53643eab2ea106cf905bff56297432` by the retained verification record
+`.buk/product-workers/S20-SOL-HIGH/publication-verification-20260923.json`.
+The coordinator may dispatch the owner-authorized BKI worktree and performance
+worktree after verified handoff; BKI-CONTRACT-001 remains a new implementation
+slice and is not implied by S20 publication.

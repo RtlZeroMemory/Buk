@@ -1059,6 +1059,266 @@ type BorrowRelationTests() =
         Assert.Empty(RelationDescriptor.validateSignature false [ Look ] resetDependency)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``disjoint refinement matches the finite region oracle``() =
+        let receiver path = { Root = ReceiverRoot; Path = path }
+
+        let parameter root path =
+            { Root = ParameterRoot root
+              Path = path }
+
+        let leftParent = receiver [ "Left" ]
+        let leftChild = receiver [ "Left"; "Inner" ]
+        let leftSibling = receiver [ "Left"; "Other" ]
+        let rightParent = parameter 0 [ "Right" ]
+        let rightChild = parameter 0 [ "Right"; "Inner" ]
+        let rightSibling = parameter 0 [ "Right"; "Other" ]
+        let distinctRoot = parameter 1 []
+
+        let endpoints =
+            [ leftParent
+              leftChild
+              leftSibling
+              rightParent
+              rightChild
+              rightSibling
+              distinctRoot ]
+
+        let regions =
+            [ for mask in 1..3 do
+                  yield
+                      [ 0; 1 ]
+                      |> List.mapi (fun index value -> if mask &&& (1 <<< index) <> 0 then Some value else None)
+                      |> List.choose id
+                      |> Set.ofList ]
+
+        let layouts =
+            [ for parent in regions do
+                  for child in regions do
+                      if Set.isSubset child parent then
+                          for sibling in regions do
+                              yield parent, child, sibling ]
+
+        // Independent denotational oracle: exhaust every nonempty two-cell region
+        // assignment in the bounded endpoint domain while preserving containment.
+        let models =
+            [ for leftLayout in layouts do
+                  let leftParentRegion, leftChildRegion, leftSiblingRegion = leftLayout
+
+                  for rightLayout in layouts do
+                      let rightParentRegion, rightChildRegion, rightSiblingRegion = rightLayout
+
+                      for distinctRegion in regions do
+                          yield
+                              Map.ofList
+                                  [ leftParent, leftParentRegion
+                                    leftChild, leftChildRegion
+                                    leftSibling, leftSiblingRegion
+                                    rightParent, rightParentRegion
+                                    rightChild, rightChildRegion
+                                    rightSibling, rightSiblingRegion
+                                    distinctRoot, distinctRegion ] ]
+
+        let disjoint model (left, right) =
+            match Map.tryFind left model, Map.tryFind right model with
+            | Some leftRegion, Some rightRegion -> Set.intersect leftRegion rightRegion |> Set.isEmpty
+            | _ -> false // unknown information never proves a positive guarantee
+
+        let implies actual required =
+            models
+            |> List.forall (fun model -> not (disjoint model actual) || disjoint model required)
+
+        let pairs =
+            endpoints
+            |> List.indexed
+            |> List.collect (fun (index, left) ->
+                endpoints |> List.skip (index + 1) |> List.map (fun right -> left, right))
+
+        let descriptor pair =
+            RelationDescriptor.create [ Disjoint pair ] |> Helpers.get
+
+        let validPairs =
+            pairs
+            |> List.choose (fun pair ->
+                match RelationDescriptor.create [ Disjoint pair ] with
+                | Ok value -> Some(pair, value)
+                | Error _ -> None)
+
+        // Exhaust the bounded endpoint domain: the production relation may reject a
+        // conservative implication, but it must never admit one the oracle refutes.
+        for actualPair, actualDescriptor in validPairs do
+            for requiredPair, requiredDescriptor in validPairs do
+                let production = RelationDescriptor.refines requiredDescriptor actualDescriptor
+
+                Assert.False(
+                    production && not (implies actualPair requiredPair),
+                    $"unsound Disjoint refinement: actual={actualPair}, required={requiredPair}"
+                )
+
+        Assert.True(implies (leftParent, rightParent) (leftChild, rightChild))
+        Assert.False(implies (leftChild, rightChild) (leftParent, rightParent))
+
+        let unknown = receiver [ "Unknown" ]
+        Assert.False(disjoint (List.head models) (leftParent, unknown))
+
+        Assert.False(
+            RelationDescriptor.refines (descriptor (leftParent, rightParent)) (descriptor (leftChild, rightChild))
+        )
+
+        Assert.True(
+            RelationDescriptor.refines (descriptor (leftChild, rightChild)) (descriptor (rightChild, leftChild))
+        )
+
+        let repeated =
+            RelationDescriptor.create
+                [ Disjoint(leftChild, rightChild)
+                  Disjoint(rightChild, leftChild)
+                  Disjoint(leftChild, rightChild) ]
+            |> Helpers.get
+
+        Assert.Equal<BoundaryRelation list>([ Disjoint(leftChild, rightChild) ], RelationDescriptor.relations repeated)
+        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) RelationDescriptor.independent)
+        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) RelationDescriptor.unspecified)
+
+        let joinDisjoint branches =
+            if
+                branches
+                |> List.forall (fun branch ->
+                    RelationDescriptor.relations branch
+                    |> List.exists (fun relation -> relation = Disjoint(leftChild, rightChild)))
+            then
+                descriptor (leftChild, rightChild)
+            else
+                RelationDescriptor.unspecified
+
+        let joinedWithUnknown =
+            joinDisjoint [ descriptor (leftChild, rightChild); RelationDescriptor.unspecified ]
+
+        Assert.True(RelationDescriptor.isUnspecified joinedWithUnknown)
+        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) joinedWithUnknown)
+
+        let interactionRequired =
+            RelationDescriptor.create [ Owned leftParent; Disjoint(leftChild, rightChild) ]
+            |> Helpers.get
+
+        let interactionActual =
+            RelationDescriptor.create [ Owned leftParent; Disjoint(leftParent, rightParent) ]
+            |> Helpers.get
+
+        Assert.False(RelationDescriptor.refines interactionRequired interactionActual)
+
+        let owned place =
+            RelationDescriptor.create [ Owned place ] |> Helpers.get
+
+        let noSuspend place =
+            RelationDescriptor.create [ NoSuspendWhileLive place ] |> Helpers.get
+
+        Assert.False(RelationDescriptor.refines (owned leftParent) (owned leftChild))
+        Assert.True(RelationDescriptor.refines (owned leftChild) (owned leftParent))
+        Assert.False(RelationDescriptor.refines (noSuspend leftParent) (noSuspend leftChild))
+        Assert.True(RelationDescriptor.refines (noSuspend leftChild) (noSuspend leftParent))
+
+        // Independent finite property oracle: an owned/no-suspend parent guarantees
+        // the contained child, but a child fact does not establish its ancestor.
+        let parentChildPropertyModels =
+            [ Map.ofList [ leftParent, false; leftChild, false ]
+              Map.ofList [ leftParent, false; leftChild, true ]
+              Map.ofList [ leftParent, true; leftChild, true ] ]
+
+        let propertyImplies actual required =
+            parentChildPropertyModels
+            |> List.forall (fun model -> not (Map.find actual model) || Map.find required model)
+
+        let checkProperty make =
+            Assert.Equal(
+                propertyImplies leftParent leftChild,
+                RelationDescriptor.refines (make leftChild) (make leftParent)
+            )
+
+            Assert.Equal(
+                propertyImplies leftChild leftParent,
+                RelationDescriptor.refines (make leftParent) (make leftChild)
+            )
+
+        checkProperty owned
+        checkProperty noSuspend
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``access refinement preserves permission and effect ceilings``() =
+        let root = { Root = ReceiverRoot; Path = [] }
+
+        let child =
+            { Root = ReceiverRoot
+              Path = [ "Value" ] }
+
+        let access kind target =
+            AccessSummary.create [ { AccessKind = kind; Target = target } ]
+
+        let oracleCoversKind broader narrower =
+            broader = narrower
+            || (narrower = AccessLook && (broader = AccessChange || broader = AccessTake))
+
+        let oracleCovers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        let oracleCreate accesses =
+            accesses
+            |> List.distinct
+            |> List.filter (fun candidate ->
+                accesses
+                |> List.exists (fun broader ->
+                    broader <> candidate
+                    && oracleCoversKind broader.AccessKind candidate.AccessKind
+                    && oracleCovers broader.Target candidate.Target)
+                |> not)
+
+        let oracleRefines ceiling actual =
+            oracleCreate actual
+            |> List.forall (fun candidate ->
+                oracleCreate ceiling
+                |> List.exists (fun required ->
+                    oracleCoversKind required.AccessKind candidate.AccessKind
+                    && oracleCovers required.Target candidate.Target))
+
+        let places =
+            [ root
+              child
+              { Root = ReceiverRoot
+                Path = [ "Other" ] }
+              { Root = ParameterRoot 0; Path = [] } ]
+
+        let accessCases =
+            [ yield []
+              for kind in [ AccessLook; AccessChange; AccessTake; AccessInvalidate; AccessRetain ] do
+                  for target in places do
+                      yield [ { AccessKind = kind; Target = target } ] ]
+
+        for ceiling in accessCases do
+            for actual in accessCases do
+                let production =
+                    AccessSummary.refines (AccessSummary.create ceiling) (AccessSummary.create actual)
+
+                let oracle = oracleRefines ceiling actual
+                Assert.Equal(oracle, production)
+
+        let same kind =
+            AccessSummary.refines (access kind root) (access kind root)
+
+        for kind in [ AccessLook; AccessChange; AccessTake; AccessInvalidate; AccessRetain ] do
+            Assert.True(same kind)
+
+        Assert.True(AccessSummary.refines (access AccessChange root) (access AccessLook child))
+        Assert.True(AccessSummary.refines (access AccessTake root) (access AccessLook child))
+        Assert.True(AccessSummary.refines (access AccessLook root) AccessSummary.independent)
+        Assert.False(AccessSummary.refines (access AccessLook root) (access AccessChange child))
+        Assert.False(AccessSummary.refines (access AccessTake root) (access AccessChange child))
+        Assert.True(AccessSummary.refines (access AccessInvalidate root) (access AccessInvalidate child))
+        Assert.False(AccessSummary.refines (access AccessInvalidate child) (access AccessInvalidate root))
+        Assert.False(AccessSummary.refines (access AccessRetain root) (access AccessInvalidate child))
+        Assert.False(AccessSummary.refines AccessSummary.independent (access AccessLook root))
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``callable environment roots use invocation authority and do not alias a receiver``() =
         let environment = { Root = EnvironmentRoot; Path = [] }
         let result = { Root = ResultRoot; Path = [] }

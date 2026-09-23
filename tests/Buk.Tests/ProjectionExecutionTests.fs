@@ -248,6 +248,70 @@ type ProjectionExecutionTests() =
                 Directory.Delete(root, true)
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``selected Change access survives generic source-free execution``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-access-consumer-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            let librarySource =
+                "module Access.Api; export interface Reader { func Read(change self): i32; } export struct Adapter { Value: i32; export func Read(change self): i32 { return self.Value; } } conform Adapter to Reader; export func Through[T](change value: T): i32 requires T: Reader { return T.Read(change value); }"
+
+            File.WriteAllText(Path.Combine(library, "src", "access.buk"), librarySource)
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"access-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            let consumerSource =
+                "module Main; import Access.Api.{Adapter,Through}; export func Main(): i32 { var adapter = Adapter { Value: 42 }; return Through[Adapter](change adapter); }"
+
+            File.WriteAllText(Path.Combine(tool, "src", "main.buk"), consumerSource)
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"access-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\naccess = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            File.Delete(Path.Combine(library, "src", "access.buk"))
+
+            let published =
+                [ ProjectionFixture.key "access-api",
+                  Path.Combine(root, "out", "access-api.bki"),
+                  [ "Adapter"; "Reader"; "Through" ] ]
+
+            let sourceFree =
+                Service.compilePublishedSourceFree
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 978)
+                    (Encoding.UTF8.GetBytes consumerSource)
+                    published
+                |> ProjectionFixture.get
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    sourceFree.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``sealed public shape and opaque whole-value transport survive source-free projection``() =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-sealed-opaque-" + Guid.NewGuid().ToString("N"))
@@ -521,7 +585,8 @@ type ProjectionExecutionTests() =
                 | Error(ConsumerDiagnostics diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
                 | Error(ConsumerVerification message) when index = 17 && expected = "SEM202" ->
-                    // BKI-CONTRACT-001 owns source-free relation diagnostics for this borrowed owner.
+                    // SourceFreeCompilationHost has no source snapshot for the
+                    // CompilerSession SEM202 presentation fallback.
                     Assert.Equal("MIR061 conflicting imported boundary relation", message)
                 | other -> failwithf "expected source-free %s at %d, found %A" expected index other
         finally

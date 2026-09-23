@@ -2,17 +2,23 @@
 
 ## Current owner authority — 23 September 2026
 
-The current S20 `gpt-6-sol / high` task continues through its existing
-implementation, three-review and publication gate. The owner authorizes serial
-continuation after its verified publication and stopped writer. For main
-successor slices, one fresh `gpt-5.6-luna / xhigh` task is the sole tracked
-writer and publisher. It spawns three independent `gpt-6-sol / high` review
-subagents inside that task. A separate COMPILER-PERF-001 worktree exception is
-defined below. The `gpt-6-astra`
+S20 is published at `99bc432fbd53643eab2ea106cf905bff56297432`; its retained
+verification, three reports and bounded Windows/same-process nonclaims remain
+authoritative. The active order is BKI-CONTRACT-001, then D10, then
+BKI-INFERENCE-001. COMPILER-PERF-001 may use its separate worktree and must not
+block that order.
+
+Every implementation slice receives a fresh managed worktree and branch. The
+assigned worker is the sole tracked writer in that worktree, runs its focused
+checks, and spawns three independent `gpt-6-sol / high` reviews inside the same
+task. A reviewed committed branch is a worktree-ready handoff, not an
+`origin/main` publication. The coordinator keeps main as the serial integration
+checkout and chooses a safe integration boundary later. The `gpt-6-astra`
 coordinator owns scope, difficult cross-cutting decisions, handoff
 reconciliation and publication clearance; it does not become a competing
-writer. The current S20 worker and its review assignment are an explicit
-exception to these future model assignments.
+writer. The retained owner-policy copy is
+`.buk/product-workers/parallel-worktree-policy-20260923.md` (SHA256
+`D76BFE4BE7EF4614463FC0FCD0D7389986C8A110DE1AD34E1B22E585BE2CF7F4`).
 
 ## Current owner authority — 15 September 2026
 
@@ -31,11 +37,11 @@ CORE-ARCH-001 extraction schedules remain closed history.
 ## Coordinator contract
 
 Coordinator task: `01a0c230-ecd9-7021-bfa1-8763b824628e`, host `local`.
-Saved project: Buk, `F:\Buk`. Preserve the established direct-checkout workflow:
-one tracked writer/harness runner on main, with no competing worktree publisher.
-Each future owner-authorized executor is a fresh **task** in that project using
-Luna XHigh. Review subagents are subordinate to the executor and never a second
-product writer.
+Saved project: Buk, `F:\Buk`. Main remains the serial integration checkout; each
+implementation slice is assigned a fresh managed worktree/branch with one
+tracked writer and its in-task reviewers. Review subagents are subordinate to
+the executor and never a second product writer. Branch readiness and later main
+publication are separate evidence states.
 
 1. On this owner request or a worker completion callback, inspect the ignored
    dispatch note, live task state and current published identities. Do not start
@@ -52,10 +58,11 @@ product writer.
    acceptance, three distinct review surfaces, terminal profile and callback.
    Each task gets one complete slice, not a helper, a horizontal compiler phase
    or the whole future Runtime roadmap. Preserve uncompleted required work.
-4. Launch a fresh gpt-5.6-luna/xhigh task, record its actual thread ID and base
-   in `.buk/product-workers/luna-dispatch.json`, then leave the checkout alone.
-   Planning changes prepared before dispatch belong to the worker's candidate
-   and receive its real reviews/gate; no standalone receipt is fabricated.
+4. Launch a fresh gpt-5.6-luna/xhigh task with a managed worktree, record its
+   actual thread ID, branch and base in the ignored slice handoff, then leave
+   the worktree to that worker. Planning changes prepared before dispatch belong
+   to the worker's candidate and receive its real reviews/gate; no standalone
+   receipt is fabricated.
 5. Wait for the worker's completion message or clarification. No periodic
    progress polling, sleep/recheck loop or status pings.
    A bounded event wait for initial setup or a completion callback still racing
@@ -110,11 +117,12 @@ negative injections and meaningful outcome assertions, including relevant cross-
 
 After implementation/focused checks, freeze the candidate for three independent
 surface reviews. Consolidate and verify every finding, repair confirmed defects
-with regressions, obtain final acknowledgements/rechecks, reconcile truth, and
-construct the existing strict attestation. Run the matching successful terminal
-S3, repair failed required checks, publish through the harness, verify fresh
-origin/main and clean state. Conditional lanes follow actual changed invariants.
-Do not downgrade policy or pass missing review off as clearance.
+with regressions, obtain final acknowledgements/rechecks, and save a reviewed
+committed `BUK WORKTREE READY` handoff. Do not run duplicate full S3 or publish
+`origin/main` from the implementation worktree; the later integration writer
+performs the matching strict terminal S3 and publication. Conditional lanes
+follow actual changed invariants. Do not downgrade policy or pass missing review
+off as clearance.
 
 ## Worker-owned research — owner update, 15 September 2026
 
@@ -148,13 +156,18 @@ Save `.buk/product-workers/<slice>/handoff.md`, then use the Codex app
 - threadId: `01a0c230-ecd9-7021-bfa1-8763b824628e`
 - hostId: `local`
 
-The message begins `BUK SLICE PUBLISHED — <slice>` and gives predecessor/final
-commit, fresh origin/main, clean state, receipt/attestation paths and SHA256,
-three reviewer identities/report paths/hashes, findings disposition, acceptance
-and platform limits, next eligible work, and handoff path. State that all
-reviewers/commands are finished and that no further checkout writes will occur.
-Send this callback only after all publication work, then immediately finish the
-task. Do not wait for acknowledgement or begin the next slice.
+For an implementation worktree, the message begins `BUK WORKTREE READY —
+<slice>` and gives base/final commit, tree identity, clean tracked state,
+focused checks, three reviewer identities/report paths/hashes, findings
+disposition, acceptance and platform limits, next eligible work, and handoff
+path. State that all reviewers/commands are finished and that no further
+checkout writes will occur; explicitly state that origin/main publication and
+full S3 are deferred to serial integration. The later integration callback may
+use `BUK SLICE PUBLISHED — <slice>` only after the strict publication gate.
+Send a worktree-ready callback after the reviewed commit and focused checks,
+then immediately finish the task; send the later publication callback only
+after strict integration. Do not wait for acknowledgement or begin the next
+slice.
 
 Discover the callable message tool by name if it is deferred. Sending only a
 local handoff file is not notification. If delivery is uncertain, inspect the
@@ -268,28 +281,28 @@ AddInto/SEM079, Arena and Unicode remain open canonical prerequisites. Linux,
 source-deleted fresh-process behavior, stronger ISA, LTO/PGO and OPT-GEN-002
 are not claimed. S19 is published at `e08d0bccbe499299947bf8959db13f160ff828ad`.
 
-## Owner S20 assignment — 23 September 2026
+## Historical owner S20 assignment — completed 23 September 2026
 
-The active worker owns one bounded `CORE-OPAQUE-AGGREGATE-001` slice: sealed
+The former active worker owned one bounded `CORE-OPAQUE-AGGREGATE-001` slice: sealed
 struct/union authority, inline opaque projection, authenticated receiver-mode
 facts, generic executable transport, owner-side View/MutView APIs and
 source-deleted refusal. The canonical acceptance is
 [S20 acceptance](s20-sealed-opaque-acceptance.md). Keep physical layout,
 named static opaque storage, serialization, fresh-process distribution, Linux
 native execution and failure/Panic/partial-construction lifecycle parity as
-explicit nonclaims unless separately evidenced. One integration writer owns
+explicit nonclaims unless separately evidenced. One integration writer owned
 tracked edits and publication; three independent reviews, one strict terminal
 profile, coordinator clearance and the callback are required. The coordinator
 then verifies the handoff and launches the next owner-authorized slice.
 
 ## Owner-authorized COMPILER-PERF-001 worktree exception — 23 September 2026
 
-After S20 is published and its writer has stopped, the coordinator may launch
+After S20 was published and its writer stopped, the coordinator launched
 one fresh `gpt-5.6-luna / xhigh` task in a managed worktree based on the
 verified S20 commit. It owns the bounded
 [compiler rebuild performance plan](compiler-rebuild-performance-plan.md) and
-three independent `gpt-6-sol / high` review subagents. BKI-CONTRACT-001 remains
-the next main writer; its D10 and BKI-INFERENCE successors retain their order.
+three independent `gpt-6-sol / high` review subagents. BKI-CONTRACT-001 is the
+active isolated worktree slice; its D10 and BKI-INFERENCE successors retain their order.
 The worktree writer uses isolated sources, outputs and evidence. Heavy builds
 and timing windows require an acknowledged quiet window with the main writer.
 It returns a reviewed branch-ready callback to the coordinator and stops; it

@@ -6,12 +6,14 @@ receipts remain historical exemptions. The active harness mode is `strict`.
 GPT Pro Web review is separate and remains deferred.
 
 For future owner-authorized slices, the coordinator assigns one fresh task per
-substantial slice. The executor performs implementation and publication; three
-independent reviewers are subagents inside that task. Review is at the completed
-slice boundary, not after each helper. The
+substantial slice. The executor performs implementation and branch-ready
+publication; three independent reviewers are subagents inside that task. Main
+branch publication remains a later serial coordinator step after handoff.
+Review is at the completed slice boundary, not after each helper. The
 [completion contract](../roadmap/autonomous-product-execution-goal.md) owns the
 future Luna XHigh writer, Sol High reviewer and Astra coordinator assignments,
-the current S20 exception, dispatch authorization and callback delivery.
+dispatch authorization and callback delivery. S20's retained publication is a
+historical exception; current slices use the active completion contract.
 
 For a harness change, assign explicit review of build input invalidation,
 test/receipt integrity and measured performance across the three surfaces.

@@ -1040,6 +1040,7 @@ module internal ProjectionGenericVerify =
             let mode place =
                 match place.Root with
                 | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+                | ParameterRoot index when index < 0 -> None
                 | ParameterRoot index ->
                     let index = index + if hasReceiver then 1 else 0
 

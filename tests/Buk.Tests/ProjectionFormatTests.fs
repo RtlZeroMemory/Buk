@@ -371,6 +371,175 @@ type ProjectionFormatTests() =
                 Assert.Contains("invalid typed declaration shape", message)
             | other -> failwithf "expected exact-width scalar rejection BKI201, got %A" other)
 
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``default projected members prove their selected prerequisites``() =
+        let bound =
+            Helpers.bind
+                "module Main; export interface Gate {} export interface Reader { func Read(self): i32 { return 11; } } export struct Owner {} conform Owner to Reader; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let input, _ =
+            Projection.projectModuleWithClosureAndSymbols
+                []
+                []
+                []
+                []
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound.Module
+                verified
+                []
+                None
+                None
+            |> Helpers.get
+
+        let verify declarations genericDefinitions genericApplications conformances conformance =
+            Projection.verifyConformanceSemantics
+                (fun hash ->
+                    input.Relations
+                    |> List.tryFind (fun value -> value.Hash = hash)
+                    |> Option.map _.Descriptor)
+                declarations
+                input.TypeApplications
+                input.FixedArrays
+                genericDefinitions
+                genericApplications
+                conformances
+                conformance
+
+        let conformance =
+            input.Conformances
+            |> List.find (fun value ->
+                value.MemberBindings
+                |> List.exists (fun binding -> binding.Kind = DefaultFulfillment))
+
+        Assert.Equal(DefaultFulfillment, (Assert.Single conformance.MemberBindings).Kind)
+
+        let genericDefinitions =
+            input.Generics
+            |> List.collect _.Definitions
+            |> List.map (fun definition -> definition.DefinitionKey, definition)
+            |> Map.ofList
+
+        let genericApplications =
+            input.Generics
+            |> List.collect _.Applications
+            |> List.distinctBy _.ApplicationKey
+
+        verify input.Declarations genericDefinitions genericApplications input.Conformances conformance
+        |> Helpers.get
+
+        let selected = Assert.Single conformance.MemberBindings
+
+        let selectedApplication =
+            genericApplications
+            |> List.find (fun application -> application.ApplicationKey = selected.Target)
+
+        let selectedDefinition = selectedApplication.TemplateKey
+        Assert.True(Map.containsKey selectedDefinition genericDefinitions)
+
+        // Exercise the direct default path, which has no generic application recipe.
+        let directConformance =
+            { conformance with
+                MemberBindings =
+                    conformance.MemberBindings
+                    |> List.map (fun binding ->
+                        if binding.Kind = DefaultFulfillment then
+                            { binding with
+                                Target = selectedDefinition }
+                        else
+                            binding) }
+
+        let directApplications =
+            genericApplications
+            |> List.filter (fun application -> application.ApplicationKey <> selected.Target)
+
+        verify input.Declarations genericDefinitions directApplications input.Conformances directConformance
+        |> Helpers.get
+
+        let forgedDefaultScope =
+            genericDefinitions
+            |> Map.map (fun key definition ->
+                if key = selectedDefinition then
+                    { definition with
+                        GenericParameters =
+                            ProjectionFixture.key "Main.forged-default-prefix"
+                            :: definition.GenericParameters }
+                else
+                    definition)
+
+        let forgedDefaultDeclarations =
+            input.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selectedDefinition then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration contract ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { contract with
+                                        GenericParameters =
+                                            ("Forged", ProjectionFixture.key "Main.forged-default-prefix")
+                                            :: contract.GenericParameters } }
+                    | other -> failwithf "selected default has unexpected shape: %A" other)
+
+        match
+            verify forgedDefaultDeclarations forgedDefaultScope directApplications input.Conformances directConformance
+        with
+        | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
+        | other -> failwithf "default generic scope was admitted without its complete owner prefix: %A" other
+
+        let owner = input.Declarations |> List.find (fun value -> value.Name = "Owner")
+        let gate = input.Declarations |> List.find (fun value -> value.Name = "Gate")
+
+        let unsupported =
+            { SubjectTypeKey = owner.DeclarationKey
+              InterfaceKey = gate.DeclarationKey
+              ArgumentTypeKeys = [] }
+
+        // The original application is valid with its original prerequisites; the
+        // forged template constraint below must be the reason admission fails.
+        verify input.Declarations genericDefinitions genericApplications input.Conformances conformance
+        |> Helpers.get
+
+        let forgedGenericDefinitions =
+            genericDefinitions
+            |> Map.map (fun key definition ->
+                if key = selectedDefinition then
+                    { definition with
+                        Constraints = [ unsupported ] }
+                else
+                    definition)
+
+        let forgedDeclarations =
+            input.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selectedDefinition then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration contract ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { contract with
+                                        Constraints = [ unsupported ] } }
+                    | other -> failwithf "selected generic member has unexpected shape: %A" other)
+
+        let forgedConformance = conformance
+
+        match
+            verify forgedDeclarations forgedGenericDefinitions genericApplications input.Conformances forgedConformance
+        with
+        | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
+        | other -> failwithf "default prerequisite was admitted without its Gate evidence: %A" other
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``oversized scalar recipe rehash stays bounded and raw admission rejects the whole recipe``
         (sharedDag: bool)
@@ -996,6 +1165,210 @@ type ProjectionFormatTests() =
         match verify forged with
         | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
         | other -> failwithf "expected substituted prerequisite rejection, got %A" other
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``projected conformance rejects selected access above its ceiling``() =
+        let bound =
+            Helpers.bind
+                "module Main; export interface Reader { func Read(change self): i32; } export struct Adapter { Value: i32; export func Read(change self): i32 { return self.Value; } } conform Adapter to Reader; func Through[T](change value: T): i32 requires T: Reader { return T.Read(change value); } export func Main(): i32 { var adapter = Adapter { Value: 42 }; return Through[Adapter](change adapter); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let input, _ =
+            Projection.projectModuleWithClosureAndSymbols
+                []
+                []
+                []
+                []
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound.Module
+                verified
+                []
+                None
+                None
+            |> Helpers.get
+
+        let verify declarations typeApplications fixedArrays conformances conformance =
+            Projection.verifyConformanceSemantics
+                (fun hash ->
+                    input.Relations
+                    |> List.tryFind (fun value -> value.Hash = hash)
+                    |> Option.map _.Descriptor)
+                declarations
+                typeApplications
+                fixedArrays
+                (input.Generics
+                 |> List.collect _.Definitions
+                 |> List.map (fun definition -> definition.DefinitionKey, definition)
+                 |> Map.ofList)
+                (input.Generics
+                 |> List.collect _.Applications
+                 |> List.distinctBy _.ApplicationKey)
+                conformances
+                conformance
+
+        let conformance = Assert.Single input.Conformances
+        let selected = Assert.Single conformance.MemberBindings
+
+        let ceilingDeclarations =
+            input.Declarations
+            |> List.map (fun declaration ->
+                if declaration.Name <> "Reader" then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | InterfaceDeclaration contract ->
+                        { declaration with
+                            Shape =
+                                InterfaceDeclaration
+                                    { contract with
+                                        Methods =
+                                            contract.Methods
+                                            |> List.map (fun method' ->
+                                                if method'.MemberKey <> selected.Slot then
+                                                    method'
+                                                else
+                                                    { method' with
+                                                        Accesses =
+                                                            [ { AccessKind = AccessLook
+                                                                Target = { Root = ReceiverRoot; Path = [] } } ] }) } }
+                    | _ -> failwith "Reader declaration is not an interface")
+
+        verify ceilingDeclarations input.TypeApplications input.FixedArrays input.Conformances conformance
+        |> Helpers.get
+
+        let forgedDeclarations =
+            ceilingDeclarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selected.Target then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration contract ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { contract with
+                                        Accesses =
+                                            [ { AccessKind = AccessChange
+                                                Target = { Root = ReceiverRoot; Path = [] } } ] } }
+                    | _ -> failwith "selected conformance member is not a function")
+
+        let emptyDeclarations =
+            ceilingDeclarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey <> selected.Target then
+                    declaration
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration contract ->
+                        { declaration with
+                            Shape = FunctionDeclaration { contract with Accesses = [] } }
+                    | _ -> failwith "selected conformance member is not a function")
+
+        verify emptyDeclarations input.TypeApplications input.FixedArrays input.Conformances conformance
+        |> Helpers.get
+
+        match verify forgedDeclarations input.TypeApplications input.FixedArrays input.Conformances conformance with
+        | Error(VerificationFailed message) ->
+            Assert.Contains("accesses=False", message)
+            Assert.Contains("BKI202 conformance member contract mismatch", message)
+
+            let root =
+                Path.Combine(Path.GetTempPath(), "buk-access-ceiling-" + Guid.NewGuid().ToString("N"))
+
+            Directory.CreateDirectory root |> ignore
+
+            try
+                let path = Path.Combine(root, "forged.bki")
+
+                let validInput =
+                    { input with
+                        Declarations = ceilingDeclarations }
+
+                Projection.emit ProjectionFixture.trust path validInput
+                |> Result.bind (fun _ -> Projection.openBundle path)
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> function
+                    | Ok _ -> ()
+                    | other -> failwithf "valid authenticated projection was rejected: %A" other
+
+                let forgedPath = Path.Combine(root, "forged-access.bki")
+
+                let forgedInput =
+                    { validInput with
+                        Declarations = forgedDeclarations }
+
+                match Projection.emit ProjectionFixture.trust forgedPath forgedInput with
+                | Error error ->
+                    failwithf "structurally valid forged access was rejected before authentication: %A" error
+                | Ok _ ->
+                    let result =
+                        Projection.openBundle forgedPath
+                        |> Result.bind (
+                            Projection.authenticate
+                                ProjectionFixture.verifier
+                                ProjectionFixture.package
+                                ProjectionFixture.cohort
+                        )
+                        |> Result.bind Projection.verify
+                        |> Result.bind (fun verified ->
+                            let decodedConformances = Projection.conformances verified
+
+                            verify
+                                (Projection.declarations verified)
+                                (Projection.typeApplications verified)
+                                (Projection.fixedArrays verified)
+                                decodedConformances
+                                (Assert.Single decodedConformances))
+
+                    match result with
+                    | Error(VerificationFailed forgedMessage) ->
+                        Assert.Contains("BKI202 conformance member contract mismatch", forgedMessage)
+                        Assert.Contains("accesses=False", forgedMessage)
+                    | other -> failwithf "authenticated forged access was admitted: %A" other
+
+                let malformedDeclarations =
+                    ceilingDeclarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey <> selected.Target then
+                            declaration
+                        else
+                            match declaration.Shape with
+                            | FunctionDeclaration contract ->
+                                { declaration with
+                                    Shape =
+                                        FunctionDeclaration
+                                            { contract with
+                                                Accesses =
+                                                    [ { AccessKind = AccessLook
+                                                        Target = { Root = ParameterRoot -1; Path = [] } } ] } }
+                            | _ -> failwith "selected conformance member is not a function")
+
+                let malformedInput =
+                    { validInput with
+                        Declarations = malformedDeclarations }
+
+                match Projection.emit ProjectionFixture.trust path malformedInput with
+                | Error(VerificationFailed malformedMessage) -> Assert.Contains("BKI", malformedMessage)
+                | Ok _ -> failwith "negative projection parameter root was admitted"
+                | other ->
+                    failwithf
+                        "negative projection parameter root was rejected before authentication unexpectedly: %A"
+                        other
+            finally
+                Directory.Delete(root, true)
+        | other -> failwithf "selected access ceiling mutation was admitted: %A" other
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``implied projected prerequisites retain the exact owner parameter``(wrongParameter: bool) =
