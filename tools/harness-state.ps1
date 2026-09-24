@@ -700,7 +700,8 @@ function Read-ReviewReportFile([string] $Relative, [string] $Failure) {
 # identical re-read proves nothing changed (Assert-ReviewUnchanged).
 function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     if (-not $Path) { throw 'validate requires -ReviewReport <review JSON>; obtain the candidate with the identity command' }
-    $review = Read-Json $Path
+    $attestation = [IO.Path]::GetFullPath($Path, $script:RepositoryRoot)
+    $review = Read-Json $attestation
     if ($review.schemaVersion -cne 'buk.review.v1' -or $review.profile -cne $SelectedProfile) { throw 'review schema/profile mismatch' }
     Assert-SameIdentity $Identity $review
     if (-not $review.goal) { throw 'review requires a goal' }
@@ -735,7 +736,7 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
         [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = Read-ReviewReportFile $entry.report 'review report is missing or empty'; standards = @($entry.standards) }
     })
     return [ordered]@{
-        tier = $tier; computedTier = $computed; goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = Get-FileSha256 $Path
+        tier = $tier; computedTier = $computed; goal = $review.goal; attestation = $attestation; sha256 = Get-FileSha256 $attestation
         reports = $reports; preReview = $preReview; requiredLenses = $required; requiredStandards = $standards
     }
 }
