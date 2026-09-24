@@ -92,8 +92,9 @@ They must not edit tracked files.
   `buk-source-ergonomics` when Buk source, language docs or standards changed,
   and `harness` when `tools/` or the workflow/validation policy changed.
 - **Reports and reviewers.** Every final report file contains the candidate's
-  full `treeIdentity`; after a fix or rebase the recheck is a new report naming
-  the new identity. Each `reviewer` is one string without control or format
+  full `treeIdentity`; after a fix or a manual rebase the recheck is a new report
+  naming the new identity. `land -Rebase` carries the reviews over by patch
+  identity when upstream touched no slice path, so no recheck is needed then. Each `reviewer` is one string without control or format
   characters, and names must be distinct ignoring case. The harness compares
   tier, reviewer names, lenses, verdicts and paths ordinally: `tier` is exactly
   `A`, `B` or `C`, and invisible characters (U+00AD, U+200B) count.

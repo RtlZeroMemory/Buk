@@ -1,8 +1,9 @@
 # Harness state and evidence gates, dot-sourced by tools/buk.ps1 (the only command
-# entry point): Git access, candidate identity, the verified Release build stamp,
-# TRX test evidence, numeric-policy evidence, tiered review evidence, receipt
-# verification, publication (publish/land) and the slice branch flow. The Test-*
-# functions at the end are the self-tests run by `buk.ps1 harness-test`.
+# entry point): Git access, candidate identity, the S3 slot, the verified Release
+# build stamp, TRX test evidence, numeric-policy evidence, tiered review evidence,
+# receipt verification, rebase carry-over, publication (publish/land) and the
+# slice branch flow. The Test-* functions at the end are the self-tests run by
+# `buk.ps1 harness-test`.
 $script:HarnessCommands = [Collections.Generic.List[object]]::new()
 $script:TestEvidence = [Collections.Generic.List[object]]::new()
 $script:NumericPolicyEvidence = [Collections.Generic.List[object]]::new()
@@ -276,6 +277,100 @@ function Push-VerifiedMain([string] $Head, [string] $Failure) {
         if ((Get-RemoteTip 'refs/heads/main') -cne $Head) { throw 'remote main tip does not equal the pushed commit' }
     }
     catch { throw "$Failure $($_.Exception.Message)" }
+}
+
+# ---- S3 slot ----
+
+# One full suite at a time per clone: `validate` of a heavy profile holds the slot
+# in the Git common directory, shared by every worktree of the clone. The slot
+# is an exclusive operating-system handle on buk-s3-slot.lock, so it belongs to
+# the holding process: only that process (with its token) releases it, and the
+# operating system frees it the moment the process exits. Staleness is therefore
+# "holder process gone", never wall-clock age. buk-s3-slot.json names the holder
+# for waiters and `slot`; buk-s3-slot.log records every transition.
+$script:S3Slots = @{}
+$script:S3SlotSteps = @('release-build', 'tests', 'linux-native')
+
+function Get-S3SlotDirectory { return [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-common-dir')).Trim()) }
+function Test-ProfileNeedsS3Slot($ProfileData) { return @($ProfileData.rootSteps | Where-Object { $_ -cin $script:S3SlotSteps }).Count -gt 0 }
+
+function Write-S3SlotLog([string] $Directory, [string] $Text) {
+    try { [IO.File]::AppendAllText((Join-Path $Directory 'buk-s3-slot.log'), ('{0} pid={1} {2}' -f [DateTimeOffset]::UtcNow.ToString('O'), $PID, $Text) + [Environment]::NewLine) } catch { }
+}
+
+# The exclusive handle, or $null while another process (or handle) holds it.
+function Open-S3SlotHandle([string] $Directory) {
+    try { return [IO.File]::Open((Join-Path $Directory 'buk-s3-slot.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+    catch [IO.IOException] { return $null }
+}
+
+# The holder record, informational only (the handle is the authority): $null when absent or unreadable.
+function Read-S3SlotHolder([string] $Directory) {
+    $path = Join-Path $Directory 'buk-s3-slot.json'
+    try { if (Test-Path -LiteralPath $path -PathType Leaf) { return Read-Json $path } } catch { }
+    return $null
+}
+
+function Format-S3SlotHolder($Holder) {
+    if ($null -eq $Holder) { return 'an unrecorded holder' }
+    return "$($Holder.owner) (pid $($Holder.pid) on $($Holder.machine), worktree $($Holder.worktree), since $($Holder.acquiredUtc))"
+}
+
+# Waits up to $WaitMinutes (0: refuse at once) for the slot and returns the holding
+# slot; a process holds at most one slot per directory.
+function Enter-S3Slot([string] $Owner, [int] $WaitMinutes, [string] $Directory = (Get-S3SlotDirectory), [int] $PollSeconds = 15) {
+    if ("$env:DOTNET_SYSTEM_IO_DISABLEFILELOCKING" -match '^(?i:1|true)$') { throw 'the S3 slot requires operating-system file locking; unset DOTNET_SYSTEM_IO_DISABLEFILELOCKING' }
+    $Directory = [IO.Path]::GetFullPath($Directory)
+    if ($script:S3Slots.ContainsKey($Directory)) { throw "this process already holds the S3 slot in $Directory" }
+    $deadline = [DateTime]::UtcNow.AddMinutes($WaitMinutes)
+    $announced = $null
+    while ($true) {
+        $handle = Open-S3SlotHandle $Directory
+        if ($handle) { break }
+        $holder = Format-S3SlotHolder (Read-S3SlotHolder $Directory)
+        if ([DateTime]::UtcNow -ge $deadline) { throw "the S3 slot is held by $holder; waited $WaitMinutes minute(s). The slot frees when its holder process exits (pwsh ./tools/buk.ps1 slot shows it)." }
+        if ($holder -cne $announced) { Write-Host "S3 SLOT waiting: held by $holder"; $announced = $holder; Write-S3SlotLog $Directory "$Owner waiting for $holder" }
+        Start-Sleep -Seconds $PollSeconds
+    }
+    try {
+        $record = [ordered]@{
+            schemaVersion = 'buk.s3-slot.v1'; owner = $Owner; pid = $PID; processStartUtc = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('O')
+            token = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16)).ToLowerInvariant()
+            machine = [Environment]::MachineName; worktree = $script:RepositoryRoot; acquiredUtc = [DateTimeOffset]::UtcNow.ToString('O')
+        }
+        Write-HarnessJson (Join-Path $Directory 'buk-s3-slot.json') $record
+    }
+    catch { $handle.Dispose(); throw }
+    $slot = [pscustomobject]@{ directory = $Directory; handle = $handle; token = $record.token; owner = $Owner }
+    $script:S3Slots[$Directory] = $slot
+    Write-S3SlotLog $Directory "acquired by $Owner token $($record.token)"
+    Write-Host "S3 SLOT acquired by $Owner (pid $PID)"
+    return $slot
+}
+
+# Releases $Slot only while it is this process's current holder of its directory:
+# releasing an old slot object again cannot touch a later holder or its record.
+function Exit-S3Slot($Slot) {
+    if ($null -eq $Slot) { return }
+    $current = $script:S3Slots[$Slot.directory]
+    if ($null -eq $current -or -not (Test-Ordinal $current.token $Slot.token)) { Write-S3SlotLog $Slot.directory "release refused for token $($Slot.token): not the current holder"; return }
+    try {
+        $holder = Read-S3SlotHolder $Slot.directory
+        if ($null -ne $holder -and (Test-Ordinal $holder.token $Slot.token)) { Remove-Item -LiteralPath (Join-Path $Slot.directory 'buk-s3-slot.json') -Force }
+    }
+    finally {
+        $Slot.handle.Dispose()
+        $script:S3Slots.Remove($Slot.directory)
+        Write-S3SlotLog $Slot.directory "released by $($Slot.owner) token $($Slot.token)"
+    }
+}
+
+function Get-S3SlotStatus([string] $Directory = (Get-S3SlotDirectory)) {
+    $holder = Read-S3SlotHolder $Directory
+    $probe = Open-S3SlotHandle $Directory
+    if ($null -eq $probe) { return "held by $(Format-S3SlotHolder $holder)" }
+    $probe.Dispose()
+    return 'free' + $(if ($holder) { " (last holder record: $(Format-S3SlotHolder $holder); that process has exited)" } else { '' })
 }
 
 # ---- Verified Release build stamp ----
@@ -703,7 +798,7 @@ $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
 # roadmap or a status ledger (case-sensitive). Everything else is B, including
 # agent configuration such as .claude/settings.json.
 function Get-ReviewTier([string[]] $ChangedPaths) {
-    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$'
+    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$|^development/validation-policy\.md$'
     if (@($ChangedPaths | Where-Object { $_ -match $critical }).Count -gt 0) { return 'C' }
     $low = '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^CONTEXT\.md$'
     foreach ($path in $ChangedPaths) {
@@ -847,8 +942,241 @@ function Assert-PublishableReceipt($Receipt) {
     Assert-ProfileCoversChanges $Receipt.profile $profileData @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity)
     Assert-ReceiptTestEvidence $Receipt.results
     Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity
-    Assert-ReviewUnchanged $Receipt.review $Receipt.profile $Receipt
+    $explanation = Assert-ReceiptCarryOver $Receipt
+    Assert-ReviewUnchanged $Receipt.review $Receipt.profile (Get-ReceiptReviewedIdentity $Receipt)
     Assert-TruthEvidence $Receipt $Receipt.review $Receipt.results
+    Write-Host "RECEIPT accepted: $explanation"
+}
+
+# ---- Carry-over across a rebase (land -Rebase) ----
+
+# Steps land reruns on the rebased tree when the evidence carries over.
+$script:CarryOverRerunSteps = @('truth', 'architecture', 'diff-check')
+
+# Exact identity of a candidate's change: SHA-256 of the raw base-to-tree diff
+# (paths, modes and blob IDs; no rename detection). It is a function of (base,
+# tree), which an attestation already binds, and it is equal for a rebased
+# candidate exactly when the same paths change from the same content to the
+# same content.
+function Get-PatchIdentity([string] $Base, [string] $Tree) {
+    $raw = Invoke-HarnessGit @('diff-tree', '-r', '--no-renames', '--no-abbrev', '-z', $Base, $Tree)
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($raw))).ToLowerInvariant()
+}
+
+# The inert-path rules of the one fenced buk-inert-paths block: lines "+ <regex>"
+# include and "- <regex>" exclude; patterns are anchored and case-sensitive.
+function ConvertFrom-InertPathBlock([string] $Text, [string] $Source) {
+    $blocks = [regex]::Matches($Text, '(?m)^```buk-inert-paths[ \t]*\r?\n(?<body>(?:(?!```).*\r?\n)*?)```[ \t]*\r?$')
+    if ($blocks.Count -ne 1) { throw "$Source must contain exactly one buk-inert-paths block" }
+    $include = [Collections.Generic.List[string]]::new(); $exclude = [Collections.Generic.List[string]]::new()
+    foreach ($line in ($blocks[0].Groups['body'].Value -split '\r?\n')) {
+        $text = $line.Trim()
+        if (-not $text -or $text.StartsWith('#')) { continue }
+        if ($text -cnotmatch '\A(?<sign>[+-]) (?<pattern>\^\S*\$?)\z') { throw "$Source buk-inert-paths line is not '+ ^regex' or '- ^regex': $text" }
+        try { $null = [regex]::new($Matches.pattern) } catch { throw "$Source buk-inert-paths pattern is invalid: $($Matches.pattern)" }
+        if ($Matches.sign -ceq '+') { $include.Add($Matches.pattern) } else { $exclude.Add($Matches.pattern) }
+    }
+    if ($include.Count -eq 0) { throw "$Source buk-inert-paths block includes no path" }
+    return [pscustomobject]@{ include = @($include); exclude = @($exclude) }
+}
+
+# The published rules: development/validation-policy.md at $Commit (origin/main),
+# never the candidate's own edit of the list.
+function Get-InertPathRules([string] $Commit) {
+    $relative = 'development/validation-policy.md'
+    try { $text = Invoke-HarnessGit @('show', "${Commit}:$relative") } catch { throw "the inert-path list is unreadable at ${Commit}: $relative" }
+    return ConvertFrom-InertPathBlock $text "$relative at $Commit"
+}
+
+# Inert: a Markdown path the rules include and do not exclude. The floor holds
+# whatever the list says: only .md paths, and never the list's own owner.
+function Test-InertPath([string] $Path, $Rules) {
+    if ($Path -cnotmatch '\.md\z' -or $Path -ceq 'development/validation-policy.md') { return $false }
+    if (@($Rules.exclude | Where-Object { $Path -cmatch $_ }).Count) { return $false }
+    return @($Rules.include | Where-Object { $Path -cmatch $_ }).Count -gt 0
+}
+
+function Get-NonInertPaths([string] $From, [string] $To, [string] $RulesCommit) {
+    $rules = Get-InertPathRules $RulesCommit
+    return @(Get-ChangedPaths $From $To | Where-Object { -not (Test-InertPath $_ $rules) })
+}
+
+# Slice paths that upstream paths collide with: equal ignoring case, or one a
+# directory prefix of the other.
+function Get-OverlappingPaths([string[]] $Slice, [string[]] $Upstream) {
+    $comparison = [StringComparison]::OrdinalIgnoreCase
+    foreach ($path in $Slice) {
+        foreach ($other in $Upstream) {
+            if ([string]::Equals($path, $other, $comparison) -or $path.StartsWith($other + '/', $comparison) -or $other.StartsWith($path + '/', $comparison)) { $path; break }
+        }
+    }
+}
+
+# Receipt identities a carry-over chain always compares against: the identity the
+# reviews named, and the (base, tree) the executed evidence ran on.
+function Get-ReceiptReviewedIdentity($Receipt) {
+    $source = if ($null -ne $Receipt.carryOver) { $Receipt.carryOver.review.reviewedIdentity } else { $Receipt }
+    return [ordered]@{ baseIdentity = $source.baseIdentity; trackedContentDigest = $source.trackedContentDigest; treeIdentity = $source.treeIdentity }
+}
+
+function Get-ReceiptEvidenceIdentity($Receipt) {
+    $source = if ($null -ne $Receipt.carryOver -and (Test-Ordinal $Receipt.carryOver.evidence.rule 'inert-upstream')) { $Receipt.carryOver.evidence.evidenceIdentity } else { $Receipt }
+    return [ordered]@{ baseIdentity = $source.baseIdentity; treeIdentity = $source.treeIdentity }
+}
+
+# Review carry-over, path part (checked before any rebase): the reviewed base is
+# an ancestor of $Base and the upstream commits since it touch no slice path.
+function Assert-ReviewCarryOverPaths($Reviewed, [string] $Base) {
+    foreach ($field in @('baseIdentity', 'trackedContentDigest', 'treeIdentity')) { if ($Reviewed.$field -isnot [string] -or -not $Reviewed.$field) { throw "review carry-over refused: the reviewed identity lacks $field" } }
+    try { $null = Invoke-HarnessGit @('merge-base', '--is-ancestor', $Reviewed.baseIdentity, $Base) }
+    catch { throw "review carry-over refused: reviewed base $($Reviewed.baseIdentity) is not an ancestor of $Base (origin/main history changed)" }
+    $slice = @(Get-ChangedPaths $Reviewed.baseIdentity $Reviewed.treeIdentity)
+    $upstream = @(Get-ChangedPaths $Reviewed.baseIdentity $Base)
+    $overlap = @(Get-OverlappingPaths $slice $upstream)
+    if ($overlap.Count) {
+        throw "review carry-over refused: upstream commits since the reviewed base changed slice paths ($(@($overlap | Select-Object -First 5) -join ', ')); rebase manually, have the reviewers recheck the new identity, and validate again"
+    }
+    return , $upstream
+}
+
+# Full review carry-over from $Reviewed to the candidate ($Base, $Tree): the path
+# rule plus an equal patch identity.
+function Assert-ReviewCarryOver($Reviewed, [string] $Base, [string] $Tree) {
+    $upstream = Assert-ReviewCarryOverPaths $Reviewed $Base
+    $patch = Get-PatchIdentity $Reviewed.baseIdentity $Reviewed.treeIdentity
+    if ($patch -cne (Get-PatchIdentity $Base $Tree)) { throw "review carry-over refused: the candidate's patch identity differs from the reviewed patch identity $patch" }
+    return [ordered]@{ patchIdentity = $patch; upstreamPaths = $upstream.Count }
+}
+
+# Verifies a receipt's carry-over record and returns why the receipt is admitted.
+# Fresh receipts carry nothing; a carried receipt proves its review rule
+# (patch-identity) and its evidence rule (inert-upstream: every path differing
+# from the evidence tree is inert under the receipt base's published list, and
+# exactly the rerun steps are fresh; rerun: the whole profile ran on this tree).
+function Assert-ReceiptCarryOver($Receipt) {
+    $executions = @($Receipt.results | ForEach-Object { $_.execution } | Where-Object { $_ -cin @('carried', 'carry-over-rerun') })
+    $carry = $Receipt.carryOver
+    if ($null -eq $carry) {
+        if ($executions.Count) { throw 'receipt without a carryOver record contains carried step results' }
+        return "fresh S3 of tree $($Receipt.treeIdentity)"
+    }
+    if (-not (Test-Ordinal $carry.review.rule 'patch-identity')) { throw "carry-over refused: unknown review rule '$($carry.review.rule)'" }
+    $reviewed = Get-ReceiptReviewedIdentity $Receipt
+    $proof = Assert-ReviewCarryOver $reviewed $Receipt.baseIdentity $Receipt.treeIdentity
+    if (-not (Test-Ordinal $carry.review.patchIdentity $proof.patchIdentity)) { throw "carry-over refused: the recorded patch identity is not the reviewed patch identity $($proof.patchIdentity)" }
+    $reviewText = "review carried by patch identity $($proof.patchIdentity) from reviewed tree $($reviewed.treeIdentity) (upstream changed $($proof.upstreamPaths) path(s), none in the slice)"
+    $evidence = $carry.evidence
+    if (Test-Ordinal $evidence.rule 'inert-upstream') {
+        $from = $evidence.evidenceIdentity.treeIdentity
+        if ($from -isnot [string] -or -not $from) { throw 'carry-over refused: the evidence identity is missing' }
+        $nonInert = @(Get-NonInertPaths $from $Receipt.treeIdentity $Receipt.baseIdentity)
+        if ($nonInert.Count) { throw "carry-over refused: non-inert paths differ from the tree the evidence ran on: $(@($nonInert | Select-Object -First 5) -join ', ')" }
+        foreach ($result in @($Receipt.results)) {
+            $expected = if ($result.step -cin $script:CarryOverRerunSteps) { 'carry-over-rerun' } else { 'carried' }
+            if (-not (Test-Ordinal $result.execution $expected)) { throw "carry-over refused: step '$($result.step)' must be $expected under inert-upstream evidence carry-over" }
+        }
+        $rerun = @($Receipt.results | Where-Object { $_.execution -ceq 'carry-over-rerun' } | ForEach-Object step)
+        return "$reviewText; evidence carried from tree $from ($(@(Get-ChangedPaths $from $Receipt.treeIdentity).Count) differing path(s), all inert); reran $(if ($rerun.Count) { $rerun -join ', ' } else { 'nothing' }) on this tree"
+    }
+    if (Test-Ordinal $evidence.rule 'rerun') {
+        if (-not (Test-Ordinal $evidence.evidenceIdentity.baseIdentity $Receipt.baseIdentity) -or -not (Test-Ordinal $evidence.evidenceIdentity.treeIdentity $Receipt.treeIdentity) -or $executions.Count) {
+            throw 'carry-over refused: rerun evidence must come from a full run of this tree'
+        }
+        return "$reviewText; full profile rerun on tree $($Receipt.treeIdentity)"
+    }
+    throw "carry-over refused: unknown evidence rule '$($evidence.rule)'"
+}
+
+function Set-RecordField($Record, [string] $Name, $Value) {
+    if ($Record -is [Collections.IDictionary]) { $Record[$Name] = $Value } else { $Record | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
+}
+
+# Rebases the clean slice branch whose HEAD is the receipt candidate onto freshly
+# fetched origin/main and returns the receipt of the rebased candidate. Refusals
+# before and after the rebase leave the branch unchanged: a conflict aborts it,
+# and a failed carry-over proof resets the branch to its original commit. The
+# review carries over by patch identity; the evidence carries over when every
+# path differing from the evidence tree is inert (land reruns the cheap steps),
+# otherwise the full profile reruns here with the carried review.
+function Invoke-RebaseCarryOver([string] $ReceiptPath) {
+    $receipt = Read-Json $ReceiptPath
+    $branch = Get-CurrentBranch
+    if (-not $branch -or $branch -ieq 'main' -or -not (Test-CleanWorktree)) { throw 'land -Rebase requires a clean named slice branch' }
+    Assert-PushPreconditions 'land -Rebase'
+    $original = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne $receipt.treeIdentity -or (Get-TrackedContentDigest) -cne $receipt.trackedContentDigest -or
+        -not (Test-GitReference "$($receipt.baseIdentity)^{commit}") -or (Invoke-HarnessGit @('merge-base', 'HEAD', $receipt.baseIdentity)).Trim() -cne $receipt.baseIdentity) {
+        throw 'land -Rebase requires HEAD to be the receipt candidate on its receipt base'
+    }
+    Assert-PublishableReceipt $receipt
+    $remote = Update-OriginMain
+    if ($remote -ceq $receipt.baseIdentity) { return $ReceiptPath }
+    $reviewed = Get-ReceiptReviewedIdentity $receipt
+    $evidence = Get-ReceiptEvidenceIdentity $receipt
+    $upstream = Assert-ReviewCarryOverPaths $reviewed $remote
+    Write-Host "REBASE $branch onto origin/main $remote ($($upstream.Count) upstream path(s) since the reviewed base, none in the slice)"
+    try { $null = Invoke-HarnessGit @('rebase', '--no-autostash', '--onto', $remote, $receipt.baseIdentity) }
+    catch {
+        $reason = $_.Exception.Message
+        try { $null = Invoke-HarnessGit @('rebase', '--abort') } catch { }
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $original -or (Get-CurrentBranch) -cne $branch -or -not (Test-CleanWorktree)) {
+            throw "rebase onto $remote failed and its abort did not restore $branch at $original; inspect the worktree. $reason"
+        }
+        throw "rebase onto origin/main $remote conflicted; aborted with no change. Rebase manually, have the reviewers recheck the new identity, and validate again. $reason"
+    }
+    try {
+        $identity = Get-CandidateIdentity
+        if ($identity.baseIdentity -cne $remote) { throw "the rebased candidate's base is not origin/main $remote" }
+        $proof = Assert-ReviewCarryOver $reviewed $identity.baseIdentity $identity.treeIdentity
+        Assert-ReviewUnchanged $receipt.review $receipt.profile $reviewed
+    }
+    catch {
+        $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', $original)
+        throw "$($_.Exception.Message) (the rebase was undone; $branch is unchanged at $original)"
+    }
+    $carry = [ordered]@{
+        fromReceipt = [ordered]@{ sha256 = Get-FileSha256 $ReceiptPath; baseIdentity = $receipt.baseIdentity; treeIdentity = $receipt.treeIdentity }
+        review = [ordered]@{ rule = 'patch-identity'; reviewedIdentity = $reviewed; patchIdentity = $proof.patchIdentity; upstreamPaths = $proof.upstreamPaths }
+    }
+    $profileData = (Read-Profiles).profiles.($receipt.profile)
+    $nonInert = @(Get-NonInertPaths $evidence.treeIdentity $identity.treeIdentity $identity.baseIdentity)
+    if ($nonInert.Count -eq 0 -and $null -ne $profileData -and (Get-JsonIdentity $profileData) -ceq $receipt.profileIdentity) {
+        $carry.evidence = [ordered]@{ rule = 'inert-upstream'; evidenceIdentity = $evidence; differingPaths = @(Get-ChangedPaths $evidence.treeIdentity $identity.treeIdentity) }
+        Write-Host "EVIDENCE carried from tree $($evidence.treeIdentity): every differing path is inert"
+        return Write-CarriedEvidenceReceipt $receipt $identity $carry $profileData
+    }
+    Write-Host "EVIDENCE rerun on the rebased tree: non-inert upstream paths $(@($nonInert | Select-Object -First 5) -join ', ')"
+    $carry.evidence = [ordered]@{ rule = 'rerun'; evidenceIdentity = [ordered]@{ baseIdentity = $identity.baseIdentity; treeIdentity = $identity.treeIdentity }; nonInertPaths = $nonInert }
+    return Invoke-Profile $receipt.profile '' $carry $receipt.review
+}
+
+# Inert-upstream carry-over receipt: the rerun steps run fresh on the rebased
+# tree; every other step keeps its recorded evidence (marked carried).
+function Write-CarriedEvidenceReceipt($Receipt, $Identity, $CarryOver, $ProfileData) {
+    $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    $fresh = @{}
+    foreach ($step in @($ProfileData.rootSteps | Where-Object { $_ -cin $script:CarryOverRerunSteps })) {
+        $record = & $script:ProfileRunner.run $step $Receipt.profile $ProfileData.numericPolicyMode
+        Set-RecordField $record 'execution' 'carry-over-rerun'
+        $fresh[$step] = $record
+    }
+    Assert-SameIdentity $Identity (Get-CandidateIdentity)
+    $results = @(foreach ($step in $ProfileData.rootSteps) {
+        if ($fresh.ContainsKey($step)) { $fresh[$step]; continue }
+        $old = @($Receipt.results | Where-Object { $_.step -ceq $step })
+        if ($old.Count -ne 1) { throw "carried receipt lacks the step '$step'" }
+        Set-RecordField $old[0] 'execution' 'carried'
+        $old[0]
+    })
+    $path = Join-Path $script:RepositoryRoot ".buk/receipts/$($Receipt.profile)/$($Identity.baseIdentity)-$($Identity.trackedContentDigest).json"
+    Write-HarnessJson $path ([ordered]@{
+        schemaVersion = $script:ReceiptSchema; result = 'passed'; profile = $Receipt.profile; profileIdentity = $Receipt.profileIdentity
+        baseIdentity = $Identity.baseIdentity; trackedContentDigest = $Identity.trackedContentDigest; treeIdentity = $Identity.treeIdentity
+        review = $Receipt.review; carryOver = $CarryOver; toolchain = $Receipt.toolchain; toolchainIdentity = $Receipt.toolchainIdentity; results = $results
+        startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    })
+    Write-Host "RECEIPT $path (carried over)"
+    return $path
 }
 
 # Main-checkout publication: commits the validated worktree candidate on local
@@ -887,9 +1215,11 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
 # requires a clean named non-main branch whose merge-base with freshly fetched
 # origin/main is the receipt base and equals origin/main, HEAD^{tree} equal to
 # the receipt tree, the receipt digest and the same receipt checks as publish.
-# It pushes the branch ref (so its pull request is marked merged), then HEAD to
-# main, never forcing either. A retry after an unconfirmed push reports the landing.
-function Invoke-SliceLand([string] $ReceiptPath) {
+# With -Rebase, an advanced origin/main is first absorbed by Invoke-RebaseCarryOver.
+# It pushes the branch ref (so its pull request is marked merged; a branch this
+# land rebased replaces its own pre-rebase copy by lease), then HEAD to main,
+# never forcing main. A retry after an unconfirmed push reports the landing.
+function Invoke-SliceLand([string] $ReceiptPath, [switch] $Rebase) {
     if (-not $ReceiptPath) { throw 'land requires -Receipt <S3 JSON>' }
     $receipt = Read-Json $ReceiptPath
     $branch = Get-CurrentBranch
@@ -906,8 +1236,18 @@ function Invoke-SliceLand([string] $ReceiptPath) {
         Write-Host "LANDED $head (already remote)"
         return
     }
+    $rebasedFrom = $null
     if ($receipt.baseIdentity -cne $remote) {
-        throw "origin/main advanced to $remote since receipt base $($receipt.baseIdentity); rebase the slice onto origin/main, repeat the tier-appropriate review for the rebased candidate, revalidate, then land the new receipt (never force)"
+        if (-not $Rebase) {
+            throw "origin/main advanced to $remote since receipt base $($receipt.baseIdentity); run land -Rebase -Receipt <receipt> (the review carries over when upstream touched no slice path; the evidence carries over when every upstream path is inert), or rebase manually, repeat the tier-appropriate review for the rebased candidate, revalidate, then land the new receipt (never force)"
+        }
+        $rebasedFrom = $head
+        $ReceiptPath = Invoke-RebaseCarryOver $ReceiptPath
+        $receipt = Read-Json $ReceiptPath
+        $remote = Update-OriginMain
+        $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $headTree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+        if ($receipt.baseIdentity -cne $remote) { throw "origin/main advanced again to $remote during the carry-over; run land -Rebase -Receipt $ReceiptPath" }
     }
     if ((Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim() -cne $remote) { throw 'land requires HEAD to descend from origin/main (fast-forward only)' }
     if ($headTree -cne $receipt.treeIdentity) { throw 'landing tree differs from the reviewed receipt tree' }
@@ -916,7 +1256,9 @@ function Invoke-SliceLand([string] $ReceiptPath) {
     # Receipt verification can execute the compiler; the candidate must be unchanged.
     Assert-SameIdentity $receipt (Get-CandidateIdentity)
     if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $head) { throw 'HEAD moved during landing verification' }
-    try { $null = Invoke-HarnessGit @('push', 'origin', "${head}:refs/heads/$branch") }
+    # A branch this land rebased replaces its own pre-rebase remote copy, and only that copy.
+    $branchPush = if ($rebasedFrom -and (Get-RemoteTip "refs/heads/$branch") -ceq $rebasedFrom) { @('push', "--force-with-lease=refs/heads/${branch}:$rebasedFrom", 'origin', "${head}:refs/heads/$branch") } else { @('push', 'origin', "${head}:refs/heads/$branch") }
+    try { $null = Invoke-HarnessGit $branchPush }
     catch { throw "the slice branch push was rejected, so main was not updated. If the branch was rebased, update it explicitly (git push --force-with-lease origin HEAD:refs/heads/$branch) and retry land. $($_.Exception.Message)" }
     Push-VerifiedMain $head "landing of $head is unconfirmed. Retry land with the same receipt after resolving the transport/remote condition."
     Write-Host "LANDED $head on origin/main from $branch; update the main checkout with: git fetch origin; git merge --ff-only --no-overwrite-ignore origin/main"
@@ -1307,7 +1649,8 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
         'B lib/Std.Kernel/src/kernel.buk', 'B src/Buk.Mir/MirLowering.fs', 'B status/compiler-primitives.json.bak', 'C roadmap/plan.md language/ownership.md',
         'C std/charter.md', 'C SRC/Buk.Codegen/AbiPlan.fs', 'C src/Buk.Semantics/Projection/Bki.fs', 'C src/Buk.Semantics/Imports/Imports.fs',
         'C src/Buk.Backend.Llvm/LlvmModule.fs', 'C src/Buk.Mir/MirBorrow.fs', 'C src/Buk.Mir/MirAdmission.fsi', 'C src/Buk.Mir/Relations.fs',
-        'C lib/Std.Sys.Files/src/files.buk', 'C status/compiler-primitives.json', 'C tools/harness-state.ps1', 'C tests/x.fs development/agent-workflow-profiles.json'
+        'C lib/Std.Sys.Files/src/files.buk', 'C status/compiler-primitives.json', 'C tools/harness-state.ps1', 'C tests/x.fs development/agent-workflow-profiles.json',
+        'C development/validation-policy.md', 'C DEVELOPMENT/Validation-Policy.md'
     )) {
         $expected, $paths = $case -split ' '
         if ((Get-ReviewTier $paths) -cne $expected) { throw "review tier for '$($paths -join ', ')' is not $expected" }
@@ -1604,6 +1947,217 @@ function Test-SliceFlowFixture([string] $Root, [scriptblock] $MakeReceipt) {
     }
 }
 
+# The S3 slot with real holder processes in a private directory (never the
+# clone's slot): a live holder refuses others however old its record claims to
+# be; a killed (crashed) holder frees the slot at once; a waiter acquires when
+# the holder exits; a stale slot object's release cannot touch a later holder.
+function Test-S3SlotFixture {
+    $directory = New-GeneratedDirectory 'buk-harness-slot-'
+    $holders = [Collections.Generic.List[object]]::new()
+    $startHolder = {
+        param([int] $Seconds)
+        $source = "`$ErrorActionPreference = 'Stop'; . '$((Join-Path $PSScriptRoot 'harness-state.ps1').Replace("'", "''"))'; `$slot = Enter-S3Slot 'fixture-holder' 0 '$($directory.Replace("'", "''"))'; [Console]::Out.WriteLine('HELD ' + `$slot.token); [Console]::Out.Flush(); Start-Sleep -Seconds $Seconds"
+        $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+        $start.UseShellExecute = $false; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
+        foreach ($argument in @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($source)))) { $start.ArgumentList.Add($argument) }
+        $process = [Diagnostics.Process]::Start($start)
+        $holders.Add($process)
+        $errors = $process.StandardError.ReadToEndAsync()
+        $deadline = [DateTime]::UtcNow.AddMinutes(2)
+        while ($true) {
+            $line = $process.StandardOutput.ReadLineAsync()
+            $remaining = [Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+            if (-not $line.Wait([int] $remaining) -or $null -eq $line.Result) {
+                try { $process.Kill($true) } catch { }
+                throw "slot holder process did not acquire: $($errors.GetAwaiter().GetResult())"
+            }
+            if ($line.Result -match '^HELD (?<token>[0-9a-f]{32})$') { return [pscustomobject]@{ process = $process; token = $Matches.token } }
+        }
+    }
+    try {
+        if ((Get-S3SlotStatus $directory) -cne 'free') { throw 'a fresh slot directory is not free' }
+        $holder = & $startHolder 600
+        $held = "held by fixture-holder (pid $($holder.process.Id)"
+        if (-not (Get-S3SlotStatus $directory).StartsWith($held, [StringComparison]::Ordinal)) { throw "slot status does not name the live holder: $(Get-S3SlotStatus $directory)" }
+        Assert-HarnessRejects 'second holder of a live slot' $held { Enter-S3Slot 'second' 0 $directory }
+        # Wall-clock age never frees a slot whose holder lives.
+        Edit-FixtureJson (Join-Path $directory 'buk-s3-slot.json') { param($record) $record.acquiredUtc = '2000-01-01T00:00:00.0000000+00:00' }
+        Assert-HarnessRejects 'ancient record of a live holder' 'held by fixture-holder' { Enter-S3Slot 'second' 0 $directory }
+        # A crash (killed process) frees the slot at once; its record stays only as history.
+        $holder.process.Kill($true); $holder.process.WaitForExit()
+        if (-not (Get-S3SlotStatus $directory).StartsWith('free (last holder record: fixture-holder', [StringComparison]::Ordinal)) { throw "a killed holder did not free the slot: $(Get-S3SlotStatus $directory)" }
+        $first = Enter-S3Slot 'first' 0 $directory
+        if (-not (Test-Ordinal (Read-S3SlotHolder $directory).token $first.token) -or (Read-S3SlotHolder $directory).pid -ne $PID) { throw 'the new holder record does not name this process and token' }
+        Assert-HarnessRejects 'nested acquisition' 'already holds the S3 slot' { Enter-S3Slot 'nested' 0 $directory }
+        Exit-S3Slot $first
+        if (Test-Path -LiteralPath (Join-Path $directory 'buk-s3-slot.json')) { throw 'release left the holder record' }
+        $second = Enter-S3Slot 'second' 0 $directory
+        # An earlier attempt's release (a stale slot object) must not free the later holder.
+        Exit-S3Slot $first
+        $probe = Open-S3SlotHandle $directory
+        if ($null -ne $probe) { $probe.Dispose(); throw 'a stale release freed the newer holder' }
+        if (-not (Test-Ordinal (Read-S3SlotHolder $directory).token $second.token)) { throw 'a stale release removed the newer holder record' }
+        Exit-S3Slot $second
+        # A waiter acquires as soon as a holder exits, and not before.
+        $holder = & $startHolder 3
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $waiter = Enter-S3Slot 'waiter' 1 $directory 1
+        $timer.Stop()
+        if (-not $holder.process.WaitForExit(10000) -or $timer.Elapsed.TotalSeconds -lt 1) { throw 'a waiter acquired while the holder lived' }
+        Exit-S3Slot $waiter
+        $log = [IO.File]::ReadAllText((Join-Path $directory 'buk-s3-slot.log'))
+        foreach ($entry in @('acquired by first', 'release refused', 'waiter waiting for fixture-holder', 'released by waiter')) { if (-not $log.Contains($entry)) { throw "slot log lacks '$entry'" } }
+        if (Test-ProfileNeedsS3Slot ([pscustomobject]@{ rootSteps = @('doctor', 'truth', 'harness-self-test', 'diff-check') })) { throw 'a profile without building steps takes the slot' }
+        foreach ($step in $script:S3SlotSteps) { if (-not (Test-ProfileNeedsS3Slot ([pscustomobject]@{ rootSteps = @('doctor', $step) }))) { throw "a profile with '$step' does not take the slot" } }
+    }
+    finally {
+        foreach ($process in $holders) { try { if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() } } catch { }; $process.Dispose() }
+        foreach ($slot in @($script:S3Slots.Values)) { if ($slot.directory -ceq [IO.Path]::GetFullPath($directory)) { Exit-S3Slot $slot } }
+        Remove-GeneratedDirectory $directory 'buk-harness-slot-*'
+    }
+}
+
+# The inert-path list and its floor, then land -Rebase on the fixture repository:
+# collisions with slice paths (exact, case variant, directory), a conflicting
+# rebase, rewritten history and a changed standard all leave branch and remotes
+# unchanged; inert upstream carries review and evidence (only the cheap steps
+# rerun); forged carry-over records are refused; a chain keeps the original
+# reviewed and evidence identities; a non-inert upstream reruns the whole profile
+# with the carried review and replaces the pushed branch copy by lease.
+function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
+    $rules = ConvertFrom-InertPathBlock ([IO.File]::ReadAllText((Join-Path $Root 'development/validation-policy.md'))) 'live list'
+    foreach ($path in @('roadmap/plan.md', 'roadmap/slices/X-001.md', 'development/agent-workflow.md', 'CONTEXT.md', 'README.md', 'lib/Std.IO/README.md')) { if (-not (Test-InertPath $path $rules)) { throw "inert path not admitted: $path" } }
+    foreach ($path in @('ROADMAP/plan.md', 'roadmap/plan.MD', 'roadmap/data.json', 'roadmap/compiler-modularization/source-inventory.json', 'development/buk-code-standards.md', 'development/fsharp-code-standards.md',
+        'development/validation-policy.md', 'development/agent-workflow-profiles.json', 'status/compiler-primitives.json', 'language/types.md', 'src/Buk.Mir/README.md', 'tools/README.md', 'AGENTS.md', 'tests/corpus/README.md')) {
+        if (Test-InertPath $path $rules) { throw "non-inert path admitted as inert: $path" }
+    }
+    $everything = [pscustomobject]@{ include = @('^.*$'); exclude = @() }
+    foreach ($path in @('development/validation-policy.md', 'src/Buk.Mir/Mir.fs', 'status/project-state.json')) { if (Test-InertPath $path $everything) { throw "the inert floor admitted $path" } }
+    $block = "``````buk-inert-paths`n+ ^roadmap/.+\.md$`n``````"
+    foreach ($case in @(
+        @('no block', 'text only', 'exactly one buk-inert-paths block'), @('two blocks', "$block`n$block", 'exactly one buk-inert-paths block'),
+        @('unanchored', "``````buk-inert-paths`n+ roadmap/.+\.md$`n``````", "is not '+ ^regex'"), @('invalid regex', "``````buk-inert-paths`n+ ^(roadmap`n``````", 'pattern is invalid'),
+        @('only excludes', "``````buk-inert-paths`n- ^src/`n``````", 'includes no path')
+    )) { Assert-HarnessRejects "inert block $($case[0])" $case[2] { ConvertFrom-InertPathBlock $case[1] 'fixture' } }
+
+    $carryLog = [Collections.Generic.List[string]]::new()
+    $productionRunner = $script:ProfileRunner
+    $script:ProfileRunner = @{
+        run = { param($step, $profileName, $mode) $carryLog.Add($step); [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() } }
+        start = { throw 'the fixture profile has no concurrent steps' }; complete = { throw 'unexpected' }; stop = { }
+    }
+    $advance = {
+        param([hashtable] $Files)
+        $tip = Update-OriginMain
+        $commit = New-FixtureCommit (New-FixtureTree "$tip^{tree}" $Files) $tip 'Upstream fixture'
+        $null = Invoke-HarnessGit @('push', 'origin', "${commit}:refs/heads/main")
+        return Update-OriginMain
+    }
+    $resetMain = { param($Commit) $null = Invoke-HarnessGit @('push', '--force', 'origin', "${Commit}:refs/heads/main"); $null = Update-OriginMain }
+    $assertUnchanged = {
+        param($Name, $Head, $MainTip)
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $Head -or -not (Test-CleanWorktree) -or (Get-RemoteTip 'refs/heads/main') -cne $MainTip -or
+            (Test-Path -LiteralPath (Join-Path $Root '.git/rebase-merge')) -or (Test-Path -LiteralPath (Join-Path $Root '.git/rebase-apply'))) { throw "$Name changed the branch, worktree or remote" }
+    }
+    try {
+        $mainHead = Update-OriginMain
+        $null = Invoke-HarnessGit @('checkout', '-b', 'slice/carry')
+        $null = Set-FixtureFile 'carry/slice.txt' 'slice change'
+        $null = Set-FixtureFile 'scratch.txt' 'intermediate'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Carry fixture')
+        $null = Invoke-HarnessGit @('rm', '--quiet', 'scratch.txt'); $null = Invoke-HarnessGit @('commit', '-m', 'Carry fixture cleanup')
+        $sliceHead = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $first = Join-Path $Root '.buk/carry-first.json'
+        Copy-Item -LiteralPath (& $MakeReceipt (Get-CandidateIdentity -Fetch)) -Destination $first
+        $firstReceipt = Read-Json $first
+
+        # Refusals before or after the rebase leave everything unchanged.
+        foreach ($case in @(
+            @{ name = 'upstream slice path'; files = @{ 'carry/slice.txt' = 'upstream' }; expected = 'changed slice paths (carry/slice.txt)' },
+            @{ name = 'case-variant slice path'; files = @{ 'Carry/Slice.txt' = 'upstream' }; expected = 'changed slice paths (carry/slice.txt)' },
+            @{ name = 'directory collision'; files = @{ 'carry' = 'a file where the slice has a directory' }; expected = 'changed slice paths (carry/slice.txt)' },
+            @{ name = 'conflicting rebase'; files = @{ 'scratch.txt' = 'upstream content' }; expected = 'conflicted; aborted with no change' },
+            @{ name = 'changed standard'; files = @{ 'development/buk-code-standards.md' = 'edited standard' }; expected = 'review standard is missing or changed' }
+        )) {
+            $tip = & $advance $case.files
+            Assert-HarnessRejects "land -Rebase $($case.name)" $case.expected { Invoke-SliceLand $first -Rebase }
+            & $assertUnchanged $case.name $sliceHead $tip
+            & $resetMain $mainHead
+        }
+        $unrelated = New-FixtureCommit (New-FixtureTree '' @{ 'unrelated.txt' = 'rewritten history' }) '' 'Unrelated history'
+        & $resetMain $unrelated
+        Assert-HarnessRejects 'land -Rebase rewritten history' 'is not an ancestor' { Invoke-SliceLand $first -Rebase }
+        & $assertUnchanged 'rewritten history' $sliceHead $unrelated
+        & $resetMain $mainHead
+        if ($carryLog.Count) { throw "a refused carry-over ran steps: $($carryLog -join ',')" }
+
+        # Inert upstream: review and evidence carry over; only the cheap steps rerun.
+        $tip = & $advance @{ 'roadmap/one.md' = '# One' }
+        Assert-HarnessRejects 'land without -Rebase' 'run land -Rebase' { Invoke-SliceLand $first }
+        $secondPath = Invoke-RebaseCarryOver $first
+        $second = Read-Json $secondPath
+        if (($carryLog -join ',') -cne 'truth,diff-check') { throw "inert carry-over reran the wrong steps: $($carryLog -join ',')" }
+        if ((Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or (@(Get-ChangedPaths $firstReceipt.treeIdentity $second.treeIdentity) -join ',') -cne 'roadmap/one.md') { throw 'the rebased candidate is not the slice on the new base' }
+        if ($second.carryOver.review.reviewedIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or $second.carryOver.evidence.rule -cne 'inert-upstream' -or
+            $second.carryOver.evidence.evidenceIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or $second.baseIdentity -cne $tip -or
+            (@($second.results | ForEach-Object { "$($_.step)=$($_.execution)" }) -join ',') -cne 'doctor=carried,truth=carry-over-rerun,harness-self-test=carried,diff-check=carry-over-rerun') { throw 'the inert carry-over receipt records the wrong rules' }
+        Assert-PublishableReceipt $second
+
+        # Forged carry-over records are refused.
+        $forged = Join-Path $Root '.buk/carry-forged.json'
+        foreach ($case in @(
+            @{ name = 'forged patch identity'; expected = 'recorded patch identity is not'; edit = { param($r) $r.carryOver.review.patchIdentity = 'a' * 64 } },
+            @{ name = 'non-inert source claimed inert'; expected = 'non-inert paths differ from the tree the evidence ran on: src/Hidden.fs'; edit = { param($r) $r.carryOver.evidence.evidenceIdentity.treeIdentity = New-FixtureTree $r.carryOver.evidence.evidenceIdentity.treeIdentity @{ 'src/Hidden.fs' = 'module Hidden' } } },
+            @{ name = 'policy owner claimed inert'; expected = 'non-inert paths differ from the tree the evidence ran on: development/validation-policy.md'; edit = { param($r) $r.carryOver.evidence.evidenceIdentity.treeIdentity = New-FixtureTree $r.carryOver.evidence.evidenceIdentity.treeIdentity @{ 'development/validation-policy.md' = 'older policy' } } },
+            @{ name = 'cheap step not rerun'; expected = "step 'truth' must be carry-over-rerun"; edit = { param($r) $r.results[1].execution = 'carried' } },
+            @{ name = 'unmarked carried step'; expected = "step 'doctor' must be carried"; edit = { param($r) $r.results[0].PSObject.Properties.Remove('execution') } },
+            @{ name = 'unknown review rule'; expected = "unknown review rule 'tree'"; edit = { param($r) $r.carryOver.review.rule = 'tree' } },
+            @{ name = 'unknown evidence rule'; expected = "unknown evidence rule 'trusted'"; edit = { param($r) $r.carryOver.evidence.rule = 'trusted' } },
+            @{ name = 'rerun rule over carried evidence'; expected = 'must come from a full run'; edit = { param($r) $r.carryOver.evidence.rule = 'rerun' } },
+            @{ name = 'reviewed identity replaced by the receipt'; expected = 'settled identity changed'; edit = { param($r) foreach ($field in @('baseIdentity', 'trackedContentDigest', 'treeIdentity')) { $r.carryOver.review.reviewedIdentity.$field = $r.$field } } },
+            @{ name = 'carried steps without a record'; expected = 'without a carryOver record contains carried'; edit = { param($r) $r.PSObject.Properties.Remove('carryOver') } }
+        )) {
+            Copy-Item -LiteralPath $secondPath -Destination $forged -Force
+            Edit-FixtureJson $forged $case.edit
+            Assert-HarnessRejects $case.name $case.expected { Assert-PublishableReceipt (Read-Json $forged) }
+        }
+
+        # A chain compares against the original reviewed identity and evidence tree.
+        $carryLog.Clear()
+        $tip = & $advance @{ 'CONTEXT.md' = '# Context' }
+        $thirdPath = Invoke-RebaseCarryOver $secondPath
+        $third = Read-Json $thirdPath
+        if ($third.carryOver.review.reviewedIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or $third.carryOver.evidence.evidenceIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or
+            (@($third.carryOver.evidence.differingPaths) -join ',') -cne 'CONTEXT.md,roadmap/one.md' -or ($carryLog -join ',') -cne 'truth,diff-check') { throw 'a chained carry-over lost the original identities' }
+        Invoke-SliceLand $thirdPath
+        $landed = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        if ((Get-RemoteTip 'refs/heads/main') -cne $landed -or (Get-RemoteTip 'refs/heads/slice/carry') -cne $landed) { throw 'the carried receipt did not land' }
+
+        # Non-inert upstream: the whole profile reruns with the carried review; the
+        # pushed pre-rebase branch copy is replaced by lease.
+        $null = Invoke-HarnessGit @('checkout', 'main'); $null = Invoke-HarnessGit @('merge', '--ff-only', 'refs/remotes/origin/main')
+        $null = Invoke-HarnessGit @('checkout', '-b', 'slice/carry-rerun')
+        $null = Set-FixtureFile 'carry/rerun.txt' 'rerun change'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Rerun fixture')
+        $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/slice/carry-rerun')
+        $rerunReceipt = & $MakeReceipt (Get-CandidateIdentity -Fetch)
+        $policy = [IO.File]::ReadAllText((Join-Path $Root 'development/validation-policy.md'))
+        $tip = & $advance @{ 'development/validation-policy.md' = ($policy + "`nUpstream policy prose.`n") }
+        $carryLog.Clear()
+        Invoke-SliceLand $rerunReceipt -Rebase
+        $landed = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $final = Read-Json (Join-Path $Root ".buk/receipts/foundation/$tip-$(Get-TrackedContentDigest).json")
+        if (($carryLog -join ',') -cne 'doctor,truth,harness-self-test,diff-check' -or $final.carryOver.evidence.rule -cne 'rerun' -or $final.treeIdentity -cne (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -or
+            @($final.results | Where-Object { $_.execution }).Count -or (Get-RemoteTip 'refs/heads/main') -cne $landed -or (Get-RemoteTip 'refs/heads/slice/carry-rerun') -cne $landed) { throw 'a non-inert upstream did not rerun the profile and land by lease' }
+    }
+    finally {
+        $script:ProfileRunner = $productionRunner
+        try { $null = Invoke-HarnessGit @('rebase', '--abort') } catch { }
+        $null = Invoke-HarnessGit @('checkout', '--force', 'main')
+        $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', 'refs/remotes/origin/main')
+    }
+}
+
 # With the verified build of the real repository: a corrupted copied output is
 # not trusted, and a real numeric-policy profile run emits a receipt that publishes.
 function Test-CompilerFixture([string] $Root, [string] $OriginalRoot) {
@@ -1657,7 +2211,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'), @('core.autocrlf', 'false'))) { $null = Invoke-HarnessGit (@('config') + $setting) }
         $null = Set-FixtureFile '.gitignore' ".buk/`n"
         $null = Set-FixtureFile 'seed.txt' 'seed'
-        foreach ($relative in @('development/agent-workflow-profiles.json') + @(Get-RequiredReviewStandards @('x.fs'))) {
+        foreach ($relative in @('development/agent-workflow-profiles.json', 'development/validation-policy.md') + @(Get-RequiredReviewStandards @('x.fs'))) {
             $null = Set-FixtureFile $relative ([IO.File]::ReadAllText((Join-Path $originalRoot $relative)))
         }
         $null = Invoke-HarnessGit @('add', '--all')
@@ -1667,6 +2221,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
         $null = Update-OriginMain
 
+        Test-S3SlotFixture
         Test-IdentityFixture $root
         Test-BuildStampFixture $root
         $testStep = Test-TestEvidenceFixture
@@ -1688,8 +2243,9 @@ function Test-HarnessState([switch] $WithCompiler) {
         }
         Test-PublishFixture $root $remote $makeReceipt
         Test-SliceFlowFixture $root $makeReceipt
+        Test-CarryOverFixture $root $makeReceipt
         if ($WithCompiler) { Test-CompilerFixture $root $originalRoot }
-        Write-Host 'PASS harness-state: identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land and slice flow'
+        Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow and rebase carry-over'
     }
     finally {
         $script:HarnessFixture = $false

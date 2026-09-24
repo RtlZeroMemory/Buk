@@ -73,10 +73,20 @@ pwsh ./tools/buk.ps1 format                       # Fantomas for F#
 pwsh ./tools/buk.ps1 check                        # pre-review: truth+links, format -Check, build, architecture, diff --check
 pwsh ./tools/buk.ps1 slice-pr                     # push branch + draft PR
 # reviews per tier → fixes → final clear reports → review JSON
-pwsh ./tools/buk.ps1 identity                     # candidate identity for the review JSON
-pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<slice>/review.json
-pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
+pwsh ./tools/buk.ps1 identity                     # candidate identity (and patch identity) for the review JSON
+pwsh ./tools/buk.ps1 grants                       # Std authority grants for this checkout (-Manifest <buk.toml> for others)
+pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<slice>/review.json  # waits for the S3 slot
+pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-over, fast-forward origin/main
 ```
+
+- **S3 slot.** `validate` holds the clone's S3 slot, so only one full suite
+  runs at a time across all worktrees. `slot` shows the holder, and the slot
+  frees when its holder process exits.
+- **Rebase carry-over.** `land -Rebase` keeps the reviews when upstream touched
+  no slice path. It reruns only the cheap checks when upstream changed only
+  inert documents
+  ([validation policy](development/validation-policy.md#rebase-carry-over)).
+  Otherwise it reruns the full profile inside `land`.
 
 - Review tiers (the harness computes the floor from changed paths):
   - A: docs, tests, roadmap; one reviewer.
@@ -123,12 +133,15 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
     README).
   - The full suite takes about 8 min. Run it at S3, not in the inner loop.
 - **Native builds of Std-dependent programs need an authority grant.** Tests grant
-  automatically. On the CLI, run
+  automatically. `pwsh ./tools/buk.ps1 grants` issues the Std grants a checkout
+  needs (the numeric-policy step of `validate` fails without them), and
+  `grants -Manifest <buk.toml>` does the same for one program. By hand:
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
-  compiler now says so.
+  compiler names the command.
 - **Disk.** Test artifacts accumulate under `.buk/test-artifacts`. Run
   `pwsh ./tools/buk.ps1 clean` (dry run) and `clean -Apply` when needed.
-- **Parallel lanes share one CPU.** Keep heavy runs focused; one S3 at a time per
+- **Parallel lanes share one CPU.** Keep heavy runs focused. `validate` serializes
+  full suites through the clone's S3 slot; use one clone (with worktrees) per
   machine.
 
 ## Vocabulary you will meet

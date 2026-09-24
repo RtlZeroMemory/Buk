@@ -7,7 +7,7 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
-        'validate', 'land', 'publish', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
+        'validate', 'land', 'publish', 'slot', 'grants', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
         'measure', 'numeric-policy', 'linux-test', 'profile-step')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
@@ -35,11 +35,14 @@ param(
     [string] $Output,
     [string] $ReviewReport,
     [string] $Receipt,
-    [string] $Message
+    [string] $Message,
+    [switch] $Rebase,           # land: rebase onto origin/main with review/evidence carry-over
+    [ValidateRange(0, 10080)] [int] $WaitMinutes = 240   # validate/land -Rebase: wait for the S3 slot
 )
 
 $ErrorActionPreference = 'Stop'
 $script:RepositoryRoot = Split-Path -Parent $PSScriptRoot
+$script:SlotWaitMinutes = $WaitMinutes
 . (Join-Path $PSScriptRoot 'harness-state.ps1')
 $script:SdkVersion = '10.0.303'
 $script:CanonicalStates = @('designed-foundation-required', 'designed-implement-later', 'ready', 'implementation-active', 'implemented', 'validated')
@@ -66,9 +69,11 @@ $script:CommandHelp = @(
     @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite.'; example = 'test -Affected | test -Filter "Category=Corpus"' }
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
     @{ group = 'inner loop'; command = 'check'; text = 'Pre-review checkpoint: truth, format -Check, build, architecture, diff --check.'; example = 'check' }
-    @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt.'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json' }
-    @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch (never force).'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json' }
+    @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]' }
+    @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase]' }
     @{ group = 'gates'; command = 'publish'; text = 'Commit and push a validated candidate on local main.'; example = 'publish -Receipt <receipt.json> -Message "<outcome>"' }
+    @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
+    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/bsum/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
     @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
@@ -247,6 +252,9 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
         }
     }
     if ($project.rootProfile -and $project.rootProfile -cnotin @($profiles.profiles.PSObject.Properties.Name)) { $errors.Add("project rootProfile '$($project.rootProfile)' is not a validation profile") }
+    $policy = Join-Path $Root 'development/validation-policy.md'
+    if (-not (Test-Path -LiteralPath $policy -PathType Leaf)) { $errors.Add('missing truth file: development/validation-policy.md') }
+    else { try { $null = ConvertFrom-InertPathBlock ([IO.File]::ReadAllText($policy)) 'development/validation-policy.md' } catch { $errors.Add($_.Exception.Message) } }
     return $errors
 }
 
@@ -335,12 +343,30 @@ function Get-Workspace {
     return $solution
 }
 
-function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild) {
+function Get-BukCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })) }
+
+# Runs the verified bukc; -AllowFailure returns the exit code instead of throwing.
+function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
     if ($RequireCurrentBuild) { Assert-ReleaseBuild } else { Ensure-ReleaseBuild }
     Add-HarnessCommand 'bukc' $Arguments
-    $compiler = [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }))
-    & $compiler @Arguments | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "bukc $($Arguments[0]) failed with exit $LASTEXITCODE" }
+    & (Get-BukCompilerPath) @Arguments | Out-Host
+    $exitCode = $LASTEXITCODE
+    if ($AllowFailure) { return $exitCode }
+    if ($exitCode -ne 0) { throw "bukc $($Arguments[0]) failed with exit $exitCode" }
+}
+
+# Runs the verified bukc with --diagnostics json and returns its exit code and stderr text.
+function Invoke-BukCompilerDiagnostics([string[]] $Arguments) {
+    Ensure-ReleaseBuild
+    $arguments = @($Arguments) + @('--diagnostics', 'json')
+    Add-HarnessCommand 'bukc' $arguments
+    $errorPath = Join-Path $script:RepositoryRoot ('.buk/grants/' + [guid]::NewGuid().ToString('N') + '.stderr')
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $errorPath) | Out-Null
+    try {
+        & (Get-BukCompilerPath) @arguments 2> $errorPath | Out-Host
+        return [pscustomobject]@{ exitCode = $LASTEXITCODE; stderr = [IO.File]::ReadAllText($errorPath) }
+    }
+    finally { if (Test-Path -LiteralPath $errorPath) { Remove-Item -LiteralPath $errorPath } }
 }
 
 function Invoke-Restore([switch] $Locked) {
@@ -549,6 +575,85 @@ function Invoke-NumericPolicyReport([string] $Mode) {
         path = Get-RelativePath $path; sha256 = Get-FileSha256 $path; mode = $Mode; root = $root
         inventoryIdentity = $report.inventoryIdentity; compliant = $report.compliant; violations = $report.violations
     })
+}
+
+# ---- Grants ----
+
+# One PRJ032 grant command as bukc arguments. Only the exact form the compiler
+# prints is admitted: `bukc authority grant [--target <triple>] <manifest>
+# <package>...`, tokens separated by single spaces and double-quoted only when
+# they contain whitespace (the text must round-trip exactly), with a manifest that
+# is a tracked buk.toml of this repository. No shell ever sees the text.
+function ConvertTo-GrantArguments([string] $Command, $Tracked) {
+    $tokens = @([regex]::Matches($Command, '"(?<quoted>[^"]*)"|(?<bare>[^\s"]+)') | ForEach-Object { if ($_.Groups['quoted'].Success) { $_.Groups['quoted'].Value } else { $_.Groups['bare'].Value } })
+    $spelled = @($tokens | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } elseif ($_) { $_ } else { '""' } }) -join ' '
+    if (-not (Test-Ordinal $spelled $Command) -or $tokens.Count -lt 5 -or -not (Test-Ordinal $tokens[0] 'bukc') -or -not (Test-Ordinal $tokens[1] 'authority') -or -not (Test-Ordinal $tokens[2] 'grant')) {
+        throw "refused grant command (not the exact 'bukc authority grant' form): $Command"
+    }
+    $arguments = @('authority', 'grant')
+    $index = 3
+    if (Test-Ordinal $tokens[3] '--target') {
+        if ($tokens.Count -lt 7 -or $tokens[4] -cnotmatch '\A[A-Za-z0-9_.-]+\z') { throw "refused grant command (malformed target): $Command" }
+        $arguments += @('--target', $tokens[4])
+        $index = 5
+    }
+    $manifest = [IO.Path]::GetFullPath($tokens[$index], $script:RepositoryRoot)
+    $relative = Get-RelativePath $manifest
+    if ($relative -cnotmatch '(\A|/)buk\.toml\z' -or $relative.StartsWith('../', [StringComparison]::Ordinal) -or [IO.Path]::IsPathRooted($relative) -or -not $Tracked.Contains($relative)) {
+        throw "refused grant command (manifest is not a tracked buk.toml of this repository): $Command"
+    }
+    $packages = @($tokens | Select-Object -Skip ($index + 1))
+    if ($packages.Count -eq 0 -or @($packages | Where-Object { $_ -cnotmatch '\A[A-Za-z][A-Za-z0-9._-]*\z' }).Count) { throw "refused grant command (malformed package list): $Command" }
+    return @($arguments + @($manifest) + $packages)
+}
+
+# The grant commands still needed: from the strict numeric-policy report over lib,
+# or, with $Manifest, from the PRJ032 diagnostics of `bukc facts check`.
+function Get-PendingGrants([string] $Manifest) {
+    $pattern = 'run: (?<command>bukc authority grant [^\r\n]+)'
+    $commands = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    if ($Manifest) {
+        $run = Invoke-BukCompilerDiagnostics @('facts', 'check', $Manifest)
+        $messages = @(); $others = @()
+        if ($run.exitCode -ne 0) {
+            try { $document = $run.stderr | ConvertFrom-Json -Depth 20 } catch { throw "bukc facts check failed with exit $($run.exitCode) and no diagnostics object: $($run.stderr.Trim())" }
+            if ($document.failure -cne 'diagnostics') { throw "bukc facts check failed ($($document.failure)): $($document.message)" }
+            $messages = @($document.diagnostics | Where-Object { $_.id -ceq 'PRJ032' } | ForEach-Object message)
+            $others = @($document.diagnostics | Where-Object { $_.id -cne 'PRJ032' })
+        }
+        foreach ($message in $messages) { if ($message -match $pattern) { [void] $commands.Add($Matches.command.Trim()) } else { throw "PRJ032 names no grant command: $message" } }
+        $remaining = if ($run.exitCode -ne 0 -and $commands.Count -eq 0) { "$(@($others).Count) diagnostic(s) that no grant resolves, first: $(@($others)[0].id) $(@($others)[0].message)" } else { $null }
+        return [pscustomobject]@{ satisfied = $commands.Count -eq 0; commands = @($commands); remaining = $remaining }
+    }
+    $root = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot 'lib'))
+    $report = Join-Path $script:RepositoryRoot ('.buk/grants/' + [guid]::NewGuid().ToString('N') + '.json')
+    try {
+        $exitCode = Invoke-BukCompiler @('numeric-policy', $root, '--out', $report, '--strict') -AllowFailure
+        if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw "bukc numeric-policy wrote no report (exit $exitCode)" }
+        $json = Read-Json $report
+        if ($json.compliant -eq $true) { return [pscustomobject]@{ satisfied = $true; commands = @(); remaining = $null } }
+        foreach ($qualification in @($json.qualifications)) { if ($qualification.failure -and $qualification.failure -match $pattern) { [void] $commands.Add($Matches.command.Trim()) } }
+        $remaining = if ($commands.Count -eq 0) { "strict numeric policy is not compliant ($($json.violations) violation(s)) and names no grant; fix the reported sources (bukc numeric-policy lib --strict)" } else { $null }
+        return [pscustomobject]@{ satisfied = $false; commands = @($commands); remaining = $remaining }
+    }
+    finally { if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report } }
+}
+
+# Issues the PRJ032 grants until none is pending, at most $MaxPasses grant passes.
+function Invoke-Grants([string] $Manifest, [int] $MaxPasses = 3) {
+    $tracked = New-OrdinalSet (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
+    $scope = if ($Manifest) { $Manifest } else { 'the strict numeric policy over lib' }
+    for ($pass = 0; ; $pass++) {
+        $pending = Get-PendingGrants $Manifest
+        if ($pending.remaining) { throw "grants: $($pending.remaining)" }
+        if ($pending.satisfied) { Write-Host "PASS grants: $scope needs no further grant after $pass grant pass(es)"; return $pass }
+        if ($pass -ge $MaxPasses) { throw "grants: $scope still names grants after $MaxPasses passes: $($pending.commands -join '; ')" }
+        foreach ($command in $pending.commands) {
+            $arguments = ConvertTo-GrantArguments $command $tracked
+            Invoke-BukCompiler $arguments
+            Write-Host "GRANT $command"
+        }
+    }
 }
 
 # Wraps one `bukc measure` sample with the host wall time of the (verified,
@@ -1103,34 +1208,59 @@ function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.Ha
 # S3: admits the profile for the changed paths and the review for the (freshly
 # fetched) candidate identity, runs the profile, re-verifies identity, toolchain,
 # evidence and review, then writes the receipt that land/publish consume.
-function Invoke-Profile([string] $Name, [string] $ReviewPath) {
+# A profile with a building step holds the clone's S3 slot for the whole run.
+# $CarryOver (land -Rebase) replaces the attestation with $CarriedReview, the
+# review admitted for the reviewed identity, which must carry over to this
+# candidate by patch identity; the receipt then records the carry-over.
+function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $CarriedReview) {
     $profileData = (Read-Profiles).profiles.$Name
     if ($null -eq $profileData) { throw "unknown validation profile '$Name' (see development/agent-workflow-profiles.json)" }
     $identity = Get-CandidateIdentity -Fetch
     Assert-ProfileCoversChanges $Name $profileData @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
-    $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
-    $toolchain = Get-ToolchainReceipt
-    $toolchainIdentity = Get-JsonIdentity $toolchain
-    $review = Read-ReviewEvidence $ReviewPath $Name $identity
-    try { $results = @(Invoke-ProfileSteps @($profileData.rootSteps) $Name $profileData.numericPolicyMode) }
-    finally {
-        $script:RequireVerifiedBuild = $false
-        Assert-SameIdentity $identity (Get-CandidateIdentity)
-        if ($toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
+    if ($null -ne $CarryOver) {
+        $reviewed = $CarryOver.review.reviewedIdentity
+        $null = Assert-ReviewCarryOver $reviewed $identity.baseIdentity $identity.treeIdentity
+        $review = $CarriedReview
+        Assert-ReviewUnchanged $review $Name $reviewed
+        $CarryOver.evidence.evidenceIdentity = [ordered]@{ baseIdentity = $identity.baseIdentity; treeIdentity = $identity.treeIdentity }
     }
-    Assert-ReceiptTestEvidence $results
-    Assert-ReceiptNumericPolicyEvidence $Name $results $identity.baseIdentity
-    Assert-TruthEvidence $identity $review $results
-    Assert-ReviewUnchanged $review $Name $identity
-    Assert-SameIdentity $identity (Get-CandidateIdentity)
-    $receiptPath = Join-Path $script:RepositoryRoot ".buk/receipts/$Name/$($identity.baseIdentity)-$($identity.trackedContentDigest).json"
-    Write-HarnessJson $receiptPath ([ordered]@{
-        schemaVersion = $script:ReceiptSchema; result = 'passed'; profile = $Name; profileIdentity = Get-JsonIdentity $profileData
-        baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
-        review = $review; toolchain = $toolchain; toolchainIdentity = $toolchainIdentity; results = $results
-        startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
-    })
+    else { $reviewed = $identity; $review = Read-ReviewEvidence $ReviewPath $Name $identity }
+    $slot = if (Test-ProfileNeedsS3Slot $profileData) { Enter-S3Slot (Get-S3SlotOwner) $script:SlotWaitMinutes } else { $null }
+    try {
+        $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+        $toolchain = Get-ToolchainReceipt
+        $toolchainIdentity = Get-JsonIdentity $toolchain
+        try { $results = @(Invoke-ProfileSteps @($profileData.rootSteps) $Name $profileData.numericPolicyMode) }
+        finally {
+            $script:RequireVerifiedBuild = $false
+            Assert-SameIdentity $identity (Get-CandidateIdentity)
+            if ($toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
+        }
+        Assert-ReceiptTestEvidence $results
+        Assert-ReceiptNumericPolicyEvidence $Name $results $identity.baseIdentity
+        Assert-TruthEvidence $identity $review $results
+        Assert-ReviewUnchanged $review $Name $reviewed
+        Assert-SameIdentity $identity (Get-CandidateIdentity)
+        $receiptPath = Join-Path $script:RepositoryRoot ".buk/receipts/$Name/$($identity.baseIdentity)-$($identity.trackedContentDigest).json"
+        $receipt = [ordered]@{
+            schemaVersion = $script:ReceiptSchema; result = 'passed'; profile = $Name; profileIdentity = Get-JsonIdentity $profileData
+            baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
+            review = $review; toolchain = $toolchain; toolchainIdentity = $toolchainIdentity; results = $results
+            startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+        }
+        if ($null -ne $CarryOver) { $receipt.carryOver = $CarryOver }
+        Write-HarnessJson $receiptPath $receipt
+    }
+    finally { Exit-S3Slot $slot }
     Write-Host "RECEIPT $receiptPath"
+    return $receiptPath
+}
+
+function Get-S3SlotOwner {
+    $slice = Get-ActiveSlice
+    if ($slice) { return $slice.id }
+    $branch = Get-CurrentBranch
+    return $(if ($branch) { $branch } else { '(detached)' })
 }
 
 # ---- Self-tests ----
@@ -1158,7 +1288,7 @@ function Test-HarnessFunctionOwners {
 function New-SelfTestRoot {
     $root = New-GeneratedDirectory 'buk-harness-truth-'
     foreach ($relative in @('status/project-state.json', 'status/language-capabilities.json', 'status/stdlib-capabilities.json', 'status/compiler-architecture.json',
-        'development/agent-workflow-profiles.json', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'global.json', 'NuGet.Config')) {
+        'development/agent-workflow-profiles.json', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'development/validation-policy.md', 'global.json', 'NuGet.Config')) {
         $destination = Join-Path $root $relative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
         Copy-Item -LiteralPath (Join-Path $script:RepositoryRoot $relative) -Destination $destination
@@ -1188,6 +1318,8 @@ function Test-TruthDetection {
         @('requires at least one implementation-active feature', $project, { param($j) $j.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active' | ForEach-Object { $_.Value = 'implemented' }; $j.activeGoal = 'goal' }),
         @('has no corresponding capability row', $project, { param($j) $j.features | Add-Member -NotePropertyName 'fixture-feature' -NotePropertyValue 'implementation-active'; $j.activeGoal = 'goal' }),
         @('is not a validation profile', $project, { param($j) $j.rootProfile = 'retired-profile' }),
+        @('exactly one buk-inert-paths block', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('```buk-inert-paths', '```text')) }),
+        @('is not ''+ ^regex''', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("``````buk-inert-paths`n", "``````buk-inert-paths`n+ roadmap/unanchored.md`n")) }),
         @('unknown step', $profiles, { param($j) $j.profiles.foundation.rootSteps = @($j.profiles.foundation.rootSteps) + @('unknown-step') }),
         @('exactly one numeric-policy step', $profiles, { param($j) $j.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'strict' }),
         @('missing global.json', 'doctor', $null, { param($p, $r) Remove-Item -LiteralPath (Join-Path $r 'global.json') }),
@@ -1420,6 +1552,84 @@ function Test-LinuxLane {
     }
 }
 
+# Grants over a fixture repository with the compiler stubbed: the exact PRJ032
+# command form is admitted (quoted spaced manifests, --target, lib and dogfood
+# manifests); foreign verbs, untracked, foreign or non-manifest paths, shell text
+# and malformed spelling are refused; passes stop when nothing is pending and
+# fail after three grant passes or when no grant can resolve the failure.
+function Test-Grants {
+    $grantRoot = New-GeneratedDirectory 'buk-harness-grants-'
+    $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
+    $grantLog = [Collections.Generic.List[string]]::new()
+    $grantScript = [Collections.Generic.Queue[object]]::new()
+    function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
+        if ($Arguments[0] -ceq 'authority') { $grantLog.Add(($Arguments -join ' ')); return }
+        if ($Arguments[0] -cne 'numeric-policy' -or $Arguments[2] -cne '--out' -or $Arguments[4] -cne '--strict' -or -not $AllowFailure) { throw "unexpected compiler call: $($Arguments -join ' ')" }
+        $next = $grantScript.Dequeue()
+        Write-HarnessJson $Arguments[3] ([ordered]@{ compliant = $next.compliant; violations = 0; qualifications = @($next.failures | ForEach-Object { [ordered]@{ passed = $false; failure = $_ } }) })
+        return $(if ($next.compliant) { 0 } else { 1 })
+    }
+    function Invoke-BukCompilerDiagnostics([string[]] $Arguments) {
+        if (($Arguments -join ' ') -cne 'facts check dogfood/my app/buk.toml') { throw "unexpected diagnostics call: $($Arguments -join ' ')" }
+        $next = $grantScript.Dequeue()
+        $diagnostics = @($next.diagnostics | ForEach-Object { [ordered]@{ id = $_[0]; message = $_[1] } })
+        return [pscustomobject]@{ exitCode = $(if ($diagnostics.Count) { 1 } else { 0 }); stderr = $(if ($diagnostics.Count) { [ordered]@{ failure = 'diagnostics'; diagnostics = $diagnostics } | ConvertTo-Json -Depth 5 -Compress } else { '' }) }
+    }
+    try {
+        $script:HarnessFixture = $true; $script:RepositoryRoot = $grantRoot
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
+        foreach ($relative in @('lib/Std.A/buk.toml', 'lib/Std.A/other.toml', 'dogfood/my app/buk.toml')) { $null = Set-FixtureFile $relative '[package]' }
+        $null = Invoke-HarnessGit @('add', '--all')
+        $null = Set-FixtureFile 'lib/Std.Untracked/buk.toml' '[package]'
+        $tracked = New-OrdinalSet (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
+        $lib = Join-Path $grantRoot 'lib/Std.A/buk.toml'
+        $app = Join-Path $grantRoot 'dogfood/my app/buk.toml'
+        $spell = { param($path) if ($path -match '\s') { '"' + $path + '"' } else { $path } }
+        foreach ($case in @(
+            @("bukc authority grant $(& $spell $lib) Buk.Std.A Buk.Std.Kernel", "authority grant $([IO.Path]::GetFullPath($lib)) Buk.Std.A Buk.Std.Kernel"),
+            @("bukc authority grant --target x86_64-unknown-linux-gnu $(& $spell $lib) Buk.Std.A", "authority grant --target x86_64-unknown-linux-gnu $([IO.Path]::GetFullPath($lib)) Buk.Std.A"),
+            @("bukc authority grant `"$app`" App", "authority grant $([IO.Path]::GetFullPath($app)) App")
+        )) {
+            if ((@(ConvertTo-GrantArguments $case[0] $tracked) -join ' ') -cne $case[1]) { throw "grant command was not admitted exactly: $($case[0])" }
+        }
+        $outside = Join-Path (Split-Path -Parent $grantRoot) 'buk.toml'
+        foreach ($case in @(
+            @('non-grant verb', "bukc authority revoke $(& $spell $lib) Buk.Std.A", 'exact'),
+            @('other command', "bukc build $(& $spell $lib) --out x", 'exact'),
+            @('doubled space', "bukc  authority grant $(& $spell $lib) Buk.Std.A", 'exact'),
+            @('unquoted spaced manifest', "bukc authority grant $app App", 'tracked buk.toml'),
+            @('untracked manifest', "bukc authority grant $(& $spell (Join-Path $grantRoot 'lib/Std.Untracked/buk.toml')) Buk.Std.U", 'tracked buk.toml'),
+            @('outside manifest', "bukc authority grant $(& $spell $outside) Buk.Std.A", 'tracked buk.toml'),
+            @('non-manifest file', "bukc authority grant $(& $spell (Join-Path $grantRoot 'lib/Std.A/other.toml')) Buk.Std.A", 'tracked buk.toml'),
+            @('shell text', "bukc authority grant $(& $spell $lib) Buk.Std.A;calc", 'malformed package'),
+            @('chained command', "bukc authority grant $(& $spell $lib) Buk.Std.A && calc", 'malformed package'),
+            @('no packages', "bukc authority grant $(& $spell $lib)", 'exact'),
+            @('malformed target', "bukc authority grant --target `"x y`" $(& $spell $lib) Buk.Std.A", 'malformed target')
+        )) { Assert-HarnessRejects "grant $($case[0])" $case[2] { ConvertTo-GrantArguments $case[1] $tracked } }
+
+        $needed = "package 'Buk.Std.A' requires a resolved-authority grant for this build graph; run: bukc authority grant $(& $spell $lib) Buk.Std.A"
+        foreach ($case in @(
+            @{ name = 'compliant'; script = @(@{ compliant = $true }); passes = 0; grants = 0 },
+            @{ name = 'one pass'; script = @(@{ compliant = $false; failures = @($needed, $needed) }, @{ compliant = $true }); passes = 1; grants = 1 },
+            @{ name = 'never compliant'; script = @(1..4 | ForEach-Object { @{ compliant = $false; failures = @($needed) } }); expected = 'still names grants after 3 passes'; grants = 3 },
+            @{ name = 'no grant named'; script = @(@{ compliant = $false; failures = @('a numeric literal violation') }); expected = 'names no grant'; grants = 0 },
+            @{ name = 'refused command'; script = @(@{ compliant = $false; failures = @("x; run: bukc authority grant $(& $spell $outside) Buk.Std.A") }); expected = 'tracked buk.toml'; grants = 0 },
+            @{ name = 'manifest pass'; manifest = 'dogfood/my app/buk.toml'; script = @(@{ diagnostics = @(, @('PRJ032', "package 'App' requires a resolved-authority grant for this build graph; run: bukc authority grant `"$app`" App")) }, @{ diagnostics = @() }); passes = 1; grants = 1 },
+            @{ name = 'manifest without grants'; manifest = 'dogfood/my app/buk.toml'; script = @(@{ diagnostics = @(, @('SEM101', 'unknown name')) }); expected = 'no grant resolves, first: SEM101'; grants = 0 }
+        )) {
+            $grantLog.Clear(); $grantScript.Clear()
+            foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
+            if ($case.expected) { Assert-HarnessRejects "grants $($case.name)" $case.expected { Invoke-Grants $case.manifest } }
+            elseif ((Invoke-Grants $case.manifest) -ne $case.passes) { throw "grants $($case.name) took the wrong number of passes" }
+            if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
+        }
+    }
+    finally {
+        $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $grantRoot 'buk-harness-grants-*'
+    }
+}
+
 # Real child processes: an admitted step returns its passed record; a step not
 # admitted for isolation fails in the child and is reported by the parent.
 function Test-ConcurrentProfileStep {
@@ -1602,6 +1812,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-TestAffinity
     Test-ProfileSchedule
     Test-LinuxLane
+    Test-Grants
     Test-ConcurrentProfileStep
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
@@ -1628,6 +1839,7 @@ try {
             if ($slice) { $identity.branch = $slice.branch; $identity.originMain = $slice.remoteMain }
             $identity.paths = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
             $identity.reviewTier = if ($identity.paths.Count) { Get-ReviewTier $identity.paths } else { $null }
+            $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
             $identity | ConvertTo-Json -Depth 8
         }
         'build' { if ($Full) { Invoke-FullReleaseBuild } else { Ensure-ReleaseBuild } }
@@ -1650,9 +1862,11 @@ try {
         }
         'validate' {
             if (-not $Profile) { throw 'validate requires -Profile <name> -ReviewReport <review.json>' }
-            Invoke-Profile $Profile $ReviewReport
+            $null = Invoke-Profile $Profile $ReviewReport
         }
-        'land' { Invoke-SliceLand $Receipt }
+        'land' { Invoke-SliceLand $Receipt -Rebase:$Rebase }
+        'slot' { Write-Output "S3 slot $(Get-S3SlotStatus)" }
+        'grants' { $null = Invoke-Grants $Manifest }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'truth' { Invoke-Truth }
         'doctor' { Invoke-Doctor }

@@ -27,6 +27,40 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
   (verified fast-forward of `origin/main`); the main-checkout route uses
   `publish`. CI and nightly jobs consume the same profiles and receipts.
 
+## S3 slot and grants
+
+A full suite needs most of the machine, so `validate` of a profile with a
+`release-build`, `tests` or `linux-native` step holds the clone's **S3 slot**
+for the whole run. The slot lives in the Git common directory, which every
+worktree of the clone shares.
+
+- The slot is an exclusive operating-system handle on `buk-s3-slot.lock`, held
+  by the validating process. It is never a file that some other command
+  deletes.
+- `buk-s3-slot.json` records the holder: owner, process ID and start time, a
+  random token, machine and worktree. `buk-s3-slot.log` records every wait,
+  acquisition and release.
+- Only the holding process releases the slot, and only with its current token.
+  Releasing an earlier slot object again cannot touch a later holder.
+- The slot is stale exactly when its holder process has exited: the operating
+  system then drops the handle. Wall-clock age never frees it.
+- A waiting `validate` names the holder and waits up to `-WaitMinutes`
+  (default 240; 0 refuses at once). `slot` prints the current holder.
+- Separate clones on one machine are not serialized. Use one clone with
+  worktrees per machine.
+
+`grants` restores the resolved-authority grants that native builds of
+Std-dependent graphs need:
+- Without arguments it runs the strict numeric policy over `lib`.
+- With `-Manifest <buk.toml>` it runs `bukc facts check` on that manifest.
+- It executes the PRJ032 `bukc authority grant` commands the result names and
+  repeats, at most three grant passes, until none remains.
+- It admits only the exact printed command form (`bukc authority grant
+  [--target <triple>] <manifest> <package>...`, round-tripping token for
+  token), whose manifest is a tracked `buk.toml` of the repository. It never
+  passes the text to a shell.
+- Granting is an explicit act. `validate` never grants.
+
 Profiles live in `development/agent-workflow-profiles.json`: `foundation` for
 documentation, roadmap, status and harness work that changes no compiler
 behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
@@ -151,10 +185,73 @@ push after a failure.
 `land` requires a clean named slice branch whose merge-base with freshly
 fetched `origin/main` is the receipt base and equals `origin/main`, the exact
 receipt tree and content, and the receipt checks above. It pushes the branch
-ref and then fast-forwards `main`, never forcing either, and confirms the
-remote tip. If `origin/main` advanced, rebase, repeat the tier-appropriate
-review for the rebased candidate (new reports, possibly scoped to the rebase
-delta, naming the new tree identity) and validate again.
+ref and then fast-forwards `main`, never forcing `main`, and confirms the
+remote tip. `land` and `publish` print why they accepted a receipt; a refusal
+names the rule that failed.
+
+### Rebase carry-over
+
+If `origin/main` advanced, `land -Rebase` rebases the slice onto it and
+decides what carries over.
+
+1. **Refusals leave everything unchanged.** A rebase conflict aborts the
+   rebase. A carry-over check that fails after the rebase resets the branch
+   to its original commit.
+2. **Review carry-over.** A review binds to the slice's **patch identity**:
+   the SHA-256 of the raw base-to-tree diff (every changed path with its old
+   and new mode and blob, without rename detection). The attestation binds
+   the base and the tree, so it already determines the patch identity;
+   `identity` prints it. The review carries over to the rebased candidate
+   when all of the following hold:
+   - the reviewed base is an ancestor of the new base;
+   - no upstream path since the reviewed base collides with a slice path
+     (equal ignoring case, or a directory prefix of it);
+   - the rebased candidate has the same patch identity;
+   - the attestation, reports, pre-review and standards hashes are unchanged.
+
+   Otherwise the slice needs a manual rebase, new reports naming the new
+   identity, and a new `validate`.
+3. **Evidence carry-over.** The evidence carries over when every path that
+   differs between the tree the evidence ran on and the rebased tree is inert
+   under the list below, read from `origin/main`. `land` then reruns only the
+   profile's `truth`, `architecture` and `diff-check` steps on the rebased
+   tree and reuses every other step's recorded evidence. Otherwise `land`
+   reruns the full profile on the rebased tree with the carried review,
+   holding the S3 slot. Semantic interactions between disjoint code changes
+   are real, and only tests catch them.
+4. **Receipts.** The receipt of a rebased candidate records a `carryOver`
+   entry naming:
+   - the review rule, the reviewed identity and the patch identity;
+   - the evidence rule (`inert-upstream` or `rerun`) and the identity the
+     evidence ran on.
+
+   Each step is marked `carried` or `carry-over-rerun`. A chain of rebases
+   always compares against the original reviewed identity and the original
+   evidence tree.
+5. **The branch copy.** `land` replaces the remote copy of the slice branch
+   with `--force-with-lease`, pinned to the branch's own pre-rebase commit,
+   and fast-forwards `main` without force.
+
+**Inert paths** are documents that no build, test or gate reads. They are
+listed in the block below, which the harness reads from `origin/main`: a
+candidate's own edit takes effect only after it lands. Each line is `+` (an
+include) or `-` (an exclude) followed by an anchored, case-sensitive .NET
+regular expression. A path is inert when an include matches it and no exclude
+does.
+
+The harness adds a floor that the list cannot lift: only `.md` paths can be
+inert, and this file never is. `truth` rejects a missing, duplicated or
+malformed block. This file is a review-tier C path because it owns this gate
+input.
+
+```buk-inert-paths
++ ^roadmap/.+\.md$
++ ^development/[^/]+\.md$
+- ^development/(buk-code-standards|buk-stdlib-code-standards|fsharp-code-standards|validation-policy)\.md$
++ ^CONTEXT\.md$
++ ^(.+/)?README\.md$
+- ^(src|tests|tools)/
+```
 
 `publish` (main-checkout route) requires local `main` at the receipt base, or
 the exact single-child commit previously created from that receipt for a retry;

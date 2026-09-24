@@ -22,7 +22,7 @@
     { "pattern": "^tests/Buk\\.Tests/ProjectionSupport\\.fs$", "filters": ["Slice=projection", "Slice=concurrency"] },
     { "pattern": "^tests/Buk\\.Tests/(AsyncExecution|RuntimeCancellation|RuntimeConfig|RuntimeOperation|RuntimeScope|RuntimeScopeDirectNative|RuntimeScopeNative|Thread[A-Za-z]*)Tests\\.fs$", "filters": ["Slice=runtime"] },
     { "pattern": "^tests/Buk\\.Tests/BackendTests\\.fs$", "filters": ["Slice=backend"] },
-    { "pattern": "^tests/Buk\\.Tests/(BindingHir|BlockClosure|ClosureContext|GenericCallbackContext|Package|Range|SourceSyntax)Tests\\.fs$", "filters": ["Slice=syntax"] },
+    { "pattern": "^tests/Buk\\.Tests/(BindingHir|BlockClosure|ClosureContext|GenericCallbackContext|ModulePackage|Package|Range|SourceSyntax)Tests\\.fs$", "filters": ["Slice=syntax"] },
     { "pattern": "^tests/Buk\\.Tests/(Boolean|CheckedArithmeticSemantic|Comparison|ConstantParameterHeader|ExpressionInference|FiniteScalarSemantic|Hkt|MustDropUse|NativeAdmission|ResourceConstruction|SemanticClosure|SemanticFoundation|SemanticFoundationGeneric|SemanticFoundationNative|SemanticFoundationOwnership|SharedWeak|Specialization)Tests\\.fs$", "filters": ["Slice=semantics"] },
     { "pattern": "^tests/Buk\\.Tests/(BorrowRelation|BorrowRelationNative|PrimitiveMemory|SemanticExplanation)Tests\\.fs$", "filters": ["Slice=borrow"] },
     { "pattern": "^tests/Buk\\.Tests/(CheckedArithmeticNative|FiniteScalarNative|Iterator|NativeCallable|NativeCollection|NativeExecution|NativeGeneric|NativeIo[A-Za-z]*|NativePublishedReader|NativeResidualPayload|NativeStartup|NativeWriteFailure|ScratchStorage)Tests\\.fs$", "filters": ["Slice=native"] },

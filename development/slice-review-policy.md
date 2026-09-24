@@ -10,7 +10,7 @@ remain history and cannot be published.
 
 | Tier | When (computed from changed paths) | Required reviews |
 | --- | --- | --- |
-| **C** | Any path under `language/`, `std/`, `src/Buk.Semantics/Projection/`, `src/Buk.Semantics/Imports/`, `src/Buk.Codegen/`, `src/Buk.Backend.Llvm/`, `src/Buk.Mir/` borrow/relations/async/admission owners, `lib/Std.Sys.*`, `status/compiler-primitives.json`, any path under `tools/`, `development/agent-workflow-profiles.json` | Three distinct reviewers on distinct surfaces |
+| **C** | Any path under `language/`, `std/`, `src/Buk.Semantics/Projection/`, `src/Buk.Semantics/Imports/`, `src/Buk.Codegen/`, `src/Buk.Backend.Llvm/`, `src/Buk.Mir/` borrow/relations/async/admission owners, `lib/Std.Sys.*`, `status/compiler-primitives.json`, any path under `tools/`, `development/agent-workflow-profiles.json`, `development/validation-policy.md` (it owns the inert-path gate input) | Three distinct reviewers on distinct surfaces |
 | **B** | Everything that is neither A nor C (most compiler and Std changes, agent configuration such as `.claude/settings.json`) | One final reviewer **plus** a mid-slice adversarial pre-review (`preReview`) |
 | **A** | Only Markdown outside `language/`/`std/`, `tests/`, `roadmap/`, capability/project/architecture ledgers, `CONTEXT.md` | One reviewer |
 
@@ -138,6 +138,21 @@ The receipt records the hashes of the attestation, every report and the
 pre-review. `validate` re-admits the attestation after the profile ran, and
 `land`/`publish` re-admit it against the receipt identity; any changed file or
 standard rejects the receipt.
+
+## Carry-over across a rebase
+
+A review binds to the slice's patch identity (see
+[rebase carry-over](validation-policy.md#rebase-carry-over)).
+`land -Rebase` keeps the attestation for the rebased candidate, with no
+reviewer recheck, when:
+- the upstream commits since the reviewed base touch no slice path;
+- the rebased candidate has the same patch identity;
+- the attestation, reports and standards are unchanged.
+
+The reports keep naming the reviewed tree, and the receipt records the reviewed
+identity and the patch identity. When upstream touched a slice path, the
+carry-over is refused: rebase manually, and the reviewers issue new reports
+naming the new tree identity (possibly scoped to the rebase delta).
 
 When a capability state or evidence ID is new relative to the base, an
 `evidenceClaims` entry must name exact test names that passed in that S3 (see

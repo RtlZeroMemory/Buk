@@ -81,23 +81,30 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
 
 ```powershell
 pwsh ./tools/buk.ps1 slice-pr                     # draft PR for visibility (optional but default)
+pwsh ./tools/buk.ps1 grants                       # once per checkout/new graph: Std authority grants (-Manifest for dogfood)
 pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json
-pwsh ./tools/buk.ps1 land -Receipt <receipt path printed by validate>
+pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>
 ```
 
-- Run `validate` in the background; it takes about 30 minutes.
-- If `land` reports that origin advanced:
-  - `git fetch` and `git rebase origin/main`;
-  - rerun affected tests;
-  - run `pwsh ./tools/buk.ps1 identity` again: the rebase created a new
-    candidate;
-  - reviewers issue new reports naming the rebased candidate's `treeIdentity`
-    (short, delta-scoped reports are fine), then write a new attestation;
-  - validate again.
-
-  After rebasing your own `slice/<id>` branch, update its remote copy with
-  `git push --force-with-lease` (the command `land` prints). Never force-push
-  `main` or anyone else's branch.
+- Run `validate` in the background; the `stdlib-core` profile takes about 20
+  minutes.
+- `validate` waits for the clone's S3 slot (one full suite at a time across all
+  worktrees; `pwsh ./tools/buk.ps1 slot` shows the holder). The slot frees when
+  its holder process exits. There is nothing to release by hand.
+- `land -Rebase` absorbs an advanced `origin/main` itself:
+  - **Review.** It carries over when upstream touched no slice path (patch
+    identity).
+  - **Evidence.** It carries over when every upstream path is inert (only
+    truth, architecture and diff-check rerun). Otherwise the full profile
+    reruns inside `land`, so run `land -Rebase` in the background too.
+  - **Refusals.** When upstream touched a slice path, or the rebase
+    conflicts, the branch is left unchanged. Then rebase manually
+    (`git rebase origin/main`), rerun affected tests, run `identity` again,
+    have the reviewers issue new reports naming the new `treeIdentity`
+    (delta-scoped reports are fine), write a new attestation and validate
+    again. After such a manual rebase, update the branch's remote copy with
+    `git push --force-with-lease`.
+- Never force-push `main` or anyone else's branch.
 
 ## 7. Report
 
