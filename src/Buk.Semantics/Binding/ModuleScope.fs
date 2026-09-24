@@ -29,8 +29,11 @@ module internal ModuleScope =
               Modules: ModuleSyntax array
               Names: string array
               Declared: Map<string, Declared list>
+              // Per module: the names it imports from other modules of this package, and the
+              // names it imports from dependencies. Only the first can make a package
+              // declaration visible; a dependency import never unlocks a package module's name.
               ImportedBy: Set<string> array
-              DependencyImported: Set<string>
+              DependencyImportedBy: Set<string> array
               Reported: Dictionary<int * string, Diagnostic> }
 
     let private moduleName = PackageModules.name
@@ -166,20 +169,21 @@ module internal ModuleScope =
                 | None -> ()
 
         let importedBy = Array.create modules.Length Set.empty
-        let mutable dependencyImported = Set.empty
+        let dependencyImportedBy = Array.create modules.Length Set.empty
 
         for index, value in Array.indexed modules do
             for import' in value.Imports do
                 let path = import'.Path |> List.map _.Text |> String.concat "."
                 let members = import'.Members |> List.map _.Text
-                importedBy[index] <- Set.union importedBy[index] (Set.ofList members)
 
                 if path = names[index] then
                     problems.Add(diagnostic "SEM361" tree import'.Range $"{describe value} imports itself")
                 else
                     match Map.tryFind path packageModules with
-                    | None -> dependencyImported <- Set.union dependencyImported (Set.ofList members)
+                    | None -> dependencyImportedBy[index] <- Set.union dependencyImportedBy[index] (Set.ofList members)
                     | Some target ->
+                        importedBy[index] <- Set.union importedBy[index] (Set.ofList members)
+
                         if members.IsEmpty || import'.Alias.IsSome then
                             problems.Add(
                                 diagnostic
@@ -219,7 +223,7 @@ module internal ModuleScope =
           Names = names
           Declared = declared
           ImportedBy = importedBy
-          DependencyImported = dependencyImported
+          DependencyImportedBy = dependencyImportedBy
           Reported = Dictionary() },
         problems |> Seq.toList
 
@@ -253,8 +257,8 @@ module internal ModuleScope =
                         $"'{name}' is declared by {describe scope.Modules[owner.Module]}; {describe current} must import it: import {path}.{{{name}}};"
                 )
             | _ when
-                scope.DependencyImported.Contains name
-                && not (scope.ImportedBy[using].Contains name)
+                scope.DependencyImportedBy |> Array.exists (fun names -> names.Contains name)
+                && not (scope.DependencyImportedBy[using].Contains name)
                 ->
                 Some(
                     diagnostic
@@ -262,7 +266,7 @@ module internal ModuleScope =
                         scope.Tree
                         range
                         (let importers =
-                            scope.ImportedBy
+                            scope.DependencyImportedBy
                             |> Array.indexed
                             |> Array.filter (fun (_, names) -> names.Contains name)
                             |> Array.map (fun (index, _) -> describe scope.Modules[index])

@@ -905,3 +905,97 @@ export func Main(in storage: Allocator): i32
             |> List.map (fun function' -> bound.Modules.Functions[function'.FunctionId])
 
         Assert.All(witnesses, fun module' -> Assert.Equal("Main", module'))
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("Std.Kernel")>]
+    [<InlineData("Nope")>]
+    member _.``a dependency import never makes another module's private declaration visible``(path: string) =
+        let root =
+            writePackage
+                "modules-dependency-leak"
+                executable
+                [ "src/main.buk",
+                  $"module Main;\n\nimport {path}.{{Max}};\n\nexport func Main(): i32\n{{\n    return Max(42, 1);\n}}\n"
+                  "src/b.buk", "module Parts.Local;\n\nfunc Max(left: i32, right: i32): i32\n{\n    return left;\n}\n" ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        // The session path (emit) binds without the build's import-stage checks.
+        match Service.emitHir manifest with
+        | Error(UserDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM363")
+
+            let sources = Service.rootDiagnosticSource manifest
+
+            let main =
+                sources |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
+
+            Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
+            Assert.Contains("private to module Parts.Local", diagnostic.Message)
+        | other -> failwithf "a private declaration was reached through a dependency import: %A" other
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``localization keeps same-member related spans and notes the others and the package``() =
+        let files =
+            [ "C:/p/src/a.buk", "src/a.buk", "module A;\n\nstruct Local\n{\n    value: i32;\n}\n"
+              "C:/p/src/main.buk", "src/main.buk", "module Main;\n\nstruct Near\n{\n    value: i32;\n}\n" ]
+            |> List.map (fun (path, relative, text) -> path, relative, System.Text.Encoding.UTF8.GetBytes(text: string))
+
+        let sources =
+            PackageSources.create "C:/p/buk.toml" (Some "src/main.buk") files
+            |> Result.mapError string
+            |> Helpers.get
+
+        let a, main =
+            match PackageSources.members sources with
+            | [ a; main ] -> a, main
+            | other -> failwithf "unexpected members %A" other
+
+        let at (member': SourceMember) (text: string) (needle: string) =
+            let offset =
+                PackageSources.members sources
+                |> List.takeWhile (fun candidate -> candidate.RelativePath <> member'.RelativePath)
+                |> List.sumBy (fun candidate -> (Text.content candidate.Source).Length + 1)
+
+            TextRange.create (offset + text.IndexOf(needle: string)) needle.Length
+
+        let mainText = Text.content main.Source
+        let aText = Text.content a.Source
+
+        let diagnostic =
+            { Id = "SEM187"
+              Category = Semantic
+              Stage = "binding"
+              FileId = Some(PackageSources.fileId sources)
+              Range = Some(at main mainText "Main")
+              Message = "conflict"
+              Related =
+                [ { Span = at main mainText "Near"
+                    Label = "near" }
+                  { Span = at a aText "Local"
+                    Label = "the local declaration is here" } ]
+              Notes = [] }
+
+        let localized = Diagnostics.localize sources diagnostic
+        Assert.Equal(Some(Text.fileId main.Source), localized.FileId)
+
+        Assert.Equal<RelatedSpan list>(
+            [ { Span = TextRange.create (mainText.IndexOf "Near") 4
+                Label = "near" } ],
+            localized.Related
+        )
+
+        Assert.Equal<string list>([ "the local declaration is here: src/a.buk:3:8" ], localized.Notes)
+
+        let packageLevel =
+            Diagnostics.localize
+                sources
+                { diagnostic with
+                    FileId = None
+                    Range = None
+                    Related = [] }
+
+        Assert.Equal<string list>([ "package: C:/p/buk.toml" ], packageLevel.Notes)
+        // The note is added once.
+        Assert.Equal<string list>(packageLevel.Notes, (Diagnostics.localize sources packageLevel).Notes)

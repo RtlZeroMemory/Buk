@@ -42,6 +42,8 @@ diagnostic without any location note.
   `package: <manifest>` note only for composite packages; a file-less diagnostic
   of a single-module package renders with no location at all. Attach the note
   for every package.
+- **Source-free MIR localization.** Pin a MIR rejection in a non-primary member
+  of a source-free package consumer (`compilePublishedPackageSourceFree`).
 - **Architecture guard.** Extend the synthetic-origin scanner in
   `CompilerPrimitiveInventoryTests` to multi-line `TextRange.create` calls and
   suffixed literals.
@@ -55,6 +57,10 @@ Match-coverage cascades (DIAG-003 item 17); per-module namespaces (MODULES-002).
 - A body-level `Tag[Allocator] { ... }` in a non-primary member reports one
   SEM148 at that syntax in that member.
 - The SEM282, SEM233 and SEM319 location cells pass with member-file positions.
+- A PRJ032 cascade that contains a package-level binder diagnostic is pinned.
+- A MIR diagnostic (for example SEM202) in a non-primary member of a
+  source-free package consumer is localized to that member, with its related
+  spans.
 - A package-level diagnostic of a single-module package renders with the
   manifest note.
 
