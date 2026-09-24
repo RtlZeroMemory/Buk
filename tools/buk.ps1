@@ -1382,11 +1382,11 @@ function Add-ArchitectureFixtureSource([string] $Root, [string] $Group, [string]
     Edit-FixtureJson (Join-Path $Root 'status/compiler-architecture.json') { param($ledger) ($ledger.implementationGroups | Where-Object id -EQ $Group).files += $Path }
 }
 
-function Assert-ArchitectureRejects([string] $Name, [string] $Expected, [scriptblock] $Mutation) {
+function Assert-ArchitectureRejects([string] $Name, [string] $Expected, [scriptblock] $Mutation, [object[]] $Arguments = @()) {
     $root = New-ArchitectureFixture
     try {
         $previous = Read-Json (Join-Path $root 'status/compiler-architecture.json')
-        & $Mutation $root
+        & $Mutation $root @Arguments
         Assert-HarnessRejects "architecture $Name" $Expected { Test-Architecture -Root $root -PreviousArchitecture $previous }
     }
     finally { Remove-GeneratedDirectory $root 'buk-architecture-*' }
@@ -1415,7 +1415,7 @@ function Test-ArchitectureSelfTest {
     $cases.Add(@('missing signature', 'missing compiled source', { param($r) Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'; Remove-Item -LiteralPath (Join-Path $r 'src/Buk.Base/Fixture.fsi') }))
     $cases.Add(@('signature order', 'signature must immediately precede implementation', { param($r) Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fsi' 'module Fixture' }))
     foreach ($shaping in @(@('<Compile Include="Fixture.fsi"', '<Compile Condition="false" Include="Fixture.fsi"'), @('<ItemGroup><Compile Include="Fixture.fsi"', '<ItemGroup Condition="false"><Compile Include="Fixture.fsi"'), @('</Project>', '<ItemGroup><Compile Remove="Fixture.fsi" /></ItemGroup></Project>'))) {
-        $cases.Add(@("MSBuild shaping $($shaping[1])", 'production compile items must be unconditional literal Includes', { param($r) Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'; Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let value = 0'; & $projectEdit $r $shaping[0] $shaping[1] }.GetNewClosure()))
+        $cases.Add(@("MSBuild shaping $($shaping[1])", 'production compile items must be unconditional literal Includes', { param($r, $old, $new) Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'; Add-ArchitectureFixtureSource $r 'Buk.Base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let value = 0'; & $projectEdit $r $old $new }, @($shaping[0], $shaping[1])))
     }
     $appends = [Collections.Generic.List[object]]::new()
     foreach ($owner in @('Parser', 'Backend', 'Loader')) {
@@ -1425,7 +1425,7 @@ function Test-ArchitectureSelfTest {
     $appends.Add(@('LLVM type outside backend', 'LLVM native type leaked', 'src/Buk.Base/Primitives.fs', 'type LeakedHandle = LLVMValueRef'))
     foreach ($owner in @('BodyBindingServices', 'MirCore')) {
         $appends.Add(@("displaced $owner reference", 'displaced compiler owner reference', 'src/Buk.Base/Primitives.fs', "let displacedOwner = $owner.value"))
-        $cases.Add(@("displaced $owner path", 'displaced compiler owner path', { param($r) Add-ArchitectureFixtureSource $r 'Buk.Base' "src/Buk.Base/$owner.fs" 'module Fixture = let value = 0' }.GetNewClosure()))
+        $cases.Add(@("displaced $owner path", 'displaced compiler owner path', { param($r, $name) Add-ArchitectureFixtureSource $r 'Buk.Base' "src/Buk.Base/$name.fs" 'module Fixture = let value = 0' }, @($owner)))
     }
     foreach ($route in @('let recovered = Buk.Semantics.Ffi.scalarLayout target scalar', 'let recovered = Ffi . scalarLayout target scalar', "open Buk.Semantics.Ffi`nlet recovered = scalarLayout target scalar", "open Ffi`nlet recovered = scalarLayout target scalar", 'let recovered = $"{Ffi.scalarLayout target scalar}"')) {
         $appends.Add(@("backend scalar route $route", 'backend semantic scalar recovery', 'src/Buk.Backend.Llvm/LlvmLowering.fs', $route))
@@ -1437,8 +1437,10 @@ function Test-ArchitectureSelfTest {
         foreach ($annotation in @('CodegenUnit', 'Buk.Codegen.CodegenUnit')) { $appends.Add(@("$owner raw $annotation", 'raw CodegenUnit annotation at admitted LLVM boundary', "src/Buk.Backend.Llvm/$owner.fs", "let rawBoundary (unit: $annotation) = unit")) }
         foreach ($route in @('let readmit unit = Abi.admit unit', "open Buk.Codegen.Abi`nlet readmit unit = admit unit")) { $appends.Add(@("$owner readmission $route", 'raw admission inside admitted LLVM boundary', "src/Buk.Backend.Llvm/$owner.fs", $route)) }
     }
-    foreach ($append in $appends) { $cases.Add(@($append[0], $append[1], { param($r) Add-Content -LiteralPath (Join-Path $r $append[2]) -Value $append[3] }.GetNewClosure())) }
-    foreach ($case in $cases) { Assert-ArchitectureRejects $case[0] $case[1] $case[2] }
+    # Case data travels as explicit arguments: GetNewClosure would bind the blocks to a
+    # dynamic module that cannot see this script's functions.
+    foreach ($append in $appends) { $cases.Add(@($append[0], $append[1], { param($r, $path, $text) Add-Content -LiteralPath (Join-Path $r $path) -Value $text }, @($append[2], $append[3]))) }
+    foreach ($case in $cases) { Assert-ArchitectureRejects $case[0] $case[1] $case[2] @($case | Select-Object -Skip 3 | ForEach-Object { $_ }) }
 
     $root = New-ArchitectureFixture
     try {

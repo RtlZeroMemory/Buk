@@ -819,8 +819,7 @@ module FfiBindgen =
                 let command =
                     String.concat
                         " "
-                        ("bukc authority grant"
-                         :: targetArguments
+                        ("bukc authority grant" :: targetArguments
                          @ quote root.ManifestPath :: (packages |> List.map quote))
 
                 let reasons = String.concat ", " missing.Reasons
