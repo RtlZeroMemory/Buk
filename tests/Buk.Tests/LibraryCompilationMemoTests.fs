@@ -149,6 +149,15 @@ type LibraryCompilationMemoTests() =
         let _, first = LibraryMemoFixture.build memo manifest (Path.Combine(root, "first"))
         Assert.Equal(2L, LibraryMemoFixture.misses first)
 
+        // A failing compilation is reported and never retained; both earlier entries stay.
+        File.WriteAllText(source, original.Replace("return Keep(40);", "return Missing(40);"))
+
+        match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, "broken")) with
+        | Error(UserDiagnostics _) -> ()
+        | other -> failwithf "expected a library diagnostic, got %A" other
+
+        Assert.Equal(2, LibraryCompilationMemo.count memo)
+
         // The edit changes memo-base's identity and therefore memo-mid's dependency key.
         File.WriteAllText(source, original.Replace("Keep(40)", "Keep(41)"))
 

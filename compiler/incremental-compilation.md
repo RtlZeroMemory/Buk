@@ -104,7 +104,9 @@ cohort, full target, the root profile/toolchain read by dependent compilation,
 the root-scoped RawFfi, trusted and canonical-Std grant scopes, request limits
 and aggregate-work mode, and each direct dependency's key. Paths and grant
 evidence receipts are excluded because neither reaches the emitted bundle,
-object or structural zero ranges; an absent or different grant changes the key.
+object or structural zero ranges; an absent or different grant changes the key,
+and grant/receipt content identities bracket key derivation and compilation so
+a concurrent authority change fails closed rather than being retained.
 The value is the producer-verified `.bki` bytes, object bytes, zero ranges and
 ordered request-work trace. A hit replays that trace, so budgets, capacity
 outcomes and statistics equal recompilation. Every build still materializes its

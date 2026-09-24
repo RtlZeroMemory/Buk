@@ -916,6 +916,12 @@ module internal PackageCompilation =
 
             load (SemanticContext.create ()) [] dependencies
 
+        // The compiler rereads grant and receipt files while binding. Their content identities
+        // bracket key derivation and compilation, so a retained library was compiled under the
+        // grant scope its key records; a concurrent authority change fails closed instead.
+        let authorityInputs () =
+            FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits root
+
         // Dependencies materialize first because a library's memo key contains their keys.
         // The memo either replays a retained compilation or runs the ordinary leaf/dependent
         // compiler once; either way this build writes its own staged copies, and consumers
@@ -934,19 +940,32 @@ module internal PackageCompilation =
                             compileDependency dependency
                             |> Result.map (fun library -> (alias, library.Key) :: keys)))
                     (Ok [])
-                |> Result.bind (fun keys ->
+                |> Result.bind (fun keys -> authorityInputs () |> Result.map (fun authority -> keys, authority))
+                |> Result.bind (fun (keys, authority) ->
                     let key =
                         work.Queries.Measure(
                             "library-cache-key",
                             fun () -> LibraryCompilationMemo.key root work snapshot (List.rev keys)
                         )
 
-                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                    let compileLibrary () =
                         match snapshot.Dependencies with
                         | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
                         | dependencies ->
                             loadDirectDependencies dependencies
-                            |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot))
+                            |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
+
+                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                        compileLibrary ()
+                        |> Result.bind (fun product ->
+                            authorityInputs ()
+                            |> Result.bind (fun current ->
+                                if current = authority then
+                                    Ok product
+                                else
+                                    Error(
+                                        InfrastructureFailure "authority inputs changed during library compilation"
+                                    ))))
                     |> Result.map (fun artifact ->
                         let bundlePath, objectPath = libraryPaths staging snapshot
                         LibraryCompilationMemo.materialize artifact bundlePath objectPath
