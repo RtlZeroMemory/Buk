@@ -56,12 +56,13 @@ type NumericPolicyTests() =
     [<Theory>]
     [<InlineData("func Read(): i32 { return 42; }", "42")>]
     [<InlineData("func Read() { let values = [42; 3]; }", "42,3")>]
-    [<InlineData("func Read() { let value: [u8; 3] = [0; 3]; }", "3,0,3")>]
+    [<InlineData("func Read() { let value: [u8; 3] = [0; 3]; }", "3,3")>]
     [<InlineData("const Values: [u8; 3] = [0; 3];", "3")>]
     [<InlineData("@align(16) struct Cell { Value: i32; }", "16")>]
-    [<InlineData("func Read() { let pair = (41,42); pair.0; }", "41,42,0")>]
+    [<InlineData("func Read() { let pair = (41,42); pair.0; }", "41,42")>]
     [<InlineData("func Read() { values[3]; Generic[42](); }", "3,42")>]
-    [<InlineData("func Read(value: i32) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "1,2,4")>]
+    [<InlineData("func Read(value: i32) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "4")>]
+    [<InlineData("func Read(): i32 { return 3 + 0003 + 12 + 0010; }", "3,0003,12,0010")>]
     member _.``numeric policy reports original token ranges outside initializer values``
         (declarations: string, expected: string)
         =
@@ -102,88 +103,63 @@ type NumericPolicyTests() =
         Assert.Throws<OperationCanceledException>(fun () -> NumericPolicy.diagnostics cancellation.Token tree |> ignore)
         |> ignore
 
+    [<Theory>]
+    [<InlineData("func Read(): i32 { return 0; }")>]
+    [<InlineData("func Read(): i32 { return 1; }")>]
+    [<InlineData("func Read(): i32 { return 2; }")>]
+    [<InlineData("func Read(): i32 { return -1; }")>]
+    [<InlineData("func Read(): i32 { return -2; }")>]
+    [<InlineData("func Read(): i32 { return 00; }")>]
+    [<InlineData("func Read(): i32 { return 0002; }")>]
+    [<InlineData("func Read() { let values: [u8; 2] = [0; 1]; values[1]; }")>]
+    [<InlineData("func Read(values: Span[u8]) { let head = values[0..2]; let tail = values[1..]; }")>]
+    [<InlineData("func Read(value: i32): i32 { match value { 0 => 1, 1..=2 => 0, _ => 2, }; }")>]
+    [<InlineData("@align(2) struct Cell { Value: i32; } func Read() { let pair = (0, 1); pair.1; }")>]
+    member _.``numeric policy exempts integer tokens valued zero one and two everywhere``(declarations: string) =
+        let tree, problems = diagnose $"module Policy; {declarations}"
+        Assert.Empty tree.Diagnostics
+        Assert.Empty problems
+
+    [<Theory>]
+    [<InlineData("0", true)>]
+    [<InlineData("1", true)>]
+    [<InlineData("2", true)>]
+    [<InlineData("000", true)>]
+    [<InlineData("0002", true)>]
+    [<InlineData("0x2", true)>]
+    [<InlineData("0X02", true)>]
+    [<InlineData("0b10", true)>]
+    [<InlineData("0b0_1", true)>]
+    [<InlineData("0_0_2", true)>]
+    [<InlineData("3", false)>]
+    [<InlineData("0003", false)>]
+    [<InlineData("10", false)>]
+    [<InlineData("20", false)>]
+    [<InlineData("0x3", false)>]
+    [<InlineData("0b11", false)>]
+    [<InlineData("1_0", false)>]
+    [<InlineData("18446744073709551617", false)>]
+    [<InlineData("0x", false)>]
+    [<InlineData("0b2", false)>]
+    [<InlineData("", false)>]
+    member _.``numeric policy exemption depends on the literal value in every spelling``
+        (spelling: string, exempt: bool)
+        =
+        Assert.Equal(exempt, NumericPolicy.isExemptIntegerSpelling spelling)
+
     [<Fact>]
-    member _.``numeric policy exempts only typed usize range Start zeros``() =
-        let kernelPrelude =
-            """
-export union Option[T] { None, Some(T) }
-export union Never {}
-export struct Range[T] { Start: T; End: T; }
-export struct RangeInclusive[T] { Start: T; Last: T; }
-export struct RangeIter[T] { NextValue: T; Stop: T; Step: usize; Ascending: bool; Exhausted: bool; }
-"""
+    member _.``numeric policy reports every non exempt literal including range bounds``() =
+        let source =
+            "module Policy; const Limit = 64; func Read(values: Span[u8]): bool { let first = values[0..5]; let within = 1..=Limit; return 3 > 2; }"
 
-        let bindAndDiagnose source =
-            let text = $"module Main;{kernelPrelude}{source}"
-            let kernelText = text.Replace("module Main;", "module Std.Kernel;")
+        let tree, problems = diagnose source
+        Assert.Empty tree.Diagnostics
 
-            let program =
-                Helpers.bindKernelFixture (Helpers.semanticContext ()) text |> Helpers.get
-
-            let tree = Helpers.parse kernelText
-            let problems = NumericPolicy.diagnostics CancellationToken.None tree
-            kernelText, program, problems
-
-        let kernelText, program, problems =
-            bindAndDiagnose
-                """
-const Done: i32 = 1;
-func Take(values: Range[usize]): bool {
-    return values.IsEmpty();
-}
-func Run(): i32 {
-    if Take(0..5) {
-        return Done;
-    }
-    return Done;
-}
-export func Main(): i32 {
-    return Run();
-}
-"""
-
-        Assert.Empty (Helpers.parse kernelText).Diagnostics
-        Assert.NotEmpty program.Module.UsizeRangeStartZeros
-
-        let recorded =
-            program.Module.UsizeRangeStartZeros
-            |> List.map (fun range -> kernelText.Substring(range.Start, range.Length))
-
-        Assert.Equal<string list>([ "0" ], recorded)
-
-        let before =
+        let reported =
             problems
-            |> List.map (fun problem -> kernelText.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
+            |> List.map (fun problem -> source.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
 
-        Assert.Equal<string list>([ "0"; "5" ], before)
-
-        let remaining =
-            NumericPolicy.exemptStructuralZeros program.Module.UsizeRangeStartZeros problems
-            |> List.map (fun problem -> kernelText.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
-
-        Assert.Equal<string list>([ "5" ], remaining)
-
-        let _, i32Program, i32Problems =
-            bindAndDiagnose
-                """
-const Done: i32 = 1;
-func Probe(): i32 {
-    let values = 0..5;
-    return Done;
-}
-export func Main(): i32 {
-    return Probe();
-}
-"""
-
-        Assert.Empty i32Program.Module.UsizeRangeStartZeros
-
-        Assert.Equal(2, i32Problems.Length)
-
-        Assert.Equal(
-            i32Problems.Length,
-            (NumericPolicy.exemptStructuralZeros i32Program.Module.UsizeRangeStartZeros i32Problems).Length
-        )
+        Assert.Equal<string list>([ "5"; "3" ], reported)
 
     [<Fact>]
     member _.``numeric policy report reader rejects a well-formed v1 schema``() =

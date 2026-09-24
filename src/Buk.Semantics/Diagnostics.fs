@@ -1,14 +1,21 @@
 // What this file is:
 // Diagnostic records and the Diagnostics presentation module.
 // What it does:
-// Renders locations, related spans and notes, and orders diagnostics for presentation.
+// Renders diagnostics structurally (file id and offsets) or, when the admitted source text is
+// known, as path:line:column with the source line, a caret span and located related spans.
+// Orders diagnostics for presentation.
 // Why and how:
-// Stage owners supply meaning and source ranges; rendering preserves their messages
-// while ordering uses file/start/stage/id rather than traversal order.
+// Stage owners supply meaning and source ranges; rendering preserves their messages while
+// ordering uses file/start/stage/id rather than traversal order. The structural `render` is
+// the identity form used by query fingerprints and tests. Source rendering is presentation
+// only: it maps UTF-16 offsets through SourceText line starts, and falls back to the
+// structural form whenever the file is unknown or a range does not fit the supplied text.
 
 namespace Buk.Semantics
 
+open System
 open Buk.Base
+open Buk.SourceSyntax
 
 type DiagnosticCategory =
     | Syntax
@@ -35,6 +42,19 @@ type CanonicalFixCandidate =
       Message: string
       Facts: (string * string) list }
 
+/// The admitted source text that a diagnostic's FileId and ranges index, with its display path.
+type DiagnosticSource =
+    { SourceFile: string
+      Content: SourceText }
+
+/// One-based line/column coordinates of a range; the end is the exclusive end position.
+type DiagnosticLocation =
+    { File: string
+      Line: int
+      Column: int
+      EndLine: int
+      EndColumn: int }
+
 [<RequireQualifiedAccess>]
 module Diagnostics =
     let render diagnostic =
@@ -52,12 +72,96 @@ module Diagnostics =
 
         $"{diagnostic.Id} [{diagnostic.Stage}] {location}{diagnostic.Message}{details}"
 
+    /// Locates `range` in `source`, or None when the range does not fit its text.
+    let locate (source: DiagnosticSource) (range: TextRange) =
+        let length = (Text.content source.Content).Length
+
+        if range.Start < 0 || range.Length < 0 || range.Start + range.Length > length then
+            None
+        else
+            let line, column = Text.lineAndColumn range.Start source.Content
+            let endLine, endColumn = Text.lineAndColumn (TextRange.finish range) source.Content
+
+            Some
+                { File = source.SourceFile
+                  Line = line
+                  Column = column
+                  EndLine = endLine
+                  EndColumn = endColumn }
+
+    /// The source location of a diagnostic's primary range when its file is known.
+    let tryLocation (sources: SourceFileId -> DiagnosticSource option) diagnostic =
+        match diagnostic.FileId, diagnostic.Range with
+        | Some fileId, Some range -> sources fileId |> Option.bind (fun source -> locate source range)
+        | _ -> None
+
+    /// Related ranges share the primary diagnostic's file.
+    let relatedLocations (sources: SourceFileId -> DiagnosticSource option) diagnostic =
+        match diagnostic.FileId with
+        | Some fileId ->
+            match sources fileId with
+            | Some source -> diagnostic.Related |> List.map (locate source)
+            | None -> diagnostic.Related |> List.map (fun _ -> None)
+        | None -> diagnostic.Related |> List.map (fun _ -> None)
+
+    // One source line plus a caret underline. Tabs before the span are copied into the
+    // underline so the carets align however the terminal expands them. A span that
+    // continues past its first line is underlined to that line's end.
+    let private excerpt (source: DiagnosticSource) (range: TextRange) (location: DiagnosticLocation) =
+        let text = Text.content source.Content
+        let lineStart = range.Start - (location.Column - 1)
+
+        let lineEnd =
+            match text.IndexOf('\n', lineStart) with
+            | -1 -> text.Length
+            | index -> index
+
+        let lineText = text.Substring(lineStart, lineEnd - lineStart).TrimEnd('\r')
+        let startIndex = min (location.Column - 1) lineText.Length
+
+        let endIndex =
+            if location.EndLine = location.Line then
+                min (location.EndColumn - 1) lineText.Length
+            else
+                lineText.Length
+
+        let padding =
+            lineText.Substring(0, startIndex)
+            |> String.map (fun character -> if character = '\t' then '\t' else ' ')
+
+        let carets = String.replicate (max 1 (endIndex - startIndex)) "^"
+        let number = string location.Line
+        let gutter = String.replicate number.Length " "
+        $"\n {number} | {lineText}\n {gutter} | {padding}{carets}"
+
+    /// Renders `path:line:column: ID [stage] message`, the source excerpt, related spans as
+    /// located notes and the stage's notes. Unknown files use the structural form.
+    let renderWithSource (sources: SourceFileId -> DiagnosticSource option) diagnostic =
+        match diagnostic.FileId |> Option.bind sources, diagnostic.Range, tryLocation sources diagnostic with
+        | Some source, Some range, Some location ->
+            let related =
+                relatedLocations sources diagnostic
+                |> List.zip diagnostic.Related
+                |> List.map (fun (range, located) ->
+                    match located with
+                    | Some value -> $"\n  note: {value.File}:{value.Line}:{value.Column}: related span"
+                    | None -> $"\n  note: related span at offset {range.Start}+{range.Length}")
+                |> String.concat ""
+
+            let notes =
+                diagnostic.Notes
+                |> List.map (fun note -> $"\n  note: {note}")
+                |> String.concat ""
+
+            $"{location.File}:{location.Line}:{location.Column}: {diagnostic.Id} [{diagnostic.Stage}] {diagnostic.Message}{excerpt source range location}{related}{notes}"
+        | _ -> render diagnostic
+
     let order diagnostics =
         diagnostics
         |> List.sortBy (fun value ->
             value.FileId
             |> Option.map SourceFileId.value
-            |> Option.defaultValue System.Int32.MaxValue,
-            value.Range |> Option.map _.Start |> Option.defaultValue System.Int32.MaxValue,
+            |> Option.defaultValue Int32.MaxValue,
+            value.Range |> Option.map _.Start |> Option.defaultValue Int32.MaxValue,
             value.Stage,
             value.Id)

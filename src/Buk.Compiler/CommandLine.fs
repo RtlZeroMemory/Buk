@@ -1,0 +1,201 @@
+// What this file is:
+// CommandLine, the bukc argument grammar: command table, usage text and parser.
+// What it does:
+// Splits arguments into a command path, positionals, `--flag value` options and boolean
+// switches, then checks them against the selected command's shape. Flags may appear in any
+// order; unknown, repeated, missing-value, missing-required and disallowed flags and wrong
+// positional counts are usage errors.
+// Why and how:
+// Every flag has one arity across all commands, so tokens are classified before the command
+// is known. The command is then the longest table path that prefixes the positionals (so
+// `numeric-policy verify-inputs` wins over `numeric-policy <root>`). Parsing performs no IO
+// and names no compiler operation; Program owns dispatch and exit codes.
+namespace Buk.Compiler
+
+[<RequireQualifiedAccess>]
+module CommandLine =
+    /// The accepted shape of one command. Positionals exclude the command path itself.
+    type Command =
+        { Path: string list
+          MinimumPositionals: int
+          MaximumPositionals: int option
+          Options: string list
+          RequiredOptions: string list
+          Switches: string list }
+
+    /// A parsed invocation of one table command.
+    type Invocation =
+        { Path: string list
+          Positionals: string list
+          Options: Map<string, string>
+          Switches: Set<string> }
+
+    type Outcome =
+        | Run of Invocation
+        | Help
+        | UsageError of string
+
+    // One arity per flag spelling, shared by every command.
+    let private optionFlags =
+        set
+            [ "--out"
+              "--profile"
+              "--build-out"
+              "--module"
+              "--link"
+              "--target"
+              "--diagnostics" ]
+
+    let private switchFlags =
+        set [ "--locked"; "--strict"; "--raw"; "--json"; "--help" ]
+
+    /// Accepted by every command: `--diagnostics human|json` and `--help`.
+    let private globalOptions = [ "--diagnostics" ]
+
+    let private command path minimum maximum options required switches : Command =
+        { Path = path
+          MinimumPositionals = minimum
+          MaximumPositionals = maximum
+          Options = options
+          RequiredOptions = required
+          Switches = switches }
+
+    let commands =
+        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] [ "--locked" ]
+          command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
+          command [ "measure"; "session" ] 1 (Some 1) [ "--out" ] [ "--out" ] []
+          command [ "resolve" ] 1 (Some 1) [ "--profile" ] [] []
+          command [ "package" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] []
+          command [ "emit"; "hir" ] 1 (Some 1) [] [] []
+          command [ "emit"; "mir" ] 1 (Some 1) [] [] []
+          command [ "emit"; "llvm" ] 1 (Some 1) [ "--profile" ] [] [ "--raw" ]
+          command [ "emit"; "c-header" ] 1 (Some 1) [] [] []
+          command [ "ffi"; "bindgen" ] 1 (Some 1) [ "--module"; "--link"; "--out" ] [ "--module"; "--link"; "--out" ] []
+          command [ "ffi"; "verify" ] 1 (Some 1) [] [] []
+          command [ "authority"; "grant" ] 2 None [ "--target" ] [] []
+          command [ "numeric-policy" ] 1 (Some 1) [ "--out" ] [ "--out" ] [ "--strict" ]
+          command [ "numeric-policy"; "verify-inputs" ] 2 (Some 2) [] [] []
+          command [ "unsafe-map" ] 1 (Some 1) [] [] [ "--json" ]
+          command [ "explain" ] 2 (Some 3) [] [] [ "--json" ]
+          command [ "concurrency-map" ] 1 (Some 1) [] [] []
+          command [ "facts" ] 2 (Some 2) [] [] []
+          command [ "help" ] 0 None [] [] [] ]
+
+    let private profiles = "baseline|o2|o3|size|size-aggressive"
+
+    let usage =
+        String.concat
+            "\n"
+            [ "usage:"
+              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}]"
+              $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
+              "  bukc measure session <buk.toml> --out <sample.json>"
+              $"  bukc resolve <buk.toml> [--profile {profiles}]"
+              $"  bukc package <buk.toml> --out <archive.zip> [--profile {profiles}]"
+              "  bukc emit <hir|mir|c-header> <buk.toml>"
+              $"  bukc emit llvm <buk.toml> [--profile {profiles} [--raw]]"
+              "  bukc ffi bindgen <header|buk.toml> --module <name> --link <dependency> --out <file>"
+              "  bukc ffi verify <buk.toml>"
+              "  bukc authority grant [--target <triple>] <buk.toml> <package>..."
+              "  bukc numeric-policy <root> --out <report.json> [--strict]"
+              "  bukc numeric-policy verify-inputs <root> <report.json>"
+              "  bukc unsafe-map [--json] <buk.toml>"
+              "  bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml>"
+              "  bukc explain api <before.toml> <after.toml> [--json]"
+              "  bukc explain <ffi|concurrency> <buk.toml>"
+              "  bukc concurrency-map <buk.toml>"
+              "  bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+              "  bukc help | bukc --help"
+              ""
+              "Flags may appear in any order. Every command also accepts --diagnostics human|json"
+              "(compiler failures on stderr; json writes one buk.cli-diagnostics.v1 object)."
+              "Exit codes: 0 success, 1 source diagnostics or strict policy failure, 2 infrastructure,"
+              "3 cancelled, 4 capacity, 64 usage error." ]
+
+    // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
+    let private classify (arguments: string list) =
+        let rec loop positionals (options: Map<string, string>) switches remaining =
+            match remaining with
+            | [] -> Ok(List.rev positionals, options, switches)
+            | (flag: string) :: rest when flag.StartsWith("--", System.StringComparison.Ordinal) ->
+                if Set.contains flag optionFlags then
+                    match rest with
+                    | value :: rest when not (Map.containsKey flag options) ->
+                        loop positionals (Map.add flag value options) switches rest
+                    | _ :: _ -> Error $"duplicate flag '{flag}'"
+                    | [] -> Error $"flag '{flag}' requires a value"
+                elif Set.contains flag switchFlags then
+                    if Set.contains flag switches then
+                        Error $"duplicate flag '{flag}'"
+                    else
+                        loop positionals options (Set.add flag switches) rest
+                else
+                    Error $"unknown flag '{flag}'"
+            | value :: rest -> loop (value :: positionals) options switches rest
+
+        loop [] Map.empty Set.empty arguments
+
+    let rec private startsWith prefix (values: string list) =
+        match prefix, values with
+        | [], _ -> true
+        | expected :: prefix, actual :: values when expected = actual -> startsWith prefix values
+        | _ -> false
+
+    let private check (command: Command) positionals options switches =
+        let count = List.length positionals
+        let allowedOptions = Set.ofList (command.Options @ globalOptions)
+        let allowedSwitches = Set.ofList ("--help" :: command.Switches)
+        let name = String.concat " " command.Path
+
+        let disallowed =
+            (options
+             |> Map.toList
+             |> List.map fst
+             |> List.filter (allowedOptions.Contains >> not))
+            @ (switches |> Set.toList |> List.filter (allowedSwitches.Contains >> not))
+
+        let missing =
+            command.RequiredOptions
+            |> List.filter (fun flag -> not (Map.containsKey flag options))
+
+        match disallowed, missing with
+        | flag :: _, _ -> Error $"'{name}' does not accept '{flag}'"
+        | [], flag :: _ -> Error $"'{name}' requires '{flag}'"
+        | [], [] when count < command.MinimumPositionals -> Error $"'{name}' is missing an argument"
+        | [], [] when command.MaximumPositionals |> Option.exists (fun maximum -> count > maximum) ->
+            Error $"'{name}' has too many arguments"
+        | [], [] ->
+            match Map.tryFind "--diagnostics" options with
+            | Some format when format <> "human" && format <> "json" ->
+                Error $"'--diagnostics' must be 'human' or 'json', not '{format}'"
+            | _ ->
+                Ok(
+                    { Path = command.Path
+                      Positionals = positionals
+                      Options = options
+                      Switches = switches }
+                    : Invocation
+                )
+
+    /// Parses `arguments` against the command table.
+    let parse (arguments: string array) =
+        match classify (List.ofArray arguments) with
+        | Error message -> UsageError message
+        | Ok(positionals, options, switches) ->
+            let selected =
+                commands
+                |> List.filter (fun command -> startsWith command.Path positionals)
+                |> List.sortByDescending (fun command -> command.Path.Length)
+                |> List.tryHead
+
+            match selected with
+            | _ when Set.contains "--help" switches -> Help
+            | Some command when command.Path = [ "help" ] -> Help
+            | Some command ->
+                match check command (List.skip command.Path.Length positionals) options switches with
+                | Ok invocation -> Run invocation
+                | Error message -> UsageError message
+            | None ->
+                match positionals with
+                | [] -> UsageError "missing command"
+                | first :: _ -> UsageError $"unknown command '{first}'"

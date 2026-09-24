@@ -1,50 +1,183 @@
 // What this file is:
 // Program is the command-line entry point for the compiler host.
 // What it does:
-// Dispatches the supported argument forms to Service or bindgen and prints their results.
+// Parses arguments through CommandLine, dispatches each command to Service or bindgen,
+// prints results and presents compiler failures as human text or one JSON object.
 // Why and how:
-// The CLI preserves diagnostic, infrastructure, cancellation and capacity exit categories;
-// semantic decisions and artifact construction stay with the invoked owners. Measure routes
-// write opt-in nested timing JSON without changing ordinary build keys or admission.
+// The CLI preserves diagnostic (1), infrastructure (2), cancellation (3) and capacity (4)
+// exit categories and reports usage errors as 64; semantic decisions and artifact
+// construction stay with the invoked owners. Human diagnostics are located as
+// path:line:column with a source excerpt when the diagnostics' source is known: a
+// dependency failure carries its package source, and a request root's source is re-resolved
+// from the command's manifest only when a failure needs it. Measure routes write opt-in
+// nested timing JSON without changing ordinary build keys or admission.
 namespace Buk.Compiler
 
 open System
 open System.IO
+open System.Text
+open System.Text.Encodings.Web
+open System.Text.Json
+open Buk.Base
+open Buk.Semantics
+open Buk.SourceSyntax
 
 module Program =
-    let private printFailure failure =
+    [<Literal>]
+    let UsageExitCode = 64
+
+    type private DiagnosticFormat =
+        | HumanDiagnostics
+        | JsonDiagnostics
+
+    // Human output names files relative to the working directory when they lie beneath it.
+    let private displayPath (path: string) =
+        let relative = Path.GetRelativePath(Environment.CurrentDirectory, path)
+
+        if
+            Path.IsPathRooted relative
+            || relative.StartsWith("..", StringComparison.Ordinal)
+        then
+            path
+        else
+            relative
+
+    let private lookup (source: DiagnosticSource option) fileId =
+        source |> Option.filter (fun source -> Text.fileId source.Content = fileId)
+
+    let private exitCode failure =
         match failure with
-        | UserDiagnostics diagnostics ->
+        | UserDiagnostics _
+        | PackageDiagnostics _ -> 1
+        | InfrastructureFailure _ -> 2
+        | CompilationCancelled -> 3
+        | CompilationCapacity _ -> 4
+
+    // The object goes to a terminal or a JSON reader, never into HTML, so apostrophes and
+    // non-ASCII message text stay literal instead of being escaped.
+    let private writeJson (write: Utf8JsonWriter -> unit) =
+        use stream = new MemoryStream()
+
+        do
+            use writer =
+                new Utf8JsonWriter(stream, JsonWriterOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping))
+
+            write writer
+
+        Console.Error.WriteLine(Encoding.UTF8.GetString(stream.ToArray()))
+
+    let private writeLocation (writer: Utf8JsonWriter) (location: DiagnosticLocation option) (range: TextRange option) =
+        match location with
+        | Some location ->
+            writer.WriteString("path", location.File)
+            writer.WriteNumber("line", location.Line)
+            writer.WriteNumber("column", location.Column)
+            writer.WriteNumber("endLine", location.EndLine)
+            writer.WriteNumber("endColumn", location.EndColumn)
+        | None ->
+            for name in [ "path"; "line"; "column"; "endLine"; "endColumn" ] do
+                writer.WriteNull name
+
+        match range with
+        | Some range ->
+            writer.WriteNumber("start", range.Start)
+            writer.WriteNumber("length", range.Length)
+        | None ->
+            writer.WriteNull "start"
+            writer.WriteNull "length"
+
+    // One buk.cli-diagnostics.v1 object per failure. Coordinates are one-based; the end is the
+    // exclusive end position; start/length are the stage's UTF-16 source offsets.
+    let private writeJsonFailure sources failure =
+        writeJson (fun writer ->
+            writer.WriteStartObject()
+            writer.WriteString("schemaVersion", "buk.cli-diagnostics.v1")
+
+            match failure with
+            | UserDiagnostics diagnostics
+            | PackageDiagnostics(_, diagnostics) ->
+                writer.WriteString("failure", "diagnostics")
+                writer.WriteStartArray "diagnostics"
+
+                for diagnostic in Diagnostics.order diagnostics do
+                    writer.WriteStartObject()
+                    writer.WriteString("id", diagnostic.Id)
+                    writer.WriteString("category", $"{diagnostic.Category}")
+                    writer.WriteString("stage", diagnostic.Stage)
+                    writeLocation writer (Diagnostics.tryLocation sources diagnostic) diagnostic.Range
+                    writer.WriteString("message", diagnostic.Message)
+                    writer.WriteStartArray "related"
+
+                    for range, location in
+                        List.zip diagnostic.Related (Diagnostics.relatedLocations sources diagnostic) do
+                        writer.WriteStartObject()
+                        writeLocation writer location (Some range)
+                        writer.WriteEndObject()
+
+                    writer.WriteEndArray()
+                    writer.WriteStartArray "notes"
+
+                    for note in diagnostic.Notes do
+                        writer.WriteStringValue note
+
+                    writer.WriteEndArray()
+                    writer.WriteEndObject()
+
+                writer.WriteEndArray()
+            | InfrastructureFailure message ->
+                writer.WriteString("failure", "infrastructure")
+                writer.WriteString("message", message)
+            | CompilationCancelled -> writer.WriteString("failure", "cancelled")
+            | CompilationCapacity capacity ->
+                writer.WriteString("failure", "capacity")
+                writer.WriteString("key", capacity.Key)
+                writer.WriteString("limit", capacity.Limit)
+                writer.WriteNumber("maximum", capacity.Maximum)
+                writer.WriteNumber("observed", capacity.Observed)
+
+            writer.WriteEndObject())
+
+    // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
+    // runs and project-level failures never reload the workspace.
+    let private printFailure format (rootSource: unit -> DiagnosticSource option) failure =
+        let sources =
+            match failure with
+            | PackageDiagnostics(source, _) -> lookup (Some source)
+            | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
+            | _ -> lookup None
+
+        match format, failure with
+        | JsonDiagnostics, _ -> writeJsonFailure sources failure
+        | HumanDiagnostics, (UserDiagnostics diagnostics | PackageDiagnostics(_, diagnostics)) ->
+            let display fileId =
+                sources fileId
+                |> Option.map (fun source ->
+                    { source with
+                        SourceFile = displayPath source.SourceFile })
+
             diagnostics
-            |> Buk.Semantics.Diagnostics.order
-            |> List.iter (Buk.Semantics.Diagnostics.render >> Console.Error.WriteLine)
-
-            1
-        | InfrastructureFailure message ->
-            Console.Error.WriteLine($"infrastructure: {message}")
-            2
-        | CompilationCancelled ->
-            Console.Error.WriteLine("compilation cancelled")
-            3
-        | CompilationCapacity capacity ->
+            |> Diagnostics.order
+            |> List.iter (Diagnostics.renderWithSource display >> Console.Error.WriteLine)
+        | HumanDiagnostics, InfrastructureFailure message -> Console.Error.WriteLine($"infrastructure: {message}")
+        | HumanDiagnostics, CompilationCancelled -> Console.Error.WriteLine("compilation cancelled")
+        | HumanDiagnostics, CompilationCapacity capacity ->
             Console.Error.WriteLine($"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}")
-            4
 
-    let private printResult (result: Result<string, CompilerFailure>) =
-        match result with
-        | Ok value ->
-            Console.Write value
-            0
-        | Error failure -> printFailure failure
+        exitCode failure
+
+    let private usageError (message: string) =
+        Console.Error.WriteLine($"bukc: {message}")
+        Console.Error.WriteLine(CommandLine.usage)
+        UsageExitCode
 
     // Report mode writes the observed debt without failing solely on noncompliance.
     // Strict mode still writes the report, then maps noncompliance to exit status one.
-    let private numericPolicy directory output strict =
+    let private numericPolicy fail directory output strict =
         match Service.numericPolicy directory strict with
-        | Error failure -> printFailure failure
+        | Error failure -> fail failure
         | Ok report ->
             match Service.writeNumericPolicyReport output report with
-            | Error failure -> printFailure failure
+            | Error failure -> fail failure
             | Ok path ->
                 Console.WriteLine(
                     $"numeric-policy: {report.Files.Length} sources, {report.Violations} violations, compliant={report.Compliant}; {path}"
@@ -52,12 +185,113 @@ module Program =
 
                 if strict && not report.Compliant then 1 else 0
 
-    [<EntryPoint>]
-    let main arguments =
-        match arguments with
-        | [| "numeric-policy"; directory; "--out"; output |] -> numericPolicy directory output false
-        | [| "numeric-policy"; directory; "--out"; output; "--strict" |] -> numericPolicy directory output true
-        | [| "numeric-policy"; "verify-inputs"; directory; report |] ->
+    let private run (invocation: CommandLine.Invocation) =
+        let option name = Map.tryFind name invocation.Options
+        let required name = invocation.Options[name]
+        let json = Set.contains "--json" invocation.Switches
+
+        let format =
+            match option "--diagnostics" with
+            | Some "json" -> JsonDiagnostics
+            | _ -> HumanDiagnostics
+
+        // Failures of a command over one manifest render against that manifest's root source.
+        let failFor (manifest: string option) failure =
+            printFailure format (fun () -> manifest |> Option.bind Service.rootDiagnosticSource) failure
+
+        let printLine manifest (result: Result<string, CompilerFailure>) =
+            match result with
+            | Ok value ->
+                Console.WriteLine value
+                0
+            | Error failure -> failFor manifest failure
+
+        let printText manifest (result: Result<string, CompilerFailure>) =
+            match result with
+            | Ok value ->
+                Console.Write value
+                0
+            | Error failure -> failFor manifest failure
+
+        // Without --build-out, measurement builds into a temporary directory it removes.
+        let measureNative manifest measure =
+            match option "--build-out" with
+            | Some buildOut -> measure buildOut |> printLine (Some manifest)
+            | None ->
+                let buildOut =
+                    Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
+
+                try
+                    measure buildOut |> printLine (Some manifest)
+                finally
+                    if Directory.Exists buildOut then
+                        Directory.Delete(buildOut, true)
+
+        match invocation.Path, invocation.Positionals with
+        | [ "build" ], [ manifest ] ->
+            let output = required "--out"
+
+            match Set.contains "--locked" invocation.Switches, option "--profile" with
+            | false, None -> Service.build manifest output
+            | false, Some profile -> Service.buildWithOptimization profile manifest output
+            | true, None -> Service.buildLocked manifest output
+            | true, Some profile -> Service.buildLockedWithOptimization profile manifest output
+            |> Result.map _.ExecutablePath
+            |> printLine (Some manifest)
+        | [ "measure"; "native" ], [ manifest ] ->
+            let output = required "--out"
+
+            match option "--profile" with
+            | Some profile ->
+                measureNative manifest (fun buildOut ->
+                    Service.measureNativeWithOptimization profile manifest buildOut output)
+            | None -> measureNative manifest (fun buildOut -> Service.measureNative manifest buildOut output)
+        | [ "measure"; "session" ], [ manifest ] ->
+            match Service.measureSession manifest (required "--out") with
+            | Ok() -> 0
+            | Error failure -> failFor (Some manifest) failure
+        | [ "resolve" ], [ manifest ] ->
+            match option "--profile" with
+            | Some profile -> Service.resolvePackagesWithOptimization profile manifest
+            | None -> Service.resolvePackages manifest
+            |> printLine (Some manifest)
+        | [ "package" ], [ manifest ] ->
+            match option "--profile" with
+            | Some profile -> Service.packageWithOptimization profile manifest (required "--out")
+            | None -> Service.package manifest (required "--out")
+            |> printLine (Some manifest)
+        | [ "emit"; "hir" ], [ manifest ] -> Service.emitHir manifest |> printText (Some manifest)
+        | [ "emit"; "mir" ], [ manifest ] -> Service.emitMir manifest |> printText (Some manifest)
+        | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeader manifest |> printText (Some manifest)
+        | [ "emit"; "llvm" ], [ manifest ] ->
+            match option "--profile", Set.contains "--raw" invocation.Switches with
+            | Some profile, raw ->
+                Service.emitLlvmWithOptimization profile raw manifest
+                |> printText (Some manifest)
+            | None, false -> Service.emitLlvm manifest |> printText (Some manifest)
+            | None, true -> usageError "'emit llvm --raw' requires '--profile'"
+        // A Buk manifest selects its declared native dependency; any other input is a C header.
+        | [ "ffi"; "bindgen" ], [ input ] when input.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ->
+            Service.generateFfiBindings input (required "--link") (required "--module") (required "--out")
+            |> printLine (Some input)
+        | [ "ffi"; "bindgen" ], [ header ] ->
+            match FfiBindgen.generate header (required "--module") (required "--link") (required "--out") with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error message when format = JsonDiagnostics -> failFor None (InfrastructureFailure message)
+            | Error message ->
+                Console.Error.WriteLine message
+                2
+        | [ "ffi"; "verify" ], [ manifest ] -> Service.verifyFfiTreaties manifest |> printText (Some manifest)
+        | [ "authority"; "grant" ], manifest :: packages ->
+            match option "--target" with
+            | Some target -> Service.grantResolvedAuthorityForTarget target manifest packages
+            | None -> Service.grantResolvedAuthority manifest packages
+            |> printLine (Some manifest)
+        | [ "numeric-policy" ], [ directory ] ->
+            numericPolicy (failFor None) directory (required "--out") (Set.contains "--strict" invocation.Switches)
+        | [ "numeric-policy"; "verify-inputs" ], [ directory; report ] ->
             match
                 Service.readNumericPolicyReport report
                 |> Result.bind (Service.verifyNumericPolicyInputs directory)
@@ -65,186 +299,40 @@ module Program =
             | Ok() ->
                 Console.WriteLine "numeric-policy inputs verified"
                 0
-            | Error failure -> printFailure failure
-        | [| "build"; manifest; "--out"; output; "--profile"; profile |]
-        | [| "build"; manifest; "--profile"; profile; "--out"; output |] ->
-            match Service.buildWithOptimization profile manifest output with
-            | Ok artifact ->
-                Console.WriteLine artifact.ExecutablePath
-                0
-            | Error failure -> printFailure failure
-        | [| "build"; manifest; "--out"; output |] ->
-            match Service.build manifest output with
-            | Ok artifact ->
-                Console.WriteLine artifact.ExecutablePath
-                0
-            | Error failure -> printFailure failure
-        | [| "measure"; "native"; manifest; "--out"; output; "--profile"; profile |]
-        | [| "measure"; "native"; manifest; "--profile"; profile; "--out"; output |] ->
-            let buildOut =
-                Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
-
-            try
-                match Service.measureNativeWithOptimization profile manifest buildOut output with
-                | Ok path ->
-                    Console.WriteLine path
-                    0
-                | Error failure -> printFailure failure
-            finally
-                if Directory.Exists buildOut then
-                    Directory.Delete(buildOut, true)
-        | [| "measure"; "native"; manifest; "--out"; output; "--build-out"; buildOut; "--profile"; profile |]
-        | [| "measure"; "native"; manifest; "--profile"; profile; "--out"; output; "--build-out"; buildOut |]
-        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--out"; output; "--profile"; profile |]
-        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--profile"; profile; "--out"; output |] ->
-            match Service.measureNativeWithOptimization profile manifest buildOut output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "measure"; "native"; manifest; "--out"; output |] ->
-            let buildOut =
-                Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
-
-            try
-                match Service.measureNative manifest buildOut output with
-                | Ok path ->
-                    Console.WriteLine path
-                    0
-                | Error failure -> printFailure failure
-            finally
-                if Directory.Exists buildOut then
-                    Directory.Delete(buildOut, true)
-        | [| "measure"; "native"; manifest; "--out"; output; "--build-out"; buildOut |]
-        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--out"; output |] ->
-            match Service.measureNative manifest buildOut output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "measure"; "session"; manifest; "--out"; output |] ->
-            match Service.measureSession manifest output with
-            | Ok() -> 0
-            | Error failure -> printFailure failure
-        | [| "build"; manifest; "--out"; output; "--locked" |]
-        | [| "build"; "--locked"; manifest; "--out"; output |] ->
-            match Service.buildLocked manifest output with
-            | Ok artifact ->
-                Console.WriteLine artifact.ExecutablePath
-                0
-            | Error failure -> printFailure failure
-        | [| "build"; manifest; "--out"; output; "--locked"; "--profile"; profile |]
-        | [| "build"; manifest; "--locked"; "--profile"; profile; "--out"; output |]
-        | [| "build"; "--locked"; manifest; "--out"; output; "--profile"; profile |]
-        | [| "build"; "--locked"; "--profile"; profile; manifest; "--out"; output |] ->
-            match Service.buildLockedWithOptimization profile manifest output with
-            | Ok artifact ->
-                Console.WriteLine artifact.ExecutablePath
-                0
-            | Error failure -> printFailure failure
-        | [| "resolve"; manifest |] ->
-            match Service.resolvePackages manifest with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "resolve"; manifest; "--profile"; profile |]
-        | [| "resolve"; "--profile"; profile; manifest |] ->
-            match Service.resolvePackagesWithOptimization profile manifest with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "package"; manifest; "--out"; output |] ->
-            match Service.package manifest output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "package"; manifest; "--out"; output; "--profile"; profile |]
-        | [| "package"; manifest; "--profile"; profile; "--out"; output |] ->
-            match Service.packageWithOptimization profile manifest output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "emit"; "llvm"; manifest; "--profile"; profile; "--raw" |]
-        | [| "emit"; "llvm"; manifest; "--raw"; "--profile"; profile |] ->
-            Service.emitLlvmWithOptimization profile true manifest |> printResult
-        | [| "emit"; "llvm"; manifest; "--profile"; profile |] ->
-            Service.emitLlvmWithOptimization profile false manifest |> printResult
-        | [| "emit"; "hir"; manifest |] -> Service.emitHir manifest |> printResult
-        | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
-        | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
-        | [| "emit"; "c-header"; manifest |] -> Service.emitCHeader manifest |> printResult
-        | [| "ffi"; "bindgen"; header; "--module"; moduleName; "--link"; dependency; "--out"; output |] ->
-            match FfiBindgen.generate header moduleName dependency output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error message ->
-                Console.Error.WriteLine message
-                2
-        | [| "ffi"; "bindgen"; manifest; "--link"; dependency; "--module"; moduleName; "--out"; output |] ->
-            match Service.generateFfiBindings manifest dependency moduleName output with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | values when
-            values.Length >= 6
-            && values[0] = "authority"
-            && values[1] = "grant"
-            && values[2] = "--target"
-            ->
-            match Service.grantResolvedAuthorityForTarget values[3] values[4] (values[5..] |> Array.toList) with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | values when values.Length >= 4 && values[0] = "authority" && values[1] = "grant" ->
-            let manifest = values[2]
-            let packages = values[3..] |> Array.toList
-
-            match Service.grantResolvedAuthority manifest packages with
-            | Ok path ->
-                Console.WriteLine path
-                0
-            | Error failure -> printFailure failure
-        | [| "ffi"; "verify"; manifest |] -> Service.verifyFfiTreaties manifest |> printResult
-        | [| "unsafe-map"; manifest |] -> Service.unsafeMap manifest false |> printResult
-        | [| "unsafe-map"; "--json"; manifest |]
-        | [| "unsafe-map"; manifest; "--json" |] -> Service.unsafeMap manifest true |> printResult
-        | [| "explain"; "api"; beforeManifest; afterManifest; "--json" |] ->
-            Service.semanticApiDifference beforeManifest afterManifest
-            |> Result.map (Service.renderSemanticExplanation true)
-            |> printResult
-        | [| "explain"; subject; "--json"; manifest |]
-        | [| "explain"; subject; manifest; "--json" |] ->
-            Service.semanticExplanation subject manifest
-            |> Result.map (Service.renderSemanticExplanation true)
-            |> printResult
-        | [| "explain"; "ffi"; manifest |] -> Service.explainFfi manifest |> printResult
-        | [| "explain"; "api"; beforeManifest; afterManifest |] ->
-            Service.semanticApiDifference beforeManifest afterManifest
-            |> Result.map (Service.renderSemanticExplanation false)
-            |> printResult
-        | [| "explain"; "concurrency"; manifest |]
-        | [| "concurrency-map"; manifest |] ->
+            | Error failure -> failFor None failure
+        | [ "unsafe-map" ], [ manifest ] -> Service.unsafeMap manifest json |> printText (Some manifest)
+        // Either manifest can produce the failure, so root diagnostics stay structural.
+        | [ "explain" ], [ "api"; before; after ] ->
+            Service.semanticApiDifference before after
+            |> Result.map (Service.renderSemanticExplanation json)
+            |> printText None
+        | [ "explain" ], [ "ffi"; manifest ] when not json -> Service.explainFfi manifest |> printText (Some manifest)
+        | [ "explain" ], [ "concurrency"; manifest ] when not json ->
             Service.semanticReport "concurrency" manifest
             |> Result.map Service.renderSemanticReport
-            |> printResult
-        | [| "facts"; operation; manifest |] ->
+            |> printText (Some manifest)
+        | [ "explain" ], [ subject; manifest ] ->
+            Service.semanticExplanation subject manifest
+            |> Result.map (Service.renderSemanticExplanation json)
+            |> printText (Some manifest)
+        | [ "explain" ], _ -> usageError "only 'explain api' compares two manifests"
+        | [ "concurrency-map" ], [ manifest ] ->
+            Service.semanticReport "concurrency" manifest
+            |> Result.map Service.renderSemanticReport
+            |> printText (Some manifest)
+        | [ "facts" ], [ operation; manifest ] ->
             Service.semanticReport operation manifest
             |> Result.map Service.renderSemanticReport
-            |> printResult
-        | [| "explain"; subject; manifest |] ->
-            Service.semanticExplanation subject manifest
-            |> Result.map (Service.renderSemanticExplanation false)
-            |> printResult
-        | _ ->
-            Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> [--profile baseline|o2|o3|size|size-aggressive] | bukc measure native <buk.toml> --out <sample.json> [--profile baseline|o2|o3|size|size-aggressive] [--build-out <directory>] | bukc measure session <buk.toml> --out <sample.json> | bukc resolve <buk.toml> [--profile baseline|o2|o3|size|size-aggressive] | bukc package <buk.toml> --out <archive.zip> [--profile baseline|o2|o3|size|size-aggressive] | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
-            )
+            |> printText (Some manifest)
+        | path, _ ->
+            let name = String.concat " " path
+            invalidOp $"command table admits '{name}' without a dispatch route"
 
-            2
+    [<EntryPoint>]
+    let main arguments =
+        match CommandLine.parse arguments with
+        | CommandLine.Help ->
+            Console.WriteLine CommandLine.usage
+            0
+        | CommandLine.UsageError message -> usageError message
+        | CommandLine.Run invocation -> run invocation

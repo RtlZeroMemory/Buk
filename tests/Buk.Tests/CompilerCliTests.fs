@@ -1,0 +1,486 @@
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Text
+open System.Text.Json
+open Buk.Base
+open Buk.Compiler
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+// CLI grammar, human/JSON diagnostic presentation and the missing-authority gate.
+[<Trait("Slice", "cli")>]
+type CompilerCliTests() =
+    let describe arguments =
+        match CommandLine.parse arguments with
+        | CommandLine.Run invocation ->
+            let options =
+                invocation.Options
+                |> Map.toList
+                |> List.map (fun (flag, value) -> $"{flag}={value}")
+
+            let switches = invocation.Switches |> Set.toList
+            let positionals = String.concat ";" invocation.Positionals
+
+            String.concat " " ((String.concat " " invocation.Path + $" [{positionals}]") :: options @ switches)
+        | CommandLine.Help -> "help"
+        | CommandLine.UsageError message -> $"usage: {message}"
+
+    let compiler () =
+        Path.Combine(
+            Helpers.repositoryRoot AppContext.BaseDirectory,
+            "src",
+            "Buk.Compiler",
+            "bin",
+            "Release",
+            "net10.0",
+            (if OperatingSystem.IsWindows() then
+                 "win-x64"
+             else
+                 "linux-x64"),
+            (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
+        )
+
+    let runCompilerIn (directory: string) (arguments: string list) =
+        let start =
+            ProcessStartInfo(compiler (), UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory)
+
+        arguments |> List.iter start.ArgumentList.Add
+        start.RedirectStandardOutput <- true
+        start.RedirectStandardError <- true
+        use child = Process.Start start
+        let output = child.StandardOutput.ReadToEndAsync()
+        let error = child.StandardError.ReadToEndAsync()
+        child.WaitForExit()
+        child.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult()
+
+    let runCompiler arguments =
+        runCompilerIn (Path.GetTempPath()) arguments
+
+    let source (text: string) =
+        Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes text) |> Helpers.get
+
+    let diagnostic range related notes : Diagnostic =
+        { Id = "SEM015"
+          Category = Semantic
+          Stage = "binding"
+          FileId = Some(SourceFileId.create 1)
+          Range = range
+          Message = "unknown value 'missing'"
+          Related = related
+          Notes = notes }
+
+    let kernelApplication (source: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "cli-authority"
+        let app = Path.Combine(root, "App")
+        let kernel = Path.Combine(root, "Std.Kernel")
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(kernel, "src")) |> ignore
+        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+
+        File.Copy(
+            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
+            Path.Combine(kernel, "src", "kernel.buk")
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+        )
+
+        File.WriteAllText(Path.Combine(app, "src", "main.buk"), source)
+        root, manifest
+
+    let kernelMain =
+        "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return 42; }"
+
+    [<Theory; Trait("Category", "NativeSpine")>]
+    [<InlineData("numeric-policy|lib|--out|r.json", "numeric-policy [lib] --out=r.json")>]
+    [<InlineData("numeric-policy|lib|--out|r.json|--strict", "numeric-policy [lib] --out=r.json --strict")>]
+    [<InlineData("numeric-policy|--strict|--out|r.json|lib", "numeric-policy [lib] --out=r.json --strict")>]
+    [<InlineData("numeric-policy|verify-inputs|lib|r.json", "numeric-policy verify-inputs [lib;r.json]")>]
+    [<InlineData("build|m|--out|o", "build [m] --out=o")>]
+    [<InlineData("build|m|--out|o|--profile|o2", "build [m] --out=o --profile=o2")>]
+    [<InlineData("build|m|--profile|o2|--out|o", "build [m] --out=o --profile=o2")>]
+    [<InlineData("build|m|--out|o|--locked", "build [m] --out=o --locked")>]
+    [<InlineData("build|--locked|m|--out|o", "build [m] --out=o --locked")>]
+    [<InlineData("build|m|--out|o|--locked|--profile|o3", "build [m] --out=o --profile=o3 --locked")>]
+    [<InlineData("build|m|--locked|--profile|o3|--out|o", "build [m] --out=o --profile=o3 --locked")>]
+    [<InlineData("build|--locked|m|--out|o|--profile|o3", "build [m] --out=o --profile=o3 --locked")>]
+    [<InlineData("build|--locked|--profile|o3|m|--out|o", "build [m] --out=o --profile=o3 --locked")>]
+    [<InlineData("--out|o|build|m", "build [m] --out=o")>]
+    [<InlineData("measure|native|m|--out|s", "measure native [m] --out=s")>]
+    [<InlineData("measure|native|m|--out|s|--profile|size", "measure native [m] --out=s --profile=size")>]
+    [<InlineData("measure|native|m|--profile|size|--out|s", "measure native [m] --out=s --profile=size")>]
+    [<InlineData("measure|native|m|--out|s|--build-out|b", "measure native [m] --build-out=b --out=s")>]
+    [<InlineData("measure|native|m|--build-out|b|--out|s", "measure native [m] --build-out=b --out=s")>]
+    [<InlineData("measure|native|m|--out|s|--build-out|b|--profile|o2",
+                 "measure native [m] --build-out=b --out=s --profile=o2")>]
+    [<InlineData("measure|native|m|--profile|o2|--out|s|--build-out|b",
+                 "measure native [m] --build-out=b --out=s --profile=o2")>]
+    [<InlineData("measure|native|m|--build-out|b|--out|s|--profile|o2",
+                 "measure native [m] --build-out=b --out=s --profile=o2")>]
+    [<InlineData("measure|native|m|--build-out|b|--profile|o2|--out|s",
+                 "measure native [m] --build-out=b --out=s --profile=o2")>]
+    [<InlineData("measure|session|m|--out|s", "measure session [m] --out=s")>]
+    [<InlineData("resolve|m", "resolve [m]")>]
+    [<InlineData("resolve|m|--profile|o2", "resolve [m] --profile=o2")>]
+    [<InlineData("resolve|--profile|o2|m", "resolve [m] --profile=o2")>]
+    [<InlineData("package|m|--out|a.zip", "package [m] --out=a.zip")>]
+    [<InlineData("package|m|--out|a.zip|--profile|o2", "package [m] --out=a.zip --profile=o2")>]
+    [<InlineData("package|m|--profile|o2|--out|a.zip", "package [m] --out=a.zip --profile=o2")>]
+    [<InlineData("emit|hir|m", "emit hir [m]")>]
+    [<InlineData("emit|mir|m", "emit mir [m]")>]
+    [<InlineData("emit|llvm|m", "emit llvm [m]")>]
+    [<InlineData("emit|c-header|m", "emit c-header [m]")>]
+    [<InlineData("emit|llvm|m|--profile|o2", "emit llvm [m] --profile=o2")>]
+    [<InlineData("emit|llvm|m|--profile|o2|--raw", "emit llvm [m] --profile=o2 --raw")>]
+    [<InlineData("emit|llvm|m|--raw|--profile|o2", "emit llvm [m] --profile=o2 --raw")>]
+    [<InlineData("ffi|bindgen|h.h|--module|M|--link|d|--out|f", "ffi bindgen [h.h] --link=d --module=M --out=f")>]
+    [<InlineData("ffi|bindgen|buk.toml|--link|d|--module|M|--out|f",
+                 "ffi bindgen [buk.toml] --link=d --module=M --out=f")>]
+    [<InlineData("ffi|verify|m", "ffi verify [m]")>]
+    [<InlineData("authority|grant|m|p1", "authority grant [m;p1]")>]
+    [<InlineData("authority|grant|m|p1|p2", "authority grant [m;p1;p2]")>]
+    [<InlineData("authority|grant|--target|t|m|p1", "authority grant [m;p1] --target=t")>]
+    [<InlineData("authority|grant|m|p1|--target|t", "authority grant [m;p1] --target=t")>]
+    [<InlineData("unsafe-map|m", "unsafe-map [m]")>]
+    [<InlineData("unsafe-map|--json|m", "unsafe-map [m] --json")>]
+    [<InlineData("unsafe-map|m|--json", "unsafe-map [m] --json")>]
+    [<InlineData("explain|api|b|a", "explain [api;b;a]")>]
+    [<InlineData("explain|api|b|a|--json", "explain [api;b;a] --json")>]
+    [<InlineData("explain|ownership|--json|m", "explain [ownership;m] --json")>]
+    [<InlineData("explain|ownership|m|--json", "explain [ownership;m] --json")>]
+    [<InlineData("explain|ffi|m", "explain [ffi;m]")>]
+    [<InlineData("explain|concurrency|m", "explain [concurrency;m]")>]
+    [<InlineData("concurrency-map|m", "concurrency-map [m]")>]
+    [<InlineData("facts|check|m", "facts [check;m]")>]
+    [<InlineData("build|m|--out|o|--diagnostics|json", "build [m] --diagnostics=json --out=o")>]
+    [<InlineData("--diagnostics|human|emit|hir|m", "emit hir [m] --diagnostics=human")>]
+    member _.``every accepted command form parses independent of flag order``(arguments: string, expected: string) =
+        Assert.Equal(expected, describe (arguments.Split '|'))
+
+    [<Theory; Trait("Category", "NativeSpine")>]
+    [<InlineData("", "usage: missing command")>]
+    [<InlineData("frob|m", "usage: unknown command 'frob'")>]
+    [<InlineData("build|m", "usage: 'build' requires '--out'")>]
+    [<InlineData("build|m|--out", "usage: flag '--out' requires a value")>]
+    [<InlineData("build|m|--out|a|--out|b", "usage: duplicate flag '--out'")>]
+    [<InlineData("build|m|--out|a|--locked|--locked", "usage: duplicate flag '--locked'")>]
+    [<InlineData("build|m|--out|a|--bogus", "usage: unknown flag '--bogus'")>]
+    [<InlineData("build|m|--out|a|--json", "usage: 'build' does not accept '--json'")>]
+    [<InlineData("resolve|m|--out|a", "usage: 'resolve' does not accept '--out'")>]
+    [<InlineData("build|m|n|--out|a", "usage: 'build' has too many arguments")>]
+    [<InlineData("build|--out|a", "usage: 'build' is missing an argument")>]
+    [<InlineData("measure|m|--out|a", "usage: unknown command 'measure'")>]
+    [<InlineData("authority|grant|m", "usage: 'authority grant' is missing an argument")>]
+    [<InlineData("numeric-policy|verify-inputs|lib", "usage: 'numeric-policy verify-inputs' is missing an argument")>]
+    [<InlineData("ffi|bindgen|h.h|--module|M|--out|f", "usage: 'ffi bindgen' requires '--link'")>]
+    [<InlineData("build|m|--out|a|--diagnostics|xml", "usage: '--diagnostics' must be 'human' or 'json', not 'xml'")>]
+    member _.``malformed invocations are usage errors``(arguments: string, expected: string) =
+        let values = if arguments = "" then [||] else arguments.Split '|'
+        Assert.Equal(expected, describe values)
+
+    [<Theory; Trait("Category", "NativeSpine")>]
+    [<InlineData("help")>]
+    [<InlineData("--help")>]
+    [<InlineData("build|--help")>]
+    [<InlineData("help|build")>]
+    member _.``help is available as a command and a flag``(arguments: string) =
+        Assert.Equal("help", describe (arguments.Split '|'))
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``the entry point maps help usage and command failures to exit codes``() =
+        Assert.Equal(0, Program.main [| "--help" |])
+        Assert.Equal(Program.UsageExitCode, Program.main [||])
+        Assert.Equal(Program.UsageExitCode, Program.main [| "build"; "m"; "--out"; "a"; "--bogus" |])
+        Assert.Equal(Program.UsageExitCode, Program.main [| "emit"; "llvm"; "m"; "--raw" |])
+        Assert.Equal(Program.UsageExitCode, Program.main [| "explain"; "ownership"; "a"; "b" |])
+        Assert.Contains("64 usage error", CommandLine.usage)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``source rendering locates the span and underlines it``() =
+        let text =
+            source "module Main;\n\texport func Main(): i32 {\n\t\treturn missing;\n}\n"
+
+        let start = (Text.content text).IndexOf "missing"
+        let related = (Text.content text).IndexOf "Main("
+
+        let sources fileId =
+            if SourceFileId.value fileId = 1 then
+                Some
+                    { SourceFile = "src/main.buk"
+                      Content = text }
+            else
+                None
+
+        let rendered =
+            diagnostic
+                (Some(TextRange.create start 7))
+                [ TextRange.create related 4 ]
+                [ "values are resolved lexically" ]
+            |> Diagnostics.renderWithSource sources
+
+        Assert.Equal(
+            "src/main.buk:3:10: SEM015 [binding] unknown value 'missing'\n"
+            + " 3 | \t\treturn missing;\n"
+            + "   | \t\t       ^^^^^^^\n"
+            + "  note: src/main.buk:2:14: related span\n"
+            + "  note: values are resolved lexically",
+            rendered
+        )
+
+        let location =
+            Diagnostics.tryLocation sources (diagnostic (Some(TextRange.create start 7)) [] [])
+            |> Option.get
+
+        Assert.Equal(
+            { File = "src/main.buk"
+              Line = 3
+              Column = 10
+              EndLine = 3
+              EndColumn = 17 },
+            location
+        )
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``multi line and empty spans underline their first line``() =
+        let text = source "func A() {\r\n  return;\r\n}"
+
+        let sources _ =
+            Some { SourceFile = "a.buk"; Content = text }
+
+        Assert.Equal(
+            "a.buk:1:1: SEM015 [binding] unknown value 'missing'\n 1 | func A() {\n   | ^^^^^^^^^^",
+            diagnostic (Some(TextRange.create 0 (Text.content text).Length)) [] []
+            |> Diagnostics.renderWithSource sources
+        )
+
+        Assert.Equal(
+            "a.buk:2:3: SEM015 [binding] unknown value 'missing'\n 2 |   return;\n   |   ^",
+            diagnostic (Some(TextRange.create 14 0)) [] []
+            |> Diagnostics.renderWithSource sources
+        )
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``unknown files and ranges outside the text keep the structural form``() =
+        let text = source "module Main;"
+
+        let known _ =
+            Some { SourceFile = "a.buk"; Content = text }
+
+        let outside = diagnostic (Some(TextRange.create 10 50)) [] []
+        Assert.Equal(Diagnostics.render outside, Diagnostics.renderWithSource known outside)
+        let located = diagnostic (Some(TextRange.create 0 6)) [] []
+        Assert.Equal(Diagnostics.render located, Diagnostics.renderWithSource (fun _ -> None) located)
+        Assert.Equal("SEM015 [binding] file1:10+50: unknown value 'missing'", Diagnostics.render outside)
+
+        let project =
+            { outside with
+                FileId = None
+                Range = None }
+
+        Assert.Equal(Diagnostics.render project, Diagnostics.renderWithSource known project)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``CLI renders root and dependency diagnostics at their own source paths``() =
+        let root = Helpers.testArtifactRoot "cli-render"
+        let library = Path.Combine(root, "numbers")
+        let app = Path.Combine(root, "app")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"numbers\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let librarySource = Path.Combine(library, "src", "numbers.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers;\nexport func Answer(): i32 {\n    return undefinedThing;\n}\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nnumbers = { path = \"../numbers\" }\n"
+        )
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+
+        File.WriteAllText(
+            appSource,
+            "module Main;\nimport Numbers.{Answer};\nexport func Main(): i32 {\n    return Answer();\n}\n"
+        )
+
+        // Human paths are relative to the working directory when beneath it.
+        let exitCode, _, error =
+            runCompilerIn root [ "build"; manifest; "--out"; Path.Combine(root, "out") ]
+
+        Assert.Equal(1, exitCode)
+        Assert.Contains(Path.Combine("numbers", "src", "numbers.buk") + ":3:12: SEM015 [binding] ", error)
+        Assert.Contains(" 3 |     return undefinedThing;\n   |            ^^^^^^^^^^^^^^", error.Replace("\r\n", "\n"))
+        Assert.DoesNotContain("file1:", error)
+
+        let exitCode, _, error =
+            runCompiler
+                [ "--diagnostics"
+                  "json"
+                  "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out") ]
+
+        Assert.Equal(1, exitCode)
+        use document = JsonDocument.Parse(error)
+        let payload = document.RootElement
+        Assert.Equal("buk.cli-diagnostics.v1", payload.GetProperty("schemaVersion").GetString())
+        Assert.Equal("diagnostics", payload.GetProperty("failure").GetString())
+
+        let unknown =
+            payload.GetProperty("diagnostics").EnumerateArray()
+            |> Seq.find (fun item -> item.GetProperty("id").GetString() = "SEM015")
+
+        Assert.Equal(librarySource, unknown.GetProperty("path").GetString())
+        Assert.Equal(3, unknown.GetProperty("line").GetInt32())
+        Assert.Equal(12, unknown.GetProperty("column").GetInt32())
+        Assert.Equal(3, unknown.GetProperty("endLine").GetInt32())
+        Assert.Equal(26, unknown.GetProperty("endColumn").GetInt32())
+        Assert.Equal("binding", unknown.GetProperty("stage").GetString())
+        Assert.Equal(File.ReadAllText(librarySource).IndexOf "undefinedThing", unknown.GetProperty("start").GetInt32())
+        Assert.Equal(14, unknown.GetProperty("length").GetInt32())
+        Assert.False(String.IsNullOrWhiteSpace(unknown.GetProperty("message").GetString()))
+        Assert.Equal(JsonValueKind.Array, unknown.GetProperty("notes").ValueKind)
+
+        // A root error renders against the root entry, not the dependency sharing its file id.
+        File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 {\n    return 7;\n}\n")
+
+        File.WriteAllText(
+            appSource,
+            "module Main;\nimport Numbers.{Answer};\nexport func Main(): i32 {\n    return missing;\n}\n"
+        )
+
+        let exitCode, _, error =
+            runCompiler [ "build"; manifest; "--out"; Path.Combine(root, "out") ]
+
+        Assert.Equal(1, exitCode)
+        Assert.Contains($"{appSource}:4:12: SEM015 [binding] ", error)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``a package bound without its requested authority reports the grant command``() =
+        let root, manifest = kernelApplication kernelMain
+        let output = Path.Combine(Path.GetDirectoryName manifest, "out")
+        let kernelSource = Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
+
+        match Service.build manifest output with
+        | Error(PackageDiagnostics(source, [ diagnostic ])) ->
+            Assert.Equal(kernelSource, source.SourceFile)
+            Assert.Equal("PRJ032", diagnostic.Id)
+            Assert.Equal(Project, diagnostic.Category)
+            Assert.Equal(None, diagnostic.Range)
+
+            Assert.Equal(
+                $"package 'Buk.Std.Kernel' requires a resolved-authority grant for this build graph; run: bukc authority grant {manifest} Buk.Std.Kernel",
+                diagnostic.Message
+            )
+
+            Assert.Contains("Buk.Std.Kernel needs canonical semantics authority", diagnostic.Notes)
+
+            Assert.Contains(
+                diagnostic.Notes,
+                fun note -> note.StartsWith("binding Buk.Std.Kernel without it reported", StringComparison.Ordinal)
+            )
+
+            Assert.Contains(
+                diagnostic.Notes,
+                fun note -> note.StartsWith("no grant exists at", StringComparison.Ordinal)
+            )
+        | result -> failwithf "expected one PRJ032 diagnostic, got %A" result
+
+        Assert.False(File.Exists(Path.Combine(output, "app.exe")))
+
+        // The gate never writes authority; granting is the explicit human step it names.
+        Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName manifest, ".buk")))
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        // Any change to the granted graph makes the grant stale; the gate says so.
+        File.AppendAllText(Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk"), "\n")
+
+        match Service.build manifest output with
+        | Error(PackageDiagnostics(_, [ diagnostic ])) ->
+            Assert.Equal("PRJ032", diagnostic.Id)
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith("existing grant", StringComparison.Ordinal))
+        | result -> failwithf "expected a stale-grant PRJ032 diagnostic, got %A" result
+
+        let exitCode, _, error = runCompiler [ "build"; manifest; "--out"; output ]
+        Assert.Equal(1, exitCode)
+        Assert.StartsWith("PRJ032 [project] package 'Buk.Std.Kernel' requires", error)
+
+        // One diagnostic: the suppressed cascade appears only in a note, never as a line of its own.
+        let lines =
+            error.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+            |> Array.filter (fun line -> not (line.StartsWith(" ", StringComparison.Ordinal)))
+
+        Assert.Equal<string array>([| lines[0] |], lines)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``an ungranted canonical owner that binds correctly does not fail the build``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root, manifest = kernelApplication kernelMain
+        let memory = Path.Combine(root, "Std.Memory")
+        Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
+        File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
+
+        File.Copy(
+            Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
+            Path.Combine(memory, "src", "memory.buk")
+        )
+
+        File.AppendAllText(manifest, "memory = { path = \"../Std.Memory\" }\n")
+
+        // Std.Memory owns the canonical BoundsError identity but this build never relies on it.
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``trusted declarations require authority while builtin protocol spellings do not``() =
+        let trusted =
+            Helpers.tempSourcePackage
+                "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return Boundary(42); }"
+
+        match Service.emitHir (Path.Combine(trusted, "buk.toml")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("PRJ032", diagnostic.Id)
+            Assert.Contains("test needs trusted primitives authority", diagnostic.Notes)
+        | result -> failwithf "expected PRJ032 for an ungranted trusted declaration, got %A" result
+
+        // Declaring a builtin protocol name requests canonical meaning but binds as an
+        // ordinary declaration without it, so it is not gated.
+        let ordinary =
+            Helpers.tempSourcePackage "module Main; interface Iterator { } export func Main(): i32 { return 42; }"
+
+        let artifact =
+            Service.build (Path.Combine(ordinary, "buk.toml")) (Path.Combine(ordinary, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)

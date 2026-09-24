@@ -13,8 +13,11 @@ open Buk.Codegen
 open Buk.Mir
 open Buk.Semantics
 
+// UserDiagnostics index the request root package's source. A dependency package's source
+// uses the same file ids, so its diagnostics carry that package's source for presentation.
 type CompilerFailure =
     | UserDiagnostics of Diagnostic list
+    | PackageDiagnostics of DiagnosticSource * Diagnostic list
     | InfrastructureFailure of string
     | CompilationCancelled
     | CompilationCapacity of QueryCapacity

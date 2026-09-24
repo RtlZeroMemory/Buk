@@ -11,13 +11,13 @@
       "manifest": "buk.toml",
       "manifestHash": "eba3d1396d3c9a0727b1872ef5a91edec0c15ba94e8a0e08e028f992c75b88fa",
       "sourceHash": "cae6b45519c01298e3e078b04c90788b6ff442c0119e45c8f9c7aa3700e0a422",
-      "identity": "d589723ee7ff74ebb7912504f45820dc9b94dbc99a7c3de8ea223bb51c86ad8e",
+      "identity": "dbf3e75e80db5eeebf52248b656378d146c9a044e153908f89fd865409d18d71",
       "dependencies": [
         {
           "alias": "s18-package-lib",
           "name": "s18-package-lib",
           "version": "0.0.0",
-          "identity": "b06d5f4638a939e8f751208d8634e46d3f17250a3fe3f73e09265fa157bcee9c"
+          "identity": "c896a0e4f1f9052aec33eb4ce363d6f80dba004c5d0575a6234145c83b89104e"
         }
       ],
       "nativeInputs": [],
@@ -31,7 +31,7 @@
       "manifest": "../Lib/buk.toml",
       "manifestHash": "f9be4dca4ff5ebede1fedfc1299bd7ccd2b8a10d44e7796d0e1fa29e347ef3aa",
       "sourceHash": "5fea1b8705b2ef3a99329b774570afc7628e1063be850609cc19ddae96677f48",
-      "identity": "b06d5f4638a939e8f751208d8634e46d3f17250a3fe3f73e09265fa157bcee9c",
+      "identity": "c896a0e4f1f9052aec33eb4ce363d6f80dba004c5d0575a6234145c83b89104e",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],

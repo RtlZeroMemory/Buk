@@ -5,6 +5,9 @@
 // Why and how:
 // Nested cleanup scopes keep handles alive through their consumers and preserve an
 // existing failure during disposal. Native failures stay distinct from admission.
+// The whole module is verified before and after an optimization pipeline. Per-pass
+// verification multiplies optimized-build time, so it is opt-in: set the environment
+// variable BUK_LLVM_VERIFY_EACH=1 to verify after every pass while diagnosing a pass bug.
 #nowarn "9" // LLVMSharp's pass-builder/error pointers are the declared C API boundary.
 namespace Buk.Backend.Llvm
 
@@ -97,6 +100,10 @@ module internal LlvmModule =
                 else
                     Ok machine)
 
+    // Read per pipeline run so one diagnosing process can toggle it without a rebuild.
+    let private verifyEachPass () =
+        Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1"
+
     let private optimize llvmModule machine pipeline =
         let options = LLVM.CreatePassBuilderOptions()
 
@@ -104,7 +111,7 @@ module internal LlvmModule =
             Error "LLVM006 pass-builder options creation returned no handle"
         else
             withCleanup (fun () -> LLVM.DisposePassBuilderOptions options) (fun () ->
-                LLVM.PassBuilderOptionsSetVerifyEach(options, 1)
+                LLVM.PassBuilderOptionsSetVerifyEach(options, (if verifyEachPass () then 1 else 0))
 
                 use passName = new MarshaledString(pipeline: string)
 

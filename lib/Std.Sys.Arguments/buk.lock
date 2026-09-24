@@ -1,18 +1,42 @@
 {
-  "schema": "buk.lock.v1",
-  "target": "x86_64-unknown-linux-gnu",
+  "schema": "buk.lock.v2",
+  "target": "x86_64-pc-windows-msvc",
   "profile": "release",
-  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:8ef402d453d1ba4902e4ee0f0f847f6cfa01400c95aa43c24e97818b9c0e3f45",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
   "root": "Buk.Std.Sys.Arguments",
   "packages": [
+    {
+      "name": "Buk.Std.Kernel",
+      "version": "0.1.0",
+      "manifest": "../Std.Kernel/buk.toml",
+      "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+      "sourceHash": "732276f72a1ddf60bff9ab3802a02a232cee8687ff6f385920efcf0fe8de7f94",
+      "identity": "0d89c4105ed30cb9d2363db124d7023f1873061e724fd0caef90c30780c5e65f",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
     {
       "name": "Buk.Std.Sys.Arguments",
       "version": "0.1.0",
       "manifest": "buk.toml",
-      "manifestHash": "c4fa7d1caacd80fe0c8dc2bbe5dc8d4fd1f167190be4dd9c42f530555e1a5c34",
-      "sourceHash": "6313c10c2a9783076bdba43bb4ccbc4d2f6de63ddbaef9bc522b0b86aca59fcc",
-      "identity": "e512f250508aec6e19848a78462ad3a961aa68b45db60b7f5e7c4c5f72b52c66",
-      "dependencies": []
+      "manifestHash": "3d4252241247fd580e7d4d1bffce293fe2a914c346e012055cfc3455545b781b",
+      "sourceHash": "19b311e0ab3fc45c3e982fb5b5f62532ad04c3b85e5894bb9380a1dc05626e16",
+      "identity": "bbf4e8933f76c240cde9d103f7d22b0368bff8203f7a740b4f15b84dd7406a4a",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "0d89c4105ed30cb9d2363db124d7023f1873061e724fd0caef90c30780c5e65f"
+        }
+      ],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
     }
   ]
 }

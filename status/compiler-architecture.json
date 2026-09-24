@@ -602,10 +602,11 @@
       "ownerIds": [],
       "files": [
         "src/Buk.Base/Primitives.fs",
+        "src/Buk.Base/StructuralFingerprint.fs",
         "src/Buk.Base/BoundaryRelations.fs"
       ],
       "uses": [],
-      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state.",
+      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches reflection readers per CLR type for the process lifetime and keeps its encoder state per call.",
       "constructs": []
     },
     {
@@ -1002,6 +1003,7 @@
         "terminal-linker-adapter"
       ],
       "files": [
+        "src/Buk.Compiler/ChildProcess.fs",
         "src/Buk.Compiler/ServiceModel.fs",
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",
@@ -1017,6 +1019,7 @@
         "src/Buk.Compiler/NativeBuild.fs",
         "src/Buk.Compiler/SemanticOperations.fs",
         "src/Buk.Compiler/Service.fs",
+        "src/Buk.Compiler/CommandLine.fs",
         "src/Buk.Compiler/Program.fs"
       ],
       "uses": [

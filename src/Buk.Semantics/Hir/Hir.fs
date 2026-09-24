@@ -30,8 +30,7 @@ module Hir =
     let exitFacts verified =
         HirVerification.value verified |> HirFacts.exitFacts
 
-    let fingerprint program =
-        ContentHash.ofString (sprintf "%A" program)
+    let fingerprint program = StructuralFingerprint.ofValue program
 
     let dump verified =
         let program = HirVerification.value verified

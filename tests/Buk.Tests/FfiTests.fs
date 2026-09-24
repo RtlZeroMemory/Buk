@@ -3051,8 +3051,18 @@ name = "{sdkName}"
 
         File.AppendAllText(header, "\n/* evidence changed */\n")
 
+        // Changed native evidence invalidates the grant, so binding is refused up front with the
+        // re-grant command instead of reaching the binder's missing-authority SEM236.
         match Service.verifyFfiTreaties manifest with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM236")
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "PRJ032"
+                    && List.contains "basic_raw needs raw FFI authority" diagnostic.Notes
+                    && diagnostic.Notes
+                       |> List.exists (fun note -> note.StartsWith("existing grant", StringComparison.Ordinal))
+            )
         | Error(InfrastructureFailure message) -> Assert.Contains("not authenticated", message)
         | value -> Assert.Fail($"expected forged evidence rejection, got {value}")
 

@@ -17,8 +17,7 @@ type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * 
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState> * ContentHash
 
 module internal MirAdmission =
-    let private bodyFingerprint (body: UncheckedMir) =
-        ContentHash.ofString (sprintf "%A" body)
+    let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
 
     let private verifyWithWork checkWork phase builtins authority body =
         MirAuthority.verifyEventEffectAuthority authority body
@@ -133,10 +132,10 @@ module internal MirAdmission =
     let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _), _)) = authority.NativeThreadTemplates
 
     let fingerprint (MirBody(_, authority, body)) =
-        ContentHash.ofString (sprintf "%A\n%A" authority body)
+        StructuralFingerprint.ofValue (authority, body)
 
     let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body), _)) =
-        ContentHash.ofString (sprintf "%A\n%A" authority body)
+        StructuralFingerprint.ofValue (authority, body)
 
     let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
