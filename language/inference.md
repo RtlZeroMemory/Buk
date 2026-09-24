@@ -120,9 +120,10 @@ Before HIR, every callback and selected call has one fully normalized contract.
 ## Expected structure and anchored matches
 
 A known surrounding type reaches record fields, tuple components, returns,
-selected nested calls and every value-producing match arm. This does not add
-value-producing `if`, implicit tail-return blocks or another control family.
-The restricted-if experiment retains its separate human evidence gate.
+selected nested calls and every value-producing match arm. It adds no control
+family and no implicit tail-return blocks. Value-producing `if` branches receive
+the same expected type through the
+[conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks).
 
 Without an outer expected match result, independently typed arms can supply one
 exact nominal result anchor. A fully qualified case with solved arguments is an

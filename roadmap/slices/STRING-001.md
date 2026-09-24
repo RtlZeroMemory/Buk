@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001; SCALAR-001 for `Rune` |
+| Depends on | TEXT-001; SCALAR-001 for `Rune` (cross-lane, see the roadmap table) |
 | Unblocks | FLAGSHIP-001 text processing, JSON, PARSE-001 inputs |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |

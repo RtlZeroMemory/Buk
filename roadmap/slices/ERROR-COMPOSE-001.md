@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | DERIVE-001 (derived `From` makes the fallback cheap), ITER-ADAPT-001 (consumers) |
+| Depends on | DERIVE-001 (derived `From` makes the fallback cheap), ITER-ADAPT-001 (adapter consumers; cross-lane, see the roadmap table) |
 | Unblocks | simpler Std adapter signatures |
 | Decisions | D6 (direction ratified; exact design settled here) |
 | Profile | stdlib-core |
@@ -15,7 +15,7 @@
 Generic adapters no longer carry `Error: From[Self.Error], Error: From[CallbackError]`
 constraint pairs and an extra `Error` type parameter. Today
 `MapIterator[I, Item, CallbackError, Error]` has four parameters
-(`lib/Std.Kernel/src/kernel.buk:225-296`).
+(`Iterator.Map` and `MapIterator` in `lib/Std.Kernel/src/kernel.buk`).
 
 ## Design gate (first deliverable, 48-hour default rule applies)
 

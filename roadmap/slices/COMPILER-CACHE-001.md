@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C (projection trust) |
 | Depends on | the in-process library memo from the 2026-09-24 reconciliation |
-| Unblocks | fast CLI builds, a warm compiler daemon later, D10 (distribution reuses the trust model) |
+| Unblocks | fast CLI builds, a warm compiler daemon later, DIST-001 (source-free distribution, formerly "D10"; reuses the trust model) |
 | Decisions | P2 |
 | Profile | stdlib-core |
 | Status | queued (design gate on trust) |
@@ -18,7 +18,8 @@ Target: Rift about 15 s → 3–4 s on a warm cache.
 ## Why now
 
 Measured on Rift: `compile-dependencies` is 11.5 s of 14.8 s (78%). Trust is an
-ephemeral per-process RSA key (`src/Buk.Compiler/CompilationHost.fs:53-54`), so
+ephemeral per-process RSA key (`localProjectionSigner`/`localProjectionTrust`
+from `ProjectionAuthority.createEphemeral` in `src/Buk.Compiler/CompilationHost.fs`), so
 no `.bki` can be reused across processes. Every build recompiles, signs, decodes
 and re-verifies all of Std.
 
@@ -33,7 +34,7 @@ Recommended: a **per-user local trust root**.
   profile + toolchain + compiler build identity + authority facts).
 - On load, verify the signature against the local trust root and re-run the
   existing admission checks.
-- Distribution trust (D10) stays separate: a cache hit never makes an artifact
+- Distribution trust (DIST-001) stays separate: a cache hit never makes an artifact
   distributable.
 
 ## Scope

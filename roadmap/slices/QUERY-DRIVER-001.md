@@ -31,8 +31,9 @@ is actually used.
 - Keys are typed and free of machine paths (the doc rule). Fingerprints use the
   structural fingerprint owner.
 - Per-function LLVM emission runs in parallel with thread-local LLVM contexts.
-  Remove the process-wide LLVM gate (`src/Buk.Backend.Llvm/LlvmModule.fs:26-27,222`)
-  or restrict it to shared-context operations.
+  Remove the process-wide LLVM gate (`nativeEmissionGate` in
+  `src/Buk.Backend.Llvm/LlvmModule.fs`, taken by `LlvmModule.withModule`) or
+  restrict it to shared-context operations.
 - `bukc` gets `--jobs`.
 - A retained session (used by a future daemon/LSP) calls `Invalidate` on file
   change. Tests show that a one-function edit recomputes only dependent queries.

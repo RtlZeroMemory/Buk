@@ -34,8 +34,18 @@ Normative documents contain semantics only.
 ## Acceptance
 
 - `doc-lint` is green.
-- No `S\d\d`/`CORE-*-\d{3}`/date patterns remain in `language/*.md` except in
-  links.
+- No ticket, slice or decision identifiers and no dates remain in
+  `language/*.md` outside links. The check matches at least:
+  - `S\d\d` (publication slice numbers);
+  - `[A-Z]+(-[A-Z]+)*-\d{3}` (capability ticket and slice IDs such as
+    `CORE-RANGE-001` or `SYNTAX-ERGO-001`);
+  - `\bD\d+\b` (decision references);
+  - ISO dates.
+
+  A match inside a Markdown link's text or target is allowed, so a normative
+  document may keep one link to its decision-log entry whose text is, for
+  example, "decision D3". The check reports every other match with file and
+  line, and a seeded violation of each pattern fails it.
 - The glossary exists and is linked from the constitution.
 
 ## Documents and ledgers to update

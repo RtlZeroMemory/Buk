@@ -3,8 +3,9 @@
 // What it does:
 // Discovers every .buk file under tests/corpus at run time, reads the header directives that state
 // its oracle, builds it as an executable package through Service.build and checks the outcome:
-// exit code and exact stdout for `run`, the exact set of diagnostic codes (plus any line:col) for
-// `fail`, and successful compilation for `check`.
+// exit code and exact stdout for `run`, the exact multiset of diagnostic codes (each positioned
+// expectation matched by its own diagnostic) for `fail`, and successful compilation for `check`.
+// `CorpusHeaderTests` unit-tests the header parser and the diagnostic comparison without building.
 // Why and how:
 // A corpus case is one reviewable source file whose header is its expectation, in the style of lit
 // or rustc UI tests, so a Buk-level regression needs no F#. The file is copied verbatim to
@@ -25,8 +26,8 @@ open Buk.SourceSyntax
 open Xunit
 
 // Corpus owns header parsing, package construction and outcome checks for one corpus case.
-// Parsing is strict: an unknown or misplaced directive fails the case instead of being ignored,
-// so a typo cannot silently drop an expectation.
+// Parsing is strict: an unknown, malformed or misplaced directive fails the case instead of being
+// ignored, so a typo cannot silently drop an expectation.
 module internal Corpus =
     type Mode =
         | Run
@@ -62,13 +63,41 @@ module internal Corpus =
     let private directivePattern = Regex(@"^//\s*([a-z][a-z-]*):(.*)$")
     let private errorPattern = Regex(@"^([A-Z]+[0-9]+)(?:\s*@\s*([0-9]+):([0-9]+))?$")
 
+    // The directive keys the match in `parse` handles, with their separators removed. A comment
+    // whose text starts with one of these, in any case and with `-`, `_` or spaces anywhere, is
+    // directive-like: in the header it must be an exact directive, and after the header it is an
+    // error, so `// Expect_exit 3` cannot pass as free text and silently drop an expectation.
+    let private directiveStems =
+        [ "corpus"; "deps"; "expect-exit"; "expect-stdout"; "expect-error" ]
+        |> List.map _.Replace("-", "")
+
+    let private separators = Regex(@"[\s_-]")
+
+    let private directiveLike (commentText: string) =
+        let squeezed = separators.Replace(commentText, "").ToLowerInvariant()
+
+        directiveStems
+        |> List.exists (fun stem -> squeezed.StartsWith(stem, StringComparison.Ordinal))
+
+    // The text after every `//` on a line, so a trailing comment after code is seen as well.
+    // A `//` inside a string literal can only add candidates, never hide the real comment.
+    let private commentTexts (line: string) =
+        let rec collect (start: int) texts =
+            match line.IndexOf("//", start, StringComparison.Ordinal) with
+            | -1 -> List.rev texts
+            | index -> collect (index + 2) (line.Substring(index).TrimStart('/').Trim() :: texts)
+
+        collect 0 []
+
     // Directive values drop exactly one separating space so `expect-stdout:  x` keeps the
     // second space as output; trailing carriage returns are never part of a value.
     let private value (raw: string) =
         if raw.StartsWith(' ') then raw.Substring 1 else raw
 
     /// Reads the leading comment block up to the first code line. Blank lines may separate
-    /// directives; `// key: value` lines with an unknown key are rejected.
+    /// directives; `// key: value` lines with an unknown key are rejected, and so is any other
+    /// header comment that starts like a directive key, and any directive-like comment after the
+    /// first code line.
     let parse (text: string) : Result<Case, string> =
         let mutable mode = None
         let dependencies = ResizeArray<string>()
@@ -77,13 +106,16 @@ module internal Corpus =
         let errors = ResizeArray<ExpectedError>()
         let problems = ResizeArray<string>()
 
-        let header =
-            text.Split('\n')
-            |> Seq.map _.TrimEnd('\r')
-            |> Seq.takeWhile (fun line -> line.Trim() = "" || line.TrimStart().StartsWith("//"))
+        let lines = text.Split('\n') |> Array.map _.TrimEnd('\r')
 
-        for line in header do
-            let directive = directivePattern.Match(line.TrimStart())
+        let headerLength =
+            lines
+            |> Array.tryFindIndex (fun line -> not (line.Trim() = "" || line.TrimStart().StartsWith("//")))
+            |> Option.defaultValue lines.Length
+
+        for line in lines[.. headerLength - 1] do
+            let trimmed = line.TrimStart()
+            let directive = directivePattern.Match trimmed
 
             if directive.Success then
                 let raw = value directive.Groups[2].Value
@@ -120,6 +152,13 @@ module internal Corpus =
                     else
                         problems.Add $"invalid expect-error '{raw}'; use CODE or CODE @ line:col"
                 | other -> problems.Add $"unknown directive '{other}'"
+            elif trimmed.StartsWith("//") && directiveLike (trimmed.TrimStart('/').Trim()) then
+                problems.Add $"malformed directive '{trimmed}'; write `// key: value` with a lowercase key"
+
+        for index in headerLength .. lines.Length - 1 do
+            if commentTexts lines[index] |> List.exists directiveLike then
+                problems.Add
+                    $"directive-like comment on line {index + 1} after the first code line; directives belong in the header"
 
         match mode with
         | None -> problems.Add "missing `// corpus: run|fail|check` directive"
@@ -153,6 +192,55 @@ module internal Corpus =
                     else
                         Some(String.Join("\n", stdout))
                   Errors = List.ofSeq errors }
+
+    /// Compares expected errors with the actual (code, position) of each diagnostic as multisets.
+    /// Every code must occur exactly as often as the header lists it, and each positioned
+    /// expectation needs its own diagnostic with that code at that position. Returns one line per
+    /// mismatch; an empty list means the diagnostics match the header.
+    let compareErrors (expected: ExpectedError list) (actual: (string * (int * int) option) list) =
+        let count items = items |> List.countBy id |> Map.ofList
+
+        let occurrences key counts =
+            Map.tryFind key counts |> Option.defaultValue 0
+
+        let expectedCodes = expected |> List.map _.Code |> count
+        let actualCodes = actual |> List.map fst |> count
+
+        let codeMismatches =
+            Set.union (expectedCodes.Keys |> Set.ofSeq) (actualCodes.Keys |> Set.ofSeq)
+            |> Seq.choose (fun code ->
+                let wanted = occurrences code expectedCodes
+                let found = occurrences code actualCodes
+
+                if wanted = found then
+                    None
+                else
+                    Some $"{code}: expected {wanted}, found {found}")
+            |> List.ofSeq
+
+        let actualPositioned =
+            actual
+            |> List.choose (fun (code, position) -> position |> Option.map (fun position -> code, position))
+            |> count
+
+        // A diagnostic has one code and one position, so the positioned expectations can each be
+        // matched to a distinct diagnostic exactly when no (code, position) is wanted more often
+        // than it occurs. Unpositioned expectations then take the remaining diagnostics of their
+        // code, which the equal code counts guarantee exist.
+        let positionMismatches =
+            expected
+            |> List.choose (fun error -> error.Position |> Option.map (fun position -> error.Code, position))
+            |> count
+            |> Map.toList
+            |> List.choose (fun ((code, (line, column)) as key, wanted) ->
+                let found = occurrences key actualPositioned
+
+                if found >= wanted then
+                    None
+                else
+                    Some $"{code} @ {line}:{column}: expected {wanted} diagnostic(s) there, found {found}")
+
+        codeMismatches @ positionMismatches
 
     let private packageNamePattern =
         Regex(@"^\s*name\s*=\s*""([^""]+)""", RegexOptions.Multiline)
@@ -315,21 +403,12 @@ type CorpusTests() =
                         stdout
                         stderr
             | Corpus.Fail, Error(UserDiagnostics diagnostics) ->
-                let actualCodes = diagnostics |> List.map _.Id |> Set.ofList
-                let expectedCodes = case.Errors |> List.map _.Code |> Set.ofList
+                let mismatches =
+                    diagnostics
+                    |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position source diagnostic)
+                    |> Corpus.compareErrors case.Errors
 
-                let missingPositions =
-                    case.Errors
-                    |> List.filter (fun expected ->
-                        expected.Position.IsSome
-                        && not (
-                            diagnostics
-                            |> List.exists (fun diagnostic ->
-                                diagnostic.Id = expected.Code
-                                && Corpus.position source diagnostic = expected.Position)
-                        ))
-
-                if actualCodes <> expectedCodes || not missingPositions.IsEmpty then
+                if not mismatches.IsEmpty then
                     let expected =
                         case.Errors
                         |> List.map (fun error ->
@@ -339,11 +418,88 @@ type CorpusTests() =
                         |> String.concat "\n"
 
                     failwithf
-                        "%s: diagnostics differ from the header\nexpected:\n%s\nactual:\n%s"
+                        "%s: diagnostics differ from the header\n%s\nexpected:\n%s\nactual:\n%s"
                         path
+                        (mismatches |> List.map (fun mismatch -> "  " + mismatch) |> String.concat "\n")
                         expected
                         (Corpus.describe source diagnostics)
             | Corpus.Fail, Ok _ -> failwithf "%s: expected compilation to fail, but it succeeded" path
             | _, Error(UserDiagnostics diagnostics) ->
                 failwithf "%s: expected compilation to succeed, got:\n%s" path (Corpus.describe source diagnostics)
             | _, Error failure -> failwithf "%s: compiler failure: %A" path failure)
+
+// CorpusHeaderTests checks the header parser and the diagnostic comparison directly, so a weakened
+// rule fails here even while every checked-in corpus file still passes.
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusHeaderTests() =
+    static let body = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
+
+    static let rejection text =
+        match Corpus.parse text with
+        | Error problem -> problem
+        | Ok case -> failwithf "expected the header to be rejected, got %A" case
+
+    static let error code position : Corpus.ExpectedError = { Code = code; Position = position }
+
+    [<Fact>]
+    member _.``exact directives and free-text comments parse``() =
+        let header =
+            "// corpus: run\n// expect-exit: 7\n// expect-stdout: a\n// expect-stdout:\n// A free-text line explains the case.\n"
+
+        match Corpus.parse (header + body) with
+        | Ok case ->
+            Assert.Equal(Corpus.Run, case.Mode)
+            Assert.Equal(7, case.ExitCode)
+            Assert.Equal(Some "a\n", case.Stdout)
+        | Error problem -> failwithf "a valid header was rejected: %s" problem
+
+    [<Theory>]
+    [<InlineData("// expect-exit 3")>]
+    [<InlineData("// Expect-exit: 3")>]
+    [<InlineData("// expect_stdout: x")>]
+    [<InlineData("// expect-stdout : x")>]
+    [<InlineData("// EXPECT-ERROR: SEM001")>]
+    [<InlineData("/// expect-exit: 3")>]
+    [<InlineData("// Corpus: run")>]
+    [<InlineData("// deps Std.Kernel")>]
+    member _.``a near-miss directive in the header fails the case``(line: string) =
+        let problem = rejection ("// corpus: run\n" + line + "\n" + body)
+        Assert.Contains("malformed directive", problem)
+
+    [<Theory>]
+    [<InlineData("// expect-exit: 3")>]
+    [<InlineData("// Expect_stdout: late")>]
+    [<InlineData("// corpus: fail")>]
+    [<InlineData("export func Helper(): i32 { return 1; } // expect-exit: 3")>]
+    member _.``a directive after the first code line fails the case``(line: string) =
+        let problem = rejection ("// corpus: run\nmodule Main;\n" + line + "\n" + body)
+        Assert.Contains("after the first code line", problem)
+
+    [<Fact>]
+    member _.``diagnostic codes compare as multisets``() =
+        let unpositioned = error "SEM001" None
+
+        Assert.Empty(
+            Corpus.compareErrors [ unpositioned; unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ]
+        )
+        // One expectation does not cover a duplicate diagnostic, and two need two.
+        Assert.NotEmpty(Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ])
+        Assert.NotEmpty(Corpus.compareErrors [ unpositioned; unpositioned ] [ ("SEM001", Some(1, 1)) ])
+        Assert.NotEmpty(Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM002", Some(1, 1)) ])
+
+    [<Fact>]
+    member _.``each positioned expectation needs its own diagnostic``() =
+        let at line column = error "SEM001" (Some(line, column))
+
+        // Two expectations at one position cannot share the single diagnostic there.
+        Assert.NotEmpty(Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ])
+        Assert.Empty(Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(1, 1)) ])
+        // A positioned and an unpositioned expectation take different diagnostics.
+        Assert.Empty(
+            Corpus.compareErrors [ at 1 1; error "SEM001" None ] [ ("SEM001", Some(2, 1)); ("SEM001", Some(1, 1)) ]
+        )
+
+        Assert.NotEmpty(Corpus.compareErrors [ at 3 1 ] [ ("SEM001", Some(1, 1)) ])
+        // A diagnostic without a position cannot satisfy a positioned expectation.
+        Assert.NotEmpty(Corpus.compareErrors [ at 1 1 ] [ ("SEM001", None) ])

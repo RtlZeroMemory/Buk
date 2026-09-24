@@ -46,7 +46,7 @@ session follows the `buk-slice` skill (`.claude/skills/buk-slice/SKILL.md`):
   meanwhile.
 - **Machine sharing.** One S3 or full suite at a time per machine. Focused tests
   may overlap.
-- **Parked work.** Parked branches (D10, COMPILER-PERF-001) are not resumed
+- **Parked work.** Parked branches (DIST-001, formerly "D10"; COMPILER-PERF-001) are not resumed
   without an owner decision, except where a spec (REF-ASSEMBLY-001,
   TEST-PROJECT-SPLIT-001) salvages named parts.
 - **Completion report.** A session reports:

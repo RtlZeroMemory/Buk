@@ -14,6 +14,10 @@ decision, its rationale and its implementation slice.
 - A `proposed` entry becomes `ratified` when the owner accepts it, or
   automatically **48 hours** after it was recorded if the owner has not objected
   and the entry names a default. Independent work continues meanwhile.
+- An entry that fixes irreversible public semantics (source syntax or meaning,
+  public API or ABI, projected contract or artifact format that published code
+  would depend on) is never ratified automatically. It waits for explicit owner
+  ratification; work that does not depend on it continues.
 - A ratified decision is implemented by the slice named in its entry. Until that
   slice lands, current source and current evidence keep their existing meaning:
   "ratified design" is not "implemented".
@@ -41,6 +45,7 @@ ratified by the owner on 24 September 2026 ("implement all of your suggestions")
 | D8 | Normative language documents contain semantics only: no ticket IDs, dates, evidence or delivery talk. Rationale and history live in `roadmap/`. Every ```` ```buk ```` block is parser-checked in CI once the formatter lane exists. | ratified; cleanup started in this reconciliation | [DOC-LINT-001](../roadmap/slices/DOC-LINT-001.md) |
 | D9 | The constitution's "no ambient service" promise means no *hidden* services. Std platform IO is reachable through explicit calls; capability-scoped platform authority (CORE-PLATFORM-AUTHORITY-001) stays designed but is no longer a prerequisite for Std IO work. `System` is the process-root allocator value handed to `Main`, never a hidden fallback. | ratified | documentation (this reconciliation) |
 | D10 | Package source is multi-file. A package is a module graph, not one file. | ratified | [MODULES-001](../roadmap/slices/MODULES-001.md) |
+| D11 | `C` is a reserved declaration name. C ABI identities `C.*` are compiler-owned, so a user declaration named `C` cannot hijack a path such as `C.Size.From`. | ratified by the integrator 2026-09-24; implemented in this reconciliation | normative sentence in [C ABI](../language/c-abi.md#exact-raw-types) |
 
 ### Priority decisions
 
@@ -52,7 +57,7 @@ ratified by the owner on 24 September 2026 ("implement all of your suggestions")
 | P4 | Precision lanes are frozen to bug fixes: BKI inference/lending precision, opaque consumer precision, borrow-finish breadth, HKT, specialization, generative domains. | ratified |
 | P5 | New library capability is written in Buk. The compiler adds a primitive only when it is irreducible. Container builtins (`List`, `OwnedArray`, `Box`, `SmallList`, `Shared`, `Weak`) migrate to Std behind one new storage primitive (RAWSTORAGE-001), parity-gated. | ratified |
 | P6 | Measurement and qualification are CI/nightly output, not publication slices. | ratified |
-| P7 | D10 (fresh-process source-free distribution) is parked until just before a first external release. Its reviewed branch `codex/d10-source-free-libraries` (4052722) is preserved. | ratified |
+| P7 | DIST-001 (fresh-process source-free distribution, formerly "D10"; not decision D10) is parked until just before a first external release. Its reviewed branch `codex/d10-source-free-libraries` (4052722) is preserved. | ratified |
 | P8 | COMPILER-PERF-001's partial wins may merge individually; its all-or-nothing scorecard is retired. | ratified |
 
 ### Process decisions

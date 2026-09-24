@@ -8,9 +8,9 @@ a Boolean condition. Buk has no standalone guard statement.
 
 ## Conditional expressions and value blocks
 
-Value-position `if` is ratified (decision D3 in the
-[decision log](../development/decision-log.md)). Implementation is scheduled as
-SYNTAX-ERGO-001; until it lands, production source keeps statement `if` and
+Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
+the rules in this section are ratified design. Until the language capability
+ledger records them as implemented, production source keeps statement `if` and
 value-producing `match`.
 
 ```buk designed
@@ -49,9 +49,10 @@ The rules:
    outer `catch` after its final brace apply to the whole chain; a catch inside
    a branch remains local. Parentheses remain optional grouping.
 7. Lower through existing joins with source origins; add no MIR execution family.
-8. `_ = expression;` evaluates and discards a value. It is rejected when the
-   value carries a MustDrop obligation. `{}` is a valid Unit arm body in `match`
-   and `catch`.
+8. `_ = expression;` evaluates and discards a value. It is rejected unless the
+   value's type is proven free of MustDrop obligations; a generic `T` whose
+   MustDrop status is unknown at the declaration is rejected. `{}` is a valid
+   Unit arm body in `match` and `catch`.
 
 Acceptance covers selected-branch traces, Never, expected types, direct From,
 Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
@@ -77,7 +78,8 @@ The final [local inference rules](inference.md#expected-structure-and-anchored-m
 pass known result context to every arm. Without outer context, agreeing explicit
 solved nominal arms may anchor contextual arms in either source order. No global
 case search, common-base conversion or branch-local ownership-state mixing is
-permitted. This amendment does not admit value-producing `if` or bypass its gate.
+permitted. Value-producing `if` follows the conditional-expression rules above,
+not this inference amendment.
 
     if value is .Some(item) and item.Enabled
     {
@@ -190,4 +192,3 @@ Extend the existing binder and HIR/MIR dominance/ownership owners together.
 Negative cases include incomplete divergence, inaccessible bindings, overlapping
 Take, unmatched resource alternatives and shadowing. Formatting may normalize
 equivalent negation only after admission and a semantics-preserving scope check.
-The restricted-if human gate above remains independent and unchanged.

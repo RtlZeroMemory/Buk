@@ -32,9 +32,18 @@ documentation, roadmap, status and harness work that changes no compiler
 behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
 policy) and `advanced-concurrency` (adds the Linux lane) for compiler and Std
 work. Select the profile whose steps cover the change; do not weaken a profile
-to hide a failing step. Compiler refactors and code-standard prose with no
-executable change use `foundation`; do not rerun the compiler suite merely to
+to hide a failing step. `validate`, `publish` and `land` refuse a profile
+without the `release-build` and `tests` steps when any changed path is a
+non-Markdown file under `src/`, `tests/`, `lib/` or `dogfood/`, or any
+`Directory.Build.*`, `Directory.Packages.props` or `packages.lock.json`, or the
+root `global.json`, `Buk.sln` or `NuGet.Config`. Compiler refactors therefore
+use a profile that builds and tests; code-standard prose with no executable
+change uses `foundation`. Do not rerun the compiler suite merely to
 re-establish the published baseline.
+
+The Linux lane runs over a committed copy of the candidate under
+`.buk/linux-lane/`, never the host checkout. It moves its TRX evidence into
+`.buk/test-results` and re-verifies the host build afterwards.
 
 Measurement and qualification (optimization profiles, compile-time and runtime
 corpora, Linux lanes, fuzzing) run as the nightly job, not as publication slices
@@ -49,10 +58,12 @@ artifacts older than `BUK_TEST_ARTIFACT_RETENTION_HOURS` (default 24).
 ## Build and test evidence
 
 The Release build stamp (`.buk/build/release.json`) hashes the admitted project
-graph, explicit and discovered compile inputs (including consumed ignored
-files), shared build/restore definitions, restore assets, reference assemblies,
+graph, explicit and discovered compile inputs, shared build/restore
+definitions, restore assets, reference assemblies,
 every Release output byte and the toolchain. Unsupported MSBuild imports,
-targets, conditions, wildcards and response files are refused. Content and
+targets, conditions, wildcards and response files are refused. Every project
+and explicit MSBuild item must be a tracked or unignored file; a Git-ignored
+input is refused. Content and
 output bytes, never timestamps, authorize reuse. Changed project inputs rebuild
 that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
@@ -142,10 +153,12 @@ fetched `origin/main` is the receipt base and equals `origin/main`, the exact
 receipt tree and content, and the receipt checks above. It pushes the branch
 ref and then fast-forwards `main`, never forcing either, and confirms the
 remote tip. If `origin/main` advanced, rebase, repeat the tier-appropriate
-review for the rebased candidate and validate again.
+review for the rebased candidate (new reports, possibly scoped to the rebase
+delta, naming the new tree identity) and validate again.
 
 `publish` (main-checkout route) requires local `main` at the receipt base, or
-the exact single-child commit previously created from that receipt for a retry.
+the exact single-child commit previously created from that receipt for a retry;
+a retry accepts only a single-parent commit whose parent is the receipt base.
 Both routes require ordinary index tracking (no assume-unchanged/skip-worktree),
 no unfinished Git operation and one identical origin fetch/push URL; aliases and
 multiple destinations must be reconciled explicitly. `publish` checks the

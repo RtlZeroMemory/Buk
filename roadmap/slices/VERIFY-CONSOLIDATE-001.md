@@ -23,10 +23,13 @@ value that was just verified.
 1. Borrow checking becomes a MIR analysis pass that produces user diagnostics
    and a **loan certificate**: loan set, live ranges and conflicts resolved.
    The MIR verifier *checks* the certificate (cheap) instead of re-solving.
-   `src/Buk.Mir/MirFlowVerification.fs:990` (`verifyBoundaryLoans`) calls the
+   `verifyBoundaryLoans` in `src/Buk.Mir/MirFlowVerification.fs` calls the
    solver today.
 2. Each sealed phase is verified exactly once, at admission. Remove the
-   re-verification of already-sealed inputs (`src/Buk.Mir/MirAdmission.fs:70,94,112`).
+   re-verification of already-sealed inputs: the entry `verifyWithWork` calls in
+   `prepareSpecializationWithWork` (sealed Instantiated input),
+   `primitiveWithWork` (sealed Specialized input) and `codegenReadyWithWork`
+   (sealed Primitive input) in `src/Buk.Mir/MirAdmission.fs`.
 3. Add a "paranoid" mode (`BUK_VERIFY=paranoid`, used by CI/nightly and S3):
    re-derive and compare, as today. Normal builds use certificate checking.
    `.bki` import always runs full hostile verification: that is the real trust

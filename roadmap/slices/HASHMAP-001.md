@@ -13,7 +13,7 @@
 ## Goal
 
 A real hash map written entirely in Buk on `RawStorage`. It replaces
-`StringMap`, which is a linear scan (`lib/Std.Memory/src/memory.buk:206-226`).
+`StringMap` in `lib/Std.Memory/src/memory.buk`, which is a linear scan.
 
 ## Scope
 
@@ -32,6 +32,17 @@ A real hash map written entirely in Buk on `RawStorage`. It replaces
 ## Acceptance
 
 - Insert, lookup and remove at scale (100k entries).
+- Duplicate key: inserting a key that is already present follows the rule the
+  slice states before implementation (recommended: the map keeps one entry, the
+  new value replaces the old one, and `Insert` hands the displaced old value and
+  the redundant incoming key back to the caller). `Count` does not grow, a later
+  `Get` sees the new value, and no MustDrop key or value is dropped silently or
+  discharged twice.
+- Colliding hashes: with a test key type whose `Hash` sends every key to the
+  same value but whose `Eq` keeps them distinct, insert, get and remove each
+  work; removing one colliding key leaves the others reachable; growth with
+  every key colliding preserves all entries; and looking up an absent key in a
+  fully colliding table terminates and reports absence.
 - Growth preserves entries.
 - Allocation failure returns ownership (`Rejected`).
 - A view from `Get` blocks a conflicting mutation (borrow-negative case).

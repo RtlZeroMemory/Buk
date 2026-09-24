@@ -5,7 +5,7 @@
 | Lane | L2 |
 | Minimum review tier | C |
 | Depends on | none |
-| Unblocks | HASHMAP-001 keys, error-union ergonomics, DERIVE-002 (`Clone`, `Format`) |
+| Unblocks | HASH-001, HASHMAP-001 keys, error-union ergonomics, DERIVE-002 (`Clone`, `Format`) |
 | Decisions | D4 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -76,6 +76,19 @@ DERIVE-002), and user-defined derives (Meta).
 - `Eq`/`Hash`/`Ord` on nested structs and unions with generic parameters
   generate `requires T: Eq` where needed.
 - A missing field conformance is rejected with the field path.
+- `@derive(Hash)` or `@derive(Ord)` on a type that has neither a derived nor an
+  explicit `Eq` is rejected, naming the missing `Eq`.
+- Empty types: on a field-less struct, derived `Eq` makes all values equal,
+  `Ord` compares them equal and `Hash` gives every value the same hash. A
+  derive that would generate nothing (for example `@derive(From)` on a union
+  with no eligible unary case, or any derive on a union with no cases if such a
+  union is admitted) is rejected or accepted as stated by the design gate
+  (recommended: reject it as vacuous with a canonical fix that removes it).
+- Recursive types: a type that refers to itself through an indirection
+  (`Box[Tree]`, `List[Tree]`), and a pair of mutually recursive types, derive
+  `Eq`, `Hash` and `Ord`. Requirement synthesis terminates (no unbounded
+  `requires` expansion), and comparing and hashing two deep values works at
+  run time.
 - Source-free: a derived conformance in a library is usable by a consumer with
   source deleted.
 - Explain output lists the generated conformances.
@@ -83,7 +96,8 @@ DERIVE-002), and user-defined derives (Meta).
 ## Tests
 
 Corpus run cases (error-union propagation with derived `From`; equality and
-ordering tables), fail cases (duplicate payload types, non-Eq field).
+ordering tables; empty and recursive types), fail cases (duplicate payload
+types, non-Eq field, `Hash`/`Ord` without `Eq`, vacuous derive).
 
 ## Documents and ledgers to update
 

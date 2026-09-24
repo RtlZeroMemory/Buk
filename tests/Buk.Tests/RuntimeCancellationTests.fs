@@ -87,7 +87,11 @@ export func Main(in storage: Allocator): i32 {
         let native =
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static int bodies; static int afters; static int cleanups; static int trace; void mark_body(void) { bodies += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int body_count(void) { return bodies; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-nested-capacity-cancel" source native)
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "runtime-nested-capacity-cancel"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``cancellation reclaims resource-bearing list owners``() =
@@ -168,7 +172,11 @@ export func Main(in storage: Allocator): i32 {
         let native =
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static SIZE_T next_offset; static int bodies; static int afters; static int cleanups; void mark_body(void) { bodies += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(int value) { cleanups += 1; } int body_count(void) { return bodies; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; SIZE_T aligned = (bytes + 15) & ~((SIZE_T)15); if (aligned > sizeof(backing) - next_offset) return (void*)0; void* result = backing + next_offset; next_offset += aligned; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-list-owner-cancel" source native)
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "runtime-list-owner-cancel"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``cancellation after a completed child reuses its slot and cleans once``() =
@@ -243,7 +251,11 @@ export func Main(in storage: Allocator): i32 {
         let native =
             "static int firsts; static int afters; static int cleanups; void mark_first(void) { firsts += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(void) { cleanups += 1; } int first_count(void) { return firsts; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; }"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-cancel-after-child" source native)
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "runtime-cancel-after-child"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``Trap does not run controlled async cleanup``() =
@@ -297,7 +309,9 @@ export func Main(in storage: Allocator): i32 {
                 $"extern int open(const char*, int, int); extern long write(int, const void*, unsigned long); extern int close(int); void mark_cleanup(void) {{ char byte = 1; int file = open(\"{markerForC}\", 577, 0600); if (file >= 0) {{ write(file, &byte, 1); close(file); }} }}"
 
         try
-            Assert.NotEqual(0, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-trap-no-cleanup" source native)
+            RuntimeSupport.buildAndRunRuntimeWithNative "runtime-trap-no-cleanup" source native (fun exitCode ->
+                Assert.NotEqual(0, exitCode))
+
             Assert.False(File.Exists marker)
         finally
             if File.Exists marker then
@@ -395,7 +409,11 @@ export func Main(in storage: Allocator): i32 {
         let native =
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32864]; static int cleanups; static int trace; void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-field-qualified-rollback" source native)
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "runtime-field-qualified-rollback"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Fact>]
     member _.``post-resume checked bounds Panic cleans owned state exactly once``() =
@@ -460,4 +478,8 @@ export func Main(in storage: Allocator): i32 {
         let native =
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static int cleanups; void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunRuntimeWithNative "runtime-checked-panic-cleanup" source native)
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "runtime-checked-panic-cleanup"
+            source
+            native
+            (RuntimeSupport.expectExit 42)

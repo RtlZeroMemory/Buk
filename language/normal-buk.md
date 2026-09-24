@@ -68,15 +68,18 @@ failure hints are a designed completion, not a source obligation.
 
 ## Accepted additions are still separate from current source
 
-The [September proposal matrix](../roadmap/history/fable-design-reassessment-2026-09-14.md)
-records bits, value ranges/slices, early-exit pattern bindings, callable result
-relations and restricted-construction aggregates as designed delivery targets.
-Do not emit their new syntax before their capability evidence lands.
-Restricted value-if retains its human comparison gate. There is no general tail
-block, ternary, local using declaration, universal propagation token, automatic
-resource destructor tier or Operation.Map.
+Bits, value ranges/slices, early-exit pattern bindings and
+restricted-construction aggregates from the
+[September proposal matrix](../roadmap/history/fable-design-reassessment-2026-09-14.md)
+are admitted source within the bounds their capability rows record. Callable
+result relations remain designed; do not emit their syntax before the capability
+ledger records them as implemented. Value `if` and value blocks follow the
+[ratified conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks)
+and are likewise not emitted before their ledger row is implemented. There is no
+general tail block, ternary, local using declaration, universal propagation
+token, automatic resource destructor tier or Operation.Map.
 
 Named slots are already `value: T` and `Field: T;`, with `in storage: Allocator`
 and `using capability: C` at declarations. Calls still use `in: arena`. Inferred
 names and implicit receivers gain no mandatory type annotations. Callable
-result-contract completion remains S13.
+result-contract completion remains designed.

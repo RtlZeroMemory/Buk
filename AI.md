@@ -288,15 +288,17 @@ FFI treaty facts when the compiler can explain them.
 ## Programmer entry reference
 
 Start ordinary source work with [Normal Buk](language/normal-buk.md), then the
-exact topic owner and implemented capability evidence. The
+exact topic owner and implemented capability evidence. Ranges and slices,
+negated-pattern early exit (`is not`), integer bit operations, finite scalar
+enums, sealed restricted-construction aggregates and name-first declarations are
+admitted source; their capability ledger rows state the bounded evidence (for
+example, Linux native is not claimed). Callable result relations and named
+opaque representations remain designed: do not emit them. The
 [2026-09-14 proposal matrix](roadmap/history/fable-design-reassessment-2026-09-14.md)
-separates accepted future source from current admission. Do not teach a proposed
-range, negated-pattern, callable relation or opaque-aggregate form as executable
-before its lane publishes. Preserve principal expected-type .Case inference.
+records the history of these additions. Preserve principal expected-type .Case
+inference.
 
-The subsequent [CORE-DECLARATIONS-001 name-first amendment](roadmap/history/name-first-declarations-plan.md)
-sets the final named-slot spelling to `name: Type`, including
-`in storage: Allocator`. It is scheduled as S12 after S11, test-suite integration
-and the [compiler-throughput gate](roadmap/history/development-throughput-plan.md); do not emit it as
-current executable syntax before admission. S13 then completes callable
-relations/resource lending on that surface. Keep inferred types/modes concise.
+Named slots are `name: Type`, including `in storage: Allocator`; old type-first
+named slots are rejected (the
+[name-first amendment](roadmap/history/name-first-declarations-plan.md) records
+the migration). Keep inferred types/modes concise.

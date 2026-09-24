@@ -551,7 +551,7 @@ The published subset is the input. The table defines destinations for existing a
 | Future query incrementality | Existing QueryExecutor and CompilerSession with exact dependency keys | Module extraction alone does not claim body queries or invalidation completeness |
 | Future Runtime/platform/distribution | Existing runtime, Codegen, Projection and host owners for their actual obligations | Independent native/fresh-process qualification; no capability completion from file movement |
 
-No files, states, callback schedulers or stubs are created for any absent feature in this table. ExpressionInference may extract existing inference; it does not implement the deferred whole-call/ready-callback or delayed-defaulting amendments. Scratch remains absent until its separate goal. The existing restricted-if human evidence gate and all language freezes remain in force. Refactor inconvenience is not a reason to reopen them.
+No files, states, callback schedulers or stubs are created for any absent feature in this table. ExpressionInference may extract existing inference; it does not implement the deferred whole-call/ready-callback or delayed-defaulting amendments. Scratch remains absent until its separate goal. The existing restricted-if human evidence gate (since superseded by decision D3 in the [decision log](../../development/decision-log.md)) and all language freezes remain in force. Refactor inconvenience is not a reason to reopen them.
 
 ## 7. Ordered implementation program
 

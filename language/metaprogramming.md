@@ -754,15 +754,23 @@ eager generic/HKT instantiation enumeration.
 
 ## Delivery
 
-Implementation proceeds vertically:
+The compiler-known derives (`From`, `Eq`, `Hash`, `Ord`, later `Clone` and
+`Format`) do not depend on the meta chain below. They are ordinary generated
+declarations under the same derivation law and precede it
+([decision D4](../development/decision-log.md#language-decisions)). User meta
+later re-expresses the same derives, and the compiler-owned generator is then
+removed.
+
+The general meta chain proceeds vertically:
 
 ```text
 ordinary dual-use const evaluation
   -> request/receipt/origin/budget + immutable rounds
-  -> typed metadata + compiler-known derives
+  -> typed metadata
   -> restricted user derive + TypeView V1 + quote + Declarations
   -> generated admission/projection/structured diagnostics
   -> serious BinaryCodec/@derive(From) dogfood
+  -> user-meta re-expression of the compiler-known derives (compiler generator removed)
   -> provider expression V1
   -> expand + PackageSet + indexed queries
   -> logical Artifacts + MetaInput
@@ -778,7 +786,9 @@ changing this architecture.
 ## Range example status
 
 Range expressions such as `for value in 0..256` are admitted source. Examples in
-this document that use value-producing `if` follow decision D3 and become
-admitted with SYNTAX-ERGO-001.
+this document that use value-producing `if` follow the ratified
+[conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks)
+and are designed source until the language capability ledger records them as
+implemented.
 General const/meta capability remains separate from the bounded scalar/extent
 evaluator and range implementation; neither is evidence for the other.

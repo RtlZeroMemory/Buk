@@ -1,8 +1,17 @@
 // corpus: fail
-// expect-error: SYN019 @ 11:17
-// expect-error: SYN013 @ 11:20
-// An if expression in value position is not admitted syntax. The parser currently reports
-// SYN019 at the `if` and a recovery cascade of SYN013/SYN019 through the rest of the statement.
+// expect-error: SYN019 @ 20:17
+// expect-error: SYN013 @ 20:20
+// expect-error: SYN013 @ 20:25
+// expect-error: SYN013 @ 20:30
+// expect-error: SYN019 @ 20:32
+// expect-error: SYN013 @ 20:37
+// expect-error: SYN013 @ 20:41
+// expect-error: SYN019 @ 20:42
+// expect-error: SYN013 @ 21:5
+// An if expression in value position is not admitted syntax yet. The parser reports SYN019 at
+// the `if` and then a recovery cascade of SYN013/SYN019 through the rest of the statement; the
+// whole multiset is pinned so a change in recovery shows up here. When value `if` is admitted
+// (decision D3), this case becomes a run case.
 module Main;
 
 export func Main(): i32

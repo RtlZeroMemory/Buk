@@ -5,7 +5,7 @@
 | Lane | L2 |
 | Minimum review tier | C |
 | Depends on | none |
-| Unblocks | HASH-001 (64-bit hashing), FLOAT-001, TEXT-001 (u64 formatting), PARSE-001, Std HANDLE/size/time types |
+| Unblocks | HASH-001 (64-bit hashing), FLOAT-001, RAWSTORAGE-001, STRING-001 (`Rune`), TEXT-001 (u64 formatting), PARSE-001, Std HANDLE/size/time types |
 | Decisions | P2 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -18,7 +18,8 @@ The admitted integer set is `i8 i16 i32 i64 u8 u16 u32 u64 isize usize`.
 
 ## Why now
 
-Only `i32 i64 u8 u16 u32 usize` exist (`BodyBinding.fs:155-169`; the
+Only `i32 i64 u8 u16 u32 usize` exist (`tryOrdinaryInteger` in
+`src/Buk.Semantics/Binding/BodyBinding.fs`; the
 `scalar-types` family in `status/compiler-primitives.json`). As a result:
 - there is no `u64`, so hashing is an opaque `i32`;
 - Windows `HANDLE` is typed `i64`;
@@ -61,8 +62,9 @@ Floats (FLOAT-001), formatting (TEXT-001), 128-bit if split out.
 
 ## Design notes and known code sites
 
-- Builtins: `src/Buk.Semantics/Builtins.fs` and `SemanticContext.fs:13-60`.
-- Numeric admission: `BodyBinding.fs:155-169`, `src/Buk.Compiler/NumericPolicy*.fs`
+- Builtins: `src/Buk.Semantics/Builtins.fs` and the `BuiltinTypes` record in
+  `src/Buk.Semantics/SemanticContext.fs`.
+- Numeric admission: `tryOrdinaryInteger` in `BodyBinding.fs`, `src/Buk.Compiler/NumericPolicy*.fs`
   (literal tokens), the constant evaluator (`language/types.md` "checks each
   integer operation at its bound width").
 - ABI: `src/Buk.Codegen/AbiPlan.fs`, `LayoutPlan.fs`. LLVM:

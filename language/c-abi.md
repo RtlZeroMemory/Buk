@@ -18,6 +18,10 @@ C.Float      C.Double
 C.WChar      C.Bool
 ```
 
+`C` is a reserved declaration name: a declaration named `C` is rejected, so
+every `C.*` path denotes the compiler-owned C ABI identity
+([decision D11](../development/decision-log.md#language-decisions)).
+
 `C.LongDouble` exists only for target/classifier combinations with implemented
 lowering and cross-language evidence. Fixed-width typedefs may use Buk `i32`,
 `u64`, and peers. C `long`, `wchar_t`, booleans, enums, and platform typedefs

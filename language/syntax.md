@@ -9,8 +9,9 @@ General block-tail returns do not exist; a narrow expression body is allowed.
 
 Current `if` is statement control; `match` produces values. Value `if`,
 value-position blocks and `_ = expression;` are
-[ratified](control-patterns.md#conditional-expressions-and-value-blocks) (D3) and
-admitted when SYNTAX-ERGO-001 lands.
+[ratified design](control-patterns.md#conditional-expressions-and-value-blocks)
+([decision D3](../development/decision-log.md#language-decisions)); they are
+admitted when the language capability ledger records them as implemented.
 
     func Main(): i32
     {

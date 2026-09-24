@@ -5,7 +5,7 @@
 | Lane | S |
 | Minimum review tier | B |
 | Depends on | none; EXEC-ERGO-001 removes `await` at call sites when it lands |
-| Unblocks | FLAGSHIP-001, idiomatic data processing |
+| Unblocks | FLAGSHIP-001, idiomatic data processing, ERROR-COMPOSE-001 (adapter consumers) |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -14,7 +14,7 @@
 
 The one Iterator gets the adapters and terminals programs use daily. Today only
 `Map`, `Filter`, `MapError` and `Collect` exist
-(`lib/Std.Kernel/src/kernel.buk:216-420`), and a fixture named "filter-map-fold"
+(the `Iterator` interface in `lib/Std.Kernel/src/kernel.buk`), and a fixture named "filter-map-fold"
 folds by hand.
 
 ## Scope

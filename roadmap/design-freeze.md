@@ -9,6 +9,9 @@ on 2026-09-05. Their canonical topic owners now include the product objective,
 captured lock policy, timeout results, library artifact/trust contract, compiler
 service/work bounds and product qualification. The restricted-if experiment is
 accepted with its readability gate; it is not yet admitted source syntax.
+(Superseded 2026-09-24: decision D3 in the
+[decision log](../development/decision-log.md) ratifies value `if` and
+withdraws the readability gate.)
 The [roadmap](roadmap.md) owns the reconciled compiler-first execution order.
 No implementation/evidence state advances merely because design is ratified.
 
@@ -262,7 +265,8 @@ capability rows retain designed states until real implementation/evidence.
 
 This is a bounded design amendment, not reopening settled ownership or source
 doctrine. Keep explicit MustDrop/Discharge, inferred public contracts with
-optional pins, orthogonal effects/authority, and the restricted-if human gate.
+optional pins, orthogonal effects/authority, and the restricted-if human gate
+(superseded by decision D3).
 The narrow structural-range numeric exception activates only through its atomic
 compiler-policy/standard/skill/source migration. Current strict policy remains.
 
@@ -278,7 +282,8 @@ inference and storage semantics remain frozen.
 new callable/API breadth; the former callable/resource S12 moves to S13.
 Current source stays on the old grammar until that publication. No permanent
 dual syntax or extra human approval gate is added to this owner-authorized
-change; restricted-if's separate human evidence requirement is unaffected.
+change; restricted-if's separate human evidence requirement is unaffected
+(that requirement is itself superseded by decision D3).
 
 ## Claude follow-up — N1–N12
 

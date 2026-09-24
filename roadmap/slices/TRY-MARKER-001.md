@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C |
-| Depends on | SYNTAX-ERGO-001 (lane order), DIAG-002 (fix-it infrastructure helps) |
+| Depends on | SYNTAX-ERGO-001 (lane order); DIAG-002 fix-it support is helpful, not required (roadmap table) |
 | Unblocks | readable failure paths; failure-site tooling becomes optional polish |
 | Decisions | D1 |
 | Profile | stdlib-core |
@@ -35,11 +35,23 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
     raised inside the catch arms propagates;
   - `try await op` awaits and then propagates;
   - `await try` is rejected as meaningless.
-- Resolve both of these in the design gate and state the results in
+- Edge rules already stated in `language/failure.md` (decision D1):
+  - `try f()` where `f(): Result[A, E1] fails E2` covers the call's failure
+    edge only: it propagates E2 and yields the `Result[A, E1]`. Re-entering the
+    Result needs a second `try`: `try (try f())`. `try` re-enters a `Result`
+    only when its operand has no failure edge;
+  - a `try` whose operand has no failure edge and is not a `Result` is
+    redundant and gets a canonical-fix warning that removes it;
+  - `try` inside a closure body propagates to the closure's own callable
+    failure contract, never to the enclosing function.
+- Resolve these in the design gate and state the results in
   `language/failure.md`:
   - whether `try` is required for `fail` inside `catch` arms (recommended:
     not required; `fail` is itself explicit);
-  - whether generic callees with `fails Never` require it (they must not).
+  - whether generic callees with `fails Never` require it (they must not);
+  - whether redundancy is judged before or after generic substitution
+    (recommended: before, on the contract visible at the call site, so a `try`
+    over a call whose failure type is a generic parameter is never redundant).
 
 ## Scope
 
@@ -63,8 +75,9 @@ warning mode).
   (`src/Buk.Semantics/Binding/BodyBinding.fs`, call paths) and in function
   summaries (`FunctionSummaries.fs`).
 - **Fix-its:** `src/Buk.Compiler/CanonicalFixes.fs` hosts canonical fixes. Reuse
-  it, but note it recompiles the whole program per candidate
-  (`CanonicalFixes.fs:439,509`). Batch the fixes.
+  it, but note it recompiles the whole program per candidate (a fresh
+  `CompilerSession` per candidate in `authenticatedIteratorRelationFixes` and
+  `authenticatedBodyRelationFixes`). Batch the fixes.
 - **Embedded test sources:** 1,800+ Buk programs are embedded in F# test strings.
   Migrate them by parsing each embedded program with the compiler's parser,
   applying the fixes and writing the result back. Never use a regex over F#.
@@ -76,6 +89,15 @@ warning mode).
 - `try` on a `Result` still consumes non-Copy results (existing rule).
 - `try` inside a `catch` arm, `try await`, and `try` in a value `if` all behave
   as specified.
+- `try f()` on `f(): Result[A, E1] fails E2` propagates only E2 and yields the
+  Result; `try (try f())` propagates both; a single `try` never re-enters the
+  Result (run cases for each failure and the success path).
+- A redundant `try` (no failure edge, not a Result) produces the canonical-fix
+  warning, and the fix removes it without changing behavior; a `try` over a
+  generic-parameter failure type produces no warning.
+- A `try` inside a closure body makes the closure's callable contract fallible;
+  the enclosing function needs its own `try` (or `catch`/`attempt`) where it
+  calls the closure, and a missing one is rejected.
 - A private helper with inferred failure type still works.
 - Source-free consumers: `.bki` needs no change, because `try` is call-site only.
   Verify that imported failing functions require `try` too.

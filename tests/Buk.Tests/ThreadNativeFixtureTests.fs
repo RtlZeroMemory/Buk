@@ -4,8 +4,9 @@
 // Links allocator, thread-start and trace fixtures to force Scope allocation/start rejection, Spawn
 // allocation/platform rejection, rejected Work cleanup and exact pattern/loop cleanup traces.
 // Why and how:
-// RuntimeSupport.buildAndRunThreadWithNative owns each root through Helpers.withArtifactRoot and
-// deletes it after the run, so this class runs as its own parallel collection without leaving outputs.
+// RuntimeSupport.buildAndRunThreadWithNative owns each root through Helpers.withArtifactRoot, checks
+// the exit code inside it and deletes it after a passing run, so this class runs as its own parallel
+// collection without leaving outputs while a failing run keeps its package for diagnosis.
 // Class-level Category and Slice traits keep the runtime filters that selected these cases.
 namespace Buk.Tests
 
@@ -22,13 +23,11 @@ type ThreadNativeFixtureTests() =
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread Scope allocation failure discharges the uninvoked body``() =
-        let result =
-            RuntimeSupport.buildAndRunThreadWithNative
-                "thread-scope-allocation-rejected"
-                "@link(test) module Main; import Std.Kernel.{Discharge}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32] { func Discharge(take body: (scoped func take(change ThreadScope[i32]) fails i32)) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take resource: Resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in storage: Allocator): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => Counts(), }; }"
-                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; static int cleanups; int body_count(void) { return bodies; } int cleanup_count(void) { return cleanups; } int mark_body(void) { bodies += 1; return bodies; } int mark_cleanup(void) { cleanups += 1; return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
-
-        Assert.Equal(1, result)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "thread-scope-allocation-rejected"
+            "@link(test) module Main; import Std.Kernel.{Discharge}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32] { func Discharge(take body: (scoped func take(change ThreadScope[i32]) fails i32)) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take resource: Resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in storage: Allocator): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => Counts(), }; }"
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; static int cleanups; int body_count(void) { return bodies; } int cleanup_count(void) { return cleanups; } int mark_body(void) { bodies += 1; return bodies; } int mark_cleanup(void) { cleanups += 1; return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+            (RuntimeSupport.expectExit 1)
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread Scope start rejection returns work and records one ordered event``() =
@@ -38,13 +37,11 @@ type ThreadNativeFixtureTests() =
             else
                 "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char first[16384]; __declspec(align(16)) static unsigned char second[16384]; static int allocations; static int starts; static int frees; static int works; int start_count(void) { return starts; } int free_count(void) { return frees; } int work_count(void) { return works; } int mark_work(void) { works += 1; return works; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(first)) return (void*)0; allocations += 1; return allocations == 1 ? first : second; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int pthread_create(unsigned long* thread, const void* attributes, void* (*entry)(void*), void* context) { (void)thread; (void)attributes; (void)entry; (void)context; starts += 1; return 77; }"
 
-        let result =
-            RuntimeSupport.buildAndRunThreadWithNative
-                "thread-scope-start-rejected"
-                "@link(test) module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func work_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_work(): i32 [noalloc, no_panic, no_trap]; func Ignore() { return; } func Child(): Unit fails i32 { let marked = unsafe \"observe returned work\" { mark_work() }; return; } func Invoke(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Invoke(take failure.Work), .Capacity(failure) => Invoke(take failure.Work), }; } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in storage: Allocator): i32 fails AllocError { return Consume(take Scope[i32](1, Body, in: storage)); } export func Main(in storage: Allocator): i32 { let events = Run() catch { _ => 0, }; let starts = unsafe \"observe rejected start\" { start_count() }; let frees = unsafe \"observe scope storage reclaim\" { free_count() }; let works = unsafe \"observe returned work invocation\" { work_count() }; return events * 1000 + starts * 100 + frees * 10 + works; }"
-                native
-
-        Assert.Equal((if OperatingSystem.IsWindows() then 2121 else 73), result)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "thread-scope-start-rejected"
+            "@link(test) module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func work_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_work(): i32 [noalloc, no_panic, no_trap]; func Ignore() { return; } func Child(): Unit fails i32 { let marked = unsafe \"observe returned work\" { mark_work() }; return; } func Invoke(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Invoke(take failure.Work), .Capacity(failure) => Invoke(take failure.Work), }; } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in storage: Allocator): i32 fails AllocError { return Consume(take Scope[i32](1, Body, in: storage)); } export func Main(in storage: Allocator): i32 { let events = Run() catch { _ => 0, }; let starts = unsafe \"observe rejected start\" { start_count() }; let frees = unsafe \"observe scope storage reclaim\" { free_count() }; let works = unsafe \"observe returned work invocation\" { work_count() }; return events * 1000 + starts * 100 + frees * 10 + works; }"
+            native
+            (RuntimeSupport.expectExit (if OperatingSystem.IsWindows() then 2121 else 73))
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread allocation rejection returns invokable Work without starting a child``(snapshot: bool) =
@@ -67,13 +64,11 @@ type ThreadNativeFixtureTests() =
             else
                 source
 
-        let result =
-            RuntimeSupport.buildAndRunThreadWithNative
-                "thread-allocation-rejected"
-                source
-                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int allocations; static int frees; int allocation_count(void) { return allocations; } int free_count(void) { return frees; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; allocations += 1; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; }"
-
-        Assert.Equal(42, result)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "thread-allocation-rejected"
+            source
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int allocations; static int frees; int allocation_count(void) { return allocations; } int free_count(void) { return frees; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; allocations += 1; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; }"
+            (RuntimeSupport.expectExit 42)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread platform rejection returns Work and reclaims caller storage``(snapshot: bool) =
@@ -102,10 +97,11 @@ type ThreadNativeFixtureTests() =
             else
                 source
 
-        let result =
-            RuntimeSupport.buildAndRunThreadWithNative "thread-platform-rejected" source native
-
-        Assert.Equal(42, result)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "thread-platform-rejected"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     [<InlineData("match", 1)>]
@@ -133,7 +129,11 @@ type ThreadNativeFixtureTests() =
         let native =
             $"typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int calls, cleans, bad_order; int cleaned(void) {{ cleans += 1; return 0; }} int next_case(void) {{ calls += 1; if (calls > 1 && cleans != 1) bad_order = 1; return calls == 1 ? {choice} : 0; }} int result(void) {{ return cleans == {expectedCleanups} && calls == {expectedCalls} && !bad_order ? 42 : 0; }} void* GetProcessHeap(void) {{ return (void*)1; }} void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {{ return (void*)0; }} void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {{ return (void*)0; }} int HeapFree(void* heap, DWORD flags, void* value) {{ return 1; }}"
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunThreadWithNative "pattern-control-cleanup" source native)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "pattern-control-cleanup"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread rejected Work cleans captured resource without invoking body``(platform: bool) =
@@ -147,4 +147,8 @@ type ThreadNativeFixtureTests() =
                else
                    "void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { allocations += 1; return (void*)0; } int result(void) { return returned_live && cleans == 1 && bodies == 0 && allocations == 1 && starts == 0 && frees == 0 ? 42 : 0; }")
 
-        Assert.Equal(42, RuntimeSupport.buildAndRunThreadWithNative "thread-rejected-capture-cleanup" source native)
+        RuntimeSupport.buildAndRunThreadWithNative
+            "thread-rejected-capture-cleanup"
+            source
+            native
+            (RuntimeSupport.expectExit 42)

@@ -63,17 +63,28 @@ the current execution contract, not AGENTS.md.
 For ambiguity, read the owning documents and trace existing callers, projection
 and tests first. Distinguish missing implementation from missing design. If
 research leaves multiple materially different semantics, a conflict or an
-unstated authority/error/lifetime/API behavior, ask the coordinator or owner
-before implementing that choice. Continue independent work. Routine internal
-choices that preserve the settled contract need no confirmation. Silence,
-implementation convenience and a green test are not semantic decisions.
+unstated authority/error/lifetime/API behavior, the choice follows the
+[decision log](decision-log.md#how-decisions-are-made) process:
 
-Record material interpretations and their source or explicit decision in the
-existing slice acceptance/progress record; no separate decision system is needed.
-Derive positive and negative cases from the contract, not from the behavior of
-the proposed implementation. Unresolved semantic choices block dependent
-implementation/acceptance, not unrelated progress. Approved design changes update
-their canonical owners and evidence together; never silently lower acceptance.
+- record a `proposed` entry with the options, a recommended default and the
+  slices it blocks;
+- continue independent work meanwhile;
+- the default ratifies automatically 48 hours after it was recorded unless the
+  owner objects, and dependent work may then use it;
+- a choice that fixes irreversible public semantics waits for explicit owner
+  ratification instead.
+
+Routine internal choices that preserve the settled contract need no entry.
+Silence without a recorded default, implementation convenience and a green test
+are not semantic decisions.
+
+Record material interpretations of the settled contract, with their source, in
+the slice spec or its acceptance record; decisions themselves live only in the
+decision log. Derive positive and negative cases from the contract, not from the
+behavior of the proposed implementation. Unresolved semantic choices block
+dependent implementation/acceptance, not unrelated progress. Approved design
+changes update their canonical owners and evidence together; never silently
+lower acceptance.
 
 A compiler failure after feature implementation requires a strategic owner fix:
 trace the invariant from its producer through normalization, transport,
@@ -135,8 +146,11 @@ slice-start (worktree + slice/<id> branch from origin/main)
 
 The main-checkout route (`publish` commits an uncommitted candidate on local
 `main` and pushes) remains available for coordinator reconciliations. If
-`origin/main` advanced, rebase the slice branch, rerun affected tests, have
-reviewers re-acknowledge the surfaces the rebase touched, and validate again.
+`origin/main` advanced, rebase the slice branch and rerun affected tests. A
+rebase creates a new candidate: reviewers issue new reports naming the rebased
+candidate's `treeIdentity` from `identity` (short, delta-scoped reports are
+fine), then write a new attestation and validate again. Every final report
+contains the tree identity it reviewed.
 CI or nightly jobs invoke the same harness profiles and validate the same
 receipts. They do not invent another gate or truth system.
 

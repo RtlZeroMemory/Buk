@@ -41,7 +41,8 @@ If a requirement is ambiguous:
 - Research it against the canonical sources first.
 - If a material semantic choice is still open, add a `proposed` entry with a
   recommended default to the [decision log](development/decision-log.md). It
-  auto-ratifies after 48 hours without objection.
+  auto-ratifies after 48 hours without objection, except that a choice fixing
+  irreversible public semantics waits for explicit owner ratification.
 - Continue independent work meanwhile.
 - Routine choices within a settled contract are yours to make.
 

@@ -301,9 +301,9 @@ backing is invented to make a case eligible. Invalid construction diagnoses at
 the case and source type. Duplicate-source checking uses normalized identities,
 including aliases and generic substitution. This payload-preservation guarantee
 belongs to the generated wrapper, not every handwritten From implementation.
-Deliver From as the first useful
-derive after the existing evaluator, semantic-view and generated-admission
-prerequisites; provider expressions and package-wide expansion are not required.
+The compiler-known From derive requires only ordinary generated admission; it
+does not depend on user meta, provider expressions or package-wide expansion
+([decision D4](../development/decision-log.md#language-decisions)).
 
 The derive does not alter Buk's failure-conversion law: only one visible direct
 `From[Source]` edge may participate in implicit typed-failure propagation. No

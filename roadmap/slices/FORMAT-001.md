@@ -29,6 +29,9 @@ f5330a9) is rebased onto current `origin/main`, reviewed and landed.
 ## Acceptance
 
 - Idempotent on the whole repository.
+- Idempotent on every syntax form admitted before it lands, including value
+  `if`, value-position blocks and `_ =` if SYNTAX-ERGO-001 landed first (that
+  slice records formatter idempotence as this slice's obligation).
 - Comments preserved.
 - A syntax-error file is left unchanged with a diagnostic.
 

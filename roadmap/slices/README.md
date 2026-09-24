@@ -20,13 +20,17 @@ point. Rebase onto `origin/main` before landing.
 | **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | NIGHTLY-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
 | **F: flagship application** | `dogfood/` | FLAGSHIP-001 (continuous) |
 
-Cross-lane dependencies are listed in each spec. When two lanes must touch the
-same file (commonly `src/Buk.Semantics/Binding/BodyBinding.fs`), the later
-lander rebases; keep such edits small and local, and never reformat unrelated
-code. BINDER-SPLIT-001 runs only when L1/L2 have no slice in flight.
+Cross-lane prerequisites are owned by the table in the
+[roadmap](../roadmap.md#lanes); each spec's "Depends on" field must agree with
+that table, and a change updates the table and the affected specs together.
+When two lanes must touch the same file (commonly
+`src/Buk.Semantics/Binding/BodyBinding.fs`), the later lander rebases; keep such
+edits small and local, and never reformat unrelated code. BINDER-SPLIT-001 runs
+only when L1/L2 have no slice in flight.
 
-Parked or frozen (do not start without an owner decision): D10 distribution
-(branch `codex/d10-source-free-libraries` at 4052722, parked by P7),
+Parked or frozen (do not start without an owner decision): DIST-001
+(source-free distribution, formerly "D10"; branch
+`codex/d10-source-free-libraries` at 4052722, parked by P7),
 BKI-INFERENCE-001 (frozen by P4), COMPILER-PERF-001 (partial wins merge
 through REF-ASSEMBLY-001 per P8), open sums, generative domains, SIMD,
 LTO/PGO, general Meta (Era 4).

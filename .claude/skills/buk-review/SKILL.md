@@ -51,6 +51,9 @@ They must not edit tracked files.
   fix.
 - Send the affected reviewer only the repair diff and the finding to recheck. Do
   not reopen whole surfaces for small edits.
+- Every report names the tree identity it reviewed. A fix or a rebase changes
+  the identity: the reviewer's recheck is a new report (it may be scoped to the
+  delta) that names the new tree identity.
 - Round cap: a slice not clear after two rounds is split (W4). Land the clear
   part and write a follow-up spec for the rest.
 
@@ -88,5 +91,11 @@ They must not edit tracked files.
 - **Lenses.** Collectively cover `correctness` and `architecture`. Also cover
   `buk-source-ergonomics` when Buk source, language docs or standards changed,
   and `harness` when `tools/` or the workflow/validation policy changed.
+- **Reports and reviewers.** Every final report file contains the candidate's
+  full `treeIdentity`; after a fix or rebase the recheck is a new report naming
+  the new identity. Each `reviewer` is one string without control or format
+  characters, and names must be distinct ignoring case. The harness compares
+  tier, reviewer names, lenses, verdicts and paths ordinally: `tier` is exactly
+  `A`, `B` or `C`, and invisible characters (U+00AD, U+200B) count.
 - **Honesty.** Name reviewers by their real model and agent. Never author a
   report yourself and label it independent. A missing review blocks landing.
