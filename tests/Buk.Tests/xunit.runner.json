@@ -1,5 +1,5 @@
 {
   "parallelizeAssembly": false,
   "parallelizeTestCollections": true,
-  "maxParallelThreads": 8
+  "maxParallelThreads": 12
 }

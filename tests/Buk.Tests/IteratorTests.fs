@@ -630,8 +630,7 @@ export func Main(in storage: Allocator): i32
     member _.``file read parse Collect matches an explicit loop on both source forms``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "s11-file-collect-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot "s11-file-collect"
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
