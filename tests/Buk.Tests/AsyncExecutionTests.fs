@@ -271,7 +271,6 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
             |> Helpers.get
             |> Hir.lower
@@ -514,7 +513,6 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
             |> Helpers.get
             |> Hir.lower

@@ -160,6 +160,64 @@ module Diagnostics =
             $"{location.File}:{location.Line}:{location.Column}: {diagnostic.Id} [{diagnostic.Stage}] {diagnostic.Message}{excerpt source range location}{related}{notes}"
         | _ -> render diagnostic
 
+    /// The member files of a package, as diagnostic sources keyed by their member file ids.
+    let packageSources (sources: PackageSources) =
+        PackageSources.members sources
+        |> List.map (fun member' ->
+            { SourceFile = member'.Path
+              Content = member'.Source })
+
+    /// Finds the source a diagnostic's file id names among `sources`.
+    let lookup (sources: DiagnosticSource list) fileId =
+        sources |> List.tryFind (fun source -> Text.fileId source.Content = fileId)
+
+    /// Moves a diagnostic from a multi-member package's composite source space to the member
+    /// file that contains its primary range. Related ranges in that file are kept; others become
+    /// located notes. Diagnostics of a one-member package are unchanged.
+    let localize (sources: PackageSources) (diagnostic: Diagnostic) =
+        match diagnostic.FileId, diagnostic.Range with
+        // A producer marks a problem without a source location by giving it no file; in a
+        // multi-member package it is reported against the package manifest.
+        | None, _ when PackageSources.isComposite sources ->
+            let note = $"package: {PackageSources.manifest sources}"
+
+            if List.contains note diagnostic.Notes then
+                diagnostic
+            else
+                { diagnostic with
+                    Notes = diagnostic.Notes @ [ note ] }
+        | Some fileId, Some range when PackageSources.isComposite sources && fileId = PackageSources.fileId sources ->
+            match PackageSources.localize range sources with
+            | None -> diagnostic
+            | Some(member', local) ->
+                let related =
+                    diagnostic.Related
+                    |> List.map (fun related ->
+                        match PackageSources.localize related.Span sources with
+                        | Some(owner, local) when owner.RelativePath = member'.RelativePath ->
+                            Choice1Of2 { related with Span = local }
+                        | Some(owner, local) ->
+                            let line, column = Text.lineAndColumn local.Start owner.Source
+                            Choice2Of2 $"{related.Label}: {owner.RelativePath}:{line}:{column}"
+                        | None ->
+                            Choice2Of2 $"{related.Label}: package offset {related.Span.Start}+{related.Span.Length}")
+
+                { diagnostic with
+                    FileId = Some(Text.fileId member'.Source)
+                    Range = Some local
+                    Related =
+                        related
+                        |> List.choose (function
+                            | Choice1Of2 range -> Some range
+                            | Choice2Of2 _ -> None)
+                    Notes =
+                        diagnostic.Notes
+                        @ (related
+                           |> List.choose (function
+                               | Choice2Of2 note -> Some note
+                               | Choice1Of2 _ -> None)) }
+        | _ -> diagnostic
+
     let order diagnostics =
         diagnostics
         |> List.sortBy (fun value ->

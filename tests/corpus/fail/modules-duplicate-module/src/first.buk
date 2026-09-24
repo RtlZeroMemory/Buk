@@ -1,0 +1,3 @@
+module Parts.Same;
+
+internal const One: i32 = 1;

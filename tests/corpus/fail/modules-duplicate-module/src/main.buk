@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM360 @ src/second.buk:1:8
+// Two selected files cannot declare the same module name.
+module Main;
+
+export func Main(): i32
+{
+    return 42;
+}

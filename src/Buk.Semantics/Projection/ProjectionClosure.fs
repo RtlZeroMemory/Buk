@@ -43,7 +43,7 @@ module internal ProjectionClosure =
         =
         ProjectionSourceIndex.prepare package builtins externalDeclarations externalGenerics hirProgram boundModule
         |> Result.bind (fun source ->
-            let prefix = source.Prefix
+            let prefix = ProjectionSourceIndex.aliasPrefix source.Prefixes
             let typeKeys = source.TypeKeys
             let externalDeclarationKeys = source.ExternalDeclarationKeys
             let importedFunctions = source.ImportedFunctions
@@ -771,7 +771,7 @@ module internal ProjectionClosure =
                                               boundModule.TypeAliases
                                               |> List.filter _.Exported
                                               |> List.map (fun alias ->
-                                                  stable $"{prefix}/alias/{alias.Name}"
+                                                  stable $"{prefix alias.Name}/alias/{alias.Name}"
                                                   |> Result.defaultWith (fun _ -> invalidOp "invalid alias key"))
                                           yield!
                                               projectedFunctions

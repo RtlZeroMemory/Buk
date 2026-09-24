@@ -250,8 +250,35 @@ module internal BodyBinding =
             let bodyFindTypeDefinition: TypeId -> Result<SemanticTypeDefinition option, Diagnostic list> =
                 (DeclarationCompletion.findDefinition declarationState bindInitializer)
 
-            let bodyIsLocalType =
-                DeclarationIndex.isLocalType declarationState.Names declarationState.SourceApplications
+            // Module authority (sealed/opaque construction, extraction and mutation) belongs to the
+            // declaring module, not to every module of the package.
+            let bodyIsLocalType typeId =
+                DeclarationIndex.isLocalType declarationState.Names declarationState.SourceApplications typeId
+                && (DeclarationIndex.localTypeHeader declarationState.Names declarationState.SourceApplications typeId
+                    |> Option.forall (fun owner ->
+                        ModuleScope.sameModule declarationState.Scope owner.Syntax.Range header.Syntax.Range))
+
+            // A module-private type's representation (fields, cases, construction, patterns and
+            // updates) is visible only in its declaring module.
+            let bodyPrivateRepresentation typeId range =
+                match
+                    DeclarationIndex.localTypeHeader declarationState.Names declarationState.SourceApplications typeId
+                with
+                | Some owner when
+                    Visibility.ofKeyword owner.Syntax.Visibility = PrivateVisibility
+                    && not (ModuleScope.sameModule declarationState.Scope owner.Syntax.Range header.Syntax.Range)
+                    ->
+                    // A use whose type name was already rejected at this position reports once.
+                    ModuleScope.reportedAt declarationState.Scope range.Start
+                    |> Option.orElseWith (fun () ->
+                        Some(
+                            ModuleScope.representationDiagnostic
+                                declarationState.Scope
+                                owner.Name
+                                owner.Syntax.Range
+                                range
+                        ))
+                | _ -> None
 
             let bodyRequestCallableType: CallableContract -> TypeId =
                 (DeclarationCompletion.requestCallableType declarationState)
@@ -259,7 +286,7 @@ module internal BodyBinding =
             let bodyRequestTupleType: TypeId list -> TypeId =
                 (DeclarationCompletion.requestTupleType declarationState)
 
-            let bodyFindFunctionHeader: string -> Result<FunctionHeader option, Diagnostic> =
+            let bodyFindFunctionHeader: Token -> Result<FunctionHeader option, Diagnostic> =
                 (DeclarationCompletion.findFunctionHeader declarationState bindInitializer)
 
             let bodyConstantNames: Set<string> = constantNames
@@ -493,6 +520,7 @@ module internal BodyBinding =
                 (fun () ->
                     let typeId, next = SemanticContext.addType declarationState.Context
                     declarationState.Context <- next
+                    declarationState.GenerativeDomainOrigins[typeId] <- header.Syntax.Range
                     typeId)
 
             let bodyAllocateFunctionBody: unit -> FunctionId * BodyId =
@@ -679,7 +707,10 @@ module internal BodyBinding =
                     ->
                     Some(Ok(parameterValue token.Text |> Option.get))
                 | syntax when constantName syntax |> Option.exists bodyConstantNames.Contains ->
-                    Some(bodyResolveConstant None (constantName syntax |> Option.get) range)
+                    let name = constantName syntax |> Option.get
+                    // A qualified constant is visible through its root declaration.
+                    ModuleScope.check declarationState.Scope (name.Split('.')[0]) range
+                    Some(bodyResolveConstant None name range)
                 | MemberExpression(owner, Some member', _) when
                     (match owner with
                      | BracketExpression(NameExpression name, _, _) -> BodyState.unshadowedName bodyState name
@@ -765,7 +796,18 @@ module internal BodyBinding =
             let resolveOwned hasReceiver owner (name: Token) =
                 match bodyFindOwnedHeader hasReceiver owner name.Text with
                 | Error problem -> Error problem
-                | Ok(Some target) -> Ok(Some target)
+                | Ok(Some target) ->
+                    if
+                        DeclarationIndex.isLocalType declarationState.Names declarationState.SourceApplications owner
+                    then
+                        ModuleScope.checkMember
+                            declarationState.Scope
+                            target.Syntax.Range
+                            (Visibility.ofKeyword target.Syntax.Visibility)
+                            name.Text
+                            name.Range
+
+                    Ok(Some target)
                 | Ok None -> bodyResolveOwnedFunction hasReceiver owner name
 
             let tryDefinition typeId =
@@ -793,7 +835,25 @@ module internal BodyBinding =
                               Fields = []
                               Cases = []
                               FiniteScalar = None
-                              Origin = TextRange.create 0 0 }))
+                              Origin = SyntheticOrigin.range }))
+
+            // Field access through a View or MutView reads its payload's representation.
+            let fieldOwnerType typeId =
+                match tryDefinition typeId |> Option.map _.Kind with
+                | Some(ViewType payload)
+                | Some(MutViewType payload) -> payload
+                | _ -> typeId
+
+            // The representation-privacy check, evaluated once per use as a pattern.
+            let (|PrivateRepresentation|_|) range typeId = bodyPrivateRepresentation typeId range
+
+            let (|PrivateDefinition|_|) range (definition: SemanticTypeDefinition option) =
+                definition
+                |> Option.bind (fun definition -> bodyPrivateRepresentation definition.TypeId range)
+
+            let (|PrivateField|_|) (name: Token option) (receiver: BoundExpression) =
+                name
+                |> Option.bind (fun name -> bodyPrivateRepresentation (fieldOwnerType receiver.Type) name.Range)
 
             let bodyApplications =
                 DeclarationIndex.applicationsById declarationState.SourceApplications
@@ -863,7 +923,7 @@ module internal BodyBinding =
                         match syntax with
                         | NameExpression name when Map.containsKey name.Text locals -> None
                         | NameExpression name ->
-                            bodyFindFunctionHeader name.Text
+                            bodyFindFunctionHeader name
                             |> Result.toOption
                             |> Option.flatten
                             |> Option.map (fun target -> target, List.replicate target.GenericParameters.Length None)
@@ -1275,18 +1335,30 @@ module internal BodyBinding =
                     | CasePattern _ -> tryDefinition patternSubjectType
                     | _ -> None
 
-                match
-                    PatternBinding.prepare
-                        bodyTree
-                        bodyState
-                        builtins
-                        describeType
-                        subjectType
-                        patternSubjectType
+                let hiddenRepresentation =
+                    match syntax with
+                    | TuplePattern _ -> None
+                    | ProductPattern(_, _, _, patternRange)
+                    | CasePattern(_, _, _, patternRange) ->
                         definition
-                        allowBindings
-                        (bodyIsLocalType patternSubjectType)
-                        syntax
+                        |> Option.bind (fun _ -> bodyPrivateRepresentation patternSubjectType patternRange)
+                    | _ -> None
+
+                match
+                    match hiddenRepresentation with
+                    | Some problem -> Error problem
+                    | None ->
+                        PatternBinding.prepare
+                            bodyTree
+                            bodyState
+                            builtins
+                            describeType
+                            subjectType
+                            patternSubjectType
+                            definition
+                            allowBindings
+                            (bodyIsLocalType patternSubjectType)
+                            syntax
                 with
                 | Error problem -> Error problem
                 | Ok(ReadyPattern pattern) -> Ok pattern
@@ -2144,7 +2216,9 @@ module internal BodyBinding =
                             | Some(MutViewType payload) -> payload
                             | _ -> receiver.Type
 
-                        PlaceBinding.field bodyTree name (tryDefinition owner)
+                        match bodyPrivateRepresentation owner range with
+                        | Some problem -> Error problem
+                        | None -> PlaceBinding.field bodyTree name (tryDefinition owner)
                         |> Result.bind (fun field ->
                             match tryDefinition owner with
                             | Some { Kind = OpaqueType _ } when not (bodyIsLocalType owner) ->
@@ -2597,9 +2671,11 @@ module internal BodyBinding =
                     (caseName: Token)
                     (arguments: ExpressionSyntax list)
                     =
-                    if definition.Sealed && not (bodyIsLocalType definition.TypeId) then
+                    match bodyPrivateRepresentation definition.TypeId range with
+                    | Some problem -> Error problem
+                    | None when definition.Sealed && not (bodyIsLocalType definition.TypeId) ->
                         Error(diagnostic "SEM190" bodyTree range "sealed aggregate construction is module-owned")
-                    else
+                    | None ->
                         ConstructionBinding.prepareCase bodyTree range definition caseName arguments.Length
                         |> Result.bind (fun case ->
                             List.zip case.Fields arguments
@@ -2617,6 +2693,7 @@ module internal BodyBinding =
 
                 let bindEmptyCaseType typeId (caseName: Token) =
                     match tryDefinition typeId with
+                    | PrivateDefinition range problem -> Error problem
                     | Some definition when definition.Sealed && not (bodyIsLocalType typeId) ->
                         Error(diagnostic "SEM190" bodyTree range "sealed aggregate construction is module-owned")
                     | definition -> ConstructionBinding.emptyCase bodyTree range definition caseName
@@ -3595,9 +3672,12 @@ module internal BodyBinding =
 
                 let isCanonicalDisjointSource =
                     let canonicalKey =
-                        Ffi.trustedFunctionKey declarationState.RawFfiPackage declarationState.ModuleName header.Name
+                        Ffi.trustedFunctionKey
+                            declarationState.RawFfiPackage
+                            (declarationState.ModuleAt header.Syntax.Range)
+                            header.Name
 
-                    declarationState.ModuleName = "Std.Kernel"
+                    declarationState.ModuleAt header.Syntax.Range = "Std.Kernel"
                     && header.Name = "GetDisjointMut"
                     && canonicalKey = "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
                     && declarationState.CanonicalStdAuthority
@@ -4469,9 +4549,7 @@ module internal BodyBinding =
                     | _ when BodyState.isPoisoned bodyState token.Text ->
                         Error(BodyState.poisonedUse bodyState bodyTree token.Range token.Text)
                     | _ ->
-                        match
-                            bodyState.ExpectedType |> Option.bind tryDefinition, bodyFindFunctionHeader token.Text
-                        with
+                        match bodyState.ExpectedType |> Option.bind tryDefinition, bodyFindFunctionHeader token with
                         | _, Error problem -> Error problem
                         | Some { Kind = CallableType contract }, Ok(Some target) when
                             target.GenericParameters.IsEmpty
@@ -4597,6 +4675,7 @@ module internal BodyBinding =
                     bindWithoutExpected bindExpression operand
                     |> Result.bind (fun value ->
                         match tryDefinition value.Type with
+                        | PrivateDefinition range problem -> Error problem
                         | Some definition when definition.Sealed && not (bodyIsLocalType value.Type) ->
                             Error(diagnostic "SEM190" bodyTree range "sealed aggregate with-update is module-owned")
                         | Some { Kind = OpaqueType _ } when not (bodyIsLocalType value.Type) ->
@@ -6322,7 +6401,7 @@ module internal BodyBinding =
                     | _ when BodyState.isPoisoned bodyState name.Text ->
                         Error(BodyState.poisonedUse bodyState bodyTree name.Range name.Text)
                     | _ ->
-                        match bodyFindFunctionHeader name.Text with
+                        match bodyFindFunctionHeader name with
                         | Error problem -> Error problem
                         | Ok None -> Error(diagnostic "SEM017" bodyTree name.Range $"unknown function '{name.Text}'")
                         | Ok(Some target) when not target.GenericParameters.IsEmpty ->
@@ -7194,6 +7273,7 @@ module internal BodyBinding =
                     | Error problem -> Error problem
                     | Ok typeId when (bodyRangeIterShape typeId).IsSome ->
                         Error(diagnostic "SEM206" bodyTree range "RangeIter is produced by Iter, StepBy and Rev")
+                    | Ok(PrivateRepresentation range problem) -> Error problem
                     | Ok typeId ->
                         let definition = tryDefinition typeId
 
@@ -7254,6 +7334,7 @@ module internal BodyBinding =
                     match name, bindWithoutExpected bindExpression receiverSyntax with
                     | None, _ -> Error(diagnostic "SEM038" bodyTree range "member name is missing")
                     | _, Error problem -> Error problem
+                    | Some _, Ok(PrivateField name problem) -> Error problem
                     | Some name, Ok receiver ->
                         let receiverKind =
                             tryDefinition receiver.Type
@@ -7366,6 +7447,7 @@ module internal BodyBinding =
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box match subject requires owner provenance")
                     | Ok subject ->
+                        let firstArmProblem = bodyState.Errors.Count
                         let boundArms = ResizeArray<BoundMatchArm>()
                         let covered = HashSet<string>(StringComparer.Ordinal)
                         let coveredCases = HashSet<CaseId>()
@@ -7649,7 +7731,13 @@ module internal BodyBinding =
 
                                 bodyState.Locals[name].Available <- armStates |> Seq.forall (fun state -> state[name]))
 
-                        if boundArms.Count = 0 then
+                        if boundArms.Count = 0 && bodyState.Errors.Count > firstArmProblem then
+                            // Every arm already failed with its own diagnostic; that is the error,
+                            // not a cascading "no valid arm".
+                            let problem = bodyState.Errors[bodyState.Errors.Count - 1]
+                            bodyState.Errors.RemoveAt(bodyState.Errors.Count - 1)
+                            Error problem
+                        elif boundArms.Count = 0 then
                             Error(diagnostic "SEM063" bodyTree range "match must have at least one valid arm")
                         else
                             let terminalRoot (expression: BoundExpression) =
@@ -8987,7 +9075,7 @@ module internal BodyBinding =
                                     |> List.tryFind (fun field -> field.Name = fieldName.Text)
                                     |> Option.map _.Type))
                         | CallExpression(NameExpression name, _, _) ->
-                            bodyFindFunctionHeader name.Text
+                            bodyFindFunctionHeader name
                             |> Result.toOption
                             |> Option.flatten
                             |> Option.map _.ResultType

@@ -431,7 +431,7 @@ module internal ConformanceDeclarations =
                 )
                 ->
                 let conformanceId, next = SemanticContext.addConformance context
-                let origin = TextRange.create 0 0
+                let origin = SyntheticOrigin.range
 
                 let token text =
                     { Kind = Identifier
@@ -501,7 +501,7 @@ module internal ConformanceDeclarations =
                       conformance.InterfaceArguments,
                       conformance.InterfaceId,
                       true,
-                      TextRange.create 0 0)
+                      SyntheticOrigin.range)
               yield!
                   (drafts state)
                   |> Seq.map (fun conformance ->

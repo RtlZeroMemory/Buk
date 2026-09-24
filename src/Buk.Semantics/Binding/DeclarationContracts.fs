@@ -748,7 +748,7 @@ module internal DeclarationContracts =
             | _ -> None)
         |> Map.ofSeq
 
-    let importedCleanupGroups tree (importedHeaders: FunctionHeader list) importedTemplateHeaders =
+    let importedCleanupGroups (importedHeaders: FunctionHeader list) importedTemplateHeaders =
         let errors = ResizeArray<Diagnostic>()
 
         let importedCleanupGroups =
@@ -758,13 +758,7 @@ module internal DeclarationContracts =
 
         for owner, values in importedCleanupGroups do
             if owner.IsNone || values.Length <> 1 then
-                errors.Add(
-                    diagnostic
-                        "SEM160"
-                        tree
-                        (TextRange.create 0 0)
-                        "imported type has an invalid or duplicate @cleanup method"
-                )
+                errors.Add(packageDiagnostic "SEM160" "imported type has an invalid or duplicate @cleanup method")
 
         importedCleanupGroups, (errors |> Seq.toList)
 

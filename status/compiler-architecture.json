@@ -618,6 +618,7 @@
       ],
       "files": [
         "src/Buk.SourceSyntax/Text.fs",
+        "src/Buk.SourceSyntax/PackageSource.fs",
         "src/Buk.SourceSyntax/Syntax.fs"
       ],
       "uses": [
@@ -730,6 +731,7 @@
       "files": [
         "src/Buk.Semantics/SignatureBinding.fs",
         "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/ModuleScope.fs",
         "src/Buk.Semantics/Binding/TypeDisplay.fs",
         "src/Buk.Semantics/Binding/DeclarationIndex.fs",
         "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",

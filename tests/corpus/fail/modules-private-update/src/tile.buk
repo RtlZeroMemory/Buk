@@ -1,0 +1,16 @@
+module Parts.Tile;
+
+struct Tile
+{
+    size: i32;
+}
+
+internal func Make(): Tile
+{
+    return Tile { size: 1 };
+}
+
+internal func Size(take tile: Tile): i32
+{
+    return tile.size;
+}

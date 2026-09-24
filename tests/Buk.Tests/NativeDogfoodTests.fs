@@ -17,10 +17,19 @@ open Buk.Compiler
 open Buk.Project
 open Buk.Semantics
 open Buk.Mir
+open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Slice", "stdlib")>]
 type NativeDogfoodTests() =
+    // Rift is a multi-module package: every member file is copied beside its entry.
+    static let copyRiftSources repository root =
+        let target = Path.Combine(root, "src")
+        Directory.CreateDirectory target |> ignore
+
+        for source in Directory.GetFiles(Path.Combine(repository, "dogfood", "Rift", "src"), "*.buk") do
+            File.Copy(source, Path.Combine(target, Path.GetFileName source))
+
 
     [<Theory;
       InlineData("true", 0, "{\"equal\":true}\n");
@@ -34,7 +43,7 @@ type NativeDogfoodTests() =
 
         let root = Helpers.testArtifactRoot "rift-report"
 
-        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        copyRiftSources repository root
 
         let imports, close =
             if OperatingSystem.IsWindows() then
@@ -113,9 +122,8 @@ type NativeDogfoodTests() =
 
         let root = Helpers.testArtifactRoot "rift-short"
 
-        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        copyRiftSources repository root
         Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
-        File.Copy(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk"), Path.Combine(root, "src", "main.buk"))
         let fault = if fault then 1 else 0
 
         let native =
@@ -330,11 +338,22 @@ path = "vendor/short{extension}"
                 File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
                 StableKey.create name |> Helpers.get, bundle, declarations)
 
+        // Rift is a multi-module package; its source-free compilation reads every member file.
+        let riftSources =
+            let source = Path.Combine(repository, "dogfood", "Rift")
+
+            Directory.GetFiles(Path.Combine(source, "src"), "*.buk")
+            |> Array.map (fun path ->
+                path, Path.GetRelativePath(source, path).Replace('\\', '/'), File.ReadAllBytes path)
+            |> Array.toList
+            |> PackageSources.create (Path.Combine(source, "buk.toml")) (Some "src/main.buk")
+            |> Result.mapError (fun (path, problem) -> $"{path}: {problem}")
+            |> Helpers.get
+
         let compiled =
-            Service.compilePublishedSourceFree
+            Service.compilePublishedPackageSourceFree
                 (Buk.Project.Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create 77)
-                (File.ReadAllBytes(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk")))
+                riftSources
                 publishedPackages
             |> Helpers.get
 

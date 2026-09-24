@@ -570,7 +570,6 @@ module internal ProjectionDeclarations =
         (definition: SemanticTypeDefinition)
         =
         let stable = key
-        let prefix = source.Prefix
         let typeKeys = source.TypeKeys
         let externalGenericParameterHashes = source.ExternalGenericParameterHashes
         let resolveType = ProjectionSourceIndex.resolveType source
@@ -714,13 +713,20 @@ module internal ProjectionDeclarations =
                             inheritedDeclaration
                             |> Option.map _.ModuleKey
                             |> Option.defaultWith (fun () ->
-                                stable (
-                                    match definition.Kind with
-                                    | CFunctionPointerType _
-                                    | CallableType _ -> "buk.structural"
-                                    | _ -> prefix
-                                )
-                                |> Result.defaultWith (fun _ -> invalidOp "invalid module key"))
+                                match definition.Kind with
+                                | CFunctionPointerType _
+                                | CallableType _ ->
+                                    stable "buk.structural"
+                                    |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                                // Tuples are structural and have no declaring module; they keep the
+                                // package's primary module identity they have always projected under.
+                                | TupleType _ ->
+                                    ProjectionSourceIndex.moduleKey (
+                                        source.Prefixes.Package + "/" + boundModule.Name
+                                    )
+                                | _ ->
+                                    ProjectionSourceIndex.typePrefix source.Prefixes definition.TypeId
+                                    |> ProjectionSourceIndex.moduleKey)
                           Name =
                             match definition.Kind with
                             | CFunctionPointerType _ ->
@@ -809,7 +815,6 @@ module internal ProjectionDeclarations =
         constraintContracts source template.Constraints "BKI212 generic constraint has no stable owner"
 
     let constantKey (source: ProjectionSourceIndex.PreparedSourceIndex) (constant: SemanticConstant) =
-        let prefix = source.Prefix
         let resolveType = ProjectionSourceIndex.resolveType source
         let stable = key
 
@@ -817,7 +822,7 @@ module internal ProjectionDeclarations =
         | Some owner ->
             resolveType owner
             |> Result.bind (fun key -> stable $"{StableKey.value key}/member/{constant.Name}")
-        | None -> stable $"{prefix}/const/{constant.Name}"
+        | None -> stable $"{ProjectionSourceIndex.constantPrefix source.Prefixes constant.Name}/const/{constant.Name}"
 
     let takeFailureDispositions
         (source: ProjectionSourceIndex.PreparedSourceIndex)
@@ -850,7 +855,7 @@ module internal ProjectionDeclarations =
         |> collect
 
     let projectAliases (source: ProjectionSourceIndex.PreparedSourceIndex) (boundModule: BoundModule) =
-        let prefix = source.Prefix
+        let prefix = ProjectionSourceIndex.aliasPrefix source.Prefixes
         let typeKeys = source.TypeKeys
         let resolveType = ProjectionSourceIndex.resolveType source
         let stable = key
@@ -859,11 +864,11 @@ module internal ProjectionDeclarations =
         |> List.filter (not << _.Imported)
         |> List.map (fun alias ->
             let declarationKey =
-                stable $"{prefix}/alias/{alias.Name}"
+                stable $"{prefix alias.Name}/alias/{alias.Name}"
                 |> Result.defaultWith (fun _ -> invalidOp "invalid alias key")
 
             { DeclarationKey = declarationKey
-              ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+              ModuleKey = ProjectionSourceIndex.moduleKey (prefix alias.Name)
               Name = alias.Name
               ConstantParameters =
                 alias.Parameters
@@ -890,9 +895,7 @@ module internal ProjectionDeclarations =
               CodeSymbol = None })
 
     let projectConstants (source: ProjectionSourceIndex.PreparedSourceIndex) (boundModule: BoundModule) =
-        let prefix = source.Prefix
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
         let constContract = constContract source
         let constantKey = constantKey source
 
@@ -906,7 +909,11 @@ module internal ProjectionDeclarations =
                     constantKey constant
                     |> Result.map (fun key ->
                         { DeclarationKey = key
-                          ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                          ModuleKey =
+                            match constant.OwnerTypeId with
+                            | Some owner -> ProjectionSourceIndex.typePrefix source.Prefixes owner
+                            | None -> ProjectionSourceIndex.constantPrefix source.Prefixes constant.Name
+                            |> ProjectionSourceIndex.moduleKey
                           Name = constant.Name
                           ConstantParameters = []
                           ConstructorParameters = []
@@ -924,14 +931,12 @@ module internal ProjectionDeclarations =
         (relationSummaries: Dictionary<ContentHash, RelationSummary>)
         (genericCapsules: Map<FunctionId, GenericCapsule>)
         =
-        let prefix = source.Prefix
         let lockOrder = source.LockOrder
         let typeKeys = source.TypeKeys
         let projectedFunctions = source.ProjectedFunctions
         let functionKeys = source.FunctionKeys
         let emittedSymbols = source.EmittedSymbols
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
         let relationHash = relationHash relationSummaries
         let functionParameters = functionParameters source
         let genericConstraints = genericConstraints source
@@ -975,7 +980,8 @@ module internal ProjectionDeclarations =
                             |> Result.map (fun takeFailureDispositions ->
                                 { DeclarationKey = functionKeys[function'.FunctionId]
                                   ModuleKey =
-                                    stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                                    ProjectionSourceIndex.functionPrefix source.Prefixes function'.FunctionId
+                                    |> ProjectionSourceIndex.moduleKey
                                   Name =
                                     if defaultTemplate then
                                         function'.Name.Replace('.', '_')
@@ -1059,13 +1065,11 @@ module internal ProjectionDeclarations =
         (boundModule: BoundModule)
         (relationSummaries: Dictionary<ContentHash, RelationSummary>)
         =
-        let prefix = source.Prefix
         let typeKeys = source.TypeKeys
         let externalDeclarationKeys = source.ExternalDeclarationKeys
         let interfaceKeys = source.InterfaceKeys
         let functionKeys = source.FunctionKeys
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
         let relationHash = relationHash relationSummaries
         let constContract = constContract source
         let takeFailureDispositions = takeFailureDispositions source
@@ -1201,8 +1205,10 @@ module internal ProjectionDeclarations =
                                 |> Result.map (fun constraints ->
                                     { DeclarationKey = interfaceKeys[interface'.InterfaceId]
                                       ModuleKey =
-                                        stable prefix
-                                        |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                                        ProjectionSourceIndex.interfacePrefix
+                                            source.Prefixes
+                                            interface'.InterfaceId
+                                        |> ProjectionSourceIndex.moduleKey
                                       Name = interface'.Name
                                       ConstantParameters =
                                         [ match interface'.SelfKind with
@@ -1256,10 +1262,8 @@ module internal ProjectionDeclarations =
         |> collect
 
     let projectFfi (source: ProjectionSourceIndex.PreparedSourceIndex) (boundModule: BoundModule) =
-        let prefix = source.Prefix
         let functionKeys = source.FunctionKeys
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
 
         boundModule.ImportedFunctions
         |> List.filter (fun function' ->
@@ -1281,7 +1285,8 @@ module internal ProjectionDeclarations =
                 resolveType function'.ResultType
                 |> Result.map (fun resultType ->
                     { DeclarationKey = functionKeys[function'.FunctionId]
-                      ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                      // Extern declarations exist only in single-module packages (SEM365).
+                      ModuleKey = ProjectionSourceIndex.moduleKey (source.Prefixes.Package + "/" + boundModule.Name)
                       Name = function'.Name
                       ConstantParameters = []
                       ConstructorParameters = []

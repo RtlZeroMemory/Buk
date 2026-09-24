@@ -1,0 +1,11 @@
+module Shapes.Tile;
+
+struct Tile
+{
+    size: i32;
+}
+
+internal func Make(): Tile
+{
+    return Tile { size: 1 };
+}

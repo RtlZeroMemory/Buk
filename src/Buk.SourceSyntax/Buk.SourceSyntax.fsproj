@@ -4,6 +4,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Text.fs" />
+    <Compile Include="PackageSource.fs" />
     <Compile Include="Syntax.fs" />
   </ItemGroup>
 </Project>

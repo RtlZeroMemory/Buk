@@ -54,7 +54,6 @@ type FiniteScalarNativeTests() =
             (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
             context
             tree
-        |> Result.map (fun module' -> { module' with Name = "Main" })
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
         |> Hir.lower
@@ -667,7 +666,6 @@ export func Main(): i32 {
                 None
                 (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
                 context
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 

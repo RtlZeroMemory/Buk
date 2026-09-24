@@ -201,8 +201,7 @@ module internal SourceFreeCompilationHost =
         requireExecutable
         package
         target
-        fileId
-        source
+        (sources: PackageSources)
         dependencies
         =
 
@@ -266,9 +265,7 @@ module internal SourceFreeCompilationHost =
                     ImportedGenericHir.prepare prepared, ImportedTypeCatalog.typeIndex catalog)
                 |> Result.mapError ConsumerVerification
                 |> Result.bind (fun (prepared, types) ->
-                    Text.admit fileId source
-                    |> Result.mapError ConsumerVerification
-                    |> Result.map (fun text -> text, Parser.parseWithCancellation work.Cancellation text)
+                    Ok(PackageSources.text sources, Parser.parsePackageWithCancellation work.Cancellation sources)
                     |> Result.bind (fun (text, tree) ->
                         Binding.bindModuleWithImportsWithWork
                             (checkInferenceWork work)
@@ -466,13 +463,20 @@ module internal SourceFreeCompilationHost =
             | Error(QueryError.Cycle keys) ->
                 Error(ConsumerVerification("QRY002 query cycle: " + String.concat " -> " keys))
 
+    // Single-source entry points compile one admitted file as a one-module package.
+    let private singleSource fileId source =
+        Text.admit fileId source
+        |> Result.mapError ConsumerVerification
+        |> Result.map (PackageSources.single "" "")
+
     let compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
-        match findLinker () with
-        | None -> Error(ConsumerVerification "TOOL001 native linker was not found")
-        | Some linker ->
+        match findLinker (), singleSource fileId source with
+        | None, _ -> Error(ConsumerVerification "TOOL001 native linker was not found")
+        | _, Error problem -> Error problem
+        | Some linker, Ok sources ->
             querySourceFree work (fun () ->
                 compileSourceFreeModules
                     work
@@ -485,14 +489,14 @@ module internal SourceFreeCompilationHost =
                     requireExecutable
                     package
                     target
-                    fileId
-                    source
+                    sources
                     [ requiredDeclarations, dependency ])
 
     let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
         compileSourceFreeModule true None target fileId source requiredDeclarations dependency
 
-    let compilePublishedSourceFreeWithOptimization profile target fileId source packages =
+    // Compiles a consumer package (one or more member files) against published bundles only.
+    let compilePublishedPackageSourceFreeWithOptimization profile target (sources: PackageSources) packages =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
@@ -570,8 +574,21 @@ module internal SourceFreeCompilationHost =
             querySourceFree work (fun () ->
                 load (SemanticContext.create ()) [] packages
                 |> Result.bind (
-                    compileSourceFreeModules work "" None None None selected observation true None target fileId source
+                    compileSourceFreeModules work "" None None None selected observation true None target sources
                 ))
+            // Consumer diagnostics leave in the member files' coordinates.
+            |> Result.mapError (function
+                | ConsumerDiagnostics diagnostics ->
+                    ConsumerDiagnostics(diagnostics |> List.map (Diagnostics.localize sources))
+                | failure -> failure)
+
+    let compilePublishedSourceFreeWithOptimization profile target fileId source packages =
+        singleSource fileId source
+        |> Result.bind (fun sources ->
+            compilePublishedPackageSourceFreeWithOptimization profile target sources packages)
+
+    let compilePublishedPackageSourceFree target sources packages =
+        compilePublishedPackageSourceFreeWithOptimization "baseline" target sources packages
 
     let compilePublishedSourceFree target fileId source packages =
         compilePublishedSourceFreeWithOptimization "baseline" target fileId source packages

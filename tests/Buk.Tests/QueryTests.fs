@@ -1,5 +1,6 @@
 namespace Buk.Tests
 
+open System
 open System.IO
 open System.Threading
 open Buk.Base
@@ -721,7 +722,7 @@ type QueryTests() =
         match check (source.Length - 1) with
         | Error(CompilationCapacity capacity) ->
             Assert.Equal("syntax-characters", capacity.Limit)
-            Assert.Equal("ParseFile:entry", capacity.Key)
+            Assert.Equal("ParsePackage", capacity.Key)
             Assert.Equal(int64 source.Length, capacity.Observed)
         | other -> failwithf "expected syntax capacity, got %A" other
 
@@ -1269,8 +1270,7 @@ type QueryTests() =
 
         for key in
             [ "Manifest:package"
-              "SourceText:entry"
-              "ParseFile:entry"
+              "ParsePackage"
               "ModuleHeader:entry"
               "TypecheckBody:Main"
               "Diagnostics:entry"
@@ -1284,7 +1284,15 @@ type QueryTests() =
               "CodegenUnit:Main" ] do
             Assert.True(byKey.ContainsKey key, $"missing production query record {key}")
 
-        Assert.Contains("Manifest:package", byKey["SourceText:entry"].Dependencies)
+        Assert.Contains("Manifest:package", byKey["ParsePackage"].Dependencies)
+
+        // Each member file is parsed by its own query, keyed by path, base offset and content.
+        let memberParse =
+            records
+            |> List.filter (fun record -> record.Key.StartsWith("ParseFile:src/main.buk:0:", StringComparison.Ordinal))
+
+        Assert.Single memberParse |> ignore
+        Assert.Contains(memberParse.Head.Key, byKey["ParsePackage"].Dependencies)
         Assert.Contains("TypecheckBody:Main", byKey["Diagnostics:entry"].Dependencies)
         Assert.Contains("VerifyHir:Main", byKey["MirGeneric:Main"].Dependencies)
         Assert.Contains("PrimitiveMir:Main", byKey["CodegenReadyMir:Main"].Dependencies)

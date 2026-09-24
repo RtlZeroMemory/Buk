@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM362 @ 6:22
+// Importing a module-private declaration from another module is rejected at the import.
+module Main;
+
+import Parts.Helper.{Hidden};
+
+export func Main(): i32
+{
+    return Hidden();
+}

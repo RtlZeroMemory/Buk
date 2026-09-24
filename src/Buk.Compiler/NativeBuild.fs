@@ -49,7 +49,7 @@ module internal NativeBuild =
 
     // libraries is the library compilation memo: production routes pass the process-wide
     // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
-    let buildWithSessionMeasured
+    let private buildRootMeasured
         libraries
         (session: Result<CompilerSession * string, CompilerFailure>)
         refreshLock
@@ -114,8 +114,7 @@ module internal NativeBuild =
                                     true
                                     None
                                     session.Snapshot.Target
-                                    (Text.fileId session.Snapshot.EntrySource)
-                                    (Text.bytes session.Snapshot.EntrySource)
+                                    session.Snapshot.Sources
                                     imports
                         ))
                     |> Result.mapError (
@@ -235,6 +234,14 @@ module internal NativeBuild =
                         linked))
             with problem ->
                 Error(InfrastructureFailure $"CMP001 {problem}"))
+
+    // Root failures leave the build in the root package's member-file coordinates.
+    let buildWithSessionMeasured libraries session refreshLock outputDirectory measure =
+        buildRootMeasured libraries session refreshLock outputDirectory measure
+        |> Result.mapError (fun failure ->
+            match session with
+            | Ok(root: CompilerSession, _) -> CompilerFailure.localize root.Snapshot.Sources failure
+            | Error _ -> failure)
 
     let buildWithSession (session: Result<CompilerSession * string, CompilerFailure>) refreshLock outputDirectory =
         buildWithSessionMeasured LibraryCompilationMemo.shared session refreshLock outputDirectory false

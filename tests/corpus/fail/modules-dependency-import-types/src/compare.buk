@@ -1,0 +1,11 @@
+module Parts.Compare;
+
+internal func Pick(): Ordering
+{
+    return .Less;
+}
+
+func Same[T](left: T, right: T): bool requires T: Eq
+{
+    return true;
+}

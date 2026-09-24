@@ -385,7 +385,7 @@ module internal FunctionSignatures =
               FunctionId = functionId
               BodyId = bodyId
               Name = name.Text
-              Exported = syntax.ExportKeyword.IsSome
+              Exported = Visibility.exported syntax.Visibility
               CExported =
                 syntax.Attributes
                 |> List.exists (fun attribute -> attribute.Text = "export(.C)" || attribute.Text = "export(C)")
@@ -520,7 +520,7 @@ module internal FunctionSignatures =
 
     let emptySyntax () : FunctionSyntax =
         { Attributes = []
-          ExportKeyword = None
+          Visibility = None
           Name = None
           GenericParameters = []
           Receiver = None
@@ -532,7 +532,7 @@ module internal FunctionSignatures =
           Constraints = []
           DeclarationOnly = true
           Body = []
-          Range = TextRange.create 0 0 }
+          Range = SyntheticOrigin.range }
 
     // Imported templates keep their own header metadata and suppress the ordinary
     // row with the same ID. Only ordinary imports synthesize the unsafe attribute.
@@ -549,7 +549,7 @@ module internal FunctionSignatures =
                         if imported.UnsafeCallerObligation then
                             [ { Kind = UnsafeKeyword
                                 Text = "unsafe"
-                                Range = TextRange.create 0 0 } ]
+                                Range = SyntheticOrigin.range } ]
                         else
                             []
                     Receiver =

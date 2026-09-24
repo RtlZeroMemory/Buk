@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM363 @ 11:20
+// A module-private member of another module's type is not visible.
+module Main;
+
+import Parts.Counter.{Counter};
+
+export func Main(): i32
+{
+    let counter = Counter { value: 41 };
+    return counter.Bump();
+}

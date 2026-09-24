@@ -1689,7 +1689,6 @@ type BorrowRelationTests() =
                 None
                 (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
                 context
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable builtins)
 
         let forwarded =

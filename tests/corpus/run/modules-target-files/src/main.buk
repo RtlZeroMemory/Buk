@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// Shared files sit beside per-target files; each target selects its own file, and both
+// target files may declare the same module.
+module Main;
+
+import Host.Native.{Base};
+
+export func Main(): i32
+{
+    return Base() + 2;
+}

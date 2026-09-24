@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM361 @ 11:1
+// expect-error: SEM361 @ 12:1
+// expect-error: SEM361 @ 13:1
+// expect-error: SEM365 @ src/native.buk:1:2
+// expect-error: SEM365 @ src/native.buk:4:1
+// Module-graph problems: a self-import, an alias or name-less import of a package module,
+// and module attributes or extern declarations in a multi-module package.
+module Main;
+
+import Main.{Answer};
+import Parts.Native as Native;
+import Parts.Native;
+
+export func Main(): i32
+{
+    return 42;
+}
+
+const Answer: i32 = 42;

@@ -480,7 +480,7 @@ type CompilerCliTests() =
         let kernelSource = Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
 
         match Service.build manifest output with
-        | Error(PackageDiagnostics(source, [ diagnostic ])) ->
+        | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
             Assert.Equal(kernelSource, source.SourceFile)
             Assert.Equal("PRJ032", diagnostic.Id)
             Assert.Equal(Project, diagnostic.Category)
@@ -713,14 +713,14 @@ type CompilerCliTests() =
         Assert.Equal<(string * string) list>(
             [ schema
               "failure", "capacity"
-              "key", "ParseFile:entry"
+              "key", "ParsePackage"
               "limit", "syntax-characters"
               "maximum", "4"
               "observed", "5" ],
             Program.failureJson
                 noSources
                 (CompilationCapacity
-                    { Key = "ParseFile:entry"
+                    { Key = "ParsePackage"
                       Limit = "syntax-characters"
                       Maximum = 4
                       Observed = 5L })

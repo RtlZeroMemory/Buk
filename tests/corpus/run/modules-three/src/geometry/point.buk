@@ -1,0 +1,14 @@
+module App.Geometry;
+
+import App.Scale.{Increment};
+
+internal struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+internal func Offset(point: Point): Point
+{
+    return Point { x: Increment(point.x), y: point.y };
+}

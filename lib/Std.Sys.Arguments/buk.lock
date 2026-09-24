@@ -1,5 +1,5 @@
 {
-  "schema": "buk.lock.v2",
+  "schema": "buk.lock.v3",
   "target": "x86_64-pc-windows-msvc",
   "profile": "release",
   "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
@@ -10,8 +10,14 @@
       "version": "0.1.0",
       "manifest": "../Std.Kernel/buk.toml",
       "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
-      "sourceHash": "732276f72a1ddf60bff9ab3802a02a232cee8687ff6f385920efcf0fe8de7f94",
-      "identity": "0d89c4105ed30cb9d2363db124d7023f1873061e724fd0caef90c30780c5e65f",
+      "sourceHash": "500b7b4c0e6999864c642791617727a666ddba9842abec47caff9fc71742ae74",
+      "sources": [
+        {
+          "path": "../Std.Kernel/src/kernel.buk",
+          "hash": "0d4bb2452aa51c9d3d78d61bffa88289f622ea9db4659ea739e0ad4261f8f133"
+        }
+      ],
+      "identity": "bedd1064c33bd814e063af4f392ea02c5c9e1c78bed6e390c7cb07ccbe629a39",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -22,15 +28,21 @@
       "name": "Buk.Std.Sys.Arguments",
       "version": "0.1.0",
       "manifest": "buk.toml",
-      "manifestHash": "3d4252241247fd580e7d4d1bffce293fe2a914c346e012055cfc3455545b781b",
-      "sourceHash": "19b311e0ab3fc45c3e982fb5b5f62532ad04c3b85e5894bb9380a1dc05626e16",
-      "identity": "bbf4e8933f76c240cde9d103f7d22b0368bff8203f7a740b4f15b84dd7406a4a",
+      "manifestHash": "b23cc38ed9d33ec956a6b0cfc64c01c4d556af52e2c2033043dc348125aae602",
+      "sourceHash": "9dcfa976520a66639227ded1a02610758e40a6203361d0c568dd5399a3a440cb",
+      "sources": [
+        {
+          "path": "src/windows.buk",
+          "hash": "19b311e0ab3fc45c3e982fb5b5f62532ad04c3b85e5894bb9380a1dc05626e16"
+        }
+      ],
+      "identity": "3b2f6c8d83ecc3a47fa7d44c08a591b80391cb9f603743b14118647a69738291",
       "dependencies": [
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "0d89c4105ed30cb9d2363db124d7023f1873061e724fd0caef90c30780c5e65f"
+          "identity": "bedd1064c33bd814e063af4f392ea02c5c9e1c78bed6e390c7cb07ccbe629a39"
         }
       ],
       "nativeInputs": [],

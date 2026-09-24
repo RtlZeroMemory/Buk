@@ -1,0 +1,6 @@
+module Parts.B;
+
+func Helper(): i32
+{
+    return 2;
+}

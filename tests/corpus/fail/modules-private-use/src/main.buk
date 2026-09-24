@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM363 @ 10:12
+// A module-private function is not visible in another module of the same package.
+module Main;
+
+import Parts.Helper.{Visible};
+
+export func Main(): i32
+{
+    return Hidden() + Visible();
+}

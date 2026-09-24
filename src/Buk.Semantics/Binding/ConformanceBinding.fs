@@ -619,11 +619,17 @@ module internal ConformanceBinding =
           AssociatedRelations = relations |> Seq.toList
           MethodBindings = methods |> Seq.toList }
 
+    // The source conformance declaration, or None for a synthesized default-noop conformance.
     let origin declarations conformanceId =
-        ConformanceDeclarations.drafts declarations
-        |> Seq.tryFind (fun draft -> draft.ConformanceId = conformanceId)
-        |> Option.map _.Syntax.Range
-        |> Option.defaultValue (TextRange.create 0 0)
+        if
+            ConformanceDeclarations.defaults declarations
+            |> Seq.exists (fun entry -> entry.Key = conformanceId)
+        then
+            None
+        else
+            ConformanceDeclarations.drafts declarations
+            |> Seq.tryFind (fun draft -> draft.ConformanceId = conformanceId)
+            |> Option.map _.Syntax.Range
 
     let matchParent catalog (parent: SemanticConformance) (child: SemanticConformance) =
         TypeNormalization.matchPattern
@@ -725,7 +731,7 @@ module internal ConformanceBinding =
         parameterLocal
         resultLocal
         : BoundFunction =
-        let origin = TextRange.create 0 0
+        let origin = SyntheticOrigin.range
 
         let parameter =
             { LocalId = parameterLocal

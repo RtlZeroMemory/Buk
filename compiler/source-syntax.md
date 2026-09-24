@@ -26,6 +26,22 @@ contracts. Execution never enters generic or `requires` syntax.
     ParseFile(SourceFileId)
       -> SyntaxTree + SyntaxDiagnostic array
 
+A package's member files share one package source space (`PackageSources`).
+Members are ordered by ordinal path relative to the manifest, numbered as
+SourceFileIds from one, and each is lexed at its own base offset, so every
+token, trivia and syntax range is unique within the package. `ParseFile` runs
+once per member, keyed by its path, base and content hash; the package tree
+merges member declarations in member order and lists each member's module
+header (file id, extent, module path, attributes, imports), primary member
+first. A one-member package is its file exactly: base zero, the file's own id
+and text. Binding, HIR, MIR and borrow reporting keep package-space ranges;
+diagnostics are localized to member file ids and local ranges when they leave
+the compiler, and a related span in another member becomes a located note.
+`PackageModules` is the one owner of which member module holds a source
+position; binding records each declaration's module from it once, and a
+package-level diagnostic with an empty range at offset zero is reported
+against the package manifest rather than the member that sorts first.
+
 Recovery is deterministic and bounded. It inserts explicit missing nodes or
 skips to grammar synchronization points. Recovered syntax never masquerades as
 accepted semantics. Diagnostics describe expectation, primary range, recovery,

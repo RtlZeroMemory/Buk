@@ -343,7 +343,6 @@ type SemanticClosureTests() =
                  $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
                  |> Helpers.parse
                  |> Binding.bindModule context)
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
 
@@ -389,7 +388,6 @@ type SemanticClosureTests() =
                 None
                 (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
                 context
-            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower

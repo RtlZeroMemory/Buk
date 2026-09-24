@@ -1,0 +1,907 @@
+// What this file is:
+// Multi-module package tests. `ModulePackageTests` is one xUnit collection in the package domain.
+// What it does:
+// Checks member discovery, target selection, identity and lock coverage, the merged package tree,
+// library projection with module-qualified identities for source and source-free consumers,
+// package-internal visibility across packages, member-file diagnostics and build determinism.
+// Why and how:
+// Corpus package cases cover single-package language behavior; these cases need F# because
+// they inspect loader snapshots, locks, diagnostics and two-package or source-deleted builds.
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open Buk.Base
+open Buk.Compiler
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "syntax")>]
+type ModulePackageTests() =
+    static let executable =
+        "[package]\nname = \"modules\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+
+    static let mainSource =
+        "module Main;\n\nimport App.Scale.{Double};\n\nexport func Main(): i32\n{\n    return Double(21);\n}\n"
+
+    static let scaleSource =
+        "module App.Scale;\n\ninternal func Double(value: i32): i32\n{\n    return value + value;\n}\n"
+
+    static let unitsSource = "module App.Units;\n\ninternal const Unit: i32 = 1;\n"
+
+    // Writes `files` (relative path, text) in the given order under a fresh package root.
+    static let writePackage name (manifest: string) (files: (string * string) list) =
+        let root = Helpers.testArtifactRoot name
+        File.WriteAllText(Path.Combine(root, "buk.toml"), manifest)
+
+        for relative, text in files do
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        root
+
+    static let load root =
+        Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test"
+        |> Helpers.get
+
+    static let run executable =
+        use child =
+            Process.Start(ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true))
+
+        child.StandardOutput.ReadToEnd() |> ignore
+        child.WaitForExit()
+        child.ExitCode
+
+    static let members (snapshot: WorkspaceSnapshot) =
+        PackageSources.members snapshot.Sources |> List.map _.RelativePath
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``package identity covers every member independent of creation order``() =
+        let files =
+            [ "src/main.buk", mainSource
+              "src/scale.buk", scaleSource
+              "src/nested/units.buk", unitsSource ]
+
+        let forward = load (writePackage "modules-order" executable files)
+        let backward = load (writePackage "modules-order" executable (List.rev files))
+
+        Assert.Equal<string list>([ "src/main.buk"; "src/nested/units.buk"; "src/scale.buk" ], members forward)
+        Assert.Equal<string list>(members forward, members backward)
+        Assert.Equal(PackageSources.identity forward.Sources, PackageSources.identity backward.Sources)
+        Assert.Equal(forward.Identity, backward.Identity)
+        Assert.Equal("src/main.buk", (PackageSources.primary forward.Sources).RelativePath)
+
+        // Editing one non-entry member changes the package identity and invalidates its lock.
+        let root = Path.GetDirectoryName forward.ManifestPath
+        let lockPath = Loader.writeLock forward
+        let lock = File.ReadAllText lockPath
+        Assert.Contains("\"schema\": \"buk.lock.v3\"", lock)
+
+        for relative in members forward do
+            Assert.Contains($"\"path\": \"{relative}\"", lock)
+
+        File.AppendAllText(Path.Combine(root, "src", "nested", "units.buk"), "\n")
+        let edited = load root
+        Assert.NotEqual(forward.Identity, edited.Identity)
+        Assert.True(Loader.verifyLock edited |> Result.isError)
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("path = \"src/windows.buk\"", "PRJ002")>]
+    [<InlineData("paths = []", "PRJ003")>]
+    [<InlineData("paths = [\"src/windows.buk\", \"src/windows.buk\"]", "PRJ004")>]
+    [<InlineData("paths = [\"src/missing.buk\"]", "PRJ012")>]
+    [<InlineData("paths = [\"../outside.buk\"]", "PRJ011")>]
+    [<InlineData("paths = [\"src/notes.txt\"]", "PRJ007")>]
+    member _.``target tables admit only a non-empty exact paths list``(field: string, expected: string) =
+        let root =
+            writePackage
+                "modules-targets"
+                (executable + $"[source.targets.\"{Helpers.target.Triple}\"]\n{field}\n")
+                [ "src/main.buk", mainSource
+                  "src/scale.buk", scaleSource
+                  "src/windows.buk", "module Host;\n"
+                  "src/notes.txt", "notes" ]
+
+        match Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test" with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = expected)
+        | Ok _ -> failwithf "target table '%s' was admitted" field
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``an entry listed only for another target is not a member``() =
+        let other =
+            Target.admittedTargets
+            |> List.find (fun target -> target.Triple <> Helpers.target.Triple)
+
+        let root =
+            writePackage
+                "modules-entry-target"
+                (executable
+                 + $"[source.targets.\"{Helpers.target.Triple}\"]\npaths = [\"src/scale.buk\"]\n[source.targets.\"{other.Triple}\"]\npaths = [\"src/main.buk\"]\n")
+                [ "src/main.buk", mainSource; "src/scale.buk", scaleSource ]
+
+        match Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test" with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ012")
+        | Ok _ -> failwith "an excluded entry was loaded"
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``member trees share one package source space``() =
+        let root =
+            writePackage "modules-parse" executable [ "src/main.buk", mainSource; "src/scale.buk", scaleSource ]
+
+        let sources = (load root).Sources
+        let tree = Parser.parsePackage sources
+
+        Assert.Equal(PackageSources.compositeFileId, tree.FileId)
+
+        Assert.Equal<string list>(
+            [ "Main"; "App.Scale" ],
+            tree.Modules |> List.map (_.Path >> List.map _.Text >> String.concat ".")
+        )
+
+        Assert.Equal<string list>([ "src/main.buk"; "src/scale.buk" ], tree.Modules |> List.map _.File)
+
+        // Member extents are disjoint, and each declaration range maps back to its own file.
+        let first, second = tree.Modules[0].Extent, tree.Modules[1].Extent
+        Assert.True(TextRange.finish first < second.Start)
+
+        let double =
+            tree.Functions
+            |> List.find (fun function' -> function'.Name.Value.Text = "Double")
+
+        let owner, local =
+            PackageSources.localize double.Name.Value.Range sources |> Option.get
+
+        Assert.Equal("src/scale.buk", owner.RelativePath)
+        Assert.Equal("Double", (Text.content owner.Source).Substring(local.Start, local.Length))
+
+        // A one-member package parses exactly like its only file.
+        let single =
+            PackageSources.single
+                "main.buk"
+                "src/main.buk"
+                (Text.admit (SourceFileId.create 1) (Text.bytes (PackageSources.primary sources).Source)
+                 |> Helpers.get)
+
+        Assert.Equal(Parser.dump (Parser.parse (PackageSources.text single)), Parser.dump (Parser.parsePackage single))
+        Assert.Equal(SourceFileId.create 1, (Parser.parsePackage single).FileId)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``library modules project module-qualified exports to source and source-free consumers``() =
+        let root = Helpers.testArtifactRoot "modules-library"
+        let model = Path.Combine(root, "model")
+        let app = Path.Combine(root, "app")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            "[package]\nname = \"model\"\nversion = \"1.0.0\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(model, "src", "shapes.buk"),
+            "module Model.Shapes;\n\nimport Model.Units.{Meters, Scale};\n\nexport struct Square\n{\n    side: Meters;\n}\n\nexport func Area(square: Square): i32\n{\n    return Scale(square.side) * Scale(square.side);\n}\n\ninternal func Hidden(): i32\n{\n    return 1;\n}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(model, "src", "units.buk"),
+            "module Model.Units;\n\nexport struct Meters\n{\n    value: i32;\n}\n\nexport func Make(value: i32): Meters\n{\n    return Meters { value: value };\n}\n\ninternal func Scale(meters: Meters): i32\n{\n    return meters.value;\n}\n"
+        )
+
+        let consumer =
+            "module Main;\n\nimport Model.Shapes.{Square, Area};\nimport Model.Units.{Make};\n\nexport func Main(): i32\n{\n    let square = Square { side: Make(6) };\n    return Area(square) + 6;\n}\n"
+
+        File.WriteAllText(Path.Combine(app, "src", "main.buk"), consumer)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../model\", version = \"1.0.0\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, run artifact.ExecutablePath)
+
+        // The bundle names each export under its own module.
+        let bundle = Path.Combine(root, "published", "model.bki")
+        Directory.CreateDirectory(Path.GetDirectoryName bundle) |> ignore
+        File.Copy(Path.Combine(output, "model.bki"), bundle)
+        let text = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes bundle)
+        Assert.Contains("model/Model.Shapes/function/Area", text)
+        Assert.Contains("model/Model.Units/function/Make", text)
+        Assert.DoesNotContain("function/Hidden", text)
+
+        // Source-deleted, same-process consumption of the published bundle.
+        Directory.Delete(model, true)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "model" |> Helpers.get, bundle, [ "Square"; "Area"; "Make" ] ]
+            |> Helpers.get
+
+        let sourceFree =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, run sourceFree)
+
+        // A multi-module consumer of the published bundle, and its failures in member coordinates.
+        let consumerSources (helper: string) =
+            [ "main.buk",
+              "module Main;
+
+import Model.Shapes.{Square, Area};
+import Model.Units.{Make};
+import App.Help.{Six};
+
+export func Main(): i32
+{
+    let square = Square { side: Make(6) };
+    return Area(square) + Six();
+}
+"
+              "help.buk", helper ]
+            |> List.map (fun (name, text: string) ->
+                Path.Combine(app, "src", name), "src/" + name, Text.Encoding.UTF8.GetBytes text)
+            |> PackageSources.create manifest (Some "src/main.buk")
+            |> Result.mapError string
+            |> Helpers.get
+
+        let compilePackage helper =
+            Service.compilePublishedPackageSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (consumerSources helper)
+                [ StableKey.create "model" |> Helpers.get, bundle, [ "Square"; "Area"; "Make" ] ]
+
+        let packaged =
+            compilePackage
+                "module App.Help;
+
+internal func Six(): i32
+{
+    return 6;
+}
+"
+            |> Helpers.get
+
+        let packagedExecutable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                packaged.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free-package"))
+
+        Assert.Equal(42, run packagedExecutable)
+
+        let failing =
+            "module App.Help;
+
+internal func Six(): i32
+{
+    return Missing();
+}
+"
+
+        match compilePackage failing with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM017")
+
+            let help = PackageSources.members (consumerSources failing) |> List.item 0
+            Assert.Equal("src/help.buk", help.RelativePath)
+            Assert.Equal(Some(Text.fileId help.Source), diagnostic.FileId)
+            Assert.Equal(failing.IndexOf("Missing"), diagnostic.Range.Value.Start)
+        | other -> failwithf "expected SEM017 in src/help.buk, got %A" other
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an internal declaration is rejected from a dependent package with its declaring file``() =
+        let root = Helpers.testArtifactRoot "modules-internal"
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"library\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "api.buk"),
+            "module Library.Api;\n\nimport Library.Detail.{Helper};\n\nexport func Value(): i32\n{\n    return Helper();\n}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "detail.buk"),
+            "module Library.Detail;\n\ninternal func Helper(): i32\n{\n    return 42;\n}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(app, "src", "main.buk"),
+            "module Main;\n\nimport Library.Detail.{Helper};\n\nexport func Main(): i32\n{\n    return Helper();\n}\n"
+        )
+
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlibrary = { path = \"../library\" }\n"
+        )
+
+        match Service.build manifest (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM212", diagnostic.Id)
+            Assert.Contains("internal to package 'library'", diagnostic.Message)
+            Assert.Contains("src/detail.buk", diagnostic.Message)
+            let source = Service.rootDiagnosticSource manifest |> List.exactlyOne
+            Assert.Equal(Some(Text.fileId source.Content), diagnostic.FileId)
+        | other -> failwithf "expected one SEM212, got %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``diagnostics carry the member file id and render its path``() =
+        let root =
+            writePackage
+                "modules-diagnostics"
+                executable
+                [ "src/main.buk", mainSource
+                  "src/scale.buk",
+                  "module App.Scale;\n\ninternal func Double(value: i32): i32\n{\n    return Missing(value);\n}\n" ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        match Service.build manifest (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            let sources = Service.rootDiagnosticSource manifest
+            Assert.Equal(2, sources.Length)
+
+            let scale =
+                sources |> List.find (fun source -> source.SourceFile.EndsWith("scale.buk"))
+
+            Assert.Equal(Some(Text.fileId scale.Content), diagnostic.FileId)
+
+            let location =
+                Diagnostics.tryLocation (Diagnostics.lookup sources) diagnostic |> Option.get
+
+            Assert.Equal((5, 12), (location.Line, location.Column))
+
+            let rendered = Diagnostics.renderWithSource (Diagnostics.lookup sources) diagnostic
+            Assert.StartsWith(scale.SourceFile + ":5:12: SEM017", rendered)
+        | other -> failwithf "expected one SEM017 in scale.buk, got %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``the executable does not depend on file creation order``() =
+        let files =
+            [ "src/main.buk", mainSource
+              "src/scale.buk", scaleSource
+              "src/nested/units.buk", unitsSource ]
+
+        let build (files: (string * string) list) =
+            let root = writePackage "modules-determinism" executable files
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, run artifact.ExecutablePath)
+            File.ReadAllBytes artifact.ObjectPath, File.ReadAllBytes artifact.ExecutablePath, (load root).Identity
+
+        let forwardObject, forwardExecutable, forwardIdentity = build files
+        let backwardObject, backwardExecutable, backwardIdentity = build (List.rev files)
+        Assert.Equal(forwardIdentity, backwardIdentity)
+        Assert.Equal<byte>(forwardObject, backwardObject)
+        Assert.Equal<byte>(forwardExecutable, backwardExecutable)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``package members are ordered and numbered by ordinal path whatever the input order``() =
+        // NTFS enumeration order differs from ordinal order for these names.
+        let files =
+            [ "C:/p/src/_x.buk", "src/_x.buk", "module X;"
+              "C:/p/src/B.buk", "src/B.buk", "module B;"
+              "C:/p/src/a.buk", "src/a.buk", "module A;" ]
+            |> List.map (fun (path, relative, text) -> path, relative, System.Text.Encoding.UTF8.GetBytes(text: string))
+
+        let expected = [ "src/B.buk"; "src/_x.buk"; "src/a.buk" ]
+
+        for permutation in [ files; List.rev files; [ files[1]; files[2]; files[0] ] ] do
+            let sources =
+                PackageSources.create "C:/p/buk.toml" None permutation
+                |> Result.mapError string
+                |> Helpers.get
+
+            let members = PackageSources.members sources
+            Assert.Equal<string list>(expected, members |> List.map _.RelativePath)
+
+            Assert.Equal<int list>([ 1; 2; 3 ], members |> List.map (_.Source >> Text.fileId >> SourceFileId.value))
+
+        match PackageSources.create "C:/p/buk.toml" None [ files[0]; files[0] ] with
+        | Error(_, problem) -> Assert.Contains("twice", problem)
+        | Ok _ -> failwith "a duplicate member path was admitted"
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``member discovery rejects links and enforces depth and entry limits``() =
+        let root =
+            writePackage "modules-limits" executable [ "src/main.buk", mainSource; "src/a/b/c/scale.buk", scaleSource ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let load limits =
+            Loader.loadWithPolicy Threading.CancellationToken.None limits manifest Helpers.target "release" "test"
+
+        match
+            load
+                { QueryLimits.defaults with
+                    MaxSourceDepth = 2 }
+        with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ019")
+        | Ok _ -> failwith "the source depth limit was not enforced"
+
+        match
+            load
+                { QueryLimits.defaults with
+                    MaxSourceEntries = 3 }
+        with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ019")
+        | Ok _ -> failwith "the source entry limit was not enforced"
+
+        Assert.True(load QueryLimits.defaults |> Result.isOk)
+
+        // A junction inside the source root is never followed.
+        let target = Helpers.testArtifactRoot "modules-link-target"
+        File.WriteAllText(Path.Combine(target, "other.buk"), "module Other;\n")
+        let start = ProcessStartInfo("cmd.exe", UseShellExecute = false)
+
+        [ "/d"; "/c"; "mklink"; "/J"; Path.Combine(root, "src", "linked"); target ]
+        |> List.iter start.ArgumentList.Add
+
+        use child = Process.Start start
+        child.WaitForExit()
+        Assert.Equal(0, child.ExitCode)
+
+        match load QueryLimits.defaults with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ011")
+        | Ok _ -> failwith "a junction under the source root was followed"
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``diagnostics localize at member ends, in empty members and in CRLF members``() =
+        let check (files: (string * string) list) (file: string) (id: string) (line: int) (column: int) =
+            let root = writePackage "modules-localize" executable files
+            let manifest = Path.Combine(root, "buk.toml")
+
+            match Service.build manifest (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics diagnostics) ->
+                let sources = Service.rootDiagnosticSource manifest
+                let owner = sources |> List.find (fun source -> source.SourceFile.EndsWith(file))
+
+                let located =
+                    diagnostics
+                    |> List.filter (fun diagnostic -> diagnostic.Id = id)
+                    |> List.map (fun diagnostic ->
+                        diagnostic.FileId, Diagnostics.tryLocation (Diagnostics.lookup sources) diagnostic)
+
+                Assert.Contains(
+                    located,
+                    fun (fileId, location) ->
+                        fileId = Some(Text.fileId owner.Content)
+                        && location
+                           |> Option.exists (fun value -> value.Line = line && value.Column = column)
+                )
+            | other -> failwithf "expected %s in %s, got %A" id file other
+
+        // The end of a member that is not last: a missing close brace at its EOF.
+        check
+            [ "src/main.buk", mainSource
+              "src/scale.buk",
+              "module App.Scale;\n\ninternal func Double(value: i32): i32\n{\n    return value + value;\n"
+              "src/zz.buk", "module App.Last;\n" ]
+            "scale.buk"
+            "SYN014"
+            6
+            1
+
+        // An empty member reports its missing module header in its own file, also when it sorts
+        // first and the diagnostic sits at package offset 0.
+        check [ "src/main.buk", mainSource; "src/scale.buk", scaleSource; "src/z.buk", "" ] "z.buk" "SYN001" 1 1
+        check [ "src/a.buk", ""; "src/main.buk", mainSource; "src/scale.buk", scaleSource ] "a.buk" "SYN001" 1 1
+
+        // A type normalization failure is reported at the type syntax that requested it, in its
+        // own member, not at the first member's start.
+        check
+            [ "src/main.buk", "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
+              "src/z.buk",
+              "module Zed;\n\ninternal struct Tag[T]\n{\n    n: i32;\n}\n\ninternal func F(t: Tag[Allocator]): i32\n{\n    return 1;\n}\n" ]
+            "z.buk"
+            "SEM148"
+            8
+            20
+
+        // CRLF line ends do not shift columns.
+        check
+            [ "src/main.buk", mainSource
+              "src/scale.buk",
+              "module App.Scale;\r\n\r\ninternal func Double(value: i32): i32\r\n{\r\n    return Missing(value);\r\n}\r\n" ]
+            "scale.buk"
+            "SEM017"
+            5
+            12
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``visibility diagnostics name both files``() =
+        let root =
+            writePackage
+                "modules-messages"
+                executable
+                [ "src/main.buk",
+                  "module Main;\n\nimport Parts.Tile.{Make};\n\nexport func Main(): i32\n{\n    return Hidden() + Make().size;\n}\n"
+                  "src/tile.buk",
+                  "module Parts.Tile;\n\nstruct Tile\n{\n    size: i32;\n}\n\nfunc Hidden(): i32\n{\n    return 1;\n}\n\ninternal func Make(): Tile\n{\n    return Tile { size: 41 };\n}\n" ]
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            for id in [ "SEM363"; "SEM369" ] do
+                let diagnostic = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = id)
+                Assert.Contains("module Parts.Tile (src/tile.buk)", diagnostic.Message)
+                Assert.Contains("module Main (src/main.buk)", diagnostic.Message)
+        | other -> failwithf "expected SEM363 and SEM369, got %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``semantic reports name the member file of each diagnostic and fix``() =
+        let scale =
+            "module App.Scale;\n\ninternal func Double(value: i32): i32\n{\n    return Missing(value);\n}\n"
+
+        let root =
+            writePackage "modules-facts" executable [ "src/main.buk", mainSource; "src/scale.buk", scale ]
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let diagnostic = report.Diagnostics |> List.find (fun value -> value.Id = "SEM017")
+        Assert.Equal(Some "src/scale.buk", diagnostic.File)
+        Assert.Equal(scale.IndexOf("Missing"), diagnostic.Range.Value.Start)
+
+        // A canonical fix in a non-primary member names that member, its local range and its
+        // content fingerprint, and applies to that file alone.
+        let legacy =
+            "module Zed;
+
+internal func Legacy(using storage: Allocator): i32
+{
+    return 42;
+}
+"
+
+        let migrating =
+            writePackage
+                "modules-facts-fix"
+                executable
+                [ "src/main.buk",
+                  "module Main;
+
+import Zed.{Legacy};
+
+export func Main(in storage: Allocator): i32
+{
+    return Legacy();
+}
+"
+                  "src/z.buk", legacy ]
+
+        let migration =
+            Service.semanticReport "check" (Path.Combine(migrating, "buk.toml"))
+            |> Helpers.get
+
+        let fix = migration.Fixes |> List.find (fun fix -> fix.Id = "CAN010")
+        let bytes = Text.Encoding.UTF8.GetBytes legacy
+        Assert.Equal(Some "src/z.buk", fix.File)
+        Assert.Equal(legacy.IndexOf("using"), fix.Range.Start)
+
+        Assert.Equal(
+            ContentHash.value (Text.hash (Text.admit (SourceFileId.create 1) bytes |> Helpers.get)),
+            fix.SourceFingerprint
+        )
+
+        let migrated = Service.applySemanticFix bytes fix |> Helpers.get
+        Assert.Contains("func Legacy(in storage: Allocator)", Text.Encoding.UTF8.GetString migrated)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``cross-module conformances, defaults and dependent libraries project and link``() =
+        let root = Helpers.testArtifactRoot "modules-conformance"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "plib/buk.toml" "[package]\nname = \"plib\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        // The conformance lives in P.A while its type lives in P.B; P.B also owns an interface
+        // with a default method that a P.A type adopts.
+        write
+            "plib/src/a.buk"
+            "module P.A;\n\nimport P.B.{Parcel, Reader};\n\nexport interface Measured\n{\n    func Measure(self): i32;\n}\n\nconform Parcel to Measured\n{\n    func Measure(self): i32 { return self.weight; }\n}\n\nexport struct Plain\n{\n    value: i32;\n}\n\nconform Plain to Reader;\n"
+
+        write
+            "plib/src/b.buk"
+            "module P.B;\n\nexport struct Parcel\n{\n    weight: i32;\n}\n\nexport interface Reader\n{\n    func Read(self): i32 { return 20; }\n}\n"
+
+        write
+            "mid/buk.toml"
+            "[package]\nname = \"mid\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nplib = { path = \"../plib\" }\n"
+
+        write
+            "mid/src/api.buk"
+            "module Mid.Api;\n\nimport Mid.Detail.{Base};\n\nexport func Total(): i32\n{\n    return Base() + 2;\n}\n"
+
+        write
+            "mid/src/detail.buk"
+            "module Mid.Detail;\n\nimport P.A.{Measured, Plain};\nimport P.B.{Parcel, Reader};\n\ninternal func Base(): i32\n{\n    let parcel = Parcel { weight: 20 };\n    let plain = Plain { value: 0 };\n    return parcel.Measure() + plain.Read() - 20;\n}\n"
+
+        let consumer =
+            "module Main;\n\nimport P.A.{Measured, Plain};\nimport P.B.{Parcel, Reader};\nimport Mid.Api.{Total};\n\nexport func Main(): i32\n{\n    let parcel = Parcel { weight: 10 };\n    let plain = Plain { value: 0 };\n    return parcel.Measure() + plain.Read() + Total() - 10;\n}\n"
+
+        write "app/src/main.buk" consumer
+
+        write
+            "app/buk.toml"
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplib = { path = \"../plib\" }\nmid = { path = \"../mid\" }\n"
+
+        let output = Path.Combine(root, "out")
+
+        let artifact =
+            Service.build (Path.Combine(root, "app", "buk.toml")) output |> Helpers.get
+
+        Assert.Equal(42, run artifact.ExecutablePath)
+
+        // Source-deleted consumption of both published libraries.
+        let published = Path.Combine(root, "published")
+        Directory.CreateDirectory published |> ignore
+
+        let bundle name =
+            let path = Path.Combine(published, name + ".bki")
+            File.Copy(Path.Combine(output, name + ".bki"), path)
+            path
+
+        let plib = bundle "plib"
+        let mid = bundle "mid"
+        Directory.Delete(Path.Combine(root, "plib"), true)
+        Directory.Delete(Path.Combine(root, "mid"), true)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "plib" |> Helpers.get, plib, [ "Measured"; "Plain"; "Parcel"; "Reader" ]
+                  StableKey.create "mid" |> Helpers.get, mid, [ "Total" ] ]
+            |> Helpers.get
+
+        let sourceFree =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, run sourceFree)
+
+    // RawFfi authority is per exact module: the importing module needs it, whichever is primary.
+    // With `mainImports`, Main imports the same raw FFI name too, so an authorized importer
+    // precedes the unauthorized one.
+    static member RawFfiCases: obj array seq =
+        [ [| box "App.Io"; box false; box true |]
+          [| box "Main"; box false; box false |]
+          [| box "Main"; box true; box false |]
+          [| box "Main\", \"App.Io"; box true; box true |] ]
+
+    [<Theory; MemberData(nameof ModulePackageTests.RawFfiCases); Trait("Category", "Native")>]
+    member _.``raw FFI authority follows the importing module``(modules: string, mainImports: bool, admitted: bool) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let import, call =
+            if OperatingSystem.IsWindows() then
+                "import Std.Sys.Console.{GetStdHandle};", "let handle = GetStdHandle(4294967285);"
+            else
+                "import Std.Sys.Process.{close};", "let status = close(4095);"
+
+        let root =
+            writePackage
+                "modules-rawffi"
+                (executable + "version = \"0.1.0\"\n")
+                [ "src/main.buk",
+                  (if mainImports then import + "\n" else "")
+                  |> sprintf
+                      "module Main;\n\n%simport App.Io.{Probe};\n\nexport func Main(): i32\n{\n    return Probe() + 41;\n}\n"
+                  "src/io.buk",
+                  $"module App.Io;\n\n{import}\n\ninternal func Probe(): i32\n{{\n    unsafe \"the standard handle query has no preconditions\" {{ {call} }}\n    return 1;\n}}\n" ]
+
+        let dependencies =
+            [ "console", "Std.Sys.Console"
+              "process", "Std.Sys.Process"
+              "kernel", "Std.Kernel" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\", version = \"0.1.0\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.AppendAllText(
+            manifest,
+            "[dependencies]\n"
+            + dependencies
+            + $"\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"{modules}\"]\n"
+        )
+
+        Service.grantResolvedAuthority
+            manifest
+            [ "modules"; "Buk.Std.Kernel"; "Buk.Std.Sys.Console"; "Buk.Std.Sys.Process" ]
+        |> Helpers.get
+        |> ignore
+
+        match Service.build manifest (Path.Combine(root, "out")), admitted with
+        | Ok artifact, true -> Assert.Equal(42, run artifact.ExecutablePath)
+        | Error(UserDiagnostics diagnostics), false ->
+            // Exactly one report, at the unauthorized module's import, naming that module.
+            let diagnostic =
+                diagnostics
+                |> List.filter (fun diagnostic -> diagnostic.Id = "SEM236")
+                |> List.exactlyOne
+
+            let sources = Service.rootDiagnosticSource manifest
+            let io = sources |> List.find (fun source -> source.SourceFile.EndsWith("io.buk"))
+            Assert.Equal(Some(Text.fileId io.Content), diagnostic.FileId)
+            Assert.Contains("App.Io", diagnostic.Message)
+        | other, _ -> failwithf "RawFfi for [%s]: unexpected %A" modules other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a trusted declaration outside the primary module runs after a grant and is refused without``() =
+        let build grant =
+            let root =
+                writePackage
+                    (if grant then
+                         "modules-trusted"
+                     else
+                         "modules-trusted-ungranted")
+                    executable
+                    [ "src/main.buk",
+                      // A trusted boundary suspends; Main itself stays synchronous.
+                      "module Main;\n\nimport Zed.{Boundary};\n\nfunc Drive(): i32\n{\n    return await Boundary(42);\n}\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
+                      "src/z.buk", "module Zed;\n\ninternal trusted func Boundary(value: i32): i32 { return value; }\n" ]
+
+            let manifest = Path.Combine(root, "buk.toml")
+
+            if grant then
+                Service.grantResolvedAuthority manifest [ "modules" ] |> Helpers.get |> ignore
+
+            Service.build manifest (Path.Combine(root, "out"))
+
+        match build true with
+        | Ok artifact -> Assert.Equal(42, run artifact.ExecutablePath)
+        | Error failure -> failwithf "the granted trusted declaration did not build: %A" failure
+
+        match build false with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306" || diagnostic.Id = "PRJ032")
+        | other -> failwithf "an ungranted trusted declaration was admitted: %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``canonical semantics are requested for a canonical type in a non-primary module``() =
+        let ids (moduleName: string) =
+            let root =
+                writePackage
+                    "modules-canonical"
+                    "[package]\nname = \"Buk.Std.Kernel\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+                    // PRJ032 explains a binding failure, so the entry has one.
+                    [ "src/main.buk", "module Main;\n\nexport func Main(): i32\n{\n    return Missing();\n}\n"
+                      "src/kernel.buk", $"module {moduleName};\n\nexport struct HashState\n{{\n    value: i32;\n}}\n" ]
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+            | Ok _ -> []
+            | Error(UserDiagnostics diagnostics) -> diagnostics |> List.map _.Id
+            | Error other -> [ $"{other}" ]
+
+        Assert.Contains("PRJ032", ids "Std.Kernel")
+        Assert.DoesNotContain("PRJ032", ids "Other.Kernel")
+
+    // One owner per import path: the current package's modules and the dependencies' exported
+    // modules; a dependency module without exports serves an import only when nothing else can.
+    static member ImportOwnerCases: obj array seq =
+        [ [| box "internal func Seed(): i32 { return 1; }"; box true; box "" |]
+          [| box "internal func Seed(): i32 { return 1; }"; box false; box "SEM212" |]
+          [| box "export func Seed(): i32 { return 1; }"; box true; box "SEM367" |] ]
+
+    [<Theory; MemberData(nameof ModulePackageTests.ImportOwnerCases); Trait("Category", "Native")>]
+    member _.``an import path has one owning package``(dependencySeed: string, localTwin: bool, expected: string) =
+        let root =
+            Helpers.testArtifactRoot (
+                match localTwin, expected with
+                | true, "" -> "modules-owner-local"
+                | false, _ -> "modules-owner-dependency"
+                | true, _ -> "modules-owner-ambiguous"
+            )
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        write "lib2/buk.toml" "[package]\nname = \"lib2\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            "lib2/src/api.buk"
+            "module L2.Api;\n\nimport L2.Hidden.{Seed};\n\nexport func Value(): i32\n{\n    return Seed();\n}\n"
+
+        write "lib2/src/hidden.buk" $"module L2.Hidden;\n\n{dependencySeed}\n"
+
+        write
+            "app/buk.toml"
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nlib2 = { path = \"../lib2\" }\n"
+
+        write
+            "app/src/main.buk"
+            "module Main;\n\nimport L2.Hidden.{Seed};\nimport L2.Api.{Value};\n\nexport func Main(): i32\n{\n    return Seed() + Value() + 40;\n}\n"
+
+        if localTwin then
+            write "app/src/hidden.buk" "module L2.Hidden;\n\ninternal func Seed(): i32\n{\n    return 1;\n}\n"
+
+        match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out")), expected with
+        | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
+        | Error(UserDiagnostics diagnostics), id when id <> "" ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
+        | other, _ -> failwithf "expected '%s', got %A" expected other
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``an entry spelled with another case names the matched member as primary``() =
+        if OperatingSystem.IsWindows() then
+            let root =
+                writePackage
+                    "modules-entry-case"
+                    (executable.Replace("src/main.buk", "src/Main.buk"))
+                    [ "src/main.buk", mainSource; "src/scale.buk", scaleSource ]
+
+            let snapshot = load root
+            Assert.Equal("src/main.buk", (PackageSources.primary snapshot.Sources).RelativePath)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``a synthesized default-noop conformance records the primary module``() =
+        // `src/a.buk` sorts first but the entry module Main is primary; the request comes from Zed.
+        let root =
+            writePackage
+                "modules-synthesized"
+                executable
+                [ "src/a.buk",
+                  "module Aaa;\n\n@default_noop internal interface Cleanup[T]\n{\n    func Cleanup(take value: T) [noalloc, no_panic, no_trap];\n}\n\ninternal type Work = scoped noalloc no_panic no_trap func take(): i32;\n\ninternal func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32\n{\n    cleanup.Cleanup(take work);\n    return 42;\n}\n"
+                  "src/main.buk",
+                  "module Main;\n\nimport Zed.{Run};\n\nexport func Main(): i32\n{\n    return Run();\n}\n"
+                  "src/z.buk",
+                  "module Zed;\n\nimport Aaa.{Invoke, Work};\n\ninternal func Run(): i32\n{\n    let work: Work = || 42;\n    return Invoke(take work);\n}\n" ]
+
+        let tree = Parser.parsePackage (load root).Sources
+
+        let bound =
+            Binding.bindModule (SemanticContext.create ()) tree
+            |> Result.mapError (List.map Diagnostics.render >> String.concat "\n")
+            |> Helpers.get
+
+        let synthesized = bound.Modules.Conformances |> Map.toList
+        Assert.NotEmpty synthesized
+        Assert.All(synthesized, fun (_, module') -> Assert.Equal("Main", module'))
+
+        let witnesses =
+            bound.Functions
+            |> List.filter _.ConformanceId.IsSome
+            |> List.map (fun function' -> bound.Modules.Functions[function'.FunctionId])
+
+        Assert.All(witnesses, fun module' -> Assert.Equal("Main", module'))

@@ -1,0 +1,11 @@
+module Parts.Helper;
+
+func Hidden(): i32
+{
+    return 20;
+}
+
+internal func Visible(): i32
+{
+    return 22;
+}

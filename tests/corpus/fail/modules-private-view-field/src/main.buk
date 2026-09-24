@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM369 @ 16:29
+// expect-error: SEM369 @ 22:29
+// A View or MutView of another module's private type does not expose that type's fields.
+module Main;
+
+import Parts.Tile.{Pair};
+
+export func Main(): i32
+{
+    var tiles = Pair();
+    var reader = tiles.Iter();
+    let first = match reader.Next()
+    {
+        .Some(item) => item.size,
+        _ => 0,
+    };
+    var writer = tiles.Mut();
+    let second = match writer.Next()
+    {
+        .Some(item) => item.size,
+        _ => 0,
+    };
+    return first + second;
+}

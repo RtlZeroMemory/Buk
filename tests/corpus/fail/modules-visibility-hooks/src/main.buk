@@ -1,0 +1,58 @@
+// corpus: fail
+// expect-error: SEM363 @ 22:18
+// expect-error: SEM363 @ 27:19
+// expect-error: SEM363 @ 29:44
+// expect-error: SEM363 @ 34:19
+// expect-error: SEM363 @ 39:25
+// expect-error: SEM363 @ 44:26
+// expect-error: SEM363 @ 51:12
+// expect-error: SEM363 @ 56:17
+// Every name-resolution route checks module visibility: interface references in
+// requires and conform, type aliases, generic arguments, nominal construction, and
+// constants in bodies, initializers and array extents.
+module Main;
+
+import Parts.Hidden.{Wrap};
+
+struct Local
+{
+    value: i32;
+}
+
+conform Local to Shape
+{
+    func Area(self): i32 { return self.value; }
+}
+
+const Copy: i32 = Start;
+
+func Measure[T](value: T): i32 requires T: Shape
+{
+    return value.Area();
+}
+
+func Width(value: Meters): i32
+{
+    return value;
+}
+
+func Unwrap(value: Wrap[Secret]): i32
+{
+    return 0;
+}
+
+func First(values: [i32; Limit]): i32
+{
+    return values[0];
+}
+
+func Seed(): i32
+{
+    return Start;
+}
+
+export func Main(): i32
+{
+    let crate = Crate[i32] { value: Start };
+    return crate.value;
+}

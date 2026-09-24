@@ -1,7 +1,7 @@
 {
-  "schema": "buk.lock.v2",
+  "schema": "buk.lock.v3",
   "target": "x86_64-pc-windows-msvc",
-  "profile": "o2",
+  "profile": "release",
   "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
   "root": "s18-package-app",
   "packages": [
@@ -10,14 +10,20 @@
       "version": "0.0.0",
       "manifest": "buk.toml",
       "manifestHash": "eba3d1396d3c9a0727b1872ef5a91edec0c15ba94e8a0e08e028f992c75b88fa",
-      "sourceHash": "cae6b45519c01298e3e078b04c90788b6ff442c0119e45c8f9c7aa3700e0a422",
-      "identity": "dbf3e75e80db5eeebf52248b656378d146c9a044e153908f89fd865409d18d71",
+      "sourceHash": "573a6ba1e6ee900a1212e263229eb306a22b8ff701aabf478da4742b9b5bb009",
+      "sources": [
+        {
+          "path": "src/main.buk",
+          "hash": "cae6b45519c01298e3e078b04c90788b6ff442c0119e45c8f9c7aa3700e0a422"
+        }
+      ],
+      "identity": "a838f8d4c04c4d08bee87d78a2184c0ae861d54402d7336d4ac81812678450ab",
       "dependencies": [
         {
           "alias": "s18-package-lib",
           "name": "s18-package-lib",
           "version": "0.0.0",
-          "identity": "c896a0e4f1f9052aec33eb4ce363d6f80dba004c5d0575a6234145c83b89104e"
+          "identity": "5304358178dee3faa6ac6b7b48aa348a3c50d33b253afaa13ba55e5011b38f17"
         }
       ],
       "nativeInputs": [],
@@ -30,8 +36,14 @@
       "version": "0.0.0",
       "manifest": "../Lib/buk.toml",
       "manifestHash": "f9be4dca4ff5ebede1fedfc1299bd7ccd2b8a10d44e7796d0e1fa29e347ef3aa",
-      "sourceHash": "5fea1b8705b2ef3a99329b774570afc7628e1063be850609cc19ddae96677f48",
-      "identity": "c896a0e4f1f9052aec33eb4ce363d6f80dba004c5d0575a6234145c83b89104e",
+      "sourceHash": "ac0c57b7c04e131ca0e28932c2c1059349be00090c45bb13c47f6301f8b732a5",
+      "sources": [
+        {
+          "path": "../Lib/src/lib.buk",
+          "hash": "5fea1b8705b2ef3a99329b774570afc7628e1063be850609cc19ddae96677f48"
+        }
+      ],
+      "identity": "5304358178dee3faa6ac6b7b48aa348a3c50d33b253afaa13ba55e5011b38f17",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],

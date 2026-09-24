@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Each module imports the dependency names it uses.
+module Main;
+
+import Std.Kernel.{Max};
+import Parts.Limits.{Cap};
+
+export func Main(): i32
+{
+    return Max(Cap(50), 1);
+}

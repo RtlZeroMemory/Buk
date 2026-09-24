@@ -1,0 +1,8 @@
+module Parts.Units;
+
+internal opaque Meter: i32 { }
+
+internal func Make(): Meter
+{
+    return Meter { Value: 42 };
+}

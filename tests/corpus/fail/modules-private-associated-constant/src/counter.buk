@@ -1,0 +1,8 @@
+module Parts.Counter;
+
+internal struct Counter
+{
+    value: i32;
+
+    const Limit: usize = 2;
+}

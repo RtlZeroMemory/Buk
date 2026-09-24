@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM369 @ 13:21
+// expect-error: SEM369 @ 14:18
+// Values of a module-private type may cross into another module through internal
+// functions, but its fields and cases stay private to the declaring module.
+module Main;
+
+import Parts.Tile.{Make, Score};
+
+export func Main(): i32
+{
+    let tile = Make();
+    let size = tile.size;
+    return Score(.Red) + size;
+}

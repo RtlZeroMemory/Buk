@@ -386,12 +386,10 @@ module internal ExecutionBinding =
 
                     if method'.Execution <> Selectable && actual <> method'.Execution then
                         inputs.Errors.Add(
-                            diagnostic
+                            diagnosticAt
                                 "SEM233"
                                 inputs.Tree
-                                (Map.tryFind target inputs.FunctionsById
-                                 |> Option.map _.Origin
-                                 |> Option.defaultValue (TextRange.create 0 0))
+                                (Map.tryFind target inputs.FunctionsById |> Option.map _.Origin)
                                 $"interface member '{method'.Name}' requires {method'.Execution} execution but implementation publishes {actual}"
                         )
 
@@ -404,12 +402,10 @@ module internal ExecutionBinding =
                         && actualRuntimeHostEntry <> Some method'.EntersRuntimeHost
                     then
                         inputs.Errors.Add(
-                            diagnostic
+                            diagnosticAt
                                 "SEM319"
                                 inputs.Tree
-                                (Map.tryFind target inputs.FunctionsById
-                                 |> Option.map _.Origin
-                                 |> Option.defaultValue (TextRange.create 0 0))
+                                (Map.tryFind target inputs.FunctionsById |> Option.map _.Origin)
                                 $"interface member '{method'.Name}' publishes RuntimeHost entry {method'.EntersRuntimeHost}, but implementation {executionName target} publishes {actualRuntimeHostEntry}"
                         )
                 | None -> ()

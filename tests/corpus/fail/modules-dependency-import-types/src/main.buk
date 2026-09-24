@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM364 @ src/compare.buk:3:23
+// expect-error: SEM364 @ src/compare.buk:8:51
+// A dependency type or interface imported by one module is not visible in another module
+// that does not import it, in type and constraint positions alike.
+module Main;
+
+import Std.Kernel.{Eq, Ordering};
+import Parts.Compare.{Pick};
+
+export func Main(): i32
+{
+    return match Pick()
+    {
+        .Less => 42,
+        _ => 0,
+    };
+}

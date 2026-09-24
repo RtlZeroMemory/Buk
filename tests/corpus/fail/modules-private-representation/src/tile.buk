@@ -1,0 +1,22 @@
+module Parts.Tile;
+
+struct Tile
+{
+    size: i32;
+}
+
+enum Color { Red, Blue }
+
+internal func Make(): Tile
+{
+    return Tile { size: 41 };
+}
+
+internal func Score(color: Color): i32
+{
+    return match color
+    {
+        .Red => 1,
+        .Blue => 0,
+    };
+}

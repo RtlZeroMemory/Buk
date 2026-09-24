@@ -1,0 +1,6 @@
+module Parts.Limits;
+
+internal func Cap(value: i32): i32
+{
+    return Min(value, 42);
+}

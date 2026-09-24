@@ -1,0 +1,6 @@
+module Host.Native;
+
+internal func Base(): i32
+{
+    return 40;
+}

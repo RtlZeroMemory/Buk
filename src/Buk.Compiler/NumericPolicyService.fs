@@ -83,7 +83,8 @@ module internal NumericPolicyService =
                 snapshot
                 |> Result.toOption
                 |> Option.map (fun (snapshot: WorkspaceSnapshot) ->
-                    numericPolicyInput snapshot.EntryPath (Text.hash snapshot.EntrySource))
+                    let primary = PackageSources.primary snapshot.Sources
+                    numericPolicyInput primary.Path (Text.hash primary.Source))
               SnapshotIdentity =
                 snapshot
                 |> Result.toOption
@@ -384,9 +385,11 @@ module internal NumericPolicyService =
                                         match manifestInputs.TryGetValue snapshot.ManifestPath with
                                         | true, expected ->
                                             expected.Manifest.Hash = snapshot.Manifest.Hash
-                                            && (match sourceInputs.TryGetValue snapshot.EntryPath with
-                                                | true, source -> Text.hash source = Text.hash snapshot.EntrySource
-                                                | _ -> false)
+                                            && (PackageSources.members snapshot.Sources
+                                                |> List.forall (fun member' ->
+                                                    match sourceInputs.TryGetValue member'.Path with
+                                                    | true, source -> Text.hash source = Text.hash member'.Source
+                                                    | _ -> false))
                                         | _ -> false
 
                                     current && (snapshot.Dependencies |> List.forall (snd >> matches))
@@ -471,9 +474,12 @@ module internal NumericPolicyService =
                                         | Error(CompilationCapacity _ as failure) -> terminalFailure <- Some failure
                                         | _ -> ()
 
-                                        if Result.isOk validation then
-                                            inputs.Source
-                                            |> Option.iter (fun source -> qualified.Add source.Path |> ignore)
+                                        // A passing qualification covers every member file it compiled.
+                                        match validation, snapshot with
+                                        | Ok _, Ok snapshot ->
+                                            for member' in PackageSources.members snapshot.Sources do
+                                                qualified.Add member'.Path |> ignore
+                                        | _ -> ()
 
                                         qualifications.Add
                                             { inputs with

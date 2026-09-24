@@ -1,0 +1,11 @@
+module Parts.Tile;
+
+struct Tile
+{
+    size: i32;
+}
+
+internal func Pair(): [Tile; 2]
+{
+    return [Tile { size: 20 }, Tile { size: 22 }];
+}

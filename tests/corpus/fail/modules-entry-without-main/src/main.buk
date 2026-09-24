@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM001 @ 5:8
+// A missing Main is reported at the entry file's module header, even when another member
+// sorts first.
+module App.Entry;
+
+import App.Answer.{Answer};
+
+func Helper(): i32
+{
+    return Answer;
+}

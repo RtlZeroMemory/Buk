@@ -23,6 +23,9 @@ module Service =
     let compilePublishedSourceFree =
         SourceFreeCompilationHost.compilePublishedSourceFree
 
+    let compilePublishedPackageSourceFree =
+        SourceFreeCompilationHost.compilePublishedPackageSourceFree
+
     let compilePublishedSourceFreeWithOptimization =
         SourceFreeCompilationHost.compilePublishedSourceFreeWithOptimization
 

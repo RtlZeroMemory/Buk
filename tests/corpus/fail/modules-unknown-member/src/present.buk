@@ -1,0 +1,3 @@
+module Parts.Present;
+
+internal const Value: i32 = 42;

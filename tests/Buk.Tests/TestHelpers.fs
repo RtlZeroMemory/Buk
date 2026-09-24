@@ -120,7 +120,6 @@ module internal Helpers =
         text.Replace("module Main;", "module Std.Kernel;")
         |> parse
         |> Binding.bindPackageModule "Buk.Std.Kernel" None None (canonicalStdAuthority "Buk.Std.Kernel") context
-        |> Result.map (fun module' -> { module' with Name = "Main" })
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
 
     let canonical = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
@@ -169,7 +168,6 @@ module internal Helpers =
 
         parse text
         |> Binding.bindPackageModule packageName None None None context
-        |> Result.map (fun module' -> { module' with Name = "Main" })
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
         |> Hir.lower

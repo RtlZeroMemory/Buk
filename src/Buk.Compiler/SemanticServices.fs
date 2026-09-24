@@ -9,6 +9,7 @@ namespace Buk.Compiler
 
 open Buk.Base
 open Buk.Semantics
+open Buk.SourceSyntax
 
 module internal SemanticServices =
     let semanticRange (range: TextRange) : SemanticRangeV1 =
@@ -17,6 +18,7 @@ module internal SemanticServices =
 
     let semanticDiagnostic (diagnostic: Diagnostic) : SemanticDiagnosticV1 =
         { Id = diagnostic.Id
+          File = None
           Severity = "error"
           Category = $"{diagnostic.Category}"
           Stage = diagnostic.Stage
@@ -25,9 +27,30 @@ module internal SemanticServices =
           Related = diagnostic.Related |> List.map (_.Span >> semanticRange)
           Notes = diagnostic.Notes }
 
+    /// A diagnostic already localized to a member file of `sources`, naming that file.
+    let semanticDiagnosticIn (sources: PackageSources) (diagnostic: Diagnostic) =
+        { semanticDiagnostic diagnostic with
+            File =
+                diagnostic.FileId
+                |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+                |> Option.map _.RelativePath }
+
+    /// Moves a package-space fix to its member file: local range, the file's relative path and
+    /// that file's own content fingerprint. A fix that crosses members is dropped.
+    let localizeFix (sources: PackageSources) (fix: SemanticFixV1) =
+        PackageSources.localize (TextRange.create fix.Range.Start fix.Range.Length) sources
+        |> Option.map (fun (member', local) ->
+            { fix with
+                File = Some member'.RelativePath
+                SourceFingerprint = ContentHash.value (Text.hash member'.Source)
+                Range =
+                    { Start = local.Start
+                      Length = local.Length } })
+
     let semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =
         { Id = candidate.Id
           Applicability = "machine-applicable"
+          File = None
           SourceFingerprint = fingerprint
           Range = semanticRange candidate.Range
           Replacement = candidate.Replacement

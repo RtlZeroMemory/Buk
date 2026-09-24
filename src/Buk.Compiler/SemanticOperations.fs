@@ -83,6 +83,8 @@ module internal SemanticOperations =
                 InfrastructureFailure
                     "SVC007 source dependency explanation is not yet connected; use the authenticated source-free contract service"
             )
+        else if PackageSources.isComposite session.Snapshot.Sources then
+            Error(InfrastructureFailure "SVC017 semantic explanation currently requires a single-module package")
         else
             match session.Explain subject with
             | Error(UserDiagnostics diagnostics) ->
@@ -90,7 +92,7 @@ module internal SemanticOperations =
                     SemanticExplanations.rejected
                         subject
                         (ContentHash.value session.Snapshot.Identity)
-                        session.Snapshot.EntryPath
+                        (PackageSources.primary session.Snapshot.Sources).Path
                         diagnostics
                 )
             | result -> result
@@ -508,7 +510,18 @@ module internal SemanticOperations =
         else
             createSession manifestPath
             |> Result.bind (fun (session, _) ->
-                let fingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
+                let sources = session.Snapshot.Sources
+
+                // Fixes are produced in the package source space, then each names its member file,
+                // local range and that file's fingerprint; the report fingerprint covers the package.
+                let fingerprint =
+                    if PackageSources.isComposite sources then
+                        PackageSources.identity sources |> ContentHash.value
+                    else
+                        Text.hash (PackageSources.text sources) |> ContentHash.value
+
+                let localized fixes =
+                    fixes |> List.choose (localizeFix sources)
 
                 session.Diagnostics()
                 |> Result.bind (fun diagnostics ->
@@ -518,9 +531,9 @@ module internal SemanticOperations =
                             { SchemaVersion = 1
                               Operation = operation
                               SourceFingerprint = fingerprint
-                              Diagnostics = diagnostics |> List.map semanticDiagnostic
+                              Diagnostics = diagnostics |> List.map (semanticDiagnosticIn sources)
                               Facts = []
-                              Fixes = allocatorMigrationFixes fingerprint tree
+                              Fixes = allocatorMigrationFixes fingerprint tree |> localized
                               Tests =
                                 if operation = "test" then
                                     [ { Name = "compile"
@@ -551,7 +564,7 @@ module internal SemanticOperations =
                                         let sourceFixes =
                                             sourceCanonicalFixes
                                                 fingerprint
-                                                (Text.content session.Snapshot.EntrySource)
+                                                (Text.content (PackageSources.text session.Snapshot.Sources))
                                                 tree
                                                 program
 
@@ -567,6 +580,7 @@ module internal SemanticOperations =
                                             |> List.append sourceFixes
                                             |> List.append iteratorFixes
                                             |> List.append bodyRelationFixes
+                                            |> localized
                                           Tests =
                                             if operation = "test" then
                                                 [ { Name = "compile"
@@ -590,21 +604,35 @@ module internal SemanticOperations =
 
         if
             request.SnapshotIdentity <> ContentHash.value snapshot.Identity
-            || request.FileIdentity <> snapshot.EntryPath
-            || request.SourceFingerprint <> ContentHash.value (Text.hash snapshot.EntrySource)
+            || request.FileIdentity <> (PackageSources.primary snapshot.Sources).Path
+            || request.SourceFingerprint
+               <> ContentHash.value (Text.hash (PackageSources.text snapshot.Sources))
         then
             Error(InfrastructureFailure "SVC008 repair snapshot or file identity is stale")
         elif not snapshot.Dependencies.IsEmpty then
             Error(InfrastructureFailure "SVC009 repair recheck currently requires a single source package")
+        elif PackageSources.isComposite snapshot.Sources then
+            Error(InfrastructureFailure "SVC017 source repair currently requires a single-module package")
         else
             session.Bind()
             |> Result.bind (fun program ->
+                // Fixes compare in member-file form, whether the request names the file or not.
+                let located (fix: SemanticFixV1) =
+                    if fix.File.IsSome then
+                        Some fix
+                    else
+                        localizeFix snapshot.Sources fix
+
                 let candidates =
                     program.Module.CanonicalFixCandidates
                     |> List.map (semanticFix request.SourceFingerprint)
+                    |> List.choose located
                     |> Set.ofList
 
-                if request.Fixes.IsEmpty || not (request.Fixes |> List.forall candidates.Contains) then
+                if
+                    request.Fixes.IsEmpty
+                    || not (request.Fixes |> List.forall (located >> Option.exists candidates.Contains))
+                then
                     Error(
                         InfrastructureFailure
                             "SVC014 repair must contain exact compiler-proven canonical candidates from this snapshot"
@@ -618,16 +646,23 @@ module internal SemanticOperations =
                 if originalHash <> request.ExpectedPublicContractHash then
                     Error(InfrastructureFailure "SVC010 repair expected public contract does not match")
                 else
-                    Encoding.UTF8.GetBytes(Text.content snapshot.EntrySource)
+                    Encoding.UTF8.GetBytes(Text.content (PackageSources.text snapshot.Sources))
                     |> fun source -> applySemanticFixes source request.Fixes
                     |> Result.mapError InfrastructureFailure
                     |> Result.bind (fun replacement ->
-                        Text.admit (Text.fileId snapshot.EntrySource) replacement
+                        Text.admit (Text.fileId (PackageSources.text snapshot.Sources)) replacement
                         |> Result.mapError (fun problem -> InfrastructureFailure $"SVC002 {problem}")
                         |> Result.bind (fun source ->
+                            PackageSources.replace
+                                (PackageSources.primary snapshot.Sources).RelativePath
+                                source
+                                snapshot.Sources
+                            |> Result.mapError (fun problem -> InfrastructureFailure $"SVC017 {problem}")
+                            |> Result.map (fun sources -> source, sources))
+                        |> Result.bind (fun (source, sources) ->
                             let candidateSnapshot =
                                 { snapshot with
-                                    EntrySource = source
+                                    Sources = sources
                                     Identity =
                                         ContentHash.ofString (
                                             ContentHash.value snapshot.Identity
@@ -680,7 +715,8 @@ module internal SemanticOperations =
             | Some hash, Some file ->
                 session.BindModule()
                 |> Result.bind (fun bound ->
-                    let fingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
+                    let fingerprint =
+                        Text.hash (PackageSources.text session.Snapshot.Sources) |> ContentHash.value
 
                     let candidate =
                         bound.CanonicalFixCandidates
@@ -716,7 +752,11 @@ module internal SemanticOperations =
 
     let openSemanticDocument manifestPath =
         createSession manifestPath
-        |> Result.map (fun (session, _) -> SemanticDocument(session.Snapshot, session.Queries.Limits))
+        |> Result.bind (fun (session, _) ->
+            if PackageSources.isComposite session.Snapshot.Sources then
+                Error(InfrastructureFailure "SVC017 semantic documents currently require a single-module package")
+            else
+                Ok(SemanticDocument(session.Snapshot, session.Queries.Limits)))
 
     let semanticDocumentExplanation subject (document: SemanticDocument) =
         let version, snapshot = document.Capture()
@@ -1028,7 +1068,8 @@ module internal SemanticOperations =
                     |> Result.map (fun artifact ->
                         { SchemaVersion = 1
                           Operation = operation
-                          SourceFingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
+                          SourceFingerprint =
+                            Text.hash (PackageSources.text session.Snapshot.Sources) |> ContentHash.value
                           Diagnostics = []
                           Facts = semanticFacts operation artifact.Bound []
                           Fixes = []

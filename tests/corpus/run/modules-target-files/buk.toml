@@ -1,0 +1,10 @@
+[package]
+name = "corpus"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[source.targets."x86_64-pc-windows-msvc"]
+paths = ["src/windows.buk"]
+
+[source.targets."x86_64-unknown-linux-gnu"]
+paths = ["src/linux.buk"]

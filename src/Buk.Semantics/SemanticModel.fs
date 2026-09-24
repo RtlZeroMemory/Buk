@@ -1214,10 +1214,27 @@ type ExpressionInferenceFact =
       Substitutions: (string * TypeId) list
       Evidence: (string * TextRange) list }
 
+// The declaring module of every source declaration of a bound package, recorded once by the
+// binder from the member module extents (PackageModules). Conformance members take their
+// conformance's module, inherent members their owner type's, interface default templates their
+// interface's and generative domains the module of the function whose body allocates them.
+// Consumers read this record; a missing entry is an invariant failure.
+type DeclarationModuleTable =
+    { Functions: Map<FunctionId, string>
+      Types: Map<TypeId, string>
+      Interfaces: Map<InterfaceId, string>
+      Conformances: Map<ConformanceId, string>
+      Aliases: Map<string, string>
+      Constants: Map<string, string>
+      GenerativeDomains: Map<TypeId, string> }
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
+      Modules: DeclarationModuleTable
+      // The primary (entry) module's `module` path, the anchor of package-level entry problems.
+      ModuleOrigin: TextRange
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FileId: SourceFileId

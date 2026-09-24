@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM363 @ 10:18
+// A qualified case of another module's private enum is reported once.
+module Main;
+
+import Parts.Paint.{Score};
+
+export func Main(): i32
+{
+    return Score(Color.Red);
+}

@@ -105,7 +105,7 @@ module ImportedDeclarations =
                 | _ -> None)
 
         let constant typeId value : BoundExpression =
-            let range = TextRange.create 0 0
+            let range = SyntheticOrigin.range
 
             let literal kind : BoundExpression =
                 { Kind = kind
@@ -849,7 +849,7 @@ module ImportedDeclarations =
                                       Role = header.Function.ParameterRoles[index]
                                       Mode = header.Function.ParameterModes[index]
                                       Type = typeId
-                                      Origin = TextRange.create 0 0 })
+                                      Origin = SyntheticOrigin.range })
 
                             let allocateLocal () =
                                 let value, next = SemanticContext.addLocal catalog.Context
@@ -921,7 +921,7 @@ module ImportedDeclarations =
                                           FailureType = header.Function.FailureType
                                           UnsafeCalls = unsafeCalls
                                           Statements = statements
-                                          Origin = TextRange.create 0 0 }
+                                          Origin = SyntheticOrigin.range }
 
                                     { Body = body
                                       Parameters =
@@ -1029,7 +1029,7 @@ module ImportedDeclarations =
                           Exported = false
                           Imported = true
                           Value = constant (resolveType typeKey) value
-                          Origin = TextRange.create 0 0 }
+                          Origin = SyntheticOrigin.range }
                 | _ -> None)
 
         let importedFunctions =

@@ -239,7 +239,9 @@ module FfiBindgen =
             $"resolved-authority.{Uri.EscapeDataString root.Target.Triple}.grant.json"
         )
 
-    let private trustedPrimitives (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) moduleName =
+    // Each request names the declaring module of its declaration (PackageModules), whichever
+    // member module is primary.
+    let private trustedPrimitives (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
         let primitive =
             function
             | "trusted" -> Some "suspend-execution"
@@ -261,6 +263,8 @@ module FfiBindgen =
             |> Option.bind (fun primitive ->
                 function'.Name
                 |> Option.map (fun name ->
+                    let moduleName = PackageModules.nameAt tree function'.Range
+
                     { Declaration =
                         match owner with
                         | Some owner -> Ffi.trustedMemberKey snapshot.Manifest.Name moduleName owner name.Text
@@ -288,32 +292,38 @@ module FfiBindgen =
 
     // Canonical identities this package owns through its package, module and declaration
     // names. Only these make its declarations depend on canonical authority to bind as written.
-    let private ownedCanonicalSemantics (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) moduleName =
-        let typeNames = tree.Types |> List.choose (_.Name >> Option.map _.Text)
-        let interfaceNames = tree.Interfaces |> List.choose (_.Name >> Option.map _.Text)
+    let private ownedCanonicalSemantics (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
+        let declared (name: Token option) =
+            name
+            |> Option.map (fun name -> PackageModules.nameAt tree name.Range, name.Text)
 
         let canonicalDisjointFunction =
-            if snapshot.Manifest.Name = "Buk.Std.Kernel" && moduleName = "Std.Kernel" then
+            if snapshot.Manifest.Name = "Buk.Std.Kernel" then
                 tree.Functions
                 |> List.tryFind (fun function' ->
-                    function'.ExportKeyword.IsSome
-                    && function'.Name |> Option.exists (fun name -> name.Text = "GetDisjointMut"))
+                    Visibility.exported function'.Visibility
+                    && function'.Name
+                       |> Option.exists (fun name ->
+                           name.Text = "GetDisjointMut"
+                           && PackageModules.nameAt tree name.Range = "Std.Kernel"))
                 |> Option.map (fun _ -> "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut")
             else
                 None
 
         [ yield!
-              typeNames
-              |> List.choose (
-                  AuthenticatedTypeIdentity.tryLocal snapshot.Manifest.Name moduleName
-                  >> Option.map AuthenticatedTypeIdentity.stableKey
-              )
+              tree.Types
+              |> List.choose (fun type' ->
+                  declared type'.Name
+                  |> Option.bind (fun (moduleName, name) ->
+                      AuthenticatedTypeIdentity.tryLocal snapshot.Manifest.Name moduleName name)
+                  |> Option.map AuthenticatedTypeIdentity.stableKey)
           yield!
-              interfaceNames
-              |> List.choose (
-                  AuthenticatedProtocolIdentity.tryLocal snapshot.Manifest.Name moduleName
-                  >> Option.map AuthenticatedProtocolIdentity.stableKey
-              )
+              tree.Interfaces
+              |> List.choose (fun interface' ->
+                  declared interface'.Name
+                  |> Option.bind (fun (moduleName, name) ->
+                      AuthenticatedProtocolIdentity.tryLocal snapshot.Manifest.Name moduleName name)
+                  |> Option.map AuthenticatedProtocolIdentity.stableKey)
           yield! canonicalDisjointFunction |> Option.toList ]
 
     // Any package may request a builtin protocol spelling. An ungranted request leaves that
@@ -339,7 +349,7 @@ module FfiBindgen =
     // OwnedSemantics is the subset of RequestedSemantics that binding depends on (see
     // ownedCanonicalSemantics); only it, never a builtin protocol request, can explain PRJ032.
     type private AuthorityFacts =
-        { DeclaredModule: string
+        { DeclaredModules: string list
           RequestedPrimitives: ResolvedTrustedPrimitive list
           OwnedSemantics: string list
           RequestedSemantics: string list }
@@ -356,12 +366,11 @@ module FfiBindgen =
         authorityFactsBySnapshot.GetValue(
             snapshot,
             fun snapshot ->
-                let tree = Parser.parse snapshot.EntrySource
-                let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
-                let owned = ownedCanonicalSemantics snapshot tree moduleName
+                let tree = Parser.parsePackage snapshot.Sources
+                let owned = ownedCanonicalSemantics snapshot tree
 
-                { DeclaredModule = moduleName
-                  RequestedPrimitives = trustedPrimitives snapshot tree moduleName
+                { DeclaredModules = tree.Modules |> List.map PackageModules.name
+                  RequestedPrimitives = trustedPrimitives snapshot tree
                   OwnedSemantics = owned
                   RequestedSemantics = canonicalSemantics tree owned }
         )
@@ -388,7 +397,7 @@ module FfiBindgen =
         String.concat
             "|"
             [ ContentHash.value snapshot.Manifest.Hash
-              ContentHash.value (Text.hash snapshot.EntrySource)
+              ContentHash.value (PackageSources.identity snapshot.Sources)
               snapshot.Dependencies
               |> List.map (fun (alias, dependency) -> $"{alias}={authorityIdentity dependency}")
               |> String.concat ","
@@ -498,7 +507,8 @@ module FfiBindgen =
         (root: WorkspaceSnapshot)
         =
         grantPath root
-        :: (flatten root |> List.map (fun snapshot -> snapshot.EntryPath + ".receipt.json"))
+        :: (flatten root
+            |> List.map (fun snapshot -> (PackageSources.primary snapshot.Sources).Path + ".receipt.json"))
         |> List.distinct
         |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
         |> List.fold
@@ -607,7 +617,7 @@ module FfiBindgen =
     // A generated-source receipt authorizes exactly the module it was generated for, and only
     // while the header, Clang configuration and generated bytes are those it signed.
     let private receiptAuthorizes (snapshot: WorkspaceSnapshot) moduleName =
-        let receiptPath = snapshot.EntryPath + ".receipt.json"
+        let receiptPath = (PackageSources.primary snapshot.Sources).Path + ".receipt.json"
 
         try
             if not (File.Exists receiptPath) then
@@ -617,7 +627,7 @@ module FfiBindgen =
                     JsonSerializer.Deserialize<BindgenReceipt>(File.ReadAllText receiptPath)
 
                 let sourceHash =
-                    File.ReadAllBytes snapshot.EntryPath
+                    File.ReadAllBytes (PackageSources.primary snapshot.Sources).Path
                     |> SHA256.HashData
                     |> Convert.ToHexString
                     |> fun value -> value.ToLowerInvariant()
@@ -656,36 +666,50 @@ module FfiBindgen =
         with _ ->
             false
 
-    // The manifest's raw-FFI request covers this package's module; only then is RawFfi
-    // authority requested for it.
-    let private rawFfiRequested (snapshot: WorkspaceSnapshot) moduleName =
-        snapshot.Manifest.RawFfiRequested
-        && snapshot.Manifest.RawFfiModules |> List.contains moduleName
+    // RawFfi is requested for the exact member modules the manifest lists, whichever module is
+    // primary; a listed name that is not a member module requests nothing.
+    let private rawFfiRequestedModules (snapshot: WorkspaceSnapshot) =
+        if snapshot.Manifest.RawFfiRequested then
+            let members = (authorityFacts snapshot).DeclaredModules |> Set.ofList
 
-    // RawFfi needs the manifest request, exact module and current native resources first.
+            snapshot.Manifest.RawFfiModules
+            |> List.filter members.Contains
+            |> List.distinct
+            |> List.sort
+        else
+            []
+
+    // RawFfi needs the manifest request, exact modules and current native resources first.
     // A resolved grant or matching generated-source receipt is evidence for that request,
-    // not permission inferred merely from a declaration spelling.
+    // not permission inferred merely from a declaration spelling. The authority covers exactly
+    // the requested modules the evidence names.
     let authenticateIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
-        let moduleName = (authorityFacts snapshot).DeclaredModule
+        let requested = rawFfiRequestedModules snapshot
 
-        if
-            not (rawFfiRequested snapshot moduleName)
-            || Loader.verifyNativeResources snapshot |> Result.isError
-        then
+        if requested.IsEmpty || Loader.verifyNativeResources snapshot |> Result.isError then
             None
         else
-            match authenticateResolvedGrant root snapshot with
-            | Some(package, receipt) when package.RawFfiModules |> List.contains moduleName ->
-                Ffi.grantRawFfi true snapshot.Manifest.Name (Set.ofList package.RawFfiModules) receipt
+            let granted =
+                authenticateResolvedGrant root snapshot
+                |> Option.map (fun (package, receipt) ->
+                    requested
+                    |> List.filter (fun module' -> package.RawFfiModules |> List.contains module'),
+                    receipt)
+
+            match granted with
+            | Some(modules, receipt) when not modules.IsEmpty ->
+                Ffi.grantRawFfi true snapshot.Manifest.Name (Set.ofList modules) receipt
                 |> Result.toOption
-            | _ when receiptAuthorizes snapshot moduleName ->
-                Ffi.grantRawFfi
-                    true
-                    snapshot.Manifest.Name
-                    (Set.singleton moduleName)
-                    (snapshot.EntryPath + ".receipt.json")
-                |> Result.toOption
-            | _ -> None
+            | _ ->
+                match requested |> List.filter (receiptAuthorizes snapshot) with
+                | [] -> None
+                | modules ->
+                    Ffi.grantRawFfi
+                        true
+                        snapshot.Manifest.Name
+                        (Set.ofList modules)
+                        ((PackageSources.primary snapshot.Sources).Path + ".receipt.json")
+                    |> Result.toOption
 
     let authenticate snapshot = authenticateIn snapshot snapshot
 
@@ -743,20 +767,22 @@ module FfiBindgen =
             packages
             |> List.choose (fun snapshot ->
                 let facts = authorityFacts snapshot
-                let moduleName = facts.DeclaredModule
+                let rawFfiModules = rawFfiRequestedModules snapshot
                 let row = grant |> Option.bind (fun grant -> grantedRow grant snapshot)
 
                 let rawFfiCovered () =
                     Loader.verifyNativeResources snapshot |> Result.isOk
-                    && (row |> Option.exists (fun row -> row.RawFfiModules |> List.contains moduleName)
-                        || receiptAuthorizes snapshot moduleName)
+                    && rawFfiModules
+                       |> List.forall (fun module' ->
+                           row |> Option.exists (fun row -> row.RawFfiModules |> List.contains module')
+                           || receiptAuthorizes snapshot module')
 
                 let requested =
                     [ if not facts.OwnedSemantics.IsEmpty then
                           yield "canonical semantics", row.IsSome
                       if not facts.RequestedPrimitives.IsEmpty then
                           yield "trusted primitives", row.IsSome
-                      if rawFfiRequested snapshot moduleName then
+                      if not rawFfiModules.IsEmpty then
                           yield "raw FFI", rawFfiCovered () ]
 
                 if requested.IsEmpty then
@@ -778,8 +804,8 @@ module FfiBindgen =
 
     /// Explains a package's failed binding by missing authority. When `snapshot` itself
     /// requested authority that no current grant or receipt supplies, it was bound without that
-    /// authority. Its binder diagnostics located in its own entry source are then consequences
-    /// of the gap (for example Std.Kernel's associated-type and generic-interface errors), so
+    /// authority. Its binder diagnostics, located in its sources or package-level, are then
+    /// consequences of the gap (for example Std.Kernel's associated-type and generic-interface errors), so
     /// they are replaced by one PRJ032 naming the grant command. Diagnostics no authority can
     /// change stay as reported beside PRJ032: syntax errors (binding never ran), import and
     /// project checks, and anything located outside the package. Without an uncovered request
@@ -802,13 +828,14 @@ module FfiBindgen =
             | None -> diagnostics
             | Some missing ->
                 // Only the binder consults authority: its declaration and constant-evaluation
-                // diagnostics in this package's entry source are the cascade PRJ032 explains.
-                let entryFile = Text.fileId snapshot.EntrySource
+                // diagnostics in this package's sources, located or package-level, are the
+                // cascade PRJ032 explains.
+                let entryFile = Text.fileId (PackageSources.text snapshot.Sources)
 
                 let authorityDependent (diagnostic: Diagnostic) =
                     diagnostic.Category = Semantic
                     && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
-                    && diagnostic.FileId = Some entryFile
+                    && (diagnostic.FileId = Some entryFile || diagnostic.FileId.IsNone)
 
                 let cascade, retained = diagnostics |> List.partition authorityDependent
 

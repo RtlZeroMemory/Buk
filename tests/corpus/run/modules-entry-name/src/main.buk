@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// The entry file holds Main; its module name is free.
+module Tool.Entry;
+
+import Tool.Answer.{Answer};
+
+export func Main(): i32
+{
+    return Answer;
+}

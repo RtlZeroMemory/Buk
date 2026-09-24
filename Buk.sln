@@ -23,6 +23,8 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Rift", "Rift", "{A1000010-0000-4000-8000-000000000010}"
 	ProjectSection(SolutionItems) = preProject
 		dogfood\Rift\buk.toml = dogfood\Rift\buk.toml
+		dogfood\Rift\src\compare.buk = dogfood\Rift\src\compare.buk
+		dogfood\Rift\src\errors.buk = dogfood\Rift\src\errors.buk
 		dogfood\Rift\src\main.buk = dogfood\Rift\src\main.buk
 	EndProjectSection
 EndProject

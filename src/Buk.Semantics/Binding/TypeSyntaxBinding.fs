@@ -42,7 +42,7 @@ module internal TypeSyntaxBinding =
             result
             |> Result.map (fun target ->
                 { Name = alias.Name
-                  Exported = alias.Syntax.ExportKeyword.IsSome
+                  Exported = Visibility.exported alias.Syntax.Visibility
                   Imported = false
                   Parameters = alias.Parameters
                   TargetTypeId = target })
@@ -212,13 +212,13 @@ module internal TypeSyntaxBinding =
             ->
             Ok(NamedTokens(name, rest.Tail |> List.take (rest.Length - 2) |> splitArguments))
         | _ ->
-            let range =
-                tokens
-                |> List.tryHead
-                |> Option.map _.Range
-                |> Option.defaultValue (TextRange.create 0 0)
-
-            Error(diagnostic "SEM078" tree range "generic argument must be a type")
+            Error(
+                diagnosticAt
+                    "SEM078"
+                    tree
+                    (tokens |> List.tryHead |> Option.map _.Range)
+                    "generic argument must be a type"
+            )
 
     let localAliasScope (alias: TypeAliasHeader) =
         alias.Parameters
@@ -876,23 +876,25 @@ module internal TypeSyntaxBinding =
     // The driver adopts normalization context and generated applications before
     // presenting failures in their original order. This adapter reads source ranges
     // and associated names only; semantic failure classification stays in normalization.
+    // `anchor` is the innermost type syntax being resolved when the failure arose; a failure
+    // with no source anchor at all is a package-level diagnostic (decision MD3).
     let normalizationProblem
         tree
         (templates: IReadOnlyDictionary<TypeId, TypeHeader>)
         normalization
         (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
+        (anchor: TextRange option)
         failure
         =
-        let zero = TextRange.create 0 0
-
         let templateRange template =
             match templates.TryGetValue template with
-            | true, header -> header.Syntax.Range
-            | _ -> zero
+            | true, header -> Some header.Syntax.Range
+            | _ -> anchor
 
         let code, range, message =
             match failure with
-            | TypeNormalization.AllocatorTypeArgument -> "SEM148", zero, "Allocator cannot be stored in a generic type"
+            | TypeNormalization.AllocatorTypeArgument ->
+                "SEM148", anchor, "Allocator cannot be stored in a generic type"
             | TypeNormalization.BoxTypeArgument template ->
                 "SEM150",
                 templateRange template,
@@ -900,14 +902,16 @@ module internal TypeSyntaxBinding =
             | TypeNormalization.ExpandingValueLayout template ->
                 "SEM080", templateRange template, "generic application has expanding recursive value layout"
             | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
-                "SEM281", zero, message
+                "SEM281", anchor, message
             | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->
-                "SEM283", zero, "constructor template identity cannot be normalized"
+                "SEM283", anchor, "constructor template identity cannot be normalized"
             | TypeNormalization.ConstantNormalizationFailure(_, problem) ->
-                problem.Id, problem.Range |> Option.defaultValue zero, problem.Message
+                problem.Id, Option.orElse anchor problem.Range, problem.Message
             | TypeNormalization.RecursiveAssociatedType slot ->
                 let owner = TypeNormalization.associatedSlot normalization slot
                 let interface' = interfaces[owner.InterfaceId]
-                "SEM103", zero, $"recursive associated type '{interface'.Name}.{owner.Name}' cannot be normalized"
+                "SEM103", anchor, $"recursive associated type '{interface'.Name}.{owner.Name}' cannot be normalized"
 
-        diagnostic code tree range message
+        match range with
+        | Some range -> diagnostic code tree range message
+        | None -> packageDiagnostic code message

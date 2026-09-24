@@ -1,0 +1,11 @@
+module Parts.Counter;
+
+internal struct Counter
+{
+    value: i32;
+
+    func Bump(self): i32
+    {
+        return self.value + 1;
+    }
+}

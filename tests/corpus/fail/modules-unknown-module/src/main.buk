@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM211 @ 6:1
+// An import path must name a module of this package or of a declared dependency.
+module Main;
+
+import Parts.Missing.{Value};
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM017 @ 15:17
+// expect-error: SEM017 @ 16:18
+// When every arm of a match fails, each arm's own problem is reported and no "no valid arm"
+// diagnostic follows.
+module Main;
+
+enum Color { Red, Blue }
+
+export func Main(): i32
+{
+    let color = Color.Red;
+    return match color
+    {
+        .Red => Missing(),
+        .Blue => Absent(),
+    };
+}

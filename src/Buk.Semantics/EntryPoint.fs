@@ -22,15 +22,35 @@ module EntryPoint =
           Related = []
           Notes = [] }
 
+    // The entry file's module is the package's primary module; its name is free. In a
+    // multi-module package, Main must be declared by that module.
     let validateExecutable (builtins: BuiltinTypes) (module': BoundModule) =
-        if module'.Name <> "Main" then
-            Error [ diagnostic "SEM007" module' (TextRange.create 0 0) "entry source must declare module Main" ]
-        else
-            match
-                module'.Functions
-                |> List.filter (fun function' -> function'.OwnerTypeId.IsNone && function'.Name = "Main")
-            with
-            | [] -> Error [ diagnostic "SEM001" module' (TextRange.create 0 0) "entry module has no Main function" ]
+        let mains =
+            module'.Functions
+            |> List.filter (fun function' -> function'.OwnerTypeId.IsNone && function'.Name = "Main")
+
+        match
+            mains
+            |> List.tryHead
+            |> Option.map (fun main -> module'.Modules.Functions[main.FunctionId], main),
+            mains
+        with
+        | Some(declaring, main), _ when declaring <> module'.Name ->
+            Error
+                [ diagnostic
+                      "SEM368"
+                      module'
+                      main.Origin
+                      $"Main is declared by module {declaring}; it must be declared by the entry file's module {module'.Name}" ]
+        | _, candidates ->
+            match candidates with
+            | [] ->
+                Error
+                    [ diagnostic
+                          "SEM001"
+                          module'
+                          module'.ModuleOrigin
+                          $"entry module {module'.Name} has no Main function" ]
             | _ :: second :: _ ->
                 Error [ diagnostic "SEM003" module' second.Origin "entry module has duplicate Main functions" ]
             | [ main ] when not main.Exported ->

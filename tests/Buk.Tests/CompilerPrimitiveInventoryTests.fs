@@ -703,3 +703,90 @@ type CompilerPrimitiveInventoryTests() =
         Assert.True(root.GetProperty("parallelizeTestCollections").GetBoolean())
         // 12 of 16 logical CPUs: the 2026-09-24 full run peaked at 44 GB of 62 GB with 12 threads.
         Assert.Equal(12, root.GetProperty("maxParallelThreads").GetInt32())
+
+    // Decision MD3: a diagnostic is located at a real source node or is package-level; the
+    // synthetic origin 0+0 of declarations without source is never a location. The literal lives
+    // only in `SyntheticOrigin`; every other use of that origin is a named non-diagnostic record
+    // field or evaluator plumbing, admitted per file below, and no producer may fall back to it.
+    [<Fact>]
+    member _.``the synthetic origin is never a diagnostic location``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let zeroLiteral =
+            Regex(
+                "TextRange\\.create\\s*\\(?\\s*0\\s*,?\\s+0\\b|\\{\\s*Start\\s*=\\s*0\\s*;\\s*Length\\s*=\\s*0\\s*\\}"
+            )
+
+        let synthetic = Regex("SyntheticOrigin\\.range")
+
+        let fallback =
+            Regex(
+                "(?:defaultValue|defaultWith[^\\r\\n]*->)\\s*\\(?\\s*(?:Buk\\.SourceSyntax\\.)?SyntheticOrigin\\.range"
+            )
+
+        let diagnosticUse =
+            Regex("\\bdiagnostic(?:At)?\\b[^\\r\\n]*SyntheticOrigin\\.range")
+
+        // Named admissions: synthesized or imported declaration origins (`Origin =`), imported
+        // pseudo-syntax ranges (`Range =`), the rehydration and constant plumbing origins, and
+        // the imported conformance candidates that parent validation never reports.
+        let admitted =
+            Map.ofList
+                [ "src/Buk.Semantics/Binding/BodyBinding.fs", 1
+                  "src/Buk.Semantics/Binding/ConformanceBinding.fs", 1
+                  "src/Buk.Semantics/Binding/ConformanceDeclarations.fs", 2
+                  "src/Buk.Semantics/Binding/DeclarationIndex.fs", 2
+                  "src/Buk.Semantics/Binding/FunctionSignatures.fs", 2
+                  "src/Buk.Semantics/Binding/TypeDefinitions.fs", 2
+                  "src/Buk.Semantics/Imports/ImportedDeclarations.fs", 4
+                  "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs", 9
+                  "src/Buk.Semantics/Meta.fs", 1
+                  "src/Buk.Semantics/Projection/ProjectionRehydration.fs", 1
+                  "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs", 2
+                  "src/Buk.Semantics/Types/SemanticTypeCatalog.fs", 2
+                  "src/Buk.Semantics/Types/TypeNormalization.fs", 1 ]
+
+        for sample in
+            [ "|> Option.defaultValue (SyntheticOrigin.range)"
+              "|> Option.defaultValue Buk.SourceSyntax.SyntheticOrigin.range" ] do
+            Assert.Matches(fallback, sample)
+
+        Assert.Matches(zeroLiteral, "(TextRange.create 0 0)")
+        Assert.Matches(diagnosticUse, "diagnostic \"SEM1\" tree SyntheticOrigin.range \"m\"")
+
+        let files =
+            Directory.EnumerateFiles(Path.Combine(repository, "src"), "*.fs", SearchOption.AllDirectories)
+            |> Seq.map (fun path -> Path.GetRelativePath(repository, path).Replace('\\', '/'))
+            |> Seq.filter (fun path -> not (path.Contains "/bin/" || path.Contains "/obj/"))
+            |> Seq.toList
+
+        let problems = Collections.Generic.List<string>()
+
+        for file in files do
+            let lines = File.ReadAllLines(Path.Combine(repository, file))
+
+            lines
+            |> Array.iteri (fun index line ->
+                let at = $"{file}:{index + 1}"
+
+                if zeroLiteral.IsMatch line && file <> "src/Buk.SourceSyntax/Syntax.fs" then
+                    problems.Add $"{at}: literal zero range outside SyntheticOrigin"
+
+                if fallback.IsMatch line then
+                    problems.Add $"{at}: fallback to the synthetic origin"
+
+                if diagnosticUse.IsMatch line then
+                    problems.Add $"{at}: diagnostic at the synthetic origin")
+
+            let uses = lines |> Array.sumBy (fun line -> synthetic.Matches(line).Count)
+            let expected = admitted |> Map.tryFind file |> Option.defaultValue 0
+
+            if uses <> expected then
+                problems.Add $"{file}: {uses} synthetic-origin uses, {expected} admitted"
+
+        let definition =
+            File.ReadAllLines(Path.Combine(repository, "src", "Buk.SourceSyntax", "Syntax.fs"))
+            |> Array.filter zeroLiteral.IsMatch
+
+        Assert.Equal<string>([| "    let range = TextRange.create 0 0" |], definition)
+        Assert.Empty problems

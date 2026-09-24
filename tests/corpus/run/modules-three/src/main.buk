@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// An executable spread over three modules: the entry module imports internal declarations
+// from two member modules, and one member imports the other.
+module Main;
+
+import App.Geometry.{Point, Offset};
+import App.Scale.{Double};
+
+export func Main(): i32
+{
+    let point = Offset(Point { x: 10, y: 10 });
+    return Double(point.x + point.y);
+}

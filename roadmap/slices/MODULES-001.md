@@ -8,7 +8,7 @@
 | Unblocks | FLAGSHIP-001 (beyond one file), QUERY-DRIVER-001 (per-file parsing), Std package layout, any program over a few hundred lines |
 | Decisions | D10, P2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 

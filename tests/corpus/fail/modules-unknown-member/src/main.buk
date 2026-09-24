@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM361 @ 6:23
+// An intra-package import names a declaration of exactly that module.
+module Main;
+
+import Parts.Present.{Missing};
+
+export func Main(): i32
+{
+    return 42;
+}

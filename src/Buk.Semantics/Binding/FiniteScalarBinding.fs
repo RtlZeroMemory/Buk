@@ -139,6 +139,18 @@ module internal FiniteScalarBinding =
           Text = text
           Range = range }
 
+    // Derived members follow their owner: exported with an exported owner, otherwise
+    // package-internal so every module that can name the owner can use them.
+    let private visibility exported range =
+        if exported then
+            { Kind = ExportKeyword
+              Text = "export"
+              Range = range }
+        else
+            { Kind = InternalKeyword
+              Text = "internal"
+              Range = range }
+
     let private emptyHeader
         syntax
         functionId
@@ -242,11 +254,7 @@ module internal FiniteScalarBinding =
 
         let syntax =
             { FunctionSignatures.emptySyntax () with
-                ExportKeyword =
-                    if definition.Exported then
-                        Some(token "export" origin)
-                    else
-                        None
+                Visibility = Some(visibility definition.Exported origin)
                 Name = Some(token "Equals" origin)
                 Receiver = Some Look
                 DeclarationOnly = false
@@ -312,11 +320,7 @@ module internal FiniteScalarBinding =
 
         let syntax =
             { FunctionSignatures.emptySyntax () with
-                ExportKeyword =
-                    if definition.Exported then
-                        Some(token "export" origin)
-                    else
-                        None
+                Visibility = Some(visibility definition.Exported origin)
                 Name = Some(token "Hash" origin)
                 Receiver = Some Look
                 DeclarationOnly = false
@@ -386,11 +390,7 @@ module internal FiniteScalarBinding =
 
         let syntax =
             { FunctionSignatures.emptySyntax () with
-                ExportKeyword =
-                    if definition.Exported then
-                        Some(token "export" origin)
-                    else
-                        None
+                Visibility = Some(visibility definition.Exported origin)
                 Name = Some(token "TryFrom" origin)
                 Receiver = None
                 DeclarationOnly = false
@@ -516,7 +516,7 @@ module internal FiniteScalarBinding =
 
         let syntax =
             { FunctionSignatures.emptySyntax () with
-                ExportKeyword = Some(token "export" origin)
+                Visibility = Some(visibility true origin)
                 Name = Some(token "From" origin)
                 Receiver = None
                 DeclarationOnly = false

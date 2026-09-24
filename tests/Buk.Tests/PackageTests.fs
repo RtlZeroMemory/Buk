@@ -36,7 +36,7 @@ type PackageTests() =
                 "release"
                 "test"
 
-        Assert.Equal(source, (load size |> Helpers.get).EntrySource |> Text.content)
+        Assert.Equal(source, PackageSources.text (load size |> Helpers.get).Sources |> Text.content)
 
         match load (size - 1) with
         | Error [ { Kind = ProjectErrorKind.Capacity capacity } ] ->
@@ -105,7 +105,10 @@ type PackageTests() =
         Assert.Equal("model", dependency.Manifest.Name)
 
         let totalBytes =
-            int ((FileInfo(snapshot.EntryPath)).Length + (FileInfo(dependency.EntryPath)).Length)
+            int (
+                (FileInfo((PackageSources.primary snapshot.Sources).Path)).Length
+                + (FileInfo((PackageSources.primary dependency.Sources).Path)).Length
+            )
 
         let manifestBytes = int (FileInfo(executableManifest)).Length
 
@@ -245,7 +248,7 @@ type PackageTests() =
             Loader.load manifest Helpers.target "release" "test-toolchain" |> Helpers.get
 
         Assert.Equal("native-spine-basic", snapshot.Manifest.Name)
-        Assert.Equal("Main", (Parser.parse snapshot.EntrySource).ModulePath |> List.exactlyOne |> _.Text)
+        Assert.Equal("Main", (Parser.parsePackage snapshot.Sources).ModulePath |> List.exactlyOne |> _.Text)
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``single-source Std Kernel library loads through the package owner``() =
@@ -261,19 +264,28 @@ type PackageTests() =
 
         Assert.Equal(
             "Std.Kernel",
-            (Parser.parse snapshot.EntrySource).ModulePath
+            (Parser.parsePackage snapshot.Sources).ModulePath
             |> List.map _.Text
             |> String.concat "."
         )
 
     [<Fact; Trait("Category", "NativeSpine")>]
-    member _.``manifest selects one exact target source``() =
+    member _.``manifest target tables select per-target files beside shared files``() =
         let root =
             Helpers.tempManifest
-                "[package]\nname = \"platform.library\"\nkind = \"library\"\nroot = \"src\"\n[source.targets.\"x86_64-pc-windows-msvc\"]\npath = \"src/windows.buk\"\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"src/linux.buk\"\n"
+                "[package]
+name = \"platform.library\"
+kind = \"library\"
+root = \"src\"
+[source.targets.\"x86_64-pc-windows-msvc\"]
+paths = [\"src/windows.buk\"]
+[source.targets.\"x86_64-unknown-linux-gnu\"]
+paths = [\"src/linux.buk\"]
+"
 
-        File.WriteAllText(Path.Combine(root, "src", "windows.buk"), "module Platform.Windows;")
-        File.WriteAllText(Path.Combine(root, "src", "linux.buk"), "module Platform.Linux;")
+        File.WriteAllText(Path.Combine(root, "src", "windows.buk"), "module Platform.Native;")
+        File.WriteAllText(Path.Combine(root, "src", "linux.buk"), "module Platform.Native;")
+        File.WriteAllText(Path.Combine(root, "src", "shared.buk"), "module Platform.Shared;")
         let manifest = Path.Combine(root, "buk.toml")
 
         let windowsTarget =
@@ -290,8 +302,13 @@ type PackageTests() =
                 LinkerKind = "clang" }
 
         let linux = Loader.load manifest linuxTarget "release" "test" |> Helpers.get
-        Assert.EndsWith("windows.buk", windows.EntryPath)
-        Assert.EndsWith("linux.buk", linux.EntryPath)
+
+        let members (snapshot: WorkspaceSnapshot) =
+            PackageSources.members snapshot.Sources |> List.map _.RelativePath
+
+        Assert.Equal<string list>([ "src/shared.buk"; "src/windows.buk" ], members windows)
+        Assert.Equal<string list>([ "src/linux.buk"; "src/shared.buk" ], members linux)
+        Assert.NotEqual(windows.Identity, linux.Identity)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``single-source Std Memory library loads through the package owner``() =
@@ -307,13 +324,13 @@ type PackageTests() =
 
         Assert.Equal(
             "Std.Memory",
-            (Parser.parse snapshot.EntrySource).ModulePath
+            (Parser.parsePackage snapshot.Sources).ModulePath
             |> List.map _.Text
             |> String.concat "."
         )
 
     [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``library source cardinality fails closed``() =
+    member _.``library members are every source file in ordinal path order``() =
         let root =
             Helpers.tempManifest "[package]\nname = \"test.library\"\nkind = \"library\"\nroot = \"src\"\n"
 
@@ -323,12 +340,15 @@ type PackageTests() =
         | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ012")
         | Ok _ -> failwith "empty library source root loaded"
 
-        File.WriteAllText(Path.Combine(root, "src", "one.buk"), "module One;")
         File.WriteAllText(Path.Combine(root, "src", "two.buk"), "module Two;")
+        File.WriteAllText(Path.Combine(root, "src", "one.buk"), "module One;")
 
-        match Loader.load manifest Helpers.target "release" "test" with
-        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ015")
-        | Ok _ -> failwith "multi-source library bypassed the package graph gate"
+        let snapshot = Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+
+        Assert.Equal<string list>(
+            [ "src/one.buk"; "src/two.buk" ],
+            PackageSources.members snapshot.Sources |> List.map _.RelativePath
+        )
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``entry traversal is rejected``() =

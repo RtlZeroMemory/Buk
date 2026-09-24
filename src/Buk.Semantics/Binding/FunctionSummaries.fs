@@ -1416,10 +1416,8 @@ module internal FunctionSummaries =
                                 && (dispositions.IsEmpty || candidates |> List.exists ((<>) dispositions))
                             then
                                 inputs.Errors.Add(
-                                    diagnostic
+                                    packageDiagnostic
                                         "SEM174"
-                                        inputs.Tree
-                                        (TextRange.create 0 0)
                                         $"fallible Take interface method '{method'.Name}' has no single verified disposition"
                                 )
 

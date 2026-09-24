@@ -1,0 +1,9 @@
+module Counting.Odd;
+
+import Counting.Even.{IsEven};
+
+internal func IsOdd(value: i32): bool
+{
+    if value == 0 { return false; }
+    return IsEven(value - 1);
+}

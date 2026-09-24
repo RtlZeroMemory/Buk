@@ -7,10 +7,8 @@ Source files use .buk, manifests use buk.toml, resolved locks use buk.lock, and
 materialized interfaces use .bki.
 
 A package is a module graph: every `.buk` file under the package root is a
-member module, with target-specific files selected by the manifest. This is a
-ratified change ([decision D10](../development/decision-log.md#language-decisions));
-until the language capability ledger records it as implemented, the compiler
-admits one source file per package target.
+member module, with target-specific files selected by the manifest. Each member
+file is exactly one module and begins with its declaration:
 
     module Accounts.Registration;
 
@@ -18,18 +16,65 @@ admits one source file per package target.
     import Accounts.Users.{UserId, UserStore};
     import Std.Json as Json;
 
+Module names are declared and authoritative. The file's path and name never
+constrain or derive the module name, and a dotted prefix confers no parent or
+child relationship: `Accounts.Users` and `Accounts.Registration` are unrelated
+modules that share a spelling. A module's identity is its package identity and
+its module name. Module names are unique within a package after target
+selection; two selected files that declare the same module name are an error
+that names both files. Files selected for different targets may declare the
+same module.
+
+Declarations of every member module are collected package-wide before any body
+is bound, so modules of one package may import each other in any pattern,
+including cycles. Cycles among constant values or among type definitions are
+still reported by constant evaluation and layout. Package dependencies form a
+DAG.
+
+An executable's `entry` file holds `Main`; its module name is free, and `Main`
+by convention. Every other file is an ordinary member module.
+
+Every declaration belongs to the module whose file declares it: conformance
+members to their conformance's module, inherent members to their owner type's
+module and interface default methods to their interface's module. Projected
+identities, module authority and resolved-authority requests use that module.
+Raw FFI authority is requested and granted for the exact modules that
+`unsafe.raw_ffi_modules` lists, whichever module holds the entry; a module that
+imports a raw FFI function needs it. A package-level problem without a source
+location is reported against the package manifest.
+
+A package is one top-level declaration namespace: two modules of one package
+cannot declare the same top-level name. Module attributes and `extern`
+declarations are admitted only in a package with one module. Both restrictions
+may be relaxed later without changing the meaning of accepted programs.
+
 Resolution is exact. Wildcard lookup and suffix matching are not supported.
 Local scope, current module, explicit imports, qualified paths, and the small
-prelude are searched in that order. Ambiguity is an error.
+prelude are searched in that order. Ambiguity is an error. An import path names
+exactly one module among the current package's modules and its direct
+dependencies' exported modules (modules that export at least one declaration);
+a path that names a module of more than one of them is ambiguous. A dependency
+module without exports is resolved only when nothing else has its path, so that
+importing from it reports its names as internal to that dependency. An import of another module of the same package lists the imported
+names (`import Accounts.Users.{UserId};`).
 This order resolves explicit names only; implicit `using` candidate enumeration
 never leaves lexical `using` parameters.
 
-Declarations are module-private by default. Internal exposes within the
-package. Export visibility projects through .bki. Fields and cases of an ordinary struct, view
+Declarations are module-private by default; because a file is one module, a
+private declaration is visible only in its own file. `internal` exposes a
+declaration to every module of its package. `export` projects it through .bki
+under its module-qualified identity (`<package>/<module>/...`); dependent
+packages see only exported declarations. Another module uses an `internal` or
+`export` declaration only after importing it by name from its declaring module,
+and imports are per module: a dependency name imported by one module is not
+visible in another. A private or internal violation names both files. Members
+declared inside a type (methods and constants) take their own visibility
+keyword, relative to the type's module. Fields and cases of an ordinary struct, view
 struct, enum, flags enum, or union inherit the containing declaration's
 visibility; construction and destructuring follow that same visibility. Buk has
 no mixed field/case visibility. Use `opaque` when representation, construction,
-or extraction must remain module-owned. Visibility never implies stable raw
+or extraction must remain module-owned. Sealed and opaque authority belongs to
+the declaring module, not to the whole package. Visibility never implies stable raw
 layout, serialization, or export of package-local conformances.
 
 Inherent functions are declared only inside the owning type's declaration and
@@ -59,10 +104,10 @@ entry = "src/main.buk"
 model = { path = "../model", version = "1.4.2" }
 
 [source.targets."x86_64-pc-windows-msvc"]
-path = "src/windows.buk"
+paths = ["src/windows.buk"]
 
 [source.targets."x86_64-unknown-linux-gnu"]
-path = "src/linux.buk"
+paths = ["src/linux.buk"]
 
 [workspace]
 members = ["packages/*"]
@@ -168,7 +213,7 @@ fields reject.
 | package.kind | `library` (default), `object`, `static-library`, `shared-library`, or `executable` |
 | package.root | relative directory, default `src` |
 | package.entry | required relative `.buk` path for executable |
-| source.targets.triple.path | optional exact-target `.buk` source; every selected target must have one when present |
+| source.targets.triple.paths | non-empty, duplicate-free list of root-confined `.buk` files that belong only to that target; unlisted files are shared by every target; when any target table is present, every selected target must have one |
 | dependencies.name | exactly one manifest-relative source `path` (sibling package roots allowed) or package-root-confined `artifact` ZIP, plus optional exact SemVer `version` assertion |
 | package.files | exact root-confined declared file paths, default `[]`; no globs or links |
 | package.license_files | exact root-confined license file paths, default `[]`; no globs or links |

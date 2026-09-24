@@ -662,7 +662,14 @@ module Meta =
     // Synthetic expression ranges are evaluator plumbing only. Unlocated semantic
     // demands return no file/range; source adapters attach their actual demand origin.
     let normalizeConstantTermUnlocated budget builtins substitution term =
-        normalizeConstantTermCore budget builtins None (TextRange.create 0 0) (fun _ _ -> Ok None) substitution term
+        normalizeConstantTermCore
+            budget
+            builtins
+            None
+            Buk.SourceSyntax.SyntheticOrigin.range
+            (fun _ _ -> Ok None)
+            substitution
+            term
 
     // The resolver exists only for this invocation. It is called by the same
     // short-circuit traversal that decides which scalar arithmetic executes.

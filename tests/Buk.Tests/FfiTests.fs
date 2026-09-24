@@ -472,7 +472,6 @@ type FfiTests() =
                 None
                 (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
                 context
-            |> Result.map (fun program -> { program with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower
@@ -566,7 +565,6 @@ type FfiTests() =
                 None
                 (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
                 context
-            |> Result.map (fun program -> { program with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower

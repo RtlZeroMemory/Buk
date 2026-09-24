@@ -117,7 +117,7 @@ type PackageManifest =
       Kind: string
       Root: string
       Entry: string option
-      TargetSources: (string * string) list
+      TargetSources: (string * string list) list
       Dependencies: ManifestDependency list
       StrictUnsafeReasons: bool
       RawFfiRequested: bool
@@ -143,8 +143,7 @@ type WorkspaceSnapshot =
     { ManifestPath: string
       ManifestContent: ReadOnlyMemory<byte>
       Manifest: PackageManifest
-      EntryPath: string
-      EntrySource: SourceText
+      Sources: PackageSources
       Dependencies: (string * WorkspaceSnapshot) list
       NativeInputs: ResolvedNativeInput list
       NativeOrder: ResolvedNativeOrder list
@@ -633,8 +632,8 @@ module Loader =
                             | Error problem -> errors.Add problem
 
         for sourceTable in sourceTables do
-            if not (extensionFields.ContainsKey(sourceTable, "path")) then
-                errors.Add(error "PRJ005" Manifest $"missing {sourceTable}.path")
+            if not (extensionFields.ContainsKey(sourceTable, "paths")) then
+                errors.Add(error "PRJ005" Manifest $"missing {sourceTable}.paths")
 
         if not (text.Split('\n') |> Array.exists (fun line -> line.Trim() = "[package]")) then
             errors.Add(error "PRJ001" Manifest "missing [package] table")
@@ -647,7 +646,7 @@ module Loader =
             if table = "unsafe" then
                 Set.ofList [ "reasons"; "raw_ffi"; "raw_ffi_modules" ]
             elif Regex.IsMatch(table, "^source\.targets\.\"[^\"]+\"$") then
-                Set.singleton "path"
+                Set.singleton "paths"
             elif Regex.IsMatch(table, "^native\.[A-Za-z][A-Za-z0-9_-]*$") then
                 Set.ofList
                     [ "headers"
@@ -746,17 +745,27 @@ module Loader =
                 | None -> Ok fallback
                 | Some value -> parseQuoted 0 value
 
+            // Each target table lists the member files that belong only to that target. A list is
+            // non-empty and duplicate-free; files listed for other targets leave the package.
             let targetSources =
                 extensionFields.Keys
                 |> Seq.choose (fun (table, key) ->
                     let matched = Regex.Match(table, "^source\.targets\.\"([^\"]+)\"$")
 
-                    if matched.Success && key = "path" then
-                        Some(matched.Groups[1].Value, extensionFields[(table, key)])
+                    if matched.Success && key = "paths" then
+                        Some(matched.Groups[1].Value, table)
                     else
                         None)
                 |> Seq.sortBy fst
-                |> Seq.map (fun (triple, value) -> parseQuoted 0 value |> Result.map (fun path -> triple, path))
+                |> Seq.map (fun (triple, table) ->
+                    quotedArray table "paths"
+                    |> Result.bind (fun paths ->
+                        if paths.IsEmpty then
+                            Error(error "PRJ003" Manifest $"{table}.paths must list at least one source")
+                        elif (paths |> List.distinct).Length <> paths.Length then
+                            Error(error "PRJ004" Manifest $"{table}.paths lists a source twice")
+                        else
+                            Ok(triple, paths)))
                 |> Seq.fold
                     (fun state item ->
                         state
@@ -1373,7 +1382,8 @@ module Loader =
                             if owned.IsEmpty then
                                 problems.Add(error "PRJ012" Input $"source root contains no .buk files: {sourceRoot}")
 
-                            for declared in (manifest.Entry |> Option.toList) @ (manifest.TargetSources |> List.map snd) do
+                            for declared in
+                                (manifest.Entry |> Option.toList) @ (manifest.TargetSources |> List.collect snd) do
                                 let selected = Path.GetFullPath(declared, packageDirectory)
 
                                 if Path.IsPathRooted declared || not (admittedPackagePath sourceRoot selected) then
@@ -1548,7 +1558,7 @@ module Loader =
                          if
                              Path.IsPathRooted manifest.Root
                              || manifest.Entry |> Option.exists Path.IsPathRooted
-                             || manifest.TargetSources |> List.exists (snd >> Path.IsPathRooted)
+                             || manifest.TargetSources |> List.exists (snd >> List.exists Path.IsPathRooted)
                              || not (admittedPackagePath packageDirectory rootPath)
                          then
                              Error [ error "PRJ011" Manifest "package.root or package.entry escapes the package root" ]
@@ -1600,126 +1610,210 @@ module Loader =
 
                              dependencies
                              |> Result.bind (fun dependencies ->
-                                 // A declared target table requires an exact target match. Without
-                                 // one, use the executable entry or the current single-file library
-                                 // route; discovery of multiple files remains explicitly unsupported.
-                                 let sourcePath =
-                                     match manifest.TargetSources with
-                                     | _ :: _ ->
-                                         match manifest.TargetSources |> List.tryFind (fst >> (=) target.Triple) with
-                                         | Some(_, path) -> Ok(Path.GetFullPath(path, packageDirectory))
+                                 // Every .buk file under package.root is a member, except files that
+                                 // target tables list only for other targets. A declared target table
+                                 // requires an exact entry for the selected target.
+                                 let relativeOf (path: string) =
+                                     Path.GetRelativePath(packageDirectory, path).Replace('\\', '/')
+
+                                 let declared paths =
+                                     paths
+                                     |> List.map (fun (path: string) -> Path.GetFullPath(path, packageDirectory))
+
+                                 let discovered =
+                                     let files = ResizeArray<string>()
+                                     let mutable entries = 0L
+
+                                     let rec walk directory depth =
+                                         cancellation.ThrowIfCancellationRequested()
+                                         checkCapacity directory "source-depth" limits.MaxSourceDepth (int64 depth)
+
+                                         for entry in Directory.EnumerateFileSystemEntries directory do
+                                             entries <- entries + 1L
+                                             checkCapacity entry "source-entries" limits.MaxSourceEntries entries
+                                             let attributes = File.GetAttributes entry
+
+                                             if (attributes &&& FileAttributes.ReparsePoint) <> enum 0 then
+                                                 raise (ArgumentException $"package source traverses a link: {entry}")
+                                             elif (attributes &&& FileAttributes.Directory) <> enum 0 then
+                                                 walk entry (depth + 1)
+                                             elif pathComparer.Equals(Path.GetExtension entry, ".buk") then
+                                                 files.Add(Path.GetFullPath entry)
+
+                                     if Directory.Exists rootPath then
+                                         walk rootPath 0
+
+                                     files
+                                     |> Seq.sortWith (fun left right ->
+                                         StringComparer.Ordinal.Compare(relativeOf left, relativeOf right))
+                                     |> Seq.toList
+
+                                 let listedProblems =
+                                     manifest.TargetSources
+                                     |> List.collect (snd >> declared)
+                                     |> List.choose (fun path ->
+                                         if not (admittedPackagePath rootPath path) then
+                                             Some(
+                                                 error "PRJ011" Manifest $"target source escapes package.root: {path}"
+                                             )
+                                         elif not (pathComparer.Equals(Path.GetExtension path, ".buk")) then
+                                             Some(
+                                                 error
+                                                     "PRJ007"
+                                                     Manifest
+                                                     $"target source must name a .buk file: {path}"
+                                             )
+                                         elif not (File.Exists path) then
+                                             Some(error "PRJ012" Input $"target source does not exist: {path}")
+                                         else
+                                             None)
+
+                                 let members =
+                                     match manifest.TargetSources, listedProblems with
+                                     | _, problem :: rest -> Error(problem :: rest)
+                                     | [], [] -> Ok discovered
+                                     | targets, [] ->
+                                         match targets |> List.tryFind (fst >> (=) target.Triple) with
                                          | None ->
                                              Error
                                                  [ error
                                                        "PRJ021"
                                                        Unsupported
                                                        $"package '{manifest.Name}' has no source for target '{target.Triple}'" ]
-                                     | [] ->
-                                         match manifest.Entry with
-                                         | Some entry -> Ok(Path.GetFullPath(entry, packageDirectory))
-                                         | None ->
-                                             let sources =
-                                                 if Directory.Exists rootPath then
-                                                     Directory.GetFiles(rootPath, "*.buk", SearchOption.AllDirectories)
-                                                     |> Array.sortWith (fun left right ->
-                                                         StringComparer.Ordinal.Compare(left, right))
-                                                 else
-                                                     [||]
+                                         | Some(_, selected) ->
+                                             let selected = declared selected
 
-                                             for source in sources do
-                                                 observe source false None
+                                             let excluded =
+                                                 targets
+                                                 |> List.filter (fst >> (<>) target.Triple)
+                                                 |> List.collect (snd >> declared)
+                                                 |> List.filter (fun path ->
+                                                     not (
+                                                         selected
+                                                         |> List.exists (fun value ->
+                                                             pathComparer.Equals(value, path))
+                                                     ))
 
-                                             match sources with
-                                             | [| source |] -> Ok(Path.GetFullPath source)
-                                             | [||] ->
-                                                 Error
-                                                     [ error
-                                                           "PRJ012"
-                                                           Input
-                                                           $"library source root has no .buk file: {rootPath}" ]
-                                             | _ ->
-                                                 Error
-                                                     [ error
-                                                           "PRJ015"
-                                                           Unsupported
-                                                           "multiple source files require the Phase-4 module/package graph" ]
+                                             discovered
+                                             |> List.filter (fun path ->
+                                                 not (
+                                                     excluded
+                                                     |> List.exists (fun value -> pathComparer.Equals(value, path))
+                                                 ))
+                                             |> Ok
 
-                                 sourcePath
-                                 |> Result.bind (fun entryPath ->
-                                     observe entryPath false None
+                                 members
+                                 |> Result.bind (fun members ->
+                                     let entryPath =
+                                         manifest.Entry
+                                         |> Option.map (fun entry -> Path.GetFullPath(entry, packageDirectory))
 
-                                     if not (admittedPackagePath rootPath entryPath) then
+                                     match entryPath with
+                                     | Some entryPath when not (admittedPackagePath rootPath entryPath) ->
                                          Error [ error "PRJ011" Manifest "package.entry escapes package.root" ]
-                                     elif not (File.Exists entryPath) then
+                                     | Some entryPath when not (File.Exists entryPath) ->
                                          Error [ error "PRJ012" Input $"entry source does not exist: {entryPath}" ]
-                                     else
-                                         let sourceBytes =
-                                             readInput "source-bytes" limits.MaxSourceBytes true entryPath
+                                     | Some entryPath when
+                                         not (
+                                             members |> List.exists (fun path -> pathComparer.Equals(path, entryPath))
+                                         )
+                                         ->
+                                         Error
+                                             [ error
+                                                   "PRJ012"
+                                                   Input
+                                                   $"entry source is not a member for target '{target.Triple}': {entryPath}" ]
+                                     | _ when members.IsEmpty ->
+                                         Error
+                                             [ error
+                                                   "PRJ012"
+                                                   Input
+                                                   $"package source root has no .buk file: {rootPath}" ]
+                                     | _ ->
+                                         members
+                                         |> List.map (fun path ->
+                                             observe path false None
 
-                                         match Text.admit (SourceFileId.create 1) sourceBytes with
-                                         | Error message ->
-                                             Error
-                                                 [ error "PRJ013" Input $"entry source is not valid UTF-8: {message}" ]
-                                         | Ok source ->
-                                             resolveNative
-                                                 native
-                                                 fullManifestPath
-                                                 manifest.Name
-                                                 target
-                                                 toolchainIdentity
-                                                 manifest.NativeDependencies
-                                             |> Result.map
-                                                 (fun (nativeInputs, nativeOrder, runtimePayloads, nativeResources) ->
-                                                     let nativeIdentity =
-                                                         [ nativeInputs
-                                                           |> List.map (fun (input: ResolvedNativeInput) ->
-                                                               $"{input.Id}={ContentHash.value input.Identity}")
-                                                           |> String.concat ","
-                                                           nativeOrder
-                                                           |> StructuralFingerprint.ofValue
-                                                           |> ContentHash.value
-                                                           runtimePayloads
-                                                           |> List.map (fun (payload: ResolvedRuntimePayload) ->
-                                                               $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
-                                                           |> String.concat ","
-                                                           nativeResources
-                                                           |> List.map (fun (resource: ResolvedNativeResource) ->
-                                                               $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
-                                                           |> String.concat "," ]
-                                                         |> String.concat "|"
+                                             path,
+                                             relativeOf path,
+                                             readInput "source-bytes" limits.MaxSourceBytes true path)
+                                         |> PackageSources.create
+                                             fullManifestPath
+                                             // The primary is the member the entry matched, in the
+                                             // member's own spelling.
+                                             (entryPath
+                                              |> Option.bind (fun entryPath ->
+                                                  members
+                                                  |> List.tryFind (fun path -> pathComparer.Equals(path, entryPath)))
+                                              |> Option.map relativeOf)
+                                         |> Result.mapError (fun (path, message) ->
+                                             if pathComparer.Equals(path, fullManifestPath) then
+                                                 [ error
+                                                       "PRJ012"
+                                                       Input
+                                                       $"package sources are not admitted: {message}" ]
+                                             else
+                                                 [ error
+                                                       "PRJ013"
+                                                       Input
+                                                       $"package source is not valid UTF-8: {path}: {message}" ]))
+                                 |> Result.bind (fun sources ->
+                                     resolveNative
+                                         native
+                                         fullManifestPath
+                                         manifest.Name
+                                         target
+                                         toolchainIdentity
+                                         manifest.NativeDependencies
+                                     |> Result.map
+                                         (fun (nativeInputs, nativeOrder, runtimePayloads, nativeResources) ->
+                                             let nativeIdentity =
+                                                 [ nativeInputs
+                                                   |> List.map (fun (input: ResolvedNativeInput) ->
+                                                       $"{input.Id}={ContentHash.value input.Identity}")
+                                                   |> String.concat ","
+                                                   nativeOrder |> StructuralFingerprint.ofValue |> ContentHash.value
+                                                   runtimePayloads
+                                                   |> List.map (fun (payload: ResolvedRuntimePayload) ->
+                                                       $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
+                                                   |> String.concat ","
+                                                   nativeResources
+                                                   |> List.map (fun (resource: ResolvedNativeResource) ->
+                                                       $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
+                                                   |> String.concat "," ]
+                                                 |> String.concat "|"
 
-                                                     let identityText =
-                                                         String.concat
-                                                             "|"
-                                                             [ ContentHash.value manifest.Hash
-                                                               ContentHash.value (Text.hash source)
-                                                               dependencies
-                                                               |> List.map (fun (alias, dependency) ->
-                                                                   $"{alias}={ContentHash.value dependency.Identity}")
-                                                               |> String.concat ","
-                                                               nativeIdentity
-                                                               target.Triple
-                                                               profile
-                                                               toolchainIdentity ]
+                                             let identityText =
+                                                 String.concat
+                                                     "|"
+                                                     [ ContentHash.value manifest.Hash
+                                                       ContentHash.value (PackageSources.identity sources)
+                                                       dependencies
+                                                       |> List.map (fun (alias, dependency) ->
+                                                           $"{alias}={ContentHash.value dependency.Identity}")
+                                                       |> String.concat ","
+                                                       nativeIdentity
+                                                       target.Triple
+                                                       profile
+                                                       toolchainIdentity ]
 
-                                                     let snapshot =
-                                                         { ManifestPath = fullManifestPath
-                                                           ManifestContent = ReadOnlyMemory manifestBytes
-                                                           Manifest = manifest
-                                                           EntryPath = entryPath
-                                                           EntrySource = source
-                                                           Dependencies = dependencies
-                                                           NativeInputs = nativeInputs
-                                                           NativeOrder = nativeOrder
-                                                           RuntimePayloads = runtimePayloads
-                                                           NativeResources = nativeResources
-                                                           Target = target
-                                                           Profile = profile
-                                                           ToolchainIdentity = toolchainIdentity
-                                                           Identity = ContentHash.ofString identityText }
+                                             let snapshot =
+                                                 { ManifestPath = fullManifestPath
+                                                   ManifestContent = ReadOnlyMemory manifestBytes
+                                                   Manifest = manifest
+                                                   Sources = sources
+                                                   Dependencies = dependencies
+                                                   NativeInputs = nativeInputs
+                                                   NativeOrder = nativeOrder
+                                                   RuntimePayloads = runtimePayloads
+                                                   NativeResources = nativeResources
+                                                   Target = target
+                                                   Profile = profile
+                                                   ToolchainIdentity = toolchainIdentity
+                                                   Identity = ContentHash.ofString identityText }
 
-                                                     snapshots.Add(fullManifestPath, snapshot)
-                                                     snapshot))))
+                                             snapshots.Add(fullManifestPath, snapshot)
+                                             snapshot))))
 
             loadManifest Set.empty manifestPath
             |> Result.bind (fun root ->
@@ -1845,7 +1939,7 @@ module Loader =
         use stream = new MemoryStream()
         use writer = new Utf8JsonWriter(stream, JsonWriterOptions(Indented = true))
         writer.WriteStartObject()
-        writer.WriteString("schema", "buk.lock.v2")
+        writer.WriteString("schema", "buk.lock.v3")
         writer.WriteString("target", root.Target.Triple)
         writer.WriteString("profile", root.Profile)
         writer.WriteString("toolchain", root.ToolchainIdentity)
@@ -1863,7 +1957,16 @@ module Loader =
             )
 
             writer.WriteString("manifestHash", ContentHash.value snapshot.Manifest.Hash)
-            writer.WriteString("sourceHash", ContentHash.value (Text.hash snapshot.EntrySource))
+            writer.WriteString("sourceHash", ContentHash.value (PackageSources.identity snapshot.Sources))
+            writer.WriteStartArray("sources")
+
+            for member' in PackageSources.members snapshot.Sources do
+                writer.WriteStartObject()
+                writer.WriteString("path", Path.GetRelativePath(rootDirectory, member'.Path).Replace('\\', '/'))
+                writer.WriteString("hash", ContentHash.value (Text.hash member'.Source))
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
             writer.WriteString("identity", ContentHash.value snapshot.Identity)
             writer.WriteStartArray("dependencies")
 

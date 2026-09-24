@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM363 @ src/shapes.buk:11:18
+// A private type named in another module's signature is rejected in that module.
+module Main;
+
+import Shapes.Area.{Area};
+
+export func Main(): i32
+{
+    return Area();
+}

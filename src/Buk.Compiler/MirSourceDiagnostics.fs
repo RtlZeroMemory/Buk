@@ -175,7 +175,10 @@ module internal MirSourceDiagnostics =
             { Id = "SEM202"
               Category = Semantic
               Stage = "borrow"
-              FileId = Some(Text.fileId source)
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId =
+                (origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin)
+                |> Option.map (fun _ -> Text.fileId source)
               Range = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
               Message = message
               Related =
@@ -217,7 +220,10 @@ module internal MirSourceDiagnostics =
             { Id = "SEM349"
               Category = Semantic
               Stage = "borrow"
-              FileId = Some(Text.fileId source)
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId =
+                (sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin)
+                |> Option.map (fun _ -> Text.fileId source)
               Range = sourced.SuspensionOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
               Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
@@ -260,7 +266,10 @@ module internal MirSourceDiagnostics =
                 | UninferredBoundaryEvent -> Unsupported
                 | _ -> Semantic
               Stage = "borrow"
-              FileId = Some(Text.fileId source)
+              // A diagnostic without a source range is package-level (decision MD3).
+              FileId =
+                (sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin)
+                |> Option.map (fun _ -> Text.fileId source)
               Range = sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
               Related = related [ sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]

@@ -24,6 +24,7 @@ type TokenKind =
     | ImportKeyword
     | AsKeyword
     | ExportKeyword
+    | InternalKeyword
     | FuncKeyword
     | ReturnKeyword
     | FailsKeyword
@@ -329,7 +330,7 @@ and StatementSyntax =
     | BlockStatement of StatementSyntax list * TextRange
 
 and ConstantSyntax =
-    { ExportKeyword: Token option
+    { Visibility: Token option
       Name: Token option
       Type: TypeSyntax option
       Value: ExpressionSyntax
@@ -349,7 +350,7 @@ type ParameterSyntax =
 
 type FunctionSyntax =
     { Attributes: Token list
-      ExportKeyword: Token option
+      Visibility: Token option
       Name: Token option
       GenericParameters: GenericParameterSyntax list
       Receiver: PassingMode option
@@ -375,7 +376,7 @@ type FieldSyntax =
 
 type TypeDeclarationSyntax =
     { Attributes: Token list
-      ExportKeyword: Token option
+      Visibility: Token option
       Sealed: bool
       Kind: TypeDeclarationKindSyntax
       Name: Token option
@@ -410,7 +411,7 @@ type AssociatedTypeSyntax =
 
 type TypeAliasSyntax =
     { Attributes: Token list
-      ExportKeyword: Token option
+      Visibility: Token option
       Name: Token option
       GenericParameters: GenericParameterSyntax list
       Value: TypeSyntax
@@ -429,7 +430,7 @@ type AssociatedRelationSyntax =
 
 type InterfaceSyntax =
     { Attributes: Token list
-      ExportKeyword: Token option
+      Visibility: Token option
       Name: Token option
       GenericParameters: GenericParameterSyntax list
       Constraints: ConstraintSyntax list
@@ -457,10 +458,40 @@ type ImportSyntax =
       Alias: Token option
       Range: TextRange }
 
+// Declaration visibility: absent is module-private, `internal` is package-wide and `export`
+// projects through the package interface.
+type DeclarationVisibility =
+    | PrivateVisibility
+    | InternalVisibility
+    | ExportVisibility
+
+[<RequireQualifiedAccess>]
+module Visibility =
+    let ofKeyword (keyword: Token option) =
+        match keyword with
+        | Some token when token.Kind = ExportKeyword -> ExportVisibility
+        | Some token when token.Kind = InternalKeyword -> InternalVisibility
+        | _ -> PrivateVisibility
+
+    let exported keyword = ofKeyword keyword = ExportVisibility
+
+// One member file's module header. `Extent` is the file's span in the tree's source space.
+type ModuleSyntax =
+    { FileId: SourceFileId
+      File: string
+      Extent: TextRange
+      Attributes: Token list
+      Path: Token list
+      Imports: ImportSyntax list }
+
+// A tree is one file, or the merged declarations of a package's member files in one package
+// source space (see PackageSources). `Modules` lists the members' headers, primary first;
+// `ModuleAttributes`, `ModulePath` and `FileId` are the primary member's, or the composite id.
 type SyntaxTree =
     { FileId: SourceFileId
       ModuleAttributes: Token list
       ModulePath: Token list
+      Modules: ModuleSyntax list
       Imports: ImportSyntax list
       Functions: FunctionSyntax list
       Constants: ConstantSyntax list
@@ -532,6 +563,38 @@ module IntegerLiteral =
                             Some(value * radix64 + digit)))
                 (Some 0UL)
 
+/// The origin of a declaration or node that has no source in this package: compiler-synthesized
+/// declarations, imported declarations and evaluator plumbing. It is never a diagnostic
+/// location; no source node starts at offset 0 with zero width, because every member begins
+/// with its `module` header.
+[<RequireQualifiedAccess>]
+module SyntheticOrigin =
+    let range = TextRange.create 0 0
+    let isSynthetic (value: TextRange) = value = range
+
+// PackageModules is the one owner of "which member module holds this source position": every
+// member's module header records its extent in the tree's source space, and binding, projection
+// and authority requests all ask here instead of deriving a module themselves.
+[<RequireQualifiedAccess>]
+module PackageModules =
+    let name (value: ModuleSyntax) =
+        value.Path |> List.map _.Text |> String.concat "."
+
+    /// The member module whose extent contains `offset`; a member's zero-width end belongs to it.
+    let tryAt (tree: SyntaxTree) offset =
+        tree.Modules
+        |> List.tryFind (fun value -> offset >= value.Extent.Start && offset <= TextRange.finish value.Extent)
+
+    /// The name of the member module that declares a syntax node starting at `range`. A position
+    /// outside every member is an invariant failure, never a guess.
+    let nameAt (tree: SyntaxTree) (range: TextRange) =
+        match tree.Modules with
+        | [ single ] -> name single
+        | _ ->
+            match tryAt tree range.Start with
+            | Some value -> name value
+            | None -> invalidOp $"no member module contains source offset {range.Start}"
+
 // Lexer partitions admitted text into tokens and trivia, then appends a zero-width EOF.
 // Keeping every spelling permits reconstruction; scanning and cancellation use the
 // same decoded-text offsets as syntax ranges, without re-encoding individual tokens.
@@ -543,6 +606,7 @@ module Lexer =
         | "import" -> ImportKeyword
         | "as" -> AsKeyword
         | "export" -> ExportKeyword
+        | "internal" -> InternalKeyword
         | "func" -> FuncKeyword
         | "return" -> ReturnKeyword
         | "fails" -> FailsKeyword
@@ -2434,7 +2498,7 @@ module Parser =
             then
                 constantInitializers.Add(TextRange.create valueStart (valueEnd - valueStart))
 
-            { ExportKeyword = exportKeyword
+            { Visibility = exportKeyword
               Name = name
               Type = type'
               Value = value
@@ -2659,6 +2723,14 @@ module Parser =
                     if at Comma then advance () |> ignore else more <- false
 
             constraints |> Seq.toList
+
+        // Declaration visibility is `export` (projected), `internal` (package-wide) or
+        // absent (module-private); the one keyword token is retained losslessly.
+        let parseVisibility () =
+            if at ExportKeyword || at InternalKeyword then
+                Some(advance ())
+            else
+                None
 
         let parseAttributes () =
             let attributes = ResizeArray<Token>()
@@ -2958,7 +3030,7 @@ module Parser =
                     parseBlock ()
 
             { Attributes = attributes
-              ExportKeyword = exportKeyword
+              Visibility = exportKeyword
               Name = name
               GenericParameters = genericParameters
               Receiver = receiver
@@ -3181,7 +3253,7 @@ module Parser =
         while not (at EndOfFile) do
             let start = (current ()).Range.Start
             let parsedAttributes = parseAttributes ()
-            let exportKeyword = if at ExportKeyword then Some(advance ()) else None
+            let exportKeyword = parseVisibility ()
             let modifiers = ResizeArray<Token>()
 
             while at TrustedKeyword || at ExternKeyword || at UnsafeKeyword do
@@ -3220,7 +3292,7 @@ module Parser =
                 while not (at RightBrace) && not (at EndOfFile) do
                     let memberStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
-                    let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberExport = parseVisibility ()
                     let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
@@ -3248,7 +3320,7 @@ module Parser =
 
                 interfaces.Add
                     { Attributes = attributes
-                      ExportKeyword = exportKeyword
+                      Visibility = exportKeyword
                       Name = name
                       GenericParameters = genericParameters
                       Constraints = constraints
@@ -3336,7 +3408,7 @@ module Parser =
 
                 typeAliases.Add
                     { Attributes = attributes
-                      ExportKeyword = exportKeyword
+                      Visibility = exportKeyword
                       Name = name
                       GenericParameters = genericParameters
                       Value = value
@@ -3362,7 +3434,7 @@ module Parser =
                     let before = position
                     let fieldStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
-                    let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberExport = parseVisibility ()
                     let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
@@ -3401,7 +3473,7 @@ module Parser =
 
                 types.Add(
                     { Attributes = attributes
-                      ExportKeyword = exportKeyword
+                      Visibility = exportKeyword
                       Sealed = sealed'
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
@@ -3460,7 +3532,7 @@ module Parser =
                     let before = position
                     let caseStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
-                    let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberExport = parseVisibility ()
                     let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
@@ -3513,6 +3585,7 @@ module Parser =
                             not (at RightBrace)
                             && not (at FuncKeyword)
                             && not (at ExportKeyword)
+                            && not (at InternalKeyword)
                             && not (at ConstKeyword)
                         then
                             diagnostics.Add
@@ -3527,7 +3600,7 @@ module Parser =
 
                 types.Add(
                     { Attributes = attributes
-                      ExportKeyword = exportKeyword
+                      Visibility = exportKeyword
                       Sealed = sealed'
                       Kind = kind
                       Name = name
@@ -3564,7 +3637,7 @@ module Parser =
                         let before = position
                         let methodStart = (current ()).Range.Start
                         let methodAttributes = parseAttributes ()
-                        let methodExport = if at ExportKeyword then Some(advance ()) else None
+                        let methodExport = parseVisibility ()
                         let methodAttributes = parseFunctionModifiers methodAttributes
 
                         if at FuncKeyword then
@@ -3608,7 +3681,7 @@ module Parser =
 
                 types.Add(
                     { Attributes = attributes
-                      ExportKeyword = exportKeyword
+                      Visibility = exportKeyword
                       Sealed = false
                       Kind = OpaqueDeclaration
                       Name = name
@@ -3649,6 +3722,32 @@ module Parser =
           Interfaces = interfaces |> Seq.toList
           Conformances = conformances |> Seq.toList
           ConstantInitializers = constantInitializers |> Seq.toList
+          Modules =
+            if mode = File then
+                let finish =
+                    lexemes
+                    |> Array.tryLast
+                    |> Option.map (function
+                        | Trivia(_, _, range) -> TextRange.finish range
+                        | Token token -> TextRange.finish token.Range)
+                    |> Option.defaultValue 0
+
+                let start =
+                    lexemes
+                    |> Array.tryHead
+                    |> Option.map (function
+                        | Trivia(_, _, range) -> range.Start
+                        | Token token -> token.Range.Start)
+                    |> Option.defaultValue finish
+
+                [ { FileId = fileId
+                    File = ""
+                    Extent = TextRange.create start (finish - start)
+                    Attributes = moduleAttributes
+                    Path = modulePath
+                    Imports = imports |> Seq.toList } ]
+            else
+                []
           Lexemes = lexemes
           Missing = missing |> Seq.toList
           Diagnostics = diagnostics |> Seq.toList },
@@ -3662,6 +3761,79 @@ module Parser =
             parseCore cancellation (Text.fileId source) lexemes diagnostics File
 
         tree
+
+    let private rebase offset (range: TextRange) =
+        TextRange.create (range.Start + offset) range.Length
+
+    // Lex one member at its base offset in the package source space, so every token, trivia,
+    // lexical diagnostic and derived syntax range is package-wide unique.
+    let parseMember (cancellation: CancellationToken) (value: SourceMember) =
+        let lexemes, diagnostics = Lexer.lexWithCancellation cancellation value.Source
+
+        let lexemes =
+            lexemes
+            |> Array.map (function
+                | Trivia(kind, text, range) -> Trivia(kind, text, rebase value.Base range)
+                | Token token ->
+                    Token
+                        { token with
+                            Range = rebase value.Base token.Range })
+
+        let diagnostics =
+            diagnostics
+            |> List.map (fun (diagnostic: SyntaxDiagnostic) ->
+                { diagnostic with
+                    Range = rebase value.Base diagnostic.Range })
+
+        let tree, _, _ =
+            parseCore cancellation (Text.fileId value.Source) lexemes diagnostics File
+
+        { tree with
+            Modules =
+                tree.Modules
+                |> List.map (fun module' ->
+                    { module' with
+                        File = value.RelativePath }) }
+
+    /// Merges member trees, in member order, into one tree in the package source space. A
+    /// one-member package's tree is its member's tree.
+    let mergeMembers (sources: PackageSources) (trees: SyntaxTree list) =
+        match trees with
+        | [ single ] -> single
+        | _ ->
+            let primaryFile = Text.fileId (PackageSources.primary sources).Source
+            let primaryTree = trees |> List.find (fun tree -> tree.FileId = primaryFile)
+            let collect selector = trees |> List.collect selector
+
+            { FileId = PackageSources.fileId sources
+              ModuleAttributes = primaryTree.ModuleAttributes
+              ModulePath = primaryTree.ModulePath
+              Modules =
+                primaryTree.Modules
+                @ (trees
+                   |> List.filter (fun tree -> tree.FileId <> primaryFile)
+                   |> List.collect _.Modules)
+              Imports = collect _.Imports
+              Functions = collect _.Functions
+              Constants = collect _.Constants
+              Types = collect _.Types
+              TypeAliases = collect _.TypeAliases
+              Interfaces = collect _.Interfaces
+              Conformances = collect _.Conformances
+              ConstantInitializers = collect _.ConstantInitializers
+              Lexemes = trees |> Seq.collect _.Lexemes |> Seq.toArray
+              Missing = collect _.Missing
+              Diagnostics = collect _.Diagnostics }
+
+    /// Parses every member of a package and merges their declarations into one tree in the
+    /// package source space. A one-member package parses exactly like its single file.
+    let parsePackageWithCancellation (cancellation: CancellationToken) (sources: PackageSources) =
+        PackageSources.members sources
+        |> List.map (parseMember cancellation)
+        |> mergeMembers sources
+
+    let parsePackage sources =
+        parsePackageWithCancellation CancellationToken.None sources
 
     // Reuse the expression grammar for retained bracket tokens without a module header.
     // Replace any supplied EOF with exactly one sentinel at the original final extent,

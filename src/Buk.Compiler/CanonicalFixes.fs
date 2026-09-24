@@ -203,6 +203,7 @@ module internal CanonicalFixes =
                         fixes.Add(
                             { Id = "CAN007"
                               Applicability = "machine-applicable"
+                              File = None
                               SourceFingerprint = fingerprint
                               Range =
                                 semanticRange (
@@ -244,6 +245,7 @@ module internal CanonicalFixes =
                     fixes.Add(
                         { Id = "CAN009"
                           Applicability = "machine-applicable"
+                          File = None
                           SourceFingerprint = fingerprint
                           Range = semanticRange range
                           Replacement = $"return match {subject.Text} {{ {arms}, }};"
@@ -275,6 +277,7 @@ module internal CanonicalFixes =
                 fixes.Add(
                     { Id = "CAN003"
                       Applicability = "machine-applicable"
+                      File = None
                       SourceFingerprint = fingerprint
                       Range = semanticRange range
                       Replacement =
@@ -379,6 +382,7 @@ module internal CanonicalFixes =
                     fixes.Add(
                         { Id = "CAN005"
                           Applicability = "machine-applicable"
+                          File = None
                           SourceFingerprint = fingerprint
                           Range =
                             semanticRange (
@@ -422,110 +426,130 @@ module internal CanonicalFixes =
     let private sameVerifiedHir candidate original =
         Hir.fingerprint (Hir.value candidate) = Hir.fingerprint (Hir.value original)
 
+    // Candidate sources replace the one member of a single-module package; source-edit
+    // fixes are not offered for multi-module packages.
+    let private candidateSnapshot (snapshot: Buk.Project.WorkspaceSnapshot) candidateSource =
+        PackageSources.replace (PackageSources.primary snapshot.Sources).RelativePath candidateSource snapshot.Sources
+        |> Result.toOption
+        |> Option.map (fun sources ->
+            { snapshot with
+                Sources = sources
+                Identity = Text.hash candidateSource })
+
     let authenticatedIteratorRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
-        session.Hir()
-        |> Result.map (fun original ->
-            let source = Text.content session.Snapshot.EntrySource
+        if PackageSources.isComposite session.Snapshot.Sources then
+            Ok []
+        else
+            session.Hir()
+            |> Result.map (fun original ->
+                let source = Text.content (PackageSources.text session.Snapshot.Sources)
 
-            tree.Conformances
-            |> List.filter (fun conformance -> conformance.Interface.Name |> Option.exists (_.Text >> (=) "Iterator"))
-            |> List.collect _.AssociatedRelations
-            |> List.filter (fun relation -> relation.Name |> Option.exists (_.Text >> (=) "ItemRelation"))
-            |> List.choose (fun relation ->
-                let padded =
-                    source
-                        .Remove(relation.Range.Start, relation.Range.Length)
-                        .Insert(relation.Range.Start, System.String(' ', relation.Range.Length))
+                tree.Conformances
+                |> List.filter (fun conformance ->
+                    conformance.Interface.Name |> Option.exists (_.Text >> (=) "Iterator"))
+                |> List.collect _.AssociatedRelations
+                |> List.filter (fun relation -> relation.Name |> Option.exists (_.Text >> (=) "ItemRelation"))
+                |> List.choose (fun relation ->
+                    let padded =
+                        source
+                            .Remove(relation.Range.Start, relation.Range.Length)
+                            .Insert(relation.Range.Start, System.String(' ', relation.Range.Length))
 
-                match Text.admit tree.FileId (Encoding.UTF8.GetBytes padded) with
-                | Error _ -> None
-                | Ok candidateSource ->
-                    let candidateSnapshot =
-                        { session.Snapshot with
-                            EntrySource = candidateSource
-                            Identity = Text.hash candidateSource }
-
-                    let candidate = CompilerSession(candidateSnapshot, QueryExecutor())
-
-                    match candidate.Hir() with
-                    | Ok value when sameVerifiedHir value original ->
-                        Some
-                            { Id = "CAN008"
-                              Applicability = "machine-applicable"
-                              SourceFingerprint = fingerprint
-                              Range = semanticRange relation.Range
-                              Replacement = ""
-                              Message = "Iterator ItemRelation is uniquely inferred from authenticated Next truth"
-                              Facts = [ "proof", "source-equivalent-verified-hir"; "associated-item", "ItemRelation" ] }
-                    | _ -> None))
-
-    let authenticatedBodyRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
-        session.Hir()
-        |> Result.map (fun original ->
-            let source = Text.content session.Snapshot.EntrySource
-
-            let relationNames =
-                set
-                    [ "borrows"
-                      "backed_by"
-                      "invalidated_by"
-                      "retained_until"
-                      "generation_bound"
-                      "no_suspend_while_live"
-                      "crossing_requirement" ]
-
-            let functions =
-                tree.Functions
-                @ (tree.Types |> List.collect _.Methods)
-                @ (tree.Conformances |> List.collect _.Methods)
-
-            functions
-            |> List.choose (fun function' ->
-                let exactItems =
-                    function'.Effects
-                    |> List.filter (fun item ->
-                        item.Tokens
-                        |> List.tryHead
-                        |> Option.exists (fun token -> relationNames.Contains token.Text))
-
-                if function'.DeclarationOnly || exactItems.IsEmpty then
-                    None
-                else
-                    let retained = function'.Effects |> List.except exactItems
-                    let first, last = function'.Effects.Head, function'.Effects |> List.last
-
-                    let range =
-                        TextRange.create first.Range.Start (TextRange.finish last.Range - first.Range.Start)
-
-                    let replacement =
-                        retained
-                        |> List.map (fun item -> source.Substring(item.Range.Start, item.Range.Length))
-                        |> String.concat ", "
-
-                    let padded = replacement.PadRight(range.Length)
-
-                    let candidateText =
-                        source.Remove(range.Start, range.Length).Insert(range.Start, padded)
-
-                    match Text.admit tree.FileId (Encoding.UTF8.GetBytes candidateText) with
+                    match Text.admit tree.FileId (Encoding.UTF8.GetBytes padded) with
                     | Error _ -> None
                     | Ok candidateSource ->
-                        let candidateSnapshot =
-                            { session.Snapshot with
-                                EntrySource = candidateSource
-                                Identity = Text.hash candidateSource }
+                        let candidate =
+                            CompilerSession(
+                                (candidateSnapshot session.Snapshot candidateSource).Value,
+                                QueryExecutor()
+                            )
 
-                        match CompilerSession(candidateSnapshot, QueryExecutor()).Hir() with
+                        match candidate.Hir() with
                         | Ok value when sameVerifiedHir value original ->
                             Some
-                                { Id = "CAN006"
+                                { Id = "CAN008"
                                   Applicability = "machine-applicable"
+                                  File = None
                                   SourceFingerprint = fingerprint
-                                  Range = semanticRange range
-                                  Replacement = replacement
-                                  Message = "body relation source is identical to authenticated inferred truth"
-                                  Facts = [ "proof", "source-equivalent-verified-hir" ] }
+                                  Range = semanticRange relation.Range
+                                  Replacement = ""
+                                  Message = "Iterator ItemRelation is uniquely inferred from authenticated Next truth"
+                                  Facts =
+                                    [ "proof", "source-equivalent-verified-hir"; "associated-item", "ItemRelation" ] }
                         | _ -> None))
+
+    let authenticatedBodyRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
+        if PackageSources.isComposite session.Snapshot.Sources then
+            Ok []
+        else
+            session.Hir()
+            |> Result.map (fun original ->
+                let source = Text.content (PackageSources.text session.Snapshot.Sources)
+
+                let relationNames =
+                    set
+                        [ "borrows"
+                          "backed_by"
+                          "invalidated_by"
+                          "retained_until"
+                          "generation_bound"
+                          "no_suspend_while_live"
+                          "crossing_requirement" ]
+
+                let functions =
+                    tree.Functions
+                    @ (tree.Types |> List.collect _.Methods)
+                    @ (tree.Conformances |> List.collect _.Methods)
+
+                functions
+                |> List.choose (fun function' ->
+                    let exactItems =
+                        function'.Effects
+                        |> List.filter (fun item ->
+                            item.Tokens
+                            |> List.tryHead
+                            |> Option.exists (fun token -> relationNames.Contains token.Text))
+
+                    if function'.DeclarationOnly || exactItems.IsEmpty then
+                        None
+                    else
+                        let retained = function'.Effects |> List.except exactItems
+                        let first, last = function'.Effects.Head, function'.Effects |> List.last
+
+                        let range =
+                            TextRange.create first.Range.Start (TextRange.finish last.Range - first.Range.Start)
+
+                        let replacement =
+                            retained
+                            |> List.map (fun item -> source.Substring(item.Range.Start, item.Range.Length))
+                            |> String.concat ", "
+
+                        let padded = replacement.PadRight(range.Length)
+
+                        let candidateText =
+                            source.Remove(range.Start, range.Length).Insert(range.Start, padded)
+
+                        match Text.admit tree.FileId (Encoding.UTF8.GetBytes candidateText) with
+                        | Error _ -> None
+                        | Ok candidateSource ->
+                            match
+                                CompilerSession(
+                                    (candidateSnapshot session.Snapshot candidateSource).Value,
+                                    QueryExecutor()
+                                )
+                                    .Hir()
+                            with
+                            | Ok value when sameVerifiedHir value original ->
+                                Some
+                                    { Id = "CAN006"
+                                      Applicability = "machine-applicable"
+                                      File = None
+                                      SourceFingerprint = fingerprint
+                                      Range = semanticRange range
+                                      Replacement = replacement
+                                      Message = "body relation source is identical to authenticated inferred truth"
+                                      Facts = [ "proof", "source-equivalent-verified-hir" ] }
+                            | _ -> None))
 
     let allocatorMigrationFixes fingerprint (tree: SyntaxTree) =
         let functions =
@@ -545,6 +569,7 @@ module internal CanonicalFixes =
                 Some
                     { Id = "CAN010"
                       Applicability = "machine-applicable"
+                      File = None
                       SourceFingerprint = fingerprint
                       Range =
                         { Start = parameter.Range.Start

@@ -1,8 +1,9 @@
 // What this file is:
 // The file-based corpus runner. `CorpusTests` is one xUnit collection in the corpus domain.
 // What it does:
-// Discovers every .buk file under tests/corpus at run time, reads the header directives that state
-// its oracle, builds it as an executable package through Service.build and checks the outcome:
+// Discovers every .buk file and every package directory (one holding a buk.toml) under tests/corpus
+// at run time, reads the header directives that state its oracle (a package case's header is its
+// entry file's), builds it as an executable package through Service.build and checks the outcome:
 // exit code and exact stdout for `run`, the exact multiset of diagnostic codes (each positioned
 // expectation matched by its own diagnostic) for `fail`, and successful compilation for `check`.
 // `CorpusHeaderTests` unit-tests the header parser and the diagnostic comparison without building.
@@ -10,7 +11,8 @@
 // A corpus case is one reviewable source file whose header is its expectation, in the style of lit
 // or rustc UI tests, so a Buk-level regression needs no F#. The file is copied verbatim to
 // src/main.buk of a fresh artifact root (deleted when the case passes), so diagnostic positions are
-// the corpus file's own 1-based line and column. Dependencies point at lib/ and receive the same
+// the corpus file's own 1-based line and column; a package case is copied whole and its positions
+// name a member file relative to the package root. Dependencies point at lib/ and receive the same
 // resolved authority grant as the native suites; tests/corpus/README.md is the format reference.
 namespace Buk.Tests
 
@@ -34,9 +36,14 @@ module internal Corpus =
         | Fail
         | Check
 
+    /// A diagnostic position: the file relative to the case package root, then line and column.
+    type Position = string * int * int
+
+    /// A header expectation. A position's file is None when the header gives only line:col,
+    /// which names the header's own file.
     type ExpectedError =
         { Code: string
-          Position: (int * int) option }
+          Position: (string option * int * int) option }
 
     type Case =
         { Mode: Mode
@@ -51,17 +58,38 @@ module internal Corpus =
     let directory () =
         Path.Combine(repository (), "tests", "corpus")
 
-    /// Relative paths (forward slashes, ordinal order) of every corpus case.
+    /// The entry file of a single-file case once it is copied into its package.
+    let entryFile = "src/main.buk"
+
+    /// Relative paths (forward slashes, ordinal order) of every corpus case: each .buk file outside
+    /// a package case, and each package case directory (one that holds a buk.toml).
     let discover () =
         let root = directory ()
 
+        let relative (path: string) =
+            Path.GetRelativePath(root, path).Replace('\\', '/')
+
+        let packages =
+            Directory.EnumerateFiles(root, "buk.toml", SearchOption.AllDirectories)
+            |> Seq.map Path.GetDirectoryName
+            |> Seq.toList
+
+        let insidePackage (path: string) =
+            packages
+            |> List.exists (fun package ->
+                path.StartsWith(package + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
+
         Directory.EnumerateFiles(root, "*.buk", SearchOption.AllDirectories)
-        |> Seq.map (fun path -> Path.GetRelativePath(root, path).Replace('\\', '/'))
+        |> Seq.filter (insidePackage >> not)
+        |> Seq.append packages
+        |> Seq.map relative
         |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
         |> Seq.toList
 
     let private directivePattern = Regex(@"^//\s*([a-z][a-z-]*):(.*)$")
-    let private errorPattern = Regex(@"^([A-Z]+[0-9]+)(?:\s*@\s*([0-9]+):([0-9]+))?$")
+
+    let private errorPattern =
+        Regex(@"^([A-Z]+[0-9]+)(?:\s*@\s*(?:([^\s:]+\.buk):)?([0-9]+):([0-9]+))?$")
 
     // The directive keys the match in `parse` handles, with their separators removed. A comment
     // whose text starts with one of these, in any case and with `-`, `_` or spaces anywhere, is
@@ -145,12 +173,19 @@ module internal Corpus =
                         errors.Add
                             { Code = expected.Groups[1].Value
                               Position =
-                                if expected.Groups[2].Success then
-                                    Some(int expected.Groups[2].Value, int expected.Groups[3].Value)
+                                if expected.Groups[3].Success then
+                                    let file =
+                                        if expected.Groups[2].Success then
+                                            Some expected.Groups[2].Value
+                                        else
+                                            None
+
+                                    Some(file, int expected.Groups[3].Value, int expected.Groups[4].Value)
                                 else
                                     None }
                     else
-                        problems.Add $"invalid expect-error '{raw}'; use CODE or CODE @ line:col"
+                        problems.Add
+                            $"invalid expect-error '{raw}'; use CODE, CODE @ line:col or CODE @ path.buk:line:col"
                 | other -> problems.Add $"unknown directive '{other}'"
             elif trimmed.StartsWith("//") && directiveLike (trimmed.TrimStart('/').Trim()) then
                 problems.Add $"malformed directive '{trimmed}'; write `// key: value` with a lowercase key"
@@ -197,13 +232,22 @@ module internal Corpus =
     /// Every code must occur exactly as often as the header lists it, and each positioned
     /// expectation needs its own diagnostic with that code at that position. Returns one line per
     /// mismatch; an empty list means the diagnostics match the header.
-    let compareErrors (expected: ExpectedError list) (actual: (string * (int * int) option) list) =
+    /// Header expectations with every position naming its file; `headerFile` is the file a
+    /// position without one names.
+    let expectations headerFile (errors: ExpectedError list) =
+        errors
+        |> List.map (fun error ->
+            error.Code,
+            error.Position
+            |> Option.map (fun (file, line, column) -> defaultArg file headerFile, line, column))
+
+    let compareErrors (expected: (string * Position option) list) (actual: (string * Position option) list) =
         let count items = items |> List.countBy id |> Map.ofList
 
         let occurrences key counts =
             Map.tryFind key counts |> Option.defaultValue 0
 
-        let expectedCodes = expected |> List.map _.Code |> count
+        let expectedCodes = expected |> List.map fst |> count
         let actualCodes = actual |> List.map fst |> count
 
         let codeMismatches =
@@ -229,16 +273,16 @@ module internal Corpus =
         // code, which the equal code counts guarantee exist.
         let positionMismatches =
             expected
-            |> List.choose (fun error -> error.Position |> Option.map (fun position -> error.Code, position))
+            |> List.choose (fun (code, position) -> position |> Option.map (fun position -> code, position))
             |> count
             |> Map.toList
-            |> List.choose (fun ((code, (line, column)) as key, wanted) ->
+            |> List.choose (fun ((code, (file, line, column)) as key, wanted) ->
                 let found = occurrences key actualPositioned
 
                 if found >= wanted then
                     None
                 else
-                    Some $"{code} @ {line}:{column}: expected {wanted} diagnostic(s) there, found {found}")
+                    Some $"{code} @ {file}:{line}:{column}: expected {wanted} diagnostic(s) there, found {found}")
 
         codeMismatches @ positionMismatches
 
@@ -280,11 +324,36 @@ module internal Corpus =
         |> Seq.sort
         |> Seq.toList
 
-    /// Writes the executable package for `source` under `root` and returns its manifest path.
-    let writePackage root (sourcePath: string) (case: Case) =
-        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
-        File.Copy(sourcePath, Path.Combine(root, "src", "main.buk"))
+    let private entryPattern =
+        Regex(@"^\s*entry\s*=\s*""([^""]+)""", RegexOptions.Multiline)
 
+    /// The file whose header states a case's expectations: the case file itself, or the entry
+    /// file its package manifest names.
+    let headerFile (casePath: string) =
+        if Directory.Exists casePath then
+            let manifest = File.ReadAllText(Path.Combine(casePath, "buk.toml"))
+            let entry = entryPattern.Match manifest
+
+            if not entry.Success then
+                failwithf "%s: a package case needs an executable manifest with `entry`" casePath
+
+            Path.Combine(casePath, entry.Groups[1].Value)
+        else
+            casePath
+
+    let rec private copyTree (source: string) (target: string) =
+        Directory.CreateDirectory target |> ignore
+
+        for file in Directory.EnumerateFiles source do
+            File.Copy(file, Path.Combine(target, Path.GetFileName file))
+
+        for directory in Directory.EnumerateDirectories source do
+            copyTree directory (Path.Combine(target, Path.GetFileName directory))
+
+    /// Writes the executable package for case `casePath` under `root` and returns its manifest
+    /// path. A file case becomes src/main.buk of a generated manifest; a package case directory is
+    /// copied verbatim and its `deps` join its manifest as path dependencies.
+    let writePackage root (casePath: string) (case: Case) =
         let dependencies =
             case.Dependencies
             |> List.map (fun dependency ->
@@ -298,14 +367,26 @@ module internal Corpus =
 
         let manifest = Path.Combine(root, "buk.toml")
 
-        File.WriteAllText(
-            manifest,
-            "[package]\nname = \"corpus\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
-            + (if dependencies = "" then
-                   ""
-               else
-                   "[dependencies]\n" + dependencies)
-        )
+        if Directory.Exists casePath then
+            copyTree casePath root
+
+            if dependencies <> "" then
+                if File.ReadAllText(manifest).Contains("[dependencies]") then
+                    failwithf "%s: a package case declares its dependencies only through `deps`" casePath
+
+                File.AppendAllText(manifest, "\n[dependencies]\n" + dependencies)
+        else
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+            File.Copy(casePath, Path.Combine(root, entryFile))
+
+            File.WriteAllText(
+                manifest,
+                $"[package]\nname = \"corpus\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"{entryFile}\"\n"
+                + (if dependencies = "" then
+                       ""
+                   else
+                       "[dependencies]\n" + dependencies)
+            )
 
         match grantedPackages case.Dependencies with
         | [] -> ()
@@ -313,15 +394,22 @@ module internal Corpus =
 
         manifest
 
-    /// Renders diagnostics as `ID @ line:col: message`, positions taken from the verbatim source.
-    let describe (source: SourceText) (diagnostics: Diagnostic list) =
+    /// The member file (relative to the package root), line and column of a diagnostic, taken
+    /// from the package's own member sources.
+    let position root (sources: DiagnosticSource list) (diagnostic: Diagnostic) : Position option =
+        match diagnostic.FileId |> Option.bind (Diagnostics.lookup sources), diagnostic.Range with
+        | Some source, Some range ->
+            let line, column = Text.lineAndColumn range.Start source.Content
+            Some(Path.GetRelativePath(root, source.SourceFile).Replace('\\', '/'), line, column)
+        | _ -> None
+
+    /// Renders diagnostics as `ID @ path:line:col: message`.
+    let describe root (sources: DiagnosticSource list) (diagnostics: Diagnostic list) =
         diagnostics
         |> List.map (fun diagnostic ->
             let position =
-                match diagnostic.Range with
-                | Some range ->
-                    let line, column = Text.lineAndColumn range.Start source
-                    $"{line}:{column}"
+                match position root sources diagnostic with
+                | Some(file, line, column) -> $"{file}:{line}:{column}"
                 | None -> "?"
 
             $"  {diagnostic.Id} @ {position}: {diagnostic.Message}")
@@ -333,10 +421,6 @@ module internal Corpus =
         diagnostic.Message :: diagnostic.Notes
         @ (diagnostic.Related |> List.map _.Label)
         |> List.filter (fun text -> Regex.IsMatch(text, @"#\s*\d"))
-
-    let position (source: SourceText) (diagnostic: Diagnostic) =
-        diagnostic.Range
-        |> Option.map (fun range -> Text.lineAndColumn range.Start source)
 
     /// Runs `executable` in `directory` with empty stdin; returns exit code, stdout and stderr.
     let execute (executable: string) (directory: string) =
@@ -371,20 +455,32 @@ type CorpusTests() =
 
     [<Theory; MemberData(nameof CorpusTests.Cases)>]
     member _.``corpus case``(path: string) =
-        let sourcePath = Path.Combine(Corpus.directory (), path)
-        let bytes = File.ReadAllBytes sourcePath
-        let source = Text.admit (SourceFileId.create 1) bytes |> Helpers.get
+        let casePath = Path.Combine(Corpus.directory (), path)
+        let headerPath = Corpus.headerFile casePath
+
+        let source =
+            Text.admit (SourceFileId.create 1) (File.ReadAllBytes headerPath) |> Helpers.get
+
+        // `@ line:col` without a file names the header's own file inside the case package.
+        let headerFile =
+            if Directory.Exists casePath then
+                Path.GetRelativePath(casePath, headerPath).Replace('\\', '/')
+            else
+                Corpus.entryFile
 
         let case =
             match Corpus.parse (Text.content source) with
             | Ok case -> case
             | Error problem -> failwithf "%s: invalid corpus header: %s" path problem
 
+        let expected = Corpus.expectations headerFile case.Errors
+
         let name = "corpus-" + Path.GetFileNameWithoutExtension(path).ToLowerInvariant()
 
         Helpers.withArtifactRoot name (fun root ->
-            let manifest = Corpus.writePackage root sourcePath case
+            let manifest = Corpus.writePackage root casePath case
             let result = Service.build manifest (Path.Combine(root, "out"))
+            let sources () = Service.rootDiagnosticSource manifest
 
             match case.Mode, result with
             | Corpus.Check, Ok _ -> ()
@@ -414,18 +510,20 @@ type CorpusTests() =
                 | [] -> ()
                 | texts -> failwithf "%s: diagnostics show internal identities:\n%s" path (String.concat "\n" texts)
 
+                let sources = sources ()
+
                 let mismatches =
                     diagnostics
-                    |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position source diagnostic)
-                    |> Corpus.compareErrors case.Errors
+                    |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
+                    |> Corpus.compareErrors expected
 
                 if not mismatches.IsEmpty then
                     let expected =
-                        case.Errors
-                        |> List.map (fun error ->
-                            match error.Position with
-                            | Some(line, column) -> $"  {error.Code} @ {line}:{column}"
-                            | None -> $"  {error.Code}")
+                        expected
+                        |> List.map (fun (code, position) ->
+                            match position with
+                            | Some(file, line, column) -> $"  {code} @ {file}:{line}:{column}"
+                            | None -> $"  {code}")
                         |> String.concat "\n"
 
                     failwithf
@@ -433,10 +531,13 @@ type CorpusTests() =
                         path
                         (mismatches |> List.map (fun mismatch -> "  " + mismatch) |> String.concat "\n")
                         expected
-                        (Corpus.describe source diagnostics)
+                        (Corpus.describe root sources diagnostics)
             | Corpus.Fail, Ok _ -> failwithf "%s: expected compilation to fail, but it succeeded" path
             | _, Error(UserDiagnostics diagnostics) ->
-                failwithf "%s: expected compilation to succeed, got:\n%s" path (Corpus.describe source diagnostics)
+                failwithf
+                    "%s: expected compilation to succeed, got:\n%s"
+                    path
+                    (Corpus.describe root (sources ()) diagnostics)
             | _, Error failure -> failwithf "%s: compiler failure: %A" path failure)
 
 // CorpusHeaderTests checks the header parser and the diagnostic comparison directly, so a weakened
@@ -451,7 +552,7 @@ type CorpusHeaderTests() =
         | Error problem -> problem
         | Ok case -> failwithf "expected the header to be rejected, got %A" case
 
-    static let error code position : Corpus.ExpectedError = { Code = code; Position = position }
+    static let error code (position: Corpus.Position option) = code, position
 
     [<Fact>]
     member _.``exact directives and free-text comments parse``() =
@@ -492,26 +593,42 @@ type CorpusHeaderTests() =
         let unpositioned = error "SEM001" None
 
         Assert.Empty(
-            Corpus.compareErrors [ unpositioned; unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ]
+            Corpus.compareErrors
+                [ unpositioned; unpositioned ]
+                [ ("SEM001", Some("m.buk", 1, 1)); ("SEM001", Some("m.buk", 2, 1)) ]
         )
         // One expectation does not cover a duplicate diagnostic, and two need two.
-        Assert.NotEmpty(Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ])
-        Assert.NotEmpty(Corpus.compareErrors [ unpositioned; unpositioned ] [ ("SEM001", Some(1, 1)) ])
-        Assert.NotEmpty(Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some(1, 1)); ("SEM002", Some(1, 1)) ])
+        Assert.NotEmpty(
+            Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some("m.buk", 1, 1)); ("SEM001", Some("m.buk", 2, 1)) ]
+        )
+
+        Assert.NotEmpty(Corpus.compareErrors [ unpositioned; unpositioned ] [ ("SEM001", Some("m.buk", 1, 1)) ])
+
+        Assert.NotEmpty(
+            Corpus.compareErrors [ unpositioned ] [ ("SEM001", Some("m.buk", 1, 1)); ("SEM002", Some("m.buk", 1, 1)) ]
+        )
 
     [<Fact>]
     member _.``each positioned expectation needs its own diagnostic``() =
-        let at line column = error "SEM001" (Some(line, column))
+        let at line column =
+            error "SEM001" (Some("m.buk", line, column))
 
         // Two expectations at one position cannot share the single diagnostic there.
-        Assert.NotEmpty(Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(2, 1)) ])
-        Assert.Empty(Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some(1, 1)); ("SEM001", Some(1, 1)) ])
-        // A positioned and an unpositioned expectation take different diagnostics.
-        Assert.Empty(
-            Corpus.compareErrors [ at 1 1; error "SEM001" None ] [ ("SEM001", Some(2, 1)); ("SEM001", Some(1, 1)) ]
+        Assert.NotEmpty(
+            Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some("m.buk", 1, 1)); ("SEM001", Some("m.buk", 2, 1)) ]
         )
 
-        Assert.NotEmpty(Corpus.compareErrors [ at 3 1 ] [ ("SEM001", Some(1, 1)) ])
+        Assert.Empty(
+            Corpus.compareErrors [ at 1 1; at 1 1 ] [ ("SEM001", Some("m.buk", 1, 1)); ("SEM001", Some("m.buk", 1, 1)) ]
+        )
+        // A positioned and an unpositioned expectation take different diagnostics.
+        Assert.Empty(
+            Corpus.compareErrors
+                [ at 1 1; error "SEM001" None ]
+                [ ("SEM001", Some("m.buk", 2, 1)); ("SEM001", Some("m.buk", 1, 1)) ]
+        )
+
+        Assert.NotEmpty(Corpus.compareErrors [ at 3 1 ] [ ("SEM001", Some("m.buk", 1, 1)) ])
         // A diagnostic without a position cannot satisfy a positioned expectation.
         Assert.NotEmpty(Corpus.compareErrors [ at 1 1 ] [ ("SEM001", None) ])
 
@@ -538,3 +655,31 @@ type CorpusHeaderTests() =
               diagnostic "ok" [ "local #3 is live" ] []
               diagnostic "ok" [] [ "type#7 is declared here" ] ] do
             Assert.NotEmpty(Corpus.internalIdentities shown)
+
+    [<Fact>]
+    member _.``positions name their file and default to the header file``() =
+        let header =
+            "// corpus: fail
+// expect-error: SEM363 @ src/util.buk:3:5
+// expect-error: SEM001 @ 2:1
+// expect-error: SEM002 @ src/main.buk:4:1
+"
+
+        // In a package case whose header lives in src/app.buk, an explicit src/main.buk position
+        // stays src/main.buk; only a position without a file names the header's file.
+        match Corpus.parse (header + body) with
+        | Ok case ->
+            Assert.Equal<(string * Corpus.Position option) list>(
+                [ error "SEM363" (Some("src/util.buk", 3, 5))
+                  error "SEM001" (Some("src/app.buk", 2, 1))
+                  error "SEM002" (Some("src/main.buk", 4, 1)) ],
+                Corpus.expectations "src/app.buk" case.Errors
+            )
+        | Error problem -> failwithf "a valid header was rejected: %s" problem
+
+        // The same line and column in another file is a different position.
+        Assert.NotEmpty(
+            Corpus.compareErrors
+                [ error "SEM363" (Some("src/util.buk", 3, 5)) ]
+                [ ("SEM363", Some("src/main.buk", 3, 5)) ]
+        )

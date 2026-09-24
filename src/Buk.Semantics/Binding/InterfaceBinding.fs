@@ -366,7 +366,7 @@ module internal InterfaceBinding =
                   SelfTypeId = header.SelfTypeId
                   SelfKind = header.SelfKind
                   Name = header.Name
-                  Exported = header.Syntax.ExportKeyword.IsSome
+                  Exported = Visibility.exported header.Syntax.Visibility
                   DefaultNoop =
                     header.Syntax.Attributes
                     |> List.exists (fun attribute -> attribute.Text = "default_noop")

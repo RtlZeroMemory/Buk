@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM188 @ 8:20
+// An imported function that another module of the package declares conflicts; the diagnostic
+// sits on the import and names the conflicting declaration.
+module Main;
+
+import Std.Kernel.{Max};
+
+export func Main(): i32
+{
+    return Max(42, 1);
+}

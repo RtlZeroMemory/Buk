@@ -784,7 +784,7 @@ module ImportedTypeCatalog =
                             { FieldId = fieldId
                               Name = name
                               Type = fieldType
-                              Origin = TextRange.create 0 0 })
+                              Origin = SyntheticOrigin.range })
 
                     let fields =
                         let visible =
@@ -808,7 +808,7 @@ module ImportedTypeCatalog =
                                   { FieldId = fieldId
                                     Name = "Value"
                                     Type = resolveType representation
-                                    Origin = TextRange.create 0 0 } ]
+                                    Origin = SyntheticOrigin.range } ]
                         | _ -> visible
 
                     let cases =
@@ -831,7 +831,7 @@ module ImportedTypeCatalog =
                                       Fields = fields |> List.choose id
                                       DiscriminantBits = case'.DiscriminantBits
                                       FlagsRole = case'.FlagsRole
-                                      Origin = TextRange.create 0 0 })
+                                      Origin = SyntheticOrigin.range })
 
                     if fields |> List.exists Option.isNone || cases |> List.exists Option.isNone then
                         None
@@ -936,7 +936,7 @@ module ImportedTypeCatalog =
                               Fields = importedFields
                               Cases = importedCases
                               FiniteScalar = finiteScalar
-                              Origin = TextRange.create 0 0 }
+                              Origin = SyntheticOrigin.range }
                 | _ -> None)
 
         let expandedTypeApplications =
@@ -1410,7 +1410,7 @@ module ImportedTypeCatalog =
                           Fields = []
                           Cases = []
                           FiniteScalar = None
-                          Origin = TextRange.create 0 0 }
+                          Origin = SyntheticOrigin.range }
                 | None ->
                     typeContracts
                     |> List.tryFind (fun contract -> contract.DeclarationKey = application.TemplateKey)
@@ -1431,7 +1431,7 @@ module ImportedTypeCatalog =
                                 { FieldId = fieldId
                                   Name = name
                                   Type = typeId value.TypeKey
-                                  Origin = TextRange.create 0 0 }
+                                  Origin = SyntheticOrigin.range }
 
                             let cases =
                                 shape.Cases
@@ -1447,7 +1447,7 @@ module ImportedTypeCatalog =
                                         case'.Fields |> List.map (fun field' -> field caseKey field'.Name field')
                                       DiscriminantBits = case'.DiscriminantBits
                                       FlagsRole = case'.FlagsRole
-                                      Origin = TextRange.create 0 0 })
+                                      Origin = SyntheticOrigin.range })
 
                             let fields =
                                 match shape.Kind, shape.Fields with
@@ -1459,7 +1459,7 @@ module ImportedTypeCatalog =
                                     [ { FieldId = fieldId
                                         Name = "Value"
                                         Type = typeId representation
-                                        Origin = TextRange.create 0 0 } ]
+                                        Origin = SyntheticOrigin.range } ]
                                 | _ ->
                                     shape.Fields
                                     |> List.mapi (fun index field' ->
@@ -1539,7 +1539,7 @@ module ImportedTypeCatalog =
                                   Fields = fields
                                   Cases = cases
                                   FiniteScalar = finiteScalarOf shape cases
-                                  Origin = TextRange.create 0 0 }
+                                  Origin = SyntheticOrigin.range }
                         | _ -> None))
             |> List.filter (fun definition ->
                 not (symbolicApplicationTypes.Contains definition.TypeId)

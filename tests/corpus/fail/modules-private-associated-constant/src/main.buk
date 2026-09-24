@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM363 @ 11:21
+// expect-error: SEM363 @ 13:26
+// expect-error: SEM363 @ 20:17
+// A module-private associated constant of another module's type stays private, whether it is
+// read in a body, a constant initializer or an array extent.
+module Main;
+
+import Parts.Counter.{Counter};
+
+const Copy: usize = Counter.Limit;
+
+func First(values: [i32; Counter.Limit]): i32
+{
+    return values[0];
+}
+
+export func Main(): i32
+{
+    let limit = Counter.Limit;
+    return 42;
+}

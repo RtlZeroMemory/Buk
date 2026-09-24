@@ -19,8 +19,8 @@ Its core semantics:
 - inferred execution with explicit `await`;
 - one Iterator protocol.
 
-The semantic core is mature. The ordinary-program surface is not. Missing today:
-- multi-file packages;
+The semantic core is mature. The ordinary-program surface is not. Packages are
+multi-module (every `.buk` file under `package.root` is a module). Missing today:
 - literal patterns beyond i32 (SCALAR-PATTERN-001);
 - floats;
 - number formatting and parsing;
@@ -45,7 +45,7 @@ The semantic core is mature. The ordinary-program surface is not. Missing today:
 
 | Lane | Next slice |
 | --- | --- |
-| L1: language surface and packages | [MODULES-001](roadmap/slices/MODULES-001.md) |
+| L1: language surface and packages | [SYNTAX-ERGO-001](roadmap/slices/SYNTAX-ERGO-001.md) |
 | L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
 | S: standard library in Buk | [TEXT-001](roadmap/slices/TEXT-001.md) |
 | C: compiler core | [DIAG-003](roadmap/slices/DIAG-003.md) |
@@ -102,6 +102,9 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
   - Visible `change`/`take`.
   - No invented syntax (`if let`, `?`, …).
   - Std numeric literals other than 0/1/2 need named constants (D5).
+  - One module per file; declarations are module-private unless `internal`
+    (package-wide) or `export`; each module imports what it uses. Target-only
+    files are listed with `[source.targets."<triple>"] paths = [...]`.
 - **Truth.** Capability `state` changes need passing evidence tests. Designed is
   not implemented. Never claim what did not run.
 - **Tests.**

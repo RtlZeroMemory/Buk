@@ -1,0 +1,8 @@
+module Parts.Limits;
+
+import Std.Kernel.{Min};
+
+internal func Cap(value: i32): i32
+{
+    return Min(value, 42);
+}

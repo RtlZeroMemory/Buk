@@ -1,0 +1,14 @@
+module Shapes.Area;
+
+import Shapes.Tile.{Make};
+
+internal func Area(): i32
+{
+    let unit = Make();
+    return Width(unit);
+}
+
+func Width(unit: Tile): i32
+{
+    return 42;
+}

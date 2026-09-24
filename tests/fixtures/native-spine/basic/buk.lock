@@ -1,5 +1,5 @@
 {
-  "schema": "buk.lock.v2",
+  "schema": "buk.lock.v3",
   "target": "x86_64-pc-windows-msvc",
   "profile": "release",
   "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
@@ -10,8 +10,14 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "58defc15a8117f339b0497217590441f4139f4e8f6e2e286f6c9fef27d151e65",
-      "sourceHash": "88747dd9dcc571309f1625b983590a709707c5cd8a502c4daaec223deb9bad28",
-      "identity": "7faeba88832c702c471d87dd12c4c2abb4c74921bc5a2d7d9e8f8330576f5aba",
+      "sourceHash": "06b5963638965c3428ad3ddf910ef2427c3598d648d3b2c679015548a7d30e87",
+      "sources": [
+        {
+          "path": "src/main.buk",
+          "hash": "88747dd9dcc571309f1625b983590a709707c5cd8a502c4daaec223deb9bad28"
+        }
+      ],
+      "identity": "ca7364d625be4ba1c60a9747731400569131ba5c9c088bba69aa6ccdb810cd7a",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],

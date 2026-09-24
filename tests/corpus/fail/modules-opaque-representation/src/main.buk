@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM176 @ 13:5
+// expect-error: SEM039 @ 14:18
+// An opaque representation stays owned by its declaring module even when the type is
+// internal, and another module can neither read nor mutate it.
+module Main;
+
+import Parts.Units.{Meter, Make};
+
+export func Main(): i32
+{
+    var meter = Make();
+    meter.Value = 0;
+    return meter.Value;
+}

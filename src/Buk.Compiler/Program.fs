@@ -48,8 +48,7 @@ module Program =
         else
             relative
 
-    let private lookup (source: DiagnosticSource option) fileId =
-        source |> Option.filter (fun source -> Text.fileId source.Content = fileId)
+    let private lookup (sources: DiagnosticSource list) fileId = Diagnostics.lookup sources fileId
 
     /// The process exit code of a compiler failure (see compiler/services-tooling.md).
     let exitCode failure =
@@ -170,12 +169,12 @@ module Program =
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.
-    let private printFailure format (rootSource: unit -> DiagnosticSource option) failure =
+    let private printFailure format (rootSource: unit -> DiagnosticSource list) failure =
         let sources =
             match failure with
-            | PackageDiagnostics(source, _) -> lookup (Some source)
+            | PackageDiagnostics(sources, _) -> lookup sources
             | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
-            | _ -> lookup None
+            | _ -> lookup []
 
         match format with
         | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureJson sources failure)
@@ -227,7 +226,10 @@ module Program =
 
         // Failures of a command over one manifest render against that manifest's root source.
         let failFor (manifest: string option) failure =
-            printFailure format (fun () -> manifest |> Option.bind Service.rootDiagnosticSource) failure
+            printFailure
+                format
+                (fun () -> manifest |> Option.map Service.rootDiagnosticSource |> Option.defaultValue [])
+                failure
 
         let printLine manifest (result: Result<string, CompilerFailure>) =
             match result with

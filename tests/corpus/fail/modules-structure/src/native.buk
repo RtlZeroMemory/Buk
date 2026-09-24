@@ -1,0 +1,4 @@
+@link(system)
+module Parts.Native;
+
+extern unsafe func Probe(): i32;

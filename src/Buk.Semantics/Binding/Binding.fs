@@ -57,12 +57,16 @@ module Binding =
             Error(syntaxDiagnostics tree)
         else
             match tree.ModulePath with
-            | [] -> Error [ diagnostic "SEM007" tree (TextRange.create 0 0) "module declaration is missing" ]
+            | [] -> Error [ packageDiagnostic "SEM007" "module declaration is missing" ]
             | modulePath ->
                 let moduleName = modulePath |> List.map _.Text |> String.concat "."
 
-                let rawFfiAuthorized =
-                    rawFfiAuthority |> Option.exists (Ffi.authorizeModule rawFfiPackage moduleName)
+                // RawFfi authority is module-exact: the module that declares an extern (only the
+                // module of a single-module package) or imports a raw FFI function needs it.
+                let moduleAuthorized module' =
+                    rawFfiAuthority |> Option.exists (Ffi.authorizeModule rawFfiPackage module')
+
+                let rawFfiAuthorized = moduleAuthorized moduleName
 
                 let canonicalStdAuthorizes semantic =
                     canonicalStdAuthority
@@ -83,8 +87,25 @@ module Binding =
 
                 // The module path claims its first segment as a namespace; `C` is the
                 // compiler's C ABI namespace.
-                if reservedQualifierName modulePath.Head.Text then
-                    errors.Add(reservedQualifierDiagnostic tree modulePath.Head "module")
+                for module' in tree.Modules do
+                    match module'.Path with
+                    | first :: _ when reservedQualifierName first.Text ->
+                        errors.Add(reservedQualifierDiagnostic tree first "module")
+                    | _ -> ()
+
+                let scope, scopeProblems = ModuleScope.create tree
+                errors.AddRange scopeProblems
+                // The one module-of-a-declaration owner: the member extent containing its syntax.
+                let moduleAt = PackageModules.nameAt tree
+
+                // Visibility problems are recorded by the scope during resolution and join every
+                // rejection; the final admission also fails on them alone.
+                let collected () =
+                    let current = errors |> Seq.toList
+
+                    current
+                    @ (ModuleScope.reported scope
+                       |> List.filter (fun problem -> not (List.contains problem current)))
 
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
 
@@ -127,7 +148,7 @@ module Binding =
                         tree
                         imports
                         rawFfiPackage
-                        moduleName
+                        moduleAt
                         canonicalStdAuthority
                         typeHeaders
                         aliasHeaders
@@ -268,14 +289,13 @@ module Binding =
                 let interfaceCompletions =
                     InterfaceBinding.create importedInterfaces uniqueInterfaceHeaders
 
+                // Only local interfaces can own a local canonical identity; imported ones arrive
+                // already authenticated with their imports.
                 let authenticatedProtocols =
-                    Seq.append
-                        (importedInterfaces
-                         |> Seq.map (fun interface' -> interface'.Name, interface'.InterfaceId))
-                        (uniqueInterfaceHeaders
-                         |> Seq.map (fun header -> header.Name, header.InterfaceId))
-                    |> Seq.choose (fun (name, interfaceId) ->
-                        AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName name
+                    uniqueInterfaceHeaders
+                    |> Seq.map (fun header -> header.Name, header.InterfaceId, header.Syntax.Range)
+                    |> Seq.choose (fun (name, interfaceId, range) ->
+                        AuthenticatedProtocolIdentity.tryLocal rawFfiPackage (moduleAt range) name
                         |> Option.filter (AuthenticatedProtocolIdentity.stableKey >> canonicalStdAuthorizes)
                         |> Option.map (fun identity -> identity, interfaceId))
                     |> Map.ofSeq
@@ -337,12 +357,16 @@ module Binding =
                 let declarationState: DeclarationCompletion.State =
                     { Context = currentContext
                       ResolvingTypeDepth = 0
+                      NormalizationSites = Stack<TextRange>()
                       DefaultNoopEvidence = None
                       CheckInferenceWork = checkInferenceWork
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
                       ModuleName = moduleName
+                      Scope = scope
+                      ModuleAt = moduleAt
+                      GenerativeDomainOrigins = Dictionary()
                       RawFfiAuthorized = rawFfiAuthorized
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority
@@ -504,34 +528,57 @@ module Binding =
                     | Error problems -> errors.AddRange problems
 
                 if errors.Count > 0 then
-                    Error(errors |> Seq.toList)
+                    Error(collected ())
                 else
                     for declaration in functionDeclarations do
                         match completeSignature declaration with
                         | Ok header -> headers.Add header
                         | Error problems -> errors.AddRange problems
 
-                    if not rawFfiAuthorized then
-                        importedFunctions
-                        |> List.filter _.Ffi.IsSome
-                        |> List.iter (fun imported ->
-                            errors.Add(
-                                diagnostic
-                                    "SEM236"
-                                    tree
-                                    (TextRange.create 0 0)
-                                    $"import of raw FFI function '{imported.Name}' requires authenticated RawFfi authority"
-                            ))
+                    // Each importing module needs its own RawFfi authority; each unauthorized
+                    // importer is reported at its own import.
+                    importedFunctions
+                    |> List.filter _.Ffi.IsSome
+                    |> List.iter (fun imported ->
+                        let importers =
+                            tree.Modules
+                            |> List.filter (fun module' ->
+                                module'.Imports
+                                |> List.exists (fun import' ->
+                                    import'.Members |> List.exists (fun member' -> member'.Text = imported.Name)))
+
+                        let message =
+                            $"import of raw FFI function '{imported.Name}' requires authenticated RawFfi authority"
+
+                        match importers with
+                        | [] when not rawFfiAuthorized -> errors.Add(packageDiagnostic "SEM236" message)
+                        | _ ->
+                            for importer in importers do
+                                let importerName = PackageModules.name importer
+
+                                if not (moduleAuthorized importerName) then
+                                    errors.Add(
+                                        importStatementDiagnostic
+                                            "SEM236"
+                                            tree
+                                            importer
+                                            imported.Name
+                                            $"module {importerName} imports raw FFI function '{imported.Name}' and requires authenticated RawFfi authority"
+                                    ))
 
                     for KeyValue(name, _) in importedFunctionHeadersByName do
-                        if functionDeclarationsByName.ContainsKey name then
+                        match Map.tryFind name functionDeclarationsByName with
+                        | Some local ->
                             errors.Add(
-                                diagnostic
+                                importDiagnostic
                                     "SEM188"
                                     tree
-                                    (TextRange.create 0 0)
+                                    name
+                                    [ { Span = local.Syntax.Range
+                                        Label = "the local declaration is here" } ]
                                     $"imported function '{name}' conflicts with a local declaration"
                             )
+                        | None -> ()
 
                     for application in importedApplications do
                         match
@@ -734,9 +781,14 @@ module Binding =
                                                 application = type'.TypeId
                                             | _ -> false))
                                     |> Option.map (fun owner ->
-                                        Ffi.trustedMemberKey rawFfiPackage moduleName owner.Name header.Name)
+                                        Ffi.trustedMemberKey
+                                            rawFfiPackage
+                                            (moduleAt header.Syntax.Range)
+                                            owner.Name
+                                            header.Name)
                                     |> Option.defaultValue ""
-                                | None -> Ffi.trustedFunctionKey rawFfiPackage moduleName header.Name
+                                | None ->
+                                    Ffi.trustedFunctionKey rawFfiPackage (moduleAt header.Syntax.Range) header.Name
 
                             unsafeOperations.Add
                                 { Category = TrustedIntrinsic
@@ -841,7 +893,7 @@ module Binding =
                     let allImportedFunctions = importedFunctions @ localExternFunctions
 
                     if errors.Count > 0 then
-                        Error(errors |> Seq.toList)
+                        Error(collected ())
                     else
 
                         syntheticHeaders.AddRange importedTemplateHeaders
@@ -930,7 +982,7 @@ module Binding =
                                  |> Map.ofList)
 
                         if errors.Count > 0 then
-                            Error(errors |> Seq.toList)
+                            Error(collected ())
                         else
                             // Nominal choices must be available to body failure conversion.
                             // Applications remain ordinary queued templates; body binding
@@ -1274,7 +1326,10 @@ module Binding =
                                             if declaration.Owner.IsNone then
                                                 declaration.Syntax.Name
                                                 |> Option.map (fun name ->
-                                                    Ffi.trustedFunctionKey rawFfiPackage moduleName name.Text,
+                                                    Ffi.trustedFunctionKey
+                                                        rawFfiPackage
+                                                        (moduleAt declaration.Syntax.Range)
+                                                        name.Text,
                                                     declaration.FunctionId)
                                             else
                                                 None)
@@ -1303,13 +1358,25 @@ module Binding =
                                             "opaque return has no verified concrete implementer"
                                     )
 
-                            if errors.Count > 0 then
-                                Error(errors |> Seq.toList)
+                            if errors.Count > 0 || not (ModuleScope.reported scope).IsEmpty then
+                                Error(collected ())
                             else
                                 let bound =
                                     { ModuleId = moduleId
                                       Context = declarationState.Context
                                       Name = moduleName
+                                      ModuleOrigin =
+                                        TextRange.create
+                                            modulePath.Head.Range.Start
+                                            (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
+                                      Modules =
+                                        { Functions = Map.empty
+                                          Types = Map.empty
+                                          Interfaces = Map.empty
+                                          Conformances = Map.empty
+                                          Aliases = Map.empty
+                                          Constants = Map.empty
+                                          GenerativeDomains = Map.empty }
                                       AuthenticatedTypes = authenticatedTypes
                                       AuthenticatedProtocols = authenticatedProtocols
                                       FileId = tree.FileId
@@ -1421,6 +1488,97 @@ module Binding =
                                       ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
                                       CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList
                                       CanonicalDisjointFunctionId = canonicalDisjointFunctionId }
+
+                                // Record every declaration's module once, from its source extent.
+                                // Compiler-synthesized declarations (default-noop conformances and
+                                // their witnesses, builtin application, view and obligation
+                                // definitions) have no source extent: like structural tuples they
+                                // belong to the package's primary module (decision MD1).
+                                let bound =
+                                    let primaryModule = tree.Modules |> List.head |> PackageModules.name
+
+                                    let synthesizedConformances =
+                                        ConformanceDeclarations.defaults conformanceDeclarations
+                                        |> Seq.map _.Key
+                                        |> Set.ofSeq
+
+                                    // Synthesized definitions carry the origin 0+0; no source
+                                    // declaration starts there, since every member begins with
+                                    // its module header.
+                                    let declaredAt origin =
+                                        if SyntheticOrigin.isSynthetic origin then
+                                            primaryModule
+                                        else
+                                            moduleAt origin
+
+                                    let conformances =
+                                        ConformanceDeclarations.drafts conformanceDeclarations
+                                        |> Seq.map (fun draft ->
+                                            draft.ConformanceId,
+                                            if synthesizedConformances.Contains draft.ConformanceId then
+                                                primaryModule
+                                            else
+                                                moduleAt draft.Syntax.Range)
+                                        |> Map.ofSeq
+
+                                    let structural =
+                                        [ foreignFunctionTypes; callableTypes; tupleTypes ]
+                                        |> Seq.concat
+                                        |> Seq.map _.TypeId
+                                        |> Set.ofSeq
+
+                                    let declaredTypes =
+                                        (bound.Types
+                                         |> List.filter (fun definition -> not (structural.Contains definition.TypeId)))
+                                        @ (bound.TypeTemplates |> List.map _.Definition)
+                                        |> List.map (fun definition -> definition.TypeId, declaredAt definition.Origin)
+                                        |> Map.ofList
+
+                                    let types =
+                                        bound.TypeApplications
+                                        |> List.choose (fun application ->
+                                            Map.tryFind application.TemplateTypeId declaredTypes
+                                            |> Option.map (fun module' -> application.TypeId, module'))
+                                        |> List.fold
+                                            (fun table (typeId, module') -> Map.add typeId module' table)
+                                            declaredTypes
+
+                                    let functionModule (function': BoundFunction) =
+                                        match function'.ConformanceId, function'.OwnerTypeId with
+                                        | Some conformance, _ when conformances.ContainsKey conformance ->
+                                            conformances[conformance]
+                                        | _, Some owner when types.ContainsKey owner -> types[owner]
+                                        | _ -> declaredAt function'.Origin
+
+                                    { bound with
+                                        Modules =
+                                            { Functions =
+                                                bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                |> List.map (fun function' ->
+                                                    function'.FunctionId, functionModule function')
+                                                |> Map.ofList
+                                              Types = types
+                                              Interfaces =
+                                                uniqueInterfaceHeaders
+                                                |> List.map (fun header ->
+                                                    header.InterfaceId, moduleAt header.Syntax.Range)
+                                                |> Map.ofList
+                                              Conformances = conformances
+                                              Aliases =
+                                                aliasHeaders
+                                                |> List.map (fun header -> header.Name, moduleAt header.Syntax.Range)
+                                                |> Map.ofList
+                                              Constants =
+                                                DeclarationIndex.constantSources constantDeclarations
+                                                |> Seq.choose (fun (KeyValue((owner, name), syntax)) ->
+                                                    match owner with
+                                                    | None -> Some(name, moduleAt syntax.Range)
+                                                    | Some _ -> None)
+                                                |> Map.ofSeq
+                                              GenerativeDomains =
+                                                declarationState.GenerativeDomainOrigins
+                                                |> Seq.map (fun (KeyValue(domain, origin)) -> domain, moduleAt origin)
+                                                |> Map.ofSeq } }
 
                                 let recursionDiagnostics =
                                     (Concurrency.analyze bound).Findings

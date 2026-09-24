@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM369 @ 12:17
+// A with-update rebuilds a module-private type's representation, so it is rejected outside the
+// declaring module even when the value arrived through an internal function.
+module Main;
+
+import Parts.Tile.{Make, Size};
+
+export func Main(): i32
+{
+    let tile = Make();
+    let grown = take tile with { size: 42 };
+    return Size(grown);
+}

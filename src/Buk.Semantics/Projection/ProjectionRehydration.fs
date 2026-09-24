@@ -74,7 +74,7 @@ module internal ProjectionRehydration =
                 Error(VerificationFailed $"BKI229 generic HIR {label} identity '{StableKey.value key}' is unavailable")
             )
 
-        let origin = TextRange.create 0 0
+        let origin = Buk.SourceSyntax.SyntheticOrigin.range
 
         let unsafeEvidence
             (start: int64)

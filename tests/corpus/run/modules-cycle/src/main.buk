@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// Two modules of one package import each other; declarations are collected package-wide
+// before any body is bound, so the cycle is ordinary.
+module Main;
+
+import Counting.Even.{IsEven};
+
+export func Main(): i32
+{
+    if IsEven(10) { return 42; }
+    return 1;
+}

@@ -221,18 +221,16 @@ module internal CompilationHost =
     let createSession manifestPath =
         createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
 
-    // UserDiagnostics carry file ids, not text, and a request root's file id names its entry
-    // source. Presentation re-resolves that source through the same host loader route; None
+    // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
+    // files. Presentation re-resolves them through the same host loader route; an empty list
     // (no host target, linker or loadable graph) leaves callers with structural rendering.
-    let rootDiagnosticSource manifestPath : DiagnosticSource option =
+    let rootDiagnosticSource manifestPath : DiagnosticSource list =
         match Target.admittedHost (), findLinker () with
         | Ok target, Some linker ->
             Loader.load manifestPath target "release" (toolchainIdentity linker)
-            |> Result.toOption
-            |> Option.map (fun snapshot ->
-                { SourceFile = snapshot.EntryPath
-                  Content = snapshot.EntrySource })
-        | _ -> None
+            |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
+            |> Result.defaultValue []
+        | _ -> []
 
     // Bounded MSVC layout search replaces AllDirectories enumeration of the
     // Visual Studio tree. The admitted x64 CRT is normally

@@ -30,6 +30,7 @@
     <Compile Include="Types/TypeNormalization.fs" />
     <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding/BindingModel.fs" />
+    <Compile Include="Binding/ModuleScope.fs" />
     <Compile Include="Binding/TypeDisplay.fs" />
     <Compile Include="Binding/DeclarationIndex.fs" />
     <Compile Include="Binding/TypeSyntaxBinding.fs" />

@@ -22,6 +22,43 @@ module internal ProjectionSourceIndex =
     open ProjectionCodec
     open ProjectionIndexVerify
 
+    // Source identities are `<package>/<module>/...`, where the module is the one the binder
+    // recorded for the declaration (BoundModule.Modules). There is no fallback: a declaration
+    // without a recorded module is an invariant failure.
+    type ModulePrefixes =
+        { Package: string
+          Modules: DeclarationModuleTable }
+
+    let private recorded kind (key: 'Key) (table: Map<'Key, string>) (prefixes: ModulePrefixes) =
+        match Map.tryFind key table with
+        | Some module' -> prefixes.Package + "/" + module'
+        | None -> invalidOp $"BKI216 no declaring module is recorded for {kind} {key}"
+
+    let typePrefix prefixes typeId =
+        recorded "type" typeId prefixes.Modules.Types prefixes
+
+    let functionPrefix prefixes functionId =
+        recorded "function" functionId prefixes.Modules.Functions prefixes
+
+    let interfacePrefix prefixes interfaceId =
+        recorded "interface" interfaceId prefixes.Modules.Interfaces prefixes
+
+    let conformancePrefix prefixes conformanceId =
+        recorded "conformance" conformanceId prefixes.Modules.Conformances prefixes
+
+    let aliasPrefix prefixes name =
+        recorded "alias" name prefixes.Modules.Aliases prefixes
+
+    let constantPrefix prefixes name =
+        recorded "constant" name prefixes.Modules.Constants prefixes
+
+    let generativePrefix prefixes domain =
+        recorded "generative domain" domain prefixes.Modules.GenerativeDomains prefixes
+
+    /// The module identity `<package>/<module>` for a recorded prefix.
+    let moduleKey prefix =
+        key prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+
     type TypePreparation =
         { TypeKeys: Dictionary<TypeId, StableKey>
           ResolvedStructuralDeclarations: Dictionary<StableKey, DeclarationContract>
@@ -42,7 +79,7 @@ module internal ProjectionSourceIndex =
           mutable Work: int64 }
 
     type PreparedSourceIndex =
-        { Prefix: string
+        { Prefixes: ModulePrefixes
           LockOrder: Map<FunctionId, LockOrderSummary>
           TypeKeys: Dictionary<TypeId, StableKey>
           ResolvedStructuralDeclarations: Dictionary<StableKey, DeclarationContract>
@@ -70,7 +107,7 @@ module internal ProjectionSourceIndex =
           Resolution: TypePreparation }
 
     type SourceIndex =
-        { Prefix: string
+        { Prefixes: ModulePrefixes
           LockOrder: Map<FunctionId, LockOrderSummary>
           TypeKeys: Map<TypeId, StableKey>
           ResolvedStructuralDeclarations: DeclarationContract list
@@ -427,6 +464,11 @@ module internal ProjectionSourceIndex =
         =
         let stable value = key value
         let prefix = StableKey.value package + "/" + boundModule.Name
+
+        let prefixes =
+            { Package = StableKey.value package
+              Modules = boundModule.Modules }
+
         let lockOrder = (Concurrency.analyze boundModule).Summaries
         let typeKeys = Dictionary<TypeId, StableKey>()
         let resolvedStructuralDeclarations = Dictionary<StableKey, DeclarationContract>()
@@ -548,12 +590,20 @@ module internal ProjectionSourceIndex =
                   then
                       match Map.tryFind definition.Name externalTypes with
                       | Some key -> yield addStableType definition.TypeId key
-                      | None -> yield addType definition.TypeId $"{prefix}/type/{definition.Name}"
+                      | None ->
+                          yield
+                              addType
+                                  definition.TypeId
+                                  $"{typePrefix prefixes definition.TypeId}/type/{definition.Name}"
 
               for template in boundModule.TypeTemplates do
                   match Map.tryFind template.Definition.Name externalTypes with
                   | Some key -> yield addStableType template.Definition.TypeId key
-                  | None -> yield addType template.Definition.TypeId $"{prefix}/type/{template.Definition.Name}"
+                  | None ->
+                      yield
+                          addType
+                              template.Definition.TypeId
+                              $"{typePrefix prefixes template.Definition.TypeId}/type/{template.Definition.Name}"
 
                   match Map.tryFind template.Definition.Name externalTypeContracts with
                   | Some contract when contract.GenericParameters.Length = template.Parameters.Length ->
@@ -564,18 +614,22 @@ module internal ProjectionSourceIndex =
                           yield
                               addType
                                   parameter.TypeId
-                                  $"{prefix}/type/{template.Definition.Name}/parameter/{parameter.Name}"
+                                  $"{typePrefix prefixes template.Definition.TypeId}/type/{template.Definition.Name}/parameter/{parameter.Name}"
 
               for alias in boundModule.TypeAliases |> List.filter (not << _.Imported) do
                   for parameter in alias.Parameters do
-                      yield addType parameter.TypeId $"{prefix}/alias/{alias.Name}/parameter/{parameter.Name}"
+                      yield
+                          addType
+                              parameter.TypeId
+                              $"{aliasPrefix prefixes alias.Name}/alias/{alias.Name}/parameter/{parameter.Name}"
 
               for interface' in boundModule.Interfaces do
                   let interfacePrefix =
                       externalInterfaces
                       |> Map.tryFind interface'.Name
                       |> Option.map StableKey.value
-                      |> Option.defaultValue $"{prefix}/interface/{interface'.Name}"
+                      |> Option.defaultWith (fun () ->
+                          $"{interfacePrefix prefixes interface'.InterfaceId}/interface/{interface'.Name}")
 
                   yield addType interface'.SelfTypeId $"{interfacePrefix}/Self"
 
@@ -618,12 +672,13 @@ module internal ProjectionSourceIndex =
                           yield addStableType parameter.TypeId key
                   | _ -> ()
 
+              // A generative domain takes the module of the function whose body allocated it.
               for index, domain in
                   boundModule.FunctionApplications
                   |> List.choose _.GenerativeDomain
                   |> List.distinct
                   |> List.indexed do
-                  yield addType domain $"{prefix}/generative/{index}" ]
+                  yield addType domain $"{generativePrefix prefixes domain}/generative/{index}" ]
 
         let interfaceKeys =
             boundModule.Interfaces
@@ -631,7 +686,7 @@ module internal ProjectionSourceIndex =
                 match Map.tryFind value.Name externalInterfaces with
                 | Some key -> Ok(value.InterfaceId, key)
                 | None ->
-                    stable $"{prefix}/interface/{value.Name}"
+                    stable $"{interfacePrefix prefixes value.InterfaceId}/interface/{value.Name}"
                     |> Result.map (fun key -> value.InterfaceId, key))
             |> collect
             |> Result.bind (fun values ->
@@ -712,7 +767,7 @@ module internal ProjectionSourceIndex =
 
             let functionPath (function': BoundFunction) =
                 match function'.OwnerTypeId with
-                | None -> Ok $"{prefix}/function/{function'.Name}"
+                | None -> Ok $"{functionPrefix prefixes function'.FunctionId}/function/{function'.Name}"
                 | Some owner ->
                     resolveType owner
                     |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
@@ -795,10 +850,10 @@ module internal ProjectionSourceIndex =
                                     { FieldId = field.FieldId
                                       Name = field.Name
                                       Type = field.Type
-                                      Origin = TextRange.create 0 0 })
+                                      Origin = Buk.SourceSyntax.SyntheticOrigin.range })
                               Cases = []
                               FiniteScalar = None
-                              Origin = TextRange.create 0 0 }))
+                              Origin = Buk.SourceSyntax.SyntheticOrigin.range }))
 
             let typeDefinitions = boundTypeDefinitions @ hirOnlyStructuralTypes
 
@@ -851,7 +906,8 @@ module internal ProjectionSourceIndex =
                                             + (arguments |> List.map StableKey.value |> String.concat ",")
                                             + "]"
 
-                                        stable $"{prefix}/conformance/{ContentHash.value (hashText head)}"))
+                                        stable
+                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
                             else
                                 let parameters =
                                     conformance.Parameters
@@ -1028,7 +1084,8 @@ module internal ProjectionSourceIndex =
                                             + String.concat "," arguments
                                             + "]"
 
-                                        stable $"{prefix}/conformance/{ContentHash.value (hashText head)}"))
+                                        stable
+                                            $"{conformancePrefix prefixes conformance.ConformanceId}/conformance/{ContentHash.value (hashText head)}"))
 
                     boundModule.Conformances
                     |> List.map (fun conformance ->
@@ -1314,7 +1371,7 @@ module internal ProjectionSourceIndex =
                                                             invalidOp "invalid projected field key")
 
                             Ok(
-                                { Prefix = prefix
+                                { Prefixes = prefixes
                                   LockOrder = lockOrder
                                   TypeKeys = typeKeys
                                   ResolvedStructuralDeclarations = resolvedStructuralDeclarations
@@ -1351,7 +1408,7 @@ module internal ProjectionSourceIndex =
     // Called after exported constant-key selection, the last source-identity demand.
     // This is a snapshot only: it never resolves a node, changes a key, or raises a new diagnostic.
     let complete (source: PreparedSourceIndex) : SourceIndex =
-        { Prefix = source.Prefix
+        { Prefixes = source.Prefixes
           LockOrder = source.LockOrder
           TypeKeys = source.TypeKeys |> Seq.map (fun entry -> entry.Key, entry.Value) |> Map.ofSeq
           ResolvedStructuralDeclarations = source.ResolvedStructuralDeclarations.Values |> Seq.toList

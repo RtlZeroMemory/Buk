@@ -522,7 +522,7 @@ module internal TypeDefinitions =
         let definition =
             { TypeId = header.TypeId
               Name = header.Name
-              Exported = header.Syntax.ExportKeyword.IsSome
+              Exported = Visibility.exported header.Syntax.Visibility
               Sealed = header.Syntax.Sealed
               InlineOpaque =
                 header.Syntax.Kind = OpaqueDeclaration
@@ -694,7 +694,7 @@ module internal TypeDefinitions =
                Fields = []
                Cases = []
                FiniteScalar = None
-               Origin = TextRange.create 0 0 })
+               Origin = SyntheticOrigin.range })
 
     let tryBuiltinApplicationShape
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
@@ -827,7 +827,7 @@ module internal TypeDefinitions =
           Fields = []
           Cases = []
           FiniteScalar = None
-          Origin = TextRange.create 0 0 }
+          Origin = SyntheticOrigin.range }
 
     let builtinObligation builtins typeId =
         match BuiltinTypes.tryIdentity builtins typeId with

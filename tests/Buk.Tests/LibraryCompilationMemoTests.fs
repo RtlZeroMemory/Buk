@@ -219,7 +219,7 @@ type LibraryCompilationMemoTests() =
         File.WriteAllText(source, original.Replace("return Keep(40);", "return Missing(40);"))
 
         match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, "broken")) with
-        | Error(PackageDiagnostics(failed, [ diagnostic ])) ->
+        | Error(PackageDiagnostics([ failed ], [ diagnostic ])) ->
             Assert.Equal(source, failed.SourceFile)
             Assert.Equal("SEM017", diagnostic.Id)
         | other -> failwithf "expected a library diagnostic, got %A" other
@@ -406,7 +406,7 @@ type LibraryCompilationMemoTests() =
         // The library's failure is attributed to its own source and its cascade replaced by PRJ032.
         let missingAuthority output =
             match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, output)) with
-            | Error(PackageDiagnostics(source, [ diagnostic ])) ->
+            | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
                 Assert.Equal(librarySource, source.SourceFile)
                 Assert.Equal("PRJ032", diagnostic.Id)
                 Assert.Contains("memo-trusted needs trusted primitives authority", diagnostic.Notes)

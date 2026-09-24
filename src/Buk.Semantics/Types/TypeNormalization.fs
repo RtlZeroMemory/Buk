@@ -967,7 +967,7 @@ module TypeNormalization =
                     run.ConstantBudget
                     builtins
                     None
-                    (TextRange.create 0 0)
+                    Buk.SourceSyntax.SyntheticOrigin.range
                     resolve
                     Map.empty
             )

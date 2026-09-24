@@ -16,20 +16,21 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
-/// A single open document. Saving its contents is the adapter's responsibility.
+/// A single open document: the only member file of a single-module package. Saving its
+/// contents is the adapter's responsibility.
 type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits) =
     let gate = obj ()
     let identity = ContentHash.value initial.Identity
-    let fileId = Text.fileId initial.EntrySource
+    let fileId = Text.fileId (PackageSources.text initial.Sources)
     let mutable snapshot = initial
     let mutable version = System.Guid.NewGuid().ToString("N")
 
     let read () : SemanticDocumentSnapshotV1 =
         { Version = version
           SnapshotIdentity = ContentHash.value snapshot.Identity
-          FileIdentity = snapshot.EntryPath
-          SourceFingerprint = ContentHash.value (Text.hash snapshot.EntrySource)
-          Source = Text.bytes snapshot.EntrySource }
+          FileIdentity = (PackageSources.primary snapshot.Sources).Path
+          SourceFingerprint = ContentHash.value (Text.hash (PackageSources.text snapshot.Sources))
+          Source = Text.bytes (PackageSources.text snapshot.Sources) }
 
     member internal _.Capture() = lock gate (fun () -> version, snapshot)
     member internal _.Limits = limits
@@ -63,16 +64,24 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
                         if version <> expectedVersion then
                             Error(InfrastructureFailure "SVC016 document version is stale")
                         else
-                            snapshot <-
-                                { snapshot with
-                                    EntrySource = admitted
-                                    Identity =
-                                        ContentHash.ofString (
-                                            identity + ":document:" + ContentHash.value (Text.hash admitted)
-                                        ) }
+                            match
+                                PackageSources.replace
+                                    (PackageSources.primary snapshot.Sources).RelativePath
+                                    admitted
+                                    snapshot.Sources
+                            with
+                            | Error problem -> Error(InfrastructureFailure $"SVC017 {problem}")
+                            | Ok sources ->
+                                snapshot <-
+                                    { snapshot with
+                                        Sources = sources
+                                        Identity =
+                                            ContentHash.ofString (
+                                                identity + ":document:" + ContentHash.value (Text.hash admitted)
+                                            ) }
 
-                            version <- System.Guid.NewGuid().ToString("N")
-                            Ok(read ())))
+                                version <- System.Guid.NewGuid().ToString("N")
+                                Ok(read ())))
 
 // A session never follows document edits. The host captures a versioned snapshot and
 // constructs a session for that value; stage queries below share its context and executor.
@@ -88,10 +97,11 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     // Source names only improve display and never change borrow admission.
     let borrowDiagnostics checkWork body =
         Pipeline.borrowConflictsWithWork checkWork body
-        |> MirSourceDiagnostics.borrowDiagnostics snapshot.EntrySource
+        |> MirSourceDiagnostics.borrowDiagnostics (PackageSources.text snapshot.Sources)
 
     let mirFailure generic =
-        MirSourceDiagnostics.failure snapshot.EntrySource generic
+        MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
+        >> CompilerFailure.localize snapshot.Sources
 
     let query key compute fingerprint =
         queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
@@ -110,19 +120,33 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     member _.Workspace() =
         query "Manifest:package" (fun () -> Ok snapshot) _.Identity
 
+    // Each member file is parsed by its own query, keyed by its path, package-space base and
+    // content; the package tree merges the member trees in member order.
     member this.Parse() =
         query
-            "ParseFile:entry"
+            "ParsePackage"
             (fun () ->
-                query "SourceText:entry" (fun () -> this.Workspace() |> Result.map _.EntrySource) Text.hash
-                |> Result.bind (fun source ->
+                this.Workspace()
+                |> Result.bind (fun workspace ->
                     queries.CheckCapacity(
                         "syntax-characters",
                         queries.Limits.MaxSyntaxCharacters,
-                        int64 (Text.content source).Length
+                        int64 (Text.content (PackageSources.text workspace.Sources)).Length
                     )
                     |> CompilerFailure.ofQueryResult
-                    |> Result.map (fun () -> Parser.parseWithCancellation cancellation source)))
+                    |> Result.bind (fun () ->
+                        PackageSources.members workspace.Sources
+                        |> List.map (fun member' ->
+                            query
+                                $"ParseFile:{member'.RelativePath}:{member'.Base}:{ContentHash.value (Text.hash member'.Source)}"
+                                (fun () -> Ok(Parser.parseMember cancellation member'))
+                                (Parser.dump >> ContentHash.ofString))
+                        |> List.fold
+                            (fun state tree ->
+                                state
+                                |> Result.bind (fun trees -> tree |> Result.map (fun tree -> tree :: trees)))
+                            (Ok [])
+                        |> Result.map (List.rev >> Parser.mergeMembers workspace.Sources))))
             (Parser.dump >> ContentHash.ofString)
 
     member this.ModuleHeader() =
@@ -188,7 +212,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 this.Typecheck()
                 |> Result.map (function
                     | Ok _ -> []
-                    | Error diagnostics -> Diagnostics.order diagnostics))
+                    | Error diagnostics ->
+                        diagnostics
+                        |> List.map (Diagnostics.localize snapshot.Sources)
+                        |> Diagnostics.order))
             (Diagnostics.order
              >> List.map Diagnostics.render
              >> String.concat "\n"
@@ -198,15 +225,20 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
         this.Typecheck()
         |> Result.bind (function
             | Ok program -> Ok program
-            | Error diagnostics ->
+            | Error _ ->
                 this.Diagnostics()
-                |> Result.bind (fun _ -> Error(UserDiagnostics(Diagnostics.order diagnostics))))
+                |> Result.bind (fun localized -> Error(UserDiagnostics localized)))
 
     member this.BindModule() =
         this.TypecheckModule()
         |> Result.bind (function
             | Ok module' -> Ok module'
-            | Error diagnostics -> Error(UserDiagnostics(Diagnostics.order diagnostics)))
+            | Error diagnostics ->
+                diagnostics
+                |> List.map (Diagnostics.localize snapshot.Sources)
+                |> Diagnostics.order
+                |> UserDiagnostics
+                |> Error)
 
     member this.HirBody() =
         query "HirBody:Main" (fun () -> this.Bind() |> Result.map Hir.lower) Hir.fingerprint
@@ -332,7 +364,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             SemanticExplanations.unsupported
                                 subject
                                 (ContentHash.value snapshot.Identity)
-                                snapshot.EntryPath
+                                (PackageSources.primary snapshot.Sources).Path
                                 "The public contract format does not yet represent erased-interface runtime dispatch. Explanation and repair are unavailable for this module; this report does not establish source validity."
                         )
                     else
@@ -342,7 +374,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                 SemanticExplanations.contracts
                                     subject
                                     (ContentHash.value snapshot.Identity)
-                                    (Some snapshot.EntryPath)
+                                    (Some (PackageSources.primary snapshot.Sources).Path)
                                     (ContentHash.value (Projection.inputPublicContract projection))
                                     projection.Declarations
                                     projection.Relations

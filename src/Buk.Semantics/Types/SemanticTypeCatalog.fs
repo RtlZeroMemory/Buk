@@ -407,7 +407,7 @@ module SemanticTypeCatalog =
           Fields = fields
           Cases = []
           FiniteScalar = None
-          Origin = TextRange.create 0 0 }
+          Origin = Buk.SourceSyntax.SyntheticOrigin.range }
 
     let requestForeignFunction catalog context convention parameters result =
         match catalog.ForeignByShape.TryGetValue((convention, parameters, result)) with
@@ -455,7 +455,7 @@ module SemanticTypeCatalog =
                     { FieldId = fieldId
                       Name = string index
                       Type = element
-                      Origin = TextRange.create 0 0 })
+                      Origin = Buk.SourceSyntax.SyntheticOrigin.range })
 
             let created = definition typeId "<tuple>" (TupleType elements) false fields
             catalog.Tuples.Add created

@@ -31,6 +31,10 @@ module internal DeclarationCompletion =
         { CheckInferenceWork: unit -> unit
           mutable Context: SemanticContext
           mutable ResolvingTypeDepth: int
+          // The source ranges of the type syntax being resolved, innermost first. A type
+          // normalization failure is reported at the innermost one; with none it is
+          // package-level, never a guessed position.
+          NormalizationSites: Stack<TextRange>
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
@@ -38,6 +42,10 @@ module internal DeclarationCompletion =
           Builtins: BuiltinTypes
           RawFfiPackage: string
           ModuleName: string
+          Scope: ModuleScope.Scope
+          ModuleAt: TextRange -> string
+          // Generative domain -> the declaration range of the function whose body allocated it.
+          GenerativeDomainOrigins: Dictionary<TypeId, TextRange>
           RawFfiAuthorized: bool
           CanonicalStdAuthority: CanonicalStdAuthority option
           TrustedAuthority: TrustedAuthority option
@@ -118,6 +126,11 @@ module internal DeclarationCompletion =
                     match names.Value.TryGetValue typeId with
                     | true, name -> Some name
                     | _ -> None }
+
+    // Resolution is package-wide; module privacy and per-module imports are recorded by the
+    // package's ModuleScope at each use of a top-level name.
+    let private admitModuleScope (state: State) name range =
+        ModuleScope.check state.Scope name range
 
     let private beginConstantSchedule (state: State) key =
         state.ConstantScheduling <- true
@@ -292,6 +305,18 @@ module internal DeclarationCompletion =
         DeclarationIndex.tryTemplate state.SourceTemplates typeId
 
 
+    /// Runs `resolve` with `range` as the innermost normalization site.
+    let atNormalizationSite (state: State) (range: TextRange option) resolve =
+        match range with
+        | None -> resolve ()
+        | Some range ->
+            state.NormalizationSites.Push range
+
+            try
+                resolve ()
+            finally
+                state.NormalizationSites.Pop() |> ignore
+
     let withTypeDiagnostics (state: State) resolve =
         let firstProblem = state.Errors.Count
         let result = resolve ()
@@ -419,6 +444,10 @@ module internal DeclarationCompletion =
                     (DeclarationIndex.templatesById state.SourceTemplates)
                     state.Normalization
                     (InterfaceBinding.definitions state.InterfaceCompletions)
+                    (if state.NormalizationSites.Count = 0 then
+                         None
+                     else
+                         Some(state.NormalizationSites.Peek()))
                     failure
             )
 
@@ -554,13 +583,13 @@ module internal DeclarationCompletion =
         (tokens: Token list)
         =
         if state.ResolvingTypeDepth >= 256 then
-            let range =
-                tokens
-                |> List.tryHead
-                |> Option.map _.Range
-                |> Option.defaultValue (TextRange.create 0 0)
-
-            Error(diagnostic "SEM078" state.Tree range "type nesting exceeds the bounded semantic depth")
+            Error(
+                diagnosticAt
+                    "SEM078"
+                    state.Tree
+                    (tokens |> List.tryHead |> Option.map _.Range)
+                    "type nesting exceeds the bounded semantic depth"
+            )
         else
             state.ResolvingTypeDepth <- state.ResolvingTypeDepth + 1
 
@@ -616,38 +645,43 @@ module internal DeclarationCompletion =
         (name: Token)
         (arguments: Token list list)
         =
-        if Map.containsKey name.Text substitution then
-            (resolveNonAliasNameWithConstraints state bindInitializer constraints)
-                constantScope
-                substitution
-                name
-                arguments
-        else
-            match
-                Map.tryFind name.Text state.Names.AliasesByName, Map.tryFind name.Text state.Names.ImportedAliasesByName
-            with
-            | Some alias, _ ->
-                (resolveLocalAlias state bindInitializer) alias
-                |> Result.bind (fun alias ->
-                    (applyAliasWithConstraints state bindInitializer constraints)
-                        constantScope
-                        substitution
-                        name
-                        arguments
-                        alias)
-            | None, Some alias ->
-                (applyAliasWithConstraints state bindInitializer constraints)
-                    constantScope
-                    substitution
-                    name
-                    arguments
-                    alias
-            | None, None ->
+        if not (Map.containsKey name.Text substitution) then
+            admitModuleScope state name.Text name.Range
+
+        (atNormalizationSite state (Some name.Range)) (fun () ->
+            if Map.containsKey name.Text substitution then
                 (resolveNonAliasNameWithConstraints state bindInitializer constraints)
                     constantScope
                     substitution
                     name
                     arguments
+            else
+                match
+                    Map.tryFind name.Text state.Names.AliasesByName,
+                    Map.tryFind name.Text state.Names.ImportedAliasesByName
+                with
+                | Some alias, _ ->
+                    (resolveLocalAlias state bindInitializer) alias
+                    |> Result.bind (fun alias ->
+                        (applyAliasWithConstraints state bindInitializer constraints)
+                            constantScope
+                            substitution
+                            name
+                            arguments
+                            alias)
+                | None, Some alias ->
+                    (applyAliasWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        name
+                        arguments
+                        alias
+                | None, None ->
+                    (resolveNonAliasNameWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        name
+                        arguments)
 
     and resolveLocalAlias
         (state: State)
@@ -853,7 +887,8 @@ module internal DeclarationCompletion =
         (syntax: TypeSyntax option)
         =
         (withTypeDiagnostics state) (fun () ->
-            (resolveTypeCore state bindInitializer constraints) constantScope substitution syntax)
+            (atNormalizationSite state (syntax |> Option.map _.Range)) (fun () ->
+                (resolveTypeCore state bindInitializer constraints) constantScope substitution syntax))
 
     and resolveTypeCore
         (state: State)
@@ -1798,6 +1833,9 @@ module internal DeclarationCompletion =
         substitution
         (syntax: TypeSyntax)
         =
+        syntax.Name
+        |> Option.iter (fun name -> admitModuleScope state name.Text name.Range)
+
         InterfaceBinding.prepareReference state.Tree state.Builtins.Allocator state.Names.InterfacesByName syntax
         |> Result.bind (fun header ->
             List.zip header.Parameters syntax.Arguments
@@ -2117,7 +2155,7 @@ module internal DeclarationCompletion =
                 draft
                 state.Builtins
                 state.RawFfiPackage
-                state.ModuleName
+                (state.ModuleAt header.Syntax.Range)
                 state.CanonicalStdAuthority
                 state.Names.AuthenticatedTypes
                 constraints
@@ -2214,8 +2252,13 @@ module internal DeclarationCompletion =
         declaration.Syntax.Name
         |> Option.bind (fun name ->
             (match declaration.Owner with
-             | Some owner -> Ffi.trustedMemberKey state.RawFfiPackage state.ModuleName owner.Name name.Text
-             | None -> Ffi.trustedFunctionKey state.RawFfiPackage state.ModuleName name.Text)
+             | Some owner ->
+                 Ffi.trustedMemberKey
+                     state.RawFfiPackage
+                     (state.ModuleAt declaration.Syntax.Range)
+                     owner.Name
+                     name.Text
+             | None -> Ffi.trustedFunctionKey state.RawFfiPackage (state.ModuleAt declaration.Syntax.Range) name.Text)
             |> (trustedPrimitive state))
 
     and bindFunctionDeclaration
@@ -2751,7 +2794,14 @@ module internal DeclarationCompletion =
                     "bracket suffix is neither a generic application nor an index"
             )
 
-    and findFunctionHeader (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) name =
+    and findFunctionHeader
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (token: Token)
+        =
+        let name = token.Text
+        admitModuleScope state name token.Range
+
         match Map.tryFind name state.FunctionDeclarationsByName with
         | Some declaration ->
             match (completeSignature state bindInitializer) declaration with
@@ -3019,20 +3069,21 @@ module internal DeclarationCompletion =
     and requestInterfaceFunctionApplication
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        anchor
         (method': SemanticInterfaceMethod)
         arguments
         =
-        FunctionApplications.prepareInterfaceApplication state.Tree state.TypeCatalog method' arguments
+        FunctionApplications.prepareInterfaceApplication state.Tree state.TypeCatalog anchor method' arguments
         |> Result.bind (fun substitution ->
             let resultType = (substituteType state) substitution Set.empty method'.ResultType
 
             if (scopedCallable state bindInitializer) resultType then
+                let message = "scoped callable cannot escape through a function result"
+
                 Error(
-                    diagnostic
-                        "SEM299"
-                        state.Tree
-                        (TextRange.create 0 0)
-                        "scoped callable cannot escape through a function result"
+                    match anchor with
+                    | Some range -> diagnostic "SEM299" state.Tree range message
+                    | None -> packageDiagnostic "SEM299" message
                 )
             else
                 let functionId, next =
@@ -3463,10 +3514,10 @@ module internal DeclarationCompletion =
         =
         match expression with
         | NameExpression name ->
-            (findFunctionHeader state bindInitializer) name.Text
+            (findFunctionHeader state bindInitializer) name
             |> Result.bind (MemberBinding.plainFunction state.Tree name)
         | BracketExpression(NameExpression name, arguments, _) ->
-            (findFunctionHeader state bindInitializer) name.Text
+            (findFunctionHeader state bindInitializer) name
             |> Result.bind (MemberBinding.genericFunction state.Tree name)
             |> Result.bind (MemberBinding.functionAddress state.Tree name arguments.Length)
             |> Result.bind (fun header ->
@@ -3582,7 +3633,7 @@ module internal DeclarationCompletion =
         =
         match expression with
         | BracketExpression(NameExpression name, arguments, _) ->
-            (findFunctionHeader state bindInitializer) name.Text
+            (findFunctionHeader state bindInitializer) name
             |> Result.bind (MemberBinding.genericFunction state.Tree name)
             |> Result.bind (fun header ->
                 (resolvePartialArgumentsWithConstraints state bindInitializer constraints)
@@ -4052,6 +4103,14 @@ module internal DeclarationCompletion =
         | None ->
             let key = owner, name
 
+            // An owned constant of another module's type is visible only when `internal` or
+            // `export`. Bodies, constant initializers and extents all resolve here.
+            if owner.IsSome then
+                match DeclarationIndex.tryConstantSource state.ConstantDeclarations key with
+                | true, syntax ->
+                    ModuleScope.checkMember state.Scope syntax.Range (Visibility.ofKeyword syntax.Visibility) name range
+                | _ -> ()
+
             let resolveCurrent () =
                 match ConstantBinding.beginNamed state.ConstantState state.Tree key range with
                 | Some result -> result
@@ -4442,7 +4501,7 @@ module internal DeclarationCompletion =
                 else
                     (validateGenericArguments state bindInitializer) header.Constraints template supplied
                     |> Result.bind (fun _ ->
-                        (requestInterfaceFunctionApplication state bindInitializer) method' supplied
+                        (requestInterfaceFunctionApplication state bindInitializer) (Some name.Range) method' supplied
                         |> Result.map (fun functionId ->
                             for candidate, implementationArguments in
                                 MemberBinding.interfaceImplementationRequests
@@ -5000,6 +5059,9 @@ module internal DeclarationCompletion =
         selected
         |> Option.bind (fun (name, arguments) ->
             Map.tryFind name.Text state.Names.HeadersByName
+            |> Option.map (fun header ->
+                admitModuleScope state name.Text name.Range
+                header)
             |> Option.filter (fun header -> not header.Parameters.IsEmpty)
             |> Option.bind (fun header ->
                 // Invalid partial syntax returns to ordinary strict admission. No
@@ -5157,7 +5219,7 @@ module internal DeclarationCompletion =
                 |> List.find (fun method' -> method'.FunctionId = templateSlot)
 
             if not methodArguments.IsEmpty then
-                requestInterfaceFunctionApplication method' methodArguments |> ignore
+                requestInterfaceFunctionApplication None method' methodArguments |> ignore
 
             let actualSubject = substituteType substitution Set.empty subject
 
@@ -5867,7 +5929,7 @@ module internal DeclarationCompletion =
                     let origin = ConformanceBinding.origin conformanceDeclarations child.ConformanceId
 
                     errors.Add(
-                        diagnostic "SEM296" tree origin "specialization must preserve its parent's public contract"
+                        diagnosticAt "SEM296" tree origin "specialization must preserve its parent's public contract"
                     )
 
         for conformance in semanticConformances do
@@ -5900,7 +5962,7 @@ module internal DeclarationCompletion =
 
                     if not satisfied then
                         errors.Add(
-                            diagnostic "SEM187" tree origin "conformance does not satisfy an interface prerequisite"
+                            diagnosticAt "SEM187" tree origin "conformance does not satisfy an interface prerequisite"
                         )
 
         semanticConformances
@@ -5911,7 +5973,6 @@ module internal DeclarationCompletion =
     // Collection cleanup targets retain final overwrite priority. The published
     // index is the same shared data owner consumed by prepared ordinary bodies.
     let publishCleanupTargets (state: State) bindInitializer completedCleanupHeaders =
-        let tree = state.Tree
         let errors = state.Errors
         let builtins = state.Builtins
         let headers = state.Headers
@@ -5957,7 +6018,7 @@ module internal DeclarationCompletion =
             |> Map.fold (fun state typeId cleanup -> Map.add typeId cleanup state) declaredCleanupByType
 
         let importedCleanupGroups, importedCleanupProblems =
-            DeclarationContracts.importedCleanupGroups tree importedHeaders importedTemplateHeaders
+            DeclarationContracts.importedCleanupGroups importedHeaders importedTemplateHeaders
 
         errors.AddRange importedCleanupProblems
 
@@ -5993,7 +6054,6 @@ module internal DeclarationCompletion =
         let interfaceCompletions = state.InterfaceCompletions
         let functionApplicationState = state.FunctionApplications
         let substituteType = substituteType state
-        let tree = state.Tree
         let errors = state.Errors
 
         let interfaceMethodsById =
@@ -6018,10 +6078,4 @@ module internal DeclarationCompletion =
                     None))
         |> Seq.filter (TypeDefinitions.containsScopedCallable definitionsById)
         |> Seq.iter (fun _ ->
-            errors.Add(
-                diagnostic
-                    "SEM299"
-                    tree
-                    (TextRange.create 0 0)
-                    "scoped callable cannot escape through a function result"
-            ))
+            errors.Add(packageDiagnostic "SEM299" "scoped callable cannot escape through a function result"))

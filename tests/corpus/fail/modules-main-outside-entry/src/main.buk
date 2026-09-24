@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM368 @ src/other.buk:3:1
+// Main belongs to the entry file's module.
+module Main;
+
+internal const Answer: i32 = 42;

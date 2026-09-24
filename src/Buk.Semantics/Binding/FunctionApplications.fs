@@ -160,25 +160,30 @@ module internal FunctionApplications =
 
     // Preserve the existing pair traversal before the arity diagnostic; this
     // preparation does not introduce a new malformed-argument admission path.
-    let prepareInterfaceApplication tree catalog (method': SemanticInterfaceMethod) (arguments: TypeId list) =
+    // `anchor` is the source use that requested the application; a request derived from an
+    // instantiated template body has none and is reported at package level.
+    let prepareInterfaceApplication
+        tree
+        catalog
+        (anchor: TextRange option)
+        (method': SemanticInterfaceMethod)
+        (arguments: TypeId list)
+        =
         let mismatch = kindMismatch catalog method'.GenericParameters arguments
+
+        let problem id message =
+            match anchor with
+            | Some range -> diagnostic id tree range message
+            | None -> packageDiagnostic id message
 
         if method'.GenericParameters.Length <> arguments.Length then
             Error(
-                diagnostic
+                problem
                     "SEM076"
-                    tree
-                    (TextRange.create 0 0)
                     $"interface method '{method'.Name}' expects {method'.GenericParameters.Length} generic arguments, found {arguments.Length}"
             )
         elif mismatch.IsSome then
-            Error(
-                diagnostic
-                    "SEM282"
-                    tree
-                    (TextRange.create 0 0)
-                    $"generic argument kind does not match interface method '{method'.Name}'"
-            )
+            Error(problem "SEM282" $"generic argument kind does not match interface method '{method'.Name}'")
         else
             let substitution =
                 List.zip method'.GenericParameters arguments

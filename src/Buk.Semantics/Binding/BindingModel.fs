@@ -229,15 +229,68 @@ module internal BindingModel =
     let reservedDeclarationName name =
         reservedTypeName name || reservedQualifierName name
 
-    let diagnostic id (tree: SyntaxTree) range message =
+    // A problem with no source location belongs to the package: it carries no file or range,
+    // and presentation reports it against the package manifest (decision MD3).
+    let packageDiagnostic id message =
         { Id = id
           Category = Semantic
           Stage = "binding"
-          FileId = Some tree.FileId
-          Range = Some range
+          FileId = None
+          Range = None
           Message = message
           Related = []
           Notes = [] }
+
+    // A located binder problem. The synthetic origin of a declaration without source is not a
+    // location: a problem that reaches it anyway is package-level rather than pinned on the
+    // first member (no source node starts there, since every member opens with its header).
+    let diagnostic id (tree: SyntaxTree) range message =
+        if SyntheticOrigin.isSynthetic range then
+            packageDiagnostic id message
+        else
+            { Id = id
+              Category = Semantic
+              Stage = "binding"
+              FileId = Some tree.FileId
+              Range = Some range
+              Message = message
+              Related = []
+              Notes = [] }
+
+    /// A problem at `range` when the producer has one, otherwise package-level.
+    let diagnosticAt id tree (range: TextRange option) message =
+        match range with
+        | Some range -> diagnostic id tree range message
+        | None -> packageDiagnostic id message
+
+    // An import-related problem is anchored at the import member naming `name` (the first in
+    // module order), with `related` as its related spans. A name no import names (a type reached
+    // through an imported signature) is anchored at the first related declaration instead.
+    let importDiagnostic id (tree: SyntaxTree) name related message =
+        let anchor =
+            tree.Modules
+            |> List.tryPick (fun module' ->
+                module'.Imports
+                |> List.tryPick (fun import' ->
+                    import'.Members
+                    |> List.tryFind (fun member' -> member'.Text = name)
+                    |> Option.map (fun member' -> member'.Range)))
+
+        match anchor, related with
+        | Some range, _ ->
+            { diagnostic id tree range message with
+                Related = related }
+        | None, local :: rest ->
+            { diagnostic id tree local.Span message with
+                Related = rest }
+        | None, [] -> packageDiagnostic id message
+
+    // The `import` of `importer` that names `name`, for problems that belong to that import.
+    let importStatementDiagnostic id (tree: SyntaxTree) (importer: ModuleSyntax) name message =
+        importer.Imports
+        |> List.tryFind (fun import' -> import'.Members |> List.exists (fun member' -> member'.Text = name))
+        |> Option.map (fun import' -> diagnostic id tree import'.Range message)
+        |> Option.defaultWith (fun () -> packageDiagnostic id message)
 
     // Function, constant and module declarations have no type-declaration diagnostic of
     // their own, so a builtin qualifier they take is reported under one shared ID.

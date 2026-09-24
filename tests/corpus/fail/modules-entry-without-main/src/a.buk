@@ -1,0 +1,3 @@
+module App.Answer;
+
+internal const Answer: i32 = 42;

@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM363 @ 8:12
+// An internal declaration of another module must be imported before it is used.
+module Main;
+
+export func Main(): i32
+{
+    return Visible();
+}

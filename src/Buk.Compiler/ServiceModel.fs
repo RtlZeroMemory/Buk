@@ -13,11 +13,11 @@ open Buk.Codegen
 open Buk.Mir
 open Buk.Semantics
 
-// UserDiagnostics index the request root package's source. A dependency package's source
-// uses the same file ids, so its diagnostics carry that package's source for presentation.
+// UserDiagnostics index the request root package's member files. A dependency package's
+// members use the same file ids, so its diagnostics carry that package's sources.
 type CompilerFailure =
     | UserDiagnostics of Diagnostic list
-    | PackageDiagnostics of DiagnosticSource * Diagnostic list
+    | PackageDiagnostics of DiagnosticSource list * Diagnostic list
     | InfrastructureFailure of string
     /// A compiler invariant failed. The source may be valid; the CLI reports an internal
     /// compiler error with a bug-report hint.
@@ -39,6 +39,14 @@ module CompilerFailure =
             let cycle = String.concat " -> " keys
             Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
         | Error(QueryError.Failed failure) -> Error failure
+
+    /// Localizes a package's diagnostics from its composite source space to member files.
+    let localize (sources: Buk.SourceSyntax.PackageSources) failure =
+        match failure with
+        | UserDiagnostics diagnostics -> UserDiagnostics(diagnostics |> List.map (Diagnostics.localize sources))
+        | PackageDiagnostics(files, diagnostics) ->
+            PackageDiagnostics(files, diagnostics |> List.map (Diagnostics.localize sources))
+        | other -> other
 
 type BuildArtifact =
     { ExecutablePath: string
@@ -107,8 +115,11 @@ type MeasureSampleV1 =
 
 type SemanticRangeV1 = { Start: int; Length: int }
 
+// `File` is the member file (relative to the package manifest) a diagnostic or fix addresses,
+// when the report knows its package; ranges are local to that file.
 type SemanticDiagnosticV1 =
     { Id: string
+      File: string option
       Severity: string
       Category: string
       Stage: string
@@ -174,6 +185,7 @@ type SemanticFactV1 =
 
 type SemanticFixV1 =
     { Id: string
+      File: string option
       Applicability: string
       SourceFingerprint: string
       Range: SemanticRangeV1

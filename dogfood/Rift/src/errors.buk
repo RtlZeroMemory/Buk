@@ -1,0 +1,26 @@
+module Rift.Errors;
+
+import Std.Kernel.{From};
+import Std.Platform.{ConsoleError, FileError};
+
+internal union RiftError
+{
+    File(FileError),
+    Console(ConsoleError),
+    Allocation(AllocError)
+}
+
+conform RiftError to From[FileError]
+{
+    func From(take value: FileError): RiftError { return .File(value); }
+}
+
+conform RiftError to From[ConsoleError]
+{
+    func From(take value: ConsoleError): RiftError { return .Console(value); }
+}
+
+conform RiftError to From[AllocError]
+{
+    func From(take value: AllocError): RiftError { return .Allocation(value); }
+}

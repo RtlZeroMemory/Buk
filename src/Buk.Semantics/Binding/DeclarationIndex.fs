@@ -422,7 +422,7 @@ module internal DeclarationIndex =
         (tree: SyntaxTree)
         (imports: BindingImports)
         rawFfiPackage
-        moduleName
+        (moduleAt: TextRange -> string)
         canonicalStdAuthority
         (typeHeaders: TypeHeader list)
         (aliasHeaders: TypeAliasHeader list)
@@ -467,7 +467,7 @@ module internal DeclarationIndex =
                       SelfKind = interface'.SelfKind
                       Name = interface'.Name
                       Parameters = interface'.Parameters
-                      Origin = TextRange.create 0 0 })))
+                      Origin = SyntheticOrigin.range })))
             |> Map.ofList
 
         let importedTypeHeaders =
@@ -477,7 +477,7 @@ module internal DeclarationIndex =
 
                 { Syntax =
                     { Attributes = []
-                      ExportKeyword = None
+                      Visibility = None
                       Sealed = false
                       Kind =
                         match definition.Kind with
@@ -495,7 +495,7 @@ module internal DeclarationIndex =
                       Cases = []
                       Constants = []
                       Methods = []
-                      Range = TextRange.create 0 0 }
+                      Range = SyntheticOrigin.range }
                   TypeId = definition.TypeId
                   Name = definition.Name
                   Parameters = template.Parameters })
@@ -513,24 +513,32 @@ module internal DeclarationIndex =
         for definition in imports.Types do
             let name = definition.Name
 
-            if uniqueHeaders |> List.exists (fun header -> header.Name = name) then
+            match uniqueHeaders |> List.tryFind (fun header -> header.Name = name) with
+            | Some local ->
                 errors.Add(
-                    diagnostic
+                    importDiagnostic
                         "SEM187"
                         tree
-                        (TextRange.create 0 0)
+                        name
+                        [ { Span = local.Syntax.Range
+                            Label = "the local declaration is here" } ]
                         $"imported type '{name}' conflicts with a local declaration"
                 )
+            | None -> ()
 
         for header in importedTypeHeaders do
-            if uniqueHeaders |> List.exists (fun local -> local.Name = header.Name) then
+            match uniqueHeaders |> List.tryFind (fun local -> local.Name = header.Name) with
+            | Some local ->
                 errors.Add(
-                    diagnostic
+                    importDiagnostic
                         "SEM187"
                         tree
-                        (TextRange.create 0 0)
+                        header.Name
+                        [ { Span = local.Syntax.Range
+                            Label = "the local declaration is here" } ]
                         $"imported type '{header.Name}' conflicts with a local declaration"
                 )
+            | None -> ()
 
         for alias in imports.TypeAliases do
             if
@@ -538,10 +546,11 @@ module internal DeclarationIndex =
                 || uniqueAliasHeaders |> List.exists (_.Name >> (=) alias.Name)
             then
                 errors.Add(
-                    diagnostic
+                    importDiagnostic
                         "SEM291"
                         tree
-                        (TextRange.create 0 0)
+                        alias.Name
+                        []
                         $"imported type alias '{alias.Name}' conflicts with a local declaration"
                 )
 
@@ -549,11 +558,14 @@ module internal DeclarationIndex =
             (uniqueHeaders |> Seq.map (fun header -> header.Name, header.TypeId) |> Map.ofSeq)
             |> Map.fold (fun state name typeId -> Map.add name typeId state) importedTypesByName
 
+        // Only local types can own a local canonical identity; imported ones arrive already
+        // authenticated with their imports.
         let authenticatedTypes =
-            knownTypes
-            |> Map.toList
-            |> List.choose (fun (name, typeId) ->
-                AuthenticatedTypeIdentity.tryLocal rawFfiPackage moduleName name
+            uniqueHeaders
+            |> List.choose (fun header ->
+                let name, typeId = header.Name, header.TypeId
+
+                AuthenticatedTypeIdentity.tryLocal rawFfiPackage (moduleAt header.Syntax.Range) name
                 |> Option.filter (AuthenticatedTypeIdentity.stableKey >> canonicalStdAuthorizes)
                 |> Option.map (fun identity -> identity, typeId))
             |> Map.ofList
@@ -757,7 +769,10 @@ module internal DeclarationIndex =
                 match syntax.Name with
                 | Some name when not (memberNames.Add name.Text) ->
                     problems.Add(diagnostic "SEM326" tree name.Range $"duplicate inherent member '{name.Text}'")
-                | Some _ when syntax.ExportKeyword.IsSome && owner.Syntax.ExportKeyword.IsNone ->
+                | Some _ when
+                    Visibility.exported syntax.Visibility
+                    && not (Visibility.exported owner.Syntax.Visibility)
+                    ->
                     problems.Add(diagnostic "SEM328" tree syntax.Range "exported constant requires an exported owner")
                 | Some name -> declarations.Add((Some owner.TypeId, name.Text), syntax)
                 | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
@@ -971,6 +986,21 @@ module internal DeclarationIndex =
 
                 state.Rows.Add draft
                 state.ById.Add(draft.TypeId, draft)
+
+    // The declaration header of a source-local type or of the local template of a local
+    // application; None for imported, builtin and structural types.
+    let localTypeHeader (names: Names) (applications: ApplicationIndex) typeId =
+        let origin id =
+            names.UniqueHeaders |> List.tryFind (fun header -> header.TypeId = id)
+
+        if names.LocalTypeIds.Contains typeId then
+            origin typeId
+        else
+            match applications.ById.TryGetValue typeId with
+            | true,
+              { Template = DeclaredTemplate header
+                Imported = false } when names.LocalTypeIds.Contains header -> origin header
+            | _ -> None
 
     // A declared application has source-local identity only when its template is
     // local and the application was not imported. Direct local IDs win first.

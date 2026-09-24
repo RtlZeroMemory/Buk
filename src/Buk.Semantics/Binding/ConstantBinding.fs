@@ -145,7 +145,7 @@ module internal ConstantBinding =
                 key,
                 { Name = name
                   OwnerTypeId = owner
-                  Exported = syntax.ExportKeyword.IsSome
+                  Exported = Visibility.exported syntax.Visibility
                   Imported = false
                   Value = value
                   Origin = syntax.Range }
@@ -196,7 +196,7 @@ module internal ConstantBinding =
         let header =
             { Syntax =
                 { Attributes = []
-                  ExportKeyword = None
+                  Visibility = None
                   Name = name
                   GenericParameters = []
                   Receiver = None

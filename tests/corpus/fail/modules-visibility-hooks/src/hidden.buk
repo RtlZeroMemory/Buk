@@ -1,0 +1,27 @@
+module Parts.Hidden;
+
+interface Shape
+{
+    func Area(self): i32;
+}
+
+type Meters = i32;
+
+struct Secret
+{
+    size: i32;
+}
+
+struct Crate[T]
+{
+    value: T;
+}
+
+internal struct Wrap[T]
+{
+    inner: T;
+}
+
+const Limit: usize = 2;
+
+const Start: i32 = 2;

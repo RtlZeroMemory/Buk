@@ -192,7 +192,7 @@ type NumericPolicyTests() =
 
         File.AppendAllText(
             manifest,
-            "[source.targets.\"x86_64-pc-windows-msvc\"]\npath = \"code/main.buk\"\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"code/main.buk\"\n"
+            "[source.targets.\"x86_64-pc-windows-msvc\"]\npaths = [\"code/main.buk\"]\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npaths = [\"code/main.buk\"]\n"
         )
 
         let before = inventory root QueryLimits.defaults |> Helpers.get
@@ -214,9 +214,9 @@ type NumericPolicyTests() =
 
     [<Theory>]
     [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"]\n", "PRJ005")>]
-    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"x\npath = \"src/main.buk\"\n", "PRJ003")>]
-    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"src/missing.buk\"\n", "PRJ012")>]
-    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"../outside.buk\"\n", "PRJ011")>]
+    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"x\npaths = [\"src/main.buk\"]\n", "PRJ003")>]
+    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"]\npaths = [\"src/missing.buk\"]\n", "PRJ012")>]
+    [<InlineData("[source.targets.\"x86_64-unknown-linux-gnu\"]\npaths = [\"../outside.buk\"]\n", "PRJ011")>]
     [<InlineData("[native.api..]\n", "PRJ002")>]
     [<InlineData("[native.api.targets.\"x86_64-unknown-linux-gnu\".inputs.bad.extra]\n", "PRJ002")>]
     [<InlineData("[native.api.targets.\"x86_64-unknown-linux-gnu\"]\n", "PRJ005")>]
@@ -537,9 +537,10 @@ type NumericPolicyTests() =
 
         File.AppendAllText(
             manifest,
-            "[source.targets.\"x86_64-pc-windows-msvc\"]\npath = \"src/main.buk\"\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"src/linux.buk\"\n"
+            "[source.targets.\"x86_64-pc-windows-msvc\"]\npaths = [\"src/main.buk\"]\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npaths = [\"src/linux.buk\"]\n[source.targets.\"aarch64-apple-darwin\"]\npaths = [\"src/generated.buk\"]\n"
         )
 
+        // generated.buk belongs only to a target that is not admitted, so no qualification covers it.
         let report = Service.numericPolicy root true |> Helpers.get
         Assert.Equal(0, report.Violations)
         Assert.False report.Compliant
@@ -1124,7 +1125,7 @@ name = "c"
 
             File.AppendAllText(
                 manifest,
-                $"[source.targets.\"{target.Triple}\"]\npath = \"src/main.buk\"\n[dependencies]\n"
+                $"[source.targets.\"{target.Triple}\"]\npaths = [\"src/main.buk\"]\n[dependencies]\n"
             )
 
             for dependency in dependencies do
@@ -1170,7 +1171,7 @@ name = "c"
                 "module Authority; export trusted func Boundary(value: i32): i32 { return value; }"
 
         let target = Target.admittedHost () |> Helpers.get
-        File.AppendAllText(manifest, $"[source.targets.\"{target.Triple}\"]\npath = \"src/main.buk\"\n")
+        File.AppendAllText(manifest, $"[source.targets.\"{target.Triple}\"]\npaths = [\"src/main.buk\"]\n")
 
         let compiler =
             Path.Combine(

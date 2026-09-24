@@ -79,6 +79,19 @@ A failing case prints the actual diagnostics (`ID @ line:col: message`), or the
 exit code, stdout and stderr. Copy them into the header only when that output
 is the specified behavior, not merely the current one.
 
+## Package cases
+
+A directory that holds a `buk.toml` is one case: a multi-module package. Its
+manifest must be an executable with `entry`; the header lives at the top of the
+entry file. The runner copies the directory verbatim and appends `deps` to the
+manifest as path dependencies, so the manifest itself declares no
+`[dependencies]`. Files inside a package case are not separate cases.
+
+`expect-error` positions may name a member file relative to the package root:
+`// expect-error: SEM363 @ src/util.buk:3:5`. A position without a file names
+the entry file. Name package cases `run/modules-*` or `fail/modules-*` when they
+exercise the module graph.
+
 ## Running
 
 ```powershell

@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM190 @ 10:16
+// Sealed construction belongs to the declaring module, not to the whole package.
+module Main;
+
+import Parts.Token.{Token};
+
+export func Main(): i32
+{
+    let made = Token { value: 42 };
+    return made.value;
+}
