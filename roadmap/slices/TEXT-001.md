@@ -6,14 +6,14 @@
 | Minimum review tier | B (C if compiler files change) |
 | Depends on | [IFACE-GENERIC-001](IFACE-GENERIC-001.md) (generic interface methods), [IFACE-GENERIC-002](IFACE-GENERIC-002.md) (generic-slot conformances through intermediate libraries), SCALAR-001 (all integer widths) |
 | Unblocks | INTERP-001, TEST-001 messages, PARSE-001 round trips, fallible `Main` error text, FLAGSHIP-001 output |
-| Decisions | P2, P5, T1, T2, T3, T4 |
+| Decisions | P2, P5, T1, T2, T3, T4, T5 |
 | Profile | stdlib-core |
 | Status | landed |
 
 ## Outcome
 
 Landed: `TextWriter` (one `Write`), `WriteRune`, `DisplayFormat` for bool,
-StringView, Rune, owned String and all ten integer widths, `Hex`/`Binary`
+StringView, Rune and all ten integer widths, `Hex`/`Binary`
 (decisions T1, T2), a non-generic formatting core with thin generic shells
 (T4), `Output`/`ErrorOutput`/`StringBuilder` as text sinks, `WriteLine`,
 Weave's `WriteNode` through `WriteRune`, and the deletion of
@@ -22,6 +22,13 @@ that `u64.From(take value)` in a generic body binds through an in-scope
 `u64: From[T]` (or `TryFrom`) bound.
 
 Deferred, each with its owner:
+
+- `conform String to DisplayFormat` in Std.Memory:
+  [CAPSULE-PRIVATE-DISPATCH-001](CAPSULE-PRIVATE-DISPATCH-001.md). When a
+  library conforms its own type to an imported interface with a generic
+  method, a consumer that does not import that interface fails with an
+  internal error (`HIR023 invalid generic type application metadata`); with
+  String Display every Std.Memory user would need to import `DisplayFormat`.
 
 - The natural `FormattedText.Text()` method shape for the formatting cores:
   [VIEW-SELF-COPY-001](VIEW-SELF-COPY-001.md). A method returning a view of
@@ -42,8 +49,8 @@ Final, with the landed [IFACE-GENERIC-002](IFACE-GENERIC-002.md) compiler:
 | Library | Session imports |
 | --- | --- |
 | Baseline (origin/main before TEXT-001) | 78,354,814 (58.4%) |
-| TEXT-001 without String Display | 99,128,198 (73.9%) |
-| TEXT-001 as landed (with String Display) | 100,705,484 (75.0%) |
+| TEXT-001 as landed (without String Display) | 99,128,198 (73.9%) |
+| TEXT-001 with String Display (not landed, see Deferred) | 100,705,484 (75.0%) |
 
 Structure comparison, measured earlier against the IFACE-GENERIC-002 branch
 (Kernel-only application for the `.bki` sizes, no String Display):

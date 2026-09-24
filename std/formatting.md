@@ -70,7 +70,7 @@ The direct-sink core exists without interpolation:
 - `WriteRune(change writer, rune)` writes one scalar value as a single UTF-8
   write. There is no byte writer, because a lone byte can be invalid text.
 - `DisplayFormat.Display[W](self, change writer: W)` is implemented for bool,
-  StringView, String, Rune and every integer width (i8, i16, i32, i64, isize, u8,
+  StringView, Rune and every integer width (i8, i16, i32, i64, isize, u8,
   u16, u32, u64, usize). Integers are decimal, with a leading `-` only for
   negative values and no padding. The text is built by non-generic code in a
   fixed stack buffer owned by the thin generic `Display` member and written
@@ -81,7 +81,8 @@ The direct-sink core exists without interpolation:
   `Hex(u32.Truncate(value))` for its bit pattern.
 - `Output.WriteLine` and `ErrorOutput.WriteLine` append one line feed.
 
-Formatting never allocates; only the sink's own error escapes. The console
+Formatting never allocates; only the sink's own error escapes. Owned `String`
+does not yet implement `DisplayFormat` (write `text.AsView()`). The console
 routes (`Write`, `WriteLine`) are usable inside a declared `noalloc` body, but
 a generic writer call (`value.Display(change output)`, `WriteRune`) is not
 yet: the concrete writer's `noalloc` fact does not reach the caller, and such a

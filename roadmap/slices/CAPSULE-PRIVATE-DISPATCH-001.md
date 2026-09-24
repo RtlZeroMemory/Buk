@@ -113,6 +113,15 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
 - Every case passes on the source path and the source-free path (sources deleted).
 - The same with a generic interface method: the IFACE-GENERIC-002 Kernel-shaped
   case without importing `Builder`.
+- Consumers of a library that conforms its own type to an imported
+  generic-method interface build without importing that interface, on both
+  the source and the source-free paths. Regression (found by TEXT-001; fails
+  today with `HIR023 invalid generic type application metadata: associated
+  constraint …`):
+  - CfLib: `import Std.Kernel.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, "name"); } }`
+  - App: `import CfLib.{Name}; export func Main(): i32 { let n = Name { Value: 1 }; return 42; }`
+    exits 42. Today it builds only with `import Std.Kernel.{DisplayFormat};`;
+    importing only `TextWriter` still fails.
 - Hostile: a forged private conformance in a capsule (wrong target, or a member
   that does not satisfy the slot) is still rejected.
 - Bundle size: a dependent's bundle does not grow with its dependencies' capsule
@@ -134,6 +143,10 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
 - Remove the workaround `Builder` imports from IFACE-GENERIC-002's
   `NativeGenericTests` case
   ``intermediate libraries do not republish imported generic method conformances``.
+- Std.Memory: land `conform String to DisplayFormat` (a thin shell,
+  `W.Write(change writer, self.AsView())`, left out of TEXT-001), with a corpus
+  case that prints a String through `Display`; update `std/formatting.md` and
+  the `std.text-output` ledger row.
 - Std: confirm that a consumer of a Std.Memory generic that formats through a
   private StringBuilder builds without importing StringBuilder.
 

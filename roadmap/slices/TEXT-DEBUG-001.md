@@ -38,7 +38,7 @@ own escaping policy, which TEXT-001 left out on purpose.
   - Option/Result/Rejected and user structs: whether Std writes them now or
     waits for the DERIVE-001 derive.
 - `Debug` conformances for bool, every integer width, Rune, StringView and
-  String.
+  (once CAPSULE-PRIVATE-DISPATCH-001 admits String Display) String.
 - A free `WriteDebugEscaped`-style helper only if the gate needs one; it
   becomes an interface default when DEFAULT-WITNESS-IDENTITY-001 lands.
 

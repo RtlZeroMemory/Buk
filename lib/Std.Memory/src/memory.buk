@@ -1,6 +1,6 @@
 module Std.Memory;
 
-import Std.Kernel.{DisplayFormat, Option, Rejected, TextContains, TextEquals, TextStartsWith, TextWriter};
+import Std.Kernel.{Option, Rejected, TextContains, TextEquals, TextStartsWith, TextWriter};
 
 const SingleAppendedByte: usize = 1;
 const SingleMapEntry: usize = 1;
@@ -112,15 +112,6 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
     export func Build(take self): String
     {
         return String { Value: take self.Value };
-    }
-}
-
-// Owned text displays as its own UTF-8 content.
-conform String to DisplayFormat
-{
-    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
-    {
-        W.Write(change writer, self.AsView());
     }
 }
 
