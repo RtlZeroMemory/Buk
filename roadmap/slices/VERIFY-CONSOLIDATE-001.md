@@ -37,6 +37,12 @@ value that was just verified.
 4. Call contracts are solved once, in `FunctionSummaries`. HIR and MIR consume
    and check them (`HirCallContracts` 5K lines and `MirCallContracts` 1.5K lines
    today re-solve).
+5. Keep DIAG-002's rule classification (`MirRejection`, `MirSourceRule`) with the
+   moved borrow pass, and give `explain borrow` the pass's own witnesses. Today
+   `MirAdmission.borrowConflictsWithWork` re-solves for explanations with its own
+   materialization and passes `CanonicalDisjointFunctionId` to every function,
+   while the verifier passes it only to the canonical disjoint functions, so
+   `explain borrow` and `build` can report different SEM202 sets.
 
 ## Acceptance
 

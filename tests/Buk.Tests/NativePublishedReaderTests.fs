@@ -353,7 +353,7 @@ export func Main(): i32 {{
               if fallible then
                   "destination.Saved = borrowed.Inner.Saved; fail 7;" ] do
             match compile (source store) with
-            | Error(ConsumerInvariant problem) -> Assert.Contains("MIR061 borrowed result cannot escape into", problem)
+            | Error(ConsumerDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Save'" diagnostics
             | result -> failwithf "expected independent stored-backing rejection, got %A" result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
@@ -433,13 +433,11 @@ export func Main(): i32 {{
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(CompilerInvariantFailure problem) ->
-                Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Read'" diagnostics
             | result -> failwithf "expected source retention rejection, got %A" result
 
             match compile invalid with
-            | Error(ConsumerInvariant problem) ->
-                Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+            | Error(ConsumerDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Read'" diagnostics
             | result -> failwithf "expected published retention rejection, got %A" result
 
     [<Theory;

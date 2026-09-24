@@ -90,7 +90,8 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
         Pipeline.borrowConflictsWithWork checkWork body
         |> MirSourceDiagnostics.borrowDiagnostics snapshot.EntrySource
 
-    let mirFailure = MirSourceDiagnostics.failure snapshot.EntrySource
+    let mirFailure generic =
+        MirSourceDiagnostics.failure snapshot.EntrySource generic
 
     let query key compute fingerprint =
         queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
@@ -228,31 +229,42 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "InstantiateMir:Main"
             (fun () ->
                 this.MirGeneric()
-                |> Result.bind (Pipeline.instantiateWithWork checkMirWork >> Result.mapError mirFailure))
+                |> Result.bind (fun generic ->
+                    Pipeline.instantiateWithWork checkMirWork generic
+                    |> Result.mapError (mirFailure generic)))
             Pipeline.fingerprint
 
     member this.SpecializedMir() =
         query
             "SpecializeMir:Main"
             (fun () ->
-                this.InstantiatedMir()
-                |> Result.bind (Pipeline.specializeWithWork checkMirWork >> Result.mapError mirFailure))
+                this.MirGeneric()
+                |> Result.bind (fun generic ->
+                    this.InstantiatedMir()
+                    |> Result.bind (Pipeline.specializeWithWork checkMirWork >> Result.mapError (mirFailure generic))))
             Pipeline.fingerprint
 
     member this.PrimitiveMir() =
         query
             "PrimitiveMir:Main"
             (fun () ->
-                this.SpecializedMir()
-                |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError mirFailure))
+                this.MirGeneric()
+                |> Result.bind (fun generic ->
+                    this.SpecializedMir()
+                    |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError (mirFailure generic))))
             Pipeline.fingerprint
 
     member this.Mir() =
         query
             "CodegenReadyMir:Main"
             (fun () ->
-                this.PrimitiveMir()
-                |> Result.bind (Pipeline.codegenReadyWithWork checkMirWork >> Result.mapError mirFailure))
+                this.MirGeneric()
+                |> Result.bind (fun generic ->
+                    this.PrimitiveMir()
+                    |> Result.bind (
+                        Pipeline.codegenReadyWithWork checkMirWork
+                        >> Result.mapError (mirFailure generic)
+                    )))
             Pipeline.verifiedFingerprint
 
     member this.CodegenUnit() =
@@ -370,9 +382,9 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                                 unit })
                             elif subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()
-                                |> Result.bind (
-                                    Pipeline.suspensionConflictsWithWork checkMirWork >> Result.mapError mirFailure
-                                )
+                                |> Result.bind (fun generic ->
+                                    Pipeline.suspensionConflictsWithWork checkMirWork generic
+                                    |> Result.mapError (mirFailure generic))
                                 |> Result.map (fun suspensionConflicts ->
                                     let conflicts =
                                         suspensionConflicts

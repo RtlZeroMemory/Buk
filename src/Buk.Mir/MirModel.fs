@@ -661,28 +661,65 @@ type SuspensionConflict =
       Location: BlockId * int
       Requirement: SuspensionRequirement }
 
-/// A borrow conflict with the source ranges resolved against the MIR body that produced it.
+/// A borrow conflict with the source ranges of its borrow, use, places and activation.
 type SourcedBorrowConflict =
     { Borrow: BorrowConflict
       BorrowOrigins: BorrowConflictOrigins }
 
 /// A value that cannot stay live across a suspension, with the source ranges of the value's
-/// declaration, the suspension and the enclosing function, resolved against the producing body.
+/// declaration, the suspension and the enclosing function.
 type SourcedSuspensionConflict =
     { Suspension: SuspensionConflict
       ValueOrigin: TextRange option
       SuspensionOrigin: TextRange option
       EnclosingFunctionOrigin: TextRange option }
 
-/// A rejection the source program causes. The borrow solver and the suspension-crossing check
-/// produce it together with their structured conflicts; `VerifierProblem` keeps the verifier's text.
+/// A user-caused MIR rule that its producer reports without a borrow or suspension witness
+/// pair. compiler/diagnostics.md lists each family and its user diagnostic.
+type MirSourceRule =
+    /// The relation solver found a conflicting loan, access or invalidated backing but no
+    /// witness pair for it.
+    | UnwitnessedBorrowConflict
+    /// A value crosses a thread or task boundary without proof of the required crossing fact.
+    | UnprovenCrossingRequirement
+    /// A borrowed value escapes into storage, a result or a failure without an authenticated
+    /// relation to what it borrows from.
+    | BorrowedResultEscape
+    /// An owner taken by a fallible call is still live on the failure edge.
+    | FallibleTakeOwnerEscape
+    /// A call invalidates a parameter of the enclosing function, whose contract does not
+    /// declare that invalidation.
+    | UndeclaredBoundaryEvent
+
+/// One user-caused rule violation: the function, and the MIR point when the producer knows it.
+type MirRuleViolation =
+    { Rule: MirSourceRule
+      FunctionId: FunctionId
+      Location: (BlockId * int) option }
+
+/// A rule violation with the source range of its point and of the enclosing function.
+type SourcedRuleViolation =
+    { Violation: MirRuleViolation
+      PointOrigin: TextRange option
+      EnclosingFunctionOrigin: TextRange option }
+
+/// A rejection the source program causes, with the producer's witnesses in MIR terms.
+/// `VerifierProblem` keeps the verifier's text for dumps.
 type MirSourceViolation =
     { VerifierProblem: string
-      Borrows: SourcedBorrowConflict list
-      Suspensions: SourcedSuspensionConflict list }
+      Borrows: BorrowConflict list
+      Suspensions: SuspensionConflict list
+      Rules: MirRuleViolation list }
 
-/// Why MIR admission rejected a body. The producer classifies the rejection (the table in
-/// compiler/diagnostics.md); consumers never classify by message text.
+/// A source violation whose witnesses are located against the SemanticGeneric source map,
+/// which alone keeps every application's template and local mapping.
+type LocatedSourceViolation =
+    { LocatedBorrows: SourcedBorrowConflict list
+      LocatedSuspensions: SourcedSuspensionConflict list
+      LocatedRules: SourcedRuleViolation list }
+
+/// Why MIR admission rejected a body. The producer classifies the rejection by the rule it
+/// checks (the table in compiler/diagnostics.md); consumers never classify by message text.
 type MirRejection =
     | SourceViolation of MirSourceViolation
     | InvariantViolation of string

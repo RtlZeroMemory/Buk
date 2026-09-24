@@ -51,7 +51,8 @@ module Program =
     let private lookup (source: DiagnosticSource option) fileId =
         source |> Option.filter (fun source -> Text.fileId source.Content = fileId)
 
-    let private exitCode failure =
+    /// The process exit code of a compiler failure (see compiler/services-tooling.md).
+    let exitCode failure =
         match failure with
         | UserDiagnostics _
         | PackageDiagnostics _ -> 1
@@ -97,7 +98,7 @@ module Program =
             writer.WriteNull "length"
 
     /// The buk.cli-diagnostics.v1 object for one compiler failure: `failure` is diagnostics,
-    /// infrastructure, cancelled or capacity. Coordinates are one-based; the end is the
+    /// infrastructure, internal, cancelled or capacity. Coordinates are one-based; the end is the
     /// exclusive end position; start/length are the stage's UTF-16 source offsets.
     let failureJson (sources: SourceFileId -> DiagnosticSource option) failure =
         jsonObject (fun writer ->
@@ -153,6 +154,20 @@ module Program =
             writer.WriteString("failure", "usage")
             writer.WriteString("message", message))
 
+    /// The human stderr lines for one compiler failure; `display` resolves diagnostic sources.
+    let humanFailure (display: SourceFileId -> DiagnosticSource option) failure =
+        match failure with
+        | UserDiagnostics diagnostics
+        | PackageDiagnostics(_, diagnostics) ->
+            diagnostics
+            |> Diagnostics.order
+            |> List.map (Diagnostics.renderWithSource display)
+        | InfrastructureFailure message -> [ $"infrastructure: {message}" ]
+        | CompilerInvariantFailure message -> [ $"internal compiler error: {message}"; InternalErrorHint ]
+        | CompilationCancelled -> [ "compilation cancelled" ]
+        | CompilationCapacity capacity ->
+            [ $"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}" ]
+
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.
     let private printFailure format (rootSource: unit -> DiagnosticSource option) failure =
@@ -162,26 +177,16 @@ module Program =
             | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
             | _ -> lookup None
 
-        match format, failure with
-        | CommandLine.DiagnosticFormat.Json, _ -> Console.Error.WriteLine(failureJson sources failure)
-        | CommandLine.DiagnosticFormat.Human, (UserDiagnostics diagnostics | PackageDiagnostics(_, diagnostics)) ->
+        match format with
+        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureJson sources failure)
+        | CommandLine.DiagnosticFormat.Human ->
             let display fileId =
                 sources fileId
                 |> Option.map (fun source ->
                     { source with
                         SourceFile = displayPath source.SourceFile })
 
-            diagnostics
-            |> Diagnostics.order
-            |> List.iter (Diagnostics.renderWithSource display >> Console.Error.WriteLine)
-        | CommandLine.DiagnosticFormat.Human, InfrastructureFailure message ->
-            Console.Error.WriteLine($"infrastructure: {message}")
-        | CommandLine.DiagnosticFormat.Human, CompilerInvariantFailure message ->
-            Console.Error.WriteLine($"internal compiler error: {message}")
-            Console.Error.WriteLine(InternalErrorHint)
-        | CommandLine.DiagnosticFormat.Human, CompilationCancelled -> Console.Error.WriteLine("compilation cancelled")
-        | CommandLine.DiagnosticFormat.Human, CompilationCapacity capacity ->
-            Console.Error.WriteLine($"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}")
+            humanFailure display failure |> List.iter Console.Error.WriteLine
 
         exitCode failure
 

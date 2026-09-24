@@ -59,8 +59,8 @@ module internal ThreadScopeSplitCase =
 
         match RuntimeSupport.buildThread "thread-scope-split-siblings" source with
         | Ok artifact when conflict = "none" -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        | Error(Buk.Compiler.CompilerInvariantFailure message) when conflict <> "none" ->
-            Assert.Contains("MIR061", message)
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) when conflict <> "none" ->
+            RuntimeSupport.expectUserRule "SEM202" (if block then "a closure" else "'WriteHalves'") diagnostics
         | result -> failwithf "unexpected split child result: %A" result
 
 [<Trait("Category", "Async")>]

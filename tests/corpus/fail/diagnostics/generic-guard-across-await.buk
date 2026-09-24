@@ -1,0 +1,33 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-error: SEM349 @ 20:5
+// expect-error: SEM349 @ 27:5
+// A lock guard parameter of a generic function stays live across an `await`. The
+// generic instance's diagnostic is located in the generic source and names the guard;
+// the caller, which holds the guard across its own await, is reported too.
+module Main;
+
+import Std.Runtime.{Operation};
+import Std.Sync.{MutexGuard};
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Cross[T](take guard: MutexGuard[T], take operation: Operation[i32]): i32
+{
+    let marker = await operation.Await();
+    guard.Release();
+    return 42 + marker;
+}
+
+func Use(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32
+{
+    return await Cross[Cell](take guard, take operation);
+}
+
+export func Main(): i32
+{
+    return 42;
+}

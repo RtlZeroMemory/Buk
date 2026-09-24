@@ -9,7 +9,7 @@
 // declaration or allocates an identity, so diagnosing a body cannot change completion
 // order. The caller supplies the source-application and nominal-name views it owns.
 // Each render carries a visiting set, and an identity without recorded facts falls back
-// to its `type#N` form instead of guessing a name.
+// to `<unnamed type>` instead of guessing a name or showing its internal identity.
 namespace Buk.Semantics
 
 open Buk.Base

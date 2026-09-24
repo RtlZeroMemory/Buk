@@ -32,6 +32,7 @@ module Pipeline =
     let borrowConflictsWithWork = MirAdmission.borrowConflictsWithWork
     let borrowRelationExplanations = MirAdmission.borrowRelationExplanations
     let suspensionConflictsWithWork = MirAdmission.suspensionConflictsWithWork
+    let locateSourceViolation = MirAdmission.locateSourceViolation
     let tryAdmitUnchecked = MirAdmission.tryAdmitUnchecked
     let tryAdmitSemanticGenericUnchecked = MirAdmission.tryAdmitSemanticGenericUnchecked
     let tryAdmitInstantiatedUnchecked = MirAdmission.tryAdmitInstantiatedUnchecked

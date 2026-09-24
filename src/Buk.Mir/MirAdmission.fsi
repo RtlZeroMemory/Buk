@@ -40,6 +40,9 @@ module internal MirAdmission =
     val suspensionConflictsWithWork:
         (unit -> unit) -> MirBody<SemanticGenericState> -> Result<SourcedSuspensionConflict list, MirRejection>
 
+    /// Locates a source violation of any phase against the SemanticGeneric body it came from.
+    val locateSourceViolation: MirBody<SemanticGenericState> -> MirSourceViolation -> LocatedSourceViolation
+
     val tryAdmitUnchecked: BuiltinTypes -> UncheckedMir -> Result<'value, string>
 
     val tryAdmitSemanticGenericUnchecked:

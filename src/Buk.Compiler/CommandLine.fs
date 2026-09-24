@@ -131,7 +131,7 @@ module CommandLine =
         allFlags |> List.filter (takesValue >> not) |> List.map spelling |> set
 
     /// Accepted by every command: `--diagnostics human|json` and `--help`.
-    let private globalOptions = [ "--diagnostics" ]
+    let private globalOptions = [ spelling Flag.Diagnostics ]
 
     let private command path minimum maximum options required switches : Command =
         { Path = path

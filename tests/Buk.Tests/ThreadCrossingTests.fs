@@ -73,8 +73,7 @@ type ThreadCrossingTests() =
         |> ignore
 
         match RuntimeSupport.buildThread "block-before-entry" source with
-        | Error(Buk.Compiler.CompilerInvariantFailure message) ->
-            Assert.Contains("MIR057 fallible Take owner escapes failure", message)
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM352" "'Work'" diagnostics
         | result -> failwithf "expected pre-entry ownership rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Architecture")>]
@@ -127,4 +126,26 @@ type ThreadCrossingTests() =
             Assert.Equal("'guard' is declared here", (Assert.Single diagnostic.Related).Label)
             Assert.DoesNotContain("#", diagnostic.Message)
             Assert.DoesNotContain("MIR", diagnostic.Message)
+        | result -> failwithf "expected NoSuspend guard rejection, got %A" result
+
+    // A guard bound with `use` is named by its binding: the name is the first identifier
+    // token of the declaration, never the `use` keyword that starts it.
+    [<Fact; Trait("Category", "AdvancedConcurrency")>]
+    member _.``lock guard bound with use across await names the binding``() =
+        match
+            RuntimeSupport.buildThread
+                "lock-guard-use-await"
+                "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Pass(take guard: MutexGuard[Cell]): MutexGuard[Cell] { return take guard; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { use held = Pass(take guard); let marker = await operation.Await(); return 42 + marker; } export func Main(): i32 { return 42; }"
+        with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM349")
+
+            Assert.StartsWith("'held' cannot stay live across this await", diagnostic.Message)
+            Assert.Equal("'held' is declared here", (Assert.Single diagnostic.Related).Label)
+
+            Assert.Equal(
+                "release 'held' before the await, or acquire it after the await",
+                Assert.Single diagnostic.Notes
+            )
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result

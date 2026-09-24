@@ -324,10 +324,10 @@ module internal SourceFreeCompilationHost =
                         )
                         |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir)))
                 |> Result.bind (fun (text, bound, imports, types, hir) ->
-                    // MIR admission classifies each rejection; the consumer only presents it.
-                    let mirFailure = MirSourceDiagnostics.failure text >> consumerFailure
-
                     let generic = Pipeline.lower builtins hir
+
+                    // MIR admission classifies each rejection; the consumer only presents it.
+                    let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
 
                     let localTypeNames =
                         (bound.Types |> List.map _.Name)

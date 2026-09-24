@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM350 @ 15:5
+// A borrowed `StringView` has no proof that it may be sent to another thread, so it
+// cannot satisfy a `send` crossing requirement.
+module Main;
+
+func Handoff(value: StringView) [crossing_requirement(value, send)]
+{
+    return;
+}
+
+export func Main(): i32
+{
+    let value = "borrowed";
+    Handoff(value);
+    return 42;
+}

@@ -2006,8 +2006,8 @@ export func Snapshot[T](ignored: T): i32
             | Error(ConsumerDiagnostics [ diagnostic ]) ->
                 // The source-free consumer presents the MIR borrow witness itself.
                 Assert.Equal("SEM202", diagnostic.Id)
-                Assert.Contains("source place 'state'", diagnostic.Message)
-                Assert.Contains("yielded item 'borrowed'", diagnostic.Message)
+                Assert.Contains("while 'borrowed', which borrows from it, is still live", diagnostic.Message)
+                Assert.StartsWith("'state' is changed here", diagnostic.Message)
                 Assert.True(diagnostic.Range.IsSome)
             | result -> failwithf "expected conservative primitive access rejection, got %A" result
 

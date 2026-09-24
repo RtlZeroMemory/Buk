@@ -372,14 +372,12 @@ type BorrowRelationNativeTests() =
                 diagnostics
                 |> List.tryFind (fun diagnostic ->
                     diagnostic.Id = "SEM202"
-                    && diagnostic.Message.Contains("source place 'value'")
-                    && diagnostic.Message.Contains("yielded item 'first'"))
+                    && diagnostic.Message = "'value' is changed here while 'first', which borrows from it, is still live")
                 |> Option.defaultWith (fun () ->
                     diagnostics |> List.map Diagnostics.render |> String.concat "\n" |> failwith)
 
             Assert.Equal("borrow", diagnostic.Stage)
             Assert.True(diagnostic.Range.IsSome)
-            Assert.Contains("yielded item 'first'", diagnostic.Message)
             // Each related span says what happened there; the primary span is the activation.
             let labels = diagnostic.Related |> List.map _.Label
             Assert.Contains("'value' is borrowed here", labels)
@@ -388,7 +386,7 @@ type BorrowRelationNativeTests() =
             Assert.Equal(labels.Length, (diagnostic.Related |> List.distinctBy _.Span).Length)
 
             Assert.Equal(
-                "'first' holds an exclusive lending loan on 'value'; the Next/Change here ends it while 'first' is still used",
+                "'first' holds an exclusive borrow of 'value'; end that use of 'first' before 'value' is changed",
                 Assert.Single diagnostic.Notes
             )
 
@@ -400,10 +398,10 @@ type BorrowRelationNativeTests() =
         let explanation =
             Service.explainBorrow (Path.Combine(rejectedRoot, "buk.toml")) |> Helpers.get
 
-        Assert.Contains("source place 'value'", explanation)
-        Assert.Contains("yielded item 'first'", explanation)
+        Assert.Contains("'value' is changed here while 'first', which borrows from it, is still live", explanation)
         Assert.Contains(": 'value' is borrowed here", explanation)
         Assert.Contains(": 'first' is used later here", explanation)
+        Assert.Contains(": 'value' is declared here", explanation)
         Assert.DoesNotContain("related source span", explanation)
         Assert.DoesNotContain("solver point", explanation)
 
@@ -482,8 +480,13 @@ type BorrowRelationNativeTests() =
             let diagnostic =
                 diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
 
-            Assert.Contains($"conflicting {event} on source place 'cell'", diagnostic.Message)
-            Assert.Contains("yielded item 'borrowed'", diagnostic.Message)
+            let verb = if event = "reset" then "reset" else "rewound"
+
+            Assert.Equal(
+                $"'cell' is {verb} here while 'borrowed', which borrows from it, is still live",
+                diagnostic.Message
+            )
+
             Assert.True(diagnostic.Range.IsSome)
             Assert.NotEmpty(diagnostic.Related)
         | Error problem -> failwith $"{event} conflict was not source-linked: {problem}"

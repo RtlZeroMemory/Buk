@@ -82,7 +82,14 @@ module internal MirAdmission =
             // A value live across a suspension is the source program's error; the async
             // planner's conflicts are the witnesses of that classification.
             (match conflicts with
-             | (_, problem) :: _ -> Error(MirBorrow.rejection specialized problem ([], conflicts |> List.map fst))
+             | (_, problem) :: _ ->
+                 Error(
+                     MirBorrow.rejection
+                         problem
+                         { Borrows = []
+                           Suspensions = conflicts |> List.map fst
+                           Rules = [] }
+                 )
              | [] ->
                  MirAuthority.verifyEventEffectAuthority authority specialized
                  |> Result.mapError InvariantViolation)
@@ -178,7 +185,7 @@ module internal MirAdmission =
         MirBorrow.boundaryConflicts checkWork select builtins body typeDefinitions functions
 
     let borrowConflictsWithWork checkWork (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
-        boundaryConflicts checkWork fst builtins body
+        boundaryConflicts checkWork _.Borrows builtins body
         |> List.map (MirBorrow.sourcedBorrowConflict body)
 
     let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
@@ -189,9 +196,12 @@ module internal MirAdmission =
         |> Result.bind (prepareSpecializationWithWork checkWork)
         |> Result.map (fun (builtins, _, prepared, crossingProblems) ->
             ((crossingProblems |> List.map fst)
-             @ boundaryConflicts checkWork snd builtins prepared)
+             @ boundaryConflicts checkWork _.Suspensions builtins prepared)
             |> List.distinct
             |> List.map (MirBorrow.sourcedSuspensionConflict source))
+
+    let locateSourceViolation (MirBody(_, _, generic): MirBody<SemanticGenericState>) violation =
+        MirBorrow.locate generic violation
 
     let tryAdmitUnchecked builtins body =
         MirVerification.verifyUnchecked CodegenReady builtins Map.empty Map.empty body

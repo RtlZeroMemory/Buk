@@ -1,0 +1,27 @@
+// corpus: fail
+// expect-error: SEM353 @ 19:5
+// `Work` resets its borrowed parameter through `Reset`, but its own signature does not
+// declare that invalidation, so callers could keep borrows of `cell` across the call.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+func Work(change cell: Cell): i32
+{
+    Reset(change cell);
+    return cell.Value;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    return Work(change cell);
+}

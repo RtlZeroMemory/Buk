@@ -84,7 +84,7 @@ the affected specs together.
 | HASHMAP-001 | RAWSTORAGE-001, HASH-001, DERIVE-001 |
 | PARSE-001 | SCALAR-PATTERN-001 (byte and Rune literal patterns) |
 | PARSE-001 float half | FLOAT-001 |
-| TRY-MARKER-001 | DIAG-002 (fix-it support) is helpful, not required |
+| TRY-MARKER-001 | the diagnostics slices (DIAG-002, DIAG-003) are helpful, not required |
 | QUERY-DRIVER-001 | MODULES-001, VERIFY-CONSOLIDATE-001 |
 | BINDER-SPLIT-001 | no L1/L2 slice in flight |
 | DOC-LINT-001 | FORMAT-001 |

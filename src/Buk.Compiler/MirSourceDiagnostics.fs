@@ -1,46 +1,78 @@
 // What this file is:
 // MirSourceDiagnostics presents MIR admission rejections as compiler failures.
 // What it does:
-// Renders a source violation's borrow conflicts (SEM202) and suspension crossings (SEM349)
-// as located user diagnostics with source names and labelled related spans, and reports every
-// other rejection as a compiler invariant failure.
+// Locates a source violation's witnesses against the SemanticGeneric source map and renders
+// borrow conflicts (SEM202), suspension crossings (SEM349) and user-caused rules reported
+// without a witness pair (SEM202, SEM350-SEM353) as user diagnostics with source names and
+// labelled related spans. Every other rejection is a compiler invariant failure.
 // Why and how:
-// The MIR producer classifies each rejection (the table in compiler/diagnostics.md); this module
-// never reclassifies by message text. Names come from the declaration ranges in the MIR source
-// map: the first identifier of a binding's range that is not a keyword. A place without a
-// recorded range is described in words, never by its MIR identity.
+// The MIR producer classifies each rejection by its rule (the table in
+// compiler/diagnostics.md); this module never reclassifies by message text. A place or
+// function is named by the first identifier token, as the canonical lexer reads it, of its
+// declaration range, so keywords such as `use`, `let` or `take` are never taken for names.
+// An entity without a recorded range is described in words, never by its MIR identity.
 namespace Buk.Compiler
 
-open System.Text.RegularExpressions
 open Buk.Base
 open Buk.Mir
 open Buk.Semantics
 open Buk.SourceSyntax
 
 module internal MirSourceDiagnostics =
-    let private keywords = Set.ofList [ "change"; "in"; "let"; "take"; "using"; "var" ]
+    // The tokens of one source text, lexed once per rendered rejection.
+    let private tokensOf (source: SourceText) =
+        Lexer.lex source
+        |> fst
+        |> Array.choose (function
+            | Token token -> Some token
+            | _ -> None)
 
-    // Name-first slots put the binding first (`change value: T`); taking the last token would
-    // display the type. Local declarations also start with their binding name.
-    let private placeName (source: SourceText) (origin: TextRange option) =
-        let text = Text.content source
+    let private tokensIn (tokens: Token array) (range: TextRange) =
+        tokens
+        |> Array.filter (fun token ->
+            token.Range.Start >= range.Start
+            && TextRange.finish token.Range <= TextRange.finish range)
 
+    // A binding's declaration range starts with its keywords (`use`, `let`, `take`, ...)
+    // and then its name, so the name is the range's first identifier token.
+    let private nameIn tokens (origin: TextRange option) =
         origin
         |> Option.bind (fun range ->
-            if range.Start < 0 || range.Length < 0 || range.Start + range.Length > text.Length then
-                None
-            else
-                Regex.Matches(text.Substring(range.Start, range.Length), "[A-Za-z_][A-Za-z0-9_]*")
-                |> Seq.cast<Match>
-                |> Seq.map _.Value
-                |> Seq.tryFind (keywords.Contains >> not))
+            tokensIn tokens range
+            |> Array.tryFind (fun token -> token.Kind = Identifier)
+            |> Option.map _.Text)
+
+    // A declared function's range starts with its attributes and modifiers, then `func` and
+    // its name. A closure's range starts with its capture list or parameters and has no name.
+    let private functionNameIn tokens (origin: TextRange option) =
+        origin
+        |> Option.bind (fun range ->
+            let inRange = tokensIn tokens range
+
+            match Array.tryHead inRange with
+            | Some first when
+                (match first.Kind with
+                 | FuncKeyword
+                 | ExportKeyword
+                 | UnsafeKeyword
+                 | TrustedKeyword
+                 | ExternKeyword
+                 | At -> true
+                 | _ -> false)
+                ->
+                inRange
+                |> Array.tryFindIndex (fun token -> token.Kind = FuncKeyword)
+                |> Option.bind (fun index -> Array.tryItem (index + 1) inRange)
+                |> Option.filter (fun token -> token.Kind = Identifier)
+                |> Option.map _.Text
+            | _ -> None)
 
     let private quoted fallback =
         function
         | Some name -> $"'{name}'"
         | None -> fallback
 
-    /// The source operation that ends a loan of this kind.
+    /// The source operation that ends a loan of this kind, as explanations name it.
     let conflictName =
         function
         | ResetInvalidationLoan
@@ -51,20 +83,31 @@ module internal MirSourceDiagnostics =
         | ReleaseRetentionLoan -> "release"
         | _ -> "Next/Change"
 
-    let private loanName =
+    // What happens to the borrowed place at the conflicting activation.
+    let private conflictVerb =
         function
-        | SharedLoan -> "a shared loan"
-        | ExclusiveLoan -> "an exclusive lending loan"
-        | BackingLoan -> "an authenticated backing"
-        | InvalidationLoan
-        | NextChangeRetentionLoan -> "a next-Change invalidator"
         | ResetInvalidationLoan
-        | ResetRetentionLoan -> "a reset invalidator"
+        | ResetRetentionLoan -> "reset"
         | RewindInvalidationLoan
-        | RewindRetentionLoan -> "a rewind invalidator"
+        | RewindRetentionLoan -> "rewound"
         | ReleaseInvalidationLoan
-        | ReleaseRetentionLoan -> "a release invalidator"
-        | GenerationBoundLoan -> "a generation bound"
+        | ReleaseRetentionLoan -> "released"
+        | _ -> "changed"
+
+    let private borrowKind =
+        function
+        | SharedLoan -> "a shared borrow"
+        | ExclusiveLoan -> "an exclusive borrow"
+        | BackingLoan -> "a borrow of its storage"
+        | InvalidationLoan
+        | NextChangeRetentionLoan -> "a borrow that ends when it is changed"
+        | ResetInvalidationLoan
+        | ResetRetentionLoan -> "a borrow that ends when it is reset"
+        | RewindInvalidationLoan
+        | RewindRetentionLoan -> "a borrow that ends when it is rewound"
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> "a borrow that ends when it is released"
+        | GenerationBoundLoan -> "a borrow bound to its current generation"
 
     let private rank (conflict: BorrowConflict) =
         match conflict.LoanKind with
@@ -77,6 +120,16 @@ module internal MirSourceDiagnostics =
         | BackingLoan -> 3
         | _ -> 4
 
+    let private crossingText =
+        function
+        | NoSendRequired
+        | ThreadLocalRequired -> "must stay on the thread that holds it"
+        | NoSuspendRequired -> "must not be held while the function is suspended"
+        | StableAddressRequired -> "must keep a stable address"
+        | SendRequired -> "must be able to move to another thread"
+        | ShareRequired
+        | SyncRequired -> "must be shareable between threads"
+
     // One span keeps the first label that claims it, so a declaration that is also the
     // borrow site is not listed twice.
     let private related (spans: (TextRange option * string) list) =
@@ -84,34 +137,29 @@ module internal MirSourceDiagnostics =
         |> List.choose (fun (range, label) -> range |> Option.map (fun span -> { Span = span; Label = label }))
         |> List.distinctBy _.Span
 
-    /// One SEM202 per conflicting activation of one borrowed item, using its most specific loan.
-    /// The primary span is the activation; the borrow, the later use and the places are labelled.
-    let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+    let private borrowDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
         conflicts
         |> List.groupBy (fun sourced -> sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
         |> List.map (fun (_, grouped) ->
             let sourced = grouped |> List.minBy (_.Borrow >> rank)
             let conflict = sourced.Borrow
             let origins = sourced.BorrowOrigins
-            let sourceName = placeName source origins.SourceOrigin
-            let itemName = placeName source origins.ItemOrigin
-            let operation = conflictName conflict.LoanKind
-            let sourceText = quoted "the borrowed place" sourceName
-            let itemText = quoted "the borrowed item" itemName
+            let sourceText = quoted "the borrowed place" (nameIn tokens origins.SourceOrigin)
+            let itemText = quoted "the borrowed value" (nameIn tokens origins.ItemOrigin)
+            let verb = conflictVerb conflict.LoanKind
 
             let backings =
                 origins.BackingOrigins
                 |> List.map (fun origin ->
-                    let backing = quoted "this place" (placeName source origin)
-                    origin, $"{backing} backs {itemText}")
+                    let backing = quoted "this place" (nameIn tokens origin)
+                    origin, $"{backing} holds the storage {itemText} borrows")
 
             { Id = "SEM202"
               Category = Semantic
               Stage = "borrow"
               FileId = Some(Text.fileId source)
               Range = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
-              Message =
-                $"conflicting {operation} on source place {sourceText} while yielded item {itemText} remains live"
+              Message = $"{sourceText} is {verb} here while {itemText}, which borrows from it, is still live"
               Related =
                 related (
                     [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
@@ -121,21 +169,18 @@ module internal MirSourceDiagnostics =
                     @ backings
                 )
               Notes =
-                [ $"{itemText} holds {loanName conflict.LoanKind} on {sourceText}; the {operation} here ends it"
+                [ $"{itemText} holds {borrowKind conflict.LoanKind} of {sourceText}"
                   + (if origins.WitnessUseOrigin.IsSome then
-                         $" while {itemText} is still used"
+                         $"; end that use of {itemText} before {sourceText} is {verb}"
                      else
-                         $" while {itemText} is live") ] })
-        |> Diagnostics.order
+                         "") ] })
 
-    /// One SEM349 per value and suspension. The primary span is the suspension; the value's
-    /// declaration is labelled.
-    let suspensionDiagnostics (source: SourceText) (conflicts: SourcedSuspensionConflict list) =
+    let private suspensionDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedSuspensionConflict list) =
         conflicts
         |> List.distinctBy (fun sourced ->
             sourced.ValueOrigin, sourced.SuspensionOrigin, sourced.Suspension.Requirement)
         |> List.map (fun sourced ->
-            let name = placeName source sourced.ValueOrigin
+            let name = nameIn tokens sourced.ValueOrigin
             let value = quoted "a value" name
             let theValue = quoted "the value" name
 
@@ -148,7 +193,7 @@ module internal MirSourceDiagnostics =
                     $"{value} is borrowed across this await without a backing that stays valid while the function is suspended",
                     "end the borrow before the await, or borrow from a place that outlives the suspension"
                 | ContextRequirement fact ->
-                    $"{value} requires {fact} context, which this await does not preserve",
+                    $"{value} {crossingText fact}, which this await does not guarantee",
                     "finish using the value before the await"
 
             { Id = "SEM349"
@@ -159,19 +204,69 @@ module internal MirSourceDiagnostics =
               Message = message
               Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
               Notes = [ note ] })
+
+    // The producer names the rule and its point or function, but no witness pair, so the
+    // diagnostic says what the rule is and where; the witness spans are a later refinement.
+    let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
+        violations
+        |> List.map (fun sourced ->
+            let functionName =
+                quoted "a closure" (functionNameIn tokens sourced.EnclosingFunctionOrigin)
+
+            let id, message, advice =
+                match sourced.Violation.Rule with
+                | UnwitnessedBorrowConflict ->
+                    "SEM202",
+                    $"a borrowed value in {functionName} is still live when what it borrows from is changed",
+                    "end the borrow before the conflicting change"
+                | UnprovenCrossingRequirement ->
+                    "SEM350",
+                    $"a value in {functionName} crosses a thread or task boundary without proof that it may",
+                    "cross only values whose type allows the crossing, or keep the value on this side"
+                | BorrowedResultEscape ->
+                    "SEM351",
+                    $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives what it borrows from",
+                    $"return or store an owned value, or declare the relation in the signature of {functionName}"
+                | FallibleTakeOwnerEscape ->
+                    "SEM352",
+                    $"an owner taken by a fallible call in {functionName} is still live when the call fails",
+                    "every failure path must return, transfer, discharge or commit the taken owner"
+                | UndeclaredBoundaryEvent ->
+                    "SEM353",
+                    $"{functionName} invalidates a borrowed parameter through a call, but its signature does not declare that invalidation",
+                    $"declare it with `invalidated_by(...)` on {functionName}, or stop invalidating the parameter"
+
+            { Id = id
+              Category = Semantic
+              Stage = "borrow"
+              FileId = Some(Text.fileId source)
+              Range = sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
+              Message = message
+              Related = related [ sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
+              Notes =
+                [ advice
+                  "the precise spans of the borrow and the conflicting operation for this rule are not yet reported (tracked as DIAG-003)" ] })
+
+    /// SEM202 per conflicting activation of one borrowed item, using its most specific loan.
+    /// The primary span is the activation; the borrow, the later use and the places are labelled.
+    let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+        borrowDiagnosticsWith (tokensOf source) source conflicts |> Diagnostics.order
+
+    /// The user diagnostics of a located source violation, ordered for presentation.
+    let violationDiagnostics source (violation: LocatedSourceViolation) =
+        let tokens = tokensOf source
+
+        borrowDiagnosticsWith tokens source violation.LocatedBorrows
+        @ suspensionDiagnosticsWith tokens source violation.LocatedSuspensions
+        @ ruleDiagnosticsWith tokens source violation.LocatedRules
         |> Diagnostics.order
 
-    /// The user diagnostics of a source violation, ordered for presentation.
-    let violationDiagnostics source (violation: MirSourceViolation) =
-        borrowDiagnostics source violation.Borrows
-        @ suspensionDiagnostics source violation.Suspensions
-        |> Diagnostics.order
-
-    /// The compiler failure for a MIR rejection of the package whose source is `source`.
-    let failure source =
+    /// The compiler failure for a MIR rejection of the package whose source is `source` and
+    /// whose SemanticGeneric body is `generic`.
+    let failure source generic =
         function
         | SourceViolation violation ->
-            match violationDiagnostics source violation with
+            match violationDiagnostics source (Pipeline.locateSourceViolation generic violation) with
             | [] -> CompilerInvariantFailure violation.VerifierProblem
             | diagnostics -> UserDiagnostics diagnostics
         | InvariantViolation problem -> CompilerInvariantFailure problem

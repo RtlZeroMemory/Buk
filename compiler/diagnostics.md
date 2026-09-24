@@ -44,25 +44,30 @@ or "'first' is used later here"; the primary span is where the rule is broken.
 
 ### MIR rejection classification
 
-MIR admission rejects a body with a `MirRejection`. The producer classifies it;
-no consumer classifies a rejection by its message text.
+MIR admission rejects a body with a `MirRejection`. The producer classifies it by
+the rule that fails; no consumer classifies a rejection by its message text. A
+rule is user-caused when a program can break it; a user-caused rule is always a
+user diagnostic (exit code 1), whether or not its producer has witness spans.
 
-| Producer | Condition | Classification | User diagnostic |
+| Rule family | Producer | Classification | User diagnostic and anchor |
 | --- | --- | --- | --- |
-| Boundary borrow solver (`MirBorrow`) | The relation solver reports conflicting loans, accesses or invalidated backing, with witnesses | Source violation | `SEM202` at the conflicting activation; related spans label the borrow, the later use, the borrowed place, the borrowed item and any backing |
-| Boundary borrow solver | A value must cross a suspension without NoSuspend freedom, retained backing or the required resume context | Source violation | `SEM349` at the statement that suspends; the value's declaration is labelled |
-| Async frame planner (`MirAsync`) | A NoSuspend value is live across an await point | Source violation | `SEM349`, as above |
-| Boundary borrow solver | A problem with no conflict or suspension witness (for example an unproven crossing requirement, an escaping borrowed result, or a work-limit cutoff) | Invariant | none |
-| Every other verifier, transform and authority check | Any rejection | Invariant | none |
+| Conflicting loan, access or invalidated backing, with a witness pair | Boundary borrow solver (`MirBorrow`) | User | `SEM202` at the conflicting activation; related spans label the borrow, the later use, the borrowed place, the borrowed value and any backing |
+| Conflicting loan, access or invalidated backing, without a witness pair (for example a Thread Scope parent change while a child borrows) | Boundary borrow solver | User | `SEM202` at the conflict's statement, otherwise the enclosing function |
+| A value held across a suspension without NoSuspend freedom, a retained backing or the required resume context | Boundary borrow solver; async frame planner (`MirAsync`) | User | `SEM349` at the statement that suspends; the value's declaration is labelled |
+| A crossing requirement without proof of the crossing fact | Boundary borrow solver | User | `SEM350` at the crossing statement |
+| A borrowed value escaping into storage, a result or a failure without an authenticated relation | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
+| An owner taken by a fallible call still live on its failure edge | Flow verifier (`MirFlowVerification`) | User | `SEM352` at the failing exit |
+| A call's invalidation of a parameter that the enclosing contract does not declare | Boundary event authentication (`MirBorrow`) | User | `SEM353` at the call |
+| Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
 
-A source violation carries the solver's structured conflicts with their source
-ranges, resolved against the body the verifier checked; the host renders them
-with names read from the declaration ranges. An invariant is reported as an
-internal compiler error: the CLI prints the verifier's text, says that the
-failure is a compiler bug whether or not the program is valid, and exits with
-code 5. A user-caused rule that reaches MIR without a witness is an invariant
-until its producer supplies one; such a rule belongs to an earlier stage's
-diagnostics.
+A rejection with both user-caused and invariant problems in one function
+reports the user-caused ones. Witnesses are located against the SemanticGeneric
+body, whose application table maps every instantiated function and local back to
+its source, so a violation inside a generic instance is reported in the generic's
+source. A diagnostic without witness spans names its function and notes that the
+precise spans are not yet reported. An invariant is reported as an internal
+compiler error: the CLI prints the verifier's text and a note that the failure is
+a compiler bug to report, and exits with code 5.
 
 Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot

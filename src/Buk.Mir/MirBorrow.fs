@@ -44,7 +44,30 @@ type private BorrowStoreGraph =
 
 // Recovery shares one diagnostic cell and memo tables across the original function
 // invocation. A failed query keeps precisely the original partial/negative cache entry.
-type private BorrowRecoveryProblem = { mutable Problem: string option }
+// `Rule` classifies `Problem` as a user-caused rule; every write goes through
+// RecoveryProblem, so a later invariant problem always clears an earlier rule.
+type private BorrowRecoveryProblem =
+    { mutable Problem: string option
+      mutable Rule: MirRuleViolation option }
+
+[<RequireQualifiedAccess>]
+module private RecoveryProblem =
+    /// Records an invariant problem, or clears the problem.
+    let set (state: BorrowRecoveryProblem) problem =
+        state.Problem <- problem
+        state.Rule <- None
+
+    /// Records a user-caused rule violation with its verifier text.
+    let setRule (state: BorrowRecoveryProblem) rule problem =
+        state.Problem <- Some problem
+        state.Rule <- Some rule
+
+/// The witnesses of one function's boundary check: borrow conflicts and suspension
+/// crossings with witness pairs, and user-caused rules reported without one.
+type internal BoundaryWitnesses =
+    { Borrows: BorrowConflict list
+      Suspensions: SuspensionConflict list
+      Rules: MirRuleViolation list }
 
 type private BorrowOwnerPathState =
     { mutable Work: int
@@ -1015,7 +1038,27 @@ module internal MirBorrow =
                     addConflict error point loan lastUse
                 | _ -> ()
 
-        problem, (conflicts |> Seq.toList, suspensionConflicts |> Seq.toList)
+        // A conflicting loan, access or invalidated backing and an unproven crossing are
+        // the program's errors even when the solver pairs no witness with them; they are
+        // reported at their point. Structural relation errors remain invariants.
+        let rules =
+            solution.Errors
+            |> List.choose (function
+                | UnsatisfiedCrossingDemand(point, _, _) -> Some(UnprovenCrossingRequirement, point)
+                | ConflictingLoans(point, _, _)
+                | ConflictingAccess(point, _, _)
+                | InvalidatedLiveBacking(point, _, _) when conflicts.Count = 0 -> Some(UnwitnessedBorrowConflict, point)
+                | _ -> None)
+            |> List.distinct
+            |> List.map (fun (rule, point) ->
+                { Rule = rule
+                  FunctionId = function'.FunctionId
+                  Location = pointIds |> Seq.tryFind (fun pair -> pair.Value = point) |> Option.map _.Key })
+
+        problem,
+        { Borrows = conflicts |> Seq.toList
+          Suspensions = suspensionConflicts |> Seq.toList
+          Rules = rules }
 
     let rec private place (typeDefinitions: Map<TypeId, MirTypeDefinition>) projections (value: MirValue) =
         match value.Kind with
@@ -1394,7 +1437,9 @@ module internal MirBorrow =
         state.Work <- state.Work + amount
 
         if state.Work > QueryLimits.defaults.MaxMirWork then
-            recoveryProblem.Problem <- Some "MIR061 stable owner paths exceed the bounded work limit"
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR061 stable owner paths exceed the bounded work limit"
+
             state.Cutoff <- true
 
         not state.Cutoff
@@ -1411,7 +1456,9 @@ module internal MirBorrow =
 
         let rec paths visiting typeId =
             if not (chargeOwnerPaths 1) || Set.count visiting > QueryLimits.defaults.MaxDepth then
-                recoveryProblem.Problem <- Some "MIR061 stable owner paths exceed the bounded work limit"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 stable owner paths exceed the bounded work limit"
+
                 state.Cutoff <- true
                 []
             elif not (stableOwnerTypes.Contains typeId) || Set.contains typeId visiting then
@@ -1466,8 +1513,8 @@ module internal MirBorrow =
                 work <- work + 1
 
                 if work > QueryLimits.defaults.MaxMirWork then
-                    recoveryProblem.Problem <-
-                        Some "MIR061 stable backing cycle recovery exceeds the bounded work limit"
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 stable backing cycle recovery exceeds the bounded work limit"
 
                     repeated <- true
                 else
@@ -1505,7 +1552,9 @@ module internal MirBorrow =
                 work > QueryLimits.defaults.MaxMirWork
                 || Set.count visiting > QueryLimits.defaults.MaxDepth
             then
-                recoveryProblem.Problem <- Some "MIR061 stable backing recovery exceeds the bounded work limit"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 stable backing recovery exceeds the bounded work limit"
+
                 None
             else
                 match value.Kind with
@@ -1555,8 +1604,8 @@ module internal MirBorrow =
                         | Some { Kind = MirOwnedArray _ }, Some(MirSystemBoxAllocate _) when selection.IsEmpty ->
                             if allocationRepeats graph (point predecessor block.Instructions.Length) then
                                 if recoveryProblem.Problem.IsNone then
-                                    recoveryProblem.Problem <-
-                                        Some "MIR061 repeated allocation cannot establish stable backing identity"
+                                    RecoveryProblem.set recoveryProblem
+                                    <| Some "MIR061 repeated allocation cannot establish stable backing identity"
 
                                 None
                             else
@@ -1632,7 +1681,9 @@ module internal MirBorrow =
                 elementDepth >= QueryLimits.defaults.MaxDepth
                 || elementStorageCache.Count >= QueryLimits.defaults.MaxMirWork
                 ->
-                recoveryProblem.Problem <- Some "MIR061 pointer payload recovery exceeds the bounded work limit"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 pointer payload recovery exceeds the bounded work limit"
+
                 None
             | _ ->
                 elementStorageCache.Add(key, None)
@@ -1764,7 +1815,9 @@ module internal MirBorrow =
                             fallback,
                             visiting
                         )
-                | None -> recoveryProblem.Problem <- Some "MIR061 pointer payload backing is not resolved at this read"
+                | None ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 pointer payload backing is not resolved at this read"
             | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _) ->
                 // Shared partitions preserve external backing, not the storage of
                 // the input descriptor. Recover its reaching origin at this point:
@@ -1836,8 +1889,8 @@ module internal MirBorrow =
                                     match destination with
                                     | Some destination when destination.Root = local ->
                                         if Set.contains target activeFunctions then
-                                            recoveryProblem.Problem <-
-                                                Some "MIR061 recursive callback store origin is not admitted"
+                                            RecoveryProblem.set recoveryProblem
+                                            <| Some "MIR061 recursive callback store origin is not admitted"
                                         else
                                             let path = destination.Projections
 
@@ -1888,8 +1941,8 @@ module internal MirBorrow =
                                                                     Set.add (at, local, selection) visiting
                                                                 )
                                                             | _ ->
-                                                                recoveryProblem.Problem <-
-                                                                    Some "MIR061 callback store origin is not admitted"
+                                                                RecoveryProblem.set recoveryProblem
+                                                                <| Some "MIR061 callback store origin is not admitted"
                                                         | None -> ()
                                             | None -> ()
                                     | _ -> ()
@@ -2508,9 +2561,11 @@ module internal MirBorrow =
                                         |> Option.iter (fun parent ->
                                             rehomeSharedLoanBacking parent (children |> Seq.toList))
                                 | None ->
-                                    recoveryProblem.Problem <-
-                                        Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
-                        | _ -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan.SplitAtMut source"
+                                    RecoveryProblem.set recoveryProblem
+                                    <| Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
+                        | _ ->
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 invalid MutableSpan.SplitAtMut source"
                     | MirBinary(operand, MirMutableSpanGetDisjointMut, _), Some issuePoint ->
                         match place [] operand, Map.tryFind loanValue.Type fixedArrays with
                         | Some source, Some { Length = KnownExtent length } when length <= uint64 System.Int32.MaxValue ->
@@ -2582,8 +2637,8 @@ module internal MirBorrow =
                                             loanKills.Add(loan, pointId)
                                             children.Add loan
                                         | None ->
-                                            recoveryProblem.Problem <-
-                                                Some "MIR061 GetDisjointMut result carrier is not retained"
+                                            RecoveryProblem.set recoveryProblem
+                                            <| Some "MIR061 GetDisjointMut result carrier is not retained"
 
                                     if kind = ExclusiveLoan then
                                         parentLoan
@@ -2606,12 +2661,14 @@ module internal MirBorrow =
                             // after const-K specialization.
                             ()
                         | Some _, Some { Length = DependentExtent _ } ->
-                            recoveryProblem.Problem <-
-                                Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
                         | Some _, Some _ ->
-                            recoveryProblem.Problem <-
-                                Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
-                        | _ -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan.GetDisjointMut source"
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
+                        | _ ->
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 invalid MutableSpan.GetDisjointMut source"
                     | MirUnary(MirMutableSpanNext, operand), Some issuePoint ->
                         match place [] operand with
                         | Some source ->
@@ -2713,10 +2770,14 @@ module internal MirBorrow =
                                         // authority and later Next calls cannot
                                         // revisit the yielded item.
                                         disjointLoans.Add(itemLoan, remainingLoan)
-                            | _ -> recoveryProblem.Problem <- Some "MIR061 partition Next source is not a mutable local"
+                            | _ ->
+                                RecoveryProblem.set recoveryProblem
+                                <| Some "MIR061 partition Next source is not a mutable local"
 
                             handledPartitionNext <- true
-                        | None -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan partition source"
+                        | None ->
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 invalid MutableSpan partition source"
                     | _ -> ()
 
                     match compilerKnownLoan loanValue, afterPoint with
@@ -2783,7 +2844,9 @@ module internal MirBorrow =
                                     sharedLoanBackings.Add(loan, backing)
 
                                 loanKills.Add(loan, pointId)
-                        | _ -> recoveryProblem.Problem <- Some "MIR061 invalid compiler-known view source"
+                        | _ ->
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 invalid compiler-known view source"
                     | _ -> ()
 
                 match resolvedCall value with
@@ -2841,7 +2904,9 @@ module internal MirBorrow =
                                 )
 
                                 loanKills.Add(guard, pointId)
-                        | _ -> recoveryProblem.Problem <- Some "MIR061 invalid imported boundary place"
+                        | _ ->
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 invalid imported boundary place"
 
                     let boundaryRelations = RelationDescriptor.relations relations
 
@@ -2868,8 +2933,8 @@ module internal MirBorrow =
                             match returnedExclusiveLoans.TryGetValue left, returnedExclusiveLoans.TryGetValue right with
                             | (true, leftLoan), (true, rightLoan) -> disjointLoans.Add(leftLoan, rightLoan)
                             | _ ->
-                                recoveryProblem.Problem <-
-                                    Some "MIR061 Disjoint targets must name authenticated exclusive results"
+                                RecoveryProblem.set recoveryProblem
+                                <| Some "MIR061 Disjoint targets must name authenticated exclusive results"
                         | _ -> ()
                 | _ -> ()
 
@@ -2916,7 +2981,9 @@ module internal MirBorrow =
                                     )
 
                                     loanKills.Add(guard, pointId)
-                            | _ -> recoveryProblem.Problem <- Some "MIR061 invalid imported boundary place"
+                            | _ ->
+                                RecoveryProblem.set recoveryProblem
+                                <| Some "MIR061 invalid imported boundary place"
 
                         for relation in RelationDescriptor.relations relations do
                             match relation with
@@ -2936,8 +3003,8 @@ module internal MirBorrow =
                                 with
                                 | (true, leftLoan), (true, rightLoan) -> disjointLoans.Add(leftLoan, rightLoan)
                                 | _ ->
-                                    recoveryProblem.Problem <-
-                                        Some "MIR061 Disjoint targets must name authenticated exclusive results"
+                                    RecoveryProblem.set recoveryProblem
+                                    <| Some "MIR061 Disjoint targets must name authenticated exclusive results"
                             | _ -> ()
                     | _ -> ()
             | _ -> ()
@@ -3025,6 +3092,16 @@ module internal MirBorrow =
         let recoveryProblem = recovery.Problem
         let point block index = recovery.PointIds[(block, index)]
         let place = place typeDefinitions
+
+        let violation rule location =
+            { Rule = rule
+              FunctionId = function'.FunctionId
+              Location = location }
+
+        let locationOf pointId =
+            recovery.PointIds
+            |> Seq.tryFind (fun pair -> pair.Value = pointId)
+            |> Option.map _.Key
 
         let appendPath typeId names place' =
             appendProjections typeDefinitions typeId names place'.Projections
@@ -3146,7 +3223,7 @@ module internal MirBorrow =
             RelationDescriptor.relations function'.Relations
             |> List.contains (InvalidatedBy(boundary, expected))
 
-        let authenticateCallEvents (hasReceiver, _, relations, _, arguments) =
+        let authenticateCallEvents pointId (hasReceiver, _, relations, _, arguments) =
             RelationDescriptor.relations relations
             |> List.iter (function
                 | InvalidatedBy(target, event) when target = eventPlace event ->
@@ -3154,20 +3231,23 @@ module internal MirBorrow =
                     |> Option.bind callerBoundary
                     |> Option.iter (fun boundary ->
                         if not (exportsEvent boundary event) then
-                            recoveryProblem.Problem <- Some "MIR064 boundary event effect was not exported")
+                            RecoveryProblem.setRule
+                                recoveryProblem
+                                (violation UndeclaredBoundaryEvent (locationOf pointId))
+                                "MIR064 boundary event effect was not exported")
                 | _ -> ())
 
         for pointId, _, instruction, roots in entries do
             roots
             |> List.collect values
-            |> List.iter (fun value -> directCall value |> Option.iter authenticateCallEvents)
+            |> List.iter (fun value -> directCall value |> Option.iter (authenticateCallEvents pointId))
 
             if instruction.IsNone then
                 blocks
                 |> Map.values
                 |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
                 |> Option.bind (fun block -> terminatorCall block.Terminator)
-                |> Option.iter authenticateCallEvents
+                |> Option.iter (authenticateCallEvents pointId)
 
         let returned =
             function'.Blocks
@@ -3209,9 +3289,9 @@ module internal MirBorrow =
                     function'
             with
             | None ->
-                recoveryProblem.Problem <-
-                    Some
-                        $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
+                RecoveryProblem.set recoveryProblem
+                <| Some
+                    $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
             | Some inferred ->
                 let declared = RelationDescriptor.relations function'.Relations
 
@@ -3301,13 +3381,13 @@ module internal MirBorrow =
                                     | _ -> false)
                             | _ -> false)
 
-                    recoveryProblem.Problem <-
-                        Some(
-                            if weakensSource then
-                                "MIR061 forwarded relation cannot weaken its source loan"
-                            else
-                                $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inferred={inferred}; declared={declared}"
-                        )
+                    RecoveryProblem.set recoveryProblem
+                    <| Some(
+                        if weakensSource then
+                            "MIR061 forwarded relation cannot weaken its source loan"
+                        else
+                            $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inferred={inferred}; declared={declared}"
+                    )
 
         let incompleteExclusiveSummary =
             let relations = RelationDescriptor.relations function'.Relations
@@ -3339,7 +3419,8 @@ module internal MirBorrow =
                     && not (declaredDisjoint leftTarget rightTarget)))
 
         if recoveryProblem.Problem.IsNone && incompleteExclusiveSummary then
-            recoveryProblem.Problem <- Some "MIR062 overlapping exclusive results lack Disjoint"
+            RecoveryProblem.set recoveryProblem
+            <| Some "MIR062 overlapping exclusive results lack Disjoint"
 
         let rec returnedPlaces path (value: MirValue) =
             match path, value.Kind with
@@ -3477,12 +3558,13 @@ module internal MirBorrow =
 
                 match forgedDisjoint, unauthenticated with
                 | true, _ ->
-                    recoveryProblem.Problem <-
-                        Some "MIR061 declared Disjoint is not produced by distinct exclusive loans"
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 declared Disjoint is not produced by distinct exclusive loans"
                 | false, Some(issue, carrier) ->
-                    recoveryProblem.Problem <-
-                        Some
-                            $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
+                    RecoveryProblem.setRule
+                        recoveryProblem
+                        (violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)))
+                        $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
                 | false, None -> ()
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
                 // Failure has no result-relation slot. Recover the actual backing
@@ -3516,8 +3598,10 @@ module internal MirBorrow =
                                         |> Option.exists (canCarryBorrow Set.empty))))))
 
                 if retainsBacking || carriesImportedLoan value then
-                    recoveryProblem.Problem <-
-                        Some "MIR061 borrowed failure cannot escape without an authenticated relation"
+                    RecoveryProblem.setRule
+                        recoveryProblem
+                        (violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)))
+                        "MIR061 borrowed failure cannot escape without an authenticated relation"
             | _ -> ()
 
     // Access construction consumes completed loan/export facts once, then freezes one
@@ -3602,8 +3686,8 @@ module internal MirBorrow =
                     reservationWork <- reservationWork + 1
 
                     if reservationWork > QueryLimits.defaults.MaxMirWork then
-                        recoveryProblem.Problem <-
-                            Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+                        RecoveryProblem.set recoveryProblem
+                        <| Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
                     elif not (stop current) then
                         Map.tryFind current adjacency
                         |> Option.defaultValue []
@@ -3647,8 +3731,8 @@ module internal MirBorrow =
                         reservationWork <- reservationWork + nested.Length
 
                         if reservationWork > QueryLimits.defaults.MaxMirWork then
-                            recoveryProblem.Problem <-
-                                Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
 
                         nested |> List.exists (fun value -> value.Kind = MirLoadLocal carrier)
 
@@ -3723,7 +3807,8 @@ module internal MirBorrow =
                 reservationWork <- reservationWork + 1
 
                 if reservationWork > QueryLimits.defaults.MaxMirWork then
-                    recoveryProblem.Problem <- Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
                 elif visited.Add at then
                     match Map.tryFind at terminatorsByPoint |> Option.flatten with
                     | Some(MirCheckedBinary(_, MirFixedArrayIndex, _, _, _, _)) ->
@@ -4305,6 +4390,7 @@ module internal MirBorrow =
         let conflicts = ResizeArray<BorrowConflict>()
 
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
+        let solverRules = ResizeArray<MirRuleViolation>()
 
         let crossingEvidence =
             crossingDemands
@@ -4326,7 +4412,7 @@ module internal MirBorrow =
                 || crossingDemands.Count > 0
                 || suspensionDemands.Count > 0)
         then
-            let solvedProblem, (solvedConflicts, solvedSuspensions) =
+            let solvedProblem, solved =
                 solveBoundaryLoans
                     function'
                     pointIds
@@ -4375,11 +4461,15 @@ module internal MirBorrow =
                       BackingsAfterMarks = []
                       Rewinds = [] }
 
-            recoveryProblem.Problem <- solvedProblem
-            conflicts.AddRange solvedConflicts
-            suspensionConflicts.AddRange solvedSuspensions
+            RecoveryProblem.set recoveryProblem <| solvedProblem
+            conflicts.AddRange solved.Borrows
+            suspensionConflicts.AddRange solved.Suspensions
+            solverRules.AddRange solved.Rules
 
-        recoveryProblem.Problem, (conflicts |> Seq.toList, suspensionConflicts |> Seq.toList)
+        recoveryProblem.Problem,
+        { Borrows = conflicts |> Seq.toList
+          Suspensions = suspensionConflicts |> Seq.toList
+          Rules = Seq.toList solverRules @ Option.toList recoveryProblem.Rule }
 
 
     // Carrier propagation and provenance rejection share the original issue buffers.
@@ -4609,7 +4699,7 @@ module internal MirBorrow =
             expandLoanSources issues imported guards state.NextLoan recoveryProblem.Problem
 
         state.NextLoan <- forwardedNextLoan
-        recoveryProblem.Problem <- forwardingProblem
+        RecoveryProblem.set recoveryProblem <| forwardingProblem
 
         for index = 0 to issues.Count - 1 do
             let issue, carriers = issues[index]
@@ -4698,9 +4788,11 @@ module internal MirBorrow =
             let calls = roots |> List.collect values |> List.choose directCall
 
             if List.exists conflictingArgumentAuthority calls then
-                recoveryProblem.Problem <- Some "MIR061 conflicting borrowed argument authority"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 conflicting borrowed argument authority"
             elif List.exists unsupportedBoundary calls then
-                recoveryProblem.Problem <- Some "MIR061 boundary relation requires dedicated import"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 boundary relation requires dedicated import"
             else
                 match
                     roots
@@ -4709,21 +4801,23 @@ module internal MirBorrow =
                         directCall value |> Option.filter (callDropsProvenance (ordinaryValue value)))
                 with
                 | Some call ->
-                    recoveryProblem.Problem <-
-                        Some
-                            $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"
+                    RecoveryProblem.set recoveryProblem
+                    <| Some
+                        $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"
                 | None -> ()
 
         for block in function'.Blocks do
             match terminatorCall block.Terminator with
             | Some call when conflictingArgumentAuthority call ->
-                recoveryProblem.Problem <- Some "MIR061 conflicting borrowed argument authority"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 conflicting borrowed argument authority"
             | Some call when unsupportedBoundary call ->
-                recoveryProblem.Problem <- Some "MIR061 boundary relation requires dedicated import"
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 boundary relation requires dedicated import"
             | Some call when callDropsProvenance (ordinaryTerminator block.Terminator) call ->
-                recoveryProblem.Problem <-
-                    Some
-                        $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"
+                RecoveryProblem.set recoveryProblem
+                <| Some
+                    $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"
             | _ -> ()
 
         for pointId, _, instruction, roots in entries do
@@ -4865,9 +4959,9 @@ module internal MirBorrow =
                 | _ -> false
 
             if not borrowedCalls.IsEmpty && not exactMaterialization then
-                recoveryProblem.Problem <-
-                    Some
-                        $"MIR061 borrowed result requires direct immutable storage in function #{FunctionId.value function'.FunctionId} at point {PointId.value pointId}"
+                RecoveryProblem.set recoveryProblem
+                <| Some
+                    $"MIR061 borrowed result requires direct immutable storage in function #{FunctionId.value function'.FunctionId} at point {PointId.value pointId}"
 
             let escapingStore =
                 match instruction with
@@ -4921,7 +5015,15 @@ module internal MirBorrow =
                                     source.Root = carrier.Root
                                     && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))))
                 then
-                    recoveryProblem.Problem <- Some $"MIR061 borrowed result cannot escape into {destination}"
+                    RecoveryProblem.setRule
+                        recoveryProblem
+                        { Rule = BorrowedResultEscape
+                          FunctionId = function'.FunctionId
+                          Location =
+                            recovery.PointIds
+                            |> Seq.tryFind (fun pair -> pair.Value = pointId)
+                            |> Option.map _.Key }
+                        $"MIR061 borrowed result cannot escape into {destination}"
             | _ -> ()
 
     let private collectSharedClaims
@@ -5103,7 +5205,7 @@ module internal MirBorrow =
         let carrierGuardIds = HashSet<LoanId>()
         let unprovenIndexSources = ResizeArray<Place>()
         let loanKills = ResizeArray<LoanId * PointId>()
-        let recoveryProblem: BorrowRecoveryProblem = { Problem = None }
+        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
 
         for predecessor in function'.Blocks do
             match initializationDescriptor typeDefinitions predecessor.Terminator with
@@ -5145,7 +5247,8 @@ module internal MirBorrow =
                         | _ -> false
 
                     if not materialized then
-                        recoveryProblem.Problem <- Some "MIR061 initializer result requires immediate immutable storage"
+                        RecoveryProblem.set recoveryProblem
+                        <| Some "MIR061 initializer result requires immediate immutable storage"
             | None -> ()
 
         let backingClaimByLocal =
@@ -5479,14 +5582,36 @@ module internal MirBorrow =
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Origin }
 
-    // The borrow solver is the producer that classifies its own rejection: a problem that
-    // comes with borrow or suspension witnesses is caused by the source program, and one
-    // without witnesses is a compiler invariant (compiler/diagnostics.md).
-    let rejection (body: UncheckedMir) problem (borrows: BorrowConflict list, suspensions: SuspensionConflict list) =
-        if borrows.IsEmpty && suspensions.IsEmpty then
+    let sourcedRuleViolation (body: UncheckedMir) (violation: MirRuleViolation) : SourcedRuleViolation =
+        let sourceFunction, _, sourcePoint = sourceOrigins body violation.FunctionId
+
+        { Violation = violation
+          PointOrigin = violation.Location |> Option.bind (sourcePoint true)
+          EnclosingFunctionOrigin =
+            body.FunctionOrigins
+            |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
+            |> Option.map _.Origin }
+
+    // Producers classify by the rule they check (compiler/diagnostics.md): a problem that
+    // comes with a borrow or suspension witness or a user-caused rule is the source
+    // program's; any other problem is a compiler invariant.
+    let rejection problem (witnesses: BoundaryWitnesses) =
+        if
+            witnesses.Borrows.IsEmpty
+            && witnesses.Suspensions.IsEmpty
+            && witnesses.Rules.IsEmpty
+        then
             InvariantViolation problem
         else
             SourceViolation
                 { VerifierProblem = problem
-                  Borrows = borrows |> List.map (sourcedBorrowConflict body)
-                  Suspensions = suspensions |> List.distinct |> List.map (sourcedSuspensionConflict body) }
+                  Borrows = witnesses.Borrows
+                  Suspensions = List.distinct witnesses.Suspensions
+                  Rules = List.distinct witnesses.Rules }
+
+    /// Locates a source violation's witnesses against the SemanticGeneric body, whose
+    /// application table maps every materialized function and local back to its source.
+    let locate (generic: UncheckedMir) (violation: MirSourceViolation) : LocatedSourceViolation =
+        { LocatedBorrows = violation.Borrows |> List.map (sourcedBorrowConflict generic)
+          LocatedSuspensions = violation.Suspensions |> List.map (sourcedSuspensionConflict generic)
+          LocatedRules = violation.Rules |> List.map (sourcedRuleViolation generic) }

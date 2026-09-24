@@ -5,8 +5,8 @@
 | Lane | C |
 | Minimum review tier | C (binder recovery, projection attribution) |
 | Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) |
-| Unblocks | TRY-MARKER-001 fix-its, LSP, faster agent iteration |
-| Decisions | P2, D11 |
+| Unblocks | LSP, faster agent iteration |
+| Decisions | P2, D11, DG1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -57,9 +57,50 @@ residuals deferred by the 2026-09-24 reviews are closed at their owners.
    (`SemanticDiagnosticV1.Related`) still carries bare ranges. Carry the label
    through the service schema.
 
+Witness spans for the user-caused MIR rules that DIAG-002 reports at a coarse
+anchor (decision DG1). Each producer supplies the specific spans (the borrow, the
+conflicting operation, the escape or the failing call), and the pinned tests flip
+from the coarse anchor to those spans.
+
+8. **Unwitnessed borrow conflicts (`SEM202`).** The relation solver reports
+   `ConflictingLoans`/`ConflictingAccess`/`InvalidatedLiveBacking` without a
+   witness pair for Thread Scope captures, so the diagnostic names only the
+   function and the conflict's statement. Pair the witness at the solver.
+   Regressions: `ThreadBoundaryTests` (live mutable child, overlapping siblings)
+   and `ThreadScopeNativeTests` (SplitAtMut `same-half` and `parent-write`).
+9. **Unproven crossing requirement (`SEM350`).** Name the value and the crossing
+   fact it lacks. Regression: `tests/corpus/fail/diagnostics/unproven-crossing-requirement.buk`.
+10. **Borrowed value escape (`SEM351`).** Name the escaping value, the place it is
+    stored in (or the exit) and the place it borrows from. Regressions:
+    `NativePublishedReaderTests` (stored backing, whole Change storage) and
+    `NativeIoCopyTests` (Writer retention), source and source-free.
+11. **Fallible Take owner escape (`SEM352`).** Name the taken owner and the
+    fallible call whose failure edge keeps it live. Regressions:
+    `NativeExecutionTests` and `ThreadCrossingTests` (`later argument failure
+    rejects an unprotected block capture`).
+12. **Undeclared parameter invalidation (`SEM353`).** Name the parameter and the
+    event, and offer the `invalidated_by(...)` relation as a fix. Regression:
+    `tests/corpus/fail/diagnostics/undeclared-parameter-invalidation.buk`.
+13. **Source-free parity for imported places.** A consumer that writes
+    `let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut());`
+    against published `Borrow`/`Exclusive` fails with the invariant "MIR061
+    invalid imported boundary place" (`ProjectionExecutionTests`, `real bound
+    package projects and compiles source-free through stable contracts`). The
+    imported place must round-trip so the consumer gets the same user
+    diagnostic as a with-source build of the same program; until then the
+    internal compiler error is the honest report.
+14. **Relation-inference failures.** "MIR062 invalid inferred relation summary …
+    inference failed" (`NativeIoTests`, `owned paths construct losslessly and
+    compose through borrowed file views`) is an inference limitation until shown
+    otherwise. Decide whether any such case is a user contract violation; if so,
+    report a user diagnostic that says what to change, and keep the rest as
+    invariants.
+
 ## Acceptance
 
 - A file with one syntax error still reports an unrelated type error elsewhere.
+- Every user-caused MIR rule in the `compiler/diagnostics.md` classification
+  table reports its witness spans, not only its function.
 - `bukc explain` prints entries for the covered codes.
 - Root diagnostics render without re-reading the root source.
 - The D11 and PRJ032 regressions pass in both shapes.

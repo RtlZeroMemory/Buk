@@ -22,6 +22,19 @@ open Buk.Project
 open Xunit
 
 module internal RuntimeSupport =
+    /// A user-caused MIR rule reported without a witness pair: one or more diagnostics, all
+    /// with the rule's ID, a source range, the enclosing function's source name (or "a
+    /// closure") and no internal identity.
+    let expectUserRule (id: string) (functionName: string) (diagnostics: Buk.Semantics.Diagnostic list) =
+        Assert.NotEmpty diagnostics
+
+        for diagnostic in diagnostics do
+            Assert.Equal(id, diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome, $"{id} has no source range")
+            Assert.Contains(functionName, diagnostic.Message)
+            Assert.DoesNotContain("#", diagnostic.Message)
+            Assert.DoesNotContain("MIR0", diagnostic.Message)
+
     /// The usual exit-code check for the run variants: the program must exit with `expected`.
     let expectExit (expected: int) (actual: int) = Assert.Equal(expected, actual)
 

@@ -5,15 +5,17 @@
 | Lane | C |
 | Minimum review tier | C (MIR/borrow reporting) |
 | Depends on | the 2026-09-24 reconciliation (DIAG-001 part: path:line:col rendering, expected/found types, cascade suppression, JSON diagnostics) |
-| Unblocks | DIAG-003, VERIFY-CONSOLIDATE-001 (moves the borrow check with its classification), TRY-MARKER-001 fix-its, LSP |
-| Decisions | P2 |
+| Unblocks | DIAG-003, VERIFY-CONSOLIDATE-001 (moves the borrow check with its classification), LSP |
+| Decisions | P2, DG1 |
 | Profile | stdlib-core |
 | Status | landed |
 
 ## Goal
 
-Every user-caused error is a user diagnostic with a precise span, and the common
-mistakes read well.
+Every user-caused MIR error is a user diagnostic with a source span (precise
+where the producer has witnesses, the statement or function otherwise), and the
+common mistakes read well. Precise witness spans for the coarse cases are
+DIAG-003 work.
 
 ## Split
 
@@ -31,8 +33,11 @@ qualifiers versus generic parameters and the PRJ032 attribution residuals
    `compileSourceFreeModules`); other user errors, such as a lock guard live
    across `await`, surfaced as `infrastructure: MIR052 local #N` with exit 2 and
    no span. MIR admission now returns a `MirRejection` that its producer
-   classifies: the boundary borrow solver and the async frame planner return
-   source violations with located witnesses, and every other failure is an
+   classifies by the rule that fails (decision DG1): borrow conflicts (SEM202),
+   suspension crossings (SEM349), unproven crossings (SEM350), borrowed-value
+   escapes (SEM351), fallible Take owner escapes (SEM352) and undeclared
+   parameter invalidation (SEM353) are user diagnostics with exit code 1,
+   located against the SemanticGeneric source map; every other failure is an
    invariant, reported as an internal compiler error with a bug-report hint
    (exit 5). The string-equality routing is gone, and the classification table
    lives in `compiler/diagnostics.md`. VERIFY-CONSOLIDATE-001 moves the borrow
@@ -54,7 +59,9 @@ qualifiers versus generic parameters and the PRJ032 attribution residuals
 ## Acceptance
 
 - The lock-guard-across-`await` case gives a user diagnostic with a span and exit
-  code 1.
+  code 1, also inside a generic instance and for a `use` binding.
+- Every user-caused MIR rule family is a user diagnostic (exit 1) naming its
+  function; only invariants are internal compiler errors (exit 5).
 - No message contains `#<digits>` identities (regression test over the corpus).
 - A borrow conflict's related spans say what happened at each span.
 - Every `CommandLine.Flag` spelling is present in the parser tables.

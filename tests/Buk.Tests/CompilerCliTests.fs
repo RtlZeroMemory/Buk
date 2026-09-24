@@ -439,7 +439,7 @@ type CompilerCliTests() =
         Assert.Equal(1, exitCode)
 
         Assert.Contains(
-            $"{file}:9:5: SEM202 [borrow] conflicting reset on source place 'cell' while yielded item 'borrowed' remains live",
+            $"{file}:9:5: SEM202 [borrow] 'cell' is reset here while 'borrowed', which borrows from it, is still live",
             error
         )
 
@@ -635,24 +635,29 @@ type CompilerCliTests() =
             for option in command.Options @ command.RequiredOptions do
                 Assert.Contains(option, CommandLine.optionFlags)
 
+            for required in command.RequiredOptions do
+                Assert.Contains(required, command.Options)
+
             for switch in command.Switches do
                 Assert.Contains(switch, CommandLine.switchFlags)
 
-        // The parser recognizes every spelling: `help` accepts none but --diagnostics and
-        // --help, so any other flag is rejected as disallowed, never as unknown.
+        // The parser recognizes every spelling with its arity: `emit hir` accepts only the
+        // global --diagnostics and --help, so every other flag reaches the command check and
+        // is rejected as not accepted, never as unknown or as a missing value.
         for flag in CommandLine.allFlags do
             let spelling = CommandLine.spelling flag
 
             let arguments =
                 if CommandLine.optionFlags.Contains spelling then
-                    [| "help"; spelling; "json" |]
+                    [| "emit"; "hir"; "m"; spelling; "json" |]
                 else
-                    [| "help"; spelling |]
+                    [| "emit"; "hir"; "m"; spelling |]
 
-            match CommandLine.parse arguments with
-            | CommandLine.UsageError(message, _) -> Assert.DoesNotContain("unknown flag", message)
-            | CommandLine.Help
-            | CommandLine.Run _ -> ()
+            match flag, CommandLine.parse arguments with
+            | CommandLine.Flag.Diagnostics, CommandLine.Run _
+            | CommandLine.Flag.Help, CommandLine.Help -> ()
+            | _, CommandLine.UsageError(message, _) -> Assert.Equal($"'emit hir' does not accept '{spelling}'", message)
+            | _, outcome -> failwithf "%s: unexpected parse outcome %A" spelling outcome
 
     // Every non-diagnostic failure category has one exact JSON shape.
     [<Fact; Trait("Category", "NativeSpine")>]
@@ -687,6 +692,18 @@ type CompilerCliTests() =
             Program.failureJson noSources (CompilerInvariantFailure "MIR012 invalid block/local identity")
             |> parse
         )
+
+        // Human output and the exit code of an internal compiler error.
+        Assert.Equal(5, Program.exitCode (CompilerInvariantFailure "MIR012 invalid block/local identity"))
+
+        Assert.Equal<string list>(
+            [ "internal compiler error: MIR012 invalid block/local identity"
+              Program.InternalErrorHint ],
+            Program.humanFailure noSources (CompilerInvariantFailure "MIR012 invalid block/local identity")
+        )
+
+        Assert.Equal(1, Program.exitCode (UserDiagnostics []))
+        Assert.Equal(2, Program.exitCode (InfrastructureFailure "TOOL001 native linker was not found"))
 
         Assert.Equal<(string * string) list>(
             [ schema; "failure", "cancelled" ],

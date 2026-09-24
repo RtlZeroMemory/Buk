@@ -546,13 +546,16 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
               for saved in [ "bytes"; "bytes.Prefix(Partition)"; "bytes.Suffix(Partition)" ] do
                   source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
 
+        // The invalid sources escape from different functions; each diagnostic names its
+        // own, so the check pins only that a quoted source name precedes the rule text.
         for invalid in invalidSources do
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(CompilerInvariantFailure problem) -> Assert.Contains("MIR061", problem)
+            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "' escapes into" diagnostics
             | result -> failwithf "expected Writer source retention rejection, got %A" result
 
             match compile invalid with
-            | Error(ConsumerInvariant problem) -> Assert.Contains("MIR061", problem)
+            | Error(ConsumerDiagnostics diagnostics) ->
+                RuntimeSupport.expectUserRule "SEM351" "' escapes into" diagnostics
             | result -> failwithf "expected Writer published retention rejection, got %A" result

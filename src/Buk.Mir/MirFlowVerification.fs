@@ -18,7 +18,8 @@ type internal MirFlowState =
       Outgoing: Dictionary<BlockId * BlockId, Set<LocalId> * Set<MirValue * CaseId>>
       Queue: Queue<BlockId>
       Reached: HashSet<BlockId>
-      mutable Problem: string option }
+      mutable Problem: string option
+      mutable Rule: MirRuleViolation option }
 
 // Immutable inputs for local value retirement; no verifier/solver callback is retained.
 type internal MirOwnershipFacts =
@@ -259,7 +260,18 @@ module internal MirFlowVerification =
           Outgoing = Dictionary()
           Queue = Queue()
           Reached = HashSet()
-          Problem = problem }
+          Problem = problem
+          Rule = None }
+
+    // Every problem write goes through these two, so `Rule` always classifies the current
+    // `Problem`: an invariant problem clears an earlier user-caused rule.
+    let setProblem (state: MirFlowState) problem =
+        state.Problem <- problem
+        state.Rule <- None
+
+    let setRuleProblem (state: MirFlowState) rule problem =
+        state.Problem <- Some problem
+        state.Rule <- Some rule
 
     // Box/List availability must agree exactly at a join. Other ownership, assignment
     // and case facts intersect; enqueue only a new or changed incoming state.
@@ -284,7 +296,8 @@ module internal MirFlowVerification =
         match state.Incoming.TryGetValue target with
         | true, (knownAssigned, knownAvailable, knownFacts) ->
             if storageAvailable knownAvailable <> storageAvailable available then
-                state.Problem <- Some "MIR043 storage ownership differs across control-flow join"
+                setProblem state
+                <| Some "MIR043 storage ownership differs across control-flow join"
             else
                 let next =
                     Set.intersect knownAssigned assigned,
@@ -988,7 +1001,7 @@ module internal MirFlowVerification =
                     else
                         None
 
-                let boundaryProblem, boundaryConflicts =
+                let boundaryProblem, boundaryWitnesses =
                     verifyBoundaryLoans
                         builtins
                         constructors
@@ -1900,8 +1913,8 @@ module internal MirFlowVerification =
                             match instruction with
                             | MirDeclareLocal(local, _, _) ->
                                 if Set.contains local available && unresolvedLocalOwner facts local then
-                                    flowState.Problem <-
-                                        Some "MIR055 local declaration replaces an unresolved MustDrop owner"
+                                    setProblem flowState
+                                    <| Some "MIR055 local declaration replaces an unresolved MustDrop owner"
 
                                 assigned <- Set.remove local assigned
                                 available <- Set.remove local available
@@ -1917,7 +1930,7 @@ module internal MirFlowVerification =
                                 && unresolvedSnapshotTypes.Contains value.Type
                                 ->
                                 match verify block.Id assigned facts value with
-                                | Error value -> flowState.Problem <- Some value
+                                | Error value -> setProblem flowState <| Some value
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
@@ -1927,7 +1940,7 @@ module internal MirFlowVerification =
                                     || assigned.Contains local
                                     || Map.tryFind local locals <> Some value.Type
                                 then
-                                    flowState.Problem <- Some "MIR015 invalid Copy snapshot"
+                                    setProblem flowState <| Some "MIR015 invalid Copy snapshot"
                                 else
                                     match verify block.Id assigned facts value, ownership available value with
                                     | Ok(), Ok nextAvailable ->
@@ -1935,16 +1948,16 @@ module internal MirFlowVerification =
                                         available <- Set.add local nextAvailable
                                         facts <- factsAfterChanges value facts
                                     | Error error, _
-                                    | _, Error error -> flowState.Problem <- Some error
+                                    | _, Error error -> setProblem flowState <| Some error
                             | MirSnapshotLocal _ ->
-                                flowState.Problem <- Some "MIR015 unresolved or invalid Copy snapshot"
+                                setProblem flowState <| Some "MIR015 unresolved or invalid Copy snapshot"
                             | MirStoreLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) when
                                 local = owner
                                 && Map.tryFind local locals = Some builtins.Allocator
                                 && not (assigned.Contains local)
                                 ->
                                 match verify block.Id assigned facts value with
-                                | Error problem -> flowState.Problem <- Some problem
+                                | Error problem -> setProblem flowState <| Some problem
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
@@ -1952,8 +1965,8 @@ module internal MirFlowVerification =
                                 value.Type <> builtins.Allocator && Map.tryFind local locals = Some value.Type
                                 ->
                                 if not (claimInvokeOwners true value) then
-                                    flowState.Problem <-
-                                        Some "MIR046 owned invoke result requires one immediate disposition"
+                                    setProblem flowState
+                                    <| Some "MIR046 owned invoke result requires one immediate disposition"
                                 elif
                                     isBox value.Type
                                     && (assigned.Contains local
@@ -1961,13 +1974,13 @@ module internal MirFlowVerification =
                                             | MirLoadLocal _ -> true
                                             | _ -> false))
                                 then
-                                    flowState.Problem <- Some "MIR045 Box store requires a fresh owner"
+                                    setProblem flowState <| Some "MIR045 Box store requires a fresh owner"
                                 elif assigned.Contains local && not (mutableLocals.Contains local) then
-                                    flowState.Problem <- Some "MIR013 assignment requires mutable local"
+                                    setProblem flowState <| Some "MIR013 assignment requires mutable local"
                                 else
                                     match verify block.Id assigned facts value, ownership available value with
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
+                                    | _, Error value -> setProblem flowState <| Some value
                                     | Ok(), Ok nextAvailable ->
                                         assigned <- Set.add local assigned
                                         available <- Set.add local nextAvailable
@@ -2155,7 +2168,7 @@ module internal MirFlowVerification =
                                             | _ -> false
 
                                 if aggregateStoreAuthority.IsSome then
-                                    flowState.Problem <- aggregateStoreAuthority
+                                    setProblem flowState <| aggregateStoreAuthority
                                 elif
                                     (path.IsEmpty
                                      && (Map.tryFind local locals
@@ -2180,16 +2193,16 @@ module internal MirFlowVerification =
                                     || isBox value.Type
                                     || (isMustDrop Set.empty value.Type && not emptyUpdate)
                                 then
-                                    flowState.Problem <- Some "MIR057 invalid field store"
+                                    setProblem flowState <| Some "MIR057 invalid field store"
                                 else
                                     if not (claimInvokeOwners true value) then
-                                        flowState.Problem <-
-                                            Some "MIR046 owned field replacement requires one immediate disposition"
+                                        setProblem flowState
+                                        <| Some "MIR046 owned field replacement requires one immediate disposition"
 
                                     match verify block.Id assigned facts value, ownership available value with
                                     | Ok(), Ok nextAvailable when not (nextAvailable.Contains local) ->
-                                        flowState.Problem <-
-                                            Some "MIR057 field store destination was retired by its replacement"
+                                        setProblem flowState
+                                        <| Some "MIR057 field store destination was retired by its replacement"
                                     | Ok(), Ok nextAvailable ->
                                         available <- nextAvailable
 
@@ -2203,17 +2216,17 @@ module internal MirFlowVerification =
                                             facts <- Set.add (destination, caseId) facts
                                         | _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
+                                    | _, Error value -> setProblem flowState <| Some value
                             | MirEvaluate({ Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } as value) when
                                 expectedPhase = CodegenReady
                                 && (aggregateRetirementShape block instructionIndex local value.Type
                                     |> Option.isSome)
                                 && not (validAggregateRetirement facts instructionIndex local value.Type)
                                 ->
-                                flowState.Problem <- Some "MIR013 invalid retirement"
+                                setProblem flowState <| Some "MIR013 invalid retirement"
                             | MirEvaluate value when not (claimInvokeOwners false value) ->
-                                flowState.Problem <-
-                                    Some "MIR046 owned invoke result requires one immediate disposition"
+                                setProblem flowState
+                                <| Some "MIR046 owned invoke result requires one immediate disposition"
                             | MirEvaluate value when
                                 Map.tryFind value.Type typeDefinitions
                                 |> Option.exists (fun definition ->
@@ -2222,14 +2235,14 @@ module internal MirFlowVerification =
                                     | MirList _ -> true
                                     | _ -> false)
                                 ->
-                                flowState.Problem <- Some "MIR044 owned Box value cannot be discarded"
+                                setProblem flowState <| Some "MIR044 owned Box value cannot be discarded"
                             | MirEvaluate value ->
                                 match verify block.Id assigned facts value, ownership available value with
                                 | Ok(), Ok nextAvailable ->
                                     available <- nextAvailable
                                     facts <- factsAfterChanges value facts
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                             | MirRegisterCleanup(_, MirDeferredThunk(target, captures)) when
                                 expectedPhase <> Primitive && expectedPhase <> CodegenReady
                                 ->
@@ -2253,7 +2266,7 @@ module internal MirFlowVerification =
                                         captures
                                     ->
                                     ()
-                                | _ -> flowState.Problem <- Some "MIR048 invalid deferred thunk"
+                                | _ -> setProblem flowState <| Some "MIR048 invalid deferred thunk"
                             | MirRegisterCleanup(_, MirStaticCleanup(local, typeId, target)) when
                                 expectedPhase <> Primitive
                                 && expectedPhase <> CodegenReady
@@ -2311,7 +2324,7 @@ module internal MirFlowVerification =
                                 ->
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
-                                | Error error -> flowState.Problem <- Some error
+                                | Error error -> setProblem flowState <| Some error
                             | MirStorageReclaim(local, typeId) when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && Map.tryFind local locals = Some typeId
@@ -2321,7 +2334,7 @@ module internal MirFlowVerification =
                                 ->
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
-                                | Error error -> flowState.Problem <- Some error
+                                | Error error -> setProblem flowState <| Some error
                             | MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, cancellation, invokeCancellation) when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && List.forall assigned.Contains liveLocals
@@ -2339,13 +2352,13 @@ module internal MirFlowVerification =
                                 ->
                                 ()
                             | MirRegisterCleanup(_, MirStaticCleanup _) ->
-                                flowState.Problem <- Some "MIR013 invalid static cleanup"
+                                setProblem flowState <| Some "MIR013 invalid static cleanup"
                             | MirRegisterCleanup(_, MirIntrinsicCleanup _) ->
-                                flowState.Problem <- Some "MIR013 invalid intrinsic cleanup"
+                                setProblem flowState <| Some "MIR013 invalid intrinsic cleanup"
                             | MirRegisterCleanup(_, MirCallableCleanup _) ->
-                                flowState.Problem <- Some "MIR013 invalid callable cleanup"
-                            | MirRetireLocal _ -> flowState.Problem <- Some "MIR013 invalid retirement"
-                            | _ -> flowState.Problem <- Some "MIR013 invalid local instruction"
+                                setProblem flowState <| Some "MIR013 invalid callable cleanup"
+                            | MirRetireLocal _ -> setProblem flowState <| Some "MIR013 invalid retirement"
+                            | _ -> setProblem flowState <| Some "MIR013 invalid local instruction"
 
                         state.Assigned <- assigned
                         state.Available <- available
@@ -2417,45 +2430,50 @@ module internal MirFlowVerification =
                             match verify block.Id assigned facts value, outgoingOwnership available value with
                             | Ok(), Ok nextAvailable ->
                                 if missingChangeOwner nextAvailable then
-                                    flowState.Problem <-
-                                        Some "MIR032 borrowed non-Copy parameter requires restoration before return"
+                                    setProblem flowState
+                                    <| Some "MIR032 borrowed non-Copy parameter requires restoration before return"
                                 elif hasUnreclaimedStorage nextAvailable then
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
                                 elif hasUnresolvedOwner facts false nextAvailable then
-                                    flowState.Problem <- Some "MIR055 MustDrop owner escapes return"
+                                    setProblem flowState <| Some "MIR055 MustDrop owner escapes return"
                             | Error value, _
-                            | _, Error value -> flowState.Problem <- Some value
+                            | _, Error value -> setProblem flowState <| Some value
                         | Some(MirFail value) when function'.FailureType = Some value.Type ->
                             match verify block.Id assigned facts value, outgoingOwnership available value with
                             | Ok(), Ok nextAvailable when missingChangeOwner nextAvailable ->
-                                flowState.Problem <-
-                                    Some "MIR032 borrowed non-Copy parameter requires restoration before failure"
+                                setProblem flowState
+                                <| Some "MIR032 borrowed non-Copy parameter requires restoration before failure"
                             | Ok(), Ok nextAvailable when hasUnreclaimedStorage nextAvailable ->
-                                flowState.Problem <-
-                                    Some
-                                        $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
+                                setProblem flowState
+                                <| Some
+                                    $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
                             | Ok(), Ok nextAvailable when
                                 hasUnresolvedOwner facts true (Set.difference nextAvailable (protectedOwners block.Id))
                                 ->
-                                flowState.Problem <- Some "MIR057 fallible Take owner escapes failure"
+                                setRuleProblem
+                                    flowState
+                                    { Rule = FallibleTakeOwnerEscape
+                                      FunctionId = function'.FunctionId
+                                      Location = Some(block.Id, block.Instructions.Length) }
+                                    "MIR057 fallible Take owner escapes failure"
                             | Ok(), Ok _ -> ()
                             | Error value, _
-                            | _, Error value -> flowState.Problem <- Some value
+                            | _, Error value -> setProblem flowState <| Some value
                         | Some MirPanic when missingChangeOwner available ->
                             let parameters =
                                 function'.Parameters
                                 |> List.map (fun parameter ->
                                     parameter.LocalId, Map.tryFind parameter.Type typeDefinitions |> Option.map _.Name)
 
-                            flowState.Problem <-
-                                Some
-                                    $"MIR032 borrowed non-Copy parameter requires restoration before Panic function={function'.FunctionId} parameters={parameters}"
+                            setProblem flowState
+                            <| Some
+                                $"MIR032 borrowed non-Copy parameter requires restoration before Panic function={function'.FunctionId} parameters={parameters}"
                         | Some MirPanic when hasUnreclaimedStorage available ->
-                            flowState.Problem <-
-                                Some
-                                    $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
+                            setProblem flowState
+                            <| Some
+                                $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
                         | Some MirPanic when
                             hasUnresolvedOwner facts false (Set.difference available (protectedOwners block.Id))
                             ->
@@ -2478,9 +2496,9 @@ module internal MirFlowVerification =
                                             None))
                                 |> String.concat ", "
 
-                            flowState.Problem <-
-                                Some
-                                    $"MIR055 MustDrop owner escapes panic in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}: {owners}"
+                            setProblem flowState
+                            <| Some
+                                $"MIR055 MustDrop owner escapes panic in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}: {owners}"
                         | Some MirPanic
                         | Some MirTrap -> ()
                         | _ -> invalidOp "controlled-exit verification requires an exit terminator"
@@ -2517,14 +2535,15 @@ module internal MirFlowVerification =
 
                         if flowState.Problem.IsNone then
                             if not (terminatorValues |> List.forall (claimInvokeOwners true)) then
-                                flowState.Problem <-
-                                    Some "MIR046 owned invoke result requires one immediate disposition"
+                                setProblem flowState
+                                <| Some "MIR046 owned invoke result requires one immediate disposition"
 
                         if flowState.Problem.IsNone then
                             let expected = Map.tryFind block.Id incomingInvokeOwners |> Option.defaultValue []
 
                             if expected |> List.exists (materializedInvokes.Contains >> not) then
-                                flowState.Problem <- Some "MIR046 owned invoke result lacks an immediate disposition"
+                                setProblem flowState
+                                <| Some "MIR046 owned invoke result lacks an immediate disposition"
 
                         let merge target (assigned, available, nextFacts) =
                             let nextFacts =
@@ -2570,8 +2589,8 @@ module internal MirFlowVerification =
                                         merge failure (assigned, nextAvailable, facts)
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
-                                | _ -> flowState.Problem <- Some "MIR037 invoke requires a failing function"
+                                    | _, Error value -> setProblem flowState <| Some value
+                                | _ -> setProblem flowState <| Some "MIR037 invoke requires a failing function"
                             | Some(MirInterfaceInvoke(subject,
                                                       interfaceId,
                                                       slot,
@@ -2632,11 +2651,11 @@ module internal MirFlowVerification =
                                             merge failure (assigned, nextAvailable, facts)
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
-                                        | _, Error value -> flowState.Problem <- Some value
+                                        | _, Error value -> setProblem flowState <| Some value
                                     | Some _ ->
-                                        flowState.Problem <- Some "MIR037 interface invoke requires a failing method"
-                                    | None -> flowState.Problem <- Some "MIR037 invalid interface invoke signature"
-                                | _ -> flowState.Problem <- Some "MIR037 interface invoke requires a failing method"
+                                        setProblem flowState <| Some "MIR037 interface invoke requires a failing method"
+                                    | None -> setProblem flowState <| Some "MIR037 invalid interface invoke signature"
+                                | _ -> setProblem flowState <| Some "MIR037 interface invoke requires a failing method"
                             | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization)) when
                                 expectedPhase <> Primitive
                                 && expectedPhase <> CodegenReady
@@ -2661,7 +2680,7 @@ module internal MirFlowVerification =
                                     |> Option.iter (fun panic -> merge panic (assigned, nextAvailable, facts))
                                 | Ok(), Ok _ -> ()
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                             | Some(MirSystemBoxAllocate(payloadType,
                                                         boxType,
                                                         arguments,
@@ -2690,7 +2709,7 @@ module internal MirFlowVerification =
                                     |> Option.iter (fun panic -> merge panic (assigned, nextAvailable, facts))
                                 | Ok(), Ok _ -> ()
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                             | Some(MirListReserve(receiver, additional, success, failure)) when
                                 expectedPhase <> Primitive
                                 && expectedPhase <> CodegenReady
@@ -2716,10 +2735,10 @@ module internal MirFlowVerification =
                                         merge success (assigned, nextAvailable, facts)
                                         merge failure (assigned, nextAvailable, facts)
                                     | Ok _ -> ()
-                                    | Error value -> flowState.Problem <- Some value
+                                    | Error value -> setProblem flowState <| Some value
                                 | Error value, _, _
                                 | _, Error value, _
-                                | _, _, Error value -> flowState.Problem <- Some value
+                                | _, _, Error value -> setProblem flowState <| Some value
                             | Some(MirSystemListReserve(receiver, additional, success, failure)) when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && ids.Contains(BlockId.value success)
@@ -2744,10 +2763,10 @@ module internal MirFlowVerification =
                                         merge success (assigned, nextAvailable, facts)
                                         merge failure (assigned, nextAvailable, facts)
                                     | Ok _ -> ()
-                                    | Error value -> flowState.Problem <- Some value
+                                    | Error value -> setProblem flowState <| Some value
                                 | Error value, _, _
                                 | _, Error value, _
-                                | _, _, Error value -> flowState.Problem <- Some value
+                                | _, _, Error value -> setProblem flowState <| Some value
                             | Some(MirSmallListAdd(receiver, added, success, failure)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
@@ -2774,10 +2793,10 @@ module internal MirFlowVerification =
                                         merge success (assigned, successAvailable, facts)
                                         merge failure (assigned, nextAvailable, facts)
                                     | Ok _ -> ()
-                                    | Error value -> flowState.Problem <- Some value
+                                    | Error value -> setProblem flowState <| Some value
                                 | Error value, _, _
                                 | _, Error value, _
-                                | _, _, Error value -> flowState.Problem <- Some value
+                                | _, _, Error value -> setProblem flowState <| Some value
                             | Some(MirSmallListSet(receiver, index, value, success, failure)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
@@ -2809,12 +2828,12 @@ module internal MirFlowVerification =
                                             merge success (assigned, successAvailable, facts)
                                             merge failure (assigned, nextAvailable, facts)
                                         | Ok _ -> ()
-                                        | Error error -> flowState.Problem <- Some error
-                                    | Error error -> flowState.Problem <- Some error
+                                        | Error error -> setProblem flowState <| Some error
+                                    | Error error -> setProblem flowState <| Some error
                                 | Error error, _, _, _
                                 | _, Error error, _, _
                                 | _, _, Error error, _
-                                | _, _, _, Error error -> flowState.Problem <- Some error
+                                | _, _, _, Error error -> setProblem flowState <| Some error
                             | Some(MirCheckedBinaryFailure(left,
                                                            operation,
                                                            right,
@@ -2890,7 +2909,7 @@ module internal MirFlowVerification =
                                 | Ok(), Ok(), Ok _ -> ()
                                 | Error value, _, _
                                 | _, Error value, _
-                                | _, _, Error value -> flowState.Problem <- Some value
+                                | _, _, Error value -> setProblem flowState <| Some value
                             | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value panic)
@@ -2911,7 +2930,7 @@ module internal MirFlowVerification =
                                     merge panic (assigned, nextAvailable, facts)
                                 | Ok(), Ok _ -> ()
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                             | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value panic)
@@ -2931,7 +2950,7 @@ module internal MirFlowVerification =
                                     merge panic (assigned, nextAvailable, facts)
                                 | Ok(), Ok _ -> ()
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                             | Some(MirInvokeNoPanic(target, arguments, success)) when
                                 ids.Contains(BlockId.value success)
                                 && dedicatedEdge block.Id success
@@ -2958,15 +2977,15 @@ module internal MirFlowVerification =
                                         merge success (assigned, nextAvailable, facts)
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
+                                    | _, Error value -> setProblem flowState <| Some value
                                 | Some(_, _, _, failure) ->
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} failure={failure |> Option.map TypeId.value})"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} failure={failure |> Option.map TypeId.value})"
                                 | None ->
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} missing)"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} missing)"
                             | Some(MirInterfaceInvokeNoPanic(subject,
                                                              interfaceId,
                                                              slot,
@@ -3024,15 +3043,16 @@ module internal MirFlowVerification =
                                             merge success (assigned, nextAvailable, facts)
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
-                                        | _, Error value -> flowState.Problem <- Some value
+                                        | _, Error value -> setProblem flowState <| Some value
                                     | Some _ ->
-                                        flowState.Problem <-
-                                            Some "MIR003 non-panic invoke requires an infallible interface method"
+                                        setProblem flowState
+                                        <| Some "MIR003 non-panic invoke requires an infallible interface method"
                                     | None ->
-                                        flowState.Problem <- Some "MIR003 invalid non-panic interface invoke signature"
+                                        setProblem flowState
+                                        <| Some "MIR003 invalid non-panic interface invoke signature"
                                 | _ ->
-                                    flowState.Problem <-
-                                        Some "MIR003 non-panic invoke requires an infallible interface method"
+                                    setProblem flowState
+                                    <| Some "MIR003 non-panic invoke requires an infallible interface method"
                             | Some(MirInvokePanic(target, arguments, success, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value panic)
@@ -3064,8 +3084,10 @@ module internal MirFlowVerification =
                                         merge panic (assigned, nextAvailable, facts)
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
-                                | _ -> flowState.Problem <- Some "MIR039 panic invoke requires a panic-capable function"
+                                    | _, Error value -> setProblem flowState <| Some value
+                                | _ ->
+                                    setProblem flowState
+                                    <| Some "MIR039 panic invoke requires a panic-capable function"
                             | Some(MirInterfaceInvokePanic(subject,
                                                            interfaceId,
                                                            slot,
@@ -3131,21 +3153,21 @@ module internal MirFlowVerification =
                                                 merge panic (assigned, nextAvailable, facts)
                                             | Ok(), Ok _ -> ()
                                             | Error value, _
-                                            | _, Error value -> flowState.Problem <- Some value
+                                            | _, Error value -> setProblem flowState <| Some value
                                         | Some failureType ->
-                                            flowState.Problem <-
-                                                Some
-                                                    $"MIR039 panic invoke requires a panic-capable interface method (specialized failure #{TypeId.value failureType} slot=#{FunctionId.value slot} subject=#{TypeId.value subject})"
+                                            setProblem flowState
+                                            <| Some
+                                                $"MIR039 panic invoke requires a panic-capable interface method (specialized failure #{TypeId.value failureType} slot=#{FunctionId.value slot} subject=#{TypeId.value subject})"
                                     | None ->
-                                        flowState.Problem <- Some "MIR039 invalid panic interface invoke signature"
+                                        setProblem flowState <| Some "MIR039 invalid panic interface invoke signature"
                                 | Some((owner, _, method'), _) when owner = interfaceId ->
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR039 panic invoke requires a panic-capable interface method (invalid concrete target slot=#{FunctionId.value slot} subject=#{TypeId.value subject} failure={method'.FailureType |> Option.map TypeId.value})"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR039 panic invoke requires a panic-capable interface method (invalid concrete target slot=#{FunctionId.value slot} subject=#{TypeId.value subject} failure={method'.FailureType |> Option.map TypeId.value})"
                                 | _ ->
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR039 panic invoke requires a panic-capable interface method (unselected slot=#{FunctionId.value slot} interface=#{InterfaceId.value interfaceId})"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR039 panic invoke requires a panic-capable interface method (unselected slot=#{FunctionId.value slot} interface=#{InterfaceId.value interfaceId})"
                             | Some(MirInterfaceInvokeFailurePanic(subject,
                                                                   interfaceId,
                                                                   slot,
@@ -3212,15 +3234,15 @@ module internal MirFlowVerification =
                                             merge panic (assigned, nextAvailable, facts)
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
-                                        | _, Error value -> flowState.Problem <- Some value
+                                        | _, Error value -> setProblem flowState <| Some value
                                     | Some _ ->
-                                        flowState.Problem <-
-                                            Some "MIR039 panic invoke requires a failing panic-capable interface method"
+                                        setProblem flowState
+                                        <| Some "MIR039 panic invoke requires a failing panic-capable interface method"
                                     | None ->
-                                        flowState.Problem <- Some "MIR039 invalid panic interface invoke signature"
+                                        setProblem flowState <| Some "MIR039 invalid panic interface invoke signature"
                                 | _ ->
-                                    flowState.Problem <-
-                                        Some "MIR039 panic invoke requires a failing panic-capable interface method"
+                                    setProblem flowState
+                                    <| Some "MIR039 panic invoke requires a failing panic-capable interface method"
                             | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
@@ -3254,10 +3276,10 @@ module internal MirFlowVerification =
                                         merge panic (assigned, nextAvailable, facts)
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
+                                    | _, Error value -> setProblem flowState <| Some value
                                 | _ ->
-                                    flowState.Problem <-
-                                        Some "MIR039 panic invoke requires a failing panic-capable function"
+                                    setProblem flowState
+                                    <| Some "MIR039 panic invoke requires a failing panic-capable function"
                             | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && (failure |> Option.forall (BlockId.value >> ids.Contains))
@@ -3309,11 +3331,11 @@ module internal MirFlowVerification =
                                     | Ok(), Ok(), Ok _ -> ()
                                     | Error value, _, _
                                     | _, Error value, _
-                                    | _, _, Error value -> flowState.Problem <- Some value
+                                    | _, _, Error value -> setProblem flowState <| Some value
                                 | _ ->
-                                    flowState.Problem <-
-                                        Some
-                                            $"MIR079 invalid callable invoke contract type #{TypeId.value callable.Type}"
+                                    setProblem flowState
+                                    <| Some
+                                        $"MIR079 invalid callable invoke contract type #{TypeId.value callable.Type}"
                             | Some(MirTryResult(result, okCase, success, errorCase, failure)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
@@ -3343,8 +3365,8 @@ module internal MirFlowVerification =
                                         merge failure (assigned, nextAvailable, Set.add (result, errorCase) facts)
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
-                                    | _, Error value -> flowState.Problem <- Some value
-                                | _ -> flowState.Problem <- Some "MIR038 invalid try Result edges"
+                                    | _, Error value -> setProblem flowState <| Some value
+                                | _ -> setProblem flowState <| Some "MIR038 invalid try Result edges"
                             | Some(MirGoto target) when ids.Contains(BlockId.value target) ->
                                 if propagate then
                                     merge target (assigned, available, facts)
@@ -3355,7 +3377,7 @@ module internal MirFlowVerification =
                                 ->
                                 match verify block.Id assigned facts condition, ownership available condition with
                                 | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | _, Error value -> setProblem flowState <| Some value
                                 | Ok(), Ok nextAvailable when propagate ->
                                     match condition.Kind with
                                     | MirCaseTest(receiver, caseId) ->
@@ -3371,7 +3393,7 @@ module internal MirFlowVerification =
                                         merge whenFalse (assigned, nextAvailable, facts)
                                 | Ok(), Ok _ -> ()
                             | Some MirUnreachable -> ()
-                            | None -> flowState.Problem <- Some "MIR014 block has no terminator"
+                            | None -> setProblem flowState <| Some "MIR014 block has no terminator"
                             | Some(MirInvoke(target, _, _, _)) ->
                                 let targetName =
                                     body.ImportedFunctions
@@ -3379,23 +3401,23 @@ module internal MirFlowVerification =
                                     |> Option.map _.Name
                                     |> Option.defaultValue "<local>"
 
-                                flowState.Problem <-
-                                    Some
-                                        $"MIR015 invalid {expectedPhase} failing invoke target {FunctionId.value target} {targetName} panic={panicFunctions.Contains target}"
+                                setProblem flowState
+                                <| Some
+                                    $"MIR015 invalid {expectedPhase} failing invoke target {FunctionId.value target} {targetName} panic={panicFunctions.Contains target}"
                             | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
-                                flowState.Problem <-
-                                    Some
-                                        $"MIR015 invalid {expectedPhase} failing panic invoke target {FunctionId.value target}"
+                                setProblem flowState
+                                <| Some
+                                    $"MIR015 invalid {expectedPhase} failing panic invoke target {FunctionId.value target}"
                             | Some(MirCallableInvoke(callable, _, _, _, _)) ->
-                                flowState.Problem <-
-                                    Some
-                                        $"MIR079 invalid {expectedPhase} callable invoke type #{TypeId.value callable.Type}"
+                                setProblem flowState
+                                <| Some
+                                    $"MIR079 invalid {expectedPhase} callable invoke type #{TypeId.value callable.Type}"
                             | Some(MirCheckedBinaryFailure(_, operation, _, _, _, _, _, _, _, _, _)) ->
-                                flowState.Problem <-
-                                    Some $"MIR015 invalid {expectedPhase} typed checked operation {operation}"
+                                setProblem flowState
+                                <| Some $"MIR015 invalid {expectedPhase} typed checked operation {operation}"
                             | _ ->
-                                flowState.Problem <-
-                                    Some $"MIR015 invalid {expectedPhase} terminator {block.Terminator}"
+                                setProblem flowState
+                                <| Some $"MIR015 invalid {expectedPhase} terminator {block.Terminator}"
 
                     for instructionIndex, instruction in block.Instructions |> List.indexed do
                         checkInstruction state instructionIndex instruction
@@ -3420,9 +3442,9 @@ module internal MirFlowVerification =
 
                         match Set.difference available joined |> Seq.tryFind (unresolvedLocalOwner facts) with
                         | Some local ->
-                            flowState.Problem <-
-                                Some
-                                    $"MIR055 MustDrop owner {LocalId.value local} in function {FunctionId.value function'.FunctionId} escapes edge {BlockId.value source}->{BlockId.value target}"
+                            setProblem flowState
+                            <| Some
+                                $"MIR055 MustDrop owner {LocalId.value local} in function {FunctionId.value function'.FunctionId} escapes edge {BlockId.value source}->{BlockId.value target}"
                         | None -> ()
 
                 if flowState.Problem.IsNone then
@@ -3440,6 +3462,13 @@ module internal MirFlowVerification =
                 // The boundary solver ran first and seeded the flow state, so its problem is
                 // the reported one; only the solver can classify it as a source violation.
                 match boundaryProblem, flowState.Problem with
-                | Some boundary, _ -> Error(rejection body boundary boundaryConflicts)
-                | None, Some value -> Error(InvariantViolation value)
+                | Some boundary, _ -> Error(rejection boundary boundaryWitnesses)
+                | None, Some value ->
+                    Error(
+                        rejection
+                            value
+                            { Borrows = []
+                              Suspensions = []
+                              Rules = Option.toList flowState.Rule }
+                    )
                 | None, None -> Ok()

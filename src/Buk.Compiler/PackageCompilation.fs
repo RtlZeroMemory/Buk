@@ -499,12 +499,13 @@ module internal PackageCompilation =
                     work.Queries.Measure(
                         "leaf-mir",
                         fun () ->
-                            Pipeline.lower builtins hir
-                            |> Pipeline.instantiateWithWork (checkMirWork work)
+                            let generic = Pipeline.lower builtins hir
+
+                            Pipeline.instantiateWithWork (checkMirWork work) generic
                             |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
-                            |> Result.mapError (MirSourceDiagnostics.failure snapshot.EntrySource)
+                            |> Result.mapError (MirSourceDiagnostics.failure snapshot.EntrySource generic)
                     )
                     |> Result.bind (fun mir ->
                         work.Queries.Measure(
