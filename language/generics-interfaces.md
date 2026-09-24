@@ -326,6 +326,9 @@ or intersecting normalized heads except the existing module-owned sealed
 specialization hierarchy with one proved parent and deterministic selection.
 The package DAG cannot replace overlap checks, including generic declarations
 within one package. No negative/open-ended constraint search proves separation.
+A conformance is published only in its declaring package's interface artifact;
+a package that imports it reaches it through that dependency and never
+republishes it, including conformances whose head is a builtin type.
 Source-free imports authenticate package/head/interface identities, closed
 dependencies and specialization records, and reject conflicting artifacts
 without rediscovering implementations. This consolidates existing law; broader
