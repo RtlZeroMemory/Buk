@@ -27,9 +27,9 @@ and evidenced.
 The foundation owns these files before issue-driven work begins. Each capability
 row has stable ID, state, owner, evidence IDs, and blockers;
 project state names current lane/goal; architecture rows name one production
-owner; roadmap rows name prerequisites; profiles name triggers, one root gate,
-conditional lanes, and receipt schema. Missing or contradictory truth blocks
-promotion rather than falling back to prose.
+owner; roadmap rows name prerequisites; profiles name the steps of each root
+gate. Missing or contradictory truth blocks promotion rather than falling back
+to prose.
 
 `activeGoal` plus the capability delivery states own implementation lifecycle.
 Project state has no redundant project-level `implementation` field.
@@ -123,7 +123,7 @@ publication, which GitHub records as the PR merge:
 ```text
 slice-start (worktree + slice/<id> branch from origin/main)
   -> implement, commit
-  -> focused S0/S1 checks (build, test -Affected, corpus)
+  -> focused S0/S1 checks (build, test -Affected, corpus, check)
   -> slice-pr (draft PR)
   -> tiered reviews, consolidated findings, fixes/rechecks
   -> truth reconciliation (ledgers, docs, spec status)
@@ -166,16 +166,15 @@ field. Promotion requires matching code/test proof, and reconciliation publishes
 ledgers, matrices, roadmap, and receipts atomically or leaves them unchanged.
 
 Every replacement follows [greenfield law](greenfield-rules.md). Validation
-follows [policy](validation-policy.md). All implemented terminal profiles run
-Markdown reference integrity and stale-contract checks so canonical code-policy
-links are part of the S3 tracked identity; reviewers check semantic ergonomics
-rather than replacing it with a brittle regex linter.
+follows [policy](validation-policy.md). Every profile runs `truth`, which
+includes Markdown link integrity, so canonical code-policy links are part of the
+S3 candidate; reviewers check semantic ergonomics rather than a regex linter.
 
 After two similar or migrating failures, freeze edits, map facts across stages,
 run bounded read-only inspections, reconcile centrally, change hypothesis, and
 resume focused.
 
-Handoff reports base/final identity, review-policy mode, issue/criteria, added/deleted owners,
+Handoff reports base/final identity, review tier, issue/criteria, added/deleted owners,
 implemented surface, diagnostics/tests, safety/projection, receipt,
 blockers/nonclaims, truth/roadmap movement, exact stale-reference searches, and
 for Buk-source changes the ergonomics review result plus any explicit power-road
@@ -211,11 +210,11 @@ its exact source, finish independent work and request only the missing input.
 ```powershell
 pwsh ./tools/buk.ps1 help
 pwsh ./tools/buk.ps1 context
-pwsh ./tools/buk.ps1 slice-start -Slice SCALAR-001
-pwsh ./tools/buk.ps1 status
-pwsh ./tools/buk.ps1 diff
-pwsh ./tools/buk.ps1 identity
+pwsh ./tools/buk.ps1 slice-start -SliceId SCALAR-001
+pwsh ./tools/buk.ps1 build
 pwsh ./tools/buk.ps1 test -Affected
+pwsh ./tools/buk.ps1 check
+pwsh ./tools/buk.ps1 identity
 pwsh ./tools/buk.ps1 test -Filter 'Category=NativeSpine'
 pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
@@ -230,13 +229,13 @@ the profile whose required lanes cover the slice; verify filters against actual
 test declarations. `foundation` covers docs/harness structure, not native compiler
 semantics. Do not weaken a profile to conceal a failing required lane.
 
-Ordinary tests require an explicit filter/slice or `-FullSuite`. Group coherent
-edits, run the smallest discriminating regression, then the affected interaction
-matrix. The harness prints timed input verification, restore, build and test
-commands with its reuse/rebuild reason. A cache miss or ordinary failed test is
-handled by the assigned writer without a new owner approval. Preserve the
-single-writer lock and refresh only invalidated evidence/review surfaces; one
-strict terminal run qualifies the settled candidate.
+Ordinary tests require `-Affected`, an explicit filter/slice or `-FullSuite`.
+Group coherent edits, run the smallest discriminating regression, then the
+affected interaction matrix. The harness prints its build decision (reuse,
+incremental or full) and timed restore, build and test commands. A rebuild or
+ordinary failed test is handled by the assigned writer without a new owner
+approval. Preserve the single-writer lock and refresh only invalidated
+evidence/review surfaces; one terminal run qualifies the settled candidate.
 
 `identity` includes every prospective changed path: unignored additions,
 deletions and pre-existing edits, plus raw content and Git tree identities. Its
@@ -253,21 +252,17 @@ fixes and rechecks, write the tiered attestation described in the
 missing or incomplete review as clearance or handwrite successful test/receipt
 claims.
 
-If origin/main advanced, publication stops before making a commit. Inspect the
-live tip and ancestry with `pwsh ./tools/buk.ps1 identity -Check`. A clean checkout
-on exact `main` uses `pwsh ./tools/buk.ps1 sync` without a candidate review.
-Staged, unstaged or nonignored untracked work requires `pwsh ./tools/buk.ps1 sync -ReviewReport
-.buk/reviews/<slice>/review.json` with a current `foundation` publication attestation.
-The candidate route retains the nonempty changed-tree attestation law; clean transport
-does not authorize publication. Both routes permit only fast-forward ancestry,
-reject unfinished Git operations and conflicting tracked/untracked/ignored
-files, and never reset, force or autostash. A divergent checkout remains
-blocked for explicit reconciliation. After advancement, re-attest the reconciled
-tree and validate it against the new base; the old identity authorizes no
-publication. An already-current tip reports `CURRENT` without changing HEAD.
-If push fails after commit, retain that exact local commit and retry `publish`
-with its receipt; do not amend, recreate or force it. The harness verifies the
-remote tip before reporting publication. A transport failure is not success.
+If `origin/main` advanced, `land` and `publish` stop before changing anything.
+`context -Fetch` shows the live tip and the ahead/behind counts. Bring a main
+checkout forward only by fast-forward, never reset, force or autostash:
+`git fetch origin` then `git merge --ff-only --no-overwrite-ignore
+origin/main`, which refuses divergence and conflicting tracked, untracked or
+ignored files. A divergent checkout remains blocked for explicit
+reconciliation. After advancement, re-attest the reconciled tree and validate it
+against the new base; the old identity authorizes no publication. If a push
+fails after commit, retain that exact local commit and retry `publish` with its
+receipt; do not amend, recreate or force it. The harness verifies the remote tip
+before reporting publication. A transport failure is not success.
 
 ## Scoped compiler review requests
 

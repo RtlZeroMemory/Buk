@@ -25,7 +25,7 @@ in its worktree, never in the main checkout.
 ## 2. Start
 
 ```powershell
-pwsh ./tools/buk.ps1 slice-start -Slice <ID>
+pwsh ./tools/buk.ps1 slice-start -SliceId <ID>
 ```
 
 This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
@@ -34,7 +34,8 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
 ## 3. Implement (inner loop)
 
 - Group coherent edits. Then:
-  - `pwsh ./tools/buk.ps1 build` (incremental when possible);
+  - `pwsh ./tools/buk.ps1 build` (reuses or rebuilds only changed projects;
+    `build -Full` forces the locked restore and full rebuild);
   - `pwsh ./tools/buk.ps1 test -Affected`;
   - `pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~<Class>"`.
 - Write corpus cases first for language and Std behavior (see the `buk-corpus`
@@ -43,7 +44,8 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
   - maintainer header on every new file;
   - add new files to the fsproj *and* `status/compiler-architecture.json`;
   - FS1182 clean;
-  - `pwsh ./tools/buk.ps1 format` before review.
+  - `pwsh ./tools/buk.ps1 format` before review, then `pwsh ./tools/buk.ps1 check`
+    (truth and links, format -Check, build, architecture, diff --check).
 - Greenfield: delete what you replace, and migrate every first-party use in the
   same slice.
 - After two failures with the same symptom, stop editing. Dump the phase facts

@@ -5,8 +5,8 @@ description: Run the risk-tiered independent review of a Buk slice candidate - p
 
 # Tiered review for Buk slices
 
-The policy is `development/slice-review-policy.md`. The harness enforces it
-(`reviewPolicy.mode = tiered`).
+The policy is `development/slice-review-policy.md`; its "Attestation format"
+section lists every check `validate`, `land` and `publish` apply to the JSON.
 
 ## 1. Freeze and classify
 
@@ -81,9 +81,10 @@ They must not edit tracked files.
 - **Standards.** Each review lists every required standard with its current
   SHA-256:
   - both Buk standards always;
-  - the F# standard when `.fs`/`.fsi`/`.fsproj` changed.
+  - the F# standard when an `.fs`/`.fsi`/`.fsx`/`.fsproj` file or that standard changed.
 
-  Compute hashes with `Get-FileHash -Algorithm SHA256`.
+  Compute hashes with `(Get-FileHash -Algorithm SHA256 <path>).Hash.ToLowerInvariant()`;
+  the harness requires lowercase hex.
 - **Lenses.** Collectively cover `correctness` and `architecture`. Also cover
   `buk-source-ergonomics` when Buk source, language docs or standards changed,
   and `harness` when `tools/` or the workflow/validation policy changed.

@@ -60,12 +60,13 @@ Command reference: `pwsh ./tools/buk.ps1 help`.
 
 ```powershell
 pwsh ./tools/buk.ps1 context                      # where am I, what changed, tier, affected tests
-pwsh ./tools/buk.ps1 slice-start -Slice SCALAR-001  # worktree ../Buk-worktrees/scalar-001, branch slice/scalar-001
+pwsh ./tools/buk.ps1 slice-start -SliceId SCALAR-001  # worktree ../Buk-worktrees/scalar-001, branch slice/scalar-001
 # implement in the new worktree
-pwsh ./tools/buk.ps1 build                        # verified Release build (incremental when possible)
+pwsh ./tools/buk.ps1 build                        # verified Release build: reuse, changed projects, or full
 pwsh ./tools/buk.ps1 test -Affected               # tests mapped from changed paths
 pwsh ./tools/buk.ps1 test -Filter "Category=Corpus"   # file-based corpus (tests/corpus)
 pwsh ./tools/buk.ps1 format                       # Fantomas for F#
+pwsh ./tools/buk.ps1 check                        # pre-review: truth+links, format -Check, build, architecture, diff --check
 pwsh ./tools/buk.ps1 slice-pr                     # push branch + draft PR
 # reviews per tier → fixes → final clear reports → review JSON
 pwsh ./tools/buk.ps1 identity                     # candidate identity for the review JSON
@@ -118,7 +119,7 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
 | Term | Meaning |
 | --- | --- |
 | `.bki` | The projected public interface of a compiled package; used for source-free imports. |
-| S0–S3 | Validation stages: inner loop (S0), checkpoint (S1), conditional lanes (S2), terminal profile run with receipt (S3). |
+| S0–S3 | Validation stages: inner loop (S0), `check` checkpoint (S1), conditional lanes (S2), terminal profile run with receipt (S3). |
 | Receipt | The JSON produced by S3 that binds candidate identity, results and reviews; `land`/`publish` consume it. |
 | Authority / grant | Build-graph permission for raw FFI, trusted primitives and canonical Std semantics; DPAPI-signed per machine. |
 | Admission | Code or an artifact accepted by a verifier (not the feature-process sense). |
