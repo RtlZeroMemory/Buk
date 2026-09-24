@@ -49,11 +49,14 @@ landed:
   DeclarationKey, from the public conformances. Bundle verification rejects a
   public conformance whose key is not owned by the bundle's package (BKI242), so a
   republishing bundle is refused where it is loaded.
-- **Closure.** A conformance reached through the closure contributes its contract.
-  A member whose own capsule the bundle emits (a public generic root) enters
-  another capsule only when that capsule's own definitions reach it. A member
-  without an emitted capsule, such as a member of a conformance to an interface
-  the package does not export, stays in the closure as before.
+- **Closure.** A capsule's private-closure walk admits, for an interface it
+  reaches, only conformances that a consumer cannot resolve through a public
+  conformance table: the package's private conformances, plus imported ones,
+  because consumers still resolve dispatch through their own import scope (see
+  CAPSULE-PRIVATE-DISPATCH-001). A public conformance of the bundle is no longer
+  copied into every capsule that mentions its interface, so capsule content no
+  longer grows with the conformance count. This also shrinks the pre-existing
+  Iterator-adapter clique: on main, Kernel.bki goes from 1.27 MB to 0.76 MB.
 - The projection test fixtures now use real package/module keys
   (`model/core/…`, not `model.core/…`), because the ownership rule applies to
   every bundle.
@@ -66,8 +69,15 @@ landed:
   owns it. The tests here import that type as a workaround.
 - `conform String to DisplayFormat` in Std.Memory lands with TEXT-001. The same
   shape was built and run against TEXT-001's tree with this fix: an app that
-  depends on Memory and Runtime displays a String and exits 42, with
-  Kernel.bki at 1.29 MB.
+  depends on Memory and Runtime displays a String and exits 42. Kernel.bki is
+  1.39 MB there (4.8 MB before this fix), and the Std numeric-policy session
+  imports 128.4 MB against the 134.2 MB limit (main with this fix: 78.4 MB). The
+  remaining growth is TEXT-001's own: each of its 15 Display member capsules
+  carries its generic formatting helper.
+- Until CAPSULE-PRIVATE-DISPATCH-001, a capsule that reaches an interface still
+  carries the imported conformances of it (as private copies) so consumers can
+  dispatch; for example Memory's String Display capsule carries Kernel's
+  DisplayFormat member capsules.
 
 ## Acceptance
 

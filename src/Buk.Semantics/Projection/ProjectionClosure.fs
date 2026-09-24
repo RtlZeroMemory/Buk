@@ -1507,11 +1507,6 @@ module internal ProjectionClosure =
                                         |> Seq.map (fun definition -> definition.DefinitionKey, definition)
                                         |> Map.ofSeq
 
-                                    let emittedCapsuleKeys =
-                                        publicGenericRoots
-                                        |> Seq.choose (fun functionId -> Map.tryFind functionId functionKeys)
-                                        |> Set.ofSeq
-
                                     let closeCapsule capsule =
                                         let references = HashSet<StableKey>()
                                         let pendingReferences = Queue<StableKey>()
@@ -1526,21 +1521,8 @@ module internal ProjectionClosure =
 
                                         let applications = Dictionary<StableKey, GenericFunctionApplication>()
 
-                                        // A conformance reached through the closure contributes its
-                                        // contract. A member of a concrete-head conformance whose own
-                                        // capsule this bundle emits is reached through that capsule:
-                                        // its body enters this capsule only when this capsule's own
-                                        // definitions reach it. Members of generic conformances stay:
-                                        // their definitions declare the conformance parameters that
-                                        // the closure's target applications (MapIterator[I, …]) use.
-                                        // Members without an emitted capsule stay as well.
-                                        let conformanceMembers = HashSet<StableKey>()
-
                                         let includeDefinition (definition: GenericDefinition) =
-                                            if
-                                                not (conformanceMembers.Contains definition.DefinitionKey)
-                                                && definitions.TryAdd(definition.DefinitionKey, definition)
-                                            then
+                                            if definitions.TryAdd(definition.DefinitionKey, definition) then
                                                 addReference definition.DefinitionKey
 
                                                 definition.GenericParameters |> List.iter addReference
@@ -1703,14 +1685,6 @@ module internal ProjectionClosure =
                                             conformance.MemberBindings
                                             |> List.iter (fun { Slot = contract; Target = bound } ->
                                                 addReference contract
-
-                                                if
-                                                    conformance.GenericParameters.IsEmpty
-                                                    && not (definitions.ContainsKey bound)
-                                                    && emittedCapsuleKeys.Contains bound
-                                                then
-                                                    conformanceMembers.Add bound |> ignore
-
                                                 addReference bound)
 
                                         while pendingReferences.Count > 0 do
@@ -1756,8 +1730,25 @@ module internal ProjectionClosure =
 
                                             Map.tryFind key conformancesByKey |> Option.iter includeConformance
 
+                                            // An interface reached by the closure brings the finite
+                                            // conformances a consumer cannot resolve through a public
+                                            // table: this package's private ones, and imported ones
+                                            // (a consumer still resolves dispatch through its own
+                                            // import scope; CAPSULE-PRIVATE-DISPATCH-001 moves that to
+                                            // the owner). A public conformance of this bundle is
+                                            // resolved through the bundle's own conformance table;
+                                            // copying it (and so every member body of the interface)
+                                            // into each capsule made capsules grow with the
+                                            // conformance count.
                                             Map.tryFind key finiteConformancesByInterface
-                                            |> Option.iter (List.iter includeConformance)
+                                            |> Option.iter (
+                                                List.filter (fun conformance ->
+                                                    not (
+                                                        publicConformanceKeys.Contains
+                                                            conformance.ConformanceKey
+                                                    ))
+                                                >> List.iter includeConformance
+                                            )
 
                                         let privateDeclarations =
                                             let definitionKeys = definitions.Keys |> Seq.toList |> Set.ofList
