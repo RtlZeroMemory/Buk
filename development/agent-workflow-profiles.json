@@ -2,7 +2,8 @@
   "schemaVersion": "buk.workflow-profiles.v1",
   "receiptSchemaVersion": "buk.validation-receipt.v2",
   "reviewPolicy": {
-    "mode": "strict",
+    "mode": "tiered",
+    "description": "Risk-tiered buk.review.v1 attestation: the declared tier (A|B|C) must be at least Get-ReviewTier of the complete changed tree. A needs one independent report, B one report plus a mid-slice adversarial preReview, C three distinct reports. Identity, path, collective/individual lens, standard and unresolved-finding rules match strict mode.",
     "combinedReviewAfter": "S08"
   },
   "knownStepIds": [

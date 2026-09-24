@@ -683,6 +683,51 @@ function Assert-ReviewStandards($Entries, [string[]] $Required) {
     }
 }
 
+# Complete changed-path inventory of a candidate (base commit to prospective tree).
+function Get-ReviewChangedPaths($Identity) {
+    return @((Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+}
+
+function Assert-ReviewPaths($Review, [string[]] $Changed) {
+    if ($null -eq $Review.paths -or @($Changed).Count -eq 0 -or
+        @((Compare-Object -CaseSensitive -ReferenceObject @($Changed) -DifferenceObject @($Review.paths))).Count -gt 0) {
+        throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
+    }
+}
+
+# Collective lenses: always correctness/architecture, plus path-triggered
+# Buk-source ergonomics and harness lenses.
+function Get-RequiredReviewLenses([string[]] $Changed) {
+    $required = @('correctness', 'architecture')
+    if (@($Changed | Where-Object { $_ -match '(^|/)AGENTS\.md$|^AI\.md$|^language/|^std/|^dogfood/|\.buk$|buk-(stdlib-)?code-standards|^\.agents/skills/buk-stdlib/|source-ergonomics|design-improvements' }).Count -gt 0) { $required += 'buk-source-ergonomics' }
+    if (@($Changed | Where-Object { $_ -match '^tools/|^development/(agent-workflow|validation-policy)' }).Count -gt 0) { $required += 'harness' }
+    return $required
+}
+
+function Assert-CollectiveReviewLenses($Review, [string[]] $Required) {
+    $lenses = @($Review.reviews.lenses | ForEach-Object { $_ })
+    foreach ($lens in $Required) { if ($lens -notin $lenses) { throw "review missing required lens '$lens'" } }
+}
+
+# Per-report obligations shared by strict and tiered review: cleared verdict,
+# the three individual lenses, exact standard acknowledgements and a nonempty
+# report whose hash is bound into the evidence.
+function Read-ReviewReports($Review, [string[]] $Standards) {
+    return @(
+        foreach ($entry in $Review.reviews) {
+            if (-not $entry.reviewer -or $entry.verdict -ne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
+            # These obligations apply to every independent surface, not collective coverage.
+            foreach ($lens in @('spec-alignment', 'strategic-maintainability', 'test-adequacy')) {
+                if ($lens -cnotin @($entry.lenses)) { throw "each review must include required lens '$lens'" }
+            }
+            Assert-ReviewStandards $entry.standards $Standards
+            $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $entry.report))
+            if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) { throw 'review report is missing or empty' }
+            [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant(); standards = @($entry.standards) }
+        }
+    )
+}
+
 function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     if (-not $Path) { throw 'S3 requires -ReviewReport <settled review JSON>; obtain identity with the identity command' }
     $review = Read-Json $Path
@@ -691,37 +736,86 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
     if (-not $review.goal -or @($review.reviews).Count -lt 3) { throw 'review requires a goal and at least three independent subagent reports' }
     $reviewers = @($review.reviews.reviewer | Sort-Object -Unique)
     if ($reviewers.Count -lt 3) { throw 'review requires three distinct reviewer identities' }
-    $lenses = @($review.reviews.lenses | ForEach-Object { $_ })
-    $required = @('correctness', 'architecture')
-    $changed = (Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
-    if ($null -eq $review.paths -or @($changed).Count -eq 0 -or
-        @((Compare-Object -CaseSensitive -ReferenceObject @($changed) -DifferenceObject @($review.paths))).Count -gt 0) {
-        throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
-    }
-    if (@($changed | Where-Object { $_ -match '(^|/)AGENTS\.md$|^AI\.md$|^language/|^std/|^dogfood/|\.buk$|buk-(stdlib-)?code-standards|^\.agents/skills/buk-stdlib/|source-ergonomics|design-improvements' }).Count -gt 0) { $required += 'buk-source-ergonomics' }
-    if (@($changed | Where-Object { $_ -match '^tools/|^development/(agent-workflow|validation-policy)' }).Count -gt 0) { $required += 'harness' }
-    foreach ($lens in $required) { if ($lens -notin $lenses) { throw "review missing required lens '$lens'" } }
+    $changed = @(Get-ReviewChangedPaths $Identity)
+    Assert-ReviewPaths $review $changed
+    $required = Get-RequiredReviewLenses $changed
+    Assert-CollectiveReviewLenses $review $required
     if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
     $standards = @(Get-RequiredReviewStandards $changed)
-    $reports = @(
-        foreach ($entry in $review.reviews) {
-            if (-not $entry.reviewer -or $entry.verdict -ne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
-            # These obligations apply to every independent surface, not collective coverage.
-            foreach ($lens in @('spec-alignment', 'strategic-maintainability', 'test-adequacy')) {
-                if ($lens -cnotin @($entry.lenses)) { throw "each review must include required lens '$lens'" }
-            }
-            Assert-ReviewStandards $entry.standards $standards
-            $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $entry.report))
-            if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) { throw 'review report is missing or empty' }
-            [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant(); standards = @($entry.standards) }
-        }
-    )
+    $reports = @(Read-ReviewReports $review $standards)
     return [ordered]@{ mode = 'strict'; goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required; requiredStandards = $standards }
+}
+
+$script:ReviewTierRank = @{ A = 1; B = 2; C = 3 }
+$script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
+
+# Risk tier of a changed-path set. C (three reviewers) is any language/Std design,
+# projection/import, codegen/backend, borrow/relation/async/admission MIR, system
+# Std package, primitive inventory, review-policy harness or profile change
+# (case-insensitive, so spelling cannot lower the tier). A (one reviewer) needs
+# every path to be documentation, tests, roadmap, the status ledgers or local
+# agent configuration (case-sensitive). Everything else is B (one reviewer plus
+# a mid-slice adversarial pre-review).
+function Get-ReviewTier([string[]] $ChangedPaths) {
+    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/harness-state\.ps1$|^development/agent-workflow-profiles\.json$'
+    if (@($ChangedPaths | Where-Object { $_ -match $critical }).Count -gt 0) { return 'C' }
+    $low = '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^\.claude/|^CONTEXT\.md$'
+    foreach ($path in $ChangedPaths) {
+        $documentation = $path -cmatch '\.md$' -and $path -notmatch '^(language|std)/'
+        if (-not $documentation -and $path -cnotmatch $low) { return 'B' }
+    }
+    return 'A'
+}
+
+# Optional (A/C) or required (B) mid-slice adversarial pre-review record.
+function Read-PreReview($PreReview) {
+    if ($null -eq $PreReview -or $PreReview.reviewer -isnot [string] -or -not $PreReview.reviewer -or
+        $PreReview.report -isnot [string] -or -not $PreReview.report) {
+        throw 'tier B review requires preReview { reviewer, report } naming a nonempty pre-review report'
+    }
+    $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $PreReview.report))
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) {
+        throw 'tier B review requires preReview { reviewer, report } naming a nonempty pre-review report'
+    }
+    return [ordered]@{ reviewer = $PreReview.reviewer; report = $PreReview.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant() }
+}
+
+# Tiered policy: strict identity/path/lens/standard/finding rules with a
+# reviewer count set by the declared tier, which may exceed but never undercut
+# Get-ReviewTier of the complete changed tree.
+function Read-TieredReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
+    if (-not $Path) { throw 'S3 requires -ReviewReport <settled tiered review JSON>; obtain identity with the identity command' }
+    $review = Read-Json $Path
+    if ($review.schemaVersion -ne 'buk.review.v1' -or $review.profile -ne $SelectedProfile -or
+        ('reviewMode' -in $review.PSObject.Properties.Name -and $review.reviewMode -cne 'tiered')) { throw 'tiered review schema/profile/mode mismatch' }
+    Assert-SameIdentity $Identity $review
+    if (-not $review.goal) { throw 'tiered review requires a goal' }
+    $changed = @(Get-ReviewChangedPaths $Identity)
+    Assert-ReviewPaths $review $changed
+    $computed = Get-ReviewTier $changed
+    $tier = $review.tier
+    if ($tier -isnot [string] -or $tier -cnotin @('A', 'B', 'C')) { throw "tiered review requires tier 'A', 'B' or 'C'" }
+    if ($script:ReviewTierRank[$tier] -lt $script:ReviewTierRank[$computed]) { throw "review tier '$tier' is below the computed tier '$computed' of the changed paths" }
+    $minimum = $script:ReviewTierReviewers[$tier]
+    if (@($review.reviews).Count -lt $minimum -or @($review.reviews.reviewer | Sort-Object -Unique).Count -lt $minimum) {
+        throw "tier $tier review requires at least $minimum distinct independent reviewer reports"
+    }
+    $preReview = if ($tier -ceq 'B' -or $null -ne $review.preReview) { Read-PreReview $review.preReview } else { $null }
+    $required = Get-RequiredReviewLenses $changed
+    Assert-CollectiveReviewLenses $review $required
+    if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
+    $standards = @(Get-RequiredReviewStandards $changed)
+    $reports = @(Read-ReviewReports $review $standards)
+    return [ordered]@{
+        mode = 'tiered'; tier = $tier; computedTier = $computed; goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path)
+        sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        reports = $reports; preReview = $preReview; requiredLenses = $required; requiredStandards = $standards
+    }
 }
 
 function Get-ReviewPolicyMode($Profiles) {
     $mode = $Profiles.reviewPolicy.mode
-    if ($mode -notin @('strict', 'deferred-combined')) { throw "unsupported review policy mode '$mode'" }
+    if ($mode -cnotin @('strict', 'tiered', 'deferred-combined')) { throw "unsupported review policy mode '$mode'" }
     return $mode
 }
 
@@ -738,11 +832,8 @@ function Read-DeferredReviewEvidence([string] $Path, [string] $SelectedProfile, 
     }
     Assert-SameIdentity $Identity $review
     if (-not $review.goal) { throw 'deferred publication attestation requires a goal' }
-    $changed = (Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
-    if ($null -eq $review.paths -or @($changed).Count -eq 0 -or
-        @((Compare-Object -CaseSensitive -ReferenceObject @($changed) -DifferenceObject @($review.paths))).Count -gt 0) {
-        throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
-    }
+    $changed = @(Get-ReviewChangedPaths $Identity)
+    Assert-ReviewPaths $review $changed
     if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) {
         throw 'publication attestation has unresolved confirmed findings or omits their disposition'
     }
@@ -758,10 +849,10 @@ function Read-DeferredReviewEvidence([string] $Path, [string] $SelectedProfile, 
 function Read-PublicationEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
     $mode = Get-ReviewPolicyMode $profiles
-    $evidence = if ($mode -eq 'strict') {
-        Read-ReviewEvidence $Path $SelectedProfile $Identity
-    } else {
-        Read-DeferredReviewEvidence $Path $SelectedProfile $Identity
+    $evidence = switch ($mode) {
+        'strict' { Read-ReviewEvidence $Path $SelectedProfile $Identity }
+        'tiered' { Read-TieredReviewEvidence $Path $SelectedProfile $Identity }
+        default { Read-DeferredReviewEvidence $Path $SelectedProfile $Identity }
     }
     Assert-ReviewPolicyMode $evidence $profiles
     return $evidence
@@ -812,6 +903,11 @@ function Assert-ReviewFiles($Evidence) {
         Assert-ReviewStandards $report.standards $Evidence.requiredStandards
         $path = Join-Path $script:RepositoryRoot $report.report
         if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.sha256) { throw 'review report changed' }
+    }
+    if ($Evidence.mode -eq 'tiered' -and $null -ne $Evidence.preReview) {
+        $path = Join-Path $script:RepositoryRoot $Evidence.preReview.report
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Evidence.preReview.sha256) { throw 'review pre-review report changed' }
     }
 }
 
@@ -906,6 +1002,140 @@ function Assert-HarnessRejects([string] $Name, [string] $Expected, [scriptblock]
     $reason = $null
     try { & $Action | Out-Null } catch { $reason = $_.Exception.Message }
     if (-not $reason -or $reason -notlike "*$Expected*") { throw "harness case '$Name' expected '$Expected', got '$reason'" }
+}
+
+# Synthetic candidate: HEAD plus one added path, built in a private index so the
+# fixture worktree is untouched. Only the review readers consume it.
+function New-TierFixtureIdentity([string] $Root, [string] $RelativePath) {
+    $content = Join-Path $Root ('.buk/tier-content-' + [guid]::NewGuid().ToString('N'))
+    $index = Join-Path $Root ('.buk/tier-index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::WriteAllText($content, "tier fixture $RelativePath")
+        $blob = (Invoke-HarnessGit @('hash-object', '-w', $content)).Trim()
+        $null = Invoke-HarnessGit @('read-tree', 'HEAD') $index
+        $null = Invoke-HarnessGit @('update-index', '--add', '--cacheinfo', "100644,$blob,$RelativePath") $index
+        $tree = (Invoke-HarnessGit @('write-tree') $index).Trim()
+    }
+    finally { foreach ($path in @($content, $index)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path } } }
+    return [ordered]@{ baseIdentity = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim(); trackedContentDigest = "tier-fixture:$RelativePath"; treeIdentity = $tree }
+}
+
+function Write-TierFixtureReview([string] $Root, [string] $Directory, $Identity, $Tier, [int] $Reviewers, [string[]] $ReviewerNames, [switch] $PreReview) {
+    $paths = @(Get-ReviewChangedPaths $Identity)
+    $names = if ($ReviewerNames) { $ReviewerNames } else { @(1..$Reviewers | ForEach-Object { "tier-reviewer-$_" }) }
+    $value = [ordered]@{
+        schemaVersion = 'buk.review.v1'; reviewMode = 'tiered'; profile = 'foundation'; goal = 'harness-fixture'; tier = $Tier
+        baseIdentity = $Identity.baseIdentity; trackedContentDigest = $Identity.trackedContentDigest; treeIdentity = $Identity.treeIdentity
+        paths = $paths; unresolvedConfirmedFindings = @()
+        reviews = @(for ($index = 0; $index -lt $names.Count; $index++) { [ordered]@{
+            reviewer = $names[$index]; lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics', 'spec-alignment', 'strategic-maintainability', 'test-adequacy'); verdict = 'clear'; report = ".buk/reviews/tier/$($index + 1).md"
+            standards = @(foreach ($standard in @(Get-RequiredReviewStandards $paths)) {
+                [ordered]@{ path = $standard; sha256 = (Get-FileHash -LiteralPath (Join-Path $Root $standard) -Algorithm SHA256).Hash.ToLowerInvariant(); applied = $true }
+            })
+        } })
+    }
+    if ($PreReview) { $value.preReview = [ordered]@{ reviewer = 'tier-pre-reviewer'; report = '.buk/reviews/tier/pre.md' } }
+    $path = Join-Path $Directory 'tier/review.json'
+    Write-HarnessJson $path $value
+    return $path
+}
+
+# Tiered review self-test: path classification, declared tier floor, per-tier
+# reviewer counts, B pre-review, collective lenses and policy-mode dispatch.
+function Test-TieredReviewFixture([string] $Root, [string] $ReviewDirectory, [string] $ProfilePath) {
+    foreach ($case in @(
+        @{ tier = 'A'; paths = @('roadmap/plan.md', 'tests/Buk.Tests/QueryTests.fs', 'status/project-state.json', 'status/compiler-architecture.json', 'CONTEXT.md', 'development/agent-workflow.md', '.claude/settings.json', 'README.md') },
+        @{ tier = 'A'; paths = @('AGENTS.md') },
+        @{ tier = 'B'; paths = @('roadmap/plan.md', 'src/Buk.Compiler/Program.fs') },
+        @{ tier = 'B'; paths = @('tools/buk.ps1') },
+        @{ tier = 'B'; paths = @('Tests/Upper.fs') },
+        @{ tier = 'B'; paths = @('compiler/mir.MD') },
+        @{ tier = 'B'; paths = @('lib/Std.Kernel/src/kernel.buk') },
+        @{ tier = 'B'; paths = @('src/Buk.Mir/MirLowering.fs') },
+        @{ tier = 'B'; paths = @('status/compiler-primitives.json.bak') },
+        @{ tier = 'C'; paths = @('roadmap/plan.md', 'language/ownership.md') },
+        @{ tier = 'C'; paths = @('std/charter.md') },
+        @{ tier = 'C'; paths = @('SRC/Buk.Codegen/AbiPlan.fs') },
+        @{ tier = 'C'; paths = @('src/Buk.Semantics/Projection/Bki.fs') },
+        @{ tier = 'C'; paths = @('src/Buk.Semantics/Imports/Imports.fs') },
+        @{ tier = 'C'; paths = @('src/Buk.Backend.Llvm/LlvmModule.fs') },
+        @{ tier = 'C'; paths = @('src/Buk.Mir/MirBorrow.fs') },
+        @{ tier = 'C'; paths = @('src/Buk.Mir/MirAdmission.fsi') },
+        @{ tier = 'C'; paths = @('lib/Std.Sys.Files/src/files.buk') },
+        @{ tier = 'C'; paths = @('status/compiler-primitives.json') },
+        @{ tier = 'C'; paths = @('tools/harness-state.ps1') },
+        @{ tier = 'C'; paths = @('tests/x.fs', 'development/agent-workflow-profiles.json') }
+    )) {
+        $actual = Get-ReviewTier $case.paths
+        if ($actual -cne $case.tier) { throw "review tier for '$($case.paths -join ', ')' was $actual, expected $($case.tier)" }
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $ReviewDirectory 'tier') | Out-Null
+    foreach ($name in @('1', '2', '3', 'pre')) { [IO.File]::WriteAllText((Join-Path $ReviewDirectory "tier/$name.md"), 'Synthetic tier fixture; not compiler evidence.') }
+    $low = New-TierFixtureIdentity $Root 'roadmap/tier-fixture.md'
+    $medium = New-TierFixtureIdentity $Root 'src/Buk.Compiler/TierFixture.fs'
+    $high = New-TierFixtureIdentity $Root 'src/Buk.Codegen/TierFixture.fs'
+
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $low 'A' 1
+    $evidence = Read-TieredReviewEvidence $path 'foundation' $low
+    if ($evidence.mode -cne 'tiered' -or $evidence.tier -cne 'A' -or $evidence.computedTier -cne 'A' -or @($evidence.reports).Count -ne 1) { throw 'valid tier A review was not admitted as tiered evidence' }
+    Assert-ReviewFiles $evidence
+    $mutated = Read-Json $path; $mutated.reviews[0].lenses = @($mutated.reviews[0].lenses | Where-Object { $_ -cne 'architecture' }); Write-HarnessJson $path $mutated
+    Assert-HarnessRejects 'tier A collective lens' "review missing required lens 'architecture'" { Read-TieredReviewEvidence $path 'foundation' $low }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $low 'C' 1
+    Assert-HarnessRejects 'voluntary tier C keeps its reviewer count' 'at least 3 distinct' { Read-TieredReviewEvidence $path 'foundation' $low }
+    foreach ($badTier in @($null, 'a', 'D', 1)) {
+        $path = Write-TierFixtureReview $Root $ReviewDirectory $low $badTier 1
+        Assert-HarnessRejects "invalid tier '$badTier'" "requires tier 'A', 'B' or 'C'" { Read-TieredReviewEvidence $path 'foundation' $low }
+    }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $low 'A' 1
+    $mutated = Read-Json $path; $mutated.reviewMode = 'deferred-combined'; Write-HarnessJson $path $mutated
+    Assert-HarnessRejects 'tiered review mode' 'schema/profile/mode mismatch' { Read-TieredReviewEvidence $path 'foundation' $low }
+
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $medium 'A' 1
+    Assert-HarnessRejects 'tier below computed' "below the computed tier 'B'" { Read-TieredReviewEvidence $path 'foundation' $medium }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $medium 'B' 1
+    Assert-HarnessRejects 'tier B without pre-review' 'requires preReview' { Read-TieredReviewEvidence $path 'foundation' $medium }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $medium 'B' 1 -PreReview
+    $preReport = Join-Path $ReviewDirectory 'tier/pre.md'
+    [IO.File]::WriteAllText($preReport, '')
+    Assert-HarnessRejects 'tier B empty pre-review' 'requires preReview' { Read-TieredReviewEvidence $path 'foundation' $medium }
+    [IO.File]::WriteAllText($preReport, 'Synthetic tier fixture; not compiler evidence.')
+    $evidence = Read-TieredReviewEvidence $path 'foundation' $medium
+    if ($evidence.tier -cne 'B' -or $null -eq $evidence.preReview) { throw 'valid tier B review lost its pre-review' }
+    Assert-ReviewFiles $evidence
+    [IO.File]::AppendAllText($preReport, ' changed')
+    Assert-HarnessRejects 'changed pre-review report' 'pre-review report changed' { Assert-ReviewFiles $evidence }
+    [IO.File]::WriteAllText($preReport, 'Synthetic tier fixture; not compiler evidence.')
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'B' 1 -PreReview
+    Assert-HarnessRejects 'tier B below computed C' "below the computed tier 'C'" { Read-TieredReviewEvidence $path 'foundation' $high }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'C' 2
+    Assert-HarnessRejects 'tier C with two reviewers' 'at least 3 distinct' { Read-TieredReviewEvidence $path 'foundation' $high }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'C' 3 -ReviewerNames @('same', 'same', 'other')
+    Assert-HarnessRejects 'tier C duplicate reviewers' 'at least 3 distinct' { Read-TieredReviewEvidence $path 'foundation' $high }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'C' 3
+    $mutated = Read-Json $path; $mutated.reviews[1].lenses = @($mutated.reviews[1].lenses | Where-Object { $_ -cne 'test-adequacy' }); Write-HarnessJson $path $mutated
+    Assert-HarnessRejects 'tier C individual lens' "each review must include required lens 'test-adequacy'" { Read-TieredReviewEvidence $path 'foundation' $high }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'C' 3
+    $mutated = Read-Json $path; $mutated.unresolvedConfirmedFindings = @('unfixed'); Write-HarnessJson $path $mutated
+    Assert-HarnessRejects 'tier C unresolved finding' 'unresolved confirmed' { Read-TieredReviewEvidence $path 'foundation' $high }
+    $path = Write-TierFixtureReview $Root $ReviewDirectory $high 'C' 3
+    Assert-HarnessRejects 'tiered identity mismatch' 'settled identity changed' { Read-TieredReviewEvidence $path 'foundation' $medium }
+
+    $profilesBytes = [IO.File]::ReadAllBytes($ProfilePath)
+    try {
+        $profiles = Read-Json $ProfilePath
+        $profiles.reviewPolicy.mode = 'tiered'
+        Write-HarnessJson $ProfilePath $profiles
+        $evidence = Read-PublicationEvidence $path 'foundation' $high
+        if ($evidence.mode -cne 'tiered' -or $evidence.tier -cne 'C' -or @($evidence.reports).Count -ne 3) { throw 'tiered policy did not dispatch to tiered evidence' }
+        Assert-ReviewPolicyMode $evidence $profiles
+        $strictEvidence = [ordered]@{ mode = 'strict' }
+        Assert-HarnessRejects 'tiered policy rejects strict receipt' 'does not match configured policy' { Assert-ReviewPolicyMode $strictEvidence $profiles }
+        $profiles.reviewPolicy.mode = 'Tiered'
+        Assert-HarnessRejects 'case-variant policy mode' 'unsupported review policy mode' { Get-ReviewPolicyMode $profiles }
+    }
+    finally { [IO.File]::WriteAllBytes($ProfilePath, $profilesBytes) }
+    Write-Host 'PASS tiered-review: classification, tier floor, reviewer counts, pre-review and policy dispatch'
 }
 
 function Test-HarnessState([switch] $WithCompiler) {
@@ -1384,6 +1614,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         Assert-HarnessRejects 'unresolved review' 'unresolved confirmed' { Read-ReviewEvidence $reviewPath 'foundation' (Get-HarnessIdentity) }
         [IO.File]::WriteAllText($reviewPath, $goodReview)
         Assert-HarnessRejects 'wrong review profile' 'schema/profile mismatch' { Read-ReviewEvidence $reviewPath 'semantic-core' (Get-HarnessIdentity) }
+        Test-TieredReviewFixture $temporaryRoot $reviewDirectory $policyProfilePath
         $recorded = Get-HarnessIdentity
         [IO.File]::WriteAllText($sourcePath, 'stale')
         Assert-HarnessRejects 'changed S3 identity' 'settled identity changed' { Assert-SameIdentity $recorded (Get-HarnessIdentity) }
