@@ -76,6 +76,7 @@
     <Compile Include="NativeCallableTests.fs" />
     <Compile Include="NativeGenericTests.fs" />
     <Compile Include="NativeStdTests.fs" />
+    <Compile Include="LibraryCompilationMemoTests.fs" />
     <Compile Include="NativeDogfoodTests.fs" />
     <Compile Include="NativeExecutionTests.fs" />
     <Compile Include="ScratchStorageTests.fs" />

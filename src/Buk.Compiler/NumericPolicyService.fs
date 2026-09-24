@@ -440,10 +440,14 @@ module internal NumericPolicyService =
 
                                                     try
                                                         let _, _, compileLibrary =
-                                                            libraryCompiler work snapshot staging
+                                                            libraryCompiler
+                                                                LibraryCompilationMemo.shared
+                                                                work
+                                                                snapshot
+                                                                staging
 
                                                         compileLibrary snapshot
-                                                        |> Result.bind (fun (_, _, _, zeros) ->
+                                                        |> Result.bind (fun library ->
                                                             cancellation.ThrowIfCancellationRequested()
 
                                                             numericPolicyAuthority cancellation limits snapshot
@@ -452,7 +456,7 @@ module internal NumericPolicyService =
                                                                     current = (inputs.AuthorityInputs,
                                                                                inputs.AuthorityState)
                                                                 then
-                                                                    Ok zeros
+                                                                    Ok library.UsizeRangeStartZeros
                                                                 else
                                                                     Error(
                                                                         InfrastructureFailure

@@ -666,6 +666,23 @@ module Ffi =
         else
             None
 
+    // Scope text names exactly what a grant authorizes: the owner package plus its
+    // ordered modules, declaration roles or canonical semantics. The evidence receipt is
+    // omitted because two grants of one scope authorize the same declarations; callers
+    // that need the evidence itself (unsafe-map reporting) use trustedEvidence instead.
+    let rawFfiScope (RawFfiAuthority(package, modules, _)) =
+        package + "|" + String.concat "," modules
+
+    let trustedScope (TrustedAuthority(package, primitives, _)) =
+        primitives
+        |> Map.toList
+        |> List.map (fun (declaration, primitive) -> declaration + "=" + TrustedPrimitive.name primitive)
+        |> String.concat ","
+        |> fun roles -> package + "|" + roles
+
+    let canonicalStdScope authority =
+        authority.Package + "|" + String.concat "," authority.Semantics
+
     // Immutable transitions model Uninitialized -> Initialized -> Taken. Callers must
     // thread the returned state; these values do not enforce linear use in host F#.
     let emptyOut<'value> =

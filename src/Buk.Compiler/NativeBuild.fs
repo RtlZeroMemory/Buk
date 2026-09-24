@@ -45,7 +45,10 @@ module internal NativeBuild =
         let architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
         $"{Environment.OSVersion.VersionString};arch={architecture};processor={processor}"
 
+    // libraries is the library compilation memo: production routes pass the process-wide
+    // LibraryCompilationMemo.shared; an isolated memo changes reuse, never the build result.
     let buildWithSessionMeasured
+        libraries
         (session: Result<CompilerSession * string, CompilerFailure>)
         refreshLock
         outputDirectory
@@ -76,7 +79,7 @@ module internal NativeBuild =
                     compilationWorkMeasured session.Cancellation session.Queries.Limits measure
 
                 let compiled, loadDirectDependencies, compileDependency =
-                    libraryCompiler work session.Snapshot staging
+                    libraryCompiler libraries work session.Snapshot staging
 
                 let compiledDependencies =
                     work.Queries.Measure(
@@ -118,7 +121,7 @@ module internal NativeBuild =
                     |> Result.bind (fun compilation ->
                         let dependencyObjects =
                             compiled.Values
-                            |> Seq.map (fun (_, objectPath, _, _) -> objectPath)
+                            |> Seq.map _.ObjectPath
                             |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                             |> Seq.toList
 
@@ -231,7 +234,7 @@ module internal NativeBuild =
                 Error(InfrastructureFailure $"CMP001 {problem}"))
 
     let buildWithSession (session: Result<CompilerSession * string, CompilerFailure>) refreshLock outputDirectory =
-        buildWithSessionMeasured session refreshLock outputDirectory false
+        buildWithSessionMeasured LibraryCompilationMemo.shared session refreshLock outputDirectory false
         |> Result.map fst
 
     let buildWithOptimization profile manifestPath outputDirectory =
@@ -458,7 +461,7 @@ module internal NativeBuild =
             write "error" (compilerFailureText failure) "" None
             Error failure
         | Ok resolved ->
-            match buildWithSessionMeasured (Ok resolved) true outputDirectory true with
+            match buildWithSessionMeasured LibraryCompilationMemo.shared (Ok resolved) true outputDirectory true with
             | Ok(artifact, queries) ->
                 let evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath jsonPath)
 
