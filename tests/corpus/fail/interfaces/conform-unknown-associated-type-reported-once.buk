@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM098 @ 7:26
+// An associated type that names no interface slot is reported once.
+module Main;
+interface Tagged { func Pick(self): i32; }
+struct Pair { Left: i32; }
+conform Pair to Tagged { type Extra = i32; func Pick(self): i32 { return 1; } }
+export func Main(): i32 { return 42; }

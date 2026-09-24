@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM100 @ 7:1
+// A slot with no member and no default body is reported once.
+module Main;
+interface Show { func Pick(self, value: i32): i32; func Other(self): i32; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Pick(self, value: i32): i32 { return value; } }
+export func Main(): i32 { return 42; }

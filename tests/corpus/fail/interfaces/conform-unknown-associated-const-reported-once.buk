@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM107 @ 7:26
+// An associated constant that names no interface slot is reported once.
+module Main;
+interface Tagged { func Pick(self): i32; }
+struct Pair { Left: i32; }
+conform Pair to Tagged { const Extra: i32 = 1; func Pick(self): i32 { return 1; } }
+export func Main(): i32 { return 42; }

@@ -5351,8 +5351,9 @@ module internal DeclarationCompletion =
 
     // Fulfill each eligible declared conformance exactly once. Binding calls this
     // before body binding (failure conversion reads nominal choices) and again
-    // after it registers default witnesses; the second call completes only the
-    // conformances those witnesses made eligible, so no member diagnostic repeats.
+    // after it registers default witnesses; the second call completes only
+    // conformances not yet fulfilled (chiefly those waiting for default
+    // witnesses), so no member diagnostic repeats.
     let fulfillConformances
         (state: State)
         bindInitializer

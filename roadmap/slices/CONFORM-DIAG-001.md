@@ -57,12 +57,25 @@ Other duplicate diagnostics outside conformance completion; wording changes.
 - An unknown conformance function reports one SEM102.
 - A contract-changing specialization reports one SEM296.
 - A missing interface prerequisite reports one SEM187.
+- Supplied-member errors (SEM098, SEM107) and a missing member (SEM100) report
+  once, including beside a default-witness conformance fulfilled in the second
+  pass.
 - Existing conformance, default-witness and specialization tests still pass.
 
 ## Tests
 
-Corpus `fail/interfaces/conform-*-reported-once.buk` with `@ line:col`, which
-fail on the previous compiler (two diagnostics each). When IFACE-GENERIC-001
+Corpus `fail/interfaces/conform-*-reported-once.buk` with `@ line:col`; each
+reports two diagnostics on the previous compiler:
+
+- member mismatch (SEM100);
+- missing member (SEM100);
+- unknown member (SEM102);
+- unknown associated type (SEM098);
+- unknown associated constant (SEM107);
+- contract-changing specialization (SEM296);
+- missing prerequisite (SEM187);
+- a member error beside a `@default_noop` witness that only the second pass
+  fulfills (SEM100). When IFACE-GENERIC-001
 lands, its `generic-method-conform-*` fail cases list a single SEM100.
 
 ## Documents and ledgers to update
