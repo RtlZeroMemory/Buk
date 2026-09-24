@@ -62,6 +62,14 @@ mistakes read well.
    `C` with an associated type `Size` still lets `C.Size.From(x)` resolve to the
    builtin conversion in expression position. Qualifier resolution must check
    generic parameters as well as locals and constants (decision D11).
+9. **PRJ032 attribution residuals** (deferred from the 2026-09-24 review).
+   `FfiBindgen.explainMissingAuthority` still emits PRJ032 when no binder
+   diagnostic was replaced (for example an ungranted canonical owner with only a
+   syntax error), and for a package whose only request is owned canonical
+   identities it replaces a genuine located binder error (such as SEM022) with an
+   unlocated note. Emit PRJ032 only when the replaced set is non-empty, and keep
+   located binder diagnostics beside PRJ032 for canonical-ownership-only requests.
+   Regressions: both shapes.
 
 ## Acceptance
 

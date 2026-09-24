@@ -18,8 +18,10 @@ C.Float      C.Double
 C.WChar      C.Bool
 ```
 
-`C` is a reserved declaration name: a declaration named `C` is rejected, so
-every `C.*` path denotes the compiler-owned C ABI identity
+A module-scope declaration (type, alias, interface, function, constant or module
+path) named `C` is rejected, so a `C.*` path outside a lexical shadow denotes the
+compiler-owned C ABI identity. Locals, generic parameters and members may still
+be named `C` and shadow the qualifier lexically
 ([decision D11](../development/decision-log.md#language-decisions)).
 
 `C.LongDouble` exists only for target/classifier combinations with implemented

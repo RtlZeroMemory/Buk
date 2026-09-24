@@ -42,10 +42,12 @@ failing calls (one `try` covers every failing call in its operand), or a
 `Result` value (the existing re-entry form below). A failing call that is
 neither handled by `catch`, materialized by `attempt`, nor covered by `try` is
 rejected with a machine-applicable fix. `try await op` awaits and then
-propagates. The marker obeys these edge rules:
+propagates. It obeys these edge rules
+([decision D12](../development/decision-log.md#language-decisions)):
 
 - `try` covers the failure edges of the calls in its operand. It re-enters a
-  `Result` only when its operand has no failure edge. For
+  `Result` only when its operand has no failure edge that an inner `try` has not
+  already covered. For
   `f(): Result[A, E1] fails E2`, `try f()` propagates E2 and yields the
   `Result[A, E1]` value; `try (try f())` also re-enters E1.
 - A `try` whose operand has no failure edge and is not a `Result` value is

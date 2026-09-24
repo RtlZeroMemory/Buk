@@ -45,6 +45,12 @@ Recommended: a **per-user local trust root**.
   the in-process memo; separate test processes benefit here).
 - Telemetry in `bukc measure`.
 
+## Carried over from the 2026-09-24 review
+
+- Add the missing in-process memo test: the post-compile authority bracket
+  ("authority inputs changed during library compilation") fails closed and
+  retains nothing.
+
 ## Acceptance
 
 - A warm second build of Rift shows no dependency compilation in measure output

@@ -35,7 +35,8 @@ source. Buk already marks mutation (`change`), transfer (`take`) and suspension
     raised inside the catch arms propagates;
   - `try await op` awaits and then propagates;
   - `await try` is rejected as meaningless.
-- Edge rules already stated in `language/failure.md` (decision D1):
+- Edge rules stated in `language/failure.md` (decision D12, ratified by the
+  owner):
   - `try f()` where `f(): Result[A, E1] fails E2` covers the call's failure
     edge only: it propagates E2 and yields the `Result[A, E1]`. Re-entering the
     Result needs a second `try`: `try (try f())`. `try` re-enters a `Result`
@@ -112,7 +113,11 @@ warning mode).
 - `language/failure.md` (normative rewrite of the propagation paragraph);
 - `language/constitution.md` (visible failure edges);
 - `language/syntax.md`, `language/grammar.md`;
-- `AI.md`, `language/normal-buk.md`, `development/buk-code-standards.md`.
+- `AI.md`, `language/normal-buk.md`, `development/buk-code-standards.md`;
+- `status/language-capabilities.json`: add a new row `lang.visible-failure-propagation`
+  (state `implemented` with evidence tests when this slice lands). The language
+  documents switch from "current source propagates without the marker" to the
+  marked form when this row is implemented.
 
 ## Flagship use
 

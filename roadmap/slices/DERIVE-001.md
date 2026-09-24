@@ -103,7 +103,8 @@ types, non-Eq field, `Hash`/`Ord` without `Eq`, vacuous derive).
 
 `language/derivation.md` (the compiler-known stage is now implemented, listing
 the admitted derives), `language/source-ergonomics.md` §7,
-`status/language-capabilities.json` (row `lang.compiler-known-derive`).
+`status/language-capabilities.json`: add a new row `lang.compiler-known-derive`
+(implemented with evidence tests when this slice lands).
 
 ## Flagship use
 

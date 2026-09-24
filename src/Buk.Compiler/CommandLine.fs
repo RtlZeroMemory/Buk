@@ -44,8 +44,9 @@ module CommandLine =
         /// before the error, otherwise human text.
         | UsageError of message: string * format: DiagnosticFormat
 
-    /// Every flag the CLI accepts. Call sites name flags through this type and `spelling`
-    /// is the one place that maps them to their text, so no caller keys behavior on a literal.
+    /// Every flag the CLI accepts. Callers name flags through this type, so no caller keys
+    /// behavior on a literal. `spelling` must agree with the flag spellings the parser tables
+    /// (`optionFlags`, `switchFlags`, `commands`) accept; CompilerCliTests pin that agreement.
     [<RequireQualifiedAccess>]
     type Flag =
         | Out

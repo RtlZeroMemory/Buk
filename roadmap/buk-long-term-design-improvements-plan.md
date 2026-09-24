@@ -32,7 +32,7 @@ All complete examples promoted into user guidance must compile through the norma
 ## 2. Ratified decisions
 
 The owner's 2026-09-08 [composition amendments](abstraction-composition-plan.md)
-refine D02/D05/D06: consuming From with checked implicit eligibility, predictable
+refine LT02/LT05/LT06: consuming From with checked implicit eligibility, predictable
 conformance fulfillment and dispatch evolution, expected callable construction,
 precise erasure boundaries, and an evidence-gated Map/Collect Error-target
 experiment. The live roadmap places required protocol repairs before numeric
@@ -42,22 +42,22 @@ nor promote implementation evidence.
 
 | ID | Decision | Classification | Principal owner |
 | --- | --- | --- | --- |
-| D01 | Optimize total reasoning burden while retaining visible authority and cost | Product/evolution amendment | [Constitution](../language/constitution.md), [evolution](../language/evolution.md) |
-| D02 | Keep principal local inference and optional deliberate public ceilings; make contract changes explainable | Enforce existing design | [Source ergonomics](../language/source-ergonomics.md), [evolution](../language/evolution.md) |
-| D03 | Complete normal control/numeric/array semantics; evaluate one restricted `if` expression | Existing contracts plus bounded syntax amendment | [Control](../language/control-patterns.md), [grammar](../language/grammar.md), [arrays](../language/arrays.md) |
-| D04 | Keep storage reclamation separate from semantic cleanup; capture resource policy once | Enforce existing design | [Ownership](../language/ownership.md), [memory](../language/memory-allocation.md) |
-| D05 | Complete owner/view, sink, and Iterator composition before adding convenience families | Enforce/reconcile existing design | [Platform IO](../std/platform-io.md), [iteration](../language/iteration.md), [formatting](../std/formatting.md) |
-| D06 | Deliver the existing bounded From derive early within the admitted meta sequence; retain deterministic error composition | Existing design; sequencing recommendation | [Derivation](../language/derivation.md), [failure](../language/failure.md) |
-| D07 | Locks acquire through Look, capture explicit stable storage and Discharge, and return rejected ownership | Lock-construction amendment plus existing safety law | [Synchronization](../std/synchronization.md), [ownership](../language/ownership.md) |
-| D08 | Give humans, CLI, editors, and agents one truthful contract/repair service | Existing architecture plus service-contract extension | [Services](../compiler/services-tooling.md), [diagnostics](../compiler/diagnostics.md) |
-| D09 | Bound compiler work and measure small-edit latency | Existing architecture plus resource-budget policy | [Queries](../compiler/query-engine.md), [incrementality](../compiler/incremental-compilation.md) |
-| DIST-001 (formerly D10) | Distribute source-free libraries through the existing package route and explicit persistent producer trust | Previously unspecified artifact/trust amendment | [Packages](../language/modules-packages.md), [projection](../compiler/projection-interface.md) |
-| D11 | Complete one real structured-concurrency product before broader runtime power | Sharpen existing acceptance | [Runtime](../std/runtime-async.md), [async](../language/async-execution.md) |
-| D12 | Measure independent human/AI task outcomes and realistic product performance | Evidence-method amendment | [Dogfood](../development/dogfood.md), [benchmarking](../optimization/benchmarking.md) |
+| LT01 | Optimize total reasoning burden while retaining visible authority and cost | Product/evolution amendment | [Constitution](../language/constitution.md), [evolution](../language/evolution.md) |
+| LT02 | Keep principal local inference and optional deliberate public ceilings; make contract changes explainable | Enforce existing design | [Source ergonomics](../language/source-ergonomics.md), [evolution](../language/evolution.md) |
+| LT03 | Complete normal control/numeric/array semantics; evaluate one restricted `if` expression | Existing contracts plus bounded syntax amendment | [Control](../language/control-patterns.md), [grammar](../language/grammar.md), [arrays](../language/arrays.md) |
+| LT04 | Keep storage reclamation separate from semantic cleanup; capture resource policy once | Enforce existing design | [Ownership](../language/ownership.md), [memory](../language/memory-allocation.md) |
+| LT05 | Complete owner/view, sink, and Iterator composition before adding convenience families | Enforce/reconcile existing design | [Platform IO](../std/platform-io.md), [iteration](../language/iteration.md), [formatting](../std/formatting.md) |
+| LT06 | Deliver the existing bounded From derive early within the admitted meta sequence; retain deterministic error composition | Existing design; sequencing recommendation | [Derivation](../language/derivation.md), [failure](../language/failure.md) |
+| LT07 | Locks acquire through Look, capture explicit stable storage and Discharge, and return rejected ownership | Lock-construction amendment plus existing safety law | [Synchronization](../std/synchronization.md), [ownership](../language/ownership.md) |
+| LT08 | Give humans, CLI, editors, and agents one truthful contract/repair service | Existing architecture plus service-contract extension | [Services](../compiler/services-tooling.md), [diagnostics](../compiler/diagnostics.md) |
+| LT09 | Bound compiler work and measure small-edit latency | Existing architecture plus resource-budget policy | [Queries](../compiler/query-engine.md), [incrementality](../compiler/incremental-compilation.md) |
+| DIST-001 (formerly LT10) | Distribute source-free libraries through the existing package route and explicit persistent producer trust | Previously unspecified artifact/trust amendment | [Packages](../language/modules-packages.md), [projection](../compiler/projection-interface.md) |
+| LT11 | Complete one real structured-concurrency product before broader runtime power | Sharpen existing acceptance | [Runtime](../std/runtime-async.md), [async](../language/async-execution.md) |
+| LT12 | Measure independent human/AI task outcomes and realistic product performance | Evidence-method amendment | [Dogfood](../development/dogfood.md), [benchmarking](../optimization/benchmarking.md) |
 
-All D01–D12 commitments and dependency gates are accepted. D03 ratifies evaluation of the restricted-if candidate; source admission remains conditional on the readability gate in the control owner. No capability state advances from this ratification alone.
+All LT01–LT12 commitments and dependency gates are accepted. LT03 ratifies evaluation of the restricted-if candidate; source admission remains conditional on the readability gate in the control owner. No capability state advances from this ratification alone.
 
-Superseded 2026-09-24: these D01–D12 identifiers are not
+Superseded 2026-09-24: these LT01–LT12 identifiers are not
 [decision log](../development/decision-log.md) IDs. Decision-log D3 withdraws the
 restricted-if readability gate, D9 makes explicit platform authority a designed
 refinement rather than a prerequisite, and this plan's source-free distribution
@@ -65,7 +65,7 @@ item is tracked as DIST-001 (parked by P7).
 
 ## 3. Design choices, code, and rationale
 
-### D01–D02: Local reasoning and stable public meaning
+### LT01–LT02: Local reasoning and stable public meaning
 
 Keep Look as the ordinary mode, explicit `change` and `take`, one forwarded StorageDestination, nominal conformance, and principal local generic inference. Do not introduce global candidate search, implicit Clone, ownership transfer without explicit consuming intent, or mandatory public modifier stacks.
 
@@ -116,7 +116,7 @@ The ceiling is justified when downstream users require it. Ordinary helpers omit
 
 **Why this improves the product:** ordinary edits become predictable, and both humans and agents can determine consequences from local contracts.
 
-### D03: Finish ordinary syntax, then consider one Boolean value expression
+### LT03: Finish ordinary syntax, then consider one Boolean value expression
 
 Complete `not`, short-circuit `and`/`or`, `is` dominance, signed-width negation, nominal Eq/Ord operator dispatch, and normalized const array expressions under their current owners. These are baseline obligations, independent of new sugar. Named/computed array extents depend on CORE-CONST-001, the first bounded delivery of task 7.1's same canonical evaluator; task 1.3 completes the earlier operators and literal-extent behavior without introducing an array-only evaluator.
 
@@ -158,7 +158,7 @@ Recommended exact contract:
 
 **Why:** elementary operations become dependable; the optional sugar is assessed for human value without expanding general control semantics.
 
-### D04–D05: Quiet ownership storage and composable Std
+### LT04–LT05: Quiet ownership storage and composable Std
 
 Keep the semantic collection split: `[T; N]` is exact inline length; SmallList is bounded inline/no-spill; OwnedArray is fixed runtime length; List owns growth; Span/MutableSpan expose borrowed access. Exact N appears in a public algorithm only when the algorithm requires it. Never repair collection usability by silently spilling, cloning, or adding recursive destruction.
 
@@ -228,7 +228,7 @@ admitted. Failed experiment evidence retains the strict surface.
 
 **Why:** application code expresses data movement and transformation directly, while ownership policy remains visible at the points that actually select it.
 
-### D06: Small derives with ordinary ownership semantics
+### LT06: Small derives with ordinary ownership semantics
 
 **Frozen target, application-domain example:**
 
@@ -263,7 +263,7 @@ equivalent user derive when that facet becomes available.
 
 **Why:** removes real error-domain boilerplate without hiding failure policy or building a conversion graph.
 
-### D07: Shared lock access, explicit backing, one payload policy
+### LT07: Shared lock access, explicit backing, one payload policy
 
 The existing Look-receiver synchronization contract is mandatory: observation of a lock permits authenticated synchronized access to its protected payload. `change T` belongs to the protected callback, not to exclusive borrowing of the entire shared lock owner.
 
@@ -300,7 +300,7 @@ Release explicitly invokes the captured payload discharge once before reclaiming
 
 **Why:** the API expresses actual synchronized authority and satisfies the same storage/resource promises as ordinary owners.
 
-### D08: One compiler contract and repair interface for all clients
+### LT08: One compiler contract and repair interface for all clients
 
 Extend the existing ServiceModel/SemanticServices/CanonicalFixes owners. Do not add an AI-specific analyzer, parser, or semantic cache. The service should expose actual supported forms and declarations from the active compiler/cohort; a feature in a future design document must never be returned as an available API.
 
@@ -329,7 +329,7 @@ Complete the product adapters for check, explain, fixes, formatter, editor navig
 
 **Why:** agents use compiler knowledge instead of guessing syntax or turning semantic choices into accidental repairs. Humans receive the same explanations.
 
-### D09: Bound work and make small edits cheap
+### LT09: Bound work and make small edits cheap
 
 Extend QueryRecord and the existing semantic/emission owners with work counts, durations, recomputation/cutoff causes, instance counts, emitted bytes, and retained generations. Do not create a telemetry service or another graph.
 
@@ -348,7 +348,7 @@ Do not freeze arbitrary millisecond claims without a workload and hardware. Spri
 
 **Why:** the edit/check/repair cycle remains usable as language power and package count grow.
 
-### DIST-001 (formerly D10): Source-free libraries that survive a fresh process
+### DIST-001 (formerly LT10): Source-free libraries that survive a fresh process
 
 Extend the existing deterministic ZIP packaging writer and canonical loader/resolver. Executable packaging retains its current product meaning. Library transport contains an authenticated inventory of the existing package/semantic/native identities; that inventory is not another package manifest or resolution authority.
 
@@ -373,7 +373,7 @@ Deleting source inside one process is insufficient because the present alpha sig
 
 **Why:** `.bki` becomes a usable distribution feature with a concrete trust model instead of remaining a same-session capability demonstration.
 
-### D11: Structured concurrency with observable boundedness
+### LT11: Structured concurrency with observable boundedness
 
 Keep Direct/Selectable/Suspending inference and explicit `await`. Ordinary operations return semantic values. Operation remains started split-phase ownership; Scope/Child remains concurrent computation; Select/DrainSet retains loser responsibility. No general Future ecosystem or hidden runtime is introduced.
 
@@ -399,7 +399,7 @@ Boundedness includes waiting: an empty/full queue or unavailable permit must rem
 
 **Why:** application authors can rely on containment and resource bounds without understanding internal scheduler mechanics.
 
-### D12: Product and human/AI evidence
+### LT12: Product and human/AI evidence
 
 Rift proves native paths, file errors, deterministic output, and useful memory bounds. Beacon proves bounded concurrent manifests with configurable capacity/workers, cancellation, file cleanup, and stable output. Weave's unnecessary advanced machinery should become focused compiler fixtures; product code retains HKT, specialization, or Shared/Weak only for a demonstrated application requirement.
 
@@ -448,7 +448,7 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
 | --- | --- | --- | --- |
-| 2.1 Owner/view paths | Std.Platform Windows/Linux, borrowing/projection owners as needed; NativeTests/FfiTests. | 1.3; D05 | Path/OsString constructors and AsView; owned executable path composes with Process.Command; hostile native representation and lifetime tests; redundant owned overload retired atomically. |
+| 2.1 Owner/view paths | Std.Platform Windows/Linux, borrowing/projection owners as needed; NativeTests/FfiTests. | 1.3; LT05 | Path/OsString constructors and AsView; owned executable path composes with Process.Command; hostile native representation and lifetime tests; redundant owned overload retired atomically. |
 | 2.2 Streaming output and short IO | Std.Memory, Std.Platform, Std.Json; NativeTests and Rift. | 1.4, 2.1 | Direct Boolean output with zero owned intermediate; short reads/writes handled by shared algorithms; fault/partial-output behavior specified; bounded buffers. |
 | 2.3 Minimal lazy materialization | Std.Kernel/Memory, existing nominal/generic/borrow owners and tests. | 1.3, 1.4; consuming From before the Error-target experiment | Publish real Map/Filter/MapError and inferred List Collect with Copy values, source-free and no construction allocation/lost facts; then settle ITER-ERROR-001's complete paired-program Map/Collect experiment before broader expansion. |
 | 2.4 Resource/lending materialization | Same owners; MemoryBorrowTests, NativeTests, ProjectionTests. | 2.3 including its experiment decision | Owned/resource items, incoming rejected values, partial target and residual source use explicit captured policies; the admitted Error-target form preserves the actual target error and obligations; lending violations diagnose; preserved order/counts; no hidden clone. |
@@ -465,7 +465,7 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 | 3.1 Inference/API stability matrix | Binding, Execution, ProjectionContracts/ApiDiff, Query; ProjectionTests/QueryTests. | 1.3 | Contract-preserving edits cut off; real public widening is reported; explicit/terse and source-free parity; unrelated changes do not alter principal inference. |
 | 3.2 Root causes and source identity | Diagnostics, ServiceModel, SemanticServices; existing syntax/semantic/borrow tests. | 0.3, 1.3 | One diagnostic per independent root cause, with derivative cascades suppressed and useful related spans; multi-file coordinates; capacity/cancel/invariant distinct from malformed source; no successful status hiding failed diagnostics. |
 | 3.3 Safe single-file repairs | CanonicalFixes, Service and Program, with editor integration through that same service boundary; existing fingerprinted-fix tests. | 3.1, 3.2 | Stale/overlap rejection, idempotence, atomic supported edit scope, canonical recheck; behavior-changing choices never auto-marked equivalent. |
-| 3.4 Conditional-expression admission | Source/control/grammar owners and three real source comparisons; implement in Syntax→Binding→HIR/MIR→projection/tooling only if D03 admission succeeds. | 1.3, 2.5; D03 gate | Complete selected-branch/ownership/failure tests, formatter recovery, source maps and new canonical advice; no general block-tail or alternative ternary path. A rejected experiment closes with evidence and zero syntax change. |
+| 3.4 Conditional-expression admission | Source/control/grammar owners and three real source comparisons; implement in Syntax→Binding→HIR/MIR→projection/tooling only if LT03 admission succeeds. | 1.3, 2.5; LT03 gate | Complete selected-branch/ownership/failure tests, formatter recovery, source maps and new canonical advice; no general block-tail or alternative ternary path. A rejected experiment closes with evidence and zero syntax change. |
 | 3.5 Real product tooling | Program/Service/CompilerSession and existing source syntax/formatter/editor boundary; harness forwarding only where required. | 3.2, 3.3 | New project→check→format→navigate→run tests uses one service; declared failing test runs and fails; unsupported capabilities described precisely. |
 
 **Demo:** introduce a borrow error and a public-contract change, inspect explanations, apply an equivalent repair, and verify both native behavior and `.bki` impact. A fresh user can distinguish a compilation check from an executed test.
@@ -476,7 +476,7 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
 | --- | --- | --- | --- |
-| 4.1 Lock construction and shared access | Std.Sync, Std.Sys.Sync.* target sources, Concurrency/Ownership/FFI and Codegen owners as needed. | 1.4; ratified D07 | Explicit stable storage/discharge capture, rejected value returned, shared Mutex and concurrent RwLock readers, lifetime/crossing/source-free evidence. |
+| 4.1 Lock construction and shared access | Std.Sync, Std.Sys.Sync.* target sources, Concurrency/Ownership/FFI and Codegen owners as needed. | 1.4; ratified LT07 | Explicit stable storage/discharge capture, rejected value returned, shared Mutex and concurrent RwLock readers, lifetime/crossing/source-free evidence. |
 | 4.2 Poison and nested cleanup | Same owners plus runtime/native test fixtures. | 4.1 | Exact poison table; Release discharges once; IntoInner zero discharges; Once Empty/Ready/failure/retry states; value-dependent payload replacement cannot invalidate captured policy; guard Panic visible after containment. |
 | 4.3 Runtime completion/containment | Std.Runtime, MirAsync, RuntimePlan and Backend; RuntimeOperation/Scope/Async tests. | 1.4, 4.2 and existing runtime prerequisites | Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor and supervision each receive complete bounded vertical tasks; cancel request distinct from terminal drain; no stub counted complete. |
 | 4.4 Channel and waiting | Std.Runtime/Concurrency/RuntimePlan; existing tests. | 4.3 | Frozen runtime-domain plus tuple surface; capacity-one races; every message delivered/returned/discharged once; sustained waiting keeps storage/frame count bounded. |
@@ -489,7 +489,7 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 **Current scheduling override:** [PERF-DEV-001](history/development-throughput-plan.md)
 pulls forward the bounded phase accounting and measured compiler improvements
 after S11/test-suite integration and before S12. The table below remains the
-full D09 program. Deliver only the complete accounting/invalidation/trust
+full LT09 program. Deliver only the complete accounting/invalidation/trust
 prerequisites required by the selected improvement; full explain/LSP, Meta and
 all persistent caching are not advance requirements for useful throughput work.
 
@@ -516,7 +516,7 @@ and generated-program performance in every claim.
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
 | --- | --- | --- | --- |
-| 6.1 Settle artifact and trust contract | Packages/projection owners, Std native closure mirrors, Project/Projection/Service models. | Ratified DIST-001 (formerly D10); 3.1 | One authenticated inventory, exact companion/native closure and trust separation; no new resolver or ambient authority. |
+| 6.1 Settle artifact and trust contract | Packages/projection owners, Std native closure mirrors, Project/Projection/Service models. | Ratified DIST-001 (formerly LT10); 3.1 | One authenticated inventory, exact companion/native closure and trust separation; no new resolver or ambient authority. |
 | 6.2 Implement packaging/import | `src/Buk.Project/Project.fs`, Projection/Encoding, `src/Buk.Compiler/Service.fs`, FfiBindgen and Program. | 6.1, 5.2 | Atomic deterministic archives; bounded hostile import; declared files/licenses only; producer-key/cohort/native authorization checks. |
 | 6.3 Fresh-process source-free demonstration | ProjectionTests, FfiTests, NativeTests and TestHelpers; one real consumer fixture. | 6.2 | Producer exits, source unavailable, explicit key pin installed, consumer builds offline locked and runs; clean environment reproduces result. |
 | 6.4 Upgrade and failure recovery | Same owners; README/product guide and API-diff service. | 3.5, 6.3 | Contract-breaking upgrade explained; stale/removed trust and missing native input fail cleanly; interrupted packaging leaves prior valid output intact. |
@@ -529,7 +529,7 @@ and generated-program performance in every claim.
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
 | --- | --- | --- | --- |
-| 7.1 Ordinary const and From derive | Existing meta/derive/evaluation owners; planned Buk.Semantics.Meta is created only with the admitted first implementation; normal generated input route. | Existing Phase-8 meta admission, Sprint 1 stability; D06 | Reuse and extend the one ordinary evaluator first delivered by CORE-CONST-001, including its named/computed array extents in type and repeat positions; then deliver eligible From generation with its declared semantic-view prerequisites, ownership/coherence negatives, source-free use and origin diagnostics. No array-only evaluator or hard-coded second derive route. |
+| 7.1 Ordinary const and From derive | Existing meta/derive/evaluation owners; planned Buk.Semantics.Meta is created only with the admitted first implementation; normal generated input route. | Existing Phase-8 meta admission, Sprint 1 stability; LT06 | Reuse and extend the one ordinary evaluator first delivered by CORE-CONST-001, including its named/computed array extents in type and repeat positions; then deliver eligible From generation with its declared semantic-view prerequisites, ownership/coherence negatives, source-free use and origin diagnostics. No array-only evaluator or hard-coded second derive route. |
 | 7.2 Typed serialization to real sinks | Std.Json, formatting/serialization/derive owners; source/native tests. | 2.2, 7.1 and required derive/view support | Actual records serialized with bounded limits and no mandatory DOM; exact sink/alloc/error contracts; escaped/control/Unicode hostile corpus. |
 | 7.3 Remaining accepted meta/FFI breadth | Existing meta freeze, Ffi treaty/service owners and source-free companions. | Frozen prerequisites, 5.2, 6.3 | Derive/user parity, declared authority/inputs, exact invalidation, no generated-source bypass; a useful binding/provider workload proves need. |
 | 7.4 Later language/Std/optimizer breadth | Existing open-sum/generative, temporal, SIMD, parallel, LTO/PGO owners in roadmap order. | Each existing prerequisite and a named product workload | Complete vertical target evidence; scalar/reference equivalence and measured speed/memory where claimed; no capability promotion based on reserved design. |
@@ -544,7 +544,7 @@ and generated-program performance in every claim.
 | --- | --- | --- | --- |
 | 8.1 Public/held-out task corpus | Existing dogfood/benchmarking owners; checked task specifications and hidden independent assertions when this task begins. | 2.5, 3.5; concurrent tasks also require 4.5; artifact tasks require 6.4 | Freeze task budgets, latency scoring, failed/timeout treatment, paired task weighting and denominators before runs; equal behavior/quality/cost constraints; representative task mix; no task chosen only because Buk uniquely recognizes it. |
 | 8.2 Human pilot | Benchmarking procedure and retained anonymized results; 12 engineers minimum for the pilot, stratified by prior Rust/systems experience. | 8.1 | Randomized/counterbalanced tasks, first-use versus learned-use separated, all failures/timeouts retained. Pilot calibrates a larger study; it alone cannot establish broad superiority. |
-| 8.3 Multi-model agent evaluation | Same corpus/service; at least 3 available models and 3 independent trials per task/language with fixed budgets. | 8.1, D08 complete | Correct accepted patches, review time, unsafe/cost/semantic changes, repairs and failures recorded; held-out tests and independent reviewers; model/tool versions pinned. |
+| 8.3 Multi-model agent evaluation | Same corpus/service; at least 3 available models and 3 independent trials per task/language with fixed budgets. | 8.1, LT08 complete | Correct accepted patches, review time, unsafe/cost/semantic changes, repairs and failures recorded; held-out tests and independent reviewers; model/tool versions pinned. |
 | 8.4 Product release exercise | Existing target/package/test/docs workflows and receipt policy. | 4.5, 5.4, 6.4; advertised derive breadth requires Sprint 7 | Fresh installation/build/debug/upgrade; target-specific corpus green; no open confirmed critical/high correctness finding in advertised surface; stable compatibility/cohort story. |
 | 8.5 Publish bounded comparative evidence | Benchmarking and current product report owners. | 8.2–8.4 | Scope, denominators, uncertainty, costs and nonclaims published; no synthetic average that hides correctness or unsupported tasks. |
 
@@ -650,7 +650,7 @@ Sprints 2 and 3 may interleave after their core dependencies; measured compiler 
 | Redundant owned/view consumers and immediate output materialization | COLLAPSED when equivalent | Borrowed views and direct sinks express the same operation without extra ownership. |
 | Repeated direct From bodies eligible for derive | COLLAPSED after derive admission | Generated ordinary conformances preserve exact conversion identity and ownership. |
 | Weave-only phantom abstraction and redundant weak claims | DELETED from product source when no unique requirement exists | Focused compiler fixtures retain the feature evidence. |
-| Competing JSON naming/derive mirrors, obsolete Boolean-selection advice after D03 admission | DELETED/reconciled atomically | One canonical source/API owner remains. |
+| Competing JSON naming/derive mirrors, obsolete Boolean-selection advice after LT03 admission | DELETED/reconciled atomically | One canonical source/API owner remains. |
 | AI-only semantic analyzer, alternate interpreter/compiler route, second package resolver | DELETED from consideration | Existing owners supply the necessary authority. |
 
 No implicit global allocator, resource destructor, Clone, unsafe repair, hidden
@@ -684,7 +684,7 @@ the first library-distribution slice.
 
 **Execution procedure after ratification:**
 
-1. D01–D12 are accepted in their canonical owners. Preserve D03's experiment gate and implementation/evidence separation.
+1. LT01–LT12 are accepted in their canonical owners. Preserve LT03's experiment gate and implementation/evidence separation.
 2. Update grammar, source doctrine, topic/foundation mirrors, projection/API-change policy, diagnostics/formatter expectations, examples and roadmap dependencies together for accepted amendments. Preserve source implementation status separately.
 3. Author the first bounded execution goal from Sprint 0/1 within the active completion context, naming final owners, profile, negative evidence and deletion search. Keep the unconfirmed audit hypotheses explicitly unconfirmed until tested.
 4. Implement and review one vertical increment at a time. When a source amendment lands, migrate its first-party users and delete the replaced route in the same settled change; do not retain compatibility branches.
@@ -697,16 +697,16 @@ The ratified commitments are local reasoning, precise cost/ownership, useful ord
 
 The owner's fifteen-proposal reassessment is recorded in
 [the disposition and acceptance matrix](history/fable-design-reassessment-2026-09-14.md).
-It extends D03 with built-in bits, range values/slicing and surviving pattern
-bindings; D05 with callable result-contract completion and consumer-bound
-Foundation work; and D11 with bounded homogeneous selection after containment.
+It extends LT03 with built-in bits, range values/slicing and surviving pattern
+bindings; LT05 with callable result-contract completion and consumer-bound
+Foundation work; and LT11 with bounded homogeneous selection after containment.
 Validated aggregate construction authority precedes typed parsing/serialization
 breadth. Nominal arithmetic accompanies its real scalar/temporal consumer.
 
-D02 keeps inferred public contracts and optional deliberate pins, with
-baseline-linked API drift and complete failure-site tooling under D08.
-D04 retains explicit resource policy: neither an automatic cleanup tier nor a
-unique-cleanup resource default is accepted. D03's restricted-if human comparison
+LT02 keeps inferred public contracts and optional deliberate pins, with
+baseline-linked API drift and complete failure-site tooling under LT08.
+LT04 retains explicit resource policy: neither an automatic cleanup tier nor a
+unique-cleanup resource default is accepted. LT03's restricted-if human comparison
 is still required. Explicit platform authority is completed without deleting
 effect facts or granting ambient/test-package privileges. (Superseded: the
 human comparison is withdrawn by decision-log D3, and platform authority is no
@@ -720,7 +720,7 @@ No new feature state or independent review clearance follows from this document.
 
 The owner accepted [CORE-DECLARATIONS-001](history/name-first-declarations-plan.md)
 on 14 September: name-first named value slots, preserving semantic roles,
-inferred types/modes and use-site labels. This is a D01/D03 source-consistency
+inferred types/modes and use-site labels. This is a LT01/LT03 source-consistency
 amendment, superseding the earlier choice to retain type-first parameters and
 fields as the final target. A dedicated S12 migrates grammar and the whole
 active source/tooling/reference inventory after S11. Callable/result-relation
@@ -729,10 +729,10 @@ and resource/lending work moves to S13. Existing product acceptance is retained.
 ## N1–N12 follow-up
 
 [The corrected follow-up](history/claude-follow-up-reassessment-2026-09-14.md) extends
-D01/D04 with exact transitive Clone/backing and rebase-or-reject derivation;
-D05 with proved retained mutable partitions, finite disjoint access, sealed and
+LT01/LT04 with exact transitive Clone/backing and rebase-or-reject derivation;
+LT05 with proved retained mutable partitions, finite disjoint access, sealed and
 hidden opaque aggregates, named static opaque storage and the existing Pool
-road. D03 gains finite enum/flags behavior; D02/D08 retain real coherence checks
+road. LT03 gains finite enum/flags behavior; LT02/LT08 retain real coherence checks
 and only proof-qualified equivalent repairs. Consuming names communicate actual
 semantics without a whitelist. [The roadmap](roadmap.md) alone sequences work;
 derived Clone does not block partition iteration and accepted design advances

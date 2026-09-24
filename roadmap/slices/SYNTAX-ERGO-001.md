@@ -153,7 +153,8 @@ the new shapes. Update `development/buk-code-standards.md` examples.
 - `language/source-ergonomics.md` §2 and §10 (remove value-if from the rejected
   list);
 - `language/normal-buk.md`, `AI.md`, `development/buk-code-standards.md`;
-- `status/language-capabilities.json` (row `lang.value-control`).
+- `status/language-capabilities.json`: add a new row `lang.value-control`
+  (implemented with evidence tests when this slice lands).
 
 ## Flagship use
 

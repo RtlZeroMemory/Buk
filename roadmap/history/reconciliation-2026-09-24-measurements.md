@@ -24,9 +24,15 @@ single cold CLI build; a persistent cross-process cache is COMPILER-CACHE-001.
 
 ## Full test suite
 
-Integrator run on 8805900, the parent of 32782ad: 2,992 tests passed in 7.7 min
-with 12 xUnit threads. Peak memory was 44 GB of the machine's 62 GB. That
-headroom is why 32782ad pins xUnit parallelism to 12 threads.
+- Integrator run on 8805900 (12 xUnit threads): 2,990 of 2,992 tests passed in
+  7.3 min of test time (7.7 min wall including the harness). The 2 failures were
+  stale pins in `CompilerPrimitiveInventoryTests` (the xUnit thread count still
+  pinned at 8, and literal CLI flag lookups flagged by the identity-minting
+  scanner); 32782ad fixed both. Peak memory was 44 GB of the machine's 62 GB.
+  That headroom is why 32782ad pins xUnit parallelism to 12 threads.
+- Integrator run on beb03ba (the review candidate, tree ea1caee): 3,039 of
+  3,039 tests passed in 7 min 30 s of test time (7.6 min wall), with test
+  evidence issued.
 
 ## `truth` check
 

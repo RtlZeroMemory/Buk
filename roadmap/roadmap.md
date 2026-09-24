@@ -24,10 +24,11 @@ tier C, validated with `stdlib-core` and published with `land`:
 - harness: git-aware enumeration, incremental `build` (`build -Full` for the
   authoritative rebuild), `clean`, tiered-only review, branch/PR slice flow
   (`slice-start`, `slice-pr`, `land`), `test -Affected`, `context`, `help`,
-  concurrent S3 checks, four profiles instead of seventeen, and a harness of
-  about 3,190 lines after adding these commands (origin/main before the
-  reconciliation: 3,207 lines; the 4,848-line figure was an intermediate state
-  of the reconciliation branch). The retired `sync`, `stale-contracts`,
+  concurrent S3 checks and four profiles instead of seventeen. The harness is
+  about 3,394 lines at the reviewed candidate (origin/main before the
+  reconciliation: 3,207 lines; it passed through 4,848 lines mid-branch before
+  consolidation, and the review fixes added about 200 lines of checks and
+  regressions). The retired `sync`, `stale-contracts`,
   `design-reference-integrity` and thin `bukc` wrappers are gone; link checks
   run inside `truth`;
 - tests: rebalanced xUnit collections, artifact retention, file-based corpus
@@ -61,7 +62,7 @@ ownership and the slice lifecycle.
 | **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | **S: standard library in Buk** | [TEXT-001](slices/TEXT-001.md) → [STRING-001](slices/STRING-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [TEST-001](slices/TEST-001.md) → [PARSE-001](slices/PARSE-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) |
 | **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
-| **H: harness, tests, tooling** | [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
+| **H: harness, tests, tooling** | [HARNESS-HARDEN-001](slices/HARNESS-HARDEN-001.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
 | **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |
 
 Cross-lane prerequisites (the rest of each lane is independent). This table is

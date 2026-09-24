@@ -8,6 +8,9 @@
 // Their consumers own completion and mutation; no completion table or service
 // registry lives here. BindingModel's small helpers centralize source names and
 // diagnostic origins without allocating semantic identities or resolving types.
+// statementMayDiverge/expressionMayDiverge are a syntactic over-approximation of
+// whether a failed statement could have left its body; missing-return diagnosis
+// uses them to suppress only cascades a divergent statement could explain.
 // BindingImports carries the existing cross-assembly semantic input; it contains
 // no source drafts or mutable completion state and confers no admission proof.
 namespace Buk.Semantics
