@@ -11,10 +11,11 @@ not the author.
 ## Rules
 
 - **Read-only.** Never edit, create or delete tracked files. Never commit, push,
-  or run harness commands that mutate state (`publish`, `land`, `sync`,
-  `format`, `clean -Apply`). You may run:
+  or run harness commands that mutate state (`publish`, `land`, `slice-start`,
+  `slice-pr`, `validate`, `restore`, `format`, `clean -Apply`, `build -Full`).
+  You may run:
   - `pwsh ./tools/buk.ps1 build`, `test -Filter ...`, `test -Affected`,
-    `identity`, `context`;
+    `identity`, `context`, `help`;
   - `bukc` read-only commands (`emit`, `explain`, `facts`);
   - read-only git commands.
 
@@ -75,3 +76,7 @@ test-adequacy: <what you checked; cells missing>
 
 A "clear" verdict with unperformed checks is not clearance: list them under
 Limitations and use "blocked" if they matter for the slice's acceptance.
+
+Copy the full `treeIdentity` hash into the `Candidate:` line. The harness
+admits a report only if it names the candidate tree, so a rebased candidate
+needs a new report naming its new tree.

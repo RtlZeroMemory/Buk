@@ -49,6 +49,15 @@ function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile, [strin
 
 function Split-GitList([string] $Text) { return @($Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) }
 
+# Ordinal string tests for evidence. PowerShell's -ceq/-cin compare culturally and
+# ignore format characters (U+00AD, U+200B) and NUL, so "C<U+00AD>" -ceq "C".
+function Test-Ordinal($Value, [string] $Expected) { return $Value -is [string] -and [string]::Equals($Value, $Expected, [StringComparison]::Ordinal) }
+function New-OrdinalSet($Values) {
+    $set = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($value in @($Values)) { if ($value -is [string]) { [void] $set.Add($value) } }
+    return , $set
+}
+
 # Commands recorded into the current step's receipt record (numeric-policy
 # evidence requires its exact generation command).
 function Add-HarnessCommand([string] $Executable, [string[]] $Arguments) {
@@ -203,10 +212,18 @@ function Update-OriginMain {
 
 function Get-OriginMainTip { try { return (Invoke-HarnessGit @('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}')).Trim() } catch { return $null } }
 
+# ls-remote patterns match ref tails (refs/heads/x/refs/heads/main matches
+# refs/heads/main), so only the exact ref name counts.
 function Get-RemoteTip([string] $Reference) {
-    $line = (Invoke-HarnessGit @('ls-remote', 'origin', $Reference)).Trim()
-    if ($line) { return $line.Split("`t")[0].Trim() } else { return $null }
+    foreach ($line in (Invoke-HarnessGit @('ls-remote', 'origin', $Reference)).Split("`n", [StringSplitOptions]::RemoveEmptyEntries)) {
+        $object, $name = $line.TrimEnd("`r").Split("`t", 2)
+        if (Test-Ordinal $name $Reference) { return $object }
+    }
+    return $null
 }
+
+# Parents of $Commit (rev-list --parents prints the commit first).
+function Get-CommitParents([string] $Commit) { return @((Invoke-HarnessGit @('rev-list', '--parents', '-n', '1', $Commit)).Trim().Split(' ') | Select-Object -Skip 1) }
 
 # Slice-branch candidate context: HEAD is a named branch other than main
 # (compared case-insensitively) and the worktree is clean. The committed slice is
@@ -236,7 +253,7 @@ function Get-CandidateIdentity([switch] $Fetch) {
 
 function Assert-SameIdentity($Expected, $Actual) {
     foreach ($field in @('baseIdentity', 'trackedContentDigest', 'treeIdentity')) {
-        if ($Expected.$field -cne $Actual.$field) { throw "settled identity changed: $field" }
+        if ($Expected.$field -isnot [string] -or -not (Test-Ordinal $Actual.$field $Expected.$field)) { throw "settled identity changed: $field" }
     }
 }
 
@@ -265,9 +282,11 @@ function Push-VerifiedMain([string] $Head, [string] $Failure) {
 
 # Admitted MSBuild project graph in dependency order. Only literal items without
 # conditions, imports, targets or tasks are admitted, so the hashed inputs are
-# exactly what MSBuild compiles.
+# exactly what MSBuild compiles. Projects and their explicit items must belong to
+# the candidate: an ignored file would build without being reviewed or landed.
 function Get-BuildProjectGraph {
     $root = $script:RepositoryRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $candidate = New-OrdinalSet (Get-ProspectiveTrackedFiles)
     $projects = @(foreach ($directory in @('src', 'tests')) {
         Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot $directory) -Filter '*.fsproj' -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }
     })
@@ -276,6 +295,7 @@ function Get-BuildProjectGraph {
         [xml] $document = Get-Content -LiteralPath $project.FullName -Raw
         if ($document.Project.Sdk -ne 'Microsoft.NET.Sdk' -or $document.SelectNodes('//Import|//Target|//UsingTask').Count -gt 0) { throw "unsupported MSBuild project behavior: $($project.FullName)" }
         $path = Get-RelativePath $project.FullName
+        if (-not $candidate.Contains($path)) { throw "MSBuild project is not part of the candidate (Git-ignored or missing): $path" }
         $inputs = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
         [void] $inputs.Add($path)
         $references = [Collections.Generic.List[string]]::new()
@@ -285,7 +305,10 @@ function Get-BuildProjectGraph {
                 ($item.ParentNode -is [Xml.XmlElement] -and $item.ParentNode.HasAttribute('Condition'))) { throw "unsupported MSBuild item in $path" }
             $absolute = [IO.Path]::GetFullPath((Join-Path $project.DirectoryName $include))
             if (-not $absolute.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "MSBuild input escapes the repository: $include" }
-            if ($item.LocalName -eq 'ProjectReference') { $references.Add((Get-RelativePath $absolute)) } else { [void] $inputs.Add((Get-RelativePath $absolute)) }
+            if ($item.LocalName -eq 'ProjectReference') { $references.Add((Get-RelativePath $absolute)); continue }
+            $relative = Get-RelativePath $absolute
+            if (-not $candidate.Contains($relative)) { throw "MSBuild input is not part of the candidate (Git-ignored or missing): $relative" }
+            [void] $inputs.Add($relative)
         }
         foreach ($file in Get-ChildItem -LiteralPath $project.DirectoryName -File -Recurse) {
             if ($file.FullName -match '[\\/](bin|obj)[\\/]' -or $file.Extension -notin @('.fs', '.fsi', '.props', '.targets')) { continue }
@@ -650,10 +673,11 @@ function Get-RequiredReviewStandards([string[]] $Paths) {
 
 function Assert-ReviewStandards($Entries, [string[]] $Required) {
     if ($null -eq $Entries -or $Required.Count -eq 0 -or @($Entries).Count -ne $Required.Count) { throw 'each review must acknowledge all required code standards' }
-    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $canonical = New-OrdinalSet $Required
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($entry in $Entries) {
-        if ($null -eq $entry -or $entry.path -isnot [string] -or $entry.path -cnotin $Required -or -not $seen.Add($entry.path)) { throw 'review standards contain duplicate or noncanonical paths' }
-        if ($entry.applied -isnot [bool] -or -not $entry.applied -or $entry.sha256 -isnot [string] -or $entry.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'review standards require applied=true and an exact SHA256' }
+        if ($null -eq $entry -or $entry.path -isnot [string] -or -not $canonical.Contains($entry.path) -or -not $seen.Add($entry.path)) { throw 'review standards contain duplicate or noncanonical paths' }
+        if ($entry.applied -isnot [bool] -or -not $entry.applied -or $entry.sha256 -isnot [string] -or $entry.sha256 -cnotmatch '\A[a-f0-9]{64}\z') { throw 'review standards require applied=true and an exact SHA256' }
         $standardPath = Join-Path $script:RepositoryRoot $entry.path
         if (-not (Test-Path -LiteralPath $standardPath -PathType Leaf) -or (Get-FileSha256 $standardPath) -cne $entry.sha256) { throw "review standard is missing or changed: $($entry.path)" }
     }
@@ -673,67 +697,80 @@ $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
 # Minimum review tier of a changed-path set (development/slice-review-policy.md
 # mirrors these patterns). C: language/Std design, projection/imports,
 # codegen/backend, borrow/relation/async/admission MIR, system Std packages, the
-# primitive inventory, this publication-gate script or the profiles (matched
-# case-insensitively, so spelling cannot lower the tier). A: every path is
-# Markdown outside language/std, tests, roadmap, a status ledger or local agent
-# configuration (case-sensitive). Everything else is B.
+# primitive inventory, the harness (every tools/ path, so weakening this gate
+# needs three reviewers) or the profiles (matched case-insensitively, so spelling
+# cannot lower the tier). A: every path is Markdown outside language/std, tests,
+# roadmap or a status ledger (case-sensitive). Everything else is B, including
+# agent configuration such as .claude/settings.json.
 function Get-ReviewTier([string[]] $ChangedPaths) {
-    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/harness-state\.ps1$|^development/agent-workflow-profiles\.json$'
+    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$'
     if (@($ChangedPaths | Where-Object { $_ -match $critical }).Count -gt 0) { return 'C' }
-    $low = '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^\.claude/|^CONTEXT\.md$'
+    $low = '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^CONTEXT\.md$'
     foreach ($path in $ChangedPaths) {
         if (-not ($path -cmatch '\.md$' -and $path -notmatch '^(language|std)/') -and $path -cnotmatch $low) { return 'B' }
     }
     return 'A'
 }
 
-function Read-ReviewReportFile([string] $Relative, [string] $Failure) {
+# A nonempty report file; a final review report must name the candidate tree, so
+# a rebased candidate needs new reports rather than re-acknowledged old ones.
+function Read-ReviewReportFile([string] $Relative, [string] $Failure, [string] $TreeIdentity) {
     $path = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Relative))
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw $Failure }
+    if ($TreeIdentity -and -not [IO.File]::ReadAllText($path).Contains($TreeIdentity, [StringComparison]::Ordinal)) { throw "review report does not name the candidate tree ${TreeIdentity}: $Relative" }
     return Get-FileSha256 $path
 }
 
 # Admits a buk.review.v1 attestation for $Identity: complete changed paths, a
 # declared tier at or above Get-ReviewTier, the tier's distinct clear reports
-# (B also a preReview), collective and per-report lenses, current standards and
-# zero unresolved findings. The returned record binds every file hash, so an
-# identical re-read proves nothing changed (Assert-ReviewUnchanged).
+# naming the candidate tree (B also a preReview), collective and per-report
+# lenses, current standards and zero unresolved findings, all compared
+# ordinally. The returned record binds every file hash, so an identical re-read
+# proves nothing changed (Assert-ReviewUnchanged).
 function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     if (-not $Path) { throw 'validate requires -ReviewReport <review JSON>; obtain the candidate with the identity command' }
     $attestation = [IO.Path]::GetFullPath($Path, $script:RepositoryRoot)
     $review = Read-Json $attestation
-    if ($review.schemaVersion -cne 'buk.review.v1' -or $review.profile -cne $SelectedProfile) { throw 'review schema/profile mismatch' }
+    if (-not (Test-Ordinal $review.schemaVersion 'buk.review.v1') -or -not (Test-Ordinal $review.profile $SelectedProfile)) { throw 'review schema/profile mismatch' }
     Assert-SameIdentity $Identity $review
     if (-not $review.goal) { throw 'review requires a goal' }
     $changed = @(Get-ChangedPaths $Identity.baseIdentity $Identity.treeIdentity)
-    if ($changed.Count -eq 0 -or $null -eq $review.paths -or (@($changed | Sort-Object -CaseSensitive) -join "`0") -cne (@($review.paths | Sort-Object -CaseSensitive) -join "`0")) {
+    $sorted = { param($paths) $array = [string[]] @($paths); [Array]::Sort($array, [StringComparer]::Ordinal); $array -join "`0" }
+    if ($changed.Count -eq 0 -or $null -eq $review.paths -or @($review.paths | Where-Object { $_ -isnot [string] }).Count -or -not (Test-Ordinal (& $sorted $review.paths) (& $sorted $changed))) {
         throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
     }
     $computed = Get-ReviewTier $changed
     $tier = $review.tier
-    if ($tier -isnot [string] -or $tier -cnotin @('A', 'B', 'C')) { throw "review requires tier 'A', 'B' or 'C'" }
+    if ($tier -isnot [string] -or $tier -cnotmatch '\A[ABC]\z') { throw "review requires tier 'A', 'B' or 'C'" }
     if ([string]::CompareOrdinal($tier, $computed) -lt 0) { throw "review tier '$tier' is below the computed tier '$computed' of the changed paths" }
     $minimum = $script:ReviewTierReviewers[$tier]
-    if (@($review.reviews).Count -lt $minimum -or @($review.reviews.reviewer | Sort-Object -Unique).Count -lt $minimum) { throw "tier $tier review requires at least $minimum distinct independent reviewer reports" }
+    $reviewers = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in @($review.reviews)) {
+        if ($entry.reviewer -isnot [string] -or -not $entry.reviewer.Trim() -or $entry.reviewer -cmatch '\p{C}') { throw 'each review requires one reviewer name without control or format characters' }
+        [void] $reviewers.Add($entry.reviewer.Trim())
+    }
+    if (@($review.reviews).Count -lt $minimum -or $reviewers.Count -lt $minimum) { throw "tier $tier review requires at least $minimum distinct independent reviewer reports" }
     $preReview = $null
     if ($tier -ceq 'B' -or $null -ne $review.preReview) {
         $failure = 'tier B review requires preReview { reviewer, report } naming a nonempty pre-review report'
         if ($review.preReview.reviewer -isnot [string] -or -not $review.preReview.reviewer -or $review.preReview.report -isnot [string] -or -not $review.preReview.report) { throw $failure }
         $preReview = [ordered]@{ reviewer = $review.preReview.reviewer; report = $review.preReview.report; sha256 = Read-ReviewReportFile $review.preReview.report $failure }
     }
-    $lenses = @($review.reviews.lenses | ForEach-Object { $_ })
+    $lenses = New-OrdinalSet @($review.reviews | ForEach-Object { @($_.lenses) })
     $required = Get-RequiredReviewLenses $changed
-    foreach ($lens in $required) { if ($lens -notin $lenses) { throw "review missing required lens '$lens'" } }
+    foreach ($lens in $required) { if (-not $lenses.Contains($lens)) { throw "review missing required lens '$lens'" } }
     if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
     $standards = @(Get-RequiredReviewStandards $changed)
     $reports = @(foreach ($entry in $review.reviews) {
-        if (-not $entry.reviewer -or $entry.verdict -cne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
+        if (-not (Test-Ordinal $entry.verdict 'clear') -or $entry.report -isnot [string] -or -not $entry.report) { throw 'review report is not cleared' }
         # Individual obligations of every report, never covered by another reviewer.
+        $entryLenses = New-OrdinalSet $entry.lenses
         foreach ($lens in @('spec-alignment', 'strategic-maintainability', 'test-adequacy')) {
-            if ($lens -cnotin @($entry.lenses)) { throw "each review must include required lens '$lens'" }
+            if (-not $entryLenses.Contains($lens)) { throw "each review must include required lens '$lens'" }
         }
         Assert-ReviewStandards $entry.standards $standards
-        [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = Read-ReviewReportFile $entry.report 'review report is missing or empty'; standards = @($entry.standards) }
+        $sha256 = Read-ReviewReportFile $entry.report 'review report is missing or empty' $Identity.treeIdentity
+        [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = $sha256; standards = @($entry.standards) }
     })
     return [ordered]@{
         tier = $tier; computedTier = $computed; goal = $review.goal; attestation = $attestation; sha256 = Get-FileSha256 $attestation
@@ -774,16 +811,26 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
     $claims = @(Get-TruthClaims $Identity)
     if ($claims.Count -eq 0) { return }
     $attestation = Read-Json $Review.attestation
-    $passed = @($Results | ForEach-Object tests | ForEach-Object reports | ForEach-Object passedTests)
+    $passed = New-OrdinalSet @($Results | ForEach-Object tests | ForEach-Object reports | ForEach-Object passedTests)
     foreach ($claim in $claims) {
-        $mapping = @($attestation.evidenceClaims | Where-Object { $_.path -ceq $claim.path -and $_.id -ceq $claim.id -and $_.claim -ceq $claim.claim })
-        if ($mapping.Count -ne 1 -or -not $mapping[0].tests -or @($mapping[0].tests | Where-Object { $_ -cnotin $passed }).Count -gt 0) {
+        $mapping = @($attestation.evidenceClaims | Where-Object { (Test-Ordinal $_.path $claim.path) -and (Test-Ordinal $_.id $claim.id) -and (Test-Ordinal $_.claim $claim.claim) })
+        if ($mapping.Count -ne 1 -or -not $mapping[0].tests -or @($mapping[0].tests | Where-Object { -not $passed.Contains($_) }).Count -gt 0) {
             throw "truth claim requires exact passing S3 test names: $($claim.path) $($claim.id) $($claim.claim)"
         }
     }
 }
 
 # ---- Receipts and publication ----
+
+# A profile validating compiler, test, Std or dogfood source, or a build/restore
+# definition, must build and run the suite (release-build and tests); Markdown
+# there, and every other path, may use a profile without them (foundation).
+function Assert-ProfileCoversChanges([string] $ProfileName, $ProfileData, [string[]] $Changed) {
+    $steps = New-OrdinalSet $ProfileData.rootSteps
+    if ($steps.Contains('release-build') -and $steps.Contains('tests')) { return }
+    $build = @($Changed | Where-Object { ($_ -match '^(src|tests|lib|dogfood)/' -and $_ -notmatch '\.md$') -or $_ -match '(^|/)(Directory\.Build\.[^/]+|Directory\.Packages\.props|packages\.lock\.json)$|^(global\.json|Buk\.sln|NuGet\.Config)$' })
+    if ($build.Count) { throw "profile '$ProfileName' lacks the release-build and tests steps its changed build inputs require: $(@($build | Select-Object -First 5) -join ', ')" }
+}
 
 # Receipt verification shared by publish and land: exact successful steps of the
 # unchanged profile, unchanged toolchain, intact TRX and numeric-policy evidence,
@@ -797,6 +844,7 @@ function Assert-PublishableReceipt($Receipt) {
         throw 'receipt does not contain the exact successful profile steps'
     }
     if ($Receipt.toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
+    Assert-ProfileCoversChanges $Receipt.profile $profileData @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity)
     Assert-ReceiptTestEvidence $Receipt.results
     Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity
     Assert-ReviewUnchanged $Receipt.review $Receipt.profile $Receipt
@@ -804,8 +852,8 @@ function Assert-PublishableReceipt($Receipt) {
 }
 
 # Main-checkout publication: commits the validated worktree candidate on local
-# main and pushes it without force. A retry accepts HEAD as the exact
-# single-child commit already created from the receipt; a failed push preserves it.
+# main and pushes it without force. A retry accepts HEAD only as the exact
+# single-parent commit already created from the receipt; a failed push preserves it.
 function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) {
     if (-not $ReceiptPath -or -not $CommitMessage) { throw 'publish requires -Receipt <S3 JSON> -Message <commit message>' }
     $receipt = Read-Json $ReceiptPath
@@ -816,7 +864,8 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     if ($current.trackedContentDigest -cne $receipt.trackedContentDigest -or $current.treeIdentity -cne $receipt.treeIdentity) { throw 'publication content differs from reviewed receipt' }
     $head = $current.baseIdentity
     $isRetry = $head -cne $receipt.baseIdentity
-    if ($isRetry -and ((Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim() -cne $receipt.baseIdentity -or (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne $receipt.treeIdentity)) {
+    # The publication commit has exactly one parent, the receipt base (never a merge).
+    if ($isRetry -and ((@(Get-CommitParents 'HEAD') -join ' ') -cne $receipt.baseIdentity -or (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne $receipt.treeIdentity)) {
         throw 'HEAD is neither receipt base nor its exact publication commit'
     }
     $remote = Update-OriginMain
@@ -828,7 +877,7 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
         $null = Invoke-HarnessGit @('commit', '-m', $CommitMessage)
         $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
     }
-    if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne $receipt.treeIdentity -or (Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim() -cne $receipt.baseIdentity) { throw 'commit hook changed the reviewed publication tree/base' }
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne $receipt.treeIdentity -or (@(Get-CommitParents 'HEAD') -join ' ') -cne $receipt.baseIdentity) { throw 'commit hook changed the reviewed publication tree/base' }
     if ((Get-TrackedContentDigest) -cne $receipt.trackedContentDigest -or (Get-ProspectiveTree) -cne $receipt.treeIdentity) { throw 'worktree changed before push; preserve the local commit and reconcile' }
     Push-VerifiedMain $head "local reviewed commit $head is preserved; publication is unconfirmed. Retry publish with the same receipt after resolving the transport/remote condition."
     Write-Host "PUBLISHED $head"
@@ -1022,7 +1071,7 @@ function Write-FixtureReview($Identity, $Tier, [string[]] $Reviewers = @('fixtur
         baseIdentity = $Identity.baseIdentity; trackedContentDigest = $Identity.trackedContentDigest; treeIdentity = $Identity.treeIdentity
         paths = $paths; unresolvedConfirmedFindings = @()
         reviews = @(for ($index = 0; $index -lt $Reviewers.Count; $index++) {
-            $null = Set-FixtureFile "$directory/report-$index.md" 'Synthetic harness fixture report.'
+            $null = Set-FixtureFile "$directory/report-$index.md" "Synthetic harness fixture report for tree $($Identity.treeIdentity)."
             [ordered]@{
                 reviewer = $Reviewers[$index]; verdict = 'clear'; report = "$directory/report-$index.md"; standards = $standards
                 lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics', 'spec-alignment', 'strategic-maintainability', 'test-adequacy')
@@ -1116,10 +1165,12 @@ function Test-BuildStampFixture([string] $Root) {
     }
     finally { $script:RequireVerifiedBuild = $false }
 
-    # Project graph admission and content identity (in an ignored sub-root).
+    # Project graph admission and content identity (a nested repository in an ignored sub-root).
     $graphRoot = Join-Path $Root '.buk/graph-fixture'
     $script:RepositoryRoot = $graphRoot
     try {
+        New-Item -ItemType Directory -Force -Path $graphRoot | Out-Null
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
         $null = Set-FixtureFile 'Directory.Build.props' '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
         $null = Set-FixtureFile 'src/A/A.fsproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="A.fs" /><Compile Include="../../generated.fs" /></ItemGroup></Project>'
         $null = Set-FixtureFile 'tests/B/B.fsproj' '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../../src/A/A.fsproj" /><Compile Include="B.fs" /></ItemGroup></Project>'
@@ -1136,6 +1187,12 @@ function Test-BuildStampFixture([string] $Root) {
         [IO.File]::WriteAllText($source, 'module A'); [IO.File]::WriteAllText($generated, 'module Changed')
         if ((& $inputOf 'projectInputs') -ceq $input.projectInputs[0].digest) { throw 'generated compile edit escaped build identity' }
         [IO.File]::WriteAllText($generated, 'module Generated')
+        # A Git-ignored compile input would build without being part of the reviewed candidate.
+        $exclude = Set-FixtureFile '.git/info/exclude' "generated.fs`n"
+        Assert-HarnessRejects 'ignored compile input' 'MSBuild input is not part of the candidate' { Get-BuildProjectGraph }
+        [IO.File]::WriteAllText($exclude, "tests/B/B.fsproj`n")
+        Assert-HarnessRejects 'ignored project' 'MSBuild project is not part of the candidate' { Get-BuildProjectGraph }
+        Remove-Item -LiteralPath $exclude
         $extra = Set-FixtureFile 'src/A/Extra.fs' 'module Extra'
         if ((& $inputOf 'projectInputs') -ceq $input.projectInputs[0].digest) { throw 'added compile file escaped build identity' }
         Remove-Item -LiteralPath $extra
@@ -1244,8 +1301,9 @@ function Test-NumericPolicyFixture([string] $Root) {
 # unchanged-review re-admission and truth-claim mapping.
 function Test-ReviewFixture([string] $Root, $TestStep) {
     foreach ($case in @(
-        'A roadmap/plan.md tests/Buk.Tests/QueryTests.fs status/project-state.json status/compiler-architecture.json CONTEXT.md development/agent-workflow.md .claude/settings.json README.md',
-        'A AGENTS.md', 'B roadmap/plan.md src/Buk.Compiler/Program.fs', 'B tools/buk.ps1', 'B Tests/Upper.fs', 'B compiler/mir.MD',
+        'A roadmap/plan.md tests/Buk.Tests/QueryTests.fs status/project-state.json status/compiler-architecture.json CONTEXT.md development/agent-workflow.md .claude/agents/buk-reviewer.md README.md',
+        'A AGENTS.md', 'B roadmap/plan.md src/Buk.Compiler/Program.fs', 'B .claude/settings.json', 'B Tests/Upper.fs', 'B compiler/mir.MD',
+        'C tools/buk.ps1', 'C TOOLS/docker/linux-x64.Dockerfile',
         'B lib/Std.Kernel/src/kernel.buk', 'B src/Buk.Mir/MirLowering.fs', 'B status/compiler-primitives.json.bak', 'C roadmap/plan.md language/ownership.md',
         'C std/charter.md', 'C SRC/Buk.Codegen/AbiPlan.fs', 'C src/Buk.Semantics/Projection/Bki.fs', 'C src/Buk.Semantics/Imports/Imports.fs',
         'C src/Buk.Backend.Llvm/LlvmModule.fs', 'C src/Buk.Mir/MirBorrow.fs', 'C src/Buk.Mir/MirAdmission.fsi', 'C src/Buk.Mir/Relations.fs',
@@ -1279,6 +1337,19 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
         @{ name = 'unknown tier'; identity = $low; tier = 'D'; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
         @{ name = 'missing tier'; identity = $low; tier = $null; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
         @{ name = 'numeric tier'; identity = $low; tier = 1; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
+        # Culture comparison ignores U+00AD, U+200B and NUL; every evidence string is ordinal.
+        @{ name = 'soft-hyphen tier'; identity = $low; tier = "C`u{00AD}"; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
+        @{ name = 'zero-width tier'; identity = $medium; tier = "B`u{200B}"; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
+        @{ name = 'NUL tier'; identity = $low; tier = "A`0"; reviewers = @('solo'); expected = "requires tier 'A', 'B' or 'C'" },
+        @{ name = 'format-character collective lens'; identity = $low; tier = 'A'; reviewers = @('solo'); expected = "missing required lens 'architecture'"; edit = { param($r) $r.reviews[0].lenses = @($r.reviews[0].lenses | ForEach-Object { if ($_ -ceq 'architecture') { "architecture`u{200B}" } else { $_ } }) } },
+        @{ name = 'mixed-case collective lens'; identity = $low; tier = 'A'; reviewers = @('solo'); expected = "missing required lens 'architecture'"; edit = { param($r) $r.reviews[0].lenses = @($r.reviews[0].lenses | ForEach-Object { if ($_ -ceq 'architecture') { 'Architecture' } else { $_ } }) } },
+        @{ name = 'soft-hyphen individual lens'; identity = $high; tier = 'C'; expected = "required lens 'spec-alignment'"; edit = { param($r) $r.reviews[0].lenses = @($r.reviews[0].lenses | ForEach-Object { if ($_ -ceq 'spec-alignment') { "spec-alignment`u{00AD}" } else { $_ } }) } },
+        @{ name = 'format-character verdict'; identity = $high; tier = 'C'; expected = 'not cleared'; edit = { param($r) $r.reviews[0].verdict = "clear`u{200B}" } },
+        @{ name = 'soft-hyphen standard path'; identity = $high; tier = 'C'; expected = 'duplicate or noncanonical'; edit = { param($r) $r.reviews[0].standards[0].path += "`u{00AD}" } },
+        @{ name = 'array reviewer'; identity = $high; tier = 'C'; reviewers = @('same', 'same', 'same'); expected = 'one reviewer name'; edit = { param($r) $r.reviews[0].reviewer = @('one', 'two', 'three') } },
+        @{ name = 'format-character reviewer'; identity = $high; tier = 'C'; reviewers = @('same', "same`u{200B}", 'other'); expected = 'one reviewer name' },
+        @{ name = 'case-variant reviewers'; identity = $high; tier = 'C'; reviewers = @('same', 'SAME', 'other'); expected = 'at least 3 distinct' },
+        @{ name = 'report for another tree'; identity = $high; tier = 'C'; expected = 'does not name the candidate tree'; edit = { param($r) $null = Set-FixtureFile $r.reviews[1].report "Report for tree $($medium.treeIdentity)." } },
         @{ name = 'tier below computed B'; identity = $medium; tier = 'A'; reviewers = @('solo'); expected = "below the computed tier 'B'" },
         @{ name = 'tier B without pre-review'; identity = $medium; tier = 'B'; reviewers = @('solo'); expected = 'requires preReview' },
         @{ name = 'tier B empty pre-review'; identity = $medium; tier = 'B'; reviewers = @('solo'); pre = $true; expected = 'requires preReview'; edit = { param($r) $null = Set-FixtureFile $r.preReview.report '' } },
@@ -1347,6 +1418,18 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
 # advanced origin.
 function Test-PublishFixture([string] $Root, [string] $Remote, [scriptblock] $MakeReceipt) {
     $unicode = Join-Path $Root 'данные with spaces.txt'
+    # Profiles without release-build and tests cannot validate or publish build inputs.
+    $profiles = (Read-Profiles).profiles
+    foreach ($path in @('src/Buk.Mir/Mir.fs', 'SRC/Buk.Mir/Mir.fs', 'tests/corpus/case.buk', 'tests/Buk.Tests/Buk.Tests.fsproj', 'lib/Std.Kernel/src/kernel.buk', 'dogfood/app/buk.toml',
+        'src/Directory.Build.props', 'Directory.Packages.props', 'tests/Buk.Tests/packages.lock.json', 'global.json', 'Buk.sln', 'NuGet.Config')) {
+        Assert-HarnessRejects "foundation over $path" 'lacks the release-build and tests' { Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('roadmap/plan.md', $path) }
+        Assert-ProfileCoversChanges 'stdlib-core' $profiles.'stdlib-core' @($path)
+    }
+    Assert-ProfileCoversChanges 'foundation' $profiles.foundation @('tools/buk.ps1', 'lib/Std.IO/README.md', 'tests/README.md', 'status/project-state.json', 'development/validation-policy.md')
+    $compilerSource = Set-FixtureFile 'src/Fixture.fs' 'module Fixture'
+    Assert-HarnessRejects 'foundation validation over compiler source' 'lacks the release-build and tests' { Invoke-Profile 'foundation' '' }
+    Assert-HarnessRejects 'foundation receipt over compiler source' 'lacks the release-build and tests' { Invoke-ReviewedPublish (& $MakeReceipt) 'Must not publish' }
+    Remove-Item -LiteralPath (Split-Path -Parent $compilerSource) -Recurse
     $receiptPath = & $MakeReceipt
     $sequencer = Join-Path $Root '.git/sequencer'
     New-Item -ItemType Directory -Path $sequencer | Out-Null
@@ -1389,6 +1472,11 @@ function Test-PublishFixture([string] $Root, [string] $Remote, [scriptblock] $Ma
     Assert-HarnessRejects 'push rejection' 'local reviewed commit' { Invoke-ReviewedPublish $receiptPath 'Preserved after push rejection' }
     $preserved = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
     if ($preserved -ceq $before -or (Get-RemoteTip 'refs/heads/main') -cne $before) { throw 'push-rejected local commit was not preserved' }
+    # A merge whose first parent is the base and whose tree is reviewed is not the publication commit.
+    $merge = (Invoke-HarnessGit @('commit-tree', "$preserved^{tree}", '-p', $before, '-p', (New-FixtureCommit (New-FixtureTree '') '' 'Unrelated root'), '-m', 'Merge fixture')).Trim()
+    $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $merge)
+    Assert-HarnessRejects 'merge-commit publish retry' 'neither receipt base nor its exact publication commit' { Invoke-ReviewedPublish $receiptPath 'Must not publish a merge' }
+    $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $preserved)
     Remove-Item -LiteralPath $hook
     Invoke-ReviewedPublish $receiptPath 'Retry must preserve original commit'
     if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $preserved -or (Get-RemoteTip 'refs/heads/main') -cne $preserved) { throw 'publish retry created a different commit' }
@@ -1410,6 +1498,9 @@ function Test-PublishFixture([string] $Root, [string] $Remote, [scriptblock] $Ma
 function Test-SliceFlowFixture([string] $Root, [scriptblock] $MakeReceipt) {
     $mainHead = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
     if (-not (Test-CleanWorktree) -or (Update-OriginMain) -cne $mainHead) { throw 'slice-flow fixture requires a clean published main' }
+    # A decoy ref whose tail is refs/heads/main (listed first by ls-remote) stays for every land below.
+    $null = Invoke-HarnessGit @('push', 'origin', "$(New-FixtureCommit "$mainHead^{tree}" $mainHead 'Decoy'):refs/heads/a/refs/heads/main")
+    if ((Get-RemoteTip 'refs/heads/main') -cne $mainHead) { throw 'remote tip followed a decoy ref ending in refs/heads/main' }
     $placeholder = Join-Path $Root '.buk/land-placeholder.json'
     Write-HarnessJson $placeholder ([ordered]@{ schemaVersion = 'placeholder' })
     Assert-HarnessRejects 'land on main' 'not main' { Invoke-SliceLand $placeholder }
@@ -1534,9 +1625,14 @@ function Test-CompilerFixture([string] $Root, [string] $OriginalRoot) {
         try { $script:RepositoryRoot = $OriginalRoot; & $productionCompiler $Arguments -RequireCurrentBuild }
         finally { $script:RepositoryRoot = $fixtureRoot }
     }
-    Edit-FixtureJson (Join-Path $Root 'development/agent-workflow-profiles.json') { param($p) $p.profiles.foundation.rootSteps = @('numeric-policy'); $p.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'report' -Force }
+    # The Std fixture is published first: a profile without release-build and tests
+    # may not validate lib/ changes, only the profile change that adds numeric-policy.
     $null = Set-FixtureFile 'lib/fixture/buk.toml' "[package]`nname = `"fixture`"`nkind = `"library`"`nroot = `"src`"`n"
     $null = Set-FixtureFile 'lib/fixture/src/main.buk' 'module NumericFixture; export func Read(): i32 { return 42; }'
+    $null = Invoke-HarnessGit @('add', '--', 'lib/fixture')
+    $null = Invoke-HarnessGit @('commit', '-m', 'Numeric-policy fixture package')
+    $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+    Edit-FixtureJson (Join-Path $Root 'development/agent-workflow-profiles.json') { param($p) $p.profiles.foundation.rootSteps = @('numeric-policy'); $p.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'report' -Force }
     $identity = Get-CandidateIdentity
     $reviewPath = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview
     Invoke-Profile 'foundation' $reviewPath
