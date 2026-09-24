@@ -35,6 +35,49 @@ module CommandLine =
         | Help
         | UsageError of string
 
+    /// Every flag the CLI accepts. Call sites name flags through this type and `spelling`
+    /// is the one place that maps them to their text, so no caller keys behavior on a literal.
+    [<RequireQualifiedAccess>]
+    type Flag =
+        | Out
+        | Profile
+        | BuildOut
+        | Module
+        | Link
+        | Target
+        | Diagnostics
+        | Locked
+        | Strict
+        | Raw
+        | Json
+        | Help
+
+    let spelling flag =
+        match flag with
+        | Flag.Out -> "--out"
+        | Flag.Profile -> "--profile"
+        | Flag.BuildOut -> "--build-out"
+        | Flag.Module -> "--module"
+        | Flag.Link -> "--link"
+        | Flag.Target -> "--target"
+        | Flag.Diagnostics -> "--diagnostics"
+        | Flag.Locked -> "--locked"
+        | Flag.Strict -> "--strict"
+        | Flag.Raw -> "--raw"
+        | Flag.Json -> "--json"
+        | Flag.Help -> "--help"
+
+    /// Whether a parsed invocation carries the switch.
+    let hasSwitch flag (invocation: Invocation) =
+        invocation.Switches.Contains(spelling flag)
+
+    /// The value of an option the invocation supplied, if any.
+    let tryOption flag (invocation: Invocation) =
+        invocation.Options.TryFind(spelling flag)
+
+    /// The value of an option the command table declares as required; `parse` has checked it.
+    let requiredOption flag (invocation: Invocation) = invocation.Options[spelling flag]
+
     // One arity per flag spelling, shared by every command.
     let private optionFlags =
         set
@@ -144,7 +187,7 @@ module CommandLine =
     let private check (command: Command) positionals options switches =
         let count = List.length positionals
         let allowedOptions = Set.ofList (command.Options @ globalOptions)
-        let allowedSwitches = Set.ofList ("--help" :: command.Switches)
+        let allowedSwitches = Set.ofList (spelling Flag.Help :: command.Switches)
         let name = String.concat " " command.Path
 
         let disallowed =
@@ -165,7 +208,7 @@ module CommandLine =
         | [], [] when command.MaximumPositionals |> Option.exists (fun maximum -> count > maximum) ->
             Error $"'{name}' has too many arguments"
         | [], [] ->
-            match Map.tryFind "--diagnostics" options with
+            match Map.tryFind (spelling Flag.Diagnostics) options with
             | Some format when format <> "human" && format <> "json" ->
                 Error $"'--diagnostics' must be 'human' or 'json', not '{format}'"
             | _ ->
@@ -189,7 +232,7 @@ module CommandLine =
                 |> List.tryHead
 
             match selected with
-            | _ when Set.contains "--help" switches -> Help
+            | _ when Set.contains (spelling Flag.Help) switches -> Help
             | Some command when command.Path = [ "help" ] -> Help
             | Some command ->
                 match check command (List.skip command.Path.Length positionals) options switches with

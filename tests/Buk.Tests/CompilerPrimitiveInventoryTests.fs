@@ -701,4 +701,5 @@ type CompilerPrimitiveInventoryTests() =
         use document = JsonDocument.Parse(File.ReadAllText path)
         let root = document.RootElement
         Assert.True(root.GetProperty("parallelizeTestCollections").GetBoolean())
-        Assert.Equal(8, root.GetProperty("maxParallelThreads").GetInt32())
+        // 12 of 16 logical CPUs: the 2026-09-24 full run peaked at 44 GB of 62 GB with 12 threads.
+        Assert.Equal(12, root.GetProperty("maxParallelThreads").GetInt32())

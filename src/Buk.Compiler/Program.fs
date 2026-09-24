@@ -186,12 +186,15 @@ module Program =
                 if strict && not report.Compliant then 1 else 0
 
     let private run (invocation: CommandLine.Invocation) =
-        let option name = Map.tryFind name invocation.Options
-        let required name = invocation.Options[name]
-        let json = Set.contains "--json" invocation.Switches
+        let option flag = CommandLine.tryOption flag invocation
+
+        let required flag =
+            CommandLine.requiredOption flag invocation
+
+        let json = CommandLine.hasSwitch CommandLine.Flag.Json invocation
 
         let format =
-            match option "--diagnostics" with
+            match option CommandLine.Flag.Diagnostics with
             | Some "json" -> JsonDiagnostics
             | _ -> HumanDiagnostics
 
@@ -215,7 +218,7 @@ module Program =
 
         // Without --build-out, measurement builds into a temporary directory it removes.
         let measureNative manifest measure =
-            match option "--build-out" with
+            match option CommandLine.Flag.BuildOut with
             | Some buildOut -> measure buildOut |> printLine (Some manifest)
             | None ->
                 let buildOut =
@@ -229,9 +232,9 @@ module Program =
 
         match invocation.Path, invocation.Positionals with
         | [ "build" ], [ manifest ] ->
-            let output = required "--out"
+            let output = required CommandLine.Flag.Out
 
-            match Set.contains "--locked" invocation.Switches, option "--profile" with
+            match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
             | false, None -> Service.build manifest output
             | false, Some profile -> Service.buildWithOptimization profile manifest output
             | true, None -> Service.buildLocked manifest output
@@ -239,32 +242,32 @@ module Program =
             |> Result.map _.ExecutablePath
             |> printLine (Some manifest)
         | [ "measure"; "native" ], [ manifest ] ->
-            let output = required "--out"
+            let output = required CommandLine.Flag.Out
 
-            match option "--profile" with
+            match option CommandLine.Flag.Profile with
             | Some profile ->
                 measureNative manifest (fun buildOut ->
                     Service.measureNativeWithOptimization profile manifest buildOut output)
             | None -> measureNative manifest (fun buildOut -> Service.measureNative manifest buildOut output)
         | [ "measure"; "session" ], [ manifest ] ->
-            match Service.measureSession manifest (required "--out") with
+            match Service.measureSession manifest (required CommandLine.Flag.Out) with
             | Ok() -> 0
             | Error failure -> failFor (Some manifest) failure
         | [ "resolve" ], [ manifest ] ->
-            match option "--profile" with
+            match option CommandLine.Flag.Profile with
             | Some profile -> Service.resolvePackagesWithOptimization profile manifest
             | None -> Service.resolvePackages manifest
             |> printLine (Some manifest)
         | [ "package" ], [ manifest ] ->
-            match option "--profile" with
-            | Some profile -> Service.packageWithOptimization profile manifest (required "--out")
-            | None -> Service.package manifest (required "--out")
+            match option CommandLine.Flag.Profile with
+            | Some profile -> Service.packageWithOptimization profile manifest (required CommandLine.Flag.Out)
+            | None -> Service.package manifest (required CommandLine.Flag.Out)
             |> printLine (Some manifest)
         | [ "emit"; "hir" ], [ manifest ] -> Service.emitHir manifest |> printText (Some manifest)
         | [ "emit"; "mir" ], [ manifest ] -> Service.emitMir manifest |> printText (Some manifest)
         | [ "emit"; "c-header" ], [ manifest ] -> Service.emitCHeader manifest |> printText (Some manifest)
         | [ "emit"; "llvm" ], [ manifest ] ->
-            match option "--profile", Set.contains "--raw" invocation.Switches with
+            match option CommandLine.Flag.Profile, CommandLine.hasSwitch CommandLine.Flag.Raw invocation with
             | Some profile, raw ->
                 Service.emitLlvmWithOptimization profile raw manifest
                 |> printText (Some manifest)
@@ -272,10 +275,20 @@ module Program =
             | None, true -> usageError "'emit llvm --raw' requires '--profile'"
         // A Buk manifest selects its declared native dependency; any other input is a C header.
         | [ "ffi"; "bindgen" ], [ input ] when input.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ->
-            Service.generateFfiBindings input (required "--link") (required "--module") (required "--out")
+            Service.generateFfiBindings
+                input
+                (required CommandLine.Flag.Link)
+                (required CommandLine.Flag.Module)
+                (required CommandLine.Flag.Out)
             |> printLine (Some input)
         | [ "ffi"; "bindgen" ], [ header ] ->
-            match FfiBindgen.generate header (required "--module") (required "--link") (required "--out") with
+            match
+                FfiBindgen.generate
+                    header
+                    (required CommandLine.Flag.Module)
+                    (required CommandLine.Flag.Link)
+                    (required CommandLine.Flag.Out)
+            with
             | Ok path ->
                 Console.WriteLine path
                 0
@@ -285,12 +298,16 @@ module Program =
                 2
         | [ "ffi"; "verify" ], [ manifest ] -> Service.verifyFfiTreaties manifest |> printText (Some manifest)
         | [ "authority"; "grant" ], manifest :: packages ->
-            match option "--target" with
+            match option CommandLine.Flag.Target with
             | Some target -> Service.grantResolvedAuthorityForTarget target manifest packages
             | None -> Service.grantResolvedAuthority manifest packages
             |> printLine (Some manifest)
         | [ "numeric-policy" ], [ directory ] ->
-            numericPolicy (failFor None) directory (required "--out") (Set.contains "--strict" invocation.Switches)
+            numericPolicy
+                (failFor None)
+                directory
+                (required CommandLine.Flag.Out)
+                (CommandLine.hasSwitch CommandLine.Flag.Strict invocation)
         | [ "numeric-policy"; "verify-inputs" ], [ directory; report ] ->
             match
                 Service.readNumericPolicyReport report
