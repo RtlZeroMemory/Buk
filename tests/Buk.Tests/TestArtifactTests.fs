@@ -109,20 +109,28 @@ type TestArtifactTests() =
             // Windows refuses to delete a file open without delete sharing (IOException); other
             // hosts refuse to enumerate a directory without permissions (UnauthorizedAccessException).
             // Either way the prune must skip the entry, keep going and return normally.
+            // Root (for example the Linux lane container) bypasses Unix permissions, so the
+            // permission-based blocker cannot block there; the prune then removes everything,
+            // which still proves it returns normally.
+            let isRoot = not (OperatingSystem.IsWindows()) && Environment.UserName = "root"
+
             if OperatingSystem.IsWindows() then
                 use _handle = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None)
                 Helpers.pruneArtifactsOlderThan parent 24 now
                 Assert.True(File.Exists held)
+            elif isRoot then
+                Helpers.pruneArtifactsOlderThan parent 24 now
             else
                 File.SetUnixFileMode(nested, UnixFileMode.None)
 
                 try
                     Helpers.pruneArtifactsOlderThan parent 24 now
                 finally
-                    File.SetUnixFileMode(
-                        nested,
-                        UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
-                    )
+                    if Directory.Exists nested then
+                        File.SetUnixFileMode(
+                            nested,
+                            UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+                        )
 
             Assert.False(Directory.Exists sibling)
 
