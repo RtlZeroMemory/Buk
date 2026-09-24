@@ -44,9 +44,11 @@ type FiniteScalarSemanticTests() =
     [<InlineData("export func Main(): i32 { let count: i32 = -1; return 1 << count; }", "SEM013")>]
     [<InlineData("export func Main(): i32 { let value: u8 = 1; return value.WrappingNeg(); }", "SEM039")>]
     [<InlineData("enum Color { Red } export func Main(): i32 { return Color.TryFrom(1) catch { _ => Color.Red, }; }",
+                 "SEM056")>]
+    [<InlineData("enum Color: u8 { Red } export func Main(): i32 { return Color.TryFrom(1) catch { _ => Color.Red, }; }",
                  "SEM039")>]
     [<InlineData("opaque HashState: i32; export func Main(): i32 { let seedBits: u32 = 1; return HashState.Seed(seedBits); }",
-                 "SEM039")>]
+                 "SEM056")>]
     [<InlineData("enum Color { Count } export func Main(): i32 { return 42; }", "SEM326")>]
     [<InlineData("enum Color { Equals } export func Main(): i32 { return 42; }", "SEM326")>]
     [<InlineData("enum Color: i32 { Before = -2, Successor, Explicit = -1 } export func Main(): i32 { return 42; }",
@@ -299,11 +301,20 @@ type FiniteScalarSemanticTests() =
         | Error problem -> Assert.StartsWith("MIR", problem)
         | Ok _ -> failwith "forged finite-scalar representation was admitted"
 
+    // Seed belongs to the authenticated kernel HashState only after the qualifier
+    // resolves; a lookalike keeps ordinary static member lookup and its diagnostic.
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``a local opaque named HashState does not receive Seed or Mix``() =
-        expectError
-            "module Main; opaque HashState: i32; export func Main(): i32 { let seedBits: u32 = 1; return HashState.Seed(seedBits); }"
-            "SEM039"
+        match
+            Helpers.bind
+                "module Main; opaque HashState: i32; export func Main(): i32 { let seedBits: u32 = 1; return HashState.Seed(seedBits); }"
+        with
+        | Error diagnostics ->
+            Assert.Equal<(string * string) list>(
+                [ "SEM056", "unknown case 'Seed' on 'HashState'" ],
+                diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)
+            )
+        | Ok _ -> Assert.Fail "a lookalike HashState received the kernel Seed operation"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``kernel HashState seed and mix stay compiler-known integer named operations``() =

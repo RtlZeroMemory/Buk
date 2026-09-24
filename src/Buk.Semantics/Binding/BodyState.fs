@@ -4,6 +4,9 @@
 // Creates body/local state, admits locals, projects lexical constant masks and
 // snapshots/restores availability, local membership and capture/expected scopes.
 // Owns catch-local registration and captured/handled ownership state joins.
+// Owns error-recovery facts: names poisoned by a rejected binding, the cascade
+// diagnostics their uses produce, and whether a failed statement left control flow
+// incomplete, so reporting keeps only root causes.
 // Why and how:
 // The driver owns evaluation order and declaration synchronization. This owner
 // receives concrete facts, never a binder callback. Local records remain shared;
@@ -56,6 +59,13 @@ type internal BodyBindingState =
       InheritedConstants: Map<string, BoundExpression option>
       ConstantBudget: ConstantEvaluationBudget
       Errors: ResizeArray<Diagnostic>
+      // Names claimed by let/var/use/tuple bindings that were rejected after their
+      // own diagnostic; they shadow outer names but have no local identity.
+      PoisonedLocals: HashSet<string>
+      // Diagnostics caused only by an earlier reported root (reference identity).
+      Cascades: HashSet<Diagnostic>
+      // A statement of the current body failed to bind, so its flow facts are partial.
+      mutable IncompleteFlow: bool
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
       NestedTargets: HashSet<FunctionId> }
 
@@ -94,6 +104,9 @@ module internal BodyState =
           InheritedConstants = inheritedConstants
           ConstantBudget = Meta.constantBudget ()
           Errors = ResizeArray<Diagnostic>()
+          PoisonedLocals = HashSet<string>(StringComparer.Ordinal)
+          Cascades = HashSet<Diagnostic>(HashIdentity.Reference)
+          IncompleteFlow = false
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
           NestedTargets = HashSet<FunctionId>() }
 
@@ -107,14 +120,60 @@ module internal BodyState =
 
     let unshadowedName (bodyState: BodyBindingState) (name: Token) =
         not (bodyState.Locals.ContainsKey name.Text)
+        && not (bodyState.PoisonedLocals.Contains name.Text)
         && not (bodyState.LocalConstants.ContainsKey name.Text)
         && not (Map.containsKey name.Text bodyState.InheritedConstants)
 
+    // Error recovery. A binding statement that reports its own diagnostic and is not
+    // declared poisons its name: the name still occupies its lexical scope (a second
+    // binding is a duplicate) and shadows outer types, constants and functions, and
+    // each use fails with the ordinary unknown-value diagnostic marked as a cascade. Such a use makes its enclosing statement fail silently, which in
+    // turn poisons a dependent binding, so one root error never multiplies. Reporting
+    // drops cascades whenever a root diagnostic remains; if speculation ever removed
+    // the root, the cascade is reported rather than letting the body succeed.
+    let poison (bodyState: BodyBindingState) name =
+        if not (bodyState.Locals.ContainsKey name || bodyState.LocalConstants.ContainsKey name) then
+            bodyState.PoisonedLocals.Add name |> ignore
 
-    // Duplicate names consume no ID. Success adopts the fresh ID context before
-    // publishing a local; constants and runtime locals remain in distinct stores.
+    let isPoisoned (bodyState: BodyBindingState) name = bodyState.PoisonedLocals.Contains name
+
+    let poisonedUse (bodyState: BodyBindingState) tree range name =
+        let problem = diagnostic "SEM015" tree range $"unknown value '{name}'"
+        bodyState.Cascades.Add problem |> ignore
+        problem
+
+    // A nested body (for example a closure block) returns its first recorded
+    // diagnostic as its own failure, and the enclosing statement records that same
+    // instance again; one diagnostic instance is reported once.
+    let reportableErrors (bodyState: BodyBindingState) =
+        let seen = HashSet<Diagnostic>(HashIdentity.Reference)
+        let reported = bodyState.Errors |> Seq.filter seen.Add |> Seq.toList
+        let roots = reported |> List.filter (bodyState.Cascades.Contains >> not)
+
+        if roots.IsEmpty then reported else roots
+
+    // Closure block bodies complete their own control flow and statement scope; the
+    // enclosing body's partial-flow flag and poisoned names are restored after them.
+    let enterFlowBody (bodyState: BodyBindingState) =
+        let outer = bodyState.IncompleteFlow, Set.ofSeq bodyState.PoisonedLocals
+        bodyState.IncompleteFlow <- false
+        outer
+
+    let leaveFlowBody (bodyState: BodyBindingState) (incompleteFlow, poisoned: Set<string>) =
+        bodyState.IncompleteFlow <- incompleteFlow
+        bodyState.PoisonedLocals.Clear()
+        bodyState.PoisonedLocals.UnionWith poisoned
+
+
+    // Duplicate names consume no ID; a poisoned name still occupies its scope.
+    // Success adopts the fresh ID context before publishing a local; constants
+    // and runtime locals remain in distinct stores.
     let addLocal (bodyState: BodyBindingState) tree name type' mutable' range =
-        if bodyState.Locals.ContainsKey name || bodyState.LocalConstants.ContainsKey name then
+        if
+            bodyState.Locals.ContainsKey name
+            || bodyState.PoisonedLocals.Contains name
+            || bodyState.LocalConstants.ContainsKey name
+        then
             bodyState.Errors.Add(diagnostic "SEM011" tree range $"duplicate local binding '{name}'")
             None
         else
@@ -446,13 +505,19 @@ module internal BodyState =
     // Nested blocks retain outer cleanup membership, including a disarm that
     // happened inside the block. Restoration filters current uses, never replaces
     // them with the entry map. The driver invokes leave in its existing finally.
+    // Poisoned names follow lexical scope exactly: names poisoned inside the block
+    // leave with its locals, and an outer poisoned name that an inner local reused
+    // is poisoned again once that local leaves scope.
     let enterNestedScope (state: BodyBindingState) =
         state.OwnerScopeDepth <- state.OwnerScopeDepth + 1
-        state.DeferredLocals, (state.ArmedUses |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
 
-    let leaveNestedScope (state: BodyBindingState) (deferred, uses: Set<LocalId>) =
+        state.DeferredLocals, (state.ArmedUses |> Map.toSeq |> Seq.map fst |> Set.ofSeq), Set.ofSeq state.PoisonedLocals
+
+    let leaveNestedScope (state: BodyBindingState) (deferred, uses: Set<LocalId>, poisoned: Set<string>) =
         state.DeferredLocals <- deferred
         state.ArmedUses <- state.ArmedUses |> Map.filter (fun local _ -> uses.Contains local)
+        state.PoisonedLocals.Clear()
+        state.PoisonedLocals.UnionWith poisoned
         state.OwnerScopeDepth <- state.OwnerScopeDepth - 1
 
     let enterPatternScope (state: BodyBindingState) isLoop reachable before =
@@ -543,8 +608,10 @@ module internal BodyState =
     // Divergence was observed by BoundFlow in the driver. Only a falling-through
     // Unit body allocates an implicit return local; missing non-Unit returns
     // diagnose without changing the identity frontier or supplied statements.
+    // A statement that already failed to bind (for example a dropped return) makes
+    // the observed flow partial, so its reported diagnostic owns the missing return.
     let completeStatements tree (state: BodyBindingState) unitType name resultType range diverges statements =
-        if diverges then
+        if diverges || (resultType <> unitType && state.IncompleteFlow) then
             statements
         elif resultType = unitType then
             let returnLocal, next = SemanticContext.addLocal state.Context
@@ -746,7 +813,7 @@ module internal BodyState =
     // execution owners fill their facts later; preserve the existing raw defaults.
     let finishFunction (state: BodyBindingState) (header: FunctionHeader) parameters statements =
         if state.Errors.Count > 0 then
-            Error(state.Errors |> Seq.toList)
+            Error(reportableErrors state)
         else
             Ok(
                 { FunctionId = header.FunctionId

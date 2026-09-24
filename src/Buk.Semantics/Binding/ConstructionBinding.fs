@@ -48,7 +48,7 @@ module internal ConstructionBinding =
     let private transferProblem tree range =
         diagnostic "SEM173" tree range "owning aggregate transfer must follow every operation that can exit"
 
-    let completeCase tree range typeId (case: SemanticCase) (values: BoundExpression list) transferBeforeExit =
+    let completeCase describe tree range typeId (case: SemanticCase) (values: BoundExpression list) transferBeforeExit =
         if transferBeforeExit then
             Error(transferProblem tree range)
         else
@@ -56,19 +56,33 @@ module internal ConstructionBinding =
                 List.zip case.Fields values
                 |> List.tryFind (fun (field, value) -> field.Type <> value.Type)
             with
-            | Some(field, _) -> Error(diagnostic "SEM058" tree range $"payload '{field.Name}' has the wrong type")
+            | Some(field, value) ->
+                Error(
+                    diagnostic
+                        "SEM058"
+                        tree
+                        range
+                        $"payload '{field.Name}' has the wrong type: {TypeDisplay.mismatch describe field.Type value.Type}"
+                )
             | None ->
                 Ok
                     { Kind = BoundSumCase(typeId, case.CaseId, values)
                       Type = typeId
                       Origin = range }
 
-    let completeProduct tree range typeId (values: (SemanticField * BoundExpression) list) transferBeforeExit =
+    let completeProduct describe tree range typeId (values: (SemanticField * BoundExpression) list) transferBeforeExit =
         if transferBeforeExit then
             Error(transferProblem tree range)
         else
             match values |> List.tryFind (fun (field, value) -> field.Type <> value.Type) with
-            | Some(field, _) -> Error(diagnostic "SEM037" tree range $"field '{field.Name}' has the wrong type")
+            | Some(field, value) ->
+                Error(
+                    diagnostic
+                        "SEM037"
+                        tree
+                        range
+                        $"field '{field.Name}' has the wrong type: {TypeDisplay.mismatch describe field.Type value.Type}"
+                )
             | None ->
                 Ok
                     { Kind = BoundProduct(typeId, values |> List.map (fun (field, value) -> field.FieldId, value))

@@ -1201,3 +1201,115 @@ type SemanticFoundationTests() =
             | Ok _ -> failwithf "expected %s" expected
 
         Assert.Equal((if change = "failure" then 1 else 0), rewrites)
+
+    // Every value/context type mismatch spells both types through the binder's one
+    // type display, including applied, tuple, fixed-array and callable shapes.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Wide(value: i64): i64 { return value; } func Probe(): i64 { let small: i32 = 40; return Wide(small); }",
+                 "SEM019",
+                 "argument 1 to 'Wide' has the wrong type: expected 'i64', found 'i32'")>]
+    [<InlineData("func Probe(): i32 { let small: i32 = 40; let wide: i64 = small; return 1; }",
+                 "SEM022",
+                 "binding 'wide' initializer has the wrong type: expected 'i64', found 'i32'")>]
+    [<InlineData("func Probe(): i32 { var total: i64 = 0; let small: i32 = 1; total = small; return 1; }",
+                 "SEM025",
+                 "assignment to 'total' has the wrong type: expected 'i64', found 'i32'")>]
+    [<InlineData("func Probe(): i64 { let small: i32 = 1; return small; }",
+                 "SEM019",
+                 "stored value has the wrong type: expected 'i64', found 'i32'")>]
+    [<InlineData("func Probe(): i32 { let flag = true; return match flag { 1 => 1, _ => 0, }; }",
+                 "SEM049",
+                 "pattern literal has the wrong type: expected 'bool', found 'i32'")>]
+    [<InlineData("func Probe(): i32 { let value: i32 = 1; return match value { true => 1, _ => 0, }; }",
+                 "SEM049",
+                 "pattern literal has the wrong type: expected 'i32', found 'bool'")>]
+    [<InlineData("func Probe(): i32 { let flag = true; return match flag { 1..3 => 1, _ => 0, }; }",
+                 "SEM049",
+                 "pattern range has the wrong type: expected 'bool', found 'i32'")>]
+    [<InlineData("func Probe(): i32 { let small: i32 = 1; const Other: bool = small; return 1; }",
+                 "SEM327",
+                 "constant initializer does not match its declared type: expected 'bool', found 'i32'")>]
+    [<InlineData("union Maybe[T] { None, Some(T) } func Take(value: Maybe[i64]): i32 { return 1; } func Probe(): i32 { let item = Maybe[i32].Some(1); return Take(item); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected 'Maybe[i64]', found 'Maybe[i32]'")>]
+    [<InlineData("func Take(value: (i32, bool)): i32 { return 1; } func Probe(): i32 { let pair = (1, 2); return Take(pair); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected '(i32, bool)', found '(i32, i32)'")>]
+    [<InlineData("func Take(value: [u8; 4]): i32 { return 1; } func Probe(): i32 { let bytes: [u8; 3] = [1, 2, 3]; return Take(bytes); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected '[u8; 4]', found '[u8; 3]'")>]
+    [<InlineData("func Id(value: i32): i32 { return value; } func Take(action: func(i32): bool): i32 { return 1; } func Probe(): i32 { let action: func(i32): i32 = Id; return Take(action); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected 'func(i32): bool', found 'func(i32): i32'")>]
+    [<InlineData("enum Problem { Bad } func Fallible(): i32 fails Problem { return 1; } func Probe(): i32 { let value = Fallible() catch { _ => true, }; return 1; }",
+                 "SEM130",
+                 "catch handler has the wrong success type: expected 'i32', found 'bool'")>]
+    member _.``type mismatch diagnostics name the expected and found types``
+        (declarations: string, id: string, message: string)
+        =
+        match
+            $"module Main; {declarations} export func Main(): i32 {{ return 0; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            Assert.Equal<(string * string) list>(
+                [ id, message ],
+                diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)
+            )
+        | Ok _ -> Assert.Fail "expected a type mismatch"
+
+    // A rejected binding still claims its name and a statement that failed to bind
+    // leaves the observed flow partial, so each program reports exactly its root
+    // causes: no unknown-value, missing-return or duplicated follow-up diagnostics.
+    // Independent errors (a checked use of a Copy annotation, an out-of-scope name,
+    // a closure's own missing return, a genuine missing return) remain reported.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Half(value: i64): i64 { return value / 2; } export func Main(): i32 { let small: i32 = 40; let result: i32 = Half(small); return result; }",
+                 "SEM019 argument 1 to 'Half' has the wrong type: expected 'i64', found 'i32'",
+                 "")>]
+    [<InlineData("@move_only struct Token { Id: i32; } func Consume(take token: Token): i32 { return token.Id; } export func Main(): i32 { let token = Token { Id: 42 }; let first = Consume(take token); let second = Consume(take token); return first + second; }",
+                 "SEM117 binding 'token' was retired",
+                 "")>]
+    [<InlineData("export func Main(): i32 { let x = Missing(); let y = x + 1; return y; }",
+                 "SEM017 unknown function 'Missing'",
+                 "")>]
+    [<InlineData("struct Pair { Left: i32; } export func Main(): i32 { let pair = Pair { Left: 1 }; let value = pair.Right; var copy = value; copy = copy + 1; return copy; }",
+                 "SEM039 type has no field 'Right'",
+                 "")>]
+    [<InlineData("struct Cell { Value: i32; func Get(self): i32 { return self.Value; } } func Twice(change value: i32) { value = value * 2; } export func Main(): i32 { let cell = MakeCell(); var n = cell.Get(); Twice(change n); cell.Value = 3; return n + cell.Value; }",
+                 "SEM017 unknown function 'MakeCell'",
+                 "")>]
+    [<InlineData("export func Main(): i32 { let (left, right) = Missing(); let sum = left + right; return sum; }",
+                 "SEM017 unknown function 'Missing'",
+                 "")>]
+    [<InlineData("export func Main(): i32 { let checked: i32 = Missing(); let flag: bool = checked; return checked; }",
+                 "SEM017 unknown function 'Missing'",
+                 "SEM022 binding 'flag' initializer has the wrong type: expected 'bool', found 'i32'")>]
+    [<InlineData("export func Main(): i32 { if true { let hidden = Missing(); } return hidden; }",
+                 "SEM017 unknown function 'Missing'",
+                 "SEM015 unknown value 'hidden'")>]
+    [<InlineData("export func Main(): i32 { let claimed = Missing(); if true { let claimed = 1; } return claimed; }",
+                 "SEM017 unknown function 'Missing'",
+                 "SEM011 duplicate local binding 'claimed'")>]
+    [<InlineData("func Apply(action: func(i32): i32, value: i32): i32 { return action(value); } export func Main(): i32 { let bad = Missing(); let m = Apply(|k| { let z = k; }, 1); return m + bad; }",
+                 "SEM017 unknown function 'Missing'",
+                 "SEM030 function 'callable' may not return a value")>]
+    [<InlineData("export func Main(): i32 { let value = 1; }", "SEM030 function 'Main' may not return a value", "")>]
+    member _.``rejected statements report only their root diagnostics``(source: string, first: string, second: string) =
+        let expected =
+            [ first; second ] |> List.filter (String.IsNullOrEmpty >> not) |> List.sort
+
+        match
+            $"module Main; {source}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            Assert.Equal<string list>(
+                expected,
+                diagnostics
+                |> List.map (fun diagnostic -> $"{diagnostic.Id} {diagnostic.Message}")
+                |> List.sort
+            )
+        | Ok _ -> Assert.Fail "expected binding diagnostics"

@@ -111,6 +111,7 @@ module internal PatternBinding =
         (tree: SyntaxTree)
         (bodyState: BodyBindingState)
         (builtins: BuiltinTypes)
+        describe
         subjectType
         patternSubjectType
         (definition: SemanticTypeDefinition option)
@@ -135,21 +136,37 @@ module internal PatternBinding =
                 Ok(ReadyPattern(BoundInt32RangePattern(lower, upper, inclusive)))
             | (true, _), (true, _) -> Error(diagnostic "SEM074" tree range "integer pattern range is empty")
             | _ -> Error(diagnostic "SEM006" tree range "integer literal is outside i32 range")
-        | IntegerRangePattern(lower, _, _, range) ->
+        | IntegerRangePattern(_, _, _, range) when subjectType = builtins.I32 ->
+            Error(diagnostic "SEM049" tree range "pattern range requires an upper bound")
+        | IntegerRangePattern(lower, _, _, _) ->
             Error(
                 diagnostic
                     "SEM049"
                     tree
-                    (if subjectType = builtins.I32 then range else lower.Range)
-                    "pattern range has the wrong type or missing bound"
+                    lower.Range
+                    $"pattern range has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.I32}"
             )
         | IntegerPattern token when subjectType = builtins.I32 ->
             match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
             | true, value -> Ok(ReadyPattern(BoundInt32Pattern value))
             | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
         | BooleanPattern(_, value) when subjectType = builtins.Bool -> Ok(ReadyPattern(BoundBooleanPattern value))
-        | IntegerPattern token
-        | BooleanPattern(token, _) -> Error(diagnostic "SEM049" tree token.Range "pattern literal has the wrong type")
+        | IntegerPattern token ->
+            Error(
+                diagnostic
+                    "SEM049"
+                    tree
+                    token.Range
+                    $"pattern literal has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.I32}"
+            )
+        | BooleanPattern(token, _) ->
+            Error(
+                diagnostic
+                    "SEM049"
+                    tree
+                    token.Range
+                    $"pattern literal has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.Bool}"
+            )
         | TuplePattern(syntaxElements, range) ->
             match definition with
             | Some { Kind = TupleType elementTypes

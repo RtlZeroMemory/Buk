@@ -159,6 +159,7 @@ module internal ArgumentBinding =
         | true, local when not local.Available ->
             Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
         | true, _ -> Error(diagnostic "SEM122" tree token.Range $"change requires mutable binding '{token.Text}'")
+        | _ when BodyState.isPoisoned state token.Text -> Error(BodyState.poisonedUse state tree token.Range token.Text)
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
 
     let private mutableRequired tree operand =
