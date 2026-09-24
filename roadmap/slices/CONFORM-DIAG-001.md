@@ -8,7 +8,7 @@
 | Unblocks | IFACE-GENERIC-001 corpus headers (single SEM100) |
 | Decisions | none |
 | Profile | stdlib-core |
-| Status | active |
+| Status | landed |
 
 ## Goal
 
