@@ -16,8 +16,8 @@ not slices (P6).
 
 ### Landed in the 24 September reconciliation
 
-The governance/harness/tooling reconciliation (decision W6) published directly
-to `origin/main`:
+The governance, harness and tooling reconciliation (decision W6) was reviewed at
+tier C, validated with `stdlib-core` and published with `land`:
 
 - roadmap, decision log, slice specifications, CONTEXT.md/CLAUDE.md/AGENTS.md,
   Claude Code skills and reviewer agent;
