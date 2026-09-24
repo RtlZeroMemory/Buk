@@ -46,6 +46,22 @@ mistakes read well.
 5. **Borrow witness notes.** Replace boilerplate notes ("loan issue: related
    source span") with specific notes: "`items` is borrowed here", "mutated here",
    "borrow used later here".
+6. **Carry the root diagnostic source in the failure** (deferred from the
+   2026-09-24 review). Root failures still return `UserDiagnostics`; the CLI
+   re-reads the root source (`CompilationHost.rootDiagnosticSource`,
+   `Service.rootDiagnosticSource`) to render it. Produce
+   `PackageDiagnostics(rootSource, …)` where root diagnostics are created
+   (`CompilerSession` bind/MIR queries, the root compile in `NativeBuild`, root
+   import checks), keep `UserDiagnostics` only for file-less diagnostics, delete
+   the re-read helpers, and update the test match sites (including
+   `CorpusTests`).
+7. **SVC011 repair equivalence** (`SemanticOperations`) still compares the
+   lossy `Hir.dump`. Add a range-insensitive structural HIR fingerprint and use
+   it there.
+8. **Builtin qualifiers versus generic parameters.** A generic parameter named
+   `C` with an associated type `Size` still lets `C.Size.From(x)` resolve to the
+   builtin conversion in expression position. Qualifier resolution must check
+   generic parameters as well as locals and constants (decision D11).
 
 ## Acceptance
 
