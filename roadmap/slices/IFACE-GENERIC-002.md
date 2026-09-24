@@ -87,7 +87,8 @@ landed:
   and a public generic that dispatches through the slot, imported through an
   intermediate library that adds its own conformance and generics. It builds,
   runs, and also runs source-free with every source deleted.
-- The intermediate bundle carries no producer conformance and no producer capsule.
+- The intermediate bundle publishes no producer conformance, and none of its public
+  declarations names a producer capsule.
 - Capsule content: each member capsule holds exactly its own definition. With 16
   conformances, total capsule definitions are N + 2 (linear in N), and the public
   generic's capsule holds only itself.
