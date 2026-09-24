@@ -103,7 +103,7 @@ Read before editing:
 - `development/buk-code-standards.md`, `development/fsharp-code-standards.md`,
   `development/testing-strategy.md`, `development/validation-policy.md`,
   `development/agent-workflow.md`, `development/dogfood.md`, and
-  `development/goal-authoring.md`;
+  `roadmap/history/goal-authoring.md`;
 - the exact implementation and tests at the starting commit.
 
 Use `pwsh ./tools/buk.ps1 ...` as the sole build/test/package/validation entry

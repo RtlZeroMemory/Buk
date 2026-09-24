@@ -104,7 +104,6 @@ collections, test framework, tooling) is the current focus (Era 1).
 [Agent workflow](development/agent-workflow.md) ·
 [Slice review policy](development/slice-review-policy.md) ·
 [Decision log](development/decision-log.md) ·
-[Goal authoring](development/goal-authoring.md) ·
 [Dogfood](development/dogfood.md)
 
 [Roadmap](roadmap/roadmap.md) ·

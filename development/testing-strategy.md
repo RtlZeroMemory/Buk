@@ -29,7 +29,7 @@ implementation's current output as the specification.
 | Platform/execution | Actual source-present/source-free/native and target claims; ABI values/layout, async/cancellation and controlled race schedules where affected; bounded work, invalidation and determinism. |
 
 Cross this matrix with already-admitted mechanisms the feature can trigger,
-following [cross-system pressure tests](goal-authoring.md#cross-system-pressure-test-law).
+following [cross-system pressure tests](../roadmap/history/goal-authoring.md#cross-system-pressure-test-law).
 Exercise interacting pairs and higher-order combinations where order, state or
 ownership changes the result; isolated happy paths are insufficient. Exhaust
 small finite domains. For large domains use explicit equivalence classes,

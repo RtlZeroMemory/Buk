@@ -4,8 +4,8 @@ This document owns execution-goal structure, vertical acceptance, budgets,
 review, deletion, and stop conditions.
 
 Every worker and reviewer prompt applies
-[specification alignment and strategic fixes](agent-workflow.md#specification-alignment-and-strategic-fixes)
-and the [required test scenario matrix](testing-strategy.md#required-scenario-matrix).
+[specification alignment and strategic fixes](../../development/agent-workflow.md#specification-alignment-and-strategic-fixes)
+and the [required test scenario matrix](../../development/testing-strategy.md#required-scenario-matrix).
 Name unresolved semantic decisions instead of guessing, require the complete
 shared owner repair, and give every reviewer the individual `spec-alignment`,
 `strategic-maintainability` and `test-adequacy` obligations. Acceptance includes
@@ -29,14 +29,14 @@ A goal states once:
 
 Any goal that adds, generates, or materially changes repository-owned Buk,
 Std, Runtime, dogfood, examples, or a public Buk API names
-[Buk source code standards](buk-code-standards.md) as required context and
+[Buk source code standards](../../development/buk-code-standards.md) as required context and
 includes a settled **Buk-source ergonomics** review lens. The goal does not
 prescribe ceremonial implementations merely to prove features; first-party Buk
 must use the paved low-ceremony composition and retain a power-road mechanism
 only for its unique semantic capability.
 
-Std goals additionally name [Buk Stdlib standards](buk-stdlib-code-standards.md)
-and the [Stdlib skill](../.agents/skills/buk-stdlib/SKILL.md). Every reviewer applies
+Std goals additionally name [Buk Stdlib standards](../../development/buk-stdlib-code-standards.md)
+and the [Stdlib skill](../../.agents/skills/buk-stdlib/SKILL.md). Every reviewer applies
 both source standards, with exact per-reviewer acknowledgements enforced by the
 harness. Numeric literals are confined to meaningful named const initializers;
 missing const admission is a compiler prerequisite, not a permanent waiver.
@@ -120,7 +120,7 @@ do not create a second minimality or AI-specific repair process.
 ## Review-language rule
 
 Execution and reviewer prompts follow
-[Neutral Subagent Review Language Policy](review-language-policy.md). They name
+[Neutral Subagent Review Language Policy](../../development/review-language-policy.md). They name
 the concrete compiler invariant, changed paths, expected behavior, negative or
 malformed-input cases, ownership/resource transitions, architecture boundary,
 performance bound, and stop condition. This keeps reviewer tasks precise while
@@ -140,7 +140,7 @@ independent read-only reviewers, one selected terminal S3 and one verified
 commit/push. The outer goal continues immediately with the earliest eligible
 roadmap obligation. It does not become one unpublished megaslice or stop for
 routine permission after each commit. The
-[saved product executor goal](../roadmap/autonomous-product-execution-goal.md)
+[saved product executor goal](../autonomous-product-execution-goal.md)
 is the concrete entry point; the roadmap owns priority, canonical design owners
 own semantics, and workflow/validation own publication mechanics.
 
@@ -151,7 +151,7 @@ when its objective is met, the user stops it, or no authorized unblocked work
 remains. Preserve checkpoints across compaction; never manufacture evidence to
 turn a budget or platform stop into completion.
 
-Use the [scoped compiler-review request and block classification](agent-workflow.md)
+Use the [scoped compiler-review request and block classification](../../development/agent-workflow.md)
 when authoring execution and reviewer prompts. State the local subject, allowed
 actions, expected behavior, bounded evidence and stop condition. Preserve
 technical names and required negative/verifier tests. Precise task description
