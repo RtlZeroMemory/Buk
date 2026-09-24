@@ -68,7 +68,7 @@ failure hints are a designed completion, not a source obligation.
 
 ## Accepted additions are still separate from current source
 
-The [September proposal matrix](../roadmap/fable-design-reassessment-2026-09-14.md)
+The [September proposal matrix](../roadmap/history/fable-design-reassessment-2026-09-14.md)
 records bits, value ranges/slices, early-exit pattern bindings, callable result
 relations and restricted-construction aggregates as designed delivery targets.
 Do not emit their new syntax before their capability evidence lands.

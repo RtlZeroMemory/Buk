@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pwsh ./tools/buk.ps1 help:*)",
+      "Bash(pwsh ./tools/buk.ps1 context:*)",
+      "Bash(pwsh ./tools/buk.ps1 doctor:*)",
+      "Bash(pwsh ./tools/buk.ps1 truth:*)",
+      "Bash(pwsh ./tools/buk.ps1 status:*)",
+      "Bash(pwsh ./tools/buk.ps1 diff:*)",
+      "Bash(pwsh ./tools/buk.ps1 identity:*)",
+      "Bash(pwsh ./tools/buk.ps1 build:*)",
+      "Bash(pwsh ./tools/buk.ps1 test:*)",
+      "Bash(pwsh ./tools/buk.ps1 format:*)",
+      "Bash(pwsh ./tools/buk.ps1 check:*)",
+      "Bash(pwsh ./tools/buk.ps1 design-reference-integrity:*)",
+      "Bash(pwsh ./tools/buk.ps1 stale-contracts:*)",
+      "Bash(pwsh ./tools/buk.ps1 harness-test:*)",
+      "Bash(pwsh ./tools/buk.ps1 clean)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git fetch:*)",
+      "Bash(git branch:*)",
+      "Bash(git worktree list:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git merge-base:*)",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet test:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr diff:*)"
+    ]
+  }
+}

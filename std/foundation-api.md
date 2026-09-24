@@ -1141,7 +1141,7 @@ must reach exactly one Complete or proved-terminal AbandonAfterDrain transition.
 
 ## Finite values and borrowing completion targets
 
-The [N1–N12 matrix](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+The [N1–N12 matrix](../roadmap/history/claude-follow-up-reassessment-2026-09-14.md)
 records future acceptance, not additional implemented APIs. The canonical
 [enum/flags contract](../language/types.md#finite-scalar-enums) supplies nominal
 Eq/Hash, const Cases/Count and validated explicit representations. Its conversion

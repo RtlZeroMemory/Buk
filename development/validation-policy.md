@@ -15,7 +15,9 @@ conditional lanes follow changed invariants, with no unrelated Cartesian matrix
 or separate validation tower for each moved helper. A failed required check
 still requires repair and the S3/receipt rules hold.
 
-S0 edit loop: formatter, affected project build, focused tests/fixture. F# uses
+S0 edit loop: formatter, verified incremental Release build (the stamp is reused
+or only changed projects rebuild; `check -Stage S0` never forces a full rebuild),
+focused tests (`test -Affected`, `test -Filter`, corpus cases). F# uses
 the pinned repository-local Fantomas 7.0.6 route because the pinned .NET SDK
 reports F# projects unsupported by `dotnet format`; editors define no second
 formatting truth.
@@ -30,8 +32,8 @@ command remains the single formatter entry point.
 For repository-owned Buk source, Std, Runtime, dogfood, generated Buk, examples,
 or public Buk API work, [Buk source code standards](buk-code-standards.md) are a
 required policy input. S0/S1 editing should use the standard as a design
-checklist; while review policy is deferred, terminal publication requires the
-writer's settled Buk-source ergonomics check. This check is semantic and must
+checklist; the tiered reviews cover the Buk-source ergonomics lens whenever Buk
+source, language documents or standards change. This check is semantic and must
 not be replaced by regex style policing.
 
 S1 checkpoint: affected Release projects, relevant tests, focused architecture/
@@ -57,11 +59,23 @@ artifact conflicts, generated-source maps, derive-imitability evidence, and
 proof that generated Buk follows the same source standards as handwritten Buk.
 
 S3 terminal: exactly one selected root profile after known findings are repaired,
-the configured review policy is satisfied, and truth reconciliation has settled
-the tracked identity. The receipt follows that run; then the writer commits and publishes
-by pushing `origin/main`. Bootstrap uses no PR, merge queue, or CI gate. Later CI
-must consume these same profiles and receipts rather than becoming another
-truth system.
+the configured (tiered) review policy is satisfied, and truth reconciliation has
+settled the tracked identity. S3 is the only stage that forces a full Release
+rebuild. Its independent non-build checks run concurrently with the test suite.
+The receipt follows that run. A slice branch then lands with `land` (verified
+fast-forward of `origin/main`, which GitHub records as the PR merge); the
+main-checkout route uses `publish`. CI and nightly jobs consume these same
+profiles and receipts rather than becoming another truth system.
+
+Measurement and qualification (optimization profiles, compile-time and runtime
+corpora, Linux lanes, fuzzing) run as the nightly job, not as publication slices
+(decision P6). A slice that changes performance-relevant code reports the
+relevant measurements from the nightly baseline and its own focused runs.
+
+Generated test output is disposable. `pwsh ./tools/buk.ps1 clean` lists stale
+`.buk/test-artifacts`, `artifacts/tests` and unreferenced `.buk/test-results`
+directories, and `clean -Apply` deletes them. The test helpers prune their own
+artifacts older than `BUK_TEST_ARTIFACT_RETENTION_HOURS` (default 24).
 
 Every implemented terminal profile includes Markdown reference integrity and
 stale-contract checks. This makes the canonical Buk-source policy links part of
@@ -79,10 +93,10 @@ Linux execution uses an immutable container image and records its toolchain.
 Historical v1 receipts remain historical evidence and cannot authorize v2
 publication. Test reports are rechecked before receipt issuance and publication.
 
-`semantic-generics-interfaces` and `stdlib-core` also execute `numeric-policy`
-over the complete repository `lib` tree. S08 settled both profiles to
-`numericPolicyMode: strict`; zero violations, no file diagnostics, complete
-coverage and passing target qualifications are required. Historical `report`
+Std profiles also execute `numeric-policy` over the complete repository `lib`
+tree in `strict` mode: zero violations, no file diagnostics, complete coverage
+and passing target qualifications are required. Integer literals 0, 1 and 2 are
+exempt (decision D5). Historical `report`
 receipts may retain debt or failed qualifications and do not claim compliance.
 The receipt binds exactly one
 generation command, output hash, inventory identity, mode and result. Issuance,
@@ -122,18 +136,17 @@ exit code alone.
 
 ## Settled review and publication
 
-`development/agent-workflow-profiles.json` owns the reversible global review
-policy. The owner restored `strict` for S13 onward: three independent deep
-surface reviews, consolidated/verified findings, repairs with regressions and
-final rechecks precede S3/publication. See [slice review policy](slice-review-policy.md).
-S12 and earlier deferred receipts remain historical exemptions. GPT Pro Web
-review remains a separate deferred activity.
+`development/agent-workflow-profiles.json` owns the global review policy. Since
+24 September 2026 the mode is `tiered`: the harness computes the minimum tier
+(A/B/C) from the changed paths and requires one reviewer (A), one reviewer plus a
+recorded mid-slice pre-review (B), or three distinct reviewers (C). See the
+[slice review policy](slice-review-policy.md). Historical `strict` and
+`deferred-combined` receipts remain valid history.
 
-Copy `identity` values into the publication attestation after the candidate
-settles. This historical deferred-mode schema example requires the writer's exact standard
-acknowledgements and never represents missing review as clearance; it is not
-the S13 publication template. Use the strict three-report requirements below and the
-current `Read-ReviewEvidence` schema for S13 and later:
+Copy `identity` values into the attestation after the candidate settles. The
+tiered template is in the [review policy](slice-review-policy.md#attestation-format)
+and the `buk-review` skill. The historical deferred-mode schema below is kept
+for reading old receipts only:
 
 ```json
 {
@@ -167,9 +180,9 @@ compliance. S08 completed the CORE-CONST-001/STD-MODERN-001 baseline. Subsequent
 source changes must preserve the executed strict whole-Std numeric check and
 complete source/API coverage, including both target source variants.
 
-Strict mode requires three distinct independent reports, required collective
-lenses, standard acknowledgements and zero unresolved confirmed findings.
-Additionally, **each** review entry must contain the exact lens strings
+Tiered and strict modes require the tier's distinct independent reports,
+required collective lenses, standard acknowledgements and zero unresolved
+confirmed findings. Additionally, **each** review entry must contain the exact lens strings
 `spec-alignment`, `strategic-maintainability` and `test-adequacy`; two other reviewers cannot
 cover a missing individual check. The report supplies the [test scenario matrix](testing-strategy.md#required-scenario-matrix), canonical clauses,
 material assumption/decision evidence, shared repair owner and justification for
@@ -178,7 +191,7 @@ The existing `buk.review.v1` lenses and hashed reports carry these checks; no
 new receipt framework is introduced. Missing or case-mismatched individual
 lenses reject review admission and publication. Harness self-tests exercise
 omission by one reviewer while the others still supply the lens. This enforces
-recorded coverage, not the truth of judgment: consolidation must verify reports. Deferred mode does not reinterpret absent, incomplete or
+recorded coverage, not the truth of judgment: consolidation must verify reports. No mode reinterprets absent, incomplete or
 stale reports as clear; they may remain as historical artifacts but are not receipt
 evidence. Every known confirmed finding still requires repair or evidence-backed
 rejection before attestation.

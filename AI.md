@@ -4,16 +4,15 @@
 Normal-Buk reconciliation. Follow the currently implemented capability surface;
 future-phase syntax/design examples in docs are not implementation claims.
 
-The [ratified roadmap](roadmap/roadmap.md) owns execution order. For autonomous
-delivery follow [the executor goal](roadmap/autonomous-product-execution-goal.md)
-and [agent workflow](development/agent-workflow.md): one writer, explicit
-current-input tests and policy-bound per-slice publication. Reviews, GPT Pro and
-review subagents are currently deferred by the owner; Sol dispatch is paused
-for the external Grok S11 handoff. Apply the corrected
-[N1–N12 decisions](roadmap/claude-follow-up-reassessment-2026-09-14.md) at their
-scheduled gates, preserving current implementation/evidence boundaries.
-The restricted-if candidate remains an evidence-gated experiment; current
-branching guidance below changes only when source admission succeeds.
+The [roadmap](roadmap/roadmap.md) owns execution order through parallel lanes;
+each slice has a spec in [roadmap/slices/](roadmap/slices/README.md). Start every
+session with [CONTEXT.md](CONTEXT.md). Follow the [agent workflow](development/agent-workflow.md)
+and the risk-tiered [review policy](development/slice-review-policy.md).
+Ratified language decisions awaiting implementation are listed in the
+[decision log](development/decision-log.md): value `if`, value blocks, `_ =` and
+fallible `Main` (D3/D7), visible `try` (D1), `await` elision (D2), compiler-known
+derives (D4). **Until the owning slice lands, write the current admitted form**
+described below. Do not use a ratified-but-unimplemented form in source.
 
 Normative semantics remain in the language/compiler/Std owners. The cross-cutting
 source target is [Normal-Source Ergonomics](language/source-ergonomics.md),
@@ -21,10 +20,10 @@ metaprogramming is owned by
 [Metaprogramming](language/metaprogramming.md), and repository style remains
 owned by [development/buk-code-standards.md](development/buk-code-standards.md).
 Std source additionally follows [Buk Stdlib code standards](development/buk-stdlib-code-standards.md)
-and [the repository Stdlib skill](.agents/skills/buk-stdlib/SKILL.md). All numeric
-literal uses must become meaningful named constants; current migration debt is
-not compliance. Every independent reviewer applies the standards within their
-lens and acknowledges their exact hashes through the harness.
+and [the repository Stdlib skill](.agents/skills/buk-stdlib/SKILL.md). In Std
+source, numeric literals other than 0, 1 and 2 are named constants (D5). Every
+independent reviewer applies the standards within their lens and acknowledges
+their exact hashes through the harness.
 
 The governing rule is:
 
@@ -46,12 +45,16 @@ The governing rule is:
 - Use `match` for algebraic data and for constructing/selecting one value from
   alternatives.
 - Use `is` when exactly one refutable case matters.
+- For early exit on a missing case, use the admitted negated form instead of
+  nested matches: `if args.Get(1) is not .Some(mode) { return Usage(); }` binds
+  `mode` after the statement.
 - Do not write repeated `is` ladders over one closed subject; use one match.
 - Do not use a Boolean-complete Unit match when an equivalent `if` is clearer.
 - Do not simulate a value expression by assigning the same temporary in both
   branches; bind one immutable match result.
 - Do not invent `if let`, `while let`, `let else`, guard, extractor, or optional
-  control syntax.
+  control syntax. Value `if` is ratified (D3) but not yet admitted; use `match`
+  for value selection until SYNTAX-ERGO-001 lands.
 
 ## Ownership
 
@@ -286,14 +289,14 @@ FFI treaty facts when the compiler can explain them.
 
 Start ordinary source work with [Normal Buk](language/normal-buk.md), then the
 exact topic owner and implemented capability evidence. The
-[2026-09-14 proposal matrix](roadmap/fable-design-reassessment-2026-09-14.md)
+[2026-09-14 proposal matrix](roadmap/history/fable-design-reassessment-2026-09-14.md)
 separates accepted future source from current admission. Do not teach a proposed
 range, negated-pattern, callable relation or opaque-aggregate form as executable
 before its lane publishes. Preserve principal expected-type .Case inference.
 
-The subsequent [CORE-DECLARATIONS-001 name-first amendment](roadmap/name-first-declarations-plan.md)
+The subsequent [CORE-DECLARATIONS-001 name-first amendment](roadmap/history/name-first-declarations-plan.md)
 sets the final named-slot spelling to `name: Type`, including
 `in storage: Allocator`. It is scheduled as S12 after S11, test-suite integration
-and the [compiler-throughput gate](roadmap/development-throughput-plan.md); do not emit it as
+and the [compiler-throughput gate](roadmap/history/development-throughput-plan.md); do not emit it as
 current executable syntax before admission. S13 then completes callable
 relations/resource lending on that surface. Keep inferred types/modes concise.

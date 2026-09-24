@@ -17,7 +17,7 @@ infers one stable concrete type.
 
 The accepted consuming conversion protocol is:
 
-```rust
+```buk
 export interface From[S]
 {
     func From(take value: S): Self [pure, noalloc];
@@ -25,13 +25,24 @@ export interface From[S]
 ```
 
 This 2026-09-08 [composition amendment](../roadmap/abstraction-composition-plan.md)
-supersedes the observing From contract; [S04](../roadmap/s04-conformance-conversion-acceptance.md) migrates the complete
+supersedes the observing From contract; [S04](../roadmap/history/s04-conformance-conversion-acceptance.md) migrates the complete
 protocol and its consumers together. A named non-Copy source transfers with
 explicit `take`. A proven-Copy source may satisfy Take without retiring its
 binding; explicit `take` still retires that binding. A compiler-owned failure
 value transfers through propagation without additional caller syntax. Moving
 an error preserves its storage/backing and resource obligations; it does not
 clone payloads, extend their backing, or discharge them implicitly.
+
+**Visible propagation (ratified, decision D1; implemented by TRY-MARKER-001).**
+Every expression whose typed failure propagates out of the current function is
+marked with the prefix `try`. `try` has one meaning: a failure may leave here.
+Its operand is either a failing call, an expression containing failing calls
+(one `try` covers every failing call in its operand), or a `Result` value (the
+existing re-entry form below). A failing call that is neither handled by
+`catch`, materialized by `attempt`, nor covered by `try` is rejected with a
+machine-applicable fix. `try await op` awaits and then propagates. Until
+TRY-MARKER-001 lands, current source propagates without the marker as described
+next.
 
 Compatible calls propagate automatically by identity or exactly one visible
 direct From[E1] for E2 whose selected safe conversion is Direct, infallible,

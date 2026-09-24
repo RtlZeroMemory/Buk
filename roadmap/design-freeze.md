@@ -60,7 +60,7 @@ The design-cemented amendment is:
 
 - preserve the semantic allocation doctrine `choose -> propagate -> capture`,
   but replace allocator-specific `using Allocator storage` with a dedicated
-  `StorageDestination` parameter role spelled `in: Allocator storage`;
+  `StorageDestination` parameter role spelled `in storage: Allocator`;
 - retain generic `using` for genuine non-storage lexical capabilities;
 - allow at most one forwarded StorageDestination per function; auxiliary
   allocators remain ordinary explicitly selected values;
@@ -253,7 +253,7 @@ their evidence gate is met.
 
 ## Accepted 14 September 2026 amendments
 
-[The full proposal assessment](fable-design-reassessment-2026-09-14.md)
+[The full proposal assessment](history/fable-design-reassessment-2026-09-14.md)
 records the corrected owner-requested additions and rejected rules. Canonical
 topic owners now hold accepted future bits/ranges, surviving pattern bindings,
 callable result relations, restricted-construction aggregates, consumer-led
@@ -274,7 +274,7 @@ This supersedes type-first declaration order as the final source target and
 the earlier final spelling of StorageDestination. Parameter roles, authority,
 inference and storage semantics remain frozen.
 
-[The atomic S12 migration](name-first-declarations-plan.md) follows S11 before
+[The atomic S12 migration](history/name-first-declarations-plan.md) follows S11 before
 new callable/API breadth; the former callable/resource S12 moves to S13.
 Current source stays on the old grammar until that publication. No permanent
 dual syntax or extra human approval gate is added to this owner-authorized
@@ -282,7 +282,7 @@ change; restricted-if's separate human evidence requirement is unaffected.
 
 ## Claude follow-up — N1–N12
 
-[The corrected matrix](claude-follow-up-reassessment-2026-09-14.md) cements
+[The corrected matrix](history/claude-follow-up-reassessment-2026-09-14.md) cements
 intrinsic nominal enum Eq/Hash and represented conversion, strict declared-bit
 flags, sealed readable aggregates versus hidden inline opaque representation,
 bounded named static opaque storage, exact Clone/backing, authenticated retained

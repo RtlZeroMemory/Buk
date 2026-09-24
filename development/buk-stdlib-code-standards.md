@@ -1,10 +1,8 @@
 # Buk Stdlib code standards
 
-**Status:** owner-required standard, adopted 2026-09-07. Existing source is not
-declared compliant by adoption. STD-MODERN-001 must finish the entire migration
-after its compiler prerequisites. The published CORE-ARCH-001 refactor preserved
-this debt; S08 in the current product queue completes the migration and strict
-integration. Earlier touched-source compliance does not complete that sweep.
+**Status:** owner-required standard, adopted 2026-09-07 and amended by decision
+D5 on 2026-09-24. The implemented Std is migrated (S08) and the numeric-policy
+step is strict for Std profiles.
 
 This document specializes [Buk source code standards](buk-code-standards.md)
 for every implemented Std package, public API, target implementation and
@@ -26,23 +24,23 @@ capabilities remain incomplete. Completing absent future APIs is separate from
 modernizing existing behavior. A compiler defect that forces avoidable source
 ceremony is a prerequisite to repair, not final clearance.
 
-## Numeric values: named constants only
+## Numeric values: named constants for domain numbers
 
-Every numeric literal or fixed encoded value used by Std source must be expressed
-through a meaningful named `const`, with one typed structural exception: literal
-zero may appear as Start of a semantically admitted `Range[usize]` or
-`RangeInclusive[usize]`, including endpoint types established by surrounding
-context. Recognition uses the authenticated compiler shape after a successful
-package bind, never spelling, nearby names, a file allowlist or a second parser.
-Open slice bounds (`[..end]`, `[start..]`, `[..]`) express the same first-index
-or current-Count structure without a numeric token and need no exemption.
+Decision D5 (24 September 2026, [decision log](decision-log.md)) replaces the
+earlier "no small-number exemption" rule. Integer literal tokens whose value is
+0, 1 or 2 may appear anywhere in Std source, in any spelling (decimal, hex,
+binary, with separators); a negative such as `-1` is unary minus applied to an
+exempt token. Every other numeric literal token is permitted only in the
+initializer of a named constant declaration. This includes masks, shifts,
+status/sentinel codes, array capacities, repetition counts, enum discriminants,
+defaults, layout and FFI attribute arguments, and floating values when admitted.
 Computed runtime values remain ordinary expressions; this rule does not turn
-dynamic data into constants. Every other numeric literal token is permitted only
-in the initializer of a named constant declaration. This includes one, negative
-values, floating values when admitted, masks, shifts, status/sentinel codes,
-array capacities, indexes, repetition counts, enum discriminants, defaults,
-layout and FFI attribute arguments. There is no small-number or platform-code
-exemption.
+dynamic data into constants. The compiler-backed numeric-policy step enforces
+the rule strictly for Std.
+
+Use a named constant for 0, 1 or 2 when the number has a domain meaning worth a
+name (`NativeSuccess`, `StandardErrorHandle`); do not create names such as
+`CountedEntry = 1` or `NextFrontierSlot = 1` merely because a literal appears.
 
 Implicit compiler-assigned enum tags require no artificial discriminants;
 explicit discriminants follow the rule. Character/byte spelling must not be used
@@ -53,16 +51,14 @@ data may appear inside a named constant initializer; an anonymous table or
 ordinary `let` binding is not a constant definition. A decimal/hex/binary spelling
 or digit separator does not change the rule. Booleans and Unit are not numbers.
 
-```rust
-// Intended constant syntax; compiler breadth is completed by CORE-CONST-001.
-const EndOfInputCount: usize = 0;
+```buk
 const CopyBufferBytes: usize = 4096;
-const InitialBufferByte: u8 = 0;
 const NativeSuccess: i32 = 0;
 
 // In a body:
-if count == EndOfInputCount { return; }
-let buffer: [u8; CopyBufferBytes] = [InitialBufferByte; CopyBufferBytes];
+if count == 0 { return; }
+let buffer: [u8; CopyBufferBytes] = [0; CopyBufferBytes];
+if status != NativeSuccess { fail FileError.Native(status); }
 ```
 
 Choose each name for its actual meaning; do not reuse a count constant as a byte
@@ -73,10 +69,10 @@ Constants describe meaning, units and ownership of policy:
 - Keep a constant at the narrowest legal owner that shares its meaning. Reuse an
   existing constant for the same concept; equal numeric values do not establish
   equal meaning.
-- Prefer `EndOfInputCount`, `NativeSuccess`, `BytesPerWord` or a domain-specific
-  first-index/capacity name. Reject `Magic42`, `Value4096`, indiscriminate `Zero`
-  or `One` catalogs, an unrelated global Constants module, and one alias per use
-  that merely hides a literal. A constant table groups one genuine data domain,
+- Prefer `NativeSuccess`, `BytesPerWord` or a domain-specific capacity name.
+  Reject `Magic42`, `Value4096`, indiscriminate `Zero` or `One` catalogs, an
+  unrelated global Constants module, and one alias per use that merely hides a
+  literal. A constant table groups one genuine data domain,
   not unrelated numbers gathered to evade review.
 - Native constants retain exact ABI type, target and platform meaning; comments
   explain provenance where needed. No safe integer/address conversion is implied.
@@ -88,9 +84,9 @@ Constants describe meaning, units and ownership of policy:
 - Keep API exposure deliberate. Implementation constants are not exported only
   to satisfy the policy. Public const dependencies must project correctly.
 
-CORE-CONST-001 owns missing language admission and the compiler-backed literal
-check. No regex-based alternate Buk parser, global suppression, generated-source
-exclusion or mutable magic-number baseline is an acceptable final gate.
+The compiler-backed literal check (`bukc numeric-policy`) is the only gate. No
+regex-based alternate Buk parser, global suppression, generated-source exclusion
+or mutable magic-number baseline is acceptable.
 
 ## Ordinary source and inference
 

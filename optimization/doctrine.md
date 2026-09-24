@@ -48,4 +48,4 @@ Existing semantic facts do not automatically imply LLVM attributes. The
 allocation from deallocation, source execution from synchronization/termination,
 and source exits from machine exits. ABI strategy, aggressive target features,
 TBAA, checkfree/tail syntax and default LTO are not ratified by an optimization
-wish list. See the [assessed proposals](../roadmap/fable-performance-reassessment-2026-09-16.md).
+wish list. See the [assessed proposals](../roadmap/history/fable-performance-reassessment-2026-09-16.md).

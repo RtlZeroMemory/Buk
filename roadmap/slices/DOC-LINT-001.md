@@ -1,0 +1,43 @@
+# DOC-LINT-001: parser-checked documentation and a clean normative spec
+
+| Field | Value |
+| --- | --- |
+| Lane | H |
+| Minimum review tier | C (normative language documents) |
+| Depends on | FORMAT-001 (reuses its parser entry) |
+| Unblocks | trustworthy specification examples |
+| Decisions | D8 |
+| Profile | foundation |
+| Status | queued |
+
+## Goal
+
+Every ```` ```buk ```` block in `language/`, `std/` and `compiler/` either parses
+with the real parser or is explicitly marked as designed-but-unadmitted syntax.
+Normative documents contain semantics only.
+
+## Scope
+
+- `buk.ps1 doc-lint`: extract fenced `buk` blocks and parse each with the
+  production parser. A block may carry an info-string marker `buk designed`
+  (future syntax) or `buk rejected` (an example of rejected source, which must
+  fail to parse or bind). Run it in S3 for `language/`, `std/`, `compiler/`,
+  `AI.md` and `development/buk-code-standards.md`.
+- Mechanical cleanup:
+  - move ticket IDs, dates, slice numbers and evidence prose out of `language/*.md`
+    into `roadmap/history/` rationale notes, leaving a link at most;
+  - add `language/glossary.md` with one meaning per term (authority, projection,
+    admission, materialize, discharge, …).
+- Fix the contradictions listed in the 2026-09-24 assessment §3 (A10) that the
+  reconciliation did not already fix.
+
+## Acceptance
+
+- `doc-lint` is green.
+- No `S\d\d`/`CORE-*-\d{3}`/date patterns remain in `language/*.md` except in
+  links.
+- The glossary exists and is linked from the constitution.
+
+## Documents and ledgers to update
+
+`language/*`, `std/*`, `development/validation-policy.md`.

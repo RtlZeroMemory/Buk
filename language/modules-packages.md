@@ -6,6 +6,11 @@ and coherence.
 Source files use .buk, manifests use buk.toml, resolved locks use buk.lock, and
 materialized interfaces use .bki.
 
+A package is a module graph: every `.buk` file under the package root is a
+member module, with target-specific files selected by the manifest (decision D10,
+implemented by MODULES-001). Until that slice lands, the compiler admits one
+source file per package target.
+
     module Accounts.Registration;
 
     import Std.{Arena, List, Path};
@@ -367,7 +372,7 @@ program behavior, not package resolution.
 ## Restricted-construction aggregates
 
 CORE-OPAQUE-AGGREGATE-001 accepts the implemented `sealed struct` and
-`sealed union` forms. [N2](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+`sealed union` forms. [N2](../roadmap/history/claude-follow-up-reassessment-2026-09-14.md)
 supersedes P6's earlier opaque-aggregate spelling; there is no dual syntax.
 The implementation is bounded to the ownership, projection, and source-free
 consumer rules below; it does not add per-field visibility or auto-forwarding.

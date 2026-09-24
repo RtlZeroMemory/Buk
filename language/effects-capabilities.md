@@ -38,7 +38,7 @@ using bindings. It cannot live in ambient mutable global state.
 
     export func Load(
         path: Path,
-        using FileSystem files,
+        using files: FileSystem,
     ): Config fails LoadError
     {
         ...

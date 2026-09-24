@@ -1,16 +1,13 @@
 # Agent Workflow
 
-The current product queue uses [one fresh worker per substantial publication slice](../roadmap/autonomous-product-execution-goal.md). CORE-ARCH-001 is published; its private-refactor A/B/C schedule is historical. Keep supervision off and use completion handoffs to dispatch the next worker.
-
 This document owns agent coordination, context selection, single-writer
-delivery, review, recovery, and handoff.
-
-The owner resumed serial Luna XHigh tasks after published S12. S13 and every
-later slice use [three independent deep reviews](slice-review-policy.md) at
-the end of implementation, consolidation/verification of findings, repairs and
-regressions, then targeted rechecks and strict harness publication. Both Buk
-standards and the F# standard when applicable retain exact hash acknowledgements.
-S12 and earlier deferred receipts remain historical; GPT Pro Web stays deferred.
+delivery, review, recovery, and handoff. Sessions start with
+[CONTEXT.md](../CONTEXT.md). Work is organized into parallel lanes of slices
+([roadmap](../roadmap/roadmap.md), [slice specs](../roadmap/slices/README.md)).
+Each slice has one writer in its own worktree and branch, reviews follow the
+risk-tiered [review policy](slice-review-policy.md), and a validated branch
+lands on `origin/main` with `buk.ps1 land`. Decisions are recorded in the
+[decision log](decision-log.md).
 
 The machine truth plane stays small:
 
@@ -20,6 +17,8 @@ The machine truth plane stays small:
     status/compiler-architecture.json
     status/compiler-primitives.json
     roadmap/roadmap.md
+    roadmap/slices/*.md
+    development/decision-log.md
     development/agent-workflow-profiles.json
 
 It answers: what is implemented, ready next, blocked, architecturally owned,
@@ -107,44 +106,43 @@ Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
 unique-capability sentence; the root removes every obsolete grammar, semantic,
 IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
-Broad work uses one tracked writer per isolated slice and one later serial
-integration writer on main. Explicitly authorized helpers may stage private
-candidates under ignored `.buk/product-workers/<slice>/`; only the assigned
-executor edits tracked files in its worktree and runs the slice checks. Helpers
-never review their own implementation for clearance, and a branch-ready handoff
-does not claim main publication.
-S13 onward requires three independent reviewers on distinct surfaces. Existing
-real reports remain historical evidence and missing reports are never clearance.
+Broad work uses one tracked writer per isolated slice. Explicitly authorized
+helpers (research or review subagents) stay read-only and may stage private
+material under ignored `.buk/product-workers/<slice>/`. Helpers never review
+their own implementation for clearance.
 
 A vertical capability crosses every required syntax, semantics, HIR, MIR,
 borrow/projection, ABI/backend/native, diagnostics, and test boundary. Do not
 deliver percentage-complete horizontal stages.
 
-The bootstrap publication loop is explicit and has no PR, merge queue, or CI
-truth system:
+The publication loop is branch-based. A pull request is the visible handoff
+and discussion surface. The harness receipt remains the gate, and a
+fast-forward of the validated branch head onto `origin/main` is the
+publication, which GitHub records as the PR merge:
 
 ```text
-local main
-  -> implement
-  -> focused S0/S1 checks as needed
-  -> settle base + prospective content/tree identity
-  -> author source-standard and ergonomics checks
-  -> three independent surface reviews, consolidated findings, fixes/rechecks
-  -> truth reconciliation
-  -> exactly one S3
+slice-start (worktree + slice/<id> branch from origin/main)
+  -> implement, commit
+  -> focused S0/S1 checks (build, test -Affected, corpus)
+  -> slice-pr (draft PR)
+  -> tiered reviews, consolidated findings, fixes/rechecks
+  -> truth reconciliation (ledgers, docs, spec status)
+  -> exactly one S3 (validate -Profile … -ReviewReport …)
   -> receipt
-  -> harness publish (commit + non-force push origin/main)
-  -> next eligible slice
+  -> land (verify receipt, fast-forward push origin/main; never force)
+  -> next slice in the lane
 ```
 
-`origin/main` is publication. Later CI invokes these exact harness profiles and
-validates the same receipts; it does not invent another gate, state model, or
-readiness authority. PR/merge-queue policy may be added after bootstrap only as
-transport around this loop, never as a competing truth system.
+The main-checkout route (`publish` commits an uncommitted candidate on local
+`main` and pushes) remains available for coordinator reconciliations. If
+`origin/main` advanced, rebase the slice branch, rerun affected tests, have
+reviewers re-acknowledge the surfaces the rebase touched, and validate again.
+CI or nightly jobs invoke the same harness profiles and validate the same
+receipts. They do not invent another gate or truth system.
 
-The combined or restored strict review uses orthogonal language, ownership/storage, compiler, failure/async,
-Std usability, F# quality, workflow/deletion, and fresh-reader lenses.
-Additionally, any change containing production Buk source or a first-party Buk
+Reviews choose orthogonal surfaces (language, ownership/storage, compiler,
+failure/async, Std usability, F# quality, workflow/deletion, fresh reader) as
+the tier requires. Additionally, any change containing production Buk source or a first-party Buk
 API requires one explicit **Buk-source ergonomics** lens against
 [Buk source code standards](buk-code-standards.md). The reviewer identifies legal
 but ceremonial Buk: forwarding catches, Result-as-universal-failure, Operation
@@ -170,8 +168,8 @@ ledgers, matrices, roadmap, and receipts atomically or leaves them unchanged.
 Every replacement follows [greenfield law](greenfield-rules.md). Validation
 follows [policy](validation-policy.md). All implemented terminal profiles run
 Markdown reference integrity and stale-contract checks so canonical code-policy
-links are part of the S3 tracked identity; under deferred mode the author checks
-semantic ergonomics rather than replacing it with a brittle regex linter.
+links are part of the S3 tracked identity; reviewers check semantic ergonomics
+rather than replacing it with a brittle regex linter.
 
 After two similar or migrating failures, freeze edits, map facts across stages,
 run bounded read-only inspections, reconcile centrally, change hypothesis, and
@@ -183,58 +181,48 @@ blockers/nonclaims, truth/roadmap movement, exact stale-reference searches, and
 for Buk-source changes the ergonomics review result plus any explicit power-road
 mechanisms retained with their semantic justification.
 
-## Astra executor contract
+## Lane executor contract
 
-Compiler refactor implementation and the later combined review include maintainer comprehension under
-[F# compiler standards](fsharp-code-standards.md): accurate what/does/why-and-how
-overviews for files/modules and local explanations of difficult invariants.
-The writer checks that explanations match actual state, callers and failure
-behavior; the combined review after the owner-authorized continuation rechecks
-that evidence.
+Implementation sessions (Claude Code with Opus 5.5 by default, decision W5)
+each own one slice in one lane. The session:
 
-The [eight scoped slices](../roadmap/post-refactor-slices.md) remain the closed
-original queue; each owner-authorized continuation slice is likewise one
-publication unit. Each fresh worker implements its entire assigned slice,
-records the author attestation, runs one matching terminal S3 and publishes
-through the harness. Internal
-milestones use builds/focused regressions, with no routine full tower or review
-cycle per helper. Required triggered checks remain; repair failed checks.
-The worker verifies publication, hands off to the coordinator and stops. Only the
-coordinator dispatches the next slice after bounded completion verification.
-No periodic supervision, automatic feature expansion or duplicate tracked writer.
-Existing evidence is reusable only for its actual unchanged scope and candidate.
+1. reads [CONTEXT.md](../CONTEXT.md), the slice spec and the canonical owners it
+   names;
+2. runs `slice-start` and works only in that worktree;
+3. implements the whole slice (vertical, not a horizontal phase), with corpus
+   and focused tests;
+4. runs the tiered reviews, consolidates and fixes findings;
+5. runs one S3 and `land`;
+6. reports what landed, the reviewer identities and findings, follow-up specs,
+   and the lane's next slice.
 
-The [official Astra guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra)
-informs the orchestration rules here: explicitly authorize sustained work and
-routine assumptions, remove conflicting local instructions, define delegation,
-and calibrate testing to changed behavior. It does not supply a second compiler,
-API client, scheduler or repository truth system.
+It never becomes a second writer in another lane's worktree. A coordinator
+(owner, Astra or a Claude session) may assign several lanes to parallel sessions.
+Lanes coordinate only through `origin/main`, the decision log and slice specs.
 
-An authorized goal continues through its whole assigned slice and context
-compaction. Publication ends that worker's scope. Send the completion handoff;
-the coordinator verifies it and dispatches the earliest eligible remaining slice
-in a fresh task without routine user confirmation. `nextGoal` is a scheduled handoff, not a claim implementation began.
-Update activeGoal/rootProfile when entering a slice and reconcile the next
-checkpoint before its terminal run. A sleeping user is not approval for a new
-design or destructive operation; routine implementation within the approved
-design already has authorization.
-
-User instructions take precedence over local skills/guidelines; system/developer
-constraints still apply. Do not turn optional skill planning questions into new
-approval gates. If an actual restriction prevents progress, identify its exact
-source and action, complete independent work and request only the missing input.
-Do not launch another task when the user requested a saved goal.
+An authorized slice continues through context compaction until it lands or is
+split under the round cap. A sleeping owner is not approval for a new design or
+a destructive operation. Routine implementation within the approved design and a
+`proposed` decision with a named default (48-hour rule) are already authorized.
+User instructions take precedence over local skills and guidelines; system and
+developer constraints still apply. If a restriction prevents progress, identify
+its exact source, finish independent work and request only the missing input.
 
 ```powershell
+pwsh ./tools/buk.ps1 help
+pwsh ./tools/buk.ps1 context
+pwsh ./tools/buk.ps1 slice-start -Slice SCALAR-001
 pwsh ./tools/buk.ps1 status
 pwsh ./tools/buk.ps1 diff
 pwsh ./tools/buk.ps1 identity
+pwsh ./tools/buk.ps1 test -Affected
 pwsh ./tools/buk.ps1 test -Filter 'Category=NativeSpine'
 pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
 pwsh ./tools/buk.ps1 test -FullSuite
 pwsh ./tools/buk.ps1 validate -Profile foundation -ReviewReport .buk/reviews/<slice>/review.json
-pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete slice outcome>'
+pwsh ./tools/buk.ps1 land -Receipt <emitted-receipt.json>
+pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete slice outcome>'   # main-checkout route
 ```
 
 Profile/filter above are examples, not defaults for compiler changes. Select
@@ -259,10 +247,11 @@ force-push or commit a partial tree while claiming the whole receipt.
 Run one writer/harness command at a time; identity checks detect persistent
 concurrent edits, not an external process restoring bytes after changing an input.
 
-Preserve any real reviewer reports under ignored `.buk/reviews/<slice>/`. After
-fixes and the author checks, create the deferred attestation in
-[validation policy](validation-policy.md). Do not represent missing or incomplete
-review as clearance or handwrite successful test/receipt claims.
+Preserve every real reviewer report under ignored `.buk/reviews/<slice>/`. After
+fixes and rechecks, write the tiered attestation described in the
+[review policy](slice-review-policy.md#attestation-format). Do not represent
+missing or incomplete review as clearance or handwrite successful test/receipt
+claims.
 
 If origin/main advanced, publication stops before making a commit. Inspect the
 live tip and ancestry with `pwsh ./tools/buk.ps1 identity -Check`. A clean checkout
@@ -281,9 +270,6 @@ with its receipt; do not amend, recreate or force it. The harness verifies the
 remote tip before reporting publication. A transport failure is not success.
 
 ## Scoped compiler review requests
-
-This section applies only to the combined continuation review or when policy mode is
-restored to `strict`; deferred per-slice workers do not launch reviewer tasks.
 
 All orchestrated reviewer prompts follow
 [Neutral Subagent Review Language Policy](review-language-policy.md). Describe
@@ -315,9 +301,6 @@ no review depth, allowed action, or acceptance criterion.
 
 ## Reviewer unavailability and external independent evidence
 
-This section applies only to the combined continuation review or restored `strict`
-mode. Reviewer availability does not block a deferred per-slice publication.
-
 A platform content-policy event or service limitation can make one reviewer task
 unavailable even when the local compiler work is legitimate. Do not loop on the
 same unavailable task and do not manufacture clearance.
@@ -347,11 +330,10 @@ the reviewer truly inspected.
 | Compiler diagnostic, failing test or harness identity/evidence check | Record the exact failure, fix the actual producer/consumer or fixture, and rerun only invalidated checks. Never mark a failed run as passed. |
 | Tool execution approval denial | Record the denied command and stated reason. Correct the action's real scope or safety problem; obtain required authorization through the supported mechanism if still necessary. Do not replay the same effect through another tool. |
 | Platform content-policy event, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Use a genuinely independent reviewer source if available; do not relabel the root's own review as independent. |
-| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Strict/combined review never treats missing independent clearance as a pass. |
+| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Missing independent clearance is never a pass. |
 
 Do not obscure operations, remove checks or loosen permissions in response to a
-policy event. An unavailable reviewer is not a clear review. Under strict or
-combined review, the work remains pending until a real independent source covers its required lens.
+policy event. An unavailable reviewer is not a clear review. The work remains pending until a real independent source covers its required lens.
 If the platform prevents turns entirely, no goal text can guarantee recovery.
 
 Latest user limits override the saved long-running loop. A request to finish the

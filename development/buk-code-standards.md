@@ -6,7 +6,8 @@ self-hosted components. Language topic documents own what Buk *means*; this
 document owns the paved, ergonomic way Buk's own code uses those semantics.
 Compiler-host F# follows [F# compiler standards](fsharp-code-standards.md).
 Std source and APIs also follow [Buk Stdlib code standards](buk-stdlib-code-standards.md),
-including semantic named constants for every numeric literal use. Every slice
+including semantic named constants for numeric literals other than 0, 1 and 2
+(decision D5). Every slice
 reviewer applies both source standards; the harness records exact acknowledgements.
 
 The governing rule is:
@@ -816,7 +817,7 @@ language/Std usability defect before treating it as acceptable style.
 
 ## Scheduled name-first source migration
 
-[CORE-DECLARATIONS-001](../roadmap/name-first-declarations-plan.md) accepts
+[CORE-DECLARATIONS-001](../roadmap/history/name-first-declarations-plan.md) accepts
 name-first named value slots as the final target. S12 migrates every active
 repository source, generator, embedded source test and teaching example, then
 updates this standard to the admitted form. Until that publication, the

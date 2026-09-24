@@ -52,7 +52,7 @@ carries canonical T and normalized N rather than source alias spelling.
 
 Before Runtime lowering begins, the compiler must execute the mandatory Phase 5R
 vertical migration described by
-[ergonomics-reconciliation.md](ergonomics-reconciliation.md). This is compiler
+[ergonomics-reconciliation.md](history/ergonomics-reconciliation.md). This is compiler
 work, not a parser-only syntax patch.
 
 ### StorageDestination

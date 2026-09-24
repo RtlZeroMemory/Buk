@@ -85,7 +85,7 @@ considered. Prefer existing place/allocation/disjointness proofs; TBAA needs a
 separate soundness audit and measured benefit. No new strict-aliasing source law
 is implied here.
 
-The [assessment](../roadmap/fable-performance-reassessment-2026-09-16.md)
+The [assessment](../roadmap/history/fable-performance-reassessment-2026-09-16.md)
 contains concrete counterexamples and pinned LLVM references. Each implemented
 mapping requires present, absent, stale, contradictory and forged cases at its
 owning boundary, plus native semantic evidence under optimization.

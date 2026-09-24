@@ -4,9 +4,9 @@ This document owns the normative syntactic skeleton. Lexical token details,
 precedence, and recovery are compiler-owned refinements that cannot admit a
 shape outside these productions. Semantic restrictions belong to topic owners.
 
-The [restricted-if experiment](control-patterns.md#restricted-conditional-expression-experiment)
-is ratified for evaluation only. It adds no production below until its
-readability gate succeeds and the source admission is reconciled atomically.
+[Conditional expressions and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
+are ratified (decision D3) and scheduled as SYNTAX-ERGO-001. Their productions
+are added below when that slice lands; until then the grammar is unchanged.
 
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
@@ -361,8 +361,8 @@ implementation inventory. CORE-BITS-001 bit/shift/complement/compound-assign
 forms and CORE-ENUM-001 representation/discriminant clauses are in that
 baseline. Binding rejects an unparenthesized edge between arithmetic
 (+ - * / %) and bit (& | ^ << >>) operator families. The following 2026-09-14
-amendments remain designed targets; CORE-PATTERN-EXIT-001 is admitted below,
-while the remaining targets are not source admission.
+amendments are listed below; CORE-PATTERN-EXIT-001 and CORE-RANGE-001 are
+admitted, while the remaining targets are not source admission.
 
 CORE-RANGE-001 inserts a nonassociative range expression between comparison and
 bit_or: bit_or followed optionally by (.. or ..=) and another bit_or. A comparison
@@ -397,7 +397,7 @@ The baseline productions above are the current parser surface. Old type-first
 typed declarations are rejected. Receiver spelling, inferred types/modes,
 let/var/const, generic binders, product expressions, patterns and call-site
 labels are unchanged. Roles are not passing modes.
-[The migration plan](../roadmap/name-first-declarations-plan.md) owns the
+[The migration plan](../roadmap/history/name-first-declarations-plan.md) owns the
 historical delivery inventory.
 
 ## Accepted future generator amendment

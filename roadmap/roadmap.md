@@ -1,180 +1,107 @@
 # Buk Roadmap
 
-This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
+This document owns live implementation order. Capability states and evidence
+remain in [project state](../status/project-state.json) and the language/Std
+ledgers. Each queued slice has a specification in [slices/](slices/README.md);
+decisions are recorded in the [decision log](../development/decision-log.md).
+The reasoning behind this order is the
+[24 September 2026 assessment](assessments/buk-critical-analysis-2026-09-24.md).
 
+## Current execution order — 24 September 2026
 
-The owner-approved [17 September design reconciliation](critical-design-reconciliation-2026-09-17.md)
-repairs S12 documentation corruption at the next safe integration boundary and
-sharpens existing derive, contract-explanation, provider and lifecycle acceptance.
-It adds no new language primitive, does not admit restricted-if, and does not
-reorder the active S14/finite-scalars/ranges queue. Parser-backed documentation
-examples belong to the formatter/source-service qualification lane.
+The queue is ordered by **what the next real program needs** (P1), not by
+semantic dependency depth. Correctness bugs still come first. Precision lanes
+are frozen to bug fixes (P4). Measurement and qualification are nightly output,
+not slices (P6).
 
-The [23 September .bki reconciliation](bki-contract-reconciliation-2026-09-23.md)
-keeps the finite contract architecture and records the integrated disposition of
-two repaired boundary-check defects. S20 is now published at `99bc432fbd53643eab2ea106cf905bff56297432`
-under the retained verification record in
-`.buk/product-workers/S20-SOL-HIGH/publication-verification-20260923.json`;
-its warm/body timing misses remain transferred to COMPILER-PERF-001 and are not
-passes. BKI-CONTRACT-001 is the current integrated candidate with focused
-133/133 evidence; strict `stdlib-core` S3 and harness publication remain
-pending. After publication the next required work is D10 and
-BKI-INFERENCE-001. Every implementation slice is reviewed in its own managed
-worktree/branch; its branch-ready commit integrates later through the sole main
-publisher. A separate [COMPILER-PERF-001 worktree slice](compiler-rebuild-performance-plan.md)
-may run alongside BKI-CONTRACT-001 without blocking that order. Broader
-lifecycle requirements stay with their existing consumer lanes.
+### Landed in the 24 September reconciliation
 
-## Current execution order — 23 September 2026
+The governance/harness/tooling reconciliation (decision W6) published directly
+to `origin/main`:
 
-S01-S11 are published; their acceptance inventories and receipts retain their
-bounded evidence. The test-suite integration is pushed at `6b72836`; the
-[reconciliation](strategic-reconciliation-6b72836.md) records two green saved
-2,517-case suites and that merge's missing terminal receipt. PERF-DEV-001
-compiler throughput remains published history:
-[acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are
-published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
-[Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
-S14 is published at `42e8a135`. S15 is published at
-`b64b89038d7a0a79527d0049810c759c10562be3`. S16 is published at
-`1404c79a596ea6d04e092a5b5420a57a6bb26f72` and S17's O2/profile/toolchain
-closure is published at `44413ab3d2feb5bf98ef54d1c46b08a33568f114`. S18's
-baseline/O2 measurement history is published. S19's O3/size/default
-qualification is published at `e08d0bccbe499299947bf8959db13f160ff828ad`;
-baseline remains the default and Linux native is not claimed. S20 is the
-published sealed/opaque bounded delivery at
-`99bc432fbd53643eab2ea106cf905bff56297432`; see [S20 acceptance](s20-sealed-opaque-acceptance.md)
-and its retained verification record.
-See [S18 inventory](s18-o2-measurement-inventory.md) and
-[S19 acceptance](s19-o3-size-default-acceptance.md).
- S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
- ITER-ERROR-001 local Error selection; see
- [S11 acceptance](s11-iterator-collect-acceptance.md). The
- [current execution contract](autonomous-product-execution-goal.md) governs
- owner-authorized dispatch; the completed S20 Sol task is historical, and the
- coordinator launches each eligible successor after verified handoff. S13 onward
- requires [three independent deep reviews](../development/slice-review-policy.md)
- and strict publication. S12 remains exempt; GPT Pro Web stays deferred.
+- roadmap, decision log, slice specifications, CONTEXT.md/CLAUDE.md/AGENTS.md,
+  Claude Code skills and reviewer agent;
+- harness: git-aware enumeration, build-stamp fix, incremental S0, `clean`,
+  risk-tiered review mode, branch/PR slice flow (`slice-start`, `slice-pr`,
+  `land`), `test -Affected`, `context`, `help`, S3 slimming;
+- tests: rebalanced xUnit collections, artifact retention, file-based corpus
+  runner (`tests/corpus/`);
+- compiler: human diagnostics (path:line:col, expected/found types, cascade
+  suppression), order-independent CLI parsing, missing-authority-grant
+  diagnostic, complete structural fingerprints, spelling-dispatch fix, relaxed
+  numeric-literal policy (D5), in-process library compilation memo.
 
-The [fifteen-proposal assessment](fable-design-reassessment-2026-09-14.md),
-including its owner-requested [name-first follow-up](name-first-declarations-plan.md),
-owns dispositions and links to canonical amended semantics. New designs are
-not implementation evidence. This table supersedes older future-order prose,
-including the historical eight-slice stop and model settings below.
+The exact delivered scope is recorded in the reconciliation commit messages.
 
-The [N1–N12 follow-up](claude-follow-up-reassessment-2026-09-14.md) supersedes
-P6's spelling, completes finite enum/flags and backing/partition contracts,
-and consolidates coherence, repair and consuming-name rules. Its corrected
-dependency order is incorporated below. The test refactor preserved S11's
-executed case inventory. Do not remerge its historical branch candidate.
-PERF-DEV-001 repaired category completeness and qualified the combined candidate
-at d178d59, followed by S12 qualification; this does not backdate merge clearance.
+### Lanes
 
-| Order | Substantial delivery boundary | Required acceptance / reason |
-| --- | --- | --- |
-| Published S11 | Copy-item adapters/materialization and error-target experiment | [S11 acceptance](s11-iterator-collect-acceptance.md); author attestation honestly records deferred independent review |
-| Integrated | Modular test-suite refactor at 6b72836 | Original merge had no S3; its combined descendants PERF-DEV-001 and S12 have verified receipts. Preserve the original historical limitation |
-| Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
-| Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
-| Published S13-CLOSURE | Bounded checked disjoint ownership, typed MIR/native transport, iterator/resource experiments and accepted documentation integration | [Closure inventory](s13-closure-inventory.md); strict `stdlib-core` receipt binds the reviewed candidate, with broader callable/partition/resource, source-deleted/fresh-process, Linux and ZST limits explicit |
-| Published S14 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001 published at 42e8a135 after independent review closure |
-| Published S15 | Represented finite enums, flags, and named integer operations | [S15 scope](s15-finite-scalars-plan.md); published at `b64b89038d7a0a79527d0049810c759c10562be3` with HashState remaining opaque and native Mix equality observed only by the test oracle |
-| Published S16 | Range values, iteration, slicing and structural Start-zero | S16 acceptance is published at `1404c79a596ea6d04e092a5b5420a57a6bb26f72`; FOLLOWUP-RANGE-WINDOWS-CHUNKSMUT and SplitMut remain later. |
-| Published S17 | Ordinary LLVM O2/profile/toolchain closure | Baseline remains default and O2 remains opt-in; O3, size, ISA, LTO/PGO and default selection remain open. |
-| Published S18 | Frozen baseline/O2 measurement qualification | [S18 inventory](s18-o2-measurement-inventory.md); five cold repetitions across five applicable consumers, separate compiler/runtime timing, raw/optimized LLVM and assembly/cost evidence, with AddInto/Arena/Unicode explicitly open. |
-| Published S19 | O3/size profile qualification and default decision | [S19 acceptance](s19-o3-size-default-acceptance.md); published at `e08d0bccbe499299947bf8959db13f160ff828ad`; baseline remains default and all candidates remain opt-in. |
-| Published S20 | Sealed validated aggregates and hidden inline opaque representation with real APIs | [S20 acceptance](s20-sealed-opaque-acceptance.md); published at `99bc432fbd53643eab2ea106cf905bff56297432` with retained 15/15 receipt steps, 2787/2787 TRX execution, three clear reports and bounded Windows/same-process nonclaims. Warm/body timing misses remain transferred to COMPILER-PERF-001 and are not passes. |
-| Parallel after S20 publication | COMPILER-PERF-001 compiler rebuild throughput | [Worktree plan](compiler-rebuild-performance-plan.md); preserve S20's measured warm and Semantics-body timing misses, measure compiler edit loops and Buk compilation time, then integrate the reviewed branch through a sole main publisher and strict S3. This does not displace the BKI-CONTRACT-001 → D10 → BKI-INFERENCE-001 product order. |
-| Integrated candidate — strict publication pending | BKI-CONTRACT-001 boundary refinement and projected access-ceiling repair | [Current disposition and finite acceptance](bki-contract-reconciliation-2026-09-23.md#current-integrated-disposition--strict-publication-pending): repaired Disjoint/Owned/NoSuspend and access-ceiling owners, independent finite oracle, semantic-negative admission, malformed-root rejection and source-present/source-deleted generic consumer; no D10 fresh-process or end-to-end invalid-program claim |
-| Then | D10 source-free artifact/trust/import and fresh-process product qualification | Existing package/ProjectionTrust/lock contract; producer exit, unavailable source, independently admitted package/producer pin and offline fresh-process native/generic/borrowing consumers. Same-process deletion is insufficient; [qualification](bki-contract-reconciliation-2026-09-23.md#d10--finish-the-existing-distribution-contract) |
-| Then, with a design gate for exclusive alternatives | BKI-INFERENCE-001 ordinary lending composition and opaque consumer precision; complete contract/failure-site service | [Inference acceptance](bki-contract-reconciliation-2026-09-23.md#ordinary-inference-and-opaque-api-qualification); reuse final S20 evidence, preserve CORE-BORROW-002 store checks, settle finite one-of-source semantics before implementation. CORE-FAILURE-SITES-001 and D02/D08 retain baseline-linked contract drift and proof-qualified repairs; stable JSON/service first, LSP later |
-| After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
-| During language completion, after qualified ordinary static opaque results | Generator iterators and one equivalent adapter consumer | [CORE-GENERATOR-001](generator-iterators-plan.md); yields/yield/yield-next, inline ownership/cleanup, one Iterator, source-free and Direct/suspending proof. Before Iterator modernization and generator-specific optimization; full Meta and named opaque are not blanket prerequisites |
-| Then | Native synchronization/Once and explicit platform authority | Finish actual Runtime dependencies; CORE-PLATFORM-AUTHORITY-001 before extending OS/Runtime IO, preserving FFI grants/effects |
-| Then | Structured Runtime verticals, Operation/ExternalCompleter, Select/DrainSet, blocking/suspending sync, Channel and Beacon | Existing containment/ownership matrix; STD-SELECT-N-001 after operations/containment and before its N-source consumer |
-| Later, after relevant language and consumer qualification | OPT-GEN-002 verified facts into LLVM, then eligible deeper campaigns | [Dispatch gate](generated-program-performance-plan.md#opt-gen-002--verified-facts-lifetimes-and-branch-evidence); not the immediate successor to OPT-GEN-001. Qualified generic/opaque/import contracts, representative production consumers and measured opportunities; include relevant Meta/derive or Runtime consumers before optimizing their paths |
-| At their consumers | Named static opaque storage, Pool/Handle, Clone derivation and remaining Foundation/advanced breadth | CORE-NAMED-OPAQUE-001 after static opaque results/N2 and before stored hidden adapters; STD-POOL-001 after contiguous disjoint/partition support and before graph/ECS breadth; CORE-CLONE-BACKING-001's rebase-or-reject derive gate before Clone generation. Foundation polish and nominal arithmetic remain consumer-led |
+Lanes run in parallel with one writer each; `origin/main` is the only
+integration point. See [slices/README.md](slices/README.md#lanes) for path
+ownership and the slice lifecycle.
 
-OPT-GEN-001 is the bounded ordinary LLVM optimized-build and measurement
-slice described by the canonical performance plan; first-party generic
-specialization remains a separate language capability and is not implemented
-by this milestone.
+| Lane | Order (each item is one slice spec) |
+| --- | --- |
+| **L1: language surface and packages** | [MODULES-001](slices/MODULES-001.md) → [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) → [TRY-MARKER-001](slices/TRY-MARKER-001.md) → [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |
+| **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
+| **S: standard library in Buk** | [TEXT-001](slices/TEXT-001.md) → [STRING-001](slices/STRING-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [TEST-001](slices/TEST-001.md) → [PARSE-001](slices/PARSE-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) |
+| **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
+| **H: harness, tests, tooling** | [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
+| **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |
 
-The owner's performance review is reconciled in the
-[claim-by-claim assessment](fable-performance-reassessment-2026-09-16.md) and
-[generated-program optimization plan](generated-program-performance-plan.md).
-The ambition is leading measured performance with unchanged safe semantics,
-not unmeasured universal superiority. Preserve S14, then finish S15 numeric/flags before ranges. Then deliver only bounded OPT-GEN-001: a correct
-ordinary optimized build, its unoptimized baseline and honest measurements.
-Return immediately to language completion and eligible product work. Ranges
-are a scheduling/corpus milestone, not a prerequisite of LLVM passes.
+Cross-lane prerequisites (the rest of each lane is independent):
 
-Generic/static-opaque completion, sealed/hidden representations, package
-contracts and staged const/Meta/derive take priority over substantial
-Buk-specific optimization. Follow their actual dependencies and qualify real
-consumers; this is neither a claim that the language is nearly finished nor a
-single language-completion megaslice. Ready Runtime work need not wait for all
-Meta. After OPT-GEN-001, qualify affected new feature behavior under both
-admitted optimized and unoptimized profiles through the existing focused
-acceptance matrix, reusing unchanged evidence rather than doubling every tower.
+| Slice | Waits for |
+| --- | --- |
+| FLOAT-001 | SCALAR-001 |
+| INTERP-001 | TEXT-001 |
+| HASH-001 | SCALAR-001, DERIVE-001 |
+| RAWSTORAGE-001 | SCALAR-001 |
+| HASHMAP-001 | RAWSTORAGE-001, HASH-001, DERIVE-001 |
+| PARSE-001 float half | FLOAT-001 |
+| TRY-MARKER-001 | DIAG-002 (fix-it support) is helpful, not required |
+| QUERY-DRIVER-001 | MODULES-001, VERIFY-CONSOLIDATE-001 |
+| BINDER-SPLIT-001 | no L1/L2 slice in flight |
+| DOC-LINT-001 | FORMAT-001 |
 
-OPT-GEN-002 no longer follows OPT-GEN-001 automatically. Dispatch it after the
-relevant generic/opaque/import contracts and production consumers are qualified,
-including staged Meta/derive or Runtime paths where affected. Correct lowering,
-layout and lifetime facts required for a feature remain part of that feature;
-only the extra optimization campaign is deferred.
+### Eras
 
-Deeper OPT-GEN-003–008 campaigns cover bounded checks, measured ABI choices,
-fusion/storage, byte/text vectors, whole-program optimization and Runtime/tail
-consumers. Dispatch each substantial publication when its named workload and
-proof/ABI/artifact/Runtime prerequisites exist; do not batch them into one
-megaslice or wait indefinitely for unspecified pressure. Source-free trust gates
-precede optimizer companions/ThinLTO; Runtime correctness precedes frame
-coalescing. Native unwind, error registers and TBAA are measured candidates;
-`tail`/`checkfree`/new hint syntax are not ratified language additions. The
-separate part-by-part Std modernization plan remains deferred as directed.
+- **Era 1 (about 6 weeks): ordinary programs.** Lanes L1, L2, S and F as above,
+  with C and H in parallel. Exit criterion: the flagship (at least 5K lines,
+  multi-file) reads files, parses numbers including floats, groups with a
+  HashMap, prints formatted output, has Buk unit tests, builds in under 5 s
+  warm, and contains no hand-written `From` blocks, `Ignore()` helpers, `await`
+  in synchronous code, or `const One = 1`.
+- **Era 2: product core.** Minimal LSP, `explain` service with failure sites,
+  JSON parse/serialize, Process/Environment/Path completion, generators
+  (CORE-GENERATOR-001), Linux parity, then D10 distribution before a first
+  public preview.
+- **Era 3: runtime and concurrency.** Waiter queues, multi-worker runtime,
+  Operation/Select/Channel, retire trusted runtime bridges, Beacon. Driven by
+  flagship needs.
+- **Era 4: advanced power.** General Meta/CTFE (re-implement DERIVE-001 in user
+  meta, then delete the compiler derives), Smart FFI, named opaque, Pool, open
+  sums, OPT-GEN-002+, SIMD, LTO/PGO.
 
-The owner's [development-throughput plan](development-throughput-plan.md)
-and [acceptance](perf-dev-001-acceptance.md) record the measured Windows native
-gains. This is bounded D09 compiler-feedback work, not generated-code
-SIMD/LTO/PGO or every future incremental feature. S12 is published; retain its
-name-first source standard in all later slices.
+### Parked and frozen
 
-S12 is the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
-and [S12 receipt inventory](s12-name-first-acceptance.md) supersede the earlier
-S12 callable/resource assignment. That work moves intact to
-a fresh S13 task. Do not combine both publications or rewrite S11 mid-slice. Later
-publication labels are assigned at dispatch from this order, not invented as
-parallel active goals. Pull a reproduced minimal complete correctness dependency
-before its consumer. Separate substantial vertical publications remain separate
-even when grouped in one table row; never bundle all Runtime completion into one
-megaslice or publish every internal helper.
+| Item | Disposition |
+| --- | --- |
+| D10 source-free distribution | Parked (P7). Reviewed branch `codex/d10-source-free-libraries` (4052722) preserved; integrate in Era 2 before a public preview. |
+| BKI-INFERENCE-001 | Frozen (P4) until the flagship needs lending/opaque precision. The failure-site service part moves to DIAG-002/Era 2. |
+| COMPILER-PERF-001 | Its all-or-nothing scorecard is retired (P8); partial wins are salvaged by REF-ASSEMBLY-001 and TEST-PROJECT-SPLIT-001. |
+| OPT-GEN-002…008, LTO/PGO, SIMD | Era 4, gated on named flagship workloads. |
+| HKT/specialization breadth, generative domains, open sums | Frozen; no new breadth. |
+| Explicit platform authority (CORE-PLATFORM-AUTHORITY-001) | Designed; no longer a prerequisite for Std IO (D9). |
+| Restricted-if human study | Withdrawn; value `if` ratified (D3). |
 
-N8/N11/N12 documentation/author-standard corrections apply now without feature
-promotion. N4's exact backing rule constrains the first affected S13 consumers;
-its Meta/derive reconstruction work remains a later gate. N5/N6 share the
-existing split proof and require no derived-Clone or parallel-runtime dependency.
-Complete ChunksMut/Windows with actual range consumers; SplitMut needs its
-predicate/failure contract. A stopped or external worker alone is not proof of
-completion; resumed Luna dispatch still requires the verified handoff above.
-
-Restricted-if D03 keeps the unfamiliar-reader/time/error gate; dogfood examples
-do not satisfy it. Prepare that comparison with the control work, and continue
-independently eligible lanes while human evidence is unavailable. General
-const/meta/derive, typed JSON/Smart FFI, temporal/globalization, SIMD and measured
-optimization retain their actual dependencies. Query bounds move before the
-specific traversal/import consumer needing them; unrelated full-editor or
-optimization breadth does not block sequential product delivery.
-
-No automatic cleanup tier, unique-cleanup resource default, mandatory export
-annotation stack, local using declaration, Operation.Map, WithCapacity alias or
-general call overload search enters this order.
+The superseded 23 September order is preserved in
+[history/roadmap-order-2026-09-23.md](history/roadmap-order-2026-09-23.md).
 
 ## Historical execution baseline — 9 September 2026
 
-Verified origin/main: `64e8614923fe23a92f89d15e39a8858af23ef13c`. **CORE-ARCH-001 is complete**, including Batch C `95206bae` and the unused-binding cleanup. [Post-refactor reconciliation](strategic-reconciliation-64e8614.md) records code findings, independently checked receipts and remaining limits. The retained C and cleanup gates each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks, zero skips, and native exit 42. This is retained Windows evidence, not fresh Linux/fresh-process qualification or proof that deferred features were implemented.
+Verified origin/main: `64e8614923fe23a92f89d15e39a8858af23ef13c`. **CORE-ARCH-001 is complete**, including Batch C `95206bae` and the unused-binding cleanup. [Post-refactor reconciliation](history/strategic-reconciliation-64e8614.md) records code findings, independently checked receipts and remaining limits. The retained C and cleanup gates each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks, zero skips, and native exit 42. This is retained Windows evidence, not fresh Linux/fresh-process qualification or proof that deferred features were implemented.
 
-The owner authorizes the following five product groups as **eight substantial publication slices**, one fresh task per slice. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. The [scoped acceptance](post-refactor-slices.md) defines each row; the [completion-driven dispatch contract](autonomous-product-execution-goal.md) tells the worker to publish, hand off and stop. The coordinator starts the next task only after verifying the handoff. No periodic supervision or helper-sized publication loops.
+The owner authorizes the following five product groups as **eight substantial publication slices**, one fresh task per slice. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. The [scoped acceptance](history/post-refactor-slices.md) defines each row; the [completion-driven dispatch contract](autonomous-product-execution-goal.md) tells the worker to publish, hand off and stop. The coordinator starts the next task only after verifying the handoff. No periodic supervision or helper-sized publication loops.
 
 | Group | Fresh worker slices, in order | Observable result |
 | --- | --- | --- |
@@ -186,11 +113,11 @@ The owner authorizes the following five product groups as **eight substantial pu
 
 These S labels identify publication/task boundaries, not new semantic capability IDs. Internal A/B or package milestones retain all binary acceptance without requiring extra receipts. This schedule supersedes earlier per-constituent publication suggestions for this queue. Use the matching root profile and every triggered constituent obligation, the current deferred-combined author attestation and one successful settled S3 per row. Keep scope substantial; files or context compactions do not create releases.
 
-S01 now implements the bounded CONST/INDEX surface and the confirmed HIR availability repair; its [acceptance inventory](s01-const-index-acceptance.md) records scope and executed focused evidence. Its reviewed terminal receipt governs publication. S02 implements CORE-INFERENCE-001 A/B with [whole-expression acceptance](s02-inference-acceptance.md). S03 implements byte Writer/WriteAll and caller-buffer Copy with [streaming IO acceptance](s03-streaming-io-acceptance.md). S04 implements bounded CORE-CONFORMANCE-001 and consuming From (CORE-NUMERIC-001 A), with [conformance/conversion acceptance](s04-conformance-conversion-acceptance.md). S05 implements exact integer inference and the finite native conversion matrix, with [inference/numeric acceptance](s05-inference-numeric-acceptance.md). S06 implements bounded direct callable contracts with [acceptance evidence](s06-direct-callable-acceptance.md). S07 implements honest target storage explanations and bounded explicit Scratch with [acceptance evidence](s07-storage-scratch-acceptance.md). S08 completes the exhaustive implemented-Std sweep with [exact source and qualification evidence](s08-stdlib-modernization-acceptance.md): 30/30 sources have zero numeric-policy violations and all 38 supported source-target qualifications pass under permanent strict integration. That eight-slice queue remains closed. The owner-authorized continuation begins with S09's [lossless Path/OsString owner-view composition](s09-path-owner-view-acceptance.md).
+S01 now implements the bounded CONST/INDEX surface and the confirmed HIR availability repair; its [acceptance inventory](history/s01-const-index-acceptance.md) records scope and executed focused evidence. Its reviewed terminal receipt governs publication. S02 implements CORE-INFERENCE-001 A/B with [whole-expression acceptance](history/s02-inference-acceptance.md). S03 implements byte Writer/WriteAll and caller-buffer Copy with [streaming IO acceptance](history/s03-streaming-io-acceptance.md). S04 implements bounded CORE-CONFORMANCE-001 and consuming From (CORE-NUMERIC-001 A), with [conformance/conversion acceptance](history/s04-conformance-conversion-acceptance.md). S05 implements exact integer inference and the finite native conversion matrix, with [inference/numeric acceptance](history/s05-inference-numeric-acceptance.md). S06 implements bounded direct callable contracts with [acceptance evidence](history/s06-direct-callable-acceptance.md). S07 implements honest target storage explanations and bounded explicit Scratch with [acceptance evidence](history/s07-storage-scratch-acceptance.md). S08 completes the exhaustive implemented-Std sweep with [exact source and qualification evidence](history/s08-stdlib-modernization-acceptance.md): 30/30 sources have zero numeric-policy violations and all 38 supported source-target qualifications pass under permanent strict integration. That eight-slice queue remains closed. The owner-authorized continuation begins with S09's [lossless Path/OsString owner-view composition](history/s09-path-owner-view-acceptance.md).
 
 ### Reuse completed evidence
 
-Do not replay published bounded MustDrop/whole-store repairs (`b4976dc`, `26140de7`), closure admission/failure-context/generic collection (`0ea71e27`), inherent conformance prerequisites (`6bf09679`), returned/store backing (`873d01ad`), process ownership (`d502cb8a`), scoped implication (`1a7efff2`), native authority (`a80fbf0`), const report protection (`bc23236`), associated lexical scope (`510e3fce`), index admission (`9966a177`) or named extents/declaration completion (`b53f2ebc`). Their exact bounded evidence and remaining acceptance live in their existing inventories and [52634454 reconciliation](strategic-reconciliation-52634454.md).
+Do not replay published bounded MustDrop/whole-store repairs (`b4976dc`, `26140de7`), closure admission/failure-context/generic collection (`0ea71e27`), inherent conformance prerequisites (`6bf09679`), returned/store backing (`873d01ad`), process ownership (`d502cb8a`), scoped implication (`1a7efff2`), native authority (`a80fbf0`), const report protection (`bc23236`), associated lexical scope (`510e3fce`), index admission (`9966a177`) or named extents/declaration completion (`b53f2ebc`). Their exact bounded evidence and remaining acceptance live in their existing inventories and [52634454 reconciliation](history/strategic-reconciliation-52634454.md).
 
 The refactor [plan](compiler-modularization/plan.md), [module map](compiler-modularization/compiler-module-map.json) and [qualification](compiler-modularization/c-qualification.md) retain architecture/history. Their extraction schedules are closed. New implementation uses current semantic owners, opaque admission, eight assemblies, maintainer documentation and FS1182; it does not restart R00–R11.
 
@@ -198,7 +125,7 @@ The refactor [plan](compiler-modularization/plan.md), [module map](compiler-modu
 
 CONST/INDEX precede S02 local inference. A discovers whole-expression types without executing ownership effects; B reuses it for selected nominal construction and explicit match anchors. Keep existing literal commitments until S05. Consuming From in S04 settles conversion identity before delayed defaults and numeric breadth. IO can use explicit nominal conformance and side-specific failures; defaults/full From are not artificial prerequisites. Touched Std is modernized in every slice; only S08 closes the complete source/API inventory.
 
-[Composition amendments](abstraction-composition-plan.md), [local inference](expression-local-inference-plan.md), [original IO outcome acceptance](strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
+[Composition amendments](abstraction-composition-plan.md), [local inference](history/expression-local-inference-plan.md), [original IO outcome acceptance](history/strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
 
 ### Earlier post-S08 continuation context
 
@@ -206,7 +133,7 @@ The original eight-slice queue stopped after S08. The owner subsequently
 authorized S09 to implement lossless Path/OsString constructors and
 allocation-free `AsView`; its bounded evidence is recorded above. The accepted
 order continues through S10's [writable files, consuming Finish and file-to-file
-Copy](s10-writable-files-acceptance.md); next is minimal Copy-item Iterator
+Copy](history/s10-writable-files-acceptance.md); next is minimal Copy-item Iterator
 materialization, then ITER-ERROR-001's complete
 Map/Collect target-error experiment, then resource/lending support. Existing
 product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/admission criteria precede widening task
@@ -225,7 +152,7 @@ The bounded repair published in `0ea71e27` is complete within its inventory.
 The new generic/borrow findings do not reopen the closure freeze. Broader
 pre-entry cleanup, retained crossing and the full matrix remain open.
 
-The [bounded slice inventory](core-closure-001.md) records current implementation
+The [bounded slice inventory](history/core-closure-001.md) records current implementation
 and evidence separately from the full freeze acceptance matrix.
 
 The [freeze](principal-closure-authority-inference-freeze.md) owns semantics;
@@ -269,7 +196,7 @@ finite decode/input limits before allocations, missing/stale/malformed artifact
 refusals, and fresh-process native/generic/borrowing consumers after source removal.
 Same-process deletion evidence is reusable but insufficient for this boundary.
 
-[The query inventory](core-query-001.md) remains partial. Finish specific missing
+[The query inventory](history/core-query-001.md) remains partial. Finish specific missing
 MirAsync, recursive-value, authentication/decoding and LLVM checkpoints as a
 consumer requires them; callbacks at entry alone do not bound traversal. Preserve
 typed capacity/cancellation, sticky failure, exact-bound/one-less tests, midpoint
@@ -433,7 +360,7 @@ and native exit 42. Inferred disjoint scoped-child write acceptance and specific
 conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
 three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
 exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. Expected-contract block callbacks and reached deferred-ownership/invoked-capture verification paths were published as `80253e4e69d3061c2f06df6b31ff700fa2a6fe75` with three independent reviews, 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. Direct Thread.Spawn block result inference and authenticated stopping owned expressions were published as `796c8924e231615e090d1bd219c5592697f4f864` with three independent reviews, 1198 tests, zero skips, 75 HIR / 100 MIR / 30 LLVM checks and native exit 42. Pre-entry capture cleanup transport, broader generic/source-free crossing and the full freeze matrix stay open.
-The [CORE-IO-001 inventory](core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Generic inherent-member owner arguments now have bounded implementation and exported-adapter evidence, with publication owned by the matching receipt. S03 supplies bounded write/copy composition and partial-output acceptance in its [evidence inventory](s03-streaming-io-acceptance.md); path/startup lifetime reconciliation remains open.
+The [CORE-IO-001 inventory](history/core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Generic inherent-member owner arguments now have bounded implementation and exported-adapter evidence, with publication owned by the matching receipt. S03 supplies bounded write/copy composition and partial-output acceptance in its [evidence inventory](history/s03-streaming-io-acceptance.md); path/startup lifetime reconciliation remains open.
 The const evaluator and runtime remain unfinished.
 
 ### Historical exception — 2026-09-06
@@ -471,8 +398,8 @@ history above. That historical failing run contained:
   consumer verification with MIR046 (owned invoke result lacks an immediate
   disposition).
 
-See [resource acceptance](core-resource-002.md), [explanation delivery](core-explain-001.md)
-and [query accounting](core-query-001.md) for implementation, evidence and remaining
+See [resource acceptance](history/core-resource-002.md), [explanation delivery](history/core-explain-001.md)
+and [query accounting](history/core-query-001.md) for implementation, evidence and remaining
 work. Query coverage is still partial across async preparation, recursive value
 depth, imported authentication/decoding and LLVM; deferred work remains deferred.
 
@@ -610,7 +537,7 @@ contracts.
 The public Std package graph, source-free consumer route, native collection and
 resource behavior, and Rift black-box corpus are complete. The useful-core-alpha
 closure and its nonclaims are recorded in
-[the Phase 5 closure report](useful-core-alpha-report.md). Phase 5 is complete.
+[the Phase 5 closure report](history/useful-core-alpha-report.md). Phase 5 is complete.
 
 Phase 5 closes against the source surface admitted when its goal began. The
 post-Phase-5 ergonomics amendment remains owned by Phase 5R, including migration
@@ -624,7 +551,7 @@ a Phase 5 or useful-core-alpha blocker.
 
 This is a mandatory dependency gate, not optional polish. Its complete execution
 plan and acceptance are owned by
-[ergonomics-reconciliation.md](ergonomics-reconciliation.md).
+[ergonomics-reconciliation.md](history/ergonomics-reconciliation.md).
 
 After Phase 5 publishes:
 

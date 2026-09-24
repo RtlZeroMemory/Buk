@@ -1,0 +1,126 @@
+# Buk session context
+
+Read this first in every session. It is short on purpose. It points to the
+owners; it does not replace them.
+
+## What Buk is
+
+A native systems language (no GC, LLVM backend) whose compiler is written in
+F# (`src/`, ~168K lines) and whose standard library is written in Buk (`lib/`).
+
+Its core semantics:
+- ownership modes: Look / Change / Take, with visible `change`/`take` at call
+  sites;
+- lifetime-free borrowing (inferred in bodies, finite relation facts at
+  boundaries);
+- explicit allocator destinations (`in storage: Allocator`, `in: arena`);
+- linear resources (`use`, `@cleanup`, fallible `Finish`);
+- typed failure (`fails E`, `catch`, `attempt`, `try`);
+- inferred execution with explicit `await`;
+- one Iterator protocol.
+
+The semantic core is mature. The ordinary-program surface is not. Missing today:
+- multi-file packages;
+- floats, `u64`/`i8`/`i16`, character literals;
+- number formatting and parsing;
+- HashMap and Arena;
+- a Buk test framework;
+- a formatter and an LSP.
+
+## Where truth lives
+
+| Question | Owner |
+| --- | --- |
+| What to work on next | [roadmap/roadmap.md](roadmap/roadmap.md) (lanes) and [roadmap/slices/](roadmap/slices/README.md) (one spec per slice) |
+| Has this been decided? | [development/decision-log.md](development/decision-log.md) |
+| What the language means | `language/*.md` ([constitution](language/constitution.md) first) |
+| What is implemented and evidenced | `status/*.json` (capability ledgers, architecture, primitives) |
+| How to write Buk | [development/buk-code-standards.md](development/buk-code-standards.md), [AI.md](AI.md); Std also [buk-stdlib-code-standards.md](development/buk-stdlib-code-standards.md) |
+| How to write compiler F# | [development/fsharp-code-standards.md](development/fsharp-code-standards.md) |
+| How slices are reviewed and landed | [slice review policy](development/slice-review-policy.md), [validation policy](development/validation-policy.md), [agent workflow](development/agent-workflow.md) |
+| Why the order changed on 2026-09-24 | [assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md) |
+
+## Lanes (parallel, one writer each)
+
+| Lane | Next slice |
+| --- | --- |
+| L1: language surface and packages | [MODULES-001](roadmap/slices/MODULES-001.md) |
+| L2: types and data | [SCALAR-001](roadmap/slices/SCALAR-001.md) |
+| S: standard library in Buk | [TEXT-001](roadmap/slices/TEXT-001.md) |
+| C: compiler core | [DIAG-002](roadmap/slices/DIAG-002.md) |
+| H: harness, tests and tooling | [NIGHTLY-001](roadmap/slices/NIGHTLY-001.md) |
+| F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |
+
+Parked: D10 distribution, BKI-INFERENCE-001, COMPILER-PERF-001 scorecard
+(see the roadmap's "Parked and frozen" table).
+
+## Slice workflow
+
+Command reference: `pwsh ./tools/buk.ps1 help`.
+
+```powershell
+pwsh ./tools/buk.ps1 context                      # where am I, what changed, tier, affected tests
+pwsh ./tools/buk.ps1 slice-start -Slice SCALAR-001  # worktree ../Buk-worktrees/scalar-001, branch slice/scalar-001
+# implement in the new worktree
+pwsh ./tools/buk.ps1 build                        # verified Release build (incremental when possible)
+pwsh ./tools/buk.ps1 test -Affected               # tests mapped from changed paths
+pwsh ./tools/buk.ps1 test -Filter "Category=Corpus"   # file-based corpus (tests/corpus)
+pwsh ./tools/buk.ps1 format                       # Fantomas for F#
+pwsh ./tools/buk.ps1 slice-pr                     # push branch + draft PR
+# reviews per tier → fixes → final clear reports → review JSON
+pwsh ./tools/buk.ps1 identity                     # candidate identity for the review JSON
+pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<slice>/review.json
+pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
+```
+
+- Review tiers (the harness computes the floor from changed paths):
+  - A: docs, tests, roadmap; one reviewer.
+  - B: most compiler and Std code; one reviewer plus a mid-slice pre-review.
+  - C: language semantics, projection/ABI/LLVM/borrow, unsafe Std, harness
+    publication gate; three reviewers.
+- Split a slice that is not clear after two review rounds or twelve hours.
+
+## Rules that bite
+
+- **Greenfield.** One production owner per concern. Delete what you replace; no
+  compatibility shims or parallel routes ([greenfield rules](development/greenfield-rules.md)).
+- **Fix owners, not symptoms.** Trace the invariant, repair the owning mechanism,
+  and add a regression that fails before the fix.
+- **F#.**
+  - Every file starts with a `What this file is / What it does / Why and how`
+    header.
+  - FS1182 (unused bindings) is an error.
+  - Format with Fantomas (`buk.ps1 format`).
+  - New files go into the fsproj compile order *and*
+    `status/compiler-architecture.json`.
+- **Buk source.**
+  - Name-first declarations: `value: T`, `in storage: Allocator`.
+  - Visible `change`/`take`.
+  - No invented syntax (`if let`, `?`, …).
+  - Std numeric literals other than 0/1/2 need named constants (D5).
+- **Truth.** Capability `state` changes need passing evidence tests. Designed is
+  not implemented. Never claim what did not run.
+- **Tests.**
+  - Every language or Std change adds corpus cases (`tests/corpus/`, see its
+    README).
+  - The full suite takes ~15–20 min. Run it at S3, not in the inner loop.
+- **Native builds of Std-dependent programs need an authority grant.** Tests grant
+  automatically. On the CLI, run
+  `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
+  compiler now says so.
+- **Disk.** Test artifacts accumulate under `.buk/test-artifacts`. Run
+  `pwsh ./tools/buk.ps1 clean` (dry run) and `clean -Apply` when needed.
+- **Parallel lanes share one CPU.** Keep heavy runs focused; one S3 at a time per
+  machine.
+
+## Vocabulary you will meet
+
+| Term | Meaning |
+| --- | --- |
+| `.bki` | The projected public interface of a compiled package; used for source-free imports. |
+| S0–S3 | Validation stages: inner loop (S0), checkpoint (S1), conditional lanes (S2), terminal profile run with receipt (S3). |
+| Receipt | The JSON produced by S3 that binds candidate identity, results and reviews; `land`/`publish` consume it. |
+| Authority / grant | Build-graph permission for raw FFI, trusted primitives and canonical Std semantics; DPAPI-signed per machine. |
+| Admission | Code or an artifact accepted by a verifier (not the feature-process sense). |
+| Projection | Exporting public facts into `.bki`. |
+| Capsule | A generic body shipped inside `.bki` for source-free instantiation. |

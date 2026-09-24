@@ -1,6 +1,15 @@
 # Buk strategic finishing map
 
-Status: strategic planning owner, ratified 2026-09-06.
+Status: strategic planning owner, ratified 2026-09-06; corrected 2026-09-24.
+
+**24 September 2026 correction.** The [assessment](assessments/buk-critical-analysis-2026-09-24.md)
+found ordinary-program foundations missing that the estimates below understate:
+single-file packages, no floats, no `u64`, no formatting or parsing, no HashMap
+or Arena, and no Buk test framework. The whole-product estimate is corrected to
+about 30–35% (semantic core about 75–80%). The eras are re-specified as lanes
+in the [roadmap](roadmap.md#eras): Era 1 is now "ordinary programs", ahead of
+distribution and advanced power. Where this map and the roadmap differ, the
+roadmap and the [decision log](../development/decision-log.md) win.
 
 This document turns the current implementation into a long-term finishing strategy.
 It does not replace normative language/compiler/Std design, the capability ledgers,
@@ -132,7 +141,7 @@ missing runtime behavior behind convenience wrappers.
 ## Compiler responsiveness program
 
 Compiler speed is a first-class product project. The owner now prioritizes
-[bounded compiler throughput work](development-throughput-plan.md) immediately
+[bounded compiler throughput work](history/development-throughput-plan.md) immediately
 after S11 and test-suite integration, before S12 and further features. Reuse
 enough existing query/contract truth to measure and preserve correctness; full
 explanation/editor completion is not a prerequisite. Measure before changing architecture.
@@ -242,29 +251,11 @@ Some independent work may interleave (notably source-free distribution with Std 
 runtime work), but do not use interleaving to skip an explicit dependency or leave
 a scaffold silently permanent.
 
-## Current CODEX boundary and next-goal rule
+## Next-goal rule
 
-**Do not disturb the currently authorized CODEX goal or reorder its three slices.**
-Those slices were selected under the current roadmap/harness law and should finish,
-receive their required independent reviews/evidence, publish individually as
-applicable, and stop at their existing goal boundary.
-
-This document is planning for what comes **after all three current slices finish**.
-The next explicit owner-issued `/goal` should not reopen already-completed semantic
-work. It should choose the earliest unfinished eligible work from the strategic
-sequence above, normally beginning the remaining Era-1 closure/product-core work
-that is not already satisfied by those three slices. Before authoring that goal:
-
-1. reconcile live `origin/main` and the three published slice receipts;
-2. re-run this map against actual code/status rather than assuming percentages;
-3. mark which Era-1 obligations the just-finished slices actually closed;
-4. form one bounded goal with a small ordered slice set and exact stop rule;
-5. require cross-system acceptance so a local compiler fix is not accepted while
-   projection, source-free consumers, runtime, Std or tooling truth silently drifts.
-
-The next goal must preserve the repository's one-slice-at-a-time review/validation/
-publication law. This strategic map authorizes no autonomous work beyond the
-current CODEX goal by itself.
+Lanes and their order live in the [roadmap](roadmap.md#lanes). A coordinator
+starts lanes by assigning each session its lane's next slice spec. This map
+authorizes no work by itself.
 
 ## Release-direction rule
 
@@ -278,14 +269,14 @@ new feature is the blocker.
 ## 14 September 2026 reconciliation
 
 The historical percentage estimates above are not recalculated from newly
-accepted design. [The proposal matrix](fable-design-reassessment-2026-09-14.md)
+accepted design. [The proposal matrix](history/fable-design-reassessment-2026-09-14.md)
 identifies concrete missing integer/range/control/callable/aggregate contracts
 and corrects overbroad cleanup, authority and annotation proposals.
 [The live roadmap](roadmap.md) schedules them before their actual consumers.
 They are designed targets, not reasons to downgrade bounded historical evidence
 or to claim higher whole-product completion.
 
-The [N1–N12 matrix](claude-follow-up-reassessment-2026-09-14.md) further closes
+The [N1–N12 matrix](history/claude-follow-up-reassessment-2026-09-14.md) further closes
 finite scalar/flags, encapsulation, backing/Clone, partition/disjoint access and
 graph-handle contracts. It preserves the categories and existing semantic owners,
 corrects false coherence/automatic-repair claims and schedules real consumer

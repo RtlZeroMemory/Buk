@@ -115,7 +115,7 @@ relevant path; unknown information cannot create a Disjoint guarantee. Alternati
 exclusive sources require an admitted finite normal form: two conjunctive
 `ExclusiveBorrow` facts must not be silently interpreted as alternatives.
 `Owned` does not erase a value's external backing, generation or invalidator
-dependencies. The [boundary reconciliation](../roadmap/bki-contract-reconciliation-2026-09-23.md)
+dependencies. The [boundary reconciliation](../roadmap/history/bki-contract-reconciliation-2026-09-23.md)
 records current implementation gaps and their qualification gates.
 
 ## Access summaries and view-like callable contracts

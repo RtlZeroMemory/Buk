@@ -1,0 +1,25 @@
+@AGENTS.md
+@CONTEXT.md
+
+# Claude Code notes for Buk
+
+- **Skills.**
+  - `.claude/skills/buk-slice` runs the slice lifecycle.
+  - `.claude/skills/buk-review` produces tiered review reports.
+  - `.claude/skills/buk-corpus` writes corpus tests.
+  - `.claude/skills/buk-debug` triages compiler failures.
+  - `.claude/skills/buk-stdlib` covers Std source work; it mirrors
+    `.agents/skills/buk-stdlib`.
+- **Reviewers.** Use the `buk-reviewer` subagent (`.claude/agents/buk-reviewer.md`)
+  for independent reviews. Give each reviewer a distinct surface, the frozen
+  candidate identity (`pwsh ./tools/buk.ps1 identity`) and the changed paths.
+  Reviewers never edit tracked files. Record their real model in the report.
+- **Parallel work.** One slice per worktree (`pwsh ./tools/buk.ps1 slice-start`).
+  Subagents may explore and review in parallel; only the slice writer edits
+  tracked files and runs harness commands that mutate state.
+- **Shell.** Windows host. The harness is PowerShell 7 (`pwsh`). Bash (Git Bash)
+  is fine for read-only inspection.
+- **Long commands.** A full suite takes 15–20 min and S3 about 30 min; run them in
+  the background and continue other work. Don't poll.
+- **Commits.** End commit messages with the attribution line required by the
+  session. Never force-push. Never skip hooks.

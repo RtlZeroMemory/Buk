@@ -32,7 +32,7 @@ callback wrapper, common-error search or second dispatcher is authorized.
 
 The original in-flight const publication is now complete through `52634454`.
 The four subsequent repairs and compiler refactor are also published. The owner
-now schedules five product groups as [eight substantial slices](post-refactor-slices.md),
+now schedules five product groups as [eight substantial slices](history/post-refactor-slices.md),
 with one fresh worker per publication under [the live roadmap](roadmap.md).
 Do not restart published process/borrow/generic repairs or splice a protocol
 migration into an already settled candidate. Live state controls the active goal.
@@ -40,7 +40,7 @@ migration into an already settled candidate. Live state controls the active goal
 The remaining current program is:
 
 1. CORE-CONST-001 and INDEX, then CORE-INFERENCE-001 A/B from the
-   [local inference amendment](expression-local-inference-plan.md), then existing
+   [local inference amendment](history/expression-local-inference-plan.md), then existing
    Writer/WriteAll and caller-buffer Copy.
 2. **CORE-CONFORMANCE-001:** bounded fulfillment and dispatch evolution.
 3. **CORE-NUMERIC-001, part A:** consuming From and implicit eligibility across
@@ -234,7 +234,7 @@ cleanup. Descriptor size is not captured-environment size or a storage promise.
 
 **S11 settlement (15 September 2026):** admitted for Map and Collect on Copy-item
 List materialization. Executable evidence is
-[s11-iterator-collect-acceptance.md](s11-iterator-collect-acceptance.md).
+[s11-iterator-collect-acceptance.md](history/s11-iterator-collect-acceptance.md).
 Resource/lending residual disposition remains S13. Independent combined review
 remains deferred. The original gate text follows as the contract that S11
 executed.

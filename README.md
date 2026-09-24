@@ -4,29 +4,24 @@ Buk is a modern native systems programming language with human-first syntax,
 algebraic control, explicit ownership/storage/cost, colorless execution,
 projection-first contracts, and LLVM code generation.
 
-This repository contains the normative design, F# compiler, Std/runtime, native
-tests, dogfood and tooling. Historical implementation is in Phase 8, but phase
-numbers are not completion percentages: the
-[strategic finishing map](roadmap/strategic-finishing-map.md) reconciles actual
-compiler/Std/runtime code maturity with the final frozen product vision.
-[Project state](status/project-state.json) and capability ledgers remain the
-canonical evidence truth and distinguish implemented/validated bounded surfaces
-from accepted future work. Design completeness does not claim implementation or
-validation. The admitted design is frozen; bounded lexical scratch is frozen as
-`scratch CAP { ... }` and native fixed arrays are frozen as `[T; N]`. Deferred
-advanced capabilities remain accepted and architecture-reserved.
+This repository contains the normative design, the F# compiler, the Buk standard
+library and runtime, native tests, dogfood and tooling.
 
-The Phase 5R [normal-source target](language/source-ergonomics.md) is validated;
-[AI.md](AI.md) gives coding-agent guidance. The ratified
-[product improvement plan](roadmap/buk-long-term-design-improvements-plan.md)
-targets native tools and data processing with minimum total reasoning burden.
-The [roadmap](roadmap/roadmap.md) owns precise vertical implementation order; the
-[strategic finishing map](roadmap/strategic-finishing-map.md) groups that order
-into compiler-product, ordinary-Buk, runtime/concurrency and advanced-power eras
-and prevents deep semantic milestones from being mistaken for broad product
-completion. The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
-implements, reviews, validates and publishes one coherent slice at a time; the
-strategic map does not authorize work beyond an explicit owner-issued goal.
+**Working on Buk? Start with [CONTEXT.md](CONTEXT.md).** It gives the current
+lanes, the slice workflow, the commands and the rules that bite. The
+[roadmap](roadmap/roadmap.md) orders work into parallel lanes of slices, each
+with a spec in [roadmap/slices/](roadmap/slices/README.md). Decisions are
+recorded in the [decision log](development/decision-log.md), and the reasoning
+behind the current order is in the
+[24 September 2026 assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md).
+
+[Project state](status/project-state.json) and the capability ledgers are the
+canonical evidence truth. They distinguish implemented/validated surfaces from
+accepted future design. Design completeness does not claim implementation. The
+semantic core (ownership, borrowing, failure, resources, projection, raw FFI) is
+mature. The ordinary-program surface (multi-file packages, floats, formatting,
+collections, test framework, tooling) is the current focus (Era 1).
+[AI.md](AI.md) gives coding-agent source guidance.
 
 ## Core promises
 
@@ -107,12 +102,15 @@ strategic map does not authorize work beyond an explicit owner-issued goal.
 [Testing strategy](development/testing-strategy.md) ·
 [Validation](development/validation-policy.md) ·
 [Agent workflow](development/agent-workflow.md) ·
+[Slice review policy](development/slice-review-policy.md) ·
+[Decision log](development/decision-log.md) ·
 [Goal authoring](development/goal-authoring.md) ·
 [Dogfood](development/dogfood.md)
 
 [Roadmap](roadmap/roadmap.md) ·
+[Slices](roadmap/slices/README.md) ·
 [Strategic finishing map](roadmap/strategic-finishing-map.md) ·
-[Ergonomics reconciliation](roadmap/ergonomics-reconciliation.md) ·
+[History](roadmap/history/) ·
 [Project state](status/project-state.json) ·
 [Design freeze](roadmap/design-freeze.md) ·
 [Compiler milestones](roadmap/compiler-milestones.md) ·
@@ -120,8 +118,9 @@ strategic map does not authorize work beyond an explicit owner-issued goal.
 [Tooling/optimization](roadmap/tooling-optimization-milestones.md) ·
 [Alpha closure](roadmap/alpha-closure.md)
 
-Start with the constitution, syntax/types/arrays, Normal-Source Ergonomics,
+Start with [CONTEXT.md](CONTEXT.md). For the language itself read the
+constitution, syntax/types/arrays, Normal-Source Ergonomics and
 failure/ownership/borrowing/memory/async, then compiler architecture/query/HIR/
-MIR, Std charter, development law, the strategic finishing map and the roadmap.
+MIR and the Std charter.
 Normative detail belongs to its linked owner; the finishing map is planning, not
 normative semantic truth.

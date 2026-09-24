@@ -16,7 +16,7 @@ The design objective is **minimum total reasoning burden for the capability a pr
 
 The first product audience builds parsers, indexers, filesystem tools, asset/data pipelines, and bounded concurrent workers. The product must make that work pleasant through public packages, without private compiler knowledge. The initial proving targets are the existing Windows x64 host and an independently completed Linux x64 lane. Other accepted targets remain scheduled by the canonical target policy; this plan makes no new support claim.
 
-Phase 8 remains active. The [reconciliation at 6bf09679](strategic-reconciliation-6bf09679.md) verifies the five newer publications and records a distinct returned-borrow/store gap, native process ownership defects and incomplete implication of interface prerequisites. The subsequent repairs and named-extents checkpoint have published through `b53f2ebc`. The owner now places [compiler modularization and maintainer documentation](compiler-modularization/plan.md) before remaining feature work. After that refactor, the accepted product program delivers Writer/WriteAll plus caller-buffer Copy, completes the bounded constant/index/conversion/callable/storage work in [the modernization plan](stdlib-modernization-plan.md), and finishes with an exhaustive modernization of the implemented Stdlib under [its code standards](../development/buk-stdlib-code-standards.md); earlier baseline, resource, explanation, plain whole-store and closure-admission acceptance must not be replayed. [The roadmap](roadmap.md) alone owns live execution order. Direct sequential IO requires its actual compiler contracts, while higher-order products need the relevant closure matrix. [The advanced-concurrency completion plan](advanced-concurrency-production-completion-plan.md) retains every unfinished synchronization, runtime, packaging and Beacon obligation. This plan owns product rationale and acceptance; canonical topic documents own exact semantics. Its thematic sprint numbers are not a competing schedule.
+Phase 8 remains active. The [reconciliation at 6bf09679](history/strategic-reconciliation-6bf09679.md) verifies the five newer publications and records a distinct returned-borrow/store gap, native process ownership defects and incomplete implication of interface prerequisites. The subsequent repairs and named-extents checkpoint have published through `b53f2ebc`. The owner now places [compiler modularization and maintainer documentation](compiler-modularization/plan.md) before remaining feature work. After that refactor, the accepted product program delivers Writer/WriteAll plus caller-buffer Copy, completes the bounded constant/index/conversion/callable/storage work in [the modernization plan](stdlib-modernization-plan.md), and finishes with an exhaustive modernization of the implemented Stdlib under [its code standards](../development/buk-stdlib-code-standards.md); earlier baseline, resource, explanation, plain whole-store and closure-admission acceptance must not be replayed. [The roadmap](roadmap.md) alone owns live execution order. Direct sequential IO requires its actual compiler contracts, while higher-order products need the relevant closure matrix. [The advanced-concurrency completion plan](advanced-concurrency-production-completion-plan.md) retains every unfinished synchronization, runtime, packaging and Beacon obligation. This plan owns product rationale and acceptance; canonical topic documents own exact semantics. Its thematic sprint numbers are not a competing schedule.
 
 Required policy remains [agent workflow](../development/agent-workflow.md), [validation](../development/validation-policy.md), [goal authoring](../development/goal-authoring.md), [F# standards](../development/fsharp-code-standards.md), [Buk source standards](../development/buk-code-standards.md), and [AI guidance](../AI.md). One writer edits; reviewers remain read-only. Every production Buk/API increment receives an explicit Buk-source ergonomics review.
 
@@ -480,7 +480,7 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 
 ### Sprint 5 — Compiler work bounds and fast feedback
 
-**Current scheduling override:** [PERF-DEV-001](development-throughput-plan.md)
+**Current scheduling override:** [PERF-DEV-001](history/development-throughput-plan.md)
 pulls forward the bounded phase accounting and measured compiler improvements
 after S11/test-suite integration and before S12. The table below remains the
 full D09 program. Deliver only the complete accounting/invalidation/trust
@@ -690,7 +690,7 @@ The ratified commitments are local reasoning, precise cost/ownership, useful ord
 ## 14 September 2026 gap assessment
 
 The owner's fifteen-proposal reassessment is recorded in
-[the disposition and acceptance matrix](fable-design-reassessment-2026-09-14.md).
+[the disposition and acceptance matrix](history/fable-design-reassessment-2026-09-14.md).
 It extends D03 with built-in bits, range values/slicing and surviving pattern
 bindings; D05 with callable result-contract completion and consumer-bound
 Foundation work; and D11 with bounded homogeneous selection after containment.
@@ -710,7 +710,7 @@ No new feature state or independent review clearance follows from this document.
 
 ## Name-first declaration follow-up
 
-The owner accepted [CORE-DECLARATIONS-001](name-first-declarations-plan.md)
+The owner accepted [CORE-DECLARATIONS-001](history/name-first-declarations-plan.md)
 on 14 September: name-first named value slots, preserving semantic roles,
 inferred types/modes and use-site labels. This is a D01/D03 source-consistency
 amendment, superseding the earlier choice to retain type-first parameters and
@@ -720,7 +720,7 @@ and resource/lending work moves to S13. Existing product acceptance is retained.
 
 ## N1–N12 follow-up
 
-[The corrected follow-up](claude-follow-up-reassessment-2026-09-14.md) extends
+[The corrected follow-up](history/claude-follow-up-reassessment-2026-09-14.md) extends
 D01/D04 with exact transitive Clone/backing and rebase-or-reject derivation;
 D05 with proved retained mutable partitions, finite disjoint access, sealed and
 hidden opaque aggregates, named static opaque storage and the existing Pool

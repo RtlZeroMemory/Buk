@@ -4,8 +4,8 @@ This document owns delivery order for services, incrementality, semantic
 optimization, LLVM policy, and performance evidence.
 
 Current execution is owned by [the live roadmap](roadmap.md).
-[PERF-DEV-001](development-throughput-plan.md) and its
-[acceptance](perf-dev-001-acceptance.md) are published compiler-throughput work.
+[PERF-DEV-001](history/development-throughput-plan.md) and its
+[acceptance](history/perf-dev-001-acceptance.md) are published compiler-throughput work.
 The [generated-program plan](generated-program-performance-plan.md) separately
 schedules only bounded OPT-GEN-001 after the early-exit, numeric and range
 feature publications: an ordinary optimized build, an unoptimized baseline,
@@ -120,7 +120,7 @@ bounded actual ranges/extents and preserves first-failure, effects and cleanup;
 storage optimization preserves observable allocation/error timing as well as
 backing. Optimization reports may support a target/profile/body-bound regression
 gate before considering any new checkfree/tail source contract. The
-[Fable assessment](fable-performance-reassessment-2026-09-16.md) records the
+[Fable assessment](history/fable-performance-reassessment-2026-09-16.md) records the
 accepted proposals and rejected shortcuts.
 
 Concurrency tooling lands typed crossing/scope/guard/channel/atomic/deadline

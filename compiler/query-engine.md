@@ -6,7 +6,7 @@ cycles, telemetry, lifetimes, and publication.
 One executor serves clean/warm CLI, retained service, LSP, formatter, docs,
 explain, maps, and tests. A clean build is a cold cache.
 
-[PERF-DEV-001](../roadmap/development-throughput-plan.md) added opt-in nested
+[PERF-DEV-001](../roadmap/history/development-throughput-plan.md) added opt-in nested
 phase timing on the existing QueryExecutor (`Measure` / `PhaseRecords`) without
 changing keys, fingerprints or cache admission. Disabled measurement remains a
 no-op. Persistent caching is still deferred until this path is implemented and

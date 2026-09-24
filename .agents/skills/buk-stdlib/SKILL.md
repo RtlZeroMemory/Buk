@@ -9,10 +9,12 @@ Read [Buk Stdlib code standards](../../../development/buk-stdlib-code-standards.
 and [Buk source code standards](../../../development/buk-code-standards.md).
 Language owners define semantics; these standards define first-party source.
 
-Use expected-contract inference and existing protocols. Numeric literals belong
-only inside named const initializers, except literal zero as Start of a
-semantically admitted `Range[usize]` or `RangeInclusive[usize]`. Open slices need
-no numeric token. Constants name semantic roles, not digits.
+Use expected-contract inference and existing protocols. Integer literals with
+value 0, 1 or 2 may appear anywhere (decision D5 in the
+[decision log](../../../development/decision-log.md)); every other numeric
+literal belongs inside a named const initializer. Constants name semantic roles,
+not digits. New library capability is written in Buk, not as compiler intrinsics
+(decision P5).
 Do not delete authority, cleanup, first-class scope or native obligations to make
 source shorter. Repair a required compiler owner instead of keeping ceremony.
 

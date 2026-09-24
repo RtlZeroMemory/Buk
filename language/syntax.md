@@ -7,9 +7,10 @@ production owner.
 Buk files use .buk. Blocks use braces and statements end with semicolons.
 General block-tail returns do not exist; a narrow expression body is allowed.
 
-Current `if` is statement control; `match` produces values. The ratified
-[conditional-expression experiment](control-patterns.md#restricted-conditional-expression-experiment)
-does not admit new syntax before its evidence gate.
+Current `if` is statement control; `match` produces values. Value `if`,
+value-position blocks and `_ = expression;` are
+[ratified](control-patterns.md#conditional-expressions-and-value-blocks) (D3) and
+admitted when SYNTAX-ERGO-001 lands.
 
     func Main(): i32
     {
@@ -197,7 +198,7 @@ Allocator destinations use the canonical explicit label `in: arena`; other
 Ordinary interface abstraction uses an explicit named generic plus `requires`.
 `opaque Reader` returns one hidden static implementer; `erased Reader` requests
 runtime dispatch. Bare ordinary interface parameters and returns are rejected,
-while `using Interface name` remains the dedicated lexical capability form.
+while `using name: Interface` remains the dedicated lexical capability form.
 
 Public borrow/backing contracts use only the finite fact algebra (`borrows`,
 `backed_by`, `invalidated_by`, `retained_until`, `generation_bound`,

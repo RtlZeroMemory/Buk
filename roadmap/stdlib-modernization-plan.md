@@ -4,7 +4,7 @@
 feature program beyond its former five-outcome stop. The 2026-09-08
 [refactor-first handoff](compiler-modularization/reconciliation.md) deferred its
 remaining implementation until after CORE-ARCH-001, now published. The current
-[eight-slice queue](post-refactor-slices.md) resumes these outcomes with one fresh
+[eight-slice queue](history/post-refactor-slices.md) resumes these outcomes with one fresh
 worker per substantial publication. This plan gives finite acceptance;
 [the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
 implementation or executable evidence state.
@@ -13,11 +13,11 @@ The 2026-09-08 [composition amendments](abstraction-composition-plan.md) add
 CORE-CONFORMANCE-001, make consuming From/implicit eligibility the first
 CORE-NUMERIC-001 stage, and extend admitted callable context acceptance.
 They precede final modernization. The prior const slice has now published;
-[the 52634454 reconciliation](strategic-reconciliation-52634454.md) adds confirmed
+[the 52634454 reconciliation](history/strategic-reconciliation-52634454.md) adds confirmed
 handle, report-output, associated-scope and index-admission repairs before further
 expansion. Its urgency does not change the accepted composition dependencies.
 Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
-The accepted [local inference amendment](expression-local-inference-plan.md)
+The accepted [local inference amendment](history/expression-local-inference-plan.md)
 adds CORE-INFERENCE-001 after INDEX and before IO, then CORE-INFERENCE-002 after
 consuming From and before the finite numeric matrix. Both precede final Std
 clearance. The native repairs are published; the five strategic groups remain.
@@ -45,7 +45,7 @@ in this goal. Full future Runtime/Channel/Beacon breadth remains separate;
 already implemented Runtime source and its existing API mismatches are included.
 
 The earlier five outcomes retain their acceptance in
-[the reconciliation](strategic-reconciliation-6bf09679.md). New package probes
+[the reconciliation](history/strategic-reconciliation-6bf09679.md). New package probes
 at the same base reproduced index-expression rejection and primitive From
 protocol inconsistency; shorter inline Thread discharge source compiled/linked.
 These observations are compilation evidence only, not native verification.
@@ -119,7 +119,7 @@ native order/cleanup cases. No new index protocol or release-only unchecked mode
 
 ## CORE-INFERENCE-001/002: expression-local completion
 
-The [inference plan](expression-local-inference-plan.md) owns paired acceptance:
+The [inference plan](history/expression-local-inference-plan.md) owns paired acceptance:
 all-argument expected flow, expression/block callback outputs and chains,
 selected nominal constructors and explicit nominal match anchors use one bounded
 local mechanism. Preserve source-order ownership and native error identity.
@@ -341,7 +341,7 @@ Interim `semantic-generics-interfaces` and `stdlib-core` profiles record report
 mode. Final integration settles both `numericPolicyMode` fields to `strict`
 before the selected S3. A published strict profile cannot later be removed or
 downgraded through another selected profile. Current debt and failed target
-qualifications remain in [the const checkpoint](core-const-001.md).
+qualifications remain in [the const checkpoint](history/core-const-001.md).
 
 Every reviewer applies both source standards; the independent ergonomics report
 checks actual semantic simplifications rather than regex counts. Remove redundant

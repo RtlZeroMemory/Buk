@@ -1,0 +1,91 @@
+---
+name: buk-review
+description: Run the risk-tiered independent review of a Buk slice candidate - pick surfaces, launch buk-reviewer subagents in parallel, consolidate and verify findings, and write the buk.review.v1 JSON the harness requires. Use before validate/land, or when asked to review a Buk branch, PR or diff.
+---
+
+# Tiered review for Buk slices
+
+The policy is `development/slice-review-policy.md`. The harness enforces it
+(`reviewPolicy.mode = tiered`).
+
+## 1. Freeze and classify
+
+- Commit the candidate, then run `pwsh ./tools/buk.ps1 identity`. Record
+  `baseIdentity`, `trackedContentDigest` and `treeIdentity`.
+- Run `pwsh ./tools/buk.ps1 context` to get the computed tier (A/B/C) and the
+  changed paths.
+- Required reviewers per tier:
+  - **A:** 1.
+  - **B:** 1 final, plus the `preReview` done mid-slice.
+  - **C:** 3 distinct.
+
+## 2. Choose surfaces (tier C: three distinct; B: one broad)
+
+Derive each surface from the slice's risk, not from a fixed list. Typical
+splits:
+- **Semantics/source:** spec alignment, source ergonomics and diagnostics, with
+  negative cases from the canonical doc.
+- **Ownership/resources/phases:** borrow and ownership transitions, cleanup on
+  every exit, HIR/MIR/verifier consistency.
+- **Transport/native/evidence:** projection and `.bki`, ABI/LLVM, source-free
+  consumers, test adequacy and harness evidence.
+
+## 3. Launch reviewers in parallel
+
+Launch one `buk-reviewer` subagent per surface in a single message. Each gets:
+- the identity triple;
+- the full changed-path list;
+- the slice spec path and canonical owners;
+- its surface and the focused test entry points.
+
+Keep initial reviews independent: do not share other reviewers' findings.
+Reviewers may run focused tests read-only (the writer is idle during review).
+They must not edit tracked files.
+
+## 4. Consolidate
+
+- Keep every original report under `.buk/reviews/<id>/<reviewer>-r<round>.md`.
+- Deduplicate findings and verify each one yourself. Record each as confirmed,
+  rejected-with-evidence, duplicate, or out-of-scope-with-rationale.
+- Fix confirmed findings at their owner, with a regression that fails before the
+  fix.
+- Send the affected reviewer only the repair diff and the finding to recheck. Do
+  not reopen whole surfaces for small edits.
+- Round cap: a slice not clear after two rounds is split (W4). Land the clear
+  part and write a follow-up spec for the rest.
+
+## 5. Write the attestation
+
+`.buk/reviews/<id>/review.json`:
+
+```json
+{
+  "schemaVersion": "buk.review.v1",
+  "profile": "stdlib-core",
+  "goal": "<ID>: <one line>",
+  "tier": "C",
+  "baseIdentity": "…", "trackedContentDigest": "…", "treeIdentity": "…",
+  "paths": ["<every changed path, exactly as identity lists them>"],
+  "preReview": { "reviewer": "claude-opus-5-5/buk-reviewer#pre", "report": ".buk/reviews/<id>/pre.md" },
+  "reviews": [
+    { "reviewer": "claude-opus-5-5/buk-reviewer#1", "verdict": "clear",
+      "lenses": ["spec-alignment", "strategic-maintainability", "test-adequacy", "correctness", "architecture"],
+      "report": ".buk/reviews/<id>/r1-final.md",
+      "standards": [ { "path": "development/buk-code-standards.md", "sha256": "…", "applied": true } ] }
+  ],
+  "unresolvedConfirmedFindings": [],
+  "evidenceClaims": [ { "path": "status/language-capabilities.json", "id": "lang.x", "claim": "state:implemented", "tests": ["<exact passing test name>"] } ]
+}
+```
+
+- **Standards.** Each review lists every required standard with its current
+  SHA-256:
+  - both Buk standards always;
+  - the F# standard when `.fs`/`.fsi`/`.fsproj` changed.
+
+  Compute hashes with `Get-FileHash -Algorithm SHA256`.
+- **Lenses.** Collectively cover `correctness` and `architecture`. Also cover
+  `buk-source-ergonomics` when Buk source, language docs or standards changed,
+  and `harness` when `tools/` or the workflow/validation policy changed.
+- **Honesty.** Name reviewers by their real model and agent. Never author a
+  report yourself and label it independent. A missing review blocks landing.

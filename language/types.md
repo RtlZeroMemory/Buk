@@ -242,13 +242,13 @@ declaration, selected through a valid type application or alias. Initializers bi
 with the owner's abstract lexical parameters, which shadow module type names and
 aliases. Each application substitutes its own exact arguments before evaluation;
 it cannot reuse the first application's value. Const parameters have exact usize
-kind. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) records dependent
+kind. The [S01 inventory](../roadmap/history/s01-const-index-acceptance.md) records dependent
 values, associated defaults and required extents. S15 admits flags enums under
 CORE-BITS-001; inherent Cases/Count occupy this same member namespace.
 
 ## Integer operations amendment
 
-[2026-09-14 assessment](../roadmap/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),
+[2026-09-14 assessment](../roadmap/history/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),
 CORE-BITS-001. Apply first to the implemented i32/i64/u8/u16/u32/usize subset;
 ordinary i8/i16/u64/isize closure follows its target/ABI consumer. isize has
 target pointer width and signed range. i128/u128 are accepted later width
@@ -285,7 +285,7 @@ oversized-count Panic cleanup and source-free/native parity gate publication.
 ## Finite scalar enums
 
 CORE-ENUM-001, paired with CORE-BITS-001;
-[N1/N7 assessment](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+[N1/N7 assessment](../roadmap/history/claude-follow-up-reassessment-2026-09-14.md)
 records corrections and acceptance. A tag-only enum intrinsically satisfies
 nominal Eq and Hash with one compiler-known conformance per type. Equality is
 case identity; hashing obeys HashState's seed/policy contract, not a stable

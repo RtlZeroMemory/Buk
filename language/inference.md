@@ -1,8 +1,8 @@
 # Expression-local type inference
 
 **Status:** CORE-INFERENCE-001 A/B is implemented by S02 and delayed integer
-defaulting is implemented by S05. Their [S02](../roadmap/s02-inference-acceptance.md)
-and [S05](../roadmap/s05-inference-numeric-acceptance.md) acceptance inventories
+defaulting is implemented by S05. Their [S02](../roadmap/history/s02-inference-acceptance.md)
+and [S05](../roadmap/history/s05-inference-numeric-acceptance.md) acceptance inventories
 record the concrete surface and execution evidence.
 
 This document owns the extent and scheduling of local type evidence. Generic
@@ -54,7 +54,7 @@ type another argument, including one that appears earlier in source. Named
 argument order does not determine the type solution. It still determines the
 existing runtime evaluation and ownership-event order.
 
-```rust
+```buk
 struct Cell { Value: i32; }
 func Use[T](value: T, func action(item: T): i32): i32 {
     return action(value);
@@ -86,7 +86,7 @@ may remain open. The body's normal expression result or own explicit return
 operands may then determine them. This extends existing contextual callback
 result machinery; it is not standalone lambda inference.
 
-```rust
+```buk
 func Transform[T, R](input: T, func transform(item: T): R): R {
     return transform(input);
 }
@@ -130,7 +130,7 @@ anchor; an unqualified case name is not. All anchors must agree after ordinary
 normalization, regardless of arm order. Never arms do not select an arbitrary
 result. Once an anchor exists, contextual arms are checked against it.
 
-```rust
+```buk
 let selected = match enabled {
     false => .None,
     true => Option[i32].Some(score),
@@ -149,7 +149,7 @@ may be solved from the known nominal declaration, explicit arguments, field or
 payload types and expected result. The existing parser/member owners classify
 these forms; no universal ownerless `.Create(...)` syntax is introduced.
 
-```rust
+```buk
 struct Pair[A, B] { First: A; Second: B; }
 
 let pair = Pair { First: user.Id, Second: user.Active };

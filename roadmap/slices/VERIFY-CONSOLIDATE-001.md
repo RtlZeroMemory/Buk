@@ -1,0 +1,49 @@
+# VERIFY-CONSOLIDATE-001: verify once, check certificates, move borrowck out of the verifier
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Minimum review tier | C |
+| Depends on | DIAG-002 (classification of user versus internal MIR failures) |
+| Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001 |
+| Decisions | P2 |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+Keep the strong verification posture at trust boundaries while removing
+duplicated internal re-derivation. Today about 40K lines (24% of the compiler)
+re-verify other code, and each package gets eight full MIR verifications. Each
+includes a full borrow solve per function, and three of them re-verify a sealed
+value that was just verified.
+
+## Scope
+
+1. Borrow checking becomes a MIR analysis pass that produces user diagnostics
+   and a **loan certificate**: loan set, live ranges and conflicts resolved.
+   The MIR verifier *checks* the certificate (cheap) instead of re-solving.
+   `src/Buk.Mir/MirFlowVerification.fs:990` (`verifyBoundaryLoans`) calls the
+   solver today.
+2. Each sealed phase is verified exactly once, at admission. Remove the
+   re-verification of already-sealed inputs (`src/Buk.Mir/MirAdmission.fs:70,94,112`).
+3. Add a "paranoid" mode (`BUK_VERIFY=paranoid`, used by CI/nightly and S3):
+   re-derive and compare, as today. Normal builds use certificate checking.
+   `.bki` import always runs full hostile verification: that is the real trust
+   boundary.
+4. Call contracts are solved once, in `FunctionSummaries`. HIR and MIR consume
+   and check them (`HirCallContracts` 5K lines and `MirCallContracts` 1.5K lines
+   today re-solve).
+
+## Acceptance
+
+- Every existing test passes.
+- Hostile/forgery tests still reject: forged certificates must be caught by the
+  certificate checker, so add forged-certificate tests.
+- Compile-time reduction is measured on Rift/Weave and the S18 corpus.
+- Paranoid mode runs in S3 and nightly.
+
+## Documents and ledgers to update
+
+`compiler/mir.md`, `compiler/borrow-solver.md`, `compiler/architecture.md`,
+`status/compiler-architecture.json`.

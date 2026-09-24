@@ -64,7 +64,7 @@ configuration, and uncertainty.
 ## Generated-program competitive program
 
 The [performance plan](../roadmap/generated-program-performance-plan.md) owns
-staged experiments; the [proposal assessment](../roadmap/fable-performance-reassessment-2026-09-16.md)
+staged experiments; the [proposal assessment](../roadmap/history/fable-performance-reassessment-2026-09-16.md)
 retains all 22 submitted scenarios as a workload backlog. Unsupported language,
 Std, target or Runtime cells remain unsupported, not inferred performance.
 Initial pipeline evidence uses the available six kernels above and real admitted

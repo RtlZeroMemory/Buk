@@ -4,7 +4,7 @@
 unused-binding cleanup `64e8614` are published. R00–R11 are complete. Final C and
 cleanup qualification each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM
 checks, zero skips, native exit 42. See [final qualification](c-qualification.md)
-and [post-refactor reconciliation](../strategic-reconciliation-64e8614.md).
+and [post-refactor reconciliation](../history/strategic-reconciliation-64e8614.md).
 
 The architecture, semantic boundaries, module map, maintainer documentation and
 one-owner law below remain authoritative. Migration schedules and progress notes

@@ -164,7 +164,7 @@ Signature and relation agreement alone is insufficient. Use the shared relation
 and access refinement owners; selected access may be narrower but must not exceed
 the slot's ceiling. Authenticate a semantic-negative fixture far enough to reach
 this check; an unrelated hash or signer refusal is not evidence of conformance
-verification. See the required [boundary repair](../roadmap/bki-contract-reconciliation-2026-09-23.md#bki-contract-001--required-boundary-repair).
+verification. See the required [boundary repair](../roadmap/history/bki-contract-reconciliation-2026-09-23.md#bki-contract-001--required-boundary-repair).
 
 Resolved conformance identity includes each slot's explicit/inherent/default
 fulfillment kind and selected declaration. Complete this information through the

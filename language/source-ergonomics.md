@@ -1,7 +1,7 @@
 # Buk Normal-Source Ergonomics
 
 **Status:** canonical source doctrine after the validated Phase-5R
-[reconciliation](../roadmap/ergonomics-reconciliation.md). Designed examples
+[reconciliation](../roadmap/history/ergonomics-reconciliation.md). Designed examples
 are not executable support claims; capability ledgers and receipts own that
 distinction. The ratified [product plan](../roadmap/buk-long-term-design-improvements-plan.md)
 and [roadmap](../roadmap/roadmap.md) schedule remaining completion work.
@@ -31,15 +31,15 @@ conclusions.
 
 [Expression-local inference](inference.md) completes all-argument expected flow,
 ready callback results and already-selected constructors; delayed integer
-defaulting is a separate accepted semantic change. The [delivery plan](../roadmap/expression-local-inference-plan.md)
+defaulting is a separate accepted semantic change. The [delivery plan](../roadmap/history/expression-local-inference-plan.md)
 stages these within the existing five groups. No later statement may solve an
 earlier named local, and inference never chooses ownership, storage or error policy.
 
 Retain principal local inference and optional deliberate local assertions/public ceilings.
 Equal inferred public facts preserve PublicContractHash; changed guarantees
 must be explained by API diff. Body/codegen dependencies invalidate separately.
-The [restricted-if experiment](control-patterns.md#restricted-conditional-expression-experiment)
-is ratified with an admission gate; it does not change current production style.
+[Value `if` and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
+are ratified (decision D3); production style changes when SYNTAX-ERGO-001 lands.
 
 ## Non-negotiable power preservation
 
@@ -223,9 +223,9 @@ pattern bindings after an all-exiting body; its `while`, match-guard, compound,
 `else`, and value-position forms remain rejected.
 Generator/yield now has an accepted future [contract](generators.md), separately
 gated from current admission; the other exclusions are unchanged.
-An `if` expression is not permanently impossible, but it is not admitted without
-new dogfood evidence showing a capability/readability problem that `match`
-cannot solve without creating more normal-source entropy.
+Value `if`, value-position blocks in `if`/`match` branches, `_ = expression;`
+and fallible `Main` are ratified (decisions D3/D7) and become admitted source
+when SYNTAX-ERGO-001 lands. General block-tail values stay rejected.
 
 ### 2.1 Objective canonical rewrites
 
@@ -502,6 +502,11 @@ construction proves Direct/no_panic/no_trap eligibility as well. It never create
 conversion chains or changes the one-direct-From failure-propagation law. User typed meta must be able
 to express the same result when the derive facet is implemented.
 
+The compiler-known derive stage (`From`, `Eq`, `Hash`, `Ord`; later `Clone` and
+`Format`) is scheduled in Era 1 as DERIVE-001 (decision D4) rather than after
+general Meta. When user meta lands, it re-expresses these derives and the
+compiler-owned generator is deleted.
+
 ## 8. Normal Buk
 
 Normal Buk is the default source subset for applications, Std, Runtime,
@@ -632,9 +637,8 @@ This reconciliation explicitly rejects:
 - subjective functional-style compiler warnings;
 - removing/depowering HKT, meta, FFI, unsafe, colorless async, or projection.
 
-`if` expressions remain unadmitted rather than constitutionally impossible;
-future dogfood must demonstrate a net reduction in normal-source entropy before
-such a form can be reconsidered.
+Value `if` and value blocks in `if`/`match` branches are ratified (D3); the
+rejection of universal tail-valued statement blocks above is unchanged.
 
 ## 11. Implementation boundary
 
@@ -675,7 +679,7 @@ Old type-first named slots are rejected. See the
 
 ## Finite values and precise borrowing
 
-The [N1–N12 amendment](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+The [N1–N12 amendment](../roadmap/history/claude-follow-up-reassessment-2026-09-14.md)
 keeps low ceremony tied to proof: tag-only enum Eq/Hash needs no derive after
 its gate, sealed aggregates need no forwarding getters, named static opaque
 storage needs no box, and partitioned mutable access needs no duplicate owner.

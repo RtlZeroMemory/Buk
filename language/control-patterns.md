@@ -6,22 +6,34 @@ match-arm conditions, pattern binding, and control-flow joins.
 Use match for exhaustive partitioning, is for one refutable pattern, and if for
 a Boolean condition. Buk has no standalone guard statement.
 
-## Restricted conditional-expression experiment
+## Conditional expressions and value blocks
 
-Evaluation of this candidate is ratified on 2026-09-05; source admission is
-conditional on the readability gate below. Until it passes, the grammar and
-production source retain statement `if` and value-producing `match`.
+Value-position `if` is ratified (decision D3 in the
+[decision log](../development/decision-log.md)). Implementation is scheduled as
+SYNTAX-ERGO-001; until it lands, production source keeps statement `if` and
+value-producing `match`.
 
-```buk
-// Candidate syntax, not an implemented-source example.
+```buk designed
 let label = if equal { "equal" } else { "different" };
 let limit = if small { 16 } else if medium { 64 } else { 256 };
+let more = match candidate
+{
+    .None => false,
+    .Some(item) =>
+    {
+        items.AddReserved(take item);
+        true
+    },
+};
+_ = output.Write("done");
 ```
 
-The candidate has exactly these rules:
+The rules:
 
-1. Value-position `if` requires `else`; each braced value branch contains one
-   expression, without a terminating semicolon or preceding statements.
+1. Value-position `if` requires `else`. A value branch of `if`, and a block
+   used as a `match` arm body in value position, may contain statements
+   followed by one final tail expression without a terminating semicolon. That
+   expression is the branch value.
 2. `else if` recursively extends the conditional. Conditions and branch values
    otherwise use ordinary expressions.
 3. Evaluate the condition once and only the selected branch. Use existing match
@@ -30,25 +42,22 @@ The candidate has exactly these rules:
 4. Introduce no new value/failure conversion, anonymous failure union,
    common-base search or ownership mechanism. Existing single-direct-From
    typed-failure propagation is unchanged.
-5. Statement `if` remains statement control. General blocks acquire no tail
-   values; multi-statement function bodies retain explicit return.
+5. Statement `if` remains statement control. Blocks outside value-position
+   `if`/`match` branches acquire no tail values; multi-statement function
+   bodies retain explicit return.
 6. A completed if/else-if chain is a primary expression. Ordinary postfix and
    outer `catch` after its final brace apply to the whole chain; a catch inside
    a branch remains local. Parentheses remain optional grouping.
 7. Lower through existing joins with source origins; add no MIR execution family.
-
-Compare at least three real Boolean value-selection sites against match with
-unfamiliar readers, including ownership/failure behavior. Record comprehension
-errors and time, including negative results. Admit only with clear readability
-benefit and no worse semantic comprehension. Otherwise retain the existing
-grammar. Admission atomically updates grammar, source doctrine, formatting,
-diagnostics and examples; equivalent user code gains no subjective warnings.
+8. `_ = expression;` evaluates and discards a value. It is rejected when the
+   value carries a MustDrop obligation. `{}` is a valid Unit arm body in `match`
+   and `catch`.
 
 Acceptance covers selected-branch traces, Never, expected types, direct From,
 Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
-malformed/missing else, formatter idempotence and source-free contract equality.
-Reject statement lists in value branches. No general tail blocks, ternary,
-`then`, or second guard family accompanies this experiment.
+malformed/missing else, tail expressions outside value position (rejected),
+formatter idempotence and source-free contract equality. No general tail
+blocks, ternary, `then`, or second guard family accompanies this feature.
 
 ## Current control and refinement
 

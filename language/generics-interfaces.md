@@ -108,7 +108,7 @@ overridden. Normalized values survive projection and source-deleted import.
 S01 also admits exact associated-value selection and fixed-scalar dependent
 defaults after substitution through that same evaluator. This is bounded const
 admission, not unrestricted Meta evaluation. See the
-[S01 acceptance inventory](../roadmap/s01-const-index-acceptance.md).
+[S01 acceptance inventory](../roadmap/history/s01-const-index-acceptance.md).
 
 Interfaces contain no state. Bodyless members publish failure, effects,
 allocation, boundary relations, execution, and crossing ceilings. Ordinary
@@ -126,7 +126,7 @@ func Adapt(reader: erased Reader);
 chosen by the body. Callers know its projected associated items/contracts and
 required layout token but neither learn nor reselect its concrete type. A bare
 ordinary interface parameter or return is rejected; the dedicated lexical
-`using Interface name` capability form remains legal because it explicitly
+`using name: Interface` capability form remains legal because it explicitly
 requests deterministic lexical capability selection. The post-Phase-5 storage
 migration does not delete generic `using`; it removes Allocator from this
 capability role because caller-selected ownership destination is a distinct
@@ -177,7 +177,7 @@ mismatches rather than silently selecting a default. Only an empty accessible
 candidate set permits the interface default; without one the slot is missing.
 Unrelated functions/extensions and inaccessible foreign members do not suppress
 a default. This accepted 2026-09-08 rule supersedes default-first design;
-bounded default bodies and fulfillment are implemented with [S04 evidence](../roadmap/s04-conformance-conversion-acceptance.md). General generic-interface and method-prerequisite admission remain bounded by existing diagnostics.
+bounded default bodies and fulfillment are implemented with [S04 evidence](../roadmap/history/s04-conformance-conversion-acceptance.md). General generic-interface and method-prerequisite admission remain bounded by existing diagnostics.
 The normalized receiver mode, generic arity/kinds and constraints, parameter
 labels/dispositions/types, result, typed failure, safety, execution, effects,
 capability, allocation/storage, backing, and crossing contract must satisfy the
@@ -286,7 +286,8 @@ identify the explicit constraint being removed. Present equality does not make
 erasing a deliberate pin an automatic equivalent repair.
 
 Higher-kinded constructor parameters, partial constructors, associated
-constructor families, type lambdas, and specialization remain designed.
+constructor families and sealed specialization are implemented (ledger rows
+`lang.hkt`, `lang.specialization`); type lambdas remain designed.
 Implementation follows ordinary/const generics, interfaces, associated
 types/constants, relation polymorphism, generic capsules, and the principal
 first-order application inference above. Before implementing type lambdas,

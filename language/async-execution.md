@@ -13,7 +13,11 @@ Selectable execution, is rejected as redundant. Bodyless declarations and
 first-class callable types use no marker for Direct, `suspends` for Selectable,
 or `suspends always` for Suspending.
 
-Await is explicit at every possible suspension site. It does not unwrap a
+Await is explicit at every possible suspension site. A call whose selected
+execution is statically Direct at the call site (for its concrete receiver and
+generic arguments) is not a suspension site and needs no `await`; a redundant
+`await` is a canonical-fix warning (decision D2, implemented by EXEC-ERGO-001;
+until then the binder uses the callee's declared ceiling). Await does not unwrap a
 Future or Result. A Direct specialization erases await and all frame/scheduler
 machinery. Runtime-erased Selectable dispatch is rejected.
 

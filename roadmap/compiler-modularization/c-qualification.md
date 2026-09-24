@@ -196,6 +196,6 @@ zero skips, and native exit 42. The reconciliation independently matched all
 eight referenced TRXs, six review report hashes and both attestation hashes.
 No compiler tower was repeated for that documentation reconciliation. These
 receipts establish their qualified Windows subset, not new Linux or fresh-process
-source-free qualification. R00–R11 are closed; [current product slices](../post-refactor-slices.md)
+source-free qualification. R00–R11 are closed; [current product slices](../history/post-refactor-slices.md)
 resume the unfinished language/Std acceptance. Earlier pending statements above
 refer to their exact historical candidates and do not reopen completed stages.

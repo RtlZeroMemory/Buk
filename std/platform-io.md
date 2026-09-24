@@ -81,7 +81,7 @@ count only after success. Both Sys.Console target routes continue until all
 bytes are written, reject invalid progress, and report native failure without
 inventing a partial count. Windows text conversion stays separate from binary
 output. The bounded implementation and evidence are recorded in
-[S03 streaming IO acceptance](../roadmap/s03-streaming-io-acceptance.md).
+[S03 streaming IO acceptance](../roadmap/history/s03-streaming-io-acceptance.md).
 
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());
@@ -145,7 +145,7 @@ views outlive the local `Args` value. `OwnedArgs` is an ordinary storage owner:
 `ToOwned(in: storage)` copies units and ranges, and views from that snapshot
 borrow its storage rather than the executable's backing. They cannot escape
 their local snapshot. These implementation boundaries and measured target
-evidence are recorded in [CORE-PROCESS-001](../roadmap/core-process-001.md).
+evidence are recorded in [CORE-PROCESS-001](../roadmap/history/core-process-001.md).
 
 Files split `OpenRead`, `OpenWrite`, and `OpenAppend`. A fallible writer
 `Finish(take self)` consumes it and owns flush/commit failure; fallback cleanup
@@ -156,7 +156,7 @@ creates or preserves and uses native append mode. `FileWriter.Write` delegates
 progress semantics to the existing `Writer`/`WriteAll`/`Copy` contracts.
 Finish reports flush, close, or both; it does not claim directory-entry,
 power-loss or remote-filesystem durability. The implemented boundary and
-evidence are recorded in [S10 writable-file acceptance](../roadmap/s10-writable-files-acceptance.md).
+evidence are recorded in [S10 writable-file acceptance](../roadmap/history/s10-writable-files-acceptance.md).
 
 Platform resource duplication is a named `DuplicateHandle` operation with its
 own effects and failure; resources never implement generic Clone.
@@ -177,7 +177,7 @@ Linux Sys WaitProcess also requires unsafe Change: success reaps the child and
 invalidates its token, while failure leaves it available for retry or cleanup.
 Platform caches completion and never reaps again. Windows waiting does not
 release the process handle; final cleanup still closes it after cached Wait.
-See [native destruction authority](../roadmap/core-native-handle-001.md) for
+See [native destruction authority](../roadmap/history/core-native-handle-001.md) for
 the bounded implementation and evidence.
 
 Temporal semantics are owned by [temporal](temporal.md). Platform exposes only

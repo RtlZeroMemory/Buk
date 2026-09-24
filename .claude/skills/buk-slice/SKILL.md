@@ -1,0 +1,97 @@
+---
+name: buk-slice
+description: Implement one Buk roadmap slice end to end - start its worktree, implement against the slice spec, test, get tiered reviews, validate (S3) and land on origin/main. Use when asked to implement, continue or land a slice such as SCALAR-001 or MODULES-001, or to "work on lane L1/L2/S/C/H/F".
+---
+
+# Buk slice lifecycle
+
+A slice is one spec in `roadmap/slices/<ID>.md`. You are its only writer. Work
+in its worktree, never in the main checkout.
+
+## 1. Orient (5 minutes, no edits)
+
+1. Run `pwsh ./tools/buk.ps1 context` and read `CONTEXT.md`.
+2. Read `roadmap/slices/<ID>.md`: Depends on, Design notes, Acceptance.
+3. If a dependency has not landed (`git log origin/main --oneline | grep <DEP>`),
+   stop and report which lane it waits on.
+4. Read the canonical owners the spec names (language/std/compiler docs) and the
+   decision-log entries it cites.
+5. If the spec has a **design gate**:
+   - write the gate's options and your recommendation as a `proposed` entry in
+     `development/decision-log.md` (48-hour default rule);
+   - continue with the recommended option unless the gate touches irreversible
+     public semantics. In that case, implement the independent parts first.
+
+## 2. Start
+
+```powershell
+pwsh ./tools/buk.ps1 slice-start -Slice <ID>
+```
+
+This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
+`origin/main`. `cd` there, and run every later command from that worktree.
+
+## 3. Implement (inner loop)
+
+- Group coherent edits. Then:
+  - `pwsh ./tools/buk.ps1 build` (incremental when possible);
+  - `pwsh ./tools/buk.ps1 test -Affected`;
+  - `pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~<Class>"`.
+- Write corpus cases first for language and Std behavior (see the `buk-corpus`
+  skill). They are the executable acceptance matrix.
+- F# rules:
+  - maintainer header on every new file;
+  - add new files to the fsproj *and* `status/compiler-architecture.json`;
+  - FS1182 clean;
+  - `pwsh ./tools/buk.ps1 format` before review.
+- Greenfield: delete what you replace, and migrate every first-party use in the
+  same slice.
+- After two failures with the same symptom, stop editing. Dump the phase facts
+  (`bukc emit hir|mir|llvm`, `bukc explain …`; see the `buk-debug` skill) and
+  change your hypothesis.
+- Commit in logical steps on `slice/<id>`. The message ends with the session's
+  attribution line.
+
+## 4. Evidence and docs
+
+- Update the canonical documents listed in the spec (normative text only: no
+  ticket IDs or dates in `language/`).
+- Promote a capability `state` in `status/*.json` only with passing evidence
+  tests.
+- Update `CONTEXT.md` if the lane's next slice or a "rule that bites" changed.
+- Mark the spec `Status: landed` in the landing commit.
+
+## 5. Review (tiered)
+
+1. Run `pwsh ./tools/buk.ps1 context` to see the computed tier.
+2. Freeze the candidate: commit, then run `pwsh ./tools/buk.ps1 identity`.
+3. Follow the `buk-review` skill:
+   - Tier B: a mid-slice pre-review plus one final reviewer.
+   - Tier C: three reviewers on distinct surfaces.
+   - Run them in parallel as `buk-reviewer` subagents.
+4. Consolidate the findings, fix the confirmed ones with regressions, and have
+   the affected reviewers recheck.
+5. Write `.buk/reviews/<id>/review.json` (schema in `development/slice-review-policy.md`).
+
+## 6. Validate and land
+
+```powershell
+pwsh ./tools/buk.ps1 slice-pr                     # draft PR for visibility (optional but default)
+pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json
+pwsh ./tools/buk.ps1 land -Receipt <receipt path printed by validate>
+```
+
+- Run `validate` in the background; it takes about 30 minutes.
+- If `land` reports that origin advanced:
+  - `git fetch` and `git rebase origin/main`;
+  - rerun affected tests;
+  - have reviewers re-acknowledge (only the surfaces the rebase touched);
+  - validate again.
+
+  Never force-push.
+
+## 7. Report
+
+Report what landed (commit and PR URL), the tests added, the reviews (reviewer
+models and findings), anything split into a follow-up spec, and the next slice
+in the lane.

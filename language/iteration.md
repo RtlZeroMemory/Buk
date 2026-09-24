@@ -184,7 +184,7 @@ ownership/discharge, backing, execution, and allocation behavior.
 S11 admits local labeled `Error = E` selection for Map and Collect. The spelling
 below is the production Copy-item surface. Resource/lending materialization
 remains S13. Independent combined review remains deferred; the author
-ergonomics check and [S11 acceptance](../roadmap/s11-iterator-collect-acceptance.md)
+ergonomics check and [S11 acceptance](../roadmap/history/s11-iterator-collect-acceptance.md)
 record the executable gate.
 
 ```buk
@@ -342,8 +342,8 @@ adapters are consumer work, not prerequisites of S13.
 
 ## Range iteration
 
-The [range value contract](arrays.md#range-values-and-slice-expressions) is an
-accepted future CORE-RANGE-001 target. Range.Iter produces a distinct mutable
+The [range value contract](arrays.md#range-values-and-slice-expressions) is
+implemented. Range.Iter produces a distinct mutable
 state iterator with Item=T, Error=Never, and independent items. Direct for-range
 loops select that Iter by the existing compiler-known collection-loop rule;
 they do not require IntoIterator, generator implementation or another Iterator

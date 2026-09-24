@@ -1,0 +1,48 @@
+# PARSE-001: number parsing and float formatting
+
+| Field | Value |
+| --- | --- |
+| Lane | S |
+| Minimum review tier | B |
+| Depends on | TEXT-001; FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late) |
+| Unblocks | argument/config parsing, JSON numbers, FLAGSHIP-001 input handling |
+| Decisions | P2, P5 |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+Parse integers and floats from text and format floats, all in Buk, exactly and
+without allocation.
+
+## Scope
+
+- `<int>.Parse(text: StringView): T fails NumberParseError`:
+  - optional sign (signed types), decimal digits and `_` separators (decide in
+    the gate);
+  - `ParseRadix(text, radix)`;
+  - errors `Empty`, `InvalidDigit(index)`, `OutOfRange`.
+- Float parsing with a correct algorithm (Eisel-Lemire fast path plus big-decimal
+  fallback) that returns the correctly rounded value, plus `inf`/`nan` spellings
+  if the gate admits them.
+- Float formatting: shortest round-trip (Ryu or Grisu-exact/Dragon4 fallback)
+  and fixed precision (`Format` with precision).
+
+## Acceptance
+
+- Integer parse at every width boundary.
+- Invalid inputs are rejected with the right error and index.
+- Float parse matches the correctly rounded result on a corpus of hard cases
+  (halfway cases, subnormals, 17-digit values), and formatting round-trips.
+
+## Tests
+
+Table-driven native tests; corpus run cases.
+
+## Documents and ledgers to update
+
+`std/text-unicode.md` / `std/formatting.md`, `status/stdlib-capabilities.json`.
+
+## Flagship use
+
+Parsing numeric input fields.

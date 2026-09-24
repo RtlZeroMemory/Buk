@@ -1,6 +1,6 @@
 # Generated-program performance plan
 
-Accepted optimization delivery program, 16 September 2026. The [Fable assessment](fable-performance-reassessment-2026-09-16.md) records the source audit, corrections and proposal dispositions. [The live roadmap](roadmap.md) selects actual publications; this document owns their bounded optimization outcomes and prerequisites. It does not promote implementation state or start a second writer.
+Accepted optimization delivery program, 16 September 2026. The [Fable assessment](history/fable-performance-reassessment-2026-09-16.md) records the source audit, corrections and proposal dispositions. [The live roadmap](roadmap.md) selects actual publications; this document owns their bounded optimization outcomes and prerequisites. It does not promote implementation state or start a second writer.
 
 ## Objective and execution boundary
 
@@ -63,7 +63,7 @@ OPT-GEN-001 qualification stays open.
 ### S18 focused split — frozen baseline/O2 measurement qualification
 
 S18 closes the retained C2 measurement work in
-[the S18 inventory](s18-o2-measurement-inventory.md). It freezes the applicable
+[the S18 inventory](history/s18-o2-measurement-inventory.md). It freezes the applicable
 Windows x64 corpus, independent output/failure/cleanup oracles, five serial cold
 repetitions per baseline/O2 row, median/p95 reporting, and raw/optimized
 LLVM/object/disassembly hashes. It measures the existing span-sum, iterator

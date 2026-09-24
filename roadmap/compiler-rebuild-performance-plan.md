@@ -7,7 +7,7 @@ cycles. Also measure the time Buk takes to compile Buk programs. These are
 separate results; generated-program runtime is a correctness/regression control.
 
 This is a new bounded implementation slice. It does not reopen the published
-[PERF-DEV-001 work](perf-dev-001-acceptance.md), replace the
+[PERF-DEV-001 work](history/perf-dev-001-acceptance.md), replace the
 [language queue](roadmap.md), or authorize another whole-compiler audit.
 
 ## S20 acceptance disposition
@@ -59,7 +59,7 @@ Read current state, architecture/capability ledgers, AGENTS, the execution
 contract, workflow, validation/review policies and both source standards.
 Use the [F# standards](../development/fsharp-code-standards.md),
 [query contract](../compiler/query-engine.md) and
-[existing throughput methodology](development-throughput-plan.md).
+[existing throughput methodology](history/development-throughput-plan.md).
 Historical model, syntax and deferred-review directions in older plans do
 not override today's execution contract.
 
@@ -92,7 +92,7 @@ compile identity. Never trade ownership/trust/diagnostic checks for speed.
    and range; allow five only for demonstrated noise. Retain every valid sample.
    Record one clean-build control separately; do not repeat full suites merely
    for timing. New before/after samples use the same fixtures and conditions.
-4. Reuse the [existing corpus recipe](perf-dev-001-corpus.json) for Buk runtime
+4. Reuse the [existing corpus recipe](history/perf-dev-001-corpus.json) for Buk runtime
    controls: tiny, one Std consumer, generic source-free producer/consumer and
    Rift or Weave. Use existing native outcomes. Separate compiler request wall,
    startup, link and executable runtime, cold processes and retained sessions.

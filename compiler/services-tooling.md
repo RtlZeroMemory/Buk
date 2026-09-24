@@ -57,7 +57,7 @@ manifest owner checks complete string-array, order/group and runtime value
 shapes. Shared dependency snapshots are checked once per inventory traversal,
 and library compilation stops advancing dependencies after a failure.
 
-The active [CORE-EXPLAIN-001 checkpoint](../roadmap/core-explain-001.md) implements
+The active [CORE-EXPLAIN-001 checkpoint](../roadmap/history/core-explain-001.md) implements
 `bukc explain ownership|failure|storage|borrow|execution|api [--json] <manifest>`
 and `bukc explain api <before-manifest> <after-manifest> [--json]` over
 `SemanticExplanationReportV1`. This is an incomplete implementation checkpoint,

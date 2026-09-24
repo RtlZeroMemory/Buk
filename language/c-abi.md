@@ -58,8 +58,8 @@ A raw C untagged union is distinct from Buk's checked tagged union:
 @repr(C)
 export unsafe union CNumber
 {
-    C.LongLong Integer;
-    C.Double Real;
+    Integer: C.LongLong;
+    Real: C.Double;
 }
 ```
 

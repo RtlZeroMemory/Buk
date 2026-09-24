@@ -19,7 +19,7 @@ remain available in their dependency order.
 Safe Buk guarantees:
 
 - explicit ownership transfer and mutation authority;
-- no hidden allocation, dynamic dispatch, ambient service, blocking pool,
+- no hidden allocation, dynamic dispatch, hidden ambient service, blocking pool,
   source-level exception model, user catch/unwind system, foreign unwind, or
   hidden async runtime; compiler/runtime-owned Panic may use verified target
   mechanics while preserving Buk semantics and never unwinds across C;
@@ -28,6 +28,17 @@ Safe Buk guarantees:
 - projection-first public contracts and explainable compiler decisions.
 - typed deterministic metaprogramming over stable semantic views, with no host
   plugins, token substitution, or ambient compile-time authority.
+
+"No hidden ambient service" means no service is reached implicitly. Std
+platform operations such as files, console and processes are reached through
+explicit calls; capability-scoped platform authority is a designed refinement,
+not a prerequisite for Std IO (decision D9). `System` is the process-root
+allocator value handed to a `Main` that declares `in storage: Allocator`; it is
+never a hidden fallback.
+
+Every effect that changes control or ownership is visible at its use site:
+`change`, `take`, `await`, and, once TRY-MARKER-001 lands, `try` for
+propagated typed failure (decision D1).
 
 The canonical declaration shape is:
 

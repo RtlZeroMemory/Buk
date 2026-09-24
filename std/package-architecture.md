@@ -58,7 +58,7 @@ Build checks enforce the DAG, pure Kernel, policy-free Sys, scheduler-free
 Platform, nonduplicate Runtime wrappers, test-only Testing, and unique public
 module ownership.
 
-The [N1–N12 completion](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+The [N1–N12 completion](../roadmap/history/claude-follow-up-reassessment-2026-09-14.md)
 adds no package family. Finite enum/flags identities and allocation-free
 contiguous split/disjoint primitives belong to Kernel/compiler-owned admission;
 allocating collections and Pool/Handle remain Memory. Memory conveniences

@@ -98,7 +98,7 @@ share the body constant-work budget. Named and dependent dimensions in type
 annotations, repeats and SmallList capacities use the same typed const owner.
 HIR, MIR and generic projection retain dependent recipes; exact substitution
 must supply normalized lengths before executable layout. See the
-[S01 acceptance inventory](../roadmap/s01-const-index-acceptance.md).
+[S01 acceptance inventory](../roadmap/history/s01-const-index-acceptance.md).
 
 Trailing commas are accepted on element-list literals. There is no array-pattern
 or array-destructuring grammar in the core surface; adding one later requires a
@@ -390,7 +390,7 @@ ABI from the internal fixed-array layout.
 
 ## Range values and slice expressions
 
-CORE-RANGE-001 is an accepted future target, not existing index admission.
+Range values and slices are implemented (ledger row `lang.range-values-slices`).
 Range[T] stores Start/End for a half-open interval; RangeInclusive[T] stores
 Start/Last. They are Copy when T is Copy and are separate from iterator state.
 The initial consumer is the admitted integer subset, including usize indices.

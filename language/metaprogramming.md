@@ -69,7 +69,7 @@ capacities now use the published declaration-completion and ordinary const path,
 including source-deleted consumers. Fixed-array extents/repeats and SmallList
 capacities retain typed dependent extents until exact substitution supplies their
 layout. C packing operands use the same evaluator followed by the existing packing
-restrictions. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) names the
+restrictions. The [S01 inventory](../roadmap/history/s01-const-index-acceptance.md) names the
 admitted positions and evidence qualifications. Ordinary function execution and
 the remaining general Meta profiles below are not implemented by this admission.
 
@@ -777,8 +777,8 @@ changing this architecture.
 
 ## Range example status
 
-Examples using expression ranges such as `for value in 0..256` denote the
-accepted CORE-RANGE-001 target, not current parser admission. Until that lane
-publishes, executable programs use the existing while/Iterator source.
+Range expressions such as `for value in 0..256` are admitted source. Examples in
+this document that use value-producing `if` follow decision D3 and become
+admitted with SYNTAX-ERGO-001.
 General const/meta capability remains separate from the bounded scalar/extent
 evaluator and range implementation; neither is evidence for the other.
