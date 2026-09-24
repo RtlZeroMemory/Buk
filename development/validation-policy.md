@@ -115,9 +115,10 @@ targets, conditions, wildcards and response files are refused. Every project,
 explicit MSBuild item and existing shared or restore input
 (`Directory.Build.*`, `Directory.Packages.props`, `packages.lock.json`,
 `global.json`, and a `NuGet.Config` on any project's ancestor chain) must be a
-tracked or unignored file; a Git-ignored input is refused. A `<project>.user`
-file, which MSBuild imports automatically, is refused like a response
-file. Content and
+tracked or unignored file; a Git-ignored input is refused. MSBuild's
+automatic imports are refused like a response file: a `<project>.user` file,
+and any `obj/<project file>.*.props|targets` other than NuGet's generated
+`.nuget.g.props|targets` (which are hashed as restore outputs). Content and
 output bytes, never timestamps, authorize reuse. Changed project inputs rebuild
 that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
@@ -211,7 +212,10 @@ and every known confirmed finding needs repair or evidence-backed rejection
 before attestation.
 
 `truth` checks structure and consistency; an evidence string alone proves no
-test ran. The harness compares the capability ledgers and project feature
+test ran. It also keeps the lane bookkeeping in one shape: every lane appears
+once in the roadmap lane table. `status/project-state.json` `nextGoal` and the
+`CONTEXT.md` lane table must both name each lane's first roadmap slice, so a
+slice that changes a lane's order or lands updates all three. The harness compares the capability ledgers and project feature
 states with the base commit. Every new `implemented`/`validated` state or new
 evidence ID requires one `evidenceClaims` entry in the attestation:
 

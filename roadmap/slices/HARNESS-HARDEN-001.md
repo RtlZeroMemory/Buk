@@ -25,6 +25,10 @@ deferred, and the harness gaps that wave 1 exposed.
    - Require every existing shared or restore input to be in
      `Get-ProspectiveTrackedFiles`.
    - Regression: an ignored `src/Directory.Build.props` is refused.
+   - MSBuild's automatic imports (`<project>.user`, and
+     `obj/<project>.*.props|targets` other than NuGet's generated pair) are
+     refused. A `NuGet.Config` on a project's ancestor chain is a restore
+     input.
 2. **Ledger that is a test input.** `status/compiler-primitives.json` is read by
    `CompilerPrimitiveInventoryTests`.
    - Add it to `Assert-ProfileCoversChanges`, so that a change to it needs a
@@ -87,7 +91,9 @@ deferred, and the harness gaps that wave 1 exposed.
 11. **`nextGoal` bookkeeping.**
     - `status/project-state.json` `nextGoal` lists each lane's next slice from
       the roadmap lane table.
-    - `truth` rejects a `nextGoal` that differs from the roadmap's lane rows.
+    - `truth` rejects a `nextGoal` or a `CONTEXT.md` lane table that
+      differs from the roadmap's lane rows, and a lane that appears twice in
+      the roadmap.
 12. **HARNESS-FLOW-001 round-2 residuals.**
     - The S3 slot's "held" classification is a tested predicate.
     - A slot left held by `Test-ProfileSlotFixture` is released and reported

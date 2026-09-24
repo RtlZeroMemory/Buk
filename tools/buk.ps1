@@ -653,7 +653,8 @@ function Get-LockState([string] $Manifest) {
         $document = $run.stderr | ConvertFrom-Json -Depth 20
         $ids = @($document.diagnostics | ForEach-Object id)
         $first = @($document.diagnostics)[0]
-        $problem = if ($first) { "$($first.id) $($first.message)" } else { "$($document.failure) $($document.message)".Trim() }
+        $described = if ($first) { "$($first.id) $($first.message)" } elseif ($document) { "$($document.failure) $($document.message)".Trim() } else { '' }
+        if ($described) { $problem = $described }
     }
     catch { $problem = "exit $($run.exitCode): $("$($run.stderr)".Trim())" }
     $stale = $run.exitCode -eq 1 -and $ids.Count -gt 0 -and @($ids | Where-Object { $_ -cnotin @('PRJ023', 'PRJ024') }).Count -eq 0
@@ -1809,7 +1810,7 @@ function Test-LockCheck {
     $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
     $lockLog = [Collections.Generic.List[string]]::new()
     $staleLocks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $failingManifest = ''
+    $failingManifest = ''; $crashManifest = ''
     function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
         $relative = Get-RelativePath $Arguments[-1]
         $lockLog.Add("$($Arguments[0..($Arguments.Count - 2)] -join ' ') $relative")
@@ -1818,6 +1819,7 @@ function Test-LockCheck {
     function Invoke-BukCompilerDiagnostics([string[]] $Arguments) {
         $relative = Get-RelativePath $Arguments[-1]
         $lockLog.Add("$($Arguments[0..($Arguments.Count - 2)] -join ' ') $relative")
+        if ($relative -ceq $crashManifest) { return [pscustomobject]@{ exitCode = 2; stderr = '' } }
         $id = if ($relative -ceq $failingManifest) { 'PRJ010' } elseif ($staleLocks.Contains($relative)) { 'PRJ024' } else { $null }
         if (-not $id) { return [pscustomobject]@{ exitCode = 0; stderr = '' } }
         return [pscustomobject]@{ exitCode = 1; stderr = ([ordered]@{ failure = 'diagnostics'; diagnostics = @([ordered]@{ id = $id; message = $(if ($id -ceq 'PRJ010') { 'manifest problem' } else { 'stale' }) }) } | ConvertTo-Json -Depth 5 -Compress) }
@@ -1848,7 +1850,11 @@ function Test-LockCheck {
         # A compiler failure that is not a stale lock is reported as itself.
         $failingManifest = 'tests/fixtures/f/buk.toml'
         Assert-HarnessRejects 'non-lock compiler failure' 'tests/fixtures/f/buk.lock could not be verified: PRJ010 manifest problem' { Invoke-LockCheck }
-        $failingManifest = ''
+        # A failure without a diagnostics object keeps its exit code as the reason.
+        $failingManifest = 'crash'
+        $crashManifest = 'tests/fixtures/f/buk.toml'
+        Assert-HarnessRejects 'silent compiler failure' 'tests/fixtures/f/buk.lock could not be verified: exit 2' { Invoke-LockCheck }
+        $failingManifest = ''; $crashManifest = ''
         foreach ($case in @(@('lib/Std.X/buk.lock', 'library packages under lib/ commit no lock'), @('dogfood/Orphan/buk.lock', 'has no buk.toml beside it'))) {
             $null = Set-FixtureFile $case[0] 'x'
             $null = Invoke-HarnessGit @('add', '--', $case[0])

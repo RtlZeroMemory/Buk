@@ -458,6 +458,16 @@ function Get-BuildProjectGraph {
         if (-not $candidate.Contains($path)) { throw "MSBuild project is not part of the candidate (Git-ignored or missing): $path" }
         # MSBuild imports <project>.user automatically; like a response file, it is refused.
         if (Test-Path -LiteralPath ($project.FullName + '.user')) { throw "unsupported MSBuild user file (imported automatically): $path.user" }
+        # MSBuild also imports obj/<project file>.*.props|targets; only NuGet's generated pair
+        # (hashed as restore outputs) is admitted.
+        $extensions = Join-Path $project.DirectoryName 'obj'
+        if (Test-Path -LiteralPath $extensions -PathType Container) {
+            foreach ($file in Get-ChildItem -LiteralPath $extensions -File -Filter "$($project.Name).*") {
+                if ($file.Name -match '\.(props|targets)$' -and $file.Name -cne "$($project.Name).nuget.g.props" -and $file.Name -cne "$($project.Name).nuget.g.targets") {
+                    throw "unsupported MSBuild project extension (imported automatically): $(Get-RelativePath $file.FullName)"
+                }
+            }
+        }
         $inputs = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
         [void] $inputs.Add($path)
         $references = [Collections.Generic.List[string]]::new()
@@ -870,7 +880,9 @@ $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
 # needs three reviewers), the profiles or the validation policy (which owns the
 # inert-path list), matched case-insensitively so spelling cannot lower the tier. A: every path is Markdown outside language/std, tests,
 # roadmap or a status ledger (case-sensitive). Everything else is B, including
-# agent configuration such as .claude/settings.json.
+# agent configuration such as .claude/settings.json. The function must stay
+# self-contained (no helpers, no script variables): once published it runs alone,
+# as the base tier of later candidates (Get-BaseReviewTier).
 function Get-ReviewTier([string[]] $ChangedPaths) {
     $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$|^development/validation-policy\.md$'
     if (@($ChangedPaths | Where-Object { $_ -match $critical }).Count -gt 0) { return 'C' }
@@ -881,10 +893,12 @@ function Get-ReviewTier([string[]] $ChangedPaths) {
     return 'A'
 }
 
-# Function definitions a script makes in its own scope. Fail closed: every
-# definition counts except one nested in another function or in a script block
-# invoked with `&` (a child scope). Top-level, statement-block, dot-sourced and
-# pipeline (ForEach-Object, .ForEach()) definitions all land in script scope.
+# Syntactic function definitions a script makes in its own scope: every
+# `function` statement counts except one nested in another function or in a
+# script block invoked with `&` (a child scope), so top-level, statement-block,
+# dot-sourced, stored and pipeline (ForEach-Object, .ForEach()) definitions all
+# count. Runtime definitions (the function: provider, Invoke-Expression, a
+# dot-invoked function that defines functions) are outside what an AST guard sees.
 function Get-ScriptScopeFunctionDefinitions([Management.Automation.Language.Ast] $Ast) {
     foreach ($definition in $Ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         $inScope = $true
@@ -909,15 +923,20 @@ function Get-BaseReviewTier([string] $BaseIdentity, [string[]] $Paths) {
     $ast = [Management.Automation.Language.Parser]::ParseInput($source, [ref] $null, [ref] $null)
     $definitions = @(@(Get-ScriptScopeFunctionDefinitions $ast).Where({ $_.Name -ieq 'Get-ReviewTier' }))
     if ($definitions.Count -ne 1) { throw "the base harness at $BaseIdentity does not define exactly one Get-ReviewTier" }
+    return Invoke-IsolatedReviewTier $definitions[0].Extent.Text $Paths "the base Get-ReviewTier at $BaseIdentity"
+}
+
+# Runs one Get-ReviewTier definition alone in a fresh runspace and admits only A, B or C.
+function Invoke-IsolatedReviewTier([string] $Definition, [string[]] $Paths, [string] $Name) {
     $shell = [PowerShell]::Create([Management.Automation.Runspaces.InitialSessionState]::CreateDefault2())
     try {
-        $null = $shell.AddScript($definitions[0].Extent.Text).AddStatement().AddCommand('Get-ReviewTier').AddArgument([string[]] @($Paths))
+        $null = $shell.AddScript($Definition).AddStatement().AddCommand('Get-ReviewTier').AddArgument([string[]] @($Paths))
         $output = @($shell.Invoke())
-        if ($shell.HadErrors -or $output.Count -ne 1) { throw "the base Get-ReviewTier at $BaseIdentity failed: $(@($shell.Streams.Error) -join '; ')" }
+        if ($shell.HadErrors -or $output.Count -ne 1) { throw "$Name failed: $(@($shell.Streams.Error) -join '; ')" }
         $tier = $output[0].psobject.BaseObject
     }
     finally { $shell.Dispose() }
-    if ($tier -isnot [string] -or $tier -cnotmatch '\A[ABC]\z') { throw "the base Get-ReviewTier at $BaseIdentity returned '$tier'" }
+    if ($tier -isnot [string] -or $tier -cnotmatch '\A[ABC]\z') { throw "$Name returned '$tier'" }
     return $tier
 }
 
@@ -1730,6 +1749,15 @@ function Test-BuildStampFixture([string] $Root) {
         $null = Set-FixtureFile 'Directory.Build.props' '<Project><Import Project="extra.props" /></Project>'
         Assert-HarnessRejects 'shared import' 'unsupported shared MSBuild behavior' { Get-BuildInputFacts @(Get-BuildProjectGraph) }
         $null = Set-FixtureFile 'Directory.Build.props' '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+        # Automatic project extension imports other than NuGet's are refused.
+        foreach ($name in @('A.fsproj.injected.props', 'A.fsproj.injected.targets')) {
+            $extension = Set-FixtureFile "src/A/obj/$name" '<Project><PropertyGroup><DefineConstants>INJECTED</DefineConstants></PropertyGroup></Project>'
+            Assert-HarnessRejects "project extension $name" "unsupported MSBuild project extension (imported automatically): src/A/obj/$name" { Get-BuildProjectGraph }
+            Remove-Item -LiteralPath $extension
+        }
+        $nuget = Set-FixtureFile 'src/A/obj/A.fsproj.nuget.g.props' '<Project />'
+        $null = Get-BuildProjectGraph
+        Remove-Item -LiteralPath $nuget
         # An auto-imported project user file is refused, tracked or ignored.
         $user = Set-FixtureFile 'src/A/A.fsproj.user' '<Project><PropertyGroup><DefineConstants>INJECTED</DefineConstants></PropertyGroup></Project>'
         Assert-HarnessRejects 'project user file' 'unsupported MSBuild user file (imported automatically): src/A/A.fsproj.user' { Get-BuildProjectGraph }
@@ -1926,6 +1954,12 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
     Assert-HarnessRejects 'ambiguous base tier function' 'does not define exactly one Get-ReviewTier' { Get-EffectiveReviewTier $twoTiers @('roadmap/raised.md') }
     $badTier = New-FixtureCommit (New-FixtureTree "$head^{tree}" @{ 'tools/harness-state.ps1' = "function Get-ReviewTier { 'Z' }" }) $head 'Bad tier function'
     Assert-HarnessRejects 'invalid base tier' "returned 'Z'" { Get-EffectiveReviewTier $badTier @('roadmap/raised.md') }
+    # The live function runs alone, as it will once it is the published base.
+    $live = @(@(Get-ScriptScopeFunctionDefinitions ([Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'harness-state.ps1')), [ref] $null, [ref] $null))).Where({ $_.Name -ieq 'Get-ReviewTier' }))
+    if ($live.Count -ne 1) { throw 'the live harness does not define exactly one Get-ReviewTier' }
+    foreach ($paths in @(@('roadmap/plan.md'), @('src/Buk.Mir/Mir.fs'), @('tools/buk.ps1'), @('development/validation-policy.md'), @('CONTEXT.md', 'lib/Std.Kernel/src/kernel.buk'))) {
+        if ((Invoke-IsolatedReviewTier $live[0].Extent.Text $paths 'the live Get-ReviewTier') -cne (Get-ReviewTier $paths)) { throw "the live Get-ReviewTier is not self-contained for $($paths -join ', ')" }
+    }
     # A test stub nested in a function is not the base's tier function.
     $stubbed = New-FixtureCommit (New-FixtureTree "$head^{tree}" @{ 'tools/harness-state.ps1' = "function Get-ReviewTier([string[]] `$ChangedPaths) { return 'C' }`nfunction Test-Stub { function Get-ReviewTier { 'A' } }" }) $head 'Nested stub'
     if ((Get-EffectiveReviewTier $stubbed @('roadmap/raised.md')) -cne 'C') { throw 'a nested test stub displaced the base tier function' }
@@ -2247,15 +2281,17 @@ function Test-S3SlotFixture {
         )) { if ((Test-S3SlotHeldFailure $case.failure $case.windows) -ne $case.held) { throw "slot failure classification is wrong for $($case.failure.GetType().Name) '$($case.failure.Message)'" } }
         if ($IsWindows) {
             # A validation bound to the kill-on-close job takes its children down when killed.
-            $source = "`$ErrorActionPreference = 'Stop'; . '$((Join-Path $PSScriptRoot 'harness-state.ps1').Replace("'", "''"))'; Enable-ProcessTreeKillOnExit 3> `$null; if (-not `$script:ProcessTreeJob) { throw 'not bound' }; [Console]::Out.WriteLine('REUSE ' + `$env:MSBUILDDISABLENODEREUSE); `$start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id `$PID).Path); `$start.UseShellExecute = `$false; foreach (`$a in @('-NoProfile', '-Command', 'Start-Sleep 600')) { `$start.ArgumentList.Add(`$a) }; `$child = [Diagnostics.Process]::Start(`$start); [Console]::Out.WriteLine('CHILD ' + `$child.Id); [Console]::Out.Flush(); Start-Sleep 600"
+            $source = "`$ErrorActionPreference = 'Stop'; . '$((Join-Path $PSScriptRoot 'harness-state.ps1').Replace("'", "''"))'; Enable-ProcessTreeKillOnExit 3> `$null; if (-not `$script:ProcessTreeJob) { throw 'not bound' }; [Console]::Out.WriteLine('REUSE ' + `$env:MSBUILDDISABLENODEREUSE + ' ' + `$env:DOTNET_CLI_USE_MSBUILD_SERVER); `$start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id `$PID).Path); `$start.UseShellExecute = `$false; foreach (`$a in @('-NoProfile', '-Command', 'Start-Sleep 600')) { `$start.ArgumentList.Add(`$a) }; `$child = [Diagnostics.Process]::Start(`$start); [Console]::Out.WriteLine('CHILD ' + `$child.Id); [Console]::Out.Flush(); Start-Sleep 600"
             $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
             $start.UseShellExecute = $false; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
+            # The child must set the variables itself (this process may already be bound).
+            foreach ($name in @('MSBUILDDISABLENODEREUSE', 'DOTNET_CLI_USE_MSBUILD_SERVER')) { $null = $start.Environment.Remove($name) }
             foreach ($argument in @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($source)))) { $start.ArgumentList.Add($argument) }
             $bound = [Diagnostics.Process]::Start($start)
             $holders.Add($bound)
             $errors = $bound.StandardError.ReadToEndAsync()
             $reuse = $bound.StandardOutput.ReadLineAsync()
-            if (-not $reuse.Wait(120000) -or "$($reuse.Result)" -cne 'REUSE 1') { try { $bound.Kill($true) } catch { }; throw "a bound validation did not disable MSBuild node reuse: $($reuse.Result) $($errors.GetAwaiter().GetResult())" }
+            if (-not $reuse.Wait(120000) -or "$($reuse.Result)" -cne 'REUSE 1 0') { try { $bound.Kill($true) } catch { }; throw "a bound validation did not disable MSBuild node reuse: $($reuse.Result) $($errors.GetAwaiter().GetResult())" }
             $line = $bound.StandardOutput.ReadLineAsync()
             if (-not $line.Wait(120000) -or "$($line.Result)" -notmatch '^CHILD (?<pid>\d+)$') { try { $bound.Kill($true) } catch { }; throw "the bound validation did not start its child: $($line.Result) $($errors.GetAwaiter().GetResult())" }
             $grandchild = Get-Process -Id ([int] $Matches.pid)

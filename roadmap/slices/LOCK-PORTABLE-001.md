@@ -19,19 +19,33 @@ machine.
 
 ## Why now
 
-`Loader.lockBytes` (Buk.Project) writes the host target triple and a toolchain
-identity (`dotnet-…|llvm-…|linker:<SHA-256 of the host linker>`). A tracked lock
-therefore differs on every host and every linker update. HARNESS-HARDEN-001 had
-to make the dogfood tests build private copies, and limit `lock-check` to the
-S3 host, because `build --locked` cannot pass anywhere else.
+A tracked lock differs on every host and every linker update. Host facts enter
+it in three places:
+- `Loader.lockBytes` (Buk.Project) writes the top-level `target` and
+  `toolchain` fields (`dotnet-…|llvm-…|linker:<SHA-256 of the host linker>`).
+- Every per-package and dependency `identity` it writes is the snapshot
+  identity. That hash covers the target triple, the profile and the toolchain
+  identity, next to the manifest, source, dependency and native identities.
+- System native resource identities hash `{toolchain}|{target}|{name}`.
+
+HARNESS-HARDEN-001 had to make the dogfood tests build private copies, and
+limit `lock-check` to the S3 host, because `build --locked` cannot pass
+anywhere else.
 
 ## Scope
 
 1. **Lock contents (decision LP1).** A tracked lock records:
    - the package graph;
    - manifest and source hashes;
-   - package and dependency identities;
+   - a host-independent **lock identity** for each package and dependency;
    - the target and profile only where a package pins them.
+
+   Buk.Project computes the lock identity from manifest, source, dependency
+   lock identities and host-independent native facts. It is a separate value
+   from the snapshot/build identity, which keeps hashing target, profile and
+   toolchain: authority grants (decision F3) and compilation caches
+   (LibraryCompilationMemo) bind that identity and must keep invalidating on
+   a toolchain change.
 
    Toolchain and host facts move to the build cache and the S3 receipt, where
    they already belong for evidence: the linker SHA-256, the dotnet and LLVM
@@ -57,7 +71,8 @@ S3 host, because `build --locked` cannot pass anywhere else.
 - `build --locked` passes on both.
 - `lock-check` is a host-independent comparison.
 - A toolchain change (for example a new linker binary) no longer rewrites
-  tracked locks.
+  tracked locks. Every recorded lock identity stays unchanged, while grants
+  and compilation caches still invalidate.
 - Hostile cases, each proven by a test:
   - a lock that carries host facts is refused;
   - a changed source hash is stale on every host;
