@@ -412,7 +412,7 @@ artifact and source-free consumer.
 
 ### Task 3.3 — Implement packaging artifacts
 
-- Finish `pwsh ./tools/buk.ps1 package` as the one packaging entry point.
+- Finish `bukc package` as the one packaging entry point.
 - Package the exact public projection, target companions, native link inputs,
   metadata, licenses/declared files, and reproducibility identity required by
   the frozen owner.

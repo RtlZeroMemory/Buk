@@ -1,10 +1,10 @@
 # Risk-tiered slice reviews
 
 **Owner direction, 24 September 2026 (decision W1).** Review depth follows risk.
-The harness mode is `tiered` (`development/agent-workflow-profiles.json`).
-It computes the minimum tier from the changed paths; a slice may declare a
-higher tier but never a lower one. Historical `strict` (three reviewers for
-every slice, S13–S20) and `deferred-combined` receipts remain valid history.
+Tiered review is the only review mode the harness admits. It computes the
+minimum tier from the changed paths; a slice may declare a higher tier but never
+a lower one. Receipts from the retired `strict` and `deferred-combined` modes
+remain history and cannot be published.
 
 ## Tiers
 
@@ -16,7 +16,15 @@ every slice, S13–S20) and `deferred-combined` receipts remain valid history.
 
 The exact patterns live in `Get-ReviewTier` in `tools/harness-state.ps1`. That
 function is the single owner. Change the patterns there and in this table
-together.
+together. C paths match case-insensitively, so a spelling variant cannot lower
+the tier. A requires every changed path to qualify, matched case-sensitively: a
+`.md` file outside `language/` and `std/`, or a path under `tests/`, `roadmap/`
+or `.claude/`, or one of `status/project-state.json`,
+`status/language-capabilities.json`, `status/stdlib-capabilities.json`,
+`status/compiler-architecture.json` and `CONTEXT.md`. The MIR owners are the
+files whose names start with `MirBorrow`, `Relations`, `MirRelationInference`,
+`MirAsync` or `MirAdmission`. The changed paths are the full base-to-tree diff
+without rename detection, so a moved file counts at both paths.
 
 The **pre-review** (tier B) happens once the slice's design and first vertical
 path work, before the remaining breadth is built. It asks: "is this the right
@@ -90,14 +98,39 @@ human reviewers are all valid; the report must name the real reviewer.
 
 ## Attestation format
 
-`buk.review.v1` JSON, read by `Read-TieredReviewEvidence` in
+`buk.review.v1` JSON, admitted by `Read-ReviewEvidence` in
 `tools/harness-state.ps1`. The template is in the `buk-review` skill
-(`.claude/skills/buk-review/SKILL.md`). Required fields:
-- `tier`;
-- the candidate identity triple;
-- `paths` (the complete changed tree);
-- `reviews[]` (reviewer, verdict `clear`, lenses, report path, standards with
-  SHA-256);
-- `preReview` for tier B;
-- `unresolvedConfirmedFindings: []`;
-- `evidenceClaims` for capability-state or evidence changes.
+(`.claude/skills/buk-review/SKILL.md`). The harness rejects the attestation
+unless:
+- `schemaVersion` is `buk.review.v1` and `profile` is the validated profile;
+- `baseIdentity`, `trackedContentDigest` and `treeIdentity` equal the candidate
+  (`identity` prints them) and `goal` is nonempty;
+- `paths` lists exactly the changed paths (no more, no fewer);
+- `tier` is the string `A`, `B` or `C` and not below the computed tier;
+- `reviews[]` has at least 1 (A, B) or 3 (C) entries with that many distinct
+  `reviewer` names;
+- tier B has `preReview { reviewer, report }` with a nonempty report. A
+  `preReview` on tier A or C is optional and checked the same way when present;
+- the reviews' lenses together include `correctness` and `architecture`, plus
+  `buk-source-ergonomics` when a changed path is Buk source (`.buk`), under
+  `language/`, `std/` or `dogfood/`, `AGENTS.md`, `AI.md`, a Buk code standard,
+  the `buk-stdlib` skill or a source-ergonomics/design-improvements document,
+  plus `harness` when a path is under `tools/` or starts with
+  `development/agent-workflow` (including the profiles) or
+  `development/validation-policy`;
+- `unresolvedConfirmedFindings` is present and empty;
+- every review has verdict `clear`, a nonempty `report` file, the exact
+  lenses `spec-alignment`, `strategic-maintainability` and `test-adequacy`, and
+  `standards` naming exactly the required standards, each with `applied: true`
+  (a Boolean) and its current lowercase SHA-256. Both Buk standards are always
+  required; `development/fsharp-code-standards.md` is also required when an
+  `.fs`, `.fsi`, `.fsx` or `.fsproj` file or that standard changed.
+
+The receipt records the hashes of the attestation, every report and the
+pre-review. `validate` re-admits the attestation after the profile ran, and
+`land`/`publish` re-admit it against the receipt identity; any changed file or
+standard rejects the receipt.
+
+When a capability state or evidence ID is new relative to the base, an
+`evidenceClaims` entry must name exact test names that passed in that S3 (see
+the [validation policy](validation-policy.md#settled-review-and-publication)).

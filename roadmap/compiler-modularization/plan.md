@@ -586,9 +586,9 @@ Profiles in the table are from the inspected harness. The executor must resolve 
 Expected command forms, using the supported entry point:
 
 ```powershell
-pwsh ./tools/buk.ps1 status
+pwsh ./tools/buk.ps1 context
 pwsh ./tools/buk.ps1 identity
-pwsh ./tools/buk.ps1 check -Stage S0
+pwsh ./tools/buk.ps1 check
 pwsh ./tools/buk.ps1 test -Filter '<existing test filter for the moved invariant>'
 pwsh ./tools/buk.ps1 validate -Profile <selected-profile> -ReviewReport .buk/reviews/<slice>/review.json
 pwsh ./tools/buk.ps1 publish -Receipt <real-emitted-receipt.json> -Message '<completed architectural outcome>'

@@ -294,24 +294,24 @@ pwsh ./tools/buk.ps1 test -FullSuite
 pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Filter 'Category=HirVerifier'
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
-pwsh ./tools/buk.ps1 check -Stage S0
-pwsh ./tools/buk.ps1 check -Stage S1
+pwsh ./tools/buk.ps1 test -Affected
+pwsh ./tools/buk.ps1 check
 ```
 
-A publication profile still executes the full suite once. HIR/MIR/LLVM/Dogfood
-steps then list the matching tests and require those exact names in the
-full-suite TRX instead of compiling and running them again. Coverage, failure
-propagation and TRX provenance stay the same; only redundant execution is
-removed. Isolated category runs still execute when there is no prior unfiltered
-suite in that profile.
+A publication profile executes the full suite once; its TRX, which must contain
+no failed, aborted or timed-out result, is the test evidence for every category,
+including the HIR/MIR/LLVM verifier and Dogfood tests.
 
-An ordinary `test` call requires a `-Filter`, `-Slice`, or explicit `-FullSuite`.
+An ordinary `test` call requires `-Affected`, a `-Filter`, `-Slice`, or explicit `-FullSuite`.
+`-Affected` maps the paths changed since the merge-base with `origin/main` to
+filters through `development/test-affinity.json`; documentation-only changes run
+nothing, and a path no rule can narrow needs `-AllowFullSuite`.
 Use the smallest test that distinguishes an edit, then an affected interaction
 matrix at a coherent checkpoint. The harness verifies content and Release outputs
 before reuse: documentation edits reuse compilation, a test-source edit rebuilds
 the test project, and changed project references rebuild affected dependents.
-Runtime-read inputs still invalidate test evidence. The final strict profile
-does its complete settled qualification once.
+Runtime-read inputs still invalidate test evidence. The terminal profile does
+its complete settled qualification once.
 
 
 ## Tooling product acceptance
