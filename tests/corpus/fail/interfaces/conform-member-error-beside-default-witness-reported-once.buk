@@ -1,7 +1,7 @@
 // corpus: fail
 // expect-error: SEM100 @ 13:1
-// A default-witness conformance is fulfilled only by the second fulfillment
-// pass; a member error in another conformance is still reported once.
+// A member error beside a default-witness conformance (fulfilled only by the
+// second fulfillment pass) is reported once. Run tests cover the witness.
 module Main;
 @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; }
 func Through[T](take value: T, using cleanup: Cleanup[T]): i32 {

@@ -75,8 +75,12 @@ reports two diagnostics on the previous compiler:
 - contract-changing specialization (SEM296);
 - missing prerequisite (SEM187);
 - a member error beside a `@default_noop` witness that only the second pass
-  fulfills (SEM100). When IFACE-GENERIC-001
-lands, its `generic-method-conform-*` fail cases list a single SEM100.
+  fulfills (SEM100).
+
+The existing default-witness, finite-scalar and specialization run tests cover
+second-pass fulfillment itself. Whichever of this slice and IFACE-GENERIC-001
+lands second reduces that slice's `generic-method-conform-*` fail cases to a
+single SEM100.
 
 ## Documents and ledgers to update
 
