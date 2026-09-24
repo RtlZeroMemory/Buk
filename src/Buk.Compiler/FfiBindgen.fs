@@ -809,12 +809,19 @@ module FfiBindgen =
                     else
                         value
 
+                // A grant is target-specific; name the target unless it is the host default
+                // that `bukc authority grant` selects without the flag.
+                let targetArguments =
+                    match Target.admittedHost () with
+                    | Ok host when host.Triple = root.Target.Triple -> []
+                    | _ -> [ "--target"; root.Target.Triple ]
+
                 let command =
                     String.concat
                         " "
                         ("bukc authority grant"
-                         :: quote root.ManifestPath
-                         :: (packages |> List.map quote))
+                         :: targetArguments
+                         @ quote root.ManifestPath :: (packages |> List.map quote))
 
                 let reasons = String.concat ", " missing.Reasons
                 let first = diagnostics |> Diagnostics.order |> List.head

@@ -90,7 +90,9 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt path printed by validate>
   - have reviewers re-acknowledge (only the surfaces the rebase touched);
   - validate again.
 
-  Never force-push.
+  After rebasing your own `slice/<id>` branch, update its remote copy with
+  `git push --force-with-lease` (the command `land` prints). Never force-push
+  `main` or anyone else's branch.
 
 ## 7. Report
 

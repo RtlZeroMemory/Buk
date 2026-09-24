@@ -21,15 +21,27 @@ to `origin/main`:
 
 - roadmap, decision log, slice specifications, CONTEXT.md/CLAUDE.md/AGENTS.md,
   Claude Code skills and reviewer agent;
-- harness: git-aware enumeration, build-stamp fix, incremental S0, `clean`,
-  risk-tiered review mode, branch/PR slice flow (`slice-start`, `slice-pr`,
-  `land`), `test -Affected`, `context`, `help`, S3 slimming;
+- harness: git-aware enumeration, incremental `build` (`build -Full` for the
+  authoritative rebuild), `clean`, tiered-only review, branch/PR slice flow
+  (`slice-start`, `slice-pr`, `land`), `test -Affected`, `context`, `help`,
+  concurrent S3 checks, four profiles instead of seventeen, and consolidation
+  from 4,848 to 3,190 lines (the retired `sync`, `stale-contracts`,
+  `design-reference-integrity` and thin `bukc` wrappers are gone; link checks
+  run inside `truth`);
 - tests: rebalanced xUnit collections, artifact retention, file-based corpus
   runner (`tests/corpus/`);
-- compiler: human diagnostics (path:line:col, expected/found types, cascade
-  suppression), order-independent CLI parsing, missing-authority-grant
-  diagnostic, complete structural fingerprints, spelling-dispatch fix, relaxed
-  numeric-literal policy (D5), in-process library compilation memo.
+- compiler: human diagnostics (`path:line:col` with source excerpts, JSON
+  output, expected/found types, cascade suppression), order-independent CLI
+  parsing with exit 64 for usage errors, the PRJ032 missing-authority-grant
+  diagnostic, complete structural fingerprints (the `%A` truncation bug is
+  fixed), resolve-before-intrinsic dispatch (user methods named `Nullable`,
+  `IsNotNull`… no longer hijacked), relaxed numeric-literal policy (D5), a
+  pipe-deadlock fix for child processes, opt-in LLVM verify-each, and an
+  in-process library compilation memo (repeat builds of Rift in one process:
+  about 8–9 s → 2.5–3 s).
+
+DIAG-001 (the first diagnostics step) is therefore complete; DIAG-002 carries
+the remaining diagnostics work.
 
 The exact delivered scope is recorded in the reconciliation commit messages.
 
