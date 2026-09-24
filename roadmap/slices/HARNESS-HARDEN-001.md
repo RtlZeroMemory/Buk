@@ -68,8 +68,13 @@ deferred, and the harness gaps that wave 1 exposed.
      fails with "settled identity changed".
    - The harness `native-run` step builds `tests/fixtures/native-spine/basic`
      in place the same way.
-   - Build tracked manifests with `--locked` (`Service.buildLocked`). Drift
-     then fails with a message that names the regeneration command.
+   - No test, measurement or validation writes a tracked file:
+     - the dogfood tests build private copies of `lib/` and the package;
+     - `native-run` builds with `--locked`;
+     - `bukc measure native` never writes a lock.
+
+     Tracked locks record the host target and toolchain, so they are not
+     portable (LOCK-PORTABLE-001).
 10. **Stale tracked locks.**
     - A read-only `bukc resolve --locked <buk.toml>` verifies a lock without
       writing it.
@@ -98,6 +103,9 @@ deferred, and the harness gaps that wave 1 exposed.
 13. **HARNESS-TRAIN-001 spec.** Write the merge-train spec from the approved
     design and add it to the lane H row after this slice. Its implementation
     is out of scope.
+14. **LOCK-PORTABLE-001 spec.** Write the follow-up spec that removes host facts
+    from tracked locks (decision LP1), and add it to lane L1 after
+    MODULES-003.
 
 ## Acceptance
 
@@ -115,4 +123,6 @@ deferred, and the harness gaps that wave 1 exposed.
   as well.
 - `CONTEXT.md`, the `buk-slice` skill and `status/project-state.json`.
 - `roadmap/roadmap.md`, `roadmap/slices/README.md`: the lane H row.
-- `development/decision-log.md`: HH1–HH4.
+- `development/decision-log.md`: HH1–HH4, LP1.
+- `compiler/services-tooling.md`, `language/modules-packages.md`: `resolve --locked`
+  and measurement never writing the lock.

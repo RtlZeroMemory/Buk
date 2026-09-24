@@ -103,8 +103,10 @@ Hostile self-tests:
   for an interaction;
 - red S3 never moves `main`.
 
-The train must have landed at least two real slices in one S3 before the
-spec is marked landed.
+An end-to-end fixture train (two fixture slices on a fixture origin, one
+combined fixture S3, landing both with commits preserved) passes in
+`harness-test`. The train itself lands solo (item 6). The lane H writer then
+records the first real train of two or more slices in the roadmap.
 
 ## Documents and ledgers to update
 

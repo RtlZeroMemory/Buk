@@ -49,12 +49,16 @@ worktree of the clone shares.
   (default 240; 0 refuses at once). `slot` prints the current holder.
 - Separate clones on one machine are not serialized. Use one clone with
   worktrees per machine.
-- The slot follows the `validate` process, not its children. On Windows a
-  validation holding the slot binds itself and every process it starts to a
-  kill-on-close job, so killing `validate` also stops its suite. Elsewhere,
-  and for a `linux-native` container, stopping a validation means stopping
-  its whole process tree; otherwise an orphaned suite keeps running after the
-  slot is free.
+- The slot follows the `validate` process, not its children.
+- On Windows, a validation holding the slot binds itself and every process it
+  starts to a kill-on-close job, so killing `validate` also stops its suite.
+  A `land -Rebase` binds itself the same way before it continues. The job
+  also ends every descendant when the validation exits normally, so a bound
+  validation disables MSBuild node reuse and starts no shared build server
+  that other lanes could pick up.
+- Elsewhere, and for a `linux-native` container, stopping a validation means
+  stopping its whole process tree. Otherwise an orphaned suite keeps running
+  after the slot is free.
 - The holder record is informational. A reader holding it open never fails an
   acquisition or a release; the harness logs the skipped record update
   instead.
@@ -110,8 +114,10 @@ every Release output byte and the toolchain. Unsupported MSBuild imports,
 targets, conditions, wildcards and response files are refused. Every project,
 explicit MSBuild item and existing shared or restore input
 (`Directory.Build.*`, `Directory.Packages.props`, `packages.lock.json`,
-`global.json`, `NuGet.Config`) must be a tracked or unignored file; a
-Git-ignored input is refused. Content and
+`global.json`, and a `NuGet.Config` on any project's ancestor chain) must be a
+tracked or unignored file; a Git-ignored input is refused. A `<project>.user`
+file, which MSBuild imports automatically, is refused like a response
+file. Content and
 output bytes, never timestamps, authorize reuse. Changed project inputs rebuild
 that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
@@ -144,14 +150,25 @@ schemas cannot be published.
 
 ## Tracked locks
 
-Tests and validation never write tracked files. The repository builds tracked
-manifests (the dogfood programs, the native-spine fixture) with `--locked`, so a
-stale lock fails with the regeneration command instead of being rewritten.
+Tests, measurements and validation never write tracked files.
+- The dogfood tests build private copies of `lib/` and the package, laid out
+  as in the repository.
+- The `native-run` step builds its tracked fixture with `--locked`.
+- `bukc measure native` never writes a lock.
 
-Every tracked `buk.lock` must equal the graph its manifest resolves to. The
-read-only `bukc resolve --locked <buk.toml>` checks one lock. `locks` checks
-every tracked lock, and `locks -Apply` regenerates the stale ones. `check` and
-the building profiles' concurrent `lock-check` step run the same verification.
+Every tracked `buk.lock` must equal the graph its manifest resolves to.
+- The read-only `bukc resolve --locked <buk.toml>` checks one lock.
+- `locks` checks every tracked lock, and `locks -Apply` regenerates the stale
+  ones.
+- `check` and the building profiles' concurrent `lock-check` step run the same
+  verification. They report a compiler failure that is not a missing or stale
+  lock (PRJ023/PRJ024) as itself.
+
+Tracked locks record the host target and toolchain, including the linker's
+identity, so they are verifiable only on the host that recorded them: the S3
+host. The dogfood tests therefore never depend on them, and the Linux lane
+never checks them. LOCK-PORTABLE-001 owns moving host facts out of tracked
+locks.
 
 A change to a Std package's source changes the identity that every dependent
 lock records, so such a slice regenerates the locks (`locks -Apply`) in the
@@ -217,7 +234,8 @@ push after a failure.
 
 `check` and the `diff-check` step reject whitespace errors in the worktree,
 in the index and in the committed work since `merge-base(HEAD, origin/main)`,
-on any branch.
+on any branch. Without `refs/remotes/origin/main`, only the worktree and the
+index are checked, with a warning.
 
 `land` requires a clean named slice branch whose merge-base with freshly
 fetched `origin/main` is the receipt base and equals `origin/main`, the exact

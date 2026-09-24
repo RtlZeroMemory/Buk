@@ -211,7 +211,7 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 | `build` | `<buk.toml>` | **`--out <directory>`**, `--profile`, `--locked` |
 | `measure native` | `<buk.toml>` | **`--out <sample.json>`**, `--profile`, `--build-out <directory>` |
 | `measure session` | `<buk.toml>` | **`--out <sample.json>`** |
-| `resolve` | `<buk.toml>` | `--profile` |
+| `resolve` | `<buk.toml>` | `--profile`, `--locked` |
 | `package` | `<buk.toml>` | **`--out <archive.zip>`**, `--profile` |
 | `emit hir`, `emit mir`, `emit c-header` | `<buk.toml>` | none |
 | `emit llvm` | `<buk.toml>` | `--profile`, `--raw` (requires `--profile`) |

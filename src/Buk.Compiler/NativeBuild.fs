@@ -7,6 +7,7 @@
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
+// Only `build` and `resolve` write buk.lock; `--locked` modes and measurement verify or ignore it, never rewrite it.
 namespace Buk.Compiler
 
 open System
@@ -275,9 +276,10 @@ module internal NativeBuild =
     let resolvePackages manifestPath =
         resolvePackagesWithOptimization "baseline" manifestPath
 
-    // Read-only lock check (`bukc resolve --locked`): the lock must equal the resolved
-    // graph byte for byte; nothing is written, so a stale tracked lock is reported, not repaired.
-    let verifyLockWithOptimization profile manifestPath =
+    // The one locked-mode owner: the session whose lock equals the resolved graph byte for
+    // byte (PRJ023 missing, PRJ024 stale). Nothing is written, so a stale lock is reported,
+    // never repaired; `resolve --locked` stops here and `build --locked` builds the session.
+    let private lockedSession profile manifestPath =
         loaderProfile profile
         |> Result.bind (fun selected ->
             createSessionWithLoaderProfile
@@ -285,25 +287,20 @@ module internal NativeBuild =
                 QueryLimits.defaults
                 manifestPath
                 selected)
-        |> Result.bind (fun (session, _) ->
+        |> Result.bind (fun ((session, _) as resolved) ->
             Loader.verifyLock session.Snapshot
+            |> Result.map (fun path -> resolved, path)
             |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics))
+
+    let verifyLockWithOptimization profile manifestPath =
+        lockedSession profile manifestPath |> Result.map snd
 
     let verifyLock manifestPath =
         verifyLockWithOptimization "baseline" manifestPath
 
     let buildLockedWithOptimization profile manifestPath outputDirectory =
-        loaderProfile profile
-        |> Result.bind (fun selected ->
-            createSessionWithLoaderProfile
-                System.Threading.CancellationToken.None
-                QueryLimits.defaults
-                manifestPath
-                selected
-            |> Result.bind (fun ((session, _) as resolved) ->
-                Loader.verifyLock session.Snapshot
-                |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
-                |> Result.bind (fun _ -> buildWithSession (Ok resolved) false outputDirectory)))
+        lockedSession profile manifestPath
+        |> Result.bind (fun (resolved, _) -> buildWithSession (Ok resolved) false outputDirectory)
 
     let buildLocked manifestPath outputDirectory =
         buildLockedWithOptimization "baseline" manifestPath outputDirectory
@@ -488,7 +485,8 @@ module internal NativeBuild =
             write "error" (compilerFailureText failure) "" None
             Error failure
         | Ok resolved ->
-            match buildWithSessionMeasured LibraryCompilationMemo.shared (Ok resolved) true outputDirectory true with
+            // A measurement never writes the lock: measured manifests are often tracked fixtures.
+            match buildWithSessionMeasured LibraryCompilationMemo.shared (Ok resolved) false outputDirectory true with
             | Ok(artifact, queries) ->
                 let evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath jsonPath)
 

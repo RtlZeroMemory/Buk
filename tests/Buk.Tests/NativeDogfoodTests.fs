@@ -4,7 +4,7 @@
 // Consumes public Std packages and Rift/Weave/bsum dogfood.
 // Why and how:
 // Published package trees use unique roots under the current worktree. Class-level Slice traits select product filters without replacing Category traits.
-// Tracked dogfood manifests build with their committed lock (--locked) and never rewrite it.
+// Tracked dogfood packages build from private copies; no test reads or writes a tracked lock.
 namespace Buk.Tests
 
 open System
@@ -23,17 +23,31 @@ open Xunit
 
 [<Trait("Slice", "stdlib")>]
 type NativeDogfoodTests() =
-    // Tests never write tracked files: a repository manifest builds against its committed
-    // lock, so identity drift fails here with the regeneration command instead of
-    // silently rewriting dogfood/*/buk.lock.
-    static let buildTracked manifest output =
-        match Service.buildLocked manifest output with
-        | Ok artifact -> artifact
-        | Error problem ->
-            failwithf
-                "%s did not build against its tracked buk.lock (regenerate stale locks with: pwsh ./tools/buk.ps1 locks -Apply): %A"
-                manifest
-                problem
+    // Tests never read or write a tracked lock: a dogfood package builds from a private copy
+    // of lib/ and the package, laid out as in the repository so its relative dependency
+    // paths resolve unchanged. Tracked locks record the host target and toolchain
+    // (decision HH2), so building in place would rewrite them, or fail --locked, on
+    // another host; lock currency is the harness lock-check's concern.
+    static let copyTrackedPackage (repository: string) (package: string) =
+        let root = Helpers.testArtifactRoot ("tracked-" + Path.GetFileName package)
+
+        let copy (source: string) (target: string) =
+            for file in Directory.GetFiles(source, "*", SearchOption.AllDirectories) do
+                let relative = Path.GetRelativePath(source, file)
+
+                let generated =
+                    relative.Split([| '\\'; '/' |])
+                    |> Array.exists (fun part -> part = ".buk" || part = "bin" || part = "obj")
+
+                if not generated && Path.GetFileName file <> "buk.lock" then
+                    let destination = Path.Combine(target, relative)
+                    Directory.CreateDirectory(Path.GetDirectoryName destination) |> ignore
+                    File.Copy(file, destination)
+
+        copy (Path.Combine(repository, "lib")) (Path.Combine(root, "lib"))
+        let packageRoot = Path.Combine(root, package)
+        copy (Path.Combine(repository, package)) packageRoot
+        Path.Combine(packageRoot, "buk.toml")
 
     // Rift is a multi-module package: every member file is copied beside its entry.
     static let copyRiftSources repository root =
@@ -317,14 +331,13 @@ path = "vendor/short{extension}"
 
         Directory.CreateDirectory root |> ignore
 
-        Service.grantResolvedAuthority
-            (Path.Combine(repository, "dogfood", "Rift", "buk.toml"))
-            Helpers.platformAuthorityPackages
+        let manifest = copyTrackedPackage repository "dogfood/Rift"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
         |> Helpers.get
         |> ignore
 
-        let artifact =
-            buildTracked (Path.Combine(repository, "dogfood", "Rift", "buk.toml")) (Path.Combine(root, "out"))
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
 
         let sourceFree = Path.Combine(root, "source-free")
         Directory.CreateDirectory sourceFree |> ignore
@@ -460,14 +473,13 @@ path = "vendor/short{extension}"
 
         Directory.CreateDirectory root |> ignore
 
-        Service.grantResolvedAuthority
-            (Path.Combine(repository, "dogfood", "Weave", "buk.toml"))
-            Helpers.platformAuthorityPackages
+        let manifest = copyTrackedPackage repository "dogfood/Weave"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
         |> Helpers.get
         |> ignore
 
-        let artifact =
-            buildTracked (Path.Combine(repository, "dogfood", "Weave", "buk.toml")) (Path.Combine(root, "out"))
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
 
         let sourceFree = Path.Combine(root, "source-free")
         Directory.CreateDirectory sourceFree |> ignore
@@ -524,14 +536,14 @@ path = "vendor/short{extension}"
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``bsum summarizes csv, tsv and log files with aligned golden tables``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-        let manifest = Path.Combine(repository, "dogfood", "bsum", "buk.toml")
+        let manifest = copyTrackedPackage repository "dogfood/bsum"
         let root = Helpers.testArtifactRoot "bsum"
 
         Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
         |> Helpers.get
         |> ignore
 
-        let artifact = buildTracked manifest (Path.Combine(root, "out"))
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
 
         let sourceFree = Path.Combine(root, "source-free")
         Directory.CreateDirectory sourceFree |> ignore
@@ -553,7 +565,7 @@ path = "vendor/short{extension}"
                 StableKey.create name |> Helpers.get, bundle, declarations)
 
         let bsumSources =
-            let source = Path.Combine(repository, "dogfood", "bsum")
+            let source = Path.GetDirectoryName manifest
 
             Directory.GetFiles(Path.Combine(source, "src"), "*.buk")
             |> Array.map (fun path ->
@@ -936,44 +948,3 @@ export func Main(): i32
         let standardError = child.StandardError.ReadToEnd()
         child.WaitForExit()
         Assert.Equal((42, "value=-7é\nout\n", "value=12é\nerr\n"), (child.ExitCode, standardOutput, standardError))
-
-    // HARNESS-HARDEN-001: a tracked manifest whose lock went stale fails the build with the
-    // regeneration command and keeps the lock bytes; the old in-place build rewrote them.
-    [<Fact; Trait("Category", "Dogfood")>]
-    member _.``tracked builds fail on a stale lock without rewriting it``() =
-        let root = Helpers.testArtifactRoot "tracked-lock"
-        let library = Path.Combine(root, "numbers")
-        let app = Path.Combine(root, "app")
-        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
-
-        File.WriteAllText(
-            Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"numbers\"\nkind = \"library\"\nroot = \"src\"\n"
-        )
-
-        let librarySource = Path.Combine(library, "src", "numbers.buk")
-        File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 { return 42; }\n")
-        let manifest = Path.Combine(app, "buk.toml")
-
-        File.WriteAllText(
-            manifest,
-            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nnumbers = { path = \"../numbers\" }\n"
-        )
-
-        File.WriteAllText(
-            Path.Combine(app, "src", "main.buk"),
-            "module Main;\nimport Numbers.{Answer};\nexport func Main(): i32 { return Answer(); }\n"
-        )
-
-        let lock = Service.resolvePackages manifest |> Helpers.get
-        let written = File.ReadAllBytes lock
-        buildTracked manifest (Path.Combine(root, "out")) |> ignore
-        File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 { return 43; }\n")
-
-        let failure =
-            Assert.ThrowsAny<exn>(fun () -> buildTracked manifest (Path.Combine(root, "stale")) |> ignore)
-
-        Assert.Contains("locks -Apply", failure.Message)
-        Assert.Contains("PRJ024", failure.Message)
-        Assert.Equal<byte[]>(written, File.ReadAllBytes lock)

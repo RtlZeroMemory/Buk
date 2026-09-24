@@ -319,10 +319,14 @@ function Test-S3SlotHeldFailure([Exception] $Failure, [bool] $Windows = $IsWindo
 # Windows: binds this process and every process it starts to a kill-on-close job, so
 # killing a validation that holds the slot also stops its suite (dotnet test,
 # testhost, profile-step children) instead of leaving it running after the slot
-# frees. Best-effort: a host that refuses nested jobs keeps the documented
-# "stop the whole process tree" rule. No-op elsewhere.
+# frees. MSBuild node reuse is disabled first: a reusable node started inside the
+# job would serve other lanes' builds and die with this process. Best-effort: a
+# host that refuses nested jobs keeps the documented "stop the whole process
+# tree" rule. No-op elsewhere.
 function Enable-ProcessTreeKillOnExit {
     if (-not $IsWindows -or $script:ProcessTreeJob) { return }
+    $env:MSBUILDDISABLENODEREUSE = '1'
+    $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
     try {
         if (-not ('Buk.Harness.KillOnCloseJob' -as [type])) {
             Add-Type -TypeDefinition @'
@@ -452,6 +456,8 @@ function Get-BuildProjectGraph {
         if ($document.Project.Sdk -ne 'Microsoft.NET.Sdk' -or $document.SelectNodes('//Import|//Target|//UsingTask').Count -gt 0) { throw "unsupported MSBuild project behavior: $($project.FullName)" }
         $path = Get-RelativePath $project.FullName
         if (-not $candidate.Contains($path)) { throw "MSBuild project is not part of the candidate (Git-ignored or missing): $path" }
+        # MSBuild imports <project>.user automatically; like a response file, it is refused.
+        if (Test-Path -LiteralPath ($project.FullName + '.user')) { throw "unsupported MSBuild user file (imported automatically): $path.user" }
         $inputs = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
         [void] $inputs.Add($path)
         $references = [Collections.Generic.List[string]]::new()
@@ -501,7 +507,8 @@ function Get-BuildProjectGraph {
 # file on the ancestor chain of each project inside the repository. Such files
 # outside the repository, response files and shared imports/targets are refused.
 function Get-SharedBuildInputs($Projects) {
-    $names = @('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Directory.Solution.props', 'Directory.Solution.targets')
+    # NuGet also reads a NuGet.Config on the ancestor chain of each project.
+    $names = @('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Directory.Solution.props', 'Directory.Solution.targets', 'NuGet.Config')
     $paths = @('Buk.sln', 'global.json', 'NuGet.Config', '.config/dotnet-tools.json') + $names
     $paths += @(Get-ChildItem -LiteralPath $script:RepositoryRoot -File | Where-Object { $_.Extension -in @('.props', '.targets') } | ForEach-Object Name)
     $root = $script:RepositoryRoot.TrimEnd('\', '/')
@@ -874,15 +881,42 @@ function Get-ReviewTier([string[]] $ChangedPaths) {
     return 'A'
 }
 
-# The base commit's own tier for $Paths: its tools/harness-state.ps1 must define
-# exactly one Get-ReviewTier, which runs in an isolated scope; $null when the base
-# has no harness (a fixture repository).
+# Function definitions a script makes in its own scope. Fail closed: every
+# definition counts except one nested in another function or in a script block
+# invoked with `&` (a child scope). Top-level, statement-block, dot-sourced and
+# pipeline (ForEach-Object, .ForEach()) definitions all land in script scope.
+function Get-ScriptScopeFunctionDefinitions([Management.Automation.Language.Ast] $Ast) {
+    foreach ($definition in $Ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+        $inScope = $true
+        for ($node = $definition.Parent; $null -ne $node -and $node -ne $Ast; $node = $node.Parent) {
+            if ($node -is [Management.Automation.Language.FunctionDefinitionAst]) { $inScope = $false; break }
+            if ($node -is [Management.Automation.Language.ScriptBlockExpressionAst]) {
+                $command = $node.Parent
+                if ($command -is [Management.Automation.Language.CommandAst] -and $command.InvocationOperator -eq [Management.Automation.Language.TokenKind]::Ampersand -and $command.CommandElements[0] -eq $node) { $inScope = $false; break }
+            }
+        }
+        if ($inScope) { $definition }
+    }
+}
+
+# The base commit's own tier for $Paths: the one script-scope Get-ReviewTier of its
+# tools/harness-state.ps1 runs in a fresh runspace, so no candidate function can
+# shadow what it calls. $null only when the base has no harness file (a fixture
+# repository); an unreadable base fails.
 function Get-BaseReviewTier([string] $BaseIdentity, [string[]] $Paths) {
-    $source = try { Invoke-HarnessGit @('show', "${BaseIdentity}:tools/harness-state.ps1") } catch { return $null }
+    if (-not (Invoke-HarnessGit @('ls-tree', '--name-only', $BaseIdentity, '--', 'tools/harness-state.ps1')).Trim()) { return $null }
+    $source = Invoke-HarnessGit @('show', "${BaseIdentity}:tools/harness-state.ps1")
     $ast = [Management.Automation.Language.Parser]::ParseInput($source, [ref] $null, [ref] $null)
-    $definitions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ieq 'Get-ReviewTier' }, $true))
+    $definitions = @(@(Get-ScriptScopeFunctionDefinitions $ast).Where({ $_.Name -ieq 'Get-ReviewTier' }))
     if ($definitions.Count -ne 1) { throw "the base harness at $BaseIdentity does not define exactly one Get-ReviewTier" }
-    $tier = & ([scriptblock]::Create($definitions[0].Extent.Text + "`nGet-ReviewTier `$args[0]")) (, [string[]] @($Paths))
+    $shell = [PowerShell]::Create([Management.Automation.Runspaces.InitialSessionState]::CreateDefault2())
+    try {
+        $null = $shell.AddScript($definitions[0].Extent.Text).AddStatement().AddCommand('Get-ReviewTier').AddArgument([string[]] @($Paths))
+        $output = @($shell.Invoke())
+        if ($shell.HadErrors -or $output.Count -ne 1) { throw "the base Get-ReviewTier at $BaseIdentity failed: $(@($shell.Streams.Error) -join '; ')" }
+        $tier = $output[0].psobject.BaseObject
+    }
+    finally { $shell.Dispose() }
     if ($tier -isnot [string] -or $tier -cnotmatch '\A[ABC]\z') { throw "the base Get-ReviewTier at $BaseIdentity returned '$tier'" }
     return $tier
 }
@@ -1241,6 +1275,8 @@ function Invoke-RebaseStage([string] $ReceiptPath, $Receipt, [string] $Remote, [
         throw "$($_.Exception.Message) (the rebase was undone; $Branch is unchanged at $head)"
     }
     Write-Host "REBASED $Branch onto $Remote (patch identity $($proof.patchIdentity)); the landing continues in a harness process of the rebased tree. If it fails, the branch stays rebased: fix the cause and rerun land -Rebase -Receipt $ReceiptPath (git reset --hard $head restores the pre-rebase branch)."
+    # Killing this land must also stop a continuation that reruns the profile.
+    Enable-ProcessTreeKillOnExit
     & $script:LandContinuation $ReceiptPath $head
     return $null
 }
@@ -1683,7 +1719,8 @@ function Test-BuildStampFixture([string] $Root) {
             @{ file = 'src/Directory.Build.props'; content = '<Project><PropertyGroup><DefineConstants>FIXTURE</DefineConstants></PropertyGroup></Project>'; changes = 'sharedIdentity' },
             @{ file = 'src/Directory.Build.props'; content = '<Project><Import Project="extra.props" /></Project>'; expected = 'unsupported shared MSBuild behavior' },
             @{ file = 'src/Directory.Packages.props'; content = '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup></Project>'; changes = 'restoreInputIdentity' },
-            @{ file = 'src/Directory.Build.rsp'; content = '-p:DefineConstants=HIDDEN'; expected = 'unsupported MSBuild response file' }
+            @{ file = 'src/Directory.Build.rsp'; content = '-p:DefineConstants=HIDDEN'; expected = 'unsupported MSBuild response file' },
+            @{ file = 'src/NuGet.Config'; content = '<configuration />'; changes = 'restoreInputIdentity' }
         )) {
             $path = Set-FixtureFile $case.file $case.content
             if ($case.expected) { Assert-HarnessRejects $case.file $case.expected { Get-BuildInputFacts @(Get-BuildProjectGraph) } }
@@ -1693,8 +1730,12 @@ function Test-BuildStampFixture([string] $Root) {
         $null = Set-FixtureFile 'Directory.Build.props' '<Project><Import Project="extra.props" /></Project>'
         Assert-HarnessRejects 'shared import' 'unsupported shared MSBuild behavior' { Get-BuildInputFacts @(Get-BuildProjectGraph) }
         $null = Set-FixtureFile 'Directory.Build.props' '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+        # An auto-imported project user file is refused, tracked or ignored.
+        $user = Set-FixtureFile 'src/A/A.fsproj.user' '<Project><PropertyGroup><DefineConstants>INJECTED</DefineConstants></PropertyGroup></Project>'
+        Assert-HarnessRejects 'project user file' 'unsupported MSBuild user file (imported automatically): src/A/A.fsproj.user' { Get-BuildProjectGraph }
+        Remove-Item -LiteralPath $user
         # Ignored shared and restore inputs would build without being reviewed.
-        foreach ($case in @(@('src/Directory.Build.props', '<Project />'), @('src/A/packages.lock.json', '{}'), @('global.json', '{}'), @('NuGet.Config', '<configuration />'))) {
+        foreach ($case in @(@('src/Directory.Build.props', '<Project />'), @('src/A/packages.lock.json', '{}'), @('global.json', '{}'), @('NuGet.Config', '<configuration />'), @('src/NuGet.Config', '<configuration />'))) {
             $exclude = Set-FixtureFile '.git/info/exclude' "$($case[0])`n"
             $path = Set-FixtureFile $case[0] $case[1]
             Assert-HarnessRejects "ignored $($case[0])" "shared build or restore input is not part of the candidate (Git-ignored): $($case[0])" { Get-BuildInputFacts @(Get-BuildProjectGraph) }
@@ -1885,6 +1926,15 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
     Assert-HarnessRejects 'ambiguous base tier function' 'does not define exactly one Get-ReviewTier' { Get-EffectiveReviewTier $twoTiers @('roadmap/raised.md') }
     $badTier = New-FixtureCommit (New-FixtureTree "$head^{tree}" @{ 'tools/harness-state.ps1' = "function Get-ReviewTier { 'Z' }" }) $head 'Bad tier function'
     Assert-HarnessRejects 'invalid base tier' "returned 'Z'" { Get-EffectiveReviewTier $badTier @('roadmap/raised.md') }
+    # A test stub nested in a function is not the base's tier function.
+    $stubbed = New-FixtureCommit (New-FixtureTree "$head^{tree}" @{ 'tools/harness-state.ps1' = "function Get-ReviewTier([string[]] `$ChangedPaths) { return 'C' }`nfunction Test-Stub { function Get-ReviewTier { 'A' } }" }) $head 'Nested stub'
+    if ((Get-EffectiveReviewTier $stubbed @('roadmap/raised.md')) -cne 'C') { throw 'a nested test stub displaced the base tier function' }
+    # The base runs in a fresh runspace: a candidate function cannot shadow what it calls.
+    $piped = New-FixtureCommit (New-FixtureTree "$head^{tree}" @{ 'tools/harness-state.ps1' = "function Get-ReviewTier([string[]] `$ChangedPaths) { if (@(`$ChangedPaths | Where-Object { `$_ -like 'roadmap/*' }).Count) { 'C' } else { 'A' } }" }) $head 'Pipeline base tier'
+    function Where-Object { }
+    try { if ((Get-EffectiveReviewTier $piped @('roadmap/raised.md')) -cne 'C') { throw 'a candidate function shadowed the base tier function' } }
+    finally { Remove-Item -LiteralPath Function:\Where-Object }
+    Assert-HarnessRejects 'unreadable base' 'failed' { Get-EffectiveReviewTier ('0' * 40) @('roadmap/raised.md') }
     $bukOnly = @(Get-RequiredReviewStandards @('lib/Std.Kernel/src/kernel.buk'))
     foreach ($extension in @('fs', 'fsi', 'fsx', 'fsproj')) {
         if (@(Get-RequiredReviewStandards @("src/fixture.$extension")).Count -ne $bukOnly.Count + 1) { throw "F# standard not required for .$extension" }
@@ -2197,13 +2247,15 @@ function Test-S3SlotFixture {
         )) { if ((Test-S3SlotHeldFailure $case.failure $case.windows) -ne $case.held) { throw "slot failure classification is wrong for $($case.failure.GetType().Name) '$($case.failure.Message)'" } }
         if ($IsWindows) {
             # A validation bound to the kill-on-close job takes its children down when killed.
-            $source = "`$ErrorActionPreference = 'Stop'; . '$((Join-Path $PSScriptRoot 'harness-state.ps1').Replace("'", "''"))'; Enable-ProcessTreeKillOnExit 3> `$null; if (-not `$script:ProcessTreeJob) { throw 'not bound' }; `$start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id `$PID).Path); `$start.UseShellExecute = `$false; foreach (`$a in @('-NoProfile', '-Command', 'Start-Sleep 600')) { `$start.ArgumentList.Add(`$a) }; `$child = [Diagnostics.Process]::Start(`$start); [Console]::Out.WriteLine('CHILD ' + `$child.Id); [Console]::Out.Flush(); Start-Sleep 600"
+            $source = "`$ErrorActionPreference = 'Stop'; . '$((Join-Path $PSScriptRoot 'harness-state.ps1').Replace("'", "''"))'; Enable-ProcessTreeKillOnExit 3> `$null; if (-not `$script:ProcessTreeJob) { throw 'not bound' }; [Console]::Out.WriteLine('REUSE ' + `$env:MSBUILDDISABLENODEREUSE); `$start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id `$PID).Path); `$start.UseShellExecute = `$false; foreach (`$a in @('-NoProfile', '-Command', 'Start-Sleep 600')) { `$start.ArgumentList.Add(`$a) }; `$child = [Diagnostics.Process]::Start(`$start); [Console]::Out.WriteLine('CHILD ' + `$child.Id); [Console]::Out.Flush(); Start-Sleep 600"
             $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
             $start.UseShellExecute = $false; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
             foreach ($argument in @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($source)))) { $start.ArgumentList.Add($argument) }
             $bound = [Diagnostics.Process]::Start($start)
             $holders.Add($bound)
             $errors = $bound.StandardError.ReadToEndAsync()
+            $reuse = $bound.StandardOutput.ReadLineAsync()
+            if (-not $reuse.Wait(120000) -or "$($reuse.Result)" -cne 'REUSE 1') { try { $bound.Kill($true) } catch { }; throw "a bound validation did not disable MSBuild node reuse: $($reuse.Result) $($errors.GetAwaiter().GetResult())" }
             $line = $bound.StandardOutput.ReadLineAsync()
             if (-not $line.Wait(120000) -or "$($line.Result)" -notmatch '^CHILD (?<pid>\d+)$') { try { $bound.Kill($true) } catch { }; throw "the bound validation did not start its child: $($line.Result) $($errors.GetAwaiter().GetResult())" }
             $grandchild = Get-Process -Id ([int] $Matches.pid)
@@ -2257,7 +2309,11 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         start = { throw 'the fixture profile has no concurrent steps' }; complete = { throw 'unexpected' }; stop = { }
     }
     # The rebasing process must run nothing after the rebase: it only hands off.
-    $stopAfterRebase = { param($ReceiptPath, $PreRebaseHead) $carryLog.Add('continue') }
+    $stopAfterRebase = { param($ReceiptPath, $PreRebaseHead) $carryLog.Add("continue"); $preRebaseHeads.Add($PreRebaseHead) }
+    $preRebaseHeads = [Collections.Generic.List[string]]::new()
+    # The rebasing process binds its tree before the continuation (the binding itself
+    # is exercised by Test-S3SlotFixture); here it only records the order.
+    function Enable-ProcessTreeKillOnExit { $carryLog.Add('bind') }
     $continueInProcess = { param($ReceiptPath, $PreRebaseHead) $carryLog.Add('continue'); Invoke-SliceLand $ReceiptPath -Rebase }
     $script:LandContinuation = $stopAfterRebase
     $advance = {
@@ -2317,6 +2373,10 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         $tip = & $advance @{ 'roadmap/zero.md' = '# Zero' }
         Assert-HarnessRejects 'land -Rebase failed receipt' 'requires a passing' { Invoke-SliceLand $failedReceipt -Rebase }
         & $assertUnchanged 'failed receipt' $sliceHead $tip
+        Copy-Item -LiteralPath $first -Destination $failedReceipt -Force
+        Edit-FixtureJson $failedReceipt { param($r) $r.schemaVersion = 'buk.validation-receipt.v2' }
+        Assert-HarnessRejects 'land -Rebase older receipt schema' 'requires a passing' { Invoke-SliceLand $failedReceipt -Rebase }
+        & $assertUnchanged 'older receipt schema' $sliceHead $tip
         $null = Invoke-HarnessGit @('merge', '--no-ff', '--quiet', '-m', 'Merge origin/main', 'refs/remotes/origin/main')
         $merged = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
         Assert-HarnessRejects 'land -Rebase merge commit' 'requires linear slice history' { Invoke-SliceLand $first -Rebase }
@@ -2341,6 +2401,8 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         $tip = & $advance @{ 'roadmap/one.md' = '# One' }
         Assert-HarnessRejects 'land without -Rebase' 'run land -Rebase' { Invoke-SliceLand $first }
         Invoke-SliceLand $first -Rebase
+        if (($preRebaseHeads -join ',') -cne $sliceHead) { throw "the continuation was not given the pre-rebase commit: $($preRebaseHeads -join ',')" }
+        $carryLog.Remove('bind') | Out-Null
         if (($carryLog -join ',') -cne 'continue' -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or (Get-RemoteTip 'refs/heads/main') -cne $tip -or
             (Invoke-HarnessGit @('rev-parse', 'refs/heads/carry-backup')).Trim() -cne $backup) { throw "the rebase stage did more than rebase and hand off: $($carryLog -join ',')" }
         $secondPath = New-CarryOverReceipt $firstReceipt
@@ -2377,6 +2439,7 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         $carryLog.Clear()
         $tip = & $advance @{ 'CONTEXT.md' = '# Context' }
         Invoke-SliceLand $secondPath -Rebase
+        $carryLog.Remove('bind') | Out-Null
         $thirdPath = New-CarryOverReceipt (Read-Json $secondPath)
         $third = Read-Json $thirdPath
         if ($third.carryOver.review.reviewedIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or $third.carryOver.evidence.evidenceIdentity.treeIdentity -cne $firstReceipt.treeIdentity -or
@@ -2411,6 +2474,7 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         Assert-HarnessRejects 'failing rerun' 'fixture harness-self-test failed' { Invoke-SliceLand $rerunReceipt -Rebase }
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ceq $rerunHead -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or
             (Get-RemoteTip 'refs/heads/main') -cne $tip -or (Get-RemoteTip 'refs/heads/slice/carry-rerun') -cne $rerunHead) { throw 'a failed rerun did not leave the rebased branch with main and the branch copy unchanged' }
+        if ($carryLog[0] -cne 'bind' -or $carryLog[1] -cne 'continue') { throw "the rebasing process did not bind before its continuation: $($carryLog -join ',')" }
         $carryLog.Clear(); $carryFail = ''
         Invoke-SliceLand $rerunReceipt -Rebase
         $landed = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
@@ -2473,6 +2537,15 @@ function Test-ProfileSlotFixture([string] $Root) {
         $slotFail = 'release-build'
         Assert-HarnessRejects 'failing step under the slot' 'fixture release-build failed' { Invoke-Profile 'slot-fixture' $review }
         & $assertFree 'a failing validate'
+        # A profile without building steps takes no slot and binds nothing.
+        $slotLog.Clear(); $slotFail = ''
+        Edit-FixtureJson $profilesPath { param($p) $p.profiles.'slot-fixture'.rootSteps = @('doctor', 'truth') }
+        $script:ProfileRunner.run = { param($step, $profileName, $mode) $slotLog.Add("run:$step"); [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() } }
+        $identity = Get-CandidateIdentity
+        $review = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview
+        Edit-FixtureJson $review { param($r) $r.profile = 'slot-fixture' }
+        $null = Invoke-Profile 'slot-fixture' $review
+        if (($slotLog -join ',') -cne 'run:doctor,run:truth') { throw "a profile without building steps took the slot or bound its tree: $($slotLog -join ',')" }
     }
     finally {
         $script:ProfileRunner = $productionRunner

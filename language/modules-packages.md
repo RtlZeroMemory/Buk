@@ -305,7 +305,9 @@ query/build receipt identity, and package-impact analysis.
 
 `bukc resolve <buk.toml>` rewrites `buk.lock` from the canonical resolved graph.
 An ordinary `bukc build` also refreshes the lock after resolution;
-`bukc build --locked` rejects a missing or stale lock before compilation. The
+`bukc build --locked` rejects a missing (PRJ023) or stale (PRJ024) lock before
+compilation, and `bukc resolve --locked` performs only that check, writing
+nothing. `bukc measure native` never writes the lock. The
 deterministic JSON lock records package versions, manifest/source hashes,
 dependency identities, target, profile, and toolchain identity.
 

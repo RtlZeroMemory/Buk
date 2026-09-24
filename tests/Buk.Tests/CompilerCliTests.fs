@@ -406,7 +406,8 @@ type CompilerCliTests() =
 
     // HARNESS-HARDEN-001: `resolve --locked` verifies a lock read-only. A missing lock
     // (PRJ023) and a lock stale against a changed dependency (PRJ024) fail with exit 1
-    // and leave the lock bytes untouched; plain `resolve` rewrites it.
+    // and leave the lock bytes untouched; plain `resolve` rewrites it; `measure native`
+    // never writes it.
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``resolve locked verifies the lock without writing it``() =
         let root = Helpers.testArtifactRoot "cli-resolve-locked"
@@ -454,6 +455,12 @@ type CompilerCliTests() =
         let stale, _, staleError = runCompilerIn root [ "resolve"; "--locked"; manifest ]
         Assert.Equal(1, stale)
         Assert.Contains("PRJ024", staleError)
+        Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
+
+        // A measurement never writes the lock, even over a stale one.
+        runCompilerIn root [ "measure"; "native"; manifest; "--out"; Path.Combine(root, "sample.json") ]
+        |> ignore
+
         Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
 
     // DIAG-002: a MIR borrow rejection is a source diagnostic (exit 1) whose related spans
