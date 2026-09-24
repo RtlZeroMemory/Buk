@@ -482,6 +482,34 @@ function Invoke-IncrementalReleaseBuild($Projects, $Stamp, $Before) {
     Write-ReleaseBuildStamp (Get-ReleaseBuildFacts $Projects)
 }
 
+# Identities a test run must leave unchanged: the complete tracked candidate, the
+# Release build inputs and the test project's output bytes.
+function Get-TestRunIdentity {
+    return [ordered]@{
+        tracked = Get-TrackedContentDigest
+        build = Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph))
+        testOutput = Get-TestOutputIdentity
+    }
+}
+
+# Rechecks a test run against $Before. Build-input or test-output drift (or an
+# unobservable after-state) means the stamp may no longer describe the binaries
+# under test, so it is deleted. Drift confined to other tracked content (for
+# example a documentation edit) still refuses test evidence for this candidate,
+# but the stamp keeps describing the current build and is retained.
+function Assert-TestRunIdentity($Before, [scriptblock] $Observe = { Get-TestRunIdentity }) {
+    $after = $null
+    try { $after = & $Observe } catch { $after = $null }
+    if ($null -eq $after -or $Before.build -ne $after.build -or $Before.testOutput -ne $after.testOutput) {
+        $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+        if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
+        throw 'test inputs changed during execution; no test evidence was issued'
+    }
+    if ($Before.tracked -ne $after.tracked) {
+        throw 'tracked content changed during test execution; no test evidence was issued (Release build stamp retained: build inputs and test outputs are unchanged)'
+    }
+}
+
 function Read-TestEvidence([string] $Directory, [string] $TestFilter, [string[]] $ReportPaths) {
     $files = @(if ($ReportPaths) { $ReportPaths | ForEach-Object { Get-Item -LiteralPath $_ } } else { Get-ChildItem -LiteralPath $Directory -Filter '*.trx' -File -Recurse })
     if ($files.Count -eq 0) { throw 'test run produced no fresh TRX results' }
@@ -1008,6 +1036,22 @@ function Test-HarnessState([switch] $WithCompiler) {
             }
             if (Test-BuildStamp $candidate $observed) { throw "stale build stamp accepted: $scenario" }
         }
+        # Test-run drift: only build-input/test-output drift may delete the stamp.
+        $runStampPath = Join-Path $temporaryRoot '.buk/build/release.json'
+        $runBefore = [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' }
+        foreach ($case in @(
+            @{ name = 'unchanged test run'; after = { [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }; expected = $null; retained = $true },
+            @{ name = 'unrelated tracked drift'; after = { [ordered]@{ tracked = 'doc-edit'; build = 'build'; testOutput = 'output' } }; expected = 'Release build stamp retained'; retained = $true },
+            @{ name = 'build input drift'; after = { [ordered]@{ tracked = 'source-edit'; build = 'changed'; testOutput = 'output' } }; expected = 'test inputs changed during execution'; retained = $false },
+            @{ name = 'test output drift'; after = { [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'changed' } }; expected = 'test inputs changed during execution'; retained = $false },
+            @{ name = 'unobservable test outputs'; after = { throw 'Release assembly is missing' }; expected = 'test inputs changed during execution'; retained = $false }
+        )) {
+            Write-HarnessJson $runStampPath ([ordered]@{ schemaVersion = 'buk.build.v2' })
+            if ($case.expected) { Assert-HarnessRejects $case.name $case.expected { Assert-TestRunIdentity $runBefore $case.after } }
+            else { Assert-TestRunIdentity $runBefore $case.after }
+            if ((Test-Path -LiteralPath $runStampPath) -ne $case.retained) { throw "test-run stamp disposition is wrong for '$($case.name)'" }
+        }
+        if (Test-Path -LiteralPath $runStampPath) { Remove-Item -LiteralPath $runStampPath }
         $graphRoot = Join-Path $temporaryRoot '.buk/graph-fixture'
         $script:RepositoryRoot = $graphRoot
         try {

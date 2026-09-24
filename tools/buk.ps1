@@ -795,21 +795,13 @@ function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [s
         'test' {
             Assert-TestSelection $TestFilter -FullSuite:$FullSuite
             Ensure-ReleaseBuild
-            $trackedBefore = Get-TrackedContentDigest
-            $buildBefore = Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph))
-            $testOutputBefore = Get-TestOutputIdentity
+            $runBefore = Get-TestRunIdentity
             $resultDirectory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $resultDirectory | Out-Null
             $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $resultDirectory)
             if ($TestFilter) { $arguments += @('--filter', $TestFilter) }
             $testExit = Invoke-TimedDotnet $arguments 'selected test execution'
-            if ($trackedBefore -ne (Get-TrackedContentDigest) -or
-                $buildBefore -ne (Get-JsonIdentity (Get-BuildInputSnapshot (Get-BuildProjectGraph))) -or
-                $testOutputBefore -ne (Get-TestOutputIdentity)) {
-                $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
-                if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
-                throw 'test inputs changed during execution; no test evidence was issued'
-            }
+            Assert-TestRunIdentity $runBefore
             if ($testExit -ne 0) { throw 'dotnet test failed' }
             $result = Read-TestEvidence $resultDirectory $TestFilter
             $script:TestEvidence.Add($result)
