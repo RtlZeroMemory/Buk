@@ -76,7 +76,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one bukc measure run on the verified build.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>]' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
-    @{ group = 'tools'; command = 'linux-test'; text = 'Build and test inside the pinned Linux container.'; example = 'linux-test -Slice native' }
+    @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
     @{ group = 'other'; command = 'profile-step'; text = 'Internal: one isolated validation step (validate runs these next to the tests).'; example = 'profile-step -Step truth -Profile stdlib-core -Output <record.json>' }
 )
@@ -473,38 +473,70 @@ function Invoke-NativeRun {
     Write-Host 'PASS native-run: generated executable exit 42'
 }
 
-function Invoke-Docker([string[]] $Arguments, [string] $Name) {
+function Invoke-Docker([string[]] $Arguments, [string] $Name, [switch] $Capture) {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'docker is required for linux-test' }
     Add-HarnessCommand 'docker' $Arguments
-    & docker @Arguments | Out-Host
+    if ($Capture) { $output = & docker @Arguments } else { & docker @Arguments | Out-Host }
     if ($LASTEXITCODE -ne 0) { throw "$Name failed with exit $LASTEXITCODE" }
+    if ($Capture) { return $output }
 }
 
-# Restores, builds and tests the mounted checkout in the pinned Linux image, then
-# restores the host's own restore assets and authority grant.
+# Builds the pinned Linux image and runs the Linux lane from the host.
 function Invoke-LinuxTest([string] $TestFilter) {
     if ($IsLinux) { throw 'linux-test must run from the host, not recursively inside its container' }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'docker is required for linux-test' }
     Invoke-Docker @('build', '--tag', 'buk-linux-x64', '--file', (Join-Path $script:RepositoryRoot 'tools/docker/linux-x64.Dockerfile'), $script:RepositoryRoot) 'linux image build'
-    $image = (& docker image inspect --format '{{.Id}}' 'buk-linux-x64' | Select-Object -First 1)
-    if ($LASTEXITCODE -ne 0 -or $image -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Linux image identity was not resolved' }
-    $packages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
-    $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "$($script:RepositoryRoot):/workspace", '--workdir', '/workspace', $image)
-    $harness = $run + @('pwsh', './tools/buk.ps1')
-    $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
+    $image = "$(@(Invoke-Docker @('image', 'inspect', '--format', '{{.Id}}', 'buk-linux-x64') 'Linux image identity' -Capture)[0])".Trim()
+    if ($image -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Linux image identity was not resolved' }
+    Invoke-LinuxLane $image $TestFilter
+}
+
+# Copies the candidate files into a fresh .buk/linux-lane/<guid> and commits them
+# in a private repository there (forced: a tracked file may match .gitignore).
+function New-LinuxLaneCopy {
+    $lane = Join-Path $script:RepositoryRoot ('.buk/linux-lane/' + [guid]::NewGuid().ToString('N'))
+    foreach ($relative in Get-ProspectiveTrackedFiles) {
+        $destination = Join-Path $lane $relative
+        [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+        [IO.File]::Copy((Join-Path $script:RepositoryRoot $relative), $destination)
+    }
+    $settings = @('-c', 'init.templateDir=', '-c', 'core.autocrlf=false', '-c', 'commit.gpgSign=false', '-c', 'user.name=Buk Linux lane', '-c', 'user.email=linux-lane@buk.invalid')
+    foreach ($arguments in @(@('init', '--quiet', '--initial-branch=main'), @('add', '--all', '--force', '--', '.'), @('commit', '--quiet', '--no-verify', '-m', 'Linux lane candidate'))) {
+        $null = Invoke-HarnessGit ($settings + $arguments) -Root $lane
+    }
+    return $lane
+}
+
+# Restores, fully builds, grants authority and tests (-Filter, else the full
+# suite) in the container over an isolated committed copy of the candidate, never
+# the host checkout: the container must not rewrite the host build stamp, restore
+# assets or authority grant that concurrent validation steps verify, and a slice
+# worktree's .git file names a host gitdir the container cannot reach. The TRX
+# evidence moves into the host .buk/test-results, the copy is deleted, and a host
+# build current before the lane must still be current after it.
+function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
+    $hostBuild = Test-CurrentReleaseBuild
+    $lane = New-LinuxLaneCopy
     try {
+        $packages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
+        $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:/workspace", '--workdir', '/workspace', $Image)
+        $harness = $run + @('pwsh', './tools/buk.ps1')
+        $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
         Invoke-Docker ($harness + @('restore')) 'linux restore'
         Invoke-Docker ($harness + @('build', '-Full')) 'linux build'
         Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
         Invoke-Docker ($harness + @('test', '-Output', $evidence) + $(if ($TestFilter) { @('-Filter', $TestFilter) } else { @('-FullSuite') })) 'linux tests'
+        $results = Join-Path $script:RepositoryRoot '.buk/test-results'
+        New-Item -ItemType Directory -Force -Path $results | Out-Null
+        foreach ($entry in Get-ChildItem -LiteralPath (Join-Path $lane '.buk/test-results')) { Move-Item -LiteralPath $entry.FullName -Destination (Join-Path $results $entry.Name) }
         $result = Read-Json (Join-Path $script:RepositoryRoot $evidence)
         if ($result.executed -le 0 -or $result.passed -ne $result.executed) { throw 'Linux test evidence is missing executed passing tests' }
-        $result | Add-Member -NotePropertyName imageIdentity -NotePropertyValue $image
+        $result | Add-Member -NotePropertyName imageIdentity -NotePropertyValue $Image
         $script:TestEvidence.Add($result)
     }
     finally {
-        Invoke-Restore
-        Invoke-BukCompiler (@('authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages)
+        try { Remove-GeneratedDirectory $lane '*' (Split-Path -Parent $lane) } catch { Write-Warning "Linux lane copy was not removed: $($_.Exception.Message)" }
     }
+    if ($hostBuild) { Assert-ReleaseBuild }
 }
 
 function Invoke-NumericPolicyReport([string] $Mode) {
@@ -1068,13 +1100,14 @@ function Complete-ConcurrentProfileStep($Handle) {
 
 function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { } }
 
-# S3: admits the review for the (freshly fetched) candidate identity, runs the
-# profile, re-verifies identity, toolchain, evidence and review, then writes the
-# receipt that land/publish consume.
+# S3: admits the profile for the changed paths and the review for the (freshly
+# fetched) candidate identity, runs the profile, re-verifies identity, toolchain,
+# evidence and review, then writes the receipt that land/publish consume.
 function Invoke-Profile([string] $Name, [string] $ReviewPath) {
     $profileData = (Read-Profiles).profiles.$Name
     if ($null -eq $profileData) { throw "unknown validation profile '$Name' (see development/agent-workflow-profiles.json)" }
     $identity = Get-CandidateIdentity -Fetch
+    Assert-ProfileCoversChanges $Name $profileData @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
     $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
     $toolchain = Get-ToolchainReceipt
     $toolchainIdentity = Get-JsonIdentity $toolchain
@@ -1108,6 +1141,18 @@ function Test-CommandHelp {
     $declared = @(@($parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' })[0].PositionalArguments.Value | Sort-Object)
     $documented = @($script:CommandHelp.command | Sort-Object)
     if (($declared -join ',') -cne ($documented -join ',')) { throw "help table differs from the command set: $(@(Compare-Object $declared $documented | ForEach-Object InputObject) -join ', ')" }
+}
+
+# One top-level definition per function name across both harness files: buk.ps1
+# defines its functions after dot-sourcing harness-state.ps1, so a same-named
+# function (names are case-insensitive) would silently replace an evidence gate.
+function Test-HarnessFunctionOwners {
+    $names = foreach ($file in @('tools/harness-state.ps1', 'tools/buk.ps1')) {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepositoryRoot $file), [ref] $null, [ref] $null)
+        $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false).Name
+    }
+    $duplicates = @($names | Group-Object | Where-Object Count -GT 1 | ForEach-Object Name)
+    if ($duplicates.Count -or @($names).Count -lt 100) { throw "harness functions are defined more than once (or the files were not parsed): $($duplicates -join ', ')" }
 }
 
 function New-SelfTestRoot {
@@ -1316,6 +1361,65 @@ function Test-ProfileSchedule {
     if (@($scheduleLog -like 'complete:*').Count -ne 4 -or @($scheduleLog -like 'stop:*').Count -ne 0) { throw 'a child failure did not await every started child' }
 }
 
+# The Linux lane under RequireVerifiedBuild with Docker stubbed (the container's
+# stamp/restore writes are simulated): every run mounts only a committed copy of
+# the candidate under .buk/linux-lane, host build state is untouched and
+# re-verified, TRX evidence moves to the host, and the copy is deleted after
+# success and failure.
+function Test-LinuxLane {
+    $laneHost = New-GeneratedDirectory 'buk-harness-linux-'
+    $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
+    $laneLog = [Collections.Generic.List[string]]::new(); $laneFail = ''
+    $hostState = @('.buk/build/release.json', 'obj/project.assets.json')
+    function Test-CurrentReleaseBuild { return $true }
+    function Assert-ReleaseBuild { $laneLog.Add('verify-host'); foreach ($relative in $hostState) { if ([IO.File]::ReadAllText((Join-Path $laneHost $relative)) -cne 'host') { throw "container changed host $relative" } } }
+    function Invoke-Docker([string[]] $Arguments, [string] $Name) {
+        $laneLog.Add($Name)
+        if ($Name -ceq $laneFail) { throw "fixture $Name failed" }
+        $mounts = @(for ($index = 0; $index -lt $Arguments.Count - 1; $index++) { if ($Arguments[$index] -ceq '--volume') { $Arguments[$index + 1] } })
+        $copy = @($mounts | Where-Object { $_.EndsWith(':/workspace', [StringComparison]::Ordinal) } | ForEach-Object { $_.Substring(0, $_.Length - ':/workspace'.Length) })
+        if ($mounts.Count -ne 2 -or $copy.Count -ne 1 -or 'buk-nuget:/tmp/dotnet/.nuget/packages' -cnotin $mounts -or
+            [IO.Path]::GetDirectoryName($copy[0]) -cne [IO.Path]::GetFullPath((Join-Path $laneHost '.buk/linux-lane'))) { throw "container mounts more than a lane copy: $($mounts -join ', ')" }
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}') -Root $copy[0]).Trim() -cne $laneTree) { throw 'lane copy does not commit the candidate tree' }
+        if ($Name -ceq 'linux build') { foreach ($relative in $hostState) { $path = Join-Path $copy[0] $relative; [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)); [IO.File]::WriteAllText($path, 'container') } }
+        if ($Name -ceq 'linux tests') {
+            $trx = Join-Path $copy[0] '.buk/test-results/run/run.trx'
+            [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($trx))
+            [IO.File]::WriteAllText($trx, '<TestRun><Results><UnitTestResult testName="fixture.linux" outcome="Passed" /></Results><ResultSummary outcome="Completed"><Counters total="1" executed="1" passed="1" failed="0" error="0" aborted="0" timeout="0" notExecuted="0" /></ResultSummary></TestRun>')
+            $toolchain = [ordered]@{ os = 'fixture-linux' }
+            Write-HarnessJson (Join-Path $copy[0] $Arguments[[array]::IndexOf($Arguments, '-Output') + 1]) ([ordered]@{
+                filter = 'Slice=native'; executed = 1; passed = 1; skipped = 0; toolchain = $toolchain; toolchainIdentity = Get-JsonIdentity $toolchain
+                reports = @([ordered]@{ path = '.buk/test-results/run/run.trx'; sha256 = Get-FileSha256 $trx; passedTests = @('fixture.linux') })
+            })
+        }
+    }
+    try {
+        $script:HarnessFixture = $true; $script:RepositoryRoot = $laneHost
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
+        foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'))) { $null = Invoke-HarnessGit (@('config') + $setting) }
+        foreach ($file in @(@('.gitignore', ".buk/`nobj/`n"), @('src/App.fs', 'module App'), @('obj/Forced.props', '<Project />')) + @($hostState | ForEach-Object { , @($_, 'host') })) {
+            $path = Join-Path $laneHost $file[0]; [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)); [IO.File]::WriteAllText($path, $file[1])
+        }
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('add', '--force', 'obj/Forced.props'); $null = Invoke-HarnessGit @('commit', '-m', 'Linux lane fixture')
+        $null = Set-FixtureFile 'src/Uncommitted.fs' 'module Uncommitted'
+        $laneTree = Get-ProspectiveTree
+        $script:RequireVerifiedBuild = $true
+        $before = $script:TestEvidence.Count
+        Invoke-LinuxLane ('sha256:' + 'a' * 64) 'Slice=native'
+        if (($laneLog -join ',') -cne 'linux restore,linux build,linux authority grant,linux tests,verify-host') { throw "Linux lane order is wrong: $($laneLog -join ',')" }
+        if ($script:TestEvidence.Count -ne $before + 1 -or $script:TestEvidence[$before].imageIdentity -cne ('sha256:' + 'a' * 64)) { throw 'Linux lane evidence was not recorded' }
+        Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'linux-native'; tests = @($script:TestEvidence[$before]) })
+        $script:TestEvidence.RemoveAt($before)
+        $laneLog.Clear(); $laneFail = 'linux tests'
+        Assert-HarnessRejects 'failed Linux lane' 'fixture linux tests failed' { Invoke-LinuxLane ('sha256:' + 'a' * 64) '' }
+        if ($script:TestEvidence.Count -ne $before -or @(Get-ChildItem -LiteralPath (Join-Path $laneHost '.buk/linux-lane')).Count) { throw 'Linux lane kept evidence or a copy' }
+    }
+    finally {
+        $script:RequireVerifiedBuild = $false; $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $laneHost 'buk-harness-linux-*'
+    }
+}
+
 # Real child processes: an admitted step returns its passed record; a step not
 # admitted for isolation fails in the child and is reported by the parent.
 function Test-ConcurrentProfileStep {
@@ -1491,11 +1595,13 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
 
 function Test-Harness([switch] $WithCompiler) {
     Test-CommandHelp
+    Test-HarnessFunctionOwners
     Test-TruthDetection
     Test-DocumentLinkFixture
     Test-ArtifactClean
     Test-TestAffinity
     Test-ProfileSchedule
+    Test-LinuxLane
     Test-ConcurrentProfileStep
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
