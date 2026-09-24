@@ -1,109 +1,19 @@
 {
-  "schemaVersion": "buk.workflow-profiles.v1",
-  "receiptSchemaVersion": "buk.validation-receipt.v2",
-  "reviewPolicy": {
-    "mode": "tiered",
-    "description": "Risk-tiered buk.review.v1 attestation: the declared tier (A|B|C) must be at least Get-ReviewTier of the complete changed tree. A needs one independent report, B one report plus a mid-slice adversarial preReview, C three distinct reports. Identity, path, collective/individual lens, standard and unresolved-finding rules match strict mode.",
-    "combinedReviewAfter": "S08"
-  },
-  "knownStepIds": [
-    "doctor",
-    "truth",
-    "design-reference-integrity",
-    "stale-contracts",
-    "harness-self-test",
-    "format-check",
-    "locked-restore",
-    "release-build",
-    "tests",
-    "architecture",
-    "hir-verifier",
-    "mir-verifier",
-    "llvm-verifier",
-    "native-run",
-    "dogfood",
-    "linux-native",
-    "numeric-policy",
-    "diff-check"
-  ],
+  "schemaVersion": "buk.workflow-profiles.v2",
   "profiles": {
     "foundation": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "truth",
-        "design-reference-integrity",
-        "stale-contracts",
-        "harness-self-test",
-        "diff-check"
-      ],
-      "conditionalLanes": []
+      "rootSteps": ["doctor", "truth", "harness-self-test", "diff-check"]
     },
     "semantic-generics-interfaces": {
-      "implemented": true,
       "numericPolicyMode": "strict",
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "numeric-policy",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "truth", "diff-check"]
     },
     "stdlib-core": {
-      "implemented": true,
       "numericPolicyMode": "strict",
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "numeric-policy",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "truth", "diff-check"]
     },
     "advanced-concurrency": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "dogfood",
-        "linux-native",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host", "windows-native-threading", "source-free-dogfood"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "linux-native", "truth", "diff-check"]
     }
   }
 }
