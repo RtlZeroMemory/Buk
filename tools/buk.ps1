@@ -840,6 +840,7 @@ function Test-Harness([switch] $WithCompiler) {
     finally { Remove-GeneratedDirectory $linkRoot (Get-GeneratedTempParent) 'buk-harness-links-*' }
     Test-RepositoryEnumeration
     Test-ArtifactClean
+    Test-TestAffinity
 
     $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -951,8 +952,118 @@ function Invoke-DiffCheck {
     Write-Host 'PASS diff-check'
 }
 
-function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite) {
-    if ($FullSuite -eq [bool]$TestFilter) { throw 'test requires an explicit Filter/Slice or -FullSuite, exclusively' }
+function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite, [switch] $Affected) {
+    if ($Affected) {
+        if ($TestFilter -or $FullSuite) { throw 'test -Affected is exclusive with -Filter/-Slice/-FullSuite' }
+        return
+    }
+    if ($FullSuite -eq [bool]$TestFilter) { throw 'test requires an explicit Filter/Slice or -FullSuite, exclusively (or -Affected)' }
+}
+
+function Read-TestAffinity([string] $Root = $script:RepositoryRoot) {
+    $affinity = Read-Json (Join-Path $Root 'development/test-affinity.json')
+    if ($affinity.schemaVersion -cne 'buk.test-affinity.v1' -or @($affinity.rules).Count -eq 0) { throw 'unsupported or empty test affinity map' }
+    foreach ($rule in @($affinity.rules) + @($affinity.noTests)) {
+        if ($rule.pattern -isnot [string] -or -not $rule.pattern) { throw 'test affinity entries require a pattern' }
+        try { $null = [regex]::new($rule.pattern) } catch { throw "invalid test affinity pattern '$($rule.pattern)'" }
+    }
+    foreach ($rule in @($affinity.rules)) {
+        if ($rule.fullSuite -eq $true) {
+            if (-not $rule.reason -or $null -ne $rule.filters) { throw "full-suite affinity rule '$($rule.pattern)' needs a reason and no filters" }
+            continue
+        }
+        if ($null -eq $rule.filters -or @($rule.filters).Count -eq 0) { throw "test affinity rule '$($rule.pattern)' has no filters" }
+        foreach ($fragment in @($rule.filters)) {
+            if ($fragment -isnot [string] -or $fragment -cnotmatch '^(Slice|Category)=[A-Za-z0-9_.-]+$') { throw "invalid test affinity fragment '$fragment'" }
+        }
+    }
+    return $affinity
+}
+
+# Maps changed paths to one xUnit filter. Every matching rule contributes its
+# fragments (joined with '|'); a path matching no rule is a declared no-test path
+# or unmapped. Full-suite rules and unmapped paths cannot be narrowed. Matching
+# is case-sensitive like Git paths, so a case variant is unmapped, not skipped.
+function Get-AffectedTestSelection([string[]] $Paths, $Affinity) {
+    $fragments = [Collections.Generic.List[string]]::new()
+    $unmapped = [Collections.Generic.List[string]]::new()
+    $fullSuite = [Collections.Generic.List[string]]::new()
+    $noTest = [Collections.Generic.List[string]]::new()
+    foreach ($path in @($Paths)) {
+        $matched = $false
+        foreach ($rule in @($Affinity.rules)) {
+            if ($path -cnotmatch $rule.pattern) { continue }
+            $matched = $true
+            if ($rule.fullSuite -eq $true) { $fullSuite.Add("$path ($($rule.reason))") }
+            foreach ($fragment in @($rule.filters | Where-Object { $null -ne $_ })) { if (-not $fragments.Contains($fragment)) { $fragments.Add($fragment) } }
+        }
+        if ($matched) { continue }
+        if (@($Affinity.noTests | Where-Object { $path -cmatch $_.pattern }).Count -gt 0) { $noTest.Add($path) } else { $unmapped.Add($path) }
+    }
+    return [ordered]@{ filter = ($fragments -join '|'); fragments = @($fragments); fullSuite = @($fullSuite); unmapped = @($unmapped); noTest = @($noTest) }
+}
+
+# test -Affected: paths changed since merge-base(HEAD, origin/main) (including
+# uncommitted and untracked work) select the filter; documentation-only work
+# runs nothing; unnarrowable code requires -AllowFullSuite.
+function Invoke-AffectedTests([switch] $AllowFullSuite) {
+    $changes = Get-BranchChangedPaths
+    $selection = Get-AffectedTestSelection $changes.paths (Read-TestAffinity)
+    Write-Host "AFFECTED $(@($changes.paths).Count) changed paths vs merge-base $($changes.base)"
+    $wide = @($selection.fullSuite) + @($selection.unmapped | ForEach-Object { "$_ (no rule in development/test-affinity.json)" })
+    if ($wide.Count -gt 0) {
+        if (-not $AllowFullSuite) {
+            throw ("test -Affected cannot narrow these changed paths; add an affinity rule or pass -AllowFullSuite:" + [Environment]::NewLine + '  ' + ($wide -join ([Environment]::NewLine + '  ')))
+        }
+        Write-Host "AFFECTED full suite (-AllowFullSuite): $($wide -join '; ')"
+        Invoke-WorkspaceCommand test -FullSuite
+    }
+    elseif (-not $selection.filter) {
+        Write-Host 'AFFECTED no affected tests (only documentation, roadmap, status, policy or harness paths changed)'
+    }
+    else {
+        Write-Host "AFFECTED filter: $($selection.filter)"
+        Invoke-WorkspaceCommand test -TestFilter $selection.filter
+    }
+}
+
+# Affinity self-test: the live map is well formed, names only existing traits,
+# narrows every test file, and classifies representative paths.
+function Test-TestAffinity {
+    $affinity = Read-TestAffinity
+    $traits = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $testDirectory = Join-Path $script:RepositoryRoot 'tests/Buk.Tests'
+    foreach ($file in Get-ChildItem -LiteralPath $testDirectory -Filter '*.fs' -File) {
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName), 'Trait\(\s*"(?<name>Slice|Category)"\s*,\s*"(?<value>[^"]+)"\s*\)')) {
+            [void] $traits.Add("$($match.Groups['name'].Value)=$($match.Groups['value'].Value)")
+        }
+    }
+    foreach ($fragment in @($affinity.rules | ForEach-Object { $_.filters } | Where-Object { $null -ne $_ })) {
+        if (-not $traits.Contains($fragment)) { throw "test affinity names a trait no test declares: $fragment" }
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $testDirectory -Filter '*Tests.fs' -File) {
+        $selection = Get-AffectedTestSelection @("tests/Buk.Tests/$($file.Name)") $affinity
+        if (-not $selection.filter -or $selection.unmapped.Count -or $selection.fullSuite.Count) { throw "test file has no narrowing affinity rule: $($file.Name)" }
+    }
+    foreach ($case in @(
+        @{ paths = @('roadmap/plan.md', 'language/ownership.md', 'status/stdlib-capabilities.json', 'tools/buk.ps1', 'development/test-affinity.json'); filter = ''; wide = 0 },
+        @{ paths = @('lib/Std.Runtime/src/runtime.buk'); includes = 'Slice=runtime'; wide = 0 },
+        @{ paths = @('src/Buk.Backend.Llvm/LlvmModule.fs'); includes = 'Category=LLVM'; wide = 0 },
+        @{ paths = @('status/compiler-primitives.json'); filter = 'Slice=architecture'; wide = 0 },
+        @{ paths = @('tests/Buk.Tests/QueryTests.fs', 'roadmap/plan.md'); filter = 'Slice=query'; wide = 0 },
+        @{ paths = @('global.json'); wide = 1 },
+        @{ paths = @('lib/Std.Kernel/src/kernel.buk'); wide = 1 },
+        @{ paths = @('unknown/code.fs'); wide = 1 },
+        @{ paths = @('SRC/Buk.Mir/MirLowering.fs'); wide = 1 }
+    )) {
+        $selection = Get-AffectedTestSelection $case.paths $affinity
+        $wide = $selection.fullSuite.Count + $selection.unmapped.Count
+        if ($wide -ne $case.wide -or ($case.ContainsKey('filter') -and $selection.filter -cne $case.filter) -or
+            ($case.includes -and $case.includes -cnotin $selection.fragments)) { throw "test affinity misclassified '$($case.paths -join ', ')': filter '$($selection.filter)', wide $wide" }
+    }
+    Assert-HarnessRejects 'affected with filter' 'exclusive with -Filter/-Slice/-FullSuite' { Assert-TestSelection 'Slice=native' -Affected }
+    Assert-HarnessRejects 'affected with full suite' 'exclusive with -Filter/-Slice/-FullSuite' { Assert-TestSelection '' -FullSuite -Affected }
+    Assert-TestSelection '' -Affected
 }
 
 function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [switch] $LockedRestore, [string] $TestFilter, [switch] $FullSuite) {
@@ -1882,7 +1993,10 @@ try {
         'build' { Invoke-WorkspaceCommand build }
         'test' {
             $selection = Combine-TestFilter $Filter $Slice
-            Invoke-WorkspaceCommand test -TestFilter $selection -FullSuite:$FullSuite
+            Assert-TestSelection $selection -FullSuite:$FullSuite -Affected:$Affected
+            if ($AllowFullSuite -and -not $Affected) { throw '-AllowFullSuite applies only to test -Affected' }
+            if ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite }
+            else { Invoke-WorkspaceCommand test -TestFilter $selection -FullSuite:$FullSuite }
         }
         'linux-test' { Invoke-LinuxTest -TestFilter (Combine-TestFilter $Filter $Slice) }
         'measure' {
