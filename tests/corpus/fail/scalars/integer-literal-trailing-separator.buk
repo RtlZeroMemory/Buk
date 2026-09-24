@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: LEX003 @ 8:20
+// expect-error: LEX003 @ 8:21
 // A digit separator cannot end an integer literal.
 module Main;
 

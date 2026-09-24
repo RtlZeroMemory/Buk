@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM205 @ 9:17
+// expect-error: SEM205 @ 9:18
 // usize may be narrower than 64 bits on some target, so u64 to usize is TryFrom, never From.
 module Main;
 

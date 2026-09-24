@@ -43,7 +43,10 @@ type MirVerifierTests() =
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let lowered = Hir.lower bound
-        let probe = lowered.Bodies |> List.find (fun body -> Some body.FunctionId <> lowered.MainFunctionId)
+
+        let probe =
+            lowered.Bodies
+            |> List.find (fun body -> Some body.FunctionId <> lowered.MainFunctionId)
 
         let hirKind =
             if form = "signed" then
@@ -99,8 +102,7 @@ type MirVerifierTests() =
                                                     block.Terminator
                                                     |> Option.map (function
                                                         | MirReturn returned when
-                                                            returned.Type <> builtins.I32
-                                                            || typeName = "i32"
+                                                            returned.Type <> builtins.I32 || typeName = "i32"
                                                             ->
                                                             MirReturn { returned with Kind = mirKind }
                                                         | terminator -> terminator) }) }) })

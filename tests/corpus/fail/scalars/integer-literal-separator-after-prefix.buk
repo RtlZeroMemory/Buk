@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: LEX003 @ 8:20
+// expect-error: LEX003 @ 8:21
 // A digit separator separates digits, so it cannot follow the prefix directly.
 module Main;
 

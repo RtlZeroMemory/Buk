@@ -18,8 +18,8 @@ export func Main(): i32
 {
     let escaped = "\'\"\\\u{E9}\u{1F600}\0";
     let direct = "'\"\\é😀\0";
-    if escaped.ByteLength() != 11 { return 1; }
-    if direct.ByteLength() != 11 { return 2; }
+    if escaped.ByteLength() != 10 { return 1; }
+    if direct.ByteLength() != 10 { return 2; }
     var index: usize = 0;
     while index < escaped.ByteLength()
     {
@@ -28,6 +28,6 @@ export func Main(): i32
     }
     if ByteAt(escaped, 3) != 0xC3 { return 4; }
     if ByteAt(escaped, 5) != 0xF0 { return 5; }
-    if ByteAt(escaped, 10) != 0 { return 6; }
+    if ByteAt(escaped, 9) != 0 { return 6; }
     return 42;
 }

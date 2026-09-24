@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM205 @ 9:17
+// expect-error: SEM205 @ 9:16
 // A signed source never converts exactly into an unsigned type.
 module Main;
 

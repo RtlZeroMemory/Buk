@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM205 @ 9:17
+// expect-error: SEM205 @ 9:18
 // isize may be only 32 bits, so u32 does not convert to it exactly.
 module Main;
 

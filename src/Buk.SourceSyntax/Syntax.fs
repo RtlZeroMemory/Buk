@@ -645,10 +645,14 @@ module Lexer =
                 position < text.Length && text[position] <> '\r' && text[position] <> '\n'
 
             index <-
-                if terminated then cursor
-                elif onLine body && text[body] = '\\' && onLine (body + 1) then body + 2
-                elif onLine body then body + 1
-                else body
+                if terminated then
+                    cursor
+                elif onLine body && text[body] = '\\' && onLine (body + 1) then
+                    body + 2
+                elif onLine body then
+                    body + 1
+                else
+                    body
 
             addToken kind start index
 
@@ -723,11 +727,11 @@ module Lexer =
                     cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
-                if IntegerLiteral.isWellFormed (text.Substring(start, index - start)) then
-                    addToken Integer start index
-                else
-                    addToken Invalid start index
+                // A malformed spelling still lexes as one integer token, so the parser
+                // continues without a cascade; LEX003 already rejects the source.
+                addToken Integer start index
 
+                if not (IntegerLiteral.isWellFormed (text.Substring(start, index - start))) then
                     diagnostics.Add(
                         { Id = "LEX003"
                           Range = TextRange.create start (index - start)
