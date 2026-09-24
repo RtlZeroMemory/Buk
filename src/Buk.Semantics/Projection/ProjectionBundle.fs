@@ -299,7 +299,14 @@ module internal ProjectionBundle =
                        || digest
                           |> Seq.exists (fun value -> not (System.Uri.IsHexDigit value) || Char.IsUpper value)))
 
-        if Result.isError targetTypes then
+        // The producer refuses to sign a republished conformance; loading
+        // enforces the same ownership rule (BKI242 in verify).
+        if
+            input.Conformances
+            |> List.exists (_.ConformanceKey >> ProjectionIdentity.ownedByPackage input.Package >> not)
+        then
+            Error(VerificationFailed "BKI242 conformance is not declared by this package")
+        elif Result.isError targetTypes then
             targetTypes |> Result.map (fun _ -> ContentHash.ofString "")
         elif Result.isError semanticIndex.Value then
             semanticIndex.Value |> Result.map (fun () -> ContentHash.ofString "")
@@ -598,14 +605,7 @@ module internal ProjectionBundle =
                         // dependency's bundle; a consumer reaches it there.
                         elif
                             conformanceKeys
-                            |> List.exists (fun key ->
-                                not (
-                                    (StableKey.value key)
-                                        .StartsWith(
-                                            StableKey.value parsed.Manifest.Package + "/",
-                                            StringComparison.Ordinal
-                                        )
-                                ))
+                            |> List.exists (ProjectionIdentity.ownedByPackage parsed.Manifest.Package >> not)
                         then
                             Error(VerificationFailed "BKI242 conformance is not declared by this package")
                         else

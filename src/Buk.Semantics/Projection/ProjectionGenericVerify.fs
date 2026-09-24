@@ -741,12 +741,7 @@ module internal ProjectionGenericVerify =
                 | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _, _, _) -> true
                 | _ -> false)
 
-        let ownedKey (key: StableKey) =
-            let text = StableKey.value key
-            let packageName = StableKey.value package
-
-            text.StartsWith(packageName + "/", StringComparison.Ordinal)
-            || text.StartsWith(packageName + ".", StringComparison.Ordinal)
+        let ownedKey = ProjectionIdentity.ownedByPackage package
 
         // Capsules re-emitted into a consumer bundle keep producing-package
         // definition keys. The consumer's interned function row is not that

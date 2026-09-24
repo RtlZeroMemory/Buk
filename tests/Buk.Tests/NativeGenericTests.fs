@@ -1539,9 +1539,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 CompilationHost.localProjectionSigner
                 forgedPath
                 { baseline with
-                    // The forgery carries the producer's interfaces too, so the
-                    // rejection is about the republished capsule's missing
-                    // closure, not about an undeclared interface.
+                    // The forgery also carries the producer's interfaces and member
+                    // declaration, so its only defect is the republished
+                    // conformance itself.
                     Declarations =
                         baseline.Declarations
                         @ [ producerMember ]
@@ -1554,20 +1554,11 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                     Generics = baseline.Generics @ [ producerCapsule ]
                     Targets = [ Projection.targetOverlay (Target.admittedHost () |> Helpers.get).Triple 64 [] ] }
 
-        Helpers.get emitted |> ignore
-
-        let loaded =
-            Service.compilePublishedSourceFree
-                (Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create 1)
-                (Encoding.UTF8.GetBytes
-                    "module Main; import Kern.{Show}; import Mem.{Forty}; export func Main(): i32 { return Forty() + 2; }")
-                [ StableKey.create "iface-kern" |> Helpers.get, Path.Combine(output, "iface-kern.bki"), [ "Show" ]
-                  forgedPackage, forgedPath, [ "Forty" ] ]
-
-        match loaded with
-        | Error failure -> Assert.Contains("BKI242", sprintf "%A" failure)
-        | Ok _ -> failwith "a dependency that republishes the producer's conformance was admitted"
+        // The producer side refuses to sign the republication; bundle
+        // verification applies the same ownership rule when loading.
+        match emitted with
+        | Error(VerificationFailed message) -> Assert.Contains("BKI242", message)
+        | other -> failwithf "a bundle that republishes the producer's conformance was signed: %A" other
 
         File.Delete producerSource
         File.Delete intermediateSource

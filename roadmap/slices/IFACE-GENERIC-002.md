@@ -14,8 +14,9 @@
 
 A library that imports an interface with a generic method, and so sees the
 producer's conformances of it, publishes a bundle that every downstream package
-can consume. Each conformance member's capsule closes over what its own body
-reaches, so bundle size stays linear in the number of conformances.
+can consume. A conformance member's capsule no longer copies the bundle's other
+public conformances of the same interface, so bundle size stays linear in the
+number of public conformances.
 
 ## Why now
 
@@ -55,8 +56,12 @@ landed:
   because consumers still resolve dispatch through their own import scope (see
   CAPSULE-PRIVATE-DISPATCH-001). A public conformance of the bundle is no longer
   copied into every capsule that mentions its interface, so capsule content no
-  longer grows with the conformance count. This also shrinks the pre-existing
-  Iterator-adapter clique: on main, Kernel.bki goes from 1.27 MB to 0.76 MB.
+  longer grows with the number of public conformances. This also shrinks the
+  pre-existing Iterator-adapter clique: on main, Kernel.bki goes from 1.27 MB to
+  0.76 MB. Private conformances are still admitted whenever their interface is
+  reached (a generic body bounded by a private interface may be instantiated with
+  any of its conformances), so N public members with K private conformances of
+  one interface still cost N·K; CAPSULE-PRIVATE-DISPATCH-001 owns that residual.
 - The projection test fixtures now use real package/module keys
   (`model/core/…`, not `model.core/…`), because the ownership rule applies to
   every bundle.
@@ -70,10 +75,14 @@ landed:
 - `conform String to DisplayFormat` in Std.Memory lands with TEXT-001. The same
   shape was built and run against TEXT-001's tree with this fix: an app that
   depends on Memory and Runtime displays a String and exits 42. Kernel.bki is
-  1.39 MB there (4.8 MB before this fix), and the Std numeric-policy session
-  imports 128.4 MB against the 134.2 MB limit (main with this fix: 78.4 MB). The
-  remaining growth is TEXT-001's own: each of its 15 Display member capsules
-  carries its generic formatting helper.
+  1.39 MB there (4.8 MB before this fix; before the fix the numeric-policy
+  session also exceeded the 134.2 MB imported-bytes limit). Measured on TEXT-001
+  bff6dd8 and cf70673 with this fix: the Std numeric-policy session imports
+  128.4 MB without String Display in Memory and 132.0 MB with it (main with this
+  fix: 78.4 MB). The growth is TEXT-001's own, since each Display member capsule
+  carried its generic formatting helper; TEXT-001 restructures its formatters
+  into a non-generic core with a thin generic shell (69.8% of the limit,
+  baseline 46.6%).
 - Until CAPSULE-PRIVATE-DISPATCH-001, a capsule that reaches an interface still
   carries the imported conformances of it (as private copies) so consumers can
   dispatch; for example Memory's String Display capsule carries Kernel's
@@ -89,11 +98,14 @@ landed:
   runs, and also runs source-free with every source deleted.
 - The intermediate bundle publishes no producer conformance, and none of its public
   declarations names a producer capsule.
-- Capsule content: each member capsule holds exactly its own definition. With 16
-  conformances, total capsule definitions are N + 2 (linear in N), and the public
-  generic's capsule holds only itself.
+- Capsule content: with 16 nominal conformances plus `conform i32`, each of the 17
+  member capsules holds exactly its own definition, the public generic's capsule
+  holds only itself, and the total is 18 definitions (linear in the conformance
+  count).
 - Hostile: a bundle that republishes the producer's builtin-target conformance
-  and capsule under another package is rejected by the consumer with BKI242.
+  and capsule under another package is refused with BKI242 before it is signed;
+  loading applies the same rule. Unit boundaries: a sibling package name, the
+  dotted legacy form, a bare package key and a foreign package are refused.
 
 ## Tests
 
@@ -101,11 +113,16 @@ landed:
 - ``intermediate libraries do not republish imported generic method conformances``
 - ``generic slot member capsules stay linear in the number of conformances``
 
+`ProjectionHostileTests`:
+- ``conformances are published only by their declaring package`` (5 cases)
+
 ## Documents and ledgers to update
 
-- `development/decision-log.md` (IG6, CP1)
+- `compiler/projection-interface.md` (conformance publication and capsule closure)
+- `development/decision-log.md` (IG6, CP1, CP2)
 - `status/language-capabilities.json` (evidence)
-- `roadmap/roadmap.md`, `roadmap/slices/README.md`, `roadmap/slices/TEXT-001.md`
+- `roadmap/roadmap.md`, `roadmap/slices/README.md`, `roadmap/slices/TEXT-001.md`,
+  `roadmap/slices/INTERP-001.md`
 - New spec CAPSULE-PRIVATE-DISPATCH-001.
 
 ## Flagship use

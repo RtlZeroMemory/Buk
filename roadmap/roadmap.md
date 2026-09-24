@@ -75,7 +75,7 @@ the affected specs together.
 | --- | --- |
 | FLOAT-001 | SCALAR-001 |
 | TEXT-001 | IFACE-GENERIC-001 (generic interface methods for `DisplayFormat`); IFACE-GENERIC-002 (projection of generic-slot conformances through intermediate libraries) |
-| INTERP-001 | TEXT-001 |
+| INTERP-001 | TEXT-001; CAPSULE-PRIVATE-DISPATCH-001 (`String.Format`/`ToString` are Std.Memory generics that format through a private StringBuilder) |
 | STRING-001 | SCALAR-001 (`Rune`), SCALAR-PATTERN-001 (Rune patterns for iteration) |
 | ITER-TERMINAL-001 | ERROR-COMPOSE-001 |
 | ITER-ADAPT-001 | ERROR-COMPOSE-001, OPAQUE-RESULT-001 (overrides: IFACE-GENERIC-DEFAULT-001) |

@@ -350,6 +350,11 @@ module internal ProjectionIdentity =
         StableKey.create $"buk.structural/type-constructor/{identity}"
         |> Result.defaultWith invalidOp
 
+    // A semantic key is owned by the package whose name is its first path
+    // segment (`<package>/<module>/...`). Package names never contain '/'.
+    let ownedByPackage (package: StableKey) (key: StableKey) =
+        (StableKey.value key).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
+
     let tryParseFixedArrayLength (value: string) =
         let mutable parsed = 0UL
 

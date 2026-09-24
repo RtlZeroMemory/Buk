@@ -1732,14 +1732,16 @@ module internal ProjectionClosure =
 
                                             // An interface reached by the closure brings the finite
                                             // conformances a consumer cannot resolve through a public
-                                            // table: this package's private ones, and imported ones
-                                            // (a consumer still resolves dispatch through its own
-                                            // import scope; CAPSULE-PRIVATE-DISPATCH-001 moves that to
-                                            // the owner). A public conformance of this bundle is
-                                            // resolved through the bundle's own conformance table;
-                                            // copying it (and so every member body of the interface)
-                                            // into each capsule made capsules grow with the
-                                            // conformance count.
+                                            // table. Private ones are admitted whenever their interface
+                                            // is reached, because a generic body bounded by a private
+                                            // interface may be instantiated with any of them; imported
+                                            // ones because a consumer still resolves dispatch through its
+                                            // own import scope. Both are deliberately over-inclusive;
+                                            // CAPSULE-PRIVATE-DISPATCH-001 owns that residual. A public
+                                            // conformance of this bundle is resolved through the bundle's
+                                            // own conformance table; copying it (and so every member body
+                                            // of the interface) into each capsule made capsules grow with
+                                            // the conformance count.
                                             Map.tryFind key finiteConformancesByInterface
                                             |> Option.iter (
                                                 List.filter (fun conformance ->

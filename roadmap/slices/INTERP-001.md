@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | TEXT-001 (the `Format` sink protocol), FLOAT-001 for float specifiers |
+| Depends on | TEXT-001 (the `Format` sink protocol), CAPSULE-PRIVATE-DISPATCH-001 (generics formatting through a private StringBuilder), FLOAT-001 for float specifiers |
 | Unblocks | readable output, test messages, logging |
 | Decisions | P2 |
 | Profile | stdlib-core |

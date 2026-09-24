@@ -62,10 +62,17 @@ verified projection pass after canonical conformance and application keys are
 resolved. Advertised symbols and emitted symbols therefore share one identity
 owner; emission does not reconstruct names or numeric suffixes. Imported
 conformances retain their producer declaration keys through semantic rehydration
-and subsequent projection, including private generic closure. Conformances to
-public interfaces on compiler-owned primitive types remain public despite those
-types having no exported source declaration. Exact member-owner and native-symbol
-verification still applies.
+and subsequent projection, including private generic closure. A bundle publishes
+only the conformances its package declares: an imported conformance, including
+one whose head is a compiler-owned primitive type, stays in its declaring
+package's bundle and is never republished, and a bundle whose public
+conformances belong to another package is refused both when it is signed and
+when it is loaded. Conformances that a package declares to public interfaces on
+compiler-owned primitive types remain public despite those types having no
+exported source declaration. A capsule's private closure does not copy the
+bundle's own public conformances when it merely reaches their interface; they
+are resolved through the bundle's conformance table. Exact member-owner and
+native-symbol verification still applies.
 
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the

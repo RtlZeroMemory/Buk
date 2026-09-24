@@ -2119,3 +2119,37 @@ type ProjectionHostileTests() =
             with
             | Error(VerificationFailed message) -> Assert.Contains("BKI241", message)
             | result -> failwithf "retyped flags All reached projection: %A" result)
+
+    // A package publishes only the conformances it declares (IG6). The owner is
+    // the first path segment of the key; sibling names, the dotted legacy form,
+    // a bare package key and a foreign package are all refused before signing.
+    [<Theory;
+      InlineData("model/core/cell.iterator", true);
+      InlineData("modelx/core/cell.iterator", false);
+      InlineData("model.core/cell.iterator", false);
+      InlineData("model", false);
+      InlineData("other/model/cell.iterator", false);
+      Trait("Category", "Projection")>]
+    member _.``conformances are published only by their declaring package``(conformanceKey: string, owned: bool) =
+        let input = ProjectionFixture.input ()
+        let original = Assert.Single(input.Conformances)
+        Assert.Equal("model/core/cell.iterator", StableKey.value original.ConformanceKey)
+
+        let rekeyed =
+            { input with
+                Conformances =
+                    [ { original with
+                          ConformanceKey = ProjectionFixture.key conformanceKey } ] }
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-owner-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            match Projection.emit ProjectionFixture.trust (Path.Combine(root, "model.bki")) rekeyed, owned with
+            | Ok _, true -> ()
+            | Error(VerificationFailed message), false -> Assert.Contains("BKI242", message)
+            | other, _ -> failwithf "unexpected ownership outcome for %s: %A" conformanceKey other
+        finally
+            Directory.Delete(root, true)
