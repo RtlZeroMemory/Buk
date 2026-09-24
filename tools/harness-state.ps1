@@ -360,6 +360,7 @@ function Write-ReleaseBuildStamp($Facts) {
 }
 
 function Invoke-VerifiedReleaseBuild([string] $Workspace) {
+    if ($script:RequireVerifiedBuild) { throw 'a Release rebuild is forbidden while concurrent validation steps read the build outputs' }
     $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
     if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
     $projects = @(Get-BuildProjectGraph)
@@ -447,6 +448,7 @@ function Ensure-ReleaseBuild {
 }
 
 function Invoke-IncrementalReleaseBuild($Projects, $Stamp, $Before) {
+    if ($script:RequireVerifiedBuild) { throw 'a Release rebuild is forbidden while concurrent validation steps read the build outputs' }
     $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
     Remove-Item -LiteralPath $stampPath
     $changedReferences = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -1855,6 +1857,14 @@ function Test-HarnessState([switch] $WithCompiler) {
             if ((Test-Path -LiteralPath $runStampPath) -ne $case.retained) { throw "test-run stamp disposition is wrong for '$($case.name)'" }
         }
         if (Test-Path -LiteralPath $runStampPath) { Remove-Item -LiteralPath $runStampPath }
+        # While concurrent validation steps read the build, nothing may rebuild it.
+        $script:RequireVerifiedBuild = $true
+        try {
+            Assert-HarnessRejects 'concurrent full rebuild' 'forbidden while concurrent validation' { Invoke-VerifiedReleaseBuild 'fixture.sln' }
+            Assert-HarnessRejects 'concurrent incremental rebuild' 'forbidden while concurrent validation' { Invoke-IncrementalReleaseBuild @() $null $null }
+            Assert-HarnessRejects 'concurrent ensure without a current build' 'requires the current verified Release build' { Ensure-ReleaseBuild }
+        }
+        finally { $script:RequireVerifiedBuild = $false }
         $graphRoot = Join-Path $temporaryRoot '.buk/graph-fixture'
         $script:RepositoryRoot = $graphRoot
         try {
