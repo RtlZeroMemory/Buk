@@ -1,8 +1,7 @@
 // corpus: fail
-// expect-error: SEM100 @ 9:1
-// expect-error: SEM100 @ 9:1
+// expect-error: SEM100 @ 8:1
 // A member whose result is not the slot's method parameter is a genuine
-// identity mismatch. The second SEM100 is the pre-existing duplicate.
+// identity mismatch.
 module Main;
 interface Show { func Pick[W](self, take value: W): W; }
 struct Pair { Left: i32; }

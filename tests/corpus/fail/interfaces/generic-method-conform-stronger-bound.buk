@@ -1,8 +1,7 @@
 // corpus: fail
-// expect-error: SEM100 @ 10:1
-// expect-error: SEM100 @ 10:1
+// expect-error: SEM100 @ 9:1
 // A member that requires more of its method parameter than the slot grants
-// does not fulfill the slot. The second SEM100 is the pre-existing duplicate.
+// does not fulfill the slot.
 module Main;
 interface Marker { }
 interface Show { func Pick[W](self, take value: W): W; }

@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM380 @ 10:5
-// expect-error: SEM380 @ 10:5
+// expect-error: SEM380 @ 9:5
 // An inherent member that would be auto-bound over a method-generic default is
 // an override too, and is rejected at that member.
 module Main;

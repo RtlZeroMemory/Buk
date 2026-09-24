@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM380 @ 11:5
-// expect-error: SEM380 @ 11:5
+// expect-error: SEM380 @ 10:5
 // Overriding the default body of a method-generic interface method is not yet
 // supported; the diagnostic points at the overriding member.
 module Main;

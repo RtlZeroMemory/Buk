@@ -79,10 +79,6 @@ by its writer and reproduced here:
 
 ## Out of scope
 
-- **Duplicate conformance diagnostics:** the duplicate SEM100/SEM380 reports come
-  from the pre-existing double `fulfillConformances` run and are owned by
-  CONFORM-DIAG-001. The fail corpus pins the duplicates, and whichever of the two
-  slices lands second reduces them to one.
 - **Overriding generic defaults, and the HIR051 crash** on an unannotated user
   generic default called from a NonBlocking-inferred caller: owned by
   IFACE-GENERIC-DEFAULT-001.
