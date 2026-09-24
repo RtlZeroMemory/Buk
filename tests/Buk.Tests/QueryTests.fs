@@ -1598,3 +1598,109 @@ type QueryTests() =
 
         Assert.Equal(CancelledRun, (executor.Record cancelled).Value.Disposition)
         Assert.Equal(1L, (executor.Record cancelled).Value.EvaluationCount)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``replayed request work reproduces recomputed totals and first capacity crossings``() =
+        // The original computation: a unit run, one sized charge, then another unit run.
+        let original (queries: QueryExecutor) =
+            for _ in 1..5 do
+                queries.CheckWork(CancellationToken.None, "mir-work", 6)
+
+            queries.ChargeWork("imported-bytes", 1000, 100L) |> ignore
+
+            for _ in 1..3 do
+                queries.CheckWork(CancellationToken.None, "inference-work", 1000)
+
+        let run (queries: QueryExecutor) name compute =
+            queries.Evaluate(QueryKey.create<int> name, CancellationToken.None, compute, ContentHash.ofString << string)
+
+        let producer = QueryExecutor()
+        let mutable trace = []
+
+        run producer "produce" (fun () ->
+            let (), charges = producer.CaptureWork(fun () -> original producer)
+            trace <- charges
+            Ok 0)
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal<WorkCharge list>(
+            [ { Limit = "mir-work"
+                Maximum = 6
+                Amount = 5L
+                Calls = 5L }
+              { Limit = "imported-bytes"
+                Maximum = 1000
+                Amount = 100L
+                Calls = 1L }
+              { Limit = "inference-work"
+                Maximum = 1000
+                Amount = 3L
+                Calls = 3L } ],
+            trace
+        )
+
+        // Each request starts from its own totals, then either recomputes or replays.
+        let consume prefix replay =
+            let queries = QueryExecutor()
+
+            let result =
+                run queries "consume" (fun () ->
+                    prefix queries
+
+                    if replay then
+                        queries.ReplayWork(CancellationToken.None, trace)
+                        |> Result.map (fun () -> 0)
+                        |> Result.mapError string
+                    else
+                        original queries
+                        Ok 0)
+
+            result, queries.Statistics().RequestWork
+
+        let none (_: QueryExecutor) = ()
+
+        let recomputed, recomputedWork = consume none false
+        let replayed, replayedWork = consume none true
+        Assert.Equal(Ok 0, recomputed)
+        Assert.Equal(Ok 0, replayed)
+        Assert.Equal<Map<string, int64>>(recomputedWork, replayedWork)
+
+        let capacity prefix replay =
+            match consume prefix replay with
+            | Error(QueryError.Capacity capacity), _ -> capacity
+            | other -> failwithf "expected capacity, got %A" other
+
+        // A unit run crosses at the first unit beyond the maximum, not at its coalesced end.
+        let mirPrefix (queries: QueryExecutor) =
+            for _ in 1..3 do
+                queries.CheckWork(CancellationToken.None, "mir-work", 6)
+
+        let unitCrossing = capacity mirPrefix false
+        Assert.Equal(unitCrossing, capacity mirPrefix true)
+        Assert.Equal("mir-work", unitCrossing.Limit)
+        Assert.Equal(7L, unitCrossing.Observed)
+
+        // A sized charge keeps its own amount; the earlier unit run stays within budget.
+        let importPrefix (queries: QueryExecutor) =
+            queries.ChargeWork("imported-bytes", 1000, 950L) |> ignore
+
+        let sizedCrossing = capacity importPrefix false
+        Assert.Equal(sizedCrossing, capacity importPrefix true)
+        Assert.Equal("imported-bytes", sizedCrossing.Limit)
+        Assert.Equal(1050L, sizedCrossing.Observed)
+
+        // An outer capture records a nested replay with the original run shapes.
+        let outer = QueryExecutor()
+        let mutable nested = []
+
+        run outer "outer" (fun () ->
+            let replayed, charges =
+                outer.CaptureWork(fun () -> outer.ReplayWork(CancellationToken.None, trace))
+
+            nested <- charges
+            replayed |> Result.map (fun () -> 0) |> Result.mapError string)
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal<WorkCharge list>(trace, nested)

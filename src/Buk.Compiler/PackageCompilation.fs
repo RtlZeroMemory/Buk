@@ -3,9 +3,10 @@
 // What it does:
 // Dependency package composition and projection production, with opt-in nested phase timing.
 // Why and how:
-// A build-local dictionary owns compiled libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
+// A build-local dictionary owns materialized libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
+// Each library compiles through LibraryCompilationMemo, which either replays a retained in-process compilation or runs the leaf/dependent compiler once; every build still writes its own staged bundle/object and consumers admit bundles from those files.
 // Measurement spans name repeated HIR, ABI, parse and projection work. Leaf emission reuses admitted HIR; dependent emission reuses the source-free CodegenUnit. Public raw-input admission is unchanged.
-// A library's diagnostics index its own entry source, so its compile failure carries that source (PackageDiagnostics).
+// A library's diagnostics index its own entry source, so its compile failure carries that source (PackageDiagnostics), with PRJ032 replacing a cascade caused by missing authority; the memo never retains a failure, so this attribution runs on every failing request.
 namespace Buk.Compiler
 
 open System
@@ -434,6 +435,34 @@ module internal PackageCompilation =
 
                 Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
 
+    // A build places each dependency's package interface and object side by side in its
+    // private staging directory; the linker receives the object path from this pair.
+    let libraryPaths outputRoot (snapshot: WorkspaceSnapshot) =
+        Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki"),
+        Path.Combine(
+            outputRoot,
+            snapshot.Manifest.Name
+            + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                  ".obj"
+              else
+                  ".o"
+        )
+
+    // The producer re-admits its emitted interface through the ordinary consumer route
+    // before the bytes may be retained. Bytes are read on both sides of that check and
+    // must agree, so the retained copy is exactly what was authenticated and verified.
+    let private verifiedBundleBytes work trust package cohort bundlePath =
+        let emitted = File.ReadAllBytes bundlePath
+
+        loadLibraryDependency work trust package cohort bundlePath (SemanticContext.create ())
+        |> Result.bind (fun _ ->
+            let current = File.ReadAllBytes bundlePath
+
+            if MemoryExtensions.SequenceEqual(ReadOnlySpan<byte> current, ReadOnlySpan<byte> emitted) then
+                Ok emitted
+            else
+                Error(InfrastructureFailure "BKI406 staged package interface changed during producer verification"))
+
     let compileLeafLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
@@ -523,18 +552,7 @@ module internal PackageCompilation =
 
                                     projectionTarget snapshot builtins bound unit symbols preliminary
                                     |> Result.bind (fun target ->
-                                        let bundlePath =
-                                            Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
-
-                                        let objectPath =
-                                            Path.Combine(
-                                                outputRoot,
-                                                snapshot.Manifest.Name
-                                                + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
-                                                      ".obj"
-                                                  else
-                                                      ".o"
-                                            )
+                                        let bundlePath, _ = libraryPaths outputRoot snapshot
 
                                         work.Queries.Measure(
                                             "package-interface-emit",
@@ -553,16 +571,10 @@ module internal PackageCompilation =
                                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                         )
                                         |> Result.bind (fun _ ->
-                                            File.WriteAllBytes(objectPath, artifact.ObjectBytes)
-
-                                            loadLibraryDependency
-                                                work
-                                                trust
-                                                package
-                                                cohort
-                                                bundlePath
-                                                (SemanticContext.create ())
-                                            |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
+                                            verifiedBundleBytes work trust package cohort bundlePath
+                                            |> Result.map (fun bundle ->
+                                                { LibraryCompilationMemo.Bundle = bundle
+                                                  LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
 
     let importedDeclarations
         work
@@ -824,17 +836,7 @@ module internal PackageCompilation =
                             compilation.FunctionSymbols
                             preliminary
                         |> Result.bind (fun target ->
-                            let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
-
-                            let objectPath =
-                                Path.Combine(
-                                    outputRoot,
-                                    snapshot.Manifest.Name
-                                    + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
-                                          ".obj"
-                                      else
-                                          ".o"
-                                )
+                            let bundlePath, _ = libraryPaths outputRoot snapshot
 
                             work.Queries.Measure(
                                 "final-projection",
@@ -856,27 +858,28 @@ module internal PackageCompilation =
                                     |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                             )
                             |> Result.bind (fun _ ->
-                                File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+                                verifiedBundleBytes work trust package cohort bundlePath
+                                |> Result.map (fun bundle ->
+                                    { LibraryCompilationMemo.Bundle = bundle
+                                      LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes })))))))
 
-                                loadLibraryDependency
-                                    work
-                                    trust
-                                    package
-                                    cohort
-                                    bundlePath
-                                    (SemanticContext.create ())
-                                |> Result.map (fun projected -> projected, objectPath, compilation.Mir)))))))
+    /// One dependency materialized into a build's staging directory. Key is its memo
+    /// content address, which a dependent library's key includes.
+    type CompiledLibrary =
+        { BundlePath: string
+          ObjectPath: string
+          Key: LibraryCompilationMemo.LibraryKey }
 
-    let libraryCompiler work (root: WorkspaceSnapshot) staging =
+    let libraryCompiler memo work (root: WorkspaceSnapshot) staging =
         let cohort = projectionCohort
 
         let signer, trust = localProjectionSigner, localProjectionTrust
 
         // The package loader has already admitted an acyclic dependency graph.
-        // This build-local cache publishes only completed artifacts, so recursion
+        // This build-local table publishes only materialized libraries, so recursion
         // shares a dependency once without serving a partially compiled library.
         let compiled =
-            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
+            Collections.Generic.Dictionary<string, CompiledLibrary>(
                 if OperatingSystem.IsWindows() then
                     StringComparer.OrdinalIgnoreCase
                 else
@@ -899,7 +902,7 @@ module internal PackageCompilation =
                                 Catalog = ImportedTypeCatalog.withContext context dependency.Catalog })
                     )
                 | (_, snapshot: WorkspaceSnapshot) :: rest ->
-                    let bundlePath, _, _ = compiled[snapshot.ManifestPath]
+                    let bundlePath = compiled[snapshot.ManifestPath].BundlePath
 
                     StableKey.create snapshot.Manifest.Name
                     |> Result.mapError InfrastructureFailure
@@ -909,40 +912,88 @@ module internal PackageCompilation =
 
             load (SemanticContext.create ()) [] dependencies
 
+        // The compiler rereads grant and receipt files while binding. Their content identities
+        // bracket key derivation and compilation, so a retained library was compiled under the
+        // grant scope its key records; a concurrent authority change fails closed instead.
+        let authorityInputs () =
+            FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits root
+
+        // Dependencies materialize first because a library's memo key contains their keys.
+        // The memo either replays a retained compilation or runs the ordinary leaf/dependent
+        // compiler once; either way this build writes its own staged copies, and consumers
+        // admit them through loadDirectDependencies exactly as before.
         let rec compileDependency (snapshot: WorkspaceSnapshot) =
             work.Cancellation.ThrowIfCancellationRequested()
 
             match compiled.TryGetValue snapshot.ManifestPath with
-            | true, artifact -> Ok artifact
+            | true, library -> Ok library
             | false, _ ->
                 snapshot.Dependencies
                 |> List.fold
-                    (fun state (_, dependency) ->
+                    (fun state (alias, dependency) ->
                         state
-                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                    (Ok())
-                |> Result.bind (fun () ->
-                    match snapshot.Dependencies with
-                    | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
-                    | dependencies ->
-                        loadDirectDependencies dependencies
-                        |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
+                        |> Result.bind (fun keys ->
+                            compileDependency dependency
+                            |> Result.map (fun library -> (alias, library.Key) :: keys)))
+                    (Ok [])
+                |> Result.bind (fun keys -> authorityInputs () |> Result.map (fun authority -> keys, authority))
+                |> Result.bind (fun (keys, authority) ->
+                    let key =
+                        work.Queries.Measure(
+                            "library-cache-key",
+                            fun () -> LibraryCompilationMemo.key root work snapshot (List.rev keys)
+                        )
+
                     // This library's file ids index its own entry source, not the request
                     // root's. Attribute its diagnostics here (or the authority gap that caused
                     // them); failures of its dependencies were already attributed by their
                     // own compileDependency call.
-                    |> Result.mapError (function
+                    let attribute =
+                        function
                         | UserDiagnostics diagnostics ->
                             let source: DiagnosticSource =
                                 { SourceFile = snapshot.EntryPath
                                   Content = snapshot.EntrySource }
 
                             PackageDiagnostics(source, FfiBindgen.explainMissingAuthority root snapshot diagnostics)
-                        | failure -> failure))
-                |> Result.map (fun (_, objectPath, mir) ->
-                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
-                    compiled.Add(snapshot.ManifestPath, artifact)
-                    artifact)
+                        | failure -> failure
+
+                    let compileLibrary () =
+                        let product =
+                            match snapshot.Dependencies with
+                            | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
+                            | dependencies ->
+                                loadDirectDependencies dependencies
+                                |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
+
+                        product |> Result.mapError attribute
+
+                    // The memo never retains a failure, so every failing request compiles on
+                    // the miss path and receives this attribution, including PRJ032. A hit is a
+                    // retained success whose key records the authority scope it bound under;
+                    // a missing or stale grant changes that scope and therefore misses.
+                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                        compileLibrary ()
+                        |> Result.bind (fun product ->
+                            authorityInputs ()
+                            |> Result.bind (fun current ->
+                                if current = authority then
+                                    Ok product
+                                else
+                                    Error(
+                                        InfrastructureFailure "authority inputs changed during library compilation"
+                                    ))))
+                    |> Result.map (fun artifact ->
+                        let bundlePath, objectPath = libraryPaths staging snapshot
+                        LibraryCompilationMemo.materialize artifact bundlePath objectPath
+
+                        let library =
+                            { BundlePath = bundlePath
+                              ObjectPath = objectPath
+                              Key = key }
+
+                        compiled.Add(snapshot.ManifestPath, library)
+                        library))
 
         let compile (snapshot: WorkspaceSnapshot) =
             work.Queries.Evaluate(

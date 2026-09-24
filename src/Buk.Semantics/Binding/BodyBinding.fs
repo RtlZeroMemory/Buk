@@ -33,8 +33,7 @@ module internal BodyBinding =
           ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
           UnsafeOperations: ResizeArray<UnsafeOperation>
           PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
-          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>
-          UsizeRangeStartZeros: ResizeArray<TextRange> }
+          SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate> }
 
     let private prepareDefinition
         (moduleState: ModuleState)
@@ -54,7 +53,6 @@ module internal BodyBinding =
         let constantNames = moduleState.ConstantNames
         let ownedConstantNames = moduleState.OwnedConstantNames
         let canonicalFixCandidates = moduleState.CanonicalFixCandidates
-        let usizeRangeStartZeros = moduleState.UsizeRangeStartZeros
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
         let unsafeOperations = moduleState.UnsafeOperations
         let patternCallChecks = moduleState.PatternCallChecks
@@ -1399,12 +1397,6 @@ module internal BodyBinding =
                         Some payload
                     | _ -> None
 
-            let recordUsizeRangeStartZero (shape: RangeBinding.RangeShape) (start: BoundExpression) =
-                if shape.Payload = builtins.USize then
-                    match start.Kind with
-                    | BoundUnsignedConstant 0UL -> usizeRangeStartZeros.Add start.Origin
-                    | _ -> ()
-
             let completeRangeValue inclusive (range: TextRange) (start: BoundExpression) (finish: BoundExpression) =
                 let payload =
                     if start.Type = finish.Type && NumericBinding.isInteger builtins start.Type then
@@ -1441,11 +1433,7 @@ module internal BodyBinding =
                             Error(
                                 diagnostic "SEM206" bodyTree range "range value is not the authenticated interval type"
                             )
-                        | Some shape ->
-                            RangeBinding.complete builtins describeType bodyTree range shape start finish
-                            |> Result.map (fun value ->
-                                recordUsizeRangeStartZero shape start
-                                value)
+                        | Some shape -> RangeBinding.complete builtins describeType bodyTree range shape start finish
 
             // Each diagnostic pass repeats these demands in capture order. Do not
             // cache the first pass: failure precedence retains the second traversal.
@@ -7087,16 +7075,7 @@ module internal BodyBinding =
                                     range
                                     typeId
                                     values
-                                    (transferPrecedesExit (values |> List.map snd))
-                                |> Result.map (fun product ->
-                                    match bodyRangeShape typeId with
-                                    | Some shape ->
-                                        values
-                                        |> List.tryFind (fun (field, _) -> field.FieldId = shape.Start.FieldId)
-                                        |> Option.iter (fun (_, start) -> recordUsizeRangeStartZero shape start)
-                                    | None -> ()
-
-                                    product)))
+                                    (transferPrecedesExit (values |> List.map snd))))
                 | BracketExpression(receiverSyntax, [ item ], _) ->
                     RangeBinding.classifyBracketItem bodyTree item
                     |> Result.bind (function

@@ -440,7 +440,11 @@ module internal NumericPolicyService =
 
                                                     try
                                                         let _, _, compileLibrary =
-                                                            libraryCompiler work snapshot staging
+                                                            libraryCompiler
+                                                                LibraryCompilationMemo.shared
+                                                                work
+                                                                snapshot
+                                                                staging
 
                                                         compileLibrary snapshot
                                                         |> Result.bind (fun _ ->

@@ -8,6 +8,8 @@
 // failed authentication supplies no authority to the binder. A package that owns canonical
 // identities, declares trusted primitives or requests RawFfi may fail to bind without it; PRJ032
 // then replaces the resulting cascade with the grant command instead of misleading diagnostics.
+// Parse-derived authority facts are derived once per immutable loaded snapshot, not once per query;
+// grant rows, authentication and the PRJ032 explanation all read those facts.
 namespace Buk.Compiler
 
 open System
@@ -237,12 +239,7 @@ module FfiBindgen =
             $"resolved-authority.{Uri.EscapeDataString root.Target.Triple}.grant.json"
         )
 
-    let private moduleName (tree: SyntaxTree) =
-        tree.ModulePath |> List.map _.Text |> String.concat "."
-
-    let private trustedPrimitives (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
-        let moduleName = moduleName tree
-
+    let private trustedPrimitives (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) moduleName =
         let primitive =
             function
             | "trusted" -> Some "suspend-execution"
@@ -291,8 +288,7 @@ module FfiBindgen =
 
     // Canonical identities this package owns through its package, module and declaration
     // names. Only these make its declarations depend on canonical authority to bind as written.
-    let private ownedCanonicalSemantics (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
-        let moduleName = moduleName tree
+    let private ownedCanonicalSemantics (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) moduleName =
         let typeNames = tree.Types |> List.choose (_.Name >> Option.map _.Text)
         let interfaceNames = tree.Interfaces |> List.choose (_.Name >> Option.map _.Text)
 
@@ -322,13 +318,14 @@ module FfiBindgen =
 
     // Any package may request a builtin protocol spelling. An ungranted request leaves that
     // declaration ordinary, so it is requestable authority but never required authority.
-    let private canonicalSemantics (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
+    // The requested set is the owned identities plus those builtin protocol requests.
+    let private canonicalSemantics (tree: SyntaxTree) owned =
         let declarationNames =
             (tree.Types |> List.choose (_.Name >> Option.map _.Text))
             @ (tree.Interfaces |> List.choose (_.Name >> Option.map _.Text))
             |> Set.ofList
 
-        [ yield! ownedCanonicalSemantics snapshot tree
+        [ yield! owned
           yield!
               BuiltinProtocolIdentity.all
               |> List.choose (fun (identity, name) ->
@@ -338,6 +335,36 @@ module FfiBindgen =
                       None) ]
         |> List.distinct
         |> List.sort
+
+    // OwnedSemantics is the subset of RequestedSemantics that binding depends on (see
+    // ownedCanonicalSemantics); only it, never a builtin protocol request, can explain PRJ032.
+    type private AuthorityFacts =
+        { DeclaredModule: string
+          RequestedPrimitives: ResolvedTrustedPrimitive list
+          OwnedSemantics: string list
+          RequestedSemantics: string list }
+
+    // Authority checks repeatedly need a package's module name and the declarations it
+    // requests authority for. A loaded snapshot is immutable, so these facts are derived
+    // from one parse per snapshot object and die with it; each new load re-derives them
+    // from its own source. Grant validation over a whole graph otherwise reparses every
+    // package for every authority query.
+    let private authorityFactsBySnapshot =
+        Runtime.CompilerServices.ConditionalWeakTable<WorkspaceSnapshot, AuthorityFacts>()
+
+    let private authorityFacts (snapshot: WorkspaceSnapshot) =
+        authorityFactsBySnapshot.GetValue(
+            snapshot,
+            fun snapshot ->
+                let tree = Parser.parse snapshot.EntrySource
+                let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
+                let owned = ownedCanonicalSemantics snapshot tree moduleName
+
+                { DeclaredModule = moduleName
+                  RequestedPrimitives = trustedPrimitives snapshot tree moduleName
+                  OwnedSemantics = owned
+                  RequestedSemantics = canonicalSemantics tree owned }
+        )
 
     // Resolved authority is about source/native declarations, not machine-code policy.
     // Keep optimization profile out of this identity so one authenticated grant serves
@@ -370,16 +397,17 @@ module FfiBindgen =
               snapshot.ToolchainIdentity ]
         |> ContentHash.ofString
 
-    // The grant row a package's current declarations request, from one parse of its source.
-    let private requestedRow (snapshot: WorkspaceSnapshot) (tree: SyntaxTree) =
+    // The grant row a package's current declarations request, from its parse-once facts.
+    let private requestedRow (snapshot: WorkspaceSnapshot) =
         let rawFfiModules =
             if snapshot.Manifest.RawFfiRequested then
                 snapshot.Manifest.RawFfiModules |> List.distinct |> List.sort
             else
                 []
 
-        let trustedPrimitives = trustedPrimitives snapshot tree
-        let canonicalSemantics = canonicalSemantics snapshot tree
+        let facts = authorityFacts snapshot
+        let trustedPrimitives = facts.RequestedPrimitives
+        let canonicalSemantics = facts.RequestedSemantics
 
         if rawFfiModules.IsEmpty && canonicalSemantics.IsEmpty && trustedPrimitives.IsEmpty then
             None
@@ -395,12 +423,9 @@ module FfiBindgen =
     let private graphPackages (root: WorkspaceSnapshot) =
         flatten root
         |> List.distinctBy (fun (snapshot: WorkspaceSnapshot) -> snapshot.ManifestPath)
-        |> List.map (fun snapshot -> snapshot, Parser.parse snapshot.EntrySource)
 
     let private requestedRows packages =
-        packages
-        |> List.choose (fun (snapshot, tree) -> requestedRow snapshot tree)
-        |> List.sortBy _.Package
+        packages |> List.choose requestedRow |> List.sortBy _.Package
 
     let private grantPackages (root: WorkspaceSnapshot) = graphPackages root |> requestedRows
 
@@ -641,7 +666,7 @@ module FfiBindgen =
     // A resolved grant or matching generated-source receipt is evidence for that request,
     // not permission inferred merely from a declaration spelling.
     let authenticateIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
-        let moduleName = Parser.parse snapshot.EntrySource |> moduleName
+        let moduleName = (authorityFacts snapshot).DeclaredModule
 
         if
             not (rawFfiRequested snapshot moduleName)
@@ -706,18 +731,19 @@ module FfiBindgen =
           Reasons: string list
           Covered: bool }
 
-    /// Intrinsic authority requests across the resolved graph, from one parse per package and
-    /// one grant validation: owned canonical identities, trusted primitives and the manifest's
-    /// RawFfi module request. Builtin protocol spellings are excluded because an ungranted one
-    /// only leaves that declaration ordinary.
+    /// Intrinsic authority requests across the resolved graph, from each package's parse-once
+    /// authority facts and one grant validation: owned canonical identities, trusted primitives
+    /// and the manifest's RawFfi module request. Builtin protocol spellings are excluded because
+    /// an ungranted one only leaves that declaration ordinary.
     let private authorityRequests (root: WorkspaceSnapshot) =
         let packages = graphPackages root
         let grant = validGrant root (requestedRows packages)
 
         let requests =
             packages
-            |> List.choose (fun (snapshot, tree) ->
-                let moduleName = moduleName tree
+            |> List.choose (fun snapshot ->
+                let facts = authorityFacts snapshot
+                let moduleName = facts.DeclaredModule
                 let row = grant |> Option.bind (fun grant -> grantedRow grant snapshot)
 
                 let rawFfiCovered () =
@@ -726,9 +752,9 @@ module FfiBindgen =
                         || receiptAuthorizes snapshot moduleName)
 
                 let requested =
-                    [ if not (ownedCanonicalSemantics snapshot tree).IsEmpty then
+                    [ if not facts.OwnedSemantics.IsEmpty then
                           yield "canonical semantics", row.IsSome
-                      if not (trustedPrimitives snapshot tree).IsEmpty then
+                      if not facts.RequestedPrimitives.IsEmpty then
                           yield "trusted primitives", row.IsSome
                       if rawFfiRequested snapshot moduleName then
                           yield "raw FFI", rawFfiCovered () ]

@@ -37,6 +37,9 @@ bounded cancellation intervals. Capacity, cancellation, source invalidity and
 invariant failure are distinct typed outcomes at the existing service boundary;
 none publishes a partial successful result. Budgets are reproducible request/
 toolchain policy, not a new telemetry service or a second query graph.
+A product reused across requests carries the ordered request-work trace captured
+while it was computed (`CaptureWork`); reuse replays it (`ReplayWork`) so the
+same limit, first crossing and totals result as from recomputation.
 
 Required families include ParseFile, ModuleHeader, PackageGraph,
 ResolveNativeDependencies, PackageNativeRequirements, NativeLinkClosure,

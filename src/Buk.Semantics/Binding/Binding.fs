@@ -76,7 +76,6 @@ module Binding =
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
-                let usizeRangeStartZeros = ResizeArray<TextRange>()
                 let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
@@ -392,8 +391,7 @@ module Binding =
                       ExpressionInferenceFacts = expressionInferenceFacts
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
-                      SyntheticTypeTemplates = syntheticTypeTemplates
-                      UsizeRangeStartZeros = usizeRangeStartZeros }
+                      SyntheticTypeTemplates = syntheticTypeTemplates }
 
                 // Preparation returns before recursive constants execute. This is
                 // the sole reverse edge from declaration completion into bodies;
@@ -1410,8 +1408,7 @@ module Binding =
                                       ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
                                       ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
                                       CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList
-                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId
-                                      UsizeRangeStartZeros = usizeRangeStartZeros |> Seq.toList }
+                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId }
 
                                 let recursionDiagnostics =
                                     (Concurrency.analyze bound).Findings

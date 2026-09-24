@@ -6,6 +6,8 @@
 // QueryRequests serializes generation transitions; QueryExecutor owns a separate mutable
 // dependency cache whose evaluations must be serialized by its caller. Measurement spans
 // reuse that same owner so phase timing cannot invent a second query graph or change keys.
+// Request-work traces are captured and replayed by the same owner, so a product reused
+// across requests charges the same budgets as recomputing it.
 
 namespace Buk.Semantics
 
@@ -83,6 +85,26 @@ type PhaseRecord =
       AllocatedBytes: int64
       CallCount: int64
       Disposition: string }
+
+// WorkCharge is one ordered run of request-work charges observed by CaptureWork.
+// Consecutive unit charges (CheckWork) of one limit coalesce into a run whose Amount
+// equals its Calls; any other charge stays a single call. Keeping order and unit runs
+// lets ReplayWork latch the same first capacity crossing a recomputation would.
+type WorkCharge =
+    { Limit: string
+      Maximum: int
+      Amount: int64
+      Calls: int64 }
+
+// An active CaptureWork trace. The open unit run is kept in mutable fields so the
+// hot CheckWork path extends it without allocating; it is flushed into Charges before
+// any different charge and when the capture closes.
+[<ReferenceEquality>]
+type private WorkCapture =
+    { Charges: ResizeArray<WorkCharge>
+      mutable RunLimit: string
+      mutable RunMaximum: int
+      mutable RunCalls: int64 }
 
 type private MeasurementSpan() =
     let timer = Stopwatch.StartNew()
@@ -249,6 +271,47 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let phases = Dictionary<string, PhaseRecord>(StringComparer.Ordinal)
     let counters = Dictionary<string, int64>(StringComparer.Ordinal)
     let spanStack = ResizeArray<MeasurementSpan>()
+    // Active CaptureWork traces, innermost last. They live only for their compute call.
+    let workCaptures = ResizeArray<WorkCapture>()
+
+    let isUnitRun (charge: WorkCharge) = charge.Amount = charge.Calls
+
+    let flushRun (capture: WorkCapture) =
+        if capture.RunCalls > 0L then
+            capture.Charges.Add
+                { Limit = capture.RunLimit
+                  Maximum = capture.RunMaximum
+                  Amount = capture.RunCalls
+                  Calls = capture.RunCalls }
+
+            capture.RunCalls <- 0L
+
+    // Every active capture observes the charge, so an outer trace also contains work
+    // charged or replayed inside a nested capture. A unit run (Amount = Calls) extends
+    // the open run of the same limit; a replayed run is recorded with its original shape.
+    let recordWork limit maximum amount calls =
+        for capture in workCaptures do
+            if amount = calls then
+                if
+                    not (
+                        capture.RunCalls > 0L
+                        && capture.RunLimit = limit
+                        && capture.RunMaximum = maximum
+                    )
+                then
+                    flushRun capture
+                    capture.RunLimit <- limit
+                    capture.RunMaximum <- maximum
+
+                capture.RunCalls <- capture.RunCalls + calls
+            else
+                flushRun capture
+
+                capture.Charges.Add
+                    { Limit = limit
+                      Maximum = maximum
+                      Amount = amount
+                      Calls = calls }
 
     let emptyTiming record : QueryRecord =
         { record with
@@ -472,13 +535,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         | Some capacity -> Error(Capacity capacity)
         | None -> Ok()
 
-    member this.ChargeWork(limit, maximum, amount: int64) =
-        if stack.Count = 0 then
-            invalidOp "stage work must be charged during query evaluation"
-
-        if amount < 0L then
-            invalidArg (nameof amount) "stage work cannot be negative"
-
+    member private this.AccumulateWork(limit, maximum, amount: int64) =
         let previous =
             match requestWork.TryGetValue limit with
             | true, value -> value
@@ -489,6 +546,66 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         let total = previous + min amount (System.Int64.MaxValue - previous)
         requestWork[limit] <- total
         this.CheckCapacity(limit, maximum, total)
+
+    member this.ChargeWork(limit, maximum, amount: int64) =
+        if stack.Count = 0 then
+            invalidOp "stage work must be charged during query evaluation"
+
+        if amount < 0L then
+            invalidArg (nameof amount) "stage work cannot be negative"
+
+        recordWork limit maximum amount 1L
+        this.AccumulateWork(limit, maximum, amount)
+
+    /// Runs compute while recording, in order, the request work it charges to this executor.
+    /// The trace is returned only when compute returns; exceptions discard it.
+    member _.CaptureWork<'T>(compute: unit -> 'T) =
+        let capture =
+            { Charges = ResizeArray<WorkCharge>()
+              RunLimit = ""
+              RunMaximum = 0
+              RunCalls = 0L }
+
+        workCaptures.Add capture
+
+        let value =
+            try
+                compute ()
+            finally
+                workCaptures.Remove capture |> ignore
+
+        flushRun capture
+        value, List.ofSeq capture.Charges
+
+    /// Charges a captured trace to the current request in its original order. A unit run
+    /// stops at the first unit beyond its maximum, exactly where the original CheckWork
+    /// calls would have latched capacity, so the reported limit and observed total match a
+    /// recomputation that starts from the same request totals.
+    member this.ReplayWork(cancellation: CancellationToken, charges: WorkCharge list) =
+        if stack.Count = 0 then
+            invalidOp "stage work must be replayed during query evaluation"
+
+        cancellation.ThrowIfCancellationRequested()
+
+        charges
+        |> List.fold
+            (fun state charge ->
+                state
+                |> Result.bind (fun () ->
+                    let amount =
+                        if isUnitRun charge then
+                            let previous =
+                                match requestWork.TryGetValue charge.Limit with
+                                | true, value -> value
+                                | false, _ -> 0L
+
+                            min charge.Amount (max 1L (int64 charge.Maximum - previous + 1L))
+                        else
+                            charge.Amount
+
+                    recordWork charge.Limit charge.Maximum charge.Amount charge.Calls
+                    this.AccumulateWork(charge.Limit, charge.Maximum, amount)))
+            (Ok())
 
     member this.CheckWork(cancellation: CancellationToken, limit, maximum) =
         cancellation.ThrowIfCancellationRequested()

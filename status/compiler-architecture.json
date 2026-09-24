@@ -684,7 +684,7 @@
         "syntax",
         "project"
       ],
-      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
+      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting, including captured request-work traces that reused products replay. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
       "constructs": []
     },
     {
@@ -1015,6 +1015,7 @@
         "src/Buk.Compiler/CompilationHost.fs",
         "src/Buk.Compiler/SourceFreeDependencies.fs",
         "src/Buk.Compiler/SourceFreeCompilation.fs",
+        "src/Buk.Compiler/LibraryCompilationMemo.fs",
         "src/Buk.Compiler/PackageCompilation.fs",
         "src/Buk.Compiler/NumericPolicyService.fs",
         "src/Buk.Compiler/NativeBuild.fs",
@@ -1036,7 +1037,7 @@
         "codegen",
         "llvm"
       ],
-      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
+      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
       "constructs": []
     }
   ],

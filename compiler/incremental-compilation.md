@@ -96,6 +96,31 @@ docs edits, p50/p95, cancellation and retained generations. Investigate failed
 budgets rather than moving thresholds after seeing results; ordinary unit
 tests do not assert fragile wall-clock performance.
 
+In-process library reuse is implemented by `LibraryCompilationMemo`. It keys
+one compiled dependency library by its snapshot identity (manifest and source
+bytes, dependency identities, resolved native inputs, target triple, profile
+and toolchain) plus what that identity omits: compiler build and projection
+cohort, full target, the root profile/toolchain read by dependent compilation,
+the root-scoped RawFfi, trusted and canonical-Std grant scopes, request limits
+and aggregate-work mode, and each direct dependency's key. Paths and grant
+evidence receipts are excluded because neither reaches the emitted bundle or
+object; an absent or different grant changes the key, and grant/receipt content
+identities bracket key derivation and compilation so a concurrent authority
+change fails closed rather than being retained. The value is the
+producer-verified `.bki` bytes, object bytes and ordered request-work trace. A
+hit replays that trace, so budgets, capacity outcomes and statistics equal
+recompilation. Every build still materializes its
+own staged files, and consumers admit bundles through the ordinary
+authenticate/verify route. Only successes are retained, so a failed library
+compiles again on every request and carries its own package source, with PRJ032
+replacing a cascade caused by a missing grant. Successes live in a bounded LRU
+(`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it)
+where concurrent requests for one key compile it once. `bukc measure native`
+reports `library-cache-key`, `-hit`, `-miss`, `-wait` and `-disabled` spans.
+Projection trust remains the per-process ephemeral signer, so this memo cannot
+outlive its process; cross-process reuse belongs to the persistent stage below
+and first requires stable local producer trust.
+
 Persistent caching is a later delivery stage, not current readiness. Before it
 is admitted it must bind all inputs through stable cache keys, hostile-decode
 bounded payloads, authenticate/verify content and compiler cohort, reject

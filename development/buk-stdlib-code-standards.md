@@ -203,14 +203,10 @@ See [validation policy](validation-policy.md) for exact settlement and
 
 ## Structural range Start zero
 
-STD-STRUCTURAL-LITERALS-001 is active with CORE-RANGE-001. Literal zero is
-admitted only as Start of a semantically authenticated `Range[usize]` or
-`RangeInclusive[usize]` value. Direct product construction of those types follows
-the same typed Start rule. End, Last, stride, index, protocol, status, mask,
-capacity and offset zeros stay named. Unresolved, failed or unqualified sources
-cannot produce the exemption. Report identity is `buk.numeric-policy.v2`.
-
-There is no blanket 0/1/2/-1 exemption, arbitrary stride/index exemption, or rule
-that an identifier near a mask makes its literal meaningful. Other semantic
-numbers stay named. Historical S08 compliance and receipts retain their exact
-original policy scope; a policy amendment never retroactively clears debt.
+Decision D5 subsumes STD-STRUCTURAL-LITERALS-001. A range Start zero is exempt
+by its value like every other token valued 0, 1 or 2, so the policy no longer
+depends on a typed `Range[usize]`/`RangeInclusive[usize]` Start and the binder
+records no structural zero facts. There is still no rule that an identifier
+near a mask makes a larger literal meaningful. Report identity is
+`buk.numeric-policy.v2`. Historical S08 compliance and receipts retain their
+exact original policy scope; a policy amendment never retroactively clears debt.

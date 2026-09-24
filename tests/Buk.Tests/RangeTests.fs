@@ -43,10 +43,6 @@ export struct RangeIter[T]
     let kernelText source =
         $"module Main;{kernelPrelude}{source}".Replace("module Main;", "module Std.Kernel;")
 
-    let recordedZeros source =
-        let program = bind source |> Helpers.get
-        kernelText source, program.Module.UsizeRangeStartZeros
-
     let codegenReady source =
         let program = bind source |> Helpers.get
         let builtins = Helpers.builtins program.Module.Context
@@ -252,131 +248,54 @@ export func Main(): i32 {
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM346")
         | Ok _ -> failwith "expected SEM346 diagnostic"
 
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``usize range Start zero is recorded for structural numeric policy``() =
-        let program =
-            bind
-                """
-func Probe(width: usize): i32 {
-    let values = 0..width;
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-            |> Helpers.get
+    // Decision D5 exempts integer tokens valued 0, 1 or 2 by value alone. These are the range
+    // shapes the removed typed usize Start-zero exemption distinguished (usize and i32 Start,
+    // End, Last, product fields, stride, slice and index zeros): each still binds, and the
+    // policy reports exactly its other literals, so no zero depends on its range shape.
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Probe(width: usize): i32 { let values = 0..width; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(last: usize): i32 { let values = 0..=last; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(width: usize): i32 { let values = RangeInclusive[usize] { Start: 0, Last: width }; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(width: usize): i32 { let values = Range[usize] { Start: 0, End: width }; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(width: usize): i32 { let values = Range[usize] { Start: width, End: 0 }; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(width: usize): i32 { let values = width..0; return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(width: usize): i32 { var items = (1..width).StepBy(0); return 1; } export func Main(): i32 { return Probe(1); }",
+                 "")>]
+    [<InlineData("func Probe(): i32 { let values = 0..5; if values.IsEmpty() { return 0; } return 1; } export func Main(): i32 { return Probe(); }",
+                 "5")>]
+    [<InlineData("func Take(values: Range[usize]): bool { return values.IsEmpty(); } func Run(): i32 { if Take(0..5) { return 0; } return 1; } export func Main(): i32 { return Run(); }",
+                 "5")>]
+    [<InlineData("const Capacity: usize = 4; func Probe(count: usize): usize { var values: [i32; Capacity] = [1, 2, 3, 4]; return values[0..count].Count(); } export func Main(): i32 { return 0; }",
+                 "3,4")>]
+    [<InlineData("const Capacity: usize = 4; func Probe(count: usize): usize { var values: [i32; Capacity] = [1, 2, 3, 4]; return values[..count].Count(); } export func Main(): i32 { return 0; }",
+                 "3,4")>]
+    [<InlineData("const Capacity: usize = 4; func Run(): i32 { var values: [i32; Capacity] = [1, 2, 3, 4]; return values[0]; } export func Main(): i32 { return Run(); }",
+                 "3,4")>]
+    member _.``range zeros are policy exempt by value in every bound range shape``(source: string, reported: string) =
+        bind source |> Helpers.get |> ignore
+        let text = kernelText source
 
-        Assert.NotEmpty program.Module.UsizeRangeStartZeros
+        let problems =
+            NumericPolicy.diagnostics System.Threading.CancellationToken.None (Helpers.parse text)
 
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``inclusive usize Start zero is recorded``() =
-        let source =
-            """
-func Probe(last: usize): i32 {
-    let values = 0..=last;
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
+        let actual =
+            problems
+            |> List.map (fun problem -> text.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
 
-        let text, zeros = recordedZeros source
+        let expected =
+            if reported = "" then
+                []
+            else
+                reported.Split(',') |> Array.toList
 
-        let recorded =
-            zeros |> List.map (fun range -> text.Substring(range.Start, range.Length))
-
-        Assert.Equal<string list>([ "0" ], recorded)
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``product RangeInclusive usize Start zero is recorded``() =
-        let source =
-            """
-func Probe(width: usize): i32 {
-    let values = RangeInclusive[usize] { Start: 0, Last: width };
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-
-        let text, zeros = recordedZeros source
-
-        let recorded =
-            zeros |> List.map (fun range -> text.Substring(range.Start, range.Length))
-
-        Assert.Equal<string list>([ "0" ], recorded)
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``open slices do not record a synthetic Start zero``() =
-        let _, zeros =
-            recordedZeros
-                """
-const Capacity: usize = 4;
-func Probe(count: usize): usize {
-    var values: [i32; Capacity] = [1, 2, 3, 4];
-    return values[..count].Count();
-}
-export func Main(): i32 {
-    return 0;
-}
-"""
-
-        Assert.Empty zeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``product usize Range End zero is not a Start exemption``() =
-        let _, zeros =
-            recordedZeros
-                """
-func Probe(width: usize): i32 {
-    let values = Range[usize] { Start: width, End: 0 };
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-
-        Assert.Empty zeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``StepBy zero stride is not a usize range Start exemption``() =
-        let _, zeros =
-            recordedZeros
-                """
-func Probe(width: usize): i32 {
-    var items = (1..width).StepBy(0);
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-
-        Assert.Empty zeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``i32 range Start zero is not a usize structural exemption``() =
-        let program =
-            bind
-                """
-func Probe(): i32 {
-    let values = 0..5;
-    if values.IsEmpty() {
-        return 0;
-    }
-    return 1;
-}
-export func Main(): i32 {
-    return Probe();
-}
-"""
-            |> Helpers.get
-
-        Assert.Empty program.Module.UsizeRangeStartZeros
+        Assert.Equal<string list>(expected, actual)
+        Assert.All(problems, fun problem -> Assert.Equal("STD001", problem.Id))
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``StepBy and Rev compose on a finite range iterator``() =
@@ -754,58 +673,6 @@ export func Main(): i32 {
                 )
             | Ok _ -> failwith "live shared slice allowed later owner mutation"
 
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``usize range End zero is not a Start exemption``() =
-        let program =
-            bind
-                """
-func Probe(width: usize): i32 {
-    let values = width..0;
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-            |> Helpers.get
-
-        Assert.Empty program.Module.UsizeRangeStartZeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``product usize Range Start zero is recorded``() =
-        let program =
-            bind
-                """
-func Probe(width: usize): i32 {
-    let values = Range[usize] { Start: 0, End: width };
-    return 1;
-}
-export func Main(): i32 {
-    return Probe(1);
-}
-"""
-            |> Helpers.get
-
-        Assert.NotEmpty program.Module.UsizeRangeStartZeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``slice Start zero is recorded as a usize range Start``() =
-        let program =
-            bind
-                """
-const Capacity: usize = 4;
-func Probe(count: usize): usize {
-    var values: [i32; Capacity] = [1, 2, 3, 4];
-    return values[0..count].Count();
-}
-export func Main(): i32 {
-    return 0;
-}
-"""
-            |> Helpers.get
-
-        Assert.NotEmpty program.Module.UsizeRangeStartZeros
-
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``Rev then StepBy is a distinct composition from StepBy then Rev``() =
         verified
@@ -869,46 +736,6 @@ export func Main(): i32 {
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM345")
         | Ok _ -> failwith "expected SEM345 diagnostic"
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``contextual usize Range argument records Start zero``() =
-        let program =
-            bind
-                """
-func Take(values: Range[usize]): bool {
-    return values.IsEmpty();
-}
-func Run(): i32 {
-    if Take(0..5) {
-        return 0;
-    }
-    return 1;
-}
-export func Main(): i32 {
-    return Run();
-}
-"""
-            |> Helpers.get
-
-        Assert.NotEmpty program.Module.UsizeRangeStartZeros
-
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``ordinary index zero is not a usize range Start exemption``() =
-        let program =
-            bind
-                """
-const Capacity: usize = 4;
-func Run(): i32 {
-    var values: [i32; Capacity] = [1, 2, 3, 4];
-    return values[0];
-}
-export func Main(): i32 {
-    return Run();
-}
-"""
-            |> Helpers.get
-
-        Assert.Empty program.Module.UsizeRangeStartZeros
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``zero StepBy is a checked Panic terminator``() =

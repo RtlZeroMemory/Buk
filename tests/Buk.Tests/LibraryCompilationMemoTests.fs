@@ -1,0 +1,411 @@
+// What this file is:
+// In-process library compilation memo tests. `LibraryCompilationMemoTests` is one xUnit collection.
+// What it does:
+// Builds a leaf/dependent library graph natively through isolated memos and checks hits, misses,
+// byte-identical artifacts, tamper isolation, concurrent single compilation, bounds, authority keys and
+// the PRJ032 attribution of an unretained missing-authority failure.
+// Why and how:
+// Each test owns its memo and package tree, so dispositions are deterministic under parallel
+// collections that share the process-wide memo. Measured builds expose library-cache spans and the
+// request-work statistics that a replayed hit must reproduce.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Threading
+open System.Threading.Tasks
+open Buk.Base
+open Buk.Compiler
+open Buk.Semantics
+open Xunit
+
+module private LibraryMemoFixture =
+    let write root (relative: string) (text: string) =
+        let path = Path.Combine(root, relative)
+        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+        File.WriteAllText(path, text)
+
+    // memo-app -> memo-mid -> memo-base covers the dependent and leaf compilation routes.
+    let create () =
+        let root = Helpers.testArtifactRoot "library-memo"
+        write root "base/buk.toml" "[package]\nname = \"memo-base\"\nkind = \"library\"\nroot = \"src\"\n"
+        // Generic inference charges request work, so replay parity is observable.
+        write
+            root
+            "base/src/base.buk"
+            "module Memo.Base; func Keep[T](value: T): T { return value; } export func Base(): i32 { return Keep(40); }"
+
+        write
+            root
+            "mid/buk.toml"
+            "[package]\nname = \"memo-mid\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nbase = { path = \"../base\" }\n"
+
+        write
+            root
+            "mid/src/mid.buk"
+            "module Memo.Mid; import Memo.Base.{Base}; export func Mid(): i32 { return Base() + 2; }"
+
+        write
+            root
+            "app/buk.toml"
+            "[package]\nname = \"memo-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmid = { path = \"../mid\" }\n"
+
+        write root "app/src/main.buk" "module Main; import Memo.Mid.{Mid}; export func Main(): i32 { return Mid(); }"
+        root
+
+    let manifest root = Path.Combine(root, "app", "buk.toml")
+
+    let buildWith memo refreshLock manifestPath output =
+        NativeBuild.buildWithSessionMeasured
+            memo
+            (CompilationHost.createSessionWithPolicyMeasured
+                CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                true)
+            refreshLock
+            output
+            true
+
+    let build memo manifestPath output =
+        buildWith memo true manifestPath output |> Helpers.get
+
+    let calls (queries: QueryExecutor) name =
+        queries.PhaseRecords()
+        |> List.tryFind (fun phase -> phase.Name = name)
+        |> Option.map _.CallCount
+        |> Option.defaultValue 0L
+
+    let hits queries = calls queries "library-cache-hit"
+    let misses queries = calls queries "library-cache-miss"
+
+    let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+
+    let libraryFiles output =
+        [ for package in [ "memo-base"; "memo-mid" ] do
+              for extension in [ ".bki"; objectExtension ] do
+                  Path.Combine(output, package + extension) ]
+
+    let bytes (paths: string list) = paths |> List.map File.ReadAllBytes
+
+    // memo-trusted declares a trusted primitive, so its compilation depends on the grant scope
+    // of the root that builds it. Returns the library's entry source path.
+    let trustedLibrary root =
+        write root "trusted/buk.toml" "[package]\nname = \"memo-trusted\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            root
+            "trusted/src/trusted.buk"
+            "module Memo.Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
+
+        Path.Combine(root, "trusted", "src", "trusted.buk")
+
+    // An executable root named `name` that imports memo-trusted; grants are scoped to it.
+    let trustedApp root name =
+        write
+            root
+            $"{name}/buk.toml"
+            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntrusted = {{ path = \"../trusted\" }}\n"
+
+        write
+            root
+            $"{name}/src/main.buk"
+            "module Main; import Memo.Trusted.{Boundary}; export func Main(): i32 { return 42; }"
+
+        Path.Combine(root, name, "buk.toml")
+
+[<Trait("Slice", "native")>]
+type LibraryCompilationMemoTests() =
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``warm build reuses both libraries and reproduces the cold and unmemoized artifacts``() =
+        let root = LibraryMemoFixture.create ()
+        let manifest = LibraryMemoFixture.manifest root
+        let memo = LibraryCompilationMemo.create 8
+
+        let cold, coldQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "cold"))
+
+        Assert.Equal(2L, LibraryMemoFixture.misses coldQueries)
+        Assert.Equal(0L, LibraryMemoFixture.hits coldQueries)
+        Assert.Equal(2, LibraryCompilationMemo.count memo)
+
+        let warm, warmQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "warm"))
+
+        Assert.Equal(0L, LibraryMemoFixture.misses warmQueries)
+        Assert.Equal(2L, LibraryMemoFixture.hits warmQueries)
+
+        let unmemoized, unmemoizedQueries =
+            LibraryMemoFixture.build (LibraryCompilationMemo.create 0) manifest (Path.Combine(root, "unmemoized"))
+
+        Assert.Equal(2L, LibraryMemoFixture.calls unmemoizedQueries "library-cache-disabled")
+
+        Assert.Equal(
+            0L,
+            LibraryMemoFixture.hits unmemoizedQueries
+            + LibraryMemoFixture.misses unmemoizedQueries
+        )
+
+        // A hit replays the producer's request work, so budgets see what recompiling charged.
+        let work (queries: QueryExecutor) = queries.Statistics().RequestWork
+        Assert.True(work coldQueries |> Map.exists (fun _ amount -> amount > 0L))
+        Assert.Equal<Map<string, int64>>(work coldQueries, work warmQueries)
+        Assert.Equal<Map<string, int64>>(work unmemoizedQueries, work warmQueries)
+
+        let files name =
+            LibraryMemoFixture.libraryFiles (Path.Combine(root, name))
+
+        let coldBytes = LibraryMemoFixture.bytes (files "cold")
+        Assert.Equal<byte array list>(coldBytes, LibraryMemoFixture.bytes (files "warm"))
+        Assert.Equal<byte array list>(coldBytes, LibraryMemoFixture.bytes (files "unmemoized"))
+        Assert.Equal<byte>(File.ReadAllBytes cold.ExecutablePath, File.ReadAllBytes warm.ExecutablePath)
+        Assert.Equal<byte>(File.ReadAllBytes unmemoized.ExecutablePath, File.ReadAllBytes warm.ExecutablePath)
+
+        for artifact in [ cold; warm; unmemoized ] do
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``library source edits miss by content while identical copies and restored sources hit``() =
+        let root = LibraryMemoFixture.create ()
+        let manifest = LibraryMemoFixture.manifest root
+        let memo = LibraryCompilationMemo.create 8
+        let source = Path.Combine(root, "base", "src", "base.buk")
+        let original = File.ReadAllText source
+
+        let _, first = LibraryMemoFixture.build memo manifest (Path.Combine(root, "first"))
+        Assert.Equal(2L, LibraryMemoFixture.misses first)
+
+        // A failing compilation is reported against the library's own source and never
+        // retained; both earlier entries stay. memo-base requests no authority, so no PRJ032.
+        File.WriteAllText(source, original.Replace("return Keep(40);", "return Missing(40);"))
+
+        match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, "broken")) with
+        | Error(PackageDiagnostics(failed, [ diagnostic ])) ->
+            Assert.Equal(source, failed.SourceFile)
+            Assert.Equal("SEM017", diagnostic.Id)
+        | other -> failwithf "expected a library diagnostic, got %A" other
+
+        Assert.Equal(2, LibraryCompilationMemo.count memo)
+
+        // The edit changes memo-base's identity and therefore memo-mid's dependency key.
+        File.WriteAllText(source, original.Replace("Keep(40)", "Keep(41)"))
+
+        let edited, editedQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "edited"))
+
+        Assert.Equal(2L, LibraryMemoFixture.misses editedQueries)
+        Assert.Equal(0L, LibraryMemoFixture.hits editedQueries)
+        Assert.Equal(43, Helpers.run edited.ExecutablePath)
+
+        File.WriteAllText(source, original)
+
+        let restored, restoredQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "restored"))
+
+        Assert.Equal(0L, LibraryMemoFixture.misses restoredQueries)
+        Assert.Equal(2L, LibraryMemoFixture.hits restoredQueries)
+        Assert.Equal(42, Helpers.run restored.ExecutablePath)
+
+        // Paths are not key inputs: a byte-identical tree elsewhere hits, and compiling that
+        // copy without a memo produces the same artifacts the retained entries serve.
+        let copy = Helpers.testArtifactRoot "library-memo-copy"
+
+        for directory in [ "base"; "mid"; "app" ] do
+            for file in Directory.GetFiles(Path.Combine(root, directory), "*.buk", SearchOption.AllDirectories) do
+                LibraryMemoFixture.write copy (Path.GetRelativePath(root, file)) (File.ReadAllText file)
+
+            LibraryMemoFixture.write
+                copy
+                (Path.Combine(directory, "buk.toml"))
+                (File.ReadAllText(Path.Combine(root, directory, "buk.toml")))
+
+        let _, copiedQueries =
+            LibraryMemoFixture.build memo (LibraryMemoFixture.manifest copy) (Path.Combine(copy, "memo"))
+
+        Assert.Equal(2L, LibraryMemoFixture.hits copiedQueries)
+
+        LibraryMemoFixture.build
+            (LibraryCompilationMemo.create 0)
+            (LibraryMemoFixture.manifest copy)
+            (Path.Combine(copy, "fresh"))
+        |> ignore
+
+        Assert.Equal<byte array list>(
+            LibraryMemoFixture.bytes (LibraryMemoFixture.libraryFiles (Path.Combine(root, "first"))),
+            LibraryMemoFixture.bytes (LibraryMemoFixture.libraryFiles (Path.Combine(copy, "fresh")))
+        )
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``tampered build outputs are rewritten from the memo's private verified copies``() =
+        let root = LibraryMemoFixture.create ()
+        let manifest = LibraryMemoFixture.manifest root
+        let memo = LibraryCompilationMemo.create 8
+        let output = Path.Combine(root, "out")
+        LibraryMemoFixture.build memo manifest output |> ignore
+        let files = LibraryMemoFixture.libraryFiles output
+        let pristine = LibraryMemoFixture.bytes files
+
+        for path in files do
+            let tampered = File.ReadAllBytes path
+            tampered[tampered.Length / 2] <- tampered[tampered.Length / 2] ^^^ 0xFFuy
+            File.WriteAllBytes(path, tampered)
+
+        Assert.NotEqual<byte array list>(pristine, LibraryMemoFixture.bytes files)
+
+        let rebuilt, queries = LibraryMemoFixture.build memo manifest output
+        Assert.Equal(2L, LibraryMemoFixture.hits queries)
+        Assert.Equal<byte array list>(pristine, LibraryMemoFixture.bytes files)
+        Assert.Equal(42, Helpers.run rebuilt.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``concurrent identical builds compile each library once``() =
+        let root = LibraryMemoFixture.create ()
+        let manifest = LibraryMemoFixture.manifest root
+        let memo = LibraryCompilationMemo.create 8
+        // The lock is written once up front so concurrent builds only read shared inputs.
+        LibraryMemoFixture.build (LibraryCompilationMemo.create 0) manifest (Path.Combine(root, "lock"))
+        |> ignore
+
+        use start = new Barrier(4)
+
+        let results =
+            [| for index in 1..4 ->
+                   Task.Run(fun () ->
+                       start.SignalAndWait()
+
+                       LibraryMemoFixture.buildWith memo false manifest (Path.Combine(root, $"parallel-{index}"))
+                       |> Helpers.get) |]
+            |> Array.map _.Result
+
+        Assert.Equal(2L, results |> Array.sumBy (snd >> LibraryMemoFixture.misses))
+        Assert.Equal(6L, results |> Array.sumBy (snd >> LibraryMemoFixture.hits))
+
+        let executables =
+            results |> Array.map (fst >> _.ExecutablePath >> File.ReadAllBytes)
+
+        for executable in executables do
+            Assert.Equal<byte>(executables[0], executable)
+
+        for artifact, _ in results do
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Query")>]
+    member _.``retention is bounded by least recent use and configuration fails closed``() =
+        let root = LibraryMemoFixture.create ()
+        let manifest = LibraryMemoFixture.manifest root
+        let memo = LibraryCompilationMemo.create 1
+
+        let _, first = LibraryMemoFixture.build memo manifest (Path.Combine(root, "first"))
+        Assert.Equal(2L, LibraryMemoFixture.misses first)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+
+        // memo-base was evicted when memo-mid was published; recompiling memo-base then
+        // evicts memo-mid, so both miss again and one entry remains.
+        let second, secondQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "second"))
+
+        Assert.Equal(2L, LibraryMemoFixture.misses secondQueries)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+        Assert.Equal(42, Helpers.run second.ExecutablePath)
+
+        for value, expected in
+            [ null, LibraryCompilationMemo.defaultCapacity
+              "", LibraryCompilationMemo.defaultCapacity
+              " 12 ", 12
+              "0", 0
+              "-1", 0
+              "64 entries", 0
+              "99999999999", 0 ] do
+            Assert.Equal(expected, LibraryCompilationMemo.configuredCapacity value)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member _.``authority grants key by scope so ungranted roots never reuse a granted library``() =
+        let root = Helpers.testArtifactRoot "library-memo-authority"
+        LibraryMemoFixture.trustedLibrary root |> ignore
+        let app = LibraryMemoFixture.trustedApp root
+        let granted = app "granted-app"
+        let other = app "other-app"
+        let ungranted = app "ungranted-app"
+        let memo = LibraryCompilationMemo.create 8
+
+        for manifest in [ granted; other ] do
+            Service.grantResolvedAuthority manifest [ "memo-trusted" ]
+            |> Helpers.get
+            |> ignore
+
+        let _, grantedQueries =
+            LibraryMemoFixture.build memo granted (Path.Combine(root, "granted-out"))
+
+        Assert.Equal(1L, LibraryMemoFixture.misses grantedQueries)
+
+        // A different root's grant has different evidence but the same scope.
+        let _, otherQueries =
+            LibraryMemoFixture.build memo other (Path.Combine(root, "other-out"))
+
+        Assert.Equal(1L, LibraryMemoFixture.hits otherQueries)
+
+        // Without a grant the library is compiled afresh under no authority, exactly as it
+        // would be without the memo, instead of being served the granted artifact.
+        let expected =
+            LibraryMemoFixture.buildWith (LibraryCompilationMemo.create 0) true ungranted (Path.Combine(root, "fresh"))
+
+        match LibraryMemoFixture.buildWith memo true ungranted (Path.Combine(root, "ungranted-out")), expected with
+        | Ok(_, queries), Ok _ ->
+            Assert.Equal(0L, LibraryMemoFixture.hits queries)
+            Assert.Equal(1L, LibraryMemoFixture.misses queries)
+        | Error actual, Error expected ->
+            Assert.Equal(CompilationHost.compilerFailureText expected, CompilationHost.compilerFailureText actual)
+        | actual, expected -> failwithf "ungranted memo build %A differs from unmemoized %A" actual expected
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member _.``a missing grant is explained on every request and a retained granted library never masks it``() =
+        let root = Helpers.testArtifactRoot "library-memo-missing-authority"
+        let librarySource = LibraryMemoFixture.trustedLibrary root
+        let manifest = LibraryMemoFixture.trustedApp root "app"
+        let memo = LibraryCompilationMemo.create 8
+
+        // The library's failure is attributed to its own source and its cascade replaced by PRJ032.
+        let missingAuthority output =
+            match LibraryMemoFixture.buildWith memo true manifest (Path.Combine(root, output)) with
+            | Error(PackageDiagnostics(source, [ diagnostic ])) ->
+                Assert.Equal(librarySource, source.SourceFile)
+                Assert.Equal("PRJ032", diagnostic.Id)
+                Assert.Contains("memo-trusted needs trusted primitives authority", diagnostic.Notes)
+                diagnostic.Notes
+            | result -> failwithf "expected one PRJ032 for the ungranted library, got %A" result
+
+        // A failure is never retained, so a repeated request compiles and explains it again.
+        for output in [ "first"; "second" ] do
+            Assert.Contains(
+                missingAuthority output,
+                fun note -> note.StartsWith("no grant exists at", StringComparison.Ordinal)
+            )
+
+            Assert.Equal(0, LibraryCompilationMemo.count memo)
+
+        Service.grantResolvedAuthority manifest [ "memo-trusted" ]
+        |> Helpers.get
+        |> ignore
+
+        let _, grantedQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "granted"))
+
+        Assert.Equal(1L, LibraryMemoFixture.misses grantedQueries)
+
+        let _, warmQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "warm"))
+
+        Assert.Equal(1L, LibraryMemoFixture.hits warmQueries)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+
+        // Editing the root stales its grant. The key's authority scope changes with it, so the
+        // retained granted library is not served and the gap is reported again.
+        File.AppendAllText(Path.Combine(root, "app", "src", "main.buk"), "\n")
+
+        Assert.Contains(
+            missingAuthority "stale",
+            fun note -> note.StartsWith("existing grant", StringComparison.Ordinal)
+        )
+
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
