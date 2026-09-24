@@ -5,7 +5,7 @@ types, numeric rules, arrays, and defaults. Native fixed-array semantics are
 owned in detail by [arrays](arrays.md).
 
 The implemented module/local/inherent scalar-constant subset uses ordinary literal inference or an
-explicit i32/i64/u8/u16/u32/usize/bool annotation. Evaluation checks each integer
+explicit ordinary integer, bool or Rune annotation. Evaluation checks each integer
 operation at its bound width, including unsigned underflow and signed minimum
 divided by negative one; it does not widen intermediates to avoid overflow.
 The [compile-time owner](metaprogramming.md) records current admission limits.
@@ -40,13 +40,45 @@ fails with `NumericConversionError.OutOfRange`. Primitive and constrained calls
 select the same nominal conversion identity. `Truncate` is the explicit
 destination-width operation and is never considered by `From` or `TryFrom`.
 
-The implemented ordinary integer set is i32, i64, u8, u16, u32 and usize.
-Exact `From` exists for i32→i64; u8→u16/u32/usize/i32/i64;
-u16→u32/usize/i32/i64; and u32→usize/i64. Every other distinct ordered pair in
-that finite set has `TryFrom`; every distinct ordered pair admits explicit
-`Truncate`. No conversion chain or best-common-type search is performed.
-On the admitted 64-bit targets, the exact native bridges are usize↔C.Size and
-i64↔C.SSize. Native signed error sentinels are interpreted before conversion.
+The implemented ordinary integer set is i8, i16, i32, i64, isize, u8, u16,
+u32, u64 and usize. isize and usize have the target pointer width, which is 64
+bits on every admitted target.
+
+Exact `From` exists only where the conversion is exact on every target. For
+this rule isize and usize count as any width from 32 to 64 bits, so the same
+program is valid on every target:
+
+- a signed source converts exactly into a signed type at least as wide;
+- an unsigned source converts exactly into a wider signed type, or into an
+  unsigned type at least as wide;
+- concretely: i8→i16/i32/i64/isize, i16→i32/i64/isize, i32→i64/isize,
+  isize→i64, u8→every wider integer (signed or unsigned, including isize and
+  usize), u16→i32/i64/isize/u32/u64/usize, u32→i64/u64/usize and usize→u64.
+
+Every other distinct ordered pair, including u64→usize, i64→isize and
+isize↔usize, has `TryFrom`. Every distinct ordered pair admits explicit
+`Truncate`, which keeps the value modulo 2^width of the destination. No
+conversion chain or best-common-type search is performed.
+
+The exact native bridges pair an integer with the C scalar of the same width
+and signedness on every admitted target, in both directions:
+
+- i8↔C.SChar, u8↔C.UChar;
+- i16↔C.Short, u16↔C.UShort;
+- i32↔C.Int, u32↔C.UInt;
+- i64↔C.LongLong, u64↔C.ULongLong;
+- isize↔C.SSize, usize↔C.Size.
+
+C.Char, C.Long, C.ULong and C.WChar vary by target and have no bridge. Native
+signed error sentinels are interpreted before conversion.
+
+Rune is one Unicode scalar value: at most U+10FFFF and never a surrogate. Its
+representation is the u32 scalar value. Runes compare by that value and have
+no arithmetic or bit operations. `u32.From(rune)` is exact. `Rune.TryFrom(u32)`
+fails with `NumericConversionError.OutOfRange` outside the scalar values.
+`Rune.FromTrustedScalar(u32)` is the unsafe trusted representation cast behind
+that check; its caller vouches for the scalar value inside a reasoned unsafe
+block.
 
 Future floating conversion remains design-only. A float-to-integer conversion
 must reject NaN, infinity, fractional input, out-of-range input, and values not
@@ -249,11 +281,10 @@ CORE-BITS-001; inherent Cases/Count occupy this same member namespace.
 ## Integer operations amendment
 
 [2026-09-14 assessment](../roadmap/history/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),
-CORE-BITS-001. Apply first to the implemented i32/i64/u8/u16/u32/usize subset;
-ordinary i8/i16/u64/isize closure follows its target/ABI consumer. isize has
-target pointer width and signed range. i128/u128 are accepted later width
-targets, requiring their own ABI/constant/conversion/native qualification.
-The current implementation-width inventory above remains authoritative.
+CORE-BITS-001. These operations apply to every implemented ordinary integer.
+isize has target pointer width and signed range. i128/u128 are accepted later
+width targets, requiring their own ABI/constant/conversion/native
+qualification. The implementation-width inventory above remains authoritative.
 
 Integer `& | ^ ~ << >>` and their compound assignments are fixed built-ins;
 `%=` completes ordinary arithmetic assignment. Shift RHS is u32. A count at

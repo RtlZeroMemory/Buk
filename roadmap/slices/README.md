@@ -14,7 +14,7 @@ point. Rebase onto `origin/main` before landing.
 | Lane | Owns (primary paths) | First slices |
 | --- | --- | --- |
 | **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-001 → SYNTAX-ERGO-001 → TRY-MARKER-001 → EXEC-ERGO-001 |
-| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → DERIVE-001 → FLOAT-001 → INTERP-001 → ERROR-COMPOSE-001 |
+| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → SCALAR-PATTERN-001 → DERIVE-001 → FLOAT-001 → INTERP-001 → ERROR-COMPOSE-001 |
 | **S: standard library in Buk** | `lib/`, `std/*.md`, Std corpus tests | TEXT-001 → STRING-001 → ITER-ADAPT-001 → TEST-001 → PARSE-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 |
 | **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | DIAG-002 → COMPILER-CACHE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 |
 | **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | HARNESS-HARDEN-001 → NIGHTLY-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
@@ -31,7 +31,7 @@ only when L1/L2 have no slice in flight.
 Parked or frozen (do not start without an owner decision): DIST-001
 (source-free distribution, formerly "D10"; branch
 `codex/d10-source-free-libraries` at 4052722, parked by P7),
-BKI-INFERENCE-001 (frozen by P4), COMPILER-PERF-001 (partial wins merge
+BKI-INFERENCE-001 (frozen by P4), SCALAR-002 (i128/u128, no Era-1 consumer), COMPILER-PERF-001 (partial wins merge
 through REF-ASSEMBLY-001 per P8), open sums, generative domains, SIMD,
 LTO/PGO, general Meta (Era 4).
 

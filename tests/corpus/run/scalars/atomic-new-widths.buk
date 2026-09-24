@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// Atomic[T] admits every ordinary integer: u64 keeps its full width through FetchAdd
+// wraparound-free arithmetic and CompareExchange, and i8/i16/isize load what they store.
+module Main;
+
+import Std.Sync.{CompareExchange, CompareFailureOrder, LoadOrder, RmwOrder, StoreOrder};
+
+export func Main(): i32
+{
+    let wide = Atomic[u64].Create(18446744073709551614);
+    let before = wide.FetchAdd(1, RmwOrder.AcqRel);
+    if before != 18446744073709551614 { return 1; }
+    if wide.Load(LoadOrder.Acquire) != 18446744073709551615 { return 2; }
+    let exchanged = wide.CompareExchange(18446744073709551615, 7, RmwOrder.SeqCst, CompareFailureOrder.Acquire);
+    if not (exchanged is .Exchanged(_)) { return 3; }
+    if wide.Load(LoadOrder.SeqCst) != 7 { return 4; }
+    let small = Atomic[i8].Create(-128);
+    small.Store(127, StoreOrder.Release);
+    if small.Load(LoadOrder.Acquire) != 127 { return 5; }
+    let short = Atomic[i16].Create(-32768);
+    if short.FetchAdd(1, RmwOrder.Relaxed) != -32768 { return 6; }
+    let signed = Atomic[isize].Create(-1);
+    if signed.Exchange(1, RmwOrder.SeqCst) != -1 { return 7; }
+    return 42;
+}

@@ -21,7 +21,8 @@ Its core semantics:
 
 The semantic core is mature. The ordinary-program surface is not. Missing today:
 - multi-file packages;
-- floats, `u64`/`i8`/`i16`, character literals;
+- literal patterns beyond i32 (SCALAR-PATTERN-001);
+- floats;
 - number formatting and parsing;
 - HashMap and Arena;
 - a Buk test framework;
@@ -45,13 +46,13 @@ The semantic core is mature. The ordinary-program surface is not. Missing today:
 | Lane | Next slice |
 | --- | --- |
 | L1: language surface and packages | [MODULES-001](roadmap/slices/MODULES-001.md) |
-| L2: types and data | [SCALAR-001](roadmap/slices/SCALAR-001.md) |
+| L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
 | S: standard library in Buk | [TEXT-001](roadmap/slices/TEXT-001.md) |
 | C: compiler core | [DIAG-002](roadmap/slices/DIAG-002.md) |
 | H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |
 
-Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001,
+Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
 COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).
 
 ## Slice workflow

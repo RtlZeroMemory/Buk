@@ -25,9 +25,17 @@ be named `C` and shadow the qualifier lexically
 ([decision D11](../development/decision-log.md#language-decisions)).
 
 `C.LongDouble` exists only for target/classifier combinations with implemented
-lowering and cross-language evidence. Fixed-width typedefs may use Buk `i32`,
-`u64`, and peers. C `long`, `wchar_t`, booleans, enums, and platform typedefs
-are never rewritten using host assumptions.
+lowering and cross-language evidence. Fixed-width typedefs may use Buk `i8`,
+`i16`, `i32`, `i64`, `u8`, `u16`, `u32` and `u64` directly. C `long`,
+`wchar_t`, booleans, enums, and platform typedefs are never rewritten using
+host assumptions.
+
+Each C scalar that has the same width and signedness as a Buk integer on every
+admitted target has an exact `From` bridge in both directions: C.SChar, C.UChar,
+C.Short, C.UShort, C.Int, C.UInt, C.LongLong, C.ULongLong, C.SSize (isize) and
+C.Size (usize). C.Char, C.Long, C.ULong and C.WChar have none, because their
+width or signedness varies by target. [Types](types.md) owns the conversion
+rules.
 
 ```buk
 export extern unsafe func SomeCApi(value: C.Long): C.Int;

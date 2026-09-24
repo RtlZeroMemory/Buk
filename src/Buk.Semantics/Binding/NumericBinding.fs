@@ -112,8 +112,7 @@ module internal NumericBinding =
     let private outOfRange tree (token: Token) builtins typeId =
         let expected =
             match IntegerConversion.name builtins typeId, IntegerConversion.admitted builtins typeId with
-            | Some name, Some(bits, true) ->
-                $"{name} (-{bigint.Pow(2I, bits - 1)}..={bigint.Pow(2I, bits - 1) - 1I})"
+            | Some name, Some(bits, true) -> $"{name} (-{bigint.Pow(2I, bits - 1)}..={bigint.Pow(2I, bits - 1) - 1I})"
             | Some name, Some(bits, false) -> $"{name} (0..={bigint.Pow(2I, bits) - 1I})"
             | _ -> "integer"
 
@@ -140,7 +139,9 @@ module internal NumericBinding =
     let characterLiteral (builtins: BuiltinTypes) tree (token: Token) =
         let isByte = token.Kind = ByteCharacter
         let start = if isByte then 2 else 1
-        let problem message = Error(diagnostic "SEM209" tree token.Range message)
+
+        let problem message =
+            Error(diagnostic "SEM209" tree token.Range message)
 
         match decodeScalars token.Text start (token.Text.Length - 1) with
         | Error message -> problem $"character literal: {message}"

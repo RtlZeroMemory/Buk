@@ -222,6 +222,19 @@ Integer literals are target-typed and support decimal, hexadecimal, binary,
 and separators. Integer suffixes and octal literals do not exist. Byte and
 text literals are distinct.
 
+- An integer literal is decimal digits, `0x` followed by hexadecimal digits, or
+  `0b` followed by binary digits. The prefixes are lowercase; hexadecimal digits
+  may use either case. `_` may separate digits but cannot end a literal.
+  Spelling never changes the value: a literal must lie within its selected
+  type's range, so `0xFF` is 255 and is not an `i8`.
+- The escape set is `\"`, `\'`, `\\`, `\n`, `\r`, `\t`, `\0` and `\u{h}`, where
+  `h` is one to six hexadecimal digits naming a Unicode scalar value (not a
+  surrogate, at most `10FFFF`). String and character literals use this one set.
+- `'A'` is a `Rune` literal: exactly one Unicode scalar value, written directly
+  or as one escape.
+- `b'A'` is a `u8` literal: exactly one ASCII character, written directly or as
+  an escape other than `\u{h}`. It is always `u8`, never target-typed.
+
 Failure keywords are fails, fail, catch, attempt, and try. Public functions
 spell E; a private body-bearing helper may infer one identity-only failure
 type. Control syntax is owned by [control-patterns.md](control-patterns.md);

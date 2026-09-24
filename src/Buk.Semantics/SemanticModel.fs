@@ -163,17 +163,28 @@ module IntegerConversion =
     let private minimumTargetBits = 32
 
     let private identity (builtins: BuiltinTypes) typeId =
-        if typeId = builtins.I32 then Some BuiltinTypeIdentity.I32
-        elif typeId = builtins.I64 then Some BuiltinTypeIdentity.I64
-        elif typeId = builtins.U8 then Some BuiltinTypeIdentity.U8
-        elif typeId = builtins.USize then Some BuiltinTypeIdentity.USize
-        elif typeId = builtins.U32 then Some BuiltinTypeIdentity.U32
-        elif typeId = builtins.U16 then Some BuiltinTypeIdentity.U16
-        elif typeId = builtins.U64 then Some BuiltinTypeIdentity.U64
-        elif typeId = builtins.I8 then Some BuiltinTypeIdentity.I8
-        elif typeId = builtins.I16 then Some BuiltinTypeIdentity.I16
-        elif typeId = builtins.ISize then Some BuiltinTypeIdentity.ISize
-        else None
+        if typeId = builtins.I32 then
+            Some BuiltinTypeIdentity.I32
+        elif typeId = builtins.I64 then
+            Some BuiltinTypeIdentity.I64
+        elif typeId = builtins.U8 then
+            Some BuiltinTypeIdentity.U8
+        elif typeId = builtins.USize then
+            Some BuiltinTypeIdentity.USize
+        elif typeId = builtins.U32 then
+            Some BuiltinTypeIdentity.U32
+        elif typeId = builtins.U16 then
+            Some BuiltinTypeIdentity.U16
+        elif typeId = builtins.U64 then
+            Some BuiltinTypeIdentity.U64
+        elif typeId = builtins.I8 then
+            Some BuiltinTypeIdentity.I8
+        elif typeId = builtins.I16 then
+            Some BuiltinTypeIdentity.I16
+        elif typeId = builtins.ISize then
+            Some BuiltinTypeIdentity.ISize
+        else
+            None
 
     let private ordinary builtins typeId =
         identity builtins typeId
@@ -210,21 +221,34 @@ module IntegerConversion =
           builtins.USize, builtins.CSize
           builtins.ISize, builtins.CSSize ]
 
-    let isBridgedCScalar builtins typeId =
-        cBridges builtins |> List.exists (snd >> (=) typeId)
+    /// The one integer whose exact bridge reaches this C scalar, if any.
+    let cBridgeSource builtins typeId =
+        cBridges builtins
+        |> List.tryPick (fun (integer, scalar) -> if scalar = typeId then Some integer else None)
 
     let private cShape (builtins: BuiltinTypes) typeId =
-        if typeId = builtins.CSChar then Some(8, true)
-        elif typeId = builtins.CUChar then Some(8, false)
-        elif typeId = builtins.CShort then Some(16, true)
-        elif typeId = builtins.CUShort then Some(16, false)
-        elif typeId = builtins.CInt then Some(32, true)
-        elif typeId = builtins.CUInt then Some(32, false)
-        elif typeId = builtins.CLongLong then Some(64, true)
-        elif typeId = builtins.CULongLong then Some(64, false)
-        elif typeId = builtins.CSize then Some(targetPointerBits, false)
-        elif typeId = builtins.CSSize then Some(targetPointerBits, true)
-        else None
+        if typeId = builtins.CSChar then
+            Some(8, true)
+        elif typeId = builtins.CUChar then
+            Some(8, false)
+        elif typeId = builtins.CShort then
+            Some(16, true)
+        elif typeId = builtins.CUShort then
+            Some(16, false)
+        elif typeId = builtins.CInt then
+            Some(32, true)
+        elif typeId = builtins.CUInt then
+            Some(32, false)
+        elif typeId = builtins.CLongLong then
+            Some(64, true)
+        elif typeId = builtins.CULongLong then
+            Some(64, false)
+        elif typeId = builtins.CSize then
+            Some(targetPointerBits, false)
+        elif typeId = builtins.CSSize then
+            Some(targetPointerBits, true)
+        else
+            None
 
     let admits builtins mode source target =
         match mode, ordinary builtins source, ordinary builtins target with

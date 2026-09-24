@@ -71,3 +71,21 @@ ratified by the owner on 24 September 2026 ("implement all of your suggestions")
 | W4 | A slice that is not clear after two review rounds or twelve working hours is split; the finished part lands. | ratified |
 | W5 | Implementation sessions and reviews use Claude Code with Opus 5.5 at **medium** effort (owner choice, 24 September 2026). Lanes run as parallel sessions or agents, one writer per lane; reviewers are `buk-reviewer` agents at the same model and effort. Every report names its real reviewer model. | ratified |
 | W6 | The owner directed that this reconciliation be integrated straight onto `origin/main` (24 September 2026) rather than as queued slices. It was assembled from parallel agent branches, reviewed at tier C by three independent `buk-reviewer` agents (every finding fixed, or explicitly deferred into DIAG-002), validated with the `stdlib-core` S3 profile, and published with `land`. | recorded |
+
+## 2026-09-24 SCALAR-001 scalar decisions
+
+Decided under the owner's delegation (2026-09-24) by the coordinator acting as
+architect, on the SCALAR-001 lane writer's recommendation; owner notified. The
+normative text lives in [types](../language/types.md),
+[syntax](../language/syntax.md) and [C ABI](../language/c-abi.md).
+
+| ID | Decision | Status | Implementation slice |
+| --- | --- | --- | --- |
+| SC1 | `From` exists only where the conversion is exact on every admitted target: isize and usize count as any width from 32 to 64 bits. u64→usize, i64→isize, u32→isize and isize↔usize are `TryFrom`; usize→u64 and isize→i64 are `From`. The same program is never valid on one target and invalid on another. | decided under the owner's delegation (2026-09-24); owner notified | [SCALAR-001](../roadmap/slices/SCALAR-001.md) |
+| SC2 | Hexadecimal and binary literals are range-checked by value, like decimal (`0xFF` is 255 and is not an `i8`). Prefixes are lowercase `0x`/`0b`; `_` separates digits. One `IntegerLiteral` decoder serves the lexer, the binder and the Std numeric policy. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC3 | One escape set for string and character literals: `\"`, `\'`, `\\`, `\n`, `\r`, `\t`, `\0`, `\u{h}`, with `\u{h}` limited to Unicode scalar values. `b'A'` is always `u8`, ASCII only, and takes no `\u`. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC4 | Rune is a compiler builtin scalar (u32 representation) with no arithmetic or bit operations, ordered by scalar value. `u32.From(Rune)` is exact; `Rune.TryFrom(u32)` is Std.Kernel source. Its only primitive is the unsafe trusted representation cast `Rune.FromTrustedScalar(u32)`, gated like `StringView.FromTrustedUtf8`. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC5 | Exact C bridges pair each integer with the same-width, same-signedness C scalar on every target (C.SChar, C.UChar, C.Short, C.UShort, C.Int, C.UInt, C.LongLong, C.ULongLong, C.SSize↔isize, C.Size↔usize). `isize↔C.SSize` replaces the former `i64↔C.SSize` stand-in. C.Char, C.Long, C.ULong and C.WChar have no bridge. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC6 | `Atomic[T]` admits every ordinary integer, including u64, i8, i16 and isize. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC7 | Std.Kernel `TryFrom` bodies share one form: `Truncate`, then a round-trip check and a sign check using only the literal 0. It replaces the per-pair named maximum constants. | decided under the owner's delegation (2026-09-24); owner notified | SCALAR-001 |
+| SC8 | Deferred: literal patterns for every integer width and Rune (including `b'0'..=b'9'`) to [SCALAR-PATTERN-001](../roadmap/slices/SCALAR-PATTERN-001.md); integer `Hash` conformances to [HASH-001](../roadmap/slices/HASH-001.md); i128/u128 to [SCALAR-002](../roadmap/slices/SCALAR-002.md) (parked). | decided under the owner's delegation (2026-09-24); owner notified | follow-up specs |

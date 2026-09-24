@@ -488,10 +488,14 @@ module IntegerLiteral =
             10, text
 
     let private digitValue character =
-        if character >= '0' && character <= '9' then int character - int '0'
-        elif character >= 'a' && character <= 'f' then int character - int 'a' + 10
-        elif character >= 'A' && character <= 'F' then int character - int 'A' + 10
-        else Int32.MaxValue
+        if character >= '0' && character <= '9' then
+            int character - int '0'
+        elif character >= 'a' && character <= 'f' then
+            int character - int 'a' + 10
+        elif character >= 'A' && character <= 'F' then
+            int character - int 'A' + 10
+        else
+            Int32.MaxValue
 
     /// A well-formed spelling: at least one digit of its radix, `_` only between or before
     /// digits and never last. Its value may still exceed every integer type.
@@ -633,9 +637,12 @@ module Lexer =
                 | _ -> cursor <- cursor + 1
 
             index <-
-                if terminated then cursor
-                elif body < text.Length && text[body] <> '\r' && text[body] <> '\n' then body + 1
-                else body
+                if terminated then
+                    cursor
+                elif body < text.Length && text[body] <> '\r' && text[body] <> '\n' then
+                    body + 1
+                else
+                    body
 
             addToken kind start index
 

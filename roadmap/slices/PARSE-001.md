@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001; FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late) |
+| Depends on | TEXT-001; SCALAR-PATTERN-001 for byte and Rune literal patterns; FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late) |
 | Unblocks | argument/config parsing, JSON numbers, FLAGSHIP-001 input handling |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |

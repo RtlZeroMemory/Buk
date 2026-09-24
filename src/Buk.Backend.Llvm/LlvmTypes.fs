@@ -47,72 +47,72 @@ module internal LlvmTypes =
         | Some(bits, _) -> context.GetIntType(uint32 bits)
         | None ->
 
-        if type' = unit.Builtins.Rune then
-            context.Int32Type
-        elif type' = unit.Builtins.Bool then
-            context.Int1Type
-        elif type' = unit.Builtins.Unit then
-            unitType
-        elif type' = unit.Builtins.StringView then
-            stringViewType
-        elif type' = unit.Builtins.Allocator then
-            allocatorType
-        elif
-            Map.tryFind type' mirTypes
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | MirOpaque representation -> representation = unit.Builtins.Allocator
-                | _ -> false)
-        then
-            allocatorType
-        elif type' = unit.Builtins.AllocError then
-            context.Int32Type
-        elif type' = unit.Builtins.CVoid then
-            context.VoidType
-        elif
-            type' = unit.Builtins.CChar
-            || type' = unit.Builtins.CSChar
-            || type' = unit.Builtins.CUChar
-            || type' = unit.Builtins.CBool
-        then
-            context.Int8Type
-        elif type' = unit.Builtins.CShort || type' = unit.Builtins.CUShort then
-            context.Int16Type
-        elif type' = unit.Builtins.CInt || type' = unit.Builtins.CUInt then
-            context.Int32Type
-        elif type' = unit.Builtins.CLong then
-            cIntegerType unit.Builtins.CLong
-        elif type' = unit.Builtins.CULong then
-            cIntegerType unit.Builtins.CULong
-        elif type' = unit.Builtins.CWChar then
-            cIntegerType unit.Builtins.CWChar
-        elif
-            type' = unit.Builtins.CLongLong
-            || type' = unit.Builtins.CULongLong
-            || type' = unit.Builtins.CSize
-            || type' = unit.Builtins.CSSize
-        then
-            context.Int64Type
-        elif type' = unit.Builtins.CFloat then
-            context.FloatType
-        elif type' = unit.Builtins.CDouble then
-            context.DoubleType
-        elif
-            Map.tryFind type' layoutsByType
-            |> Option.exists (fun layout ->
-                match layout.Representation with
-                | PlannedAddress _ -> true
-                | PlannedInteger _ -> true
-                | _ -> false)
-        then
-            match layoutsByType[type'].Representation with
-            | PlannedAddress _ -> LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
-            | PlannedInteger integerType -> llvmType moduleState types integerType
-            | _ -> invalidOp "unreachable planned scalar representation"
-        elif userTypes.ContainsKey type' then
-            userTypes[type']
-        else
-            invalidOp "verified CodegenReady MIR contains an unsupported type"
+            if type' = unit.Builtins.Rune then
+                context.Int32Type
+            elif type' = unit.Builtins.Bool then
+                context.Int1Type
+            elif type' = unit.Builtins.Unit then
+                unitType
+            elif type' = unit.Builtins.StringView then
+                stringViewType
+            elif type' = unit.Builtins.Allocator then
+                allocatorType
+            elif
+                Map.tryFind type' mirTypes
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | MirOpaque representation -> representation = unit.Builtins.Allocator
+                    | _ -> false)
+            then
+                allocatorType
+            elif type' = unit.Builtins.AllocError then
+                context.Int32Type
+            elif type' = unit.Builtins.CVoid then
+                context.VoidType
+            elif
+                type' = unit.Builtins.CChar
+                || type' = unit.Builtins.CSChar
+                || type' = unit.Builtins.CUChar
+                || type' = unit.Builtins.CBool
+            then
+                context.Int8Type
+            elif type' = unit.Builtins.CShort || type' = unit.Builtins.CUShort then
+                context.Int16Type
+            elif type' = unit.Builtins.CInt || type' = unit.Builtins.CUInt then
+                context.Int32Type
+            elif type' = unit.Builtins.CLong then
+                cIntegerType unit.Builtins.CLong
+            elif type' = unit.Builtins.CULong then
+                cIntegerType unit.Builtins.CULong
+            elif type' = unit.Builtins.CWChar then
+                cIntegerType unit.Builtins.CWChar
+            elif
+                type' = unit.Builtins.CLongLong
+                || type' = unit.Builtins.CULongLong
+                || type' = unit.Builtins.CSize
+                || type' = unit.Builtins.CSSize
+            then
+                context.Int64Type
+            elif type' = unit.Builtins.CFloat then
+                context.FloatType
+            elif type' = unit.Builtins.CDouble then
+                context.DoubleType
+            elif
+                Map.tryFind type' layoutsByType
+                |> Option.exists (fun layout ->
+                    match layout.Representation with
+                    | PlannedAddress _ -> true
+                    | PlannedInteger _ -> true
+                    | _ -> false)
+            then
+                match layoutsByType[type'].Representation with
+                | PlannedAddress _ -> LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+                | PlannedInteger integerType -> llvmType moduleState types integerType
+                | _ -> invalidOp "unreachable planned scalar representation"
+            elif userTypes.ContainsKey type' then
+                userTypes[type']
+            else
+                invalidOp "verified CodegenReady MIR contains an unsupported type"
 
     let sharedControlPlan (moduleState: ModuleState) payload =
         let unit = moduleState.Unit
@@ -381,50 +381,50 @@ module internal LlvmTypes =
         | Some(bits, _) -> uint64 (bits / 8)
         | None ->
 
-        if typeId = unit.Builtins.AllocError || typeId = unit.Builtins.Rune then
-            4UL
-        elif typeId = unit.Builtins.Bool then
-            1UL
-        elif typeId = unit.Builtins.Unit then
-            0UL
-        elif typeId = unit.Builtins.Allocator then
-            16UL
-        elif typeId = unit.Builtins.CVoid then
-            0UL
-        elif
-            typeId = unit.Builtins.CChar
-            || typeId = unit.Builtins.CSChar
-            || typeId = unit.Builtins.CUChar
-            || typeId = unit.Builtins.CBool
-        then
-            1UL
-        elif typeId = unit.Builtins.CShort || typeId = unit.Builtins.CUShort then
-            2UL
-        elif
-            typeId = unit.Builtins.CInt
-            || typeId = unit.Builtins.CUInt
-            || typeId = unit.Builtins.CFloat
-        then
-            4UL
-        elif
-            typeId = unit.Builtins.CLongLong
-            || typeId = unit.Builtins.CULongLong
-            || typeId = unit.Builtins.CSize
-            || typeId = unit.Builtins.CSSize
-            || typeId = unit.Builtins.CDouble
-        then
-            8UL
-        elif typeId = unit.Builtins.CLong then
-            cScalarSize unit.Builtins.CLong
-        elif typeId = unit.Builtins.CULong then
-            cScalarSize unit.Builtins.CULong
-        elif typeId = unit.Builtins.CWChar then
-            cScalarSize unit.Builtins.CWChar
-        else
-            unit.Layout.Types
-            |> List.find (fun layout -> layout.TypeId = typeId)
-            |> _.Size
-            |> uint64
+            if typeId = unit.Builtins.AllocError || typeId = unit.Builtins.Rune then
+                4UL
+            elif typeId = unit.Builtins.Bool then
+                1UL
+            elif typeId = unit.Builtins.Unit then
+                0UL
+            elif typeId = unit.Builtins.Allocator then
+                16UL
+            elif typeId = unit.Builtins.CVoid then
+                0UL
+            elif
+                typeId = unit.Builtins.CChar
+                || typeId = unit.Builtins.CSChar
+                || typeId = unit.Builtins.CUChar
+                || typeId = unit.Builtins.CBool
+            then
+                1UL
+            elif typeId = unit.Builtins.CShort || typeId = unit.Builtins.CUShort then
+                2UL
+            elif
+                typeId = unit.Builtins.CInt
+                || typeId = unit.Builtins.CUInt
+                || typeId = unit.Builtins.CFloat
+            then
+                4UL
+            elif
+                typeId = unit.Builtins.CLongLong
+                || typeId = unit.Builtins.CULongLong
+                || typeId = unit.Builtins.CSize
+                || typeId = unit.Builtins.CSSize
+                || typeId = unit.Builtins.CDouble
+            then
+                8UL
+            elif typeId = unit.Builtins.CLong then
+                cScalarSize unit.Builtins.CLong
+            elif typeId = unit.Builtins.CULong then
+                cScalarSize unit.Builtins.CULong
+            elif typeId = unit.Builtins.CWChar then
+                cScalarSize unit.Builtins.CWChar
+            else
+                unit.Layout.Types
+                |> List.find (fun layout -> layout.TypeId = typeId)
+                |> _.Size
+                |> uint64
 
     let rec runtimePhysicalType
         (moduleState: ModuleState)

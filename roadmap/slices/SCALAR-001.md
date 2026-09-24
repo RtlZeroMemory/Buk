@@ -8,7 +8,7 @@
 | Unblocks | HASH-001 (64-bit hashing), FLOAT-001, RAWSTORAGE-001, STRING-001 (`Rune`), TEXT-001 (u64 formatting), PARSE-001, Std HANDLE/size/time types |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -93,6 +93,23 @@ driven); FFI round trip.
 `language/types.md` (implemented subset), `language/c-abi.md`,
 `status/language-capabilities.json` (new row `lang.complete-integers`),
 `status/compiler-primitives.json`.
+
+## Outcome
+
+- Implemented as scoped, under decisions SC1-SC8 in the
+  [decision log](../../development/decision-log.md).
+- `isize↔C.SSize` replaces the former `i64↔C.SSize` bridge.
+- `Atomic[T]` admits every ordinary integer.
+- Deferred:
+  - literal patterns beyond i32 go to
+    [SCALAR-PATTERN-001](SCALAR-PATTERN-001.md);
+  - integer `Hash` conformances go to [HASH-001](HASH-001.md);
+  - i128/u128 go to [SCALAR-002](SCALAR-002.md), which is parked.
+- The atomic decrement in `lib/Std.Runtime` still adds `usize` maximum,
+  because `Atomic[T]` has no `FetchSub`. That operation belongs with the
+  atomic family, not this slice.
+- The flagship (`dogfood/bsum`) is not yet present. The Weave dogfood now
+  spells its node letter and edge arrow as byte literals.
 
 ## Flagship use
 

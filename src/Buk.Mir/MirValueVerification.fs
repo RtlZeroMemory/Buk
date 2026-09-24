@@ -2152,7 +2152,9 @@ module internal MirValueVerification =
                     elif
                         comparison
                         && (value.Type <> builtins.Bool
-                            || (not (isInteger left.Type) && left.Type <> builtins.Bool && left.Type <> builtins.Rune))
+                            || (not (isInteger left.Type)
+                                && left.Type <> builtins.Bool
+                                && left.Type <> builtins.Rune))
                     then
                         Error "MIR005 invalid comparison"
                     else

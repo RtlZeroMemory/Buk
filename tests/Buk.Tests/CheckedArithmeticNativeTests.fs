@@ -492,82 +492,107 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
 
         Assert.Equal(101, Helpers.run artifact.ExecutablePath)
 
-    [<Fact; Trait("Category", "Native"); Trait("Category", "NumericConversion")>]
-    member _.``checked integer matrix rejects every non-exact boundary family natively``() =
-        let source =
-            """module Main;
-import Std.Kernel.{NumericConversionError,TryFrom};
-func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); }
-func Next(change calls: i32): i32 { calls = calls + 1; return 42; }
-export func Main(): i32 {
-    let i32Negative: i32 = -1;
-    let i64Negative: i64 = -1;
-    let overI32: i64 = 2147483648;
-    let u16OverU8: u16 = 256;
-    let u32OverI32: u32 = 2147483648;
-    let u32OverU8: u32 = 256;
-    let u32OverU16: u32 = 65536;
-    let usizeOverI32: usize = 2147483648;
-    let usizeOverI64: usize = 9223372036854775808;
-    let usizeOverU8: usize = 256;
-    let usizeOverU16: usize = 65536;
-    let usizeOverU32: usize = 4294967296;
-    let a01: u8 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a02: u16 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a03: u32 = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a04: usize = Checked(i32Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a05: i32 = Checked(overI32) catch { .OutOfRange => 42, _ => 42, };
-    let a06: u8 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a07: u16 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a08: u32 = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a09: usize = Checked(i64Negative) catch { .OutOfRange => 42, _ => 42, };
-    let a10: u8 = Checked(u16OverU8) catch { .OutOfRange => 42, _ => 42, };
-    let a11: i32 = Checked(u32OverI32) catch { .OutOfRange => 42, _ => 42, };
-    let a12: u8 = Checked(u32OverU8) catch { .OutOfRange => 42, _ => 42, };
-    let a13: u16 = Checked(u32OverU16) catch { .OutOfRange => 42, _ => 42, };
-    let a14: i32 = Checked(usizeOverI32) catch { .OutOfRange => 42, _ => 42, };
-    let a15: i64 = Checked(usizeOverI64) catch { .OutOfRange => 42, _ => 42, };
-    let a16: u8 = Checked(usizeOverU8) catch { .OutOfRange => 42, _ => 42, };
-    let a17: u16 = Checked(usizeOverU16) catch { .OutOfRange => 42, _ => 42, };
-    let a18: u32 = Checked(usizeOverU32) catch { .OutOfRange => 42, _ => 42, };
-    if a01 != 42 { return 1; } if a02 != 42 { return 2; }
-    if a03 != 42 { return 3; } if a04 != 42 { return 4; }
-    if a05 != 42 { return 5; } if a06 != 42 { return 6; }
-    if a07 != 42 { return 7; } if a08 != 42 { return 8; }
-    if a09 != 42 { return 9; } if a10 != 42 { return 10; }
-    if a11 != 42 { return 11; } if a12 != 42 { return 12; }
-    if a13 != 42 { return 13; } if a14 != 42 { return 14; }
-    if a15 != 42 { return 15; } if a16 != 42 { return 16; }
-    if a17 != 42 { return 17; } if a18 != 42 { return 18; }
-    let i32U8Maximum: i32 = 255;
-    let i64I32Maximum: i64 = 2147483647;
-    let usizeU32Maximum: usize = 4294967295;
-    let usizeI64Maximum: usize = 9223372036854775807;
-    let s01: u8 = Checked(i32U8Maximum) catch { .OutOfRange => 0, _ => 0, };
-    let s02: i32 = Checked(i64I32Maximum) catch { .OutOfRange => 0, _ => 0, };
-    let s03: u32 = Checked(usizeU32Maximum) catch { .OutOfRange => 0, _ => 0, };
-    let s04: i64 = Checked(usizeI64Maximum) catch { .OutOfRange => 0, _ => 0, };
-    if s01 != 255 { return 19; }
-    if s02 != 2147483647 { return 20; }
-    if s03 != 4294967295 { return 21; }
-    if s04 != 9223372036854775807 { return 22; }
-    var calls = 0;
-    let once: u8 = Checked(Next(change calls)) catch { .OutOfRange => 0, _ => 0, };
-    let equalUnsigned: u32 = Checked(42) catch { .OutOfRange => 0, _ => 0, };
-    let equalSigned: i32 = Checked(equalUnsigned) catch { .OutOfRange => 0, _ => 0, };
-    if calls != 1 { return 23; }
-    if once != 42 { return 24; }
-    if equalSigned != 42 { return 25; }
-    return 42;
-}"""
+    // The admitted integer set with its native range on the 64-bit targets, and the width
+    // interval From treats as exact on every target (isize/usize: 32 to 64 bits).
+    static member private Integers =
+        [ "i8", 8, true
+          "i16", 16, true
+          "i32", 32, true
+          "i64", 64, true
+          "isize", 64, true
+          "u8", 8, false
+          "u16", 16, false
+          "u32", 32, false
+          "u64", 64, false
+          "usize", 64, false ]
 
-        let root = Helpers.tempKernelSourcePackage source
+    static member SourceTypes =
+        CheckedArithmeticNativeTests.Integers
+        |> List.map (fun (name, _, _) -> [| box name |])
+
+    // Every ordered pair from one source type, table driven: From pairs must return the
+    // same value at the source bounds; TryFrom pairs must succeed exactly inside the target
+    // range and fail with OutOfRange one step outside it, at both target bounds.
+    [<Theory; Trait("Category", "Native"); Trait("Category", "NumericConversion")>]
+    [<MemberData(nameof CheckedArithmeticNativeTests.SourceTypes)>]
+    member _.``integer conversion matrix behaves at every boundary natively``(source: string) =
+        let integers = CheckedArithmeticNativeTests.Integers
+
+        let range (_, bits: int, signed) =
+            if signed then
+                -(bigint.Pow(2I, bits - 1)), bigint.Pow(2I, bits - 1) - 1I
+            else
+                0I, bigint.Pow(2I, bits) - 1I
+
+        let portableBits (name, bits: int, _) =
+            if name = "isize" || name = "usize" then
+                32, 64
+            else
+                bits, bits
+
+        let exact (sourceType: string * int * bool) (targetType: string * int * bool) =
+            let _, _, sourceSigned = sourceType
+            let _, _, targetSigned = targetType
+            let sourceBits = snd (portableBits sourceType)
+            let targetBits = fst (portableBits targetType)
+
+            if sourceSigned then
+                targetSigned && targetBits >= sourceBits
+            else
+                targetBits > sourceBits || (not targetSigned && targetBits >= sourceBits)
+
+        let sourceType = integers |> List.find (fun (name, _, _) -> name = source)
+        let sourceMinimum, sourceMaximum = range sourceType
+        let checks = StringBuilder()
+        let mutable index = 0
+
+        for targetType in integers |> List.filter (fun candidate -> candidate <> sourceType) do
+            let target, _, _ = targetType
+            let targetMinimum, targetMaximum = range targetType
+
+            let values =
+                [ sourceMinimum
+                  sourceMaximum
+                  0I
+                  targetMinimum - 1I
+                  targetMinimum
+                  targetMaximum
+                  targetMaximum + 1I ]
+                |> List.filter (fun value -> value >= sourceMinimum && value <= sourceMaximum)
+                |> List.distinct
+
+            for value in values do
+                index <- index + 1
+                checks.AppendLine($"    let v{index}: {source} = {value};") |> ignore
+
+                if exact sourceType targetType then
+                    checks.AppendLine($"    if {target}.From(v{index}) != {value} {{ return {index}; }}")
+                    |> ignore
+                elif value >= targetMinimum && value <= targetMaximum then
+                    let fallback = if value = 0I then 1I else 0I
+
+                    checks.AppendLine(
+                        $"    if ({target}.TryFrom(v{index}) catch {{ _ => {fallback}, }}) != {value} {{ return {index}; }}"
+                    )
+                    |> ignore
+                else
+                    checks.AppendLine(
+                        $"    if not ((attempt {target}.TryFrom(v{index})) is .Err(.OutOfRange)) {{ return {index}; }}"
+                    )
+                    |> ignore
+
+        Assert.InRange(index, 1, 250)
+
+        let program =
+            $"module Main;\nimport Std.Kernel.{{From, NumericConversionError, TryFrom}};\nexport func Main(): i32\n{{\n{checks}    return 0;\n}}\n"
+
+        let root = Helpers.tempKernelSourcePackage program
 
         let artifact =
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out multiline"))
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
     member _.``generic interface defaults select associated values under their declared constraint``(generic: bool) =

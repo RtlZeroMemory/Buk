@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A checked conversion evaluates its argument exactly once, directly and through a
+// generic TryFrom constraint.
+module Main;
+
+import Std.Kernel.{NumericConversionError, TryFrom};
+
+func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S]
+{
+    return T.TryFrom(value);
+}
+
+func Next(change calls: i32): u64
+{
+    calls = calls + 1;
+    return 42;
+}
+
+export func Main(): i32
+{
+    var calls = 0;
+    let direct = u8.TryFrom(Next(change calls)) catch { _ => 0, };
+    let generic: i8 = Checked(Next(change calls)) catch { _ => 0, };
+    if calls != 2 { return 1; }
+    if direct != 42 { return 2; }
+    if generic != 42 { return 3; }
+    return 42;
+}

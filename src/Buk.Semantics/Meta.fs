@@ -82,9 +82,12 @@ module Meta =
                 problem "SEM323" source.Origin "constant arithmetic overflows its declared integer width"
             else
                 let kind =
-                    if source.Type = builtins.I32 then BoundInt32Constant(int32 number)
-                    elif signed then BoundInt64Constant(int64 number)
-                    else BoundUnsignedConstant(uint64 number)
+                    if source.Type = builtins.I32 then
+                        BoundInt32Constant(int32 number)
+                    elif signed then
+                        BoundInt64Constant(int64 number)
+                    else
+                        BoundUnsignedConstant(uint64 number)
 
                 Ok { source with Kind = kind }
 
@@ -130,9 +133,7 @@ module Meta =
                 | BoundConstantParameter _
                 | BoundAssociatedConstant _ ->
                     problem "SEM322" source.Origin "constant parameter requires exact substitution"
-                | BoundUnsignedConstant number when
-                    source.Type = builtins.Rune && IntegerConversion.isRuneScalar number
-                    ->
+                | BoundUnsignedConstant number when source.Type = builtins.Rune && IntegerConversion.isRuneScalar number ->
                     Ok source
                 | BoundInt32Constant _
                 | BoundInt64Constant _

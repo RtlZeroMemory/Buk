@@ -59,7 +59,7 @@ ownership and the slice lifecycle.
 | Lane | Order (each item is one slice spec) |
 | --- | --- |
 | **L1: language surface and packages** | [MODULES-001](slices/MODULES-001.md) → [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) → [TRY-MARKER-001](slices/TRY-MARKER-001.md) → [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |
-| **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
+| **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | **S: standard library in Buk** | [TEXT-001](slices/TEXT-001.md) → [STRING-001](slices/STRING-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [TEST-001](slices/TEST-001.md) → [PARSE-001](slices/PARSE-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) |
 | **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | **H: harness, tests, tooling** | [HARNESS-HARDEN-001](slices/HARNESS-HARDEN-001.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
@@ -74,11 +74,12 @@ the affected specs together.
 | --- | --- |
 | FLOAT-001 | SCALAR-001 |
 | INTERP-001 | TEXT-001 |
-| STRING-001 | SCALAR-001 (`Rune`) |
+| STRING-001 | SCALAR-001 (`Rune`), SCALAR-PATTERN-001 (Rune patterns for iteration) |
 | ERROR-COMPOSE-001 | ITER-ADAPT-001 (adapter consumers) |
 | HASH-001 | SCALAR-001, DERIVE-001 |
 | RAWSTORAGE-001 | SCALAR-001 |
 | HASHMAP-001 | RAWSTORAGE-001, HASH-001, DERIVE-001 |
+| PARSE-001 | SCALAR-PATTERN-001 (byte and Rune literal patterns) |
 | PARSE-001 float half | FLOAT-001 |
 | TRY-MARKER-001 | DIAG-002 (fix-it support) is helpful, not required |
 | QUERY-DRIVER-001 | MODULES-001, VERIFY-CONSOLIDATE-001 |
@@ -113,6 +114,7 @@ the affected specs together.
 | COMPILER-PERF-001 | Its all-or-nothing scorecard is retired (P8); partial wins are salvaged by REF-ASSEMBLY-001 and TEST-PROJECT-SPLIT-001. |
 | OPT-GEN-002…008, LTO/PGO, SIMD | Era 4, gated on named flagship workloads. |
 | HKT/specialization breadth, generative domains, open sums | Frozen; no new breadth. |
+| [SCALAR-002](slices/SCALAR-002.md) i128/u128 | Parked: no Era-1 consumer needs 128-bit integers. |
 | Explicit platform authority (CORE-PLATFORM-AUTHORITY-001) | Designed; no longer a prerequisite for Std IO (D9). |
 | Restricted-if human study | Withdrawn; value `if` ratified (D3). |
 

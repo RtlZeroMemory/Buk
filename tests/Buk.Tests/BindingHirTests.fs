@@ -73,13 +73,18 @@ type BindingHirTests() =
       PrimitiveFamilyEvidence("storage-types", "ordinary-lookalike-denial", "SEM-BUILTIN-LOOKALIKE")>]
     member _.``every compiler-owned type spelling is reserved``() =
         let covered =
-            [ BuiltinTypeIdentity.I32
+            [ BuiltinTypeIdentity.I8
+              BuiltinTypeIdentity.I16
+              BuiltinTypeIdentity.I32
               BuiltinTypeIdentity.I64
+              BuiltinTypeIdentity.ISize
               BuiltinTypeIdentity.U8
               BuiltinTypeIdentity.U16
               BuiltinTypeIdentity.U32
+              BuiltinTypeIdentity.U64
               BuiltinTypeIdentity.USize
               BuiltinTypeIdentity.Bool
+              BuiltinTypeIdentity.Rune
               BuiltinTypeIdentity.Unit
               BuiltinTypeIdentity.StringView
               BuiltinTypeIdentity.Allocator

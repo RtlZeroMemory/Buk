@@ -1164,11 +1164,8 @@ module internal HirExpressionVerification =
                 ->
                 Ok()
             | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
-            | HirInt64Constant number when IntegerConversion.signedConstantFits builtins expression.Type number ->
-                Ok()
-            | HirUnsignedConstant number when
-                IntegerConversion.unsignedConstantFits builtins expression.Type number
-                ->
+            | HirInt64Constant number when IntegerConversion.signedConstantFits builtins expression.Type number -> Ok()
+            | HirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins expression.Type number ->
                 Ok()
             | HirStringConstant _ when expression.Type = builtins.StringView -> Ok()
             | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
@@ -2770,7 +2767,9 @@ module internal HirExpressionVerification =
                     || (arithmetic && (not (integer left.Type) || expression.Type <> left.Type))
                     || (not arithmetic
                         && (expression.Type <> builtins.Bool
-                            || (not (integer left.Type) && left.Type <> builtins.Bool && left.Type <> builtins.Rune)))
+                            || (not (integer left.Type)
+                                && left.Type <> builtins.Bool
+                                && left.Type <> builtins.Rune)))
                 then
                     Error "HIR007 invalid binary operation"
                 else

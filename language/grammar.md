@@ -301,7 +301,8 @@ two consecutive cases require the comma. These distinct starters keep cases,
 functions, and associated constants unambiguous.
 
 `format_text` excludes quote, backslash, and braces; `string_escape` is the
-ordinary string-literal escape set. `{{` and `}}` emit literal braces. The
+one literal escape set owned by [syntax](syntax.md), which also defines the
+integer, rune and byte literal spellings. `{{` and `}}` emit literal braces. The
 placeholder scanner balances nested expression delimiters; only a colon at
 placeholder depth zero begins the static spec. Width and precision are decimal
 tokens, never runtime expressions. Unmatched braces, invalid escapes, empty

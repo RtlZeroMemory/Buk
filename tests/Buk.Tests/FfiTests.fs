@@ -3639,6 +3639,79 @@ name = "{sdkName}"
         childProcess.WaitForExit()
         Assert.Equal(42, childProcess.ExitCode)
 
+    [<Fact; Trait("Category", "Native")>]
+    member _.``Native C round trips the full width of every exact integer bridge``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        // u64/i8/i16 cross directly as fixed-width C values; C.ULongLong and C.SSize use
+        // the compiler's exact bridge conversions on the way in and out.
+        let program =
+            "@link(test) module Main; export extern unsafe func echo_ull(value: C.ULongLong): C.ULongLong; export extern unsafe func echo_u64(value: u64): u64; export extern unsafe func echo_i8(value: i8): i8; export extern unsafe func echo_i16(value: i16): i16; export extern unsafe func echo_ssize(value: C.SSize): C.SSize; export func Main(): i32 { let maximum: u64 = 18446744073709551615; let low: i8 = -128; let short: i16 = -32768; let signed: isize = -9223372036854775808; unsafe \"the compiled C definitions echo their argument\" { if u64.From(echo_ull(C.ULongLong.From(maximum))) != maximum { return 1; } if echo_u64(maximum) != maximum { return 2; } if echo_i8(low) != low { return 3; } if echo_i16(short) != short { return 4; } if isize.From(echo_ssize(C.SSize.From(signed))) != signed { return 5; } } return 42; }"
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let artifact =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitObject
+            |> Helpers.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-c-integers-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        let bukObject = Path.Combine(root, "buk.obj")
+        let cSource = Path.Combine(root, "integers.c")
+        let cObject = Path.Combine(root, "integers.obj")
+        let executable = Path.Combine(root, "integers.exe")
+        File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+        File.WriteAllText(
+            cSource,
+            "#include <stddef.h>\n#include <stdint.h>\nunsigned long long echo_ull(unsigned long long value) { return value == 18446744073709551615ULL ? value : 0; }\nuint64_t echo_u64(uint64_t value) { return value; }\nint8_t echo_i8(int8_t value) { return value; }\nint16_t echo_i16(int16_t value) { return value; }\nptrdiff_t echo_ssize(ptrdiff_t value) { return value; }\n"
+        )
+
+        let run tool arguments =
+            let start =
+                ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+            arguments |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            let error = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            Assert.True(child.ExitCode = 0, error)
+
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+
+        Buk.Compiler.Service.createLinkPlanMany
+            (Target.admittedHost () |> Helpers.get)
+            (Helpers.nativeLinker ())
+            [ bukObject; cObject ]
+            executable
+        |> Buk.Compiler.Service.verifyLinkPlan
+        |> Helpers.get
+        |> LinkPlan.value
+        |> fun plan -> run plan.LinkerPath plan.Arguments
+
+        use childProcess =
+            Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+
+        childProcess.WaitForExit()
+        Assert.Equal(42, childProcess.ExitCode)
+
     [<Fact>]
     member _.``C callers receive direct and indirect exported aggregates through generated headers``() =
         let context = Helpers.semanticContext ()

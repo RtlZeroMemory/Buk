@@ -28,6 +28,9 @@ default implementation is ordinary Buk code.
   (`semantic-support-types`). Enum intrinsic Hash (S15) is re-expressed against
   the new protocol.
 - Update derived `Hash` (DERIVE-001) and all Kernel conformances.
+- Add `Hash` conformances for every ordinary integer (i8 through u64, isize,
+  usize), `bool` and `Rune`. None exists today; SCALAR-001 deferred them here
+  (decision SC8) so they target the new protocol directly.
 
 ## Acceptance
 

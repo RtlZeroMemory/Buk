@@ -780,6 +780,49 @@ type ProjectionExecutionTests() =
             if Directory.Exists root then
                 Directory.Delete(root, true)
 
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``new scalar widths and Rune cross a source-free generic package boundary``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-scalars-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            // Exported constants of every new scalar project their typed values; the generic
+            // body and struct are instantiated by the consumer at each new type.
+            File.WriteAllText(
+                Path.Combine(library, "src", "scalars.buk"),
+                "module Scalars.Api; export const Wide: u64 = 0xFFFF_FFFF_FFFF_FFFF; export const Low: i8 = -128; export const Short: i16 = -32768; export const Signed: isize = -9223372036854775808; export const Letter: Rune = 'Z'; export struct Pair[T] { Left: T; Right: T; } export func Identity[T](take value: T): T { return take value; } export func Widen(value: i16): isize { return isize.From(value); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"scalars\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Scalars.Api.{Wide, Low, Short, Signed, Letter, Pair, Identity, Widen}; export func Main(): i32 { if Identity[u64](Wide) != 18446744073709551615 { return 1; } if Identity[i8](Low) != -128 { return 2; } if Identity[Rune](Letter) != 'Z' { return 3; } let pair = Pair[isize] { Left: Signed, Right: 1 }; if pair.Left != Signed { return 4; } if Widen(Short) != -32768 { return 5; } return 42; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"scalars-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nscalars = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``structural tuples survive public source-free projection``() =
         let root =

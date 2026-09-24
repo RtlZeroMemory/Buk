@@ -23,8 +23,8 @@ const EdgeTextLength: usize = 3;
 const FromIndex: usize = 0;
 const ArrowIndex: usize = 1;
 const ToIndex: usize = 2;
-const FirstNodeLetter: u16 = 65;
-const EdgeArrow: u16 = 62;
+const FirstNodeLetter: u8 = b'A';
+const EdgeArrow: u8 = b'>';
 const RootArgument: usize = 1;
 const FirstEdgeArgument: usize = 2;
 const ArgumentStride: usize = 1;
@@ -180,7 +180,7 @@ func LetterId(unit: u16): Option[u8]
     var id = FirstNodeId;
     loop
     {
-        if FirstNodeLetter + u16.From(id) == unit { return .Some(id); }
+        if u16.From(FirstNodeLetter) + u16.From(id) == unit { return .Some(id); }
         if id == LastNodeId { return .None; }
         id = id + NodeIdStride;
     }
@@ -195,7 +195,7 @@ func Node(value: OsStringView): Option[u8]
 func EdgeArgument(value: OsStringView): Option[Edge]
 {
     if value.CodeUnitCount() != EdgeTextLength { return .None; }
-    if value.CodeUnit(ArrowIndex) != EdgeArrow { return .None; }
+    if value.CodeUnit(ArrowIndex) != u16.From(EdgeArrow) { return .None; }
     return match LetterId(value.CodeUnit(FromIndex))
     {
         .None => .None,

@@ -56,15 +56,15 @@
   "primitiveFamilies": [
     {
       "familyId": "scalar-types",
-      "identities": ["buk.builtin/i32", "buk.builtin/i64", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/usize", "buk.builtin/bool", "buk.builtin/Unit"],
+      "identities": ["buk.builtin/i8", "buk.builtin/i16", "buk.builtin/i32", "buk.builtin/i64", "buk.builtin/isize", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/u64", "buk.builtin/usize", "buk.builtin/bool", "buk.builtin/Rune", "buk.builtin/Unit"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "These are irreducible language scalar and unit identities used by typing, constant admission, ABI planning, and primitive lowering.",
-      "irreducibilityRationale": "Ordinary Buk cannot define target scalar identity, constant typing, or ABI layout at the layer that admits Buk programs.",
+      "irreducibilityRationale": "Ordinary Buk cannot define target scalar identity, constant typing, or ABI layout at the layer that admits Buk programs. Rune.FromTrustedScalar(u32) is the one irreducible Rune construction primitive: a representation cast whose caller vouches for a Unicode scalar value, so the checked Rune.TryFrom(u32) stays ordinary Std.Kernel source (the StringView.FromTrustedUtf8 precedent).",
       "admittedPhases": ["syntax", "binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
       "verifierOwner": "Buk.Semantics.Hir and Buk.Mir.Pipeline",
       "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
-      "verifierRules": ["identity comes only from SemanticContext builtins", "layout and operations match the selected target"],
+      "verifierRules": ["identity comes only from SemanticContext builtins", "layout and operations match the selected target", "integer and Rune constants fit their exact type's range and Rune constants are Unicode scalar values (HIR, MIR and projection)", "Rune.FromTrustedScalar is a trusted_intrinsic unsafe operation that needs a reasoned unsafe block (corpus fail/scalars/rune-trusted-scalar-requires-unsafe)"],
       "hostileEvidence": [{
         "dimensions": {
           "ordinary-lookalike-denial": {"testId": "SEM-BUILTIN-LOOKALIKE", "representativeIdentities": ["buk.builtin/i64"]},

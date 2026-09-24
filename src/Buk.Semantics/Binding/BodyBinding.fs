@@ -3759,8 +3759,7 @@ module internal BodyBinding =
                     let integerNamed () =
                         match FiniteScalarBinding.integerNamed methodName.Text with
                         | Some operation when NumericBinding.isInteger builtins receiver.Type ->
-                            let signed =
-                                IntegerConversion.admitted builtins receiver.Type |> Option.exists snd
+                            let signed = IntegerConversion.admitted builtins receiver.Type |> Option.exists snd
 
                             let bytesType =
                                 NumericBinding.integerWidth builtins receiver.Type
@@ -5163,48 +5162,36 @@ module internal BodyBinding =
                                                   _),
                                  [ argument ],
                                  _) when
-                    (match tryBuiltinQualifiedName namespaceName typeName with
-                     | Some identity -> IntegerConversion.isBridgedCScalar builtins (BuiltinTypes.id builtins identity)
-                     | None -> false)
+                    (tryBuiltinQualifiedName namespaceName typeName
+                     |> Option.bind (BuiltinTypes.id builtins >> IntegerConversion.cBridgeSource builtins)
+                     |> Option.isSome)
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
+                    // Each bridged C scalar has exactly one exact integer source, which also
+                    // anchors an integer literal argument.
                     let target =
                         tryBuiltinQualifiedName namespaceName typeName
                         |> Option.get
                         |> BuiltinTypes.id builtins
 
-                    // The argument's own type selects the bridge; an unanchored integer
-                    // literal takes the ordinary i32 default.
                     let source =
-                        ExpressionInference.discoverExpression (discoveryQueries ()) (discoveryLocals ()) None argument
-                        |> Result.map (
-                            Option.orElseWith (fun () ->
-                                if NumericBinding.isIntegerSyntax argument then
-                                    Some builtins.I32
-                                else
-                                    None)
-                        )
+                        IntegerConversion.cBridgeSource builtins target |> Option.get
 
-                    source
-                    |> Result.bind (function
-                        | None -> Error(diagnostic "SEM083" bodyTree range "From requires a concrete source type")
-                        | Some source when not (authenticatedProtocols.ContainsKey FromProtocol) ->
-                            bindExpected source bindExpression argument
-                            |> Result.bind (
-                                NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
-                            )
-                        | Some source ->
-                            bodyResolveNumericConversion FromProtocol source target range
-                            |> Result.bind (fun conversion ->
-                                // The selected conformance body spells public From; lower its
-                                // self-call once as the primitive instead of recursively dispatching.
-                                if conversion.FunctionId = header.FunctionId then
-                                    bindExpected source bindExpression argument
-                                    |> Result.bind (
-                                        NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
-                                    )
-                                else
-                                    bindCall None methodName conversion [ argument ]))
+                    if not (authenticatedProtocols.ContainsKey FromProtocol) then
+                        bindExpected source bindExpression argument
+                        |> Result.bind (NumericBinding.convert builtins bodyTree range ExactIntegerConversion target)
+                    else
+                        bodyResolveNumericConversion FromProtocol source target range
+                        |> Result.bind (fun conversion ->
+                            // The selected conformance body spells public From; lower its
+                            // self-call once as the primitive instead of recursively dispatching.
+                            if conversion.FunctionId = header.FunctionId then
+                                bindExpected source bindExpression argument
+                                |> Result.bind (
+                                    NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
+                                )
+                            else
+                                bindCall None methodName conversion [ argument ])
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
                                  _) when bodyState.Locals.ContainsKey receiverName.Text ->
