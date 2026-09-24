@@ -244,7 +244,7 @@ module internal MirSourceDiagnostics =
                 | BorrowedResultEscape ->
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives what it borrows from",
-                    $"return or store an owned value, or declare the relation in the signature of {functionName}"
+                    "return or store an owned value instead of the borrowed one"
                 | FallibleTakeOwnerEscape ->
                     "SEM352",
                     $"an owner taken by a fallible call in {functionName} is still live when the call fails",

@@ -73,7 +73,13 @@ from the coarse anchor to those spans.
 10. **Borrowed value escape (`SEM351`).** Name the escaping value, the place it is
     stored in (or the exit) and the place it borrows from. Regressions:
     `NativePublishedReaderTests` (stored backing, whole Change storage) and
-    `NativeIoCopyTests` (Writer retention), source and source-free.
+    `NativeIoCopyTests` (Writer retention), source and source-free. Decide, against
+    `language/borrowing.md` (body-bearing summaries infer retention), whether a
+    shape such as `holder.Saved = Borrow(source)` for `change holder` is a retention
+    relation the compiler should infer; if so it is a limitation like DG2 (an
+    Unsupported diagnostic that names the relation to pin, then inference), and if
+    not, say which declared relation, if any, admits it before the diagnostic
+    suggests one. Regression: `tests/corpus/fail/diagnostics/borrowed-result-kept-in-field.buk`.
 11. **Fallible Take owner escape (`SEM352`).** Name the taken owner and the
     fallible call whose failure edge keeps it live. Regressions:
     `NativeExecutionTests` and `ThreadCrossingTests` (`later argument failure
