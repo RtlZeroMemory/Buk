@@ -1155,6 +1155,10 @@ module Binding =
                                 FunctionSummaries.createCleanup
                                     functionsById
                                     applicationTemplatesById
+                                    ((FunctionApplications.interfaces functionApplicationState)
+                                     |> Seq.map (fun application ->
+                                         application.FunctionId, application.TemplateFunctionId)
+                                     |> Map.ofSeq)
                                     semanticInterfaces
                                     allImportedFunctions
                                     importedTemplates

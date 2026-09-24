@@ -2221,6 +2221,46 @@ module internal MirContracts =
         let validBoundaryDescriptor = validBoundaryDescriptor boundaryTypes
         let invalidConformanceTarget = invalidConformanceTarget checkWork dispatch
 
+        // An explicit conformance member for a generic interface method is a
+        // template whose parameters are conformance.Parameters followed by the
+        // member's own method parameters (the recipe
+        // resolveAppliedConformanceTarget consumes). The slot's method
+        // parameters map positionally onto that suffix. A template with another
+        // prefix, arity or parameter kind does not fulfill the slot (None).
+        // Targets that are not templates, and slots without method parameters,
+        // need no mapping. Bounds stay owned by the implementation-prerequisite
+        // check, which reads the slot's method constraints through this map.
+        let conformanceMethodParameters (conformance: MirConformance) (method': MirInterfaceMethod) target =
+            match Map.tryFind target functionTemplatesById with
+            | Some template when not method'.Parameters.IsEmpty ->
+                let prefixLength = conformance.Parameters.Length
+
+                if
+                    template.Parameters.Length <> prefixLength + method'.Parameters.Length
+                    || List.take prefixLength template.Parameters <> conformance.Parameters
+                then
+                    None
+                else
+                    let own = List.skip prefixLength template.Parameters
+
+                    if
+                        List.exists2
+                            (fun (slot: MirGenericParameter) (actual: MirGenericParameter) -> slot.Kind <> actual.Kind)
+                            method'.Parameters
+                            own
+                    then
+                        None
+                    else
+                        List.zip method'.Parameters own
+                        |> List.map (fun (slot, actual) -> slot.TypeId, actual.TypeId)
+                        |> Map.ofList
+                        |> Some
+            | _ -> Some Map.empty
+
+        let bindConformanceMethodParameters conformance method' target (substitution: Map<TypeId, TypeId>) =
+            conformanceMethodParameters conformance method' target
+            |> Option.map (Map.fold (fun state slot actual -> Map.add slot actual state) substitution)
+
         let unsubstitutedDefaultBinding slot target =
             match Map.tryFind slot interfaceMethods with
             | Some(_, _, method') -> method'.DefaultImplementation = Some target
@@ -2486,11 +2526,19 @@ module internal MirContracts =
                                                     interface'.Methods
                                                     |> List.tryFind (fun method' -> method'.FunctionId = slot))
                                                 |> Option.map (fun method' ->
+                                                    // The slot's own method parameters name the
+                                                    // implementation template's suffix first.
+                                                    let own =
+                                                        conformanceMethodParameters conformance method' templateId
+                                                        |> Option.defaultValue Map.empty
+
+                                                    let slotType = substituteType own >> substituteType bindings
+
                                                     method'.Constraints
                                                     |> List.map (fun value ->
-                                                        substituteType bindings value.Subject,
+                                                        slotType value.Subject,
                                                         value.InterfaceId,
-                                                        value.Arguments |> List.map (substituteType bindings)))
+                                                        value.Arguments |> List.map slotType))
                                                 |> Option.defaultValue [])
                                          )
 
@@ -2942,11 +2990,16 @@ module internal MirContracts =
                                             // executable witness is the concrete application.
                                             false
                                     else
-                                        invalidConformanceTarget
-                                            conformance.AssociatedRelations
-                                            method'
-                                            substitution
-                                            target
+                                        match
+                                            bindConformanceMethodParameters conformance method' target substitution
+                                        with
+                                        | None -> true
+                                        | Some substitution ->
+                                            invalidConformanceTarget
+                                                conformance.AssociatedRelations
+                                                method'
+                                                substitution
+                                                target
                                 | _ -> true))))
 
         if not invalidInterfaceMetadata then
@@ -3059,43 +3112,50 @@ module internal MirContracts =
                                         ->
                                         None
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                        if
-                                            invalidConformanceTarget
-                                                conformance.AssociatedRelations
-                                                method'
-                                                substitution
-                                                target
-                                        then
-                                            let expectedParameters =
-                                                method'.ParameterTypes |> List.map (substituteType substitution)
+                                        match
+                                            bindConformanceMethodParameters conformance method' target substitution
+                                        with
+                                        | None ->
+                                            Some
+                                                $"conformance#{ConformanceId.value conformance.ConformanceId} slot=#{FunctionId.value slot} binding #{FunctionId.value target} does not fulfill the slot's method generic parameters or bounds"
+                                        | Some substitution ->
+                                            if
+                                                invalidConformanceTarget
+                                                    conformance.AssociatedRelations
+                                                    method'
+                                                    substitution
+                                                    target
+                                            then
+                                                let expectedParameters =
+                                                    method'.ParameterTypes |> List.map (substituteType substitution)
 
-                                            let expectedResult = substituteType substitution method'.ResultType
+                                                let expectedResult = substituteType substitution method'.ResultType
 
-                                            let expectedFailure =
-                                                method'.FailureType |> Option.map (substituteType substitution)
+                                                let expectedFailure =
+                                                    method'.FailureType |> Option.map (substituteType substitution)
 
-                                            match Map.tryFind target types.Signatures with
-                                            | None when expectedPhase = Instantiated -> None
-                                            | None ->
-                                                Some
-                                                    $"conformance#{ConformanceId.value conformance.ConformanceId} target=#{TypeId.value conformance.TargetTypeId} slot=#{FunctionId.value slot} binding #{FunctionId.value target} missing signature"
-                                            | Some(modes, parameters, result, failure) ->
-                                                let expectedDispositions =
-                                                    method'.TakeFailureDispositions
-                                                    |> List.map (fun (index, values) ->
-                                                        index,
-                                                        values
-                                                        |> List.map (function
-                                                            | Transferred typeId ->
-                                                                Transferred(substituteType substitution typeId)
-                                                            | value -> value))
+                                                match Map.tryFind target types.Signatures with
+                                                | None when expectedPhase = Instantiated -> None
+                                                | None ->
+                                                    Some
+                                                        $"conformance#{ConformanceId.value conformance.ConformanceId} target=#{TypeId.value conformance.TargetTypeId} slot=#{FunctionId.value slot} binding #{FunctionId.value target} missing signature"
+                                                | Some(modes, parameters, result, failure) ->
+                                                    let expectedDispositions =
+                                                        method'.TakeFailureDispositions
+                                                        |> List.map (fun (index, values) ->
+                                                            index,
+                                                            values
+                                                            |> List.map (function
+                                                                | Transferred typeId ->
+                                                                    Transferred(substituteType substitution typeId)
+                                                                | value -> value))
 
-                                                Some
-                                                    $"conformance#{ConformanceId.value conformance.ConformanceId} iface=#{InterfaceId.value conformance.InterfaceId} target=#{TypeId.value conformance.TargetTypeId} assoc={conformance.AssociatedTypes |> List.map TypeId.value} slot=#{FunctionId.value slot} binding #{FunctionId.value target} app={body.TypeApplications
-                                                                                                                                                                                                                                                                                                                                                        |> List.tryFind (fun value -> value.TypeId = conformance.TargetTypeId)
-                                                                                                                                                                                                                                                                                                                                                        |> Option.map (fun value -> value.TemplateTypeId, value.Arguments)} modes={modes = method'.ParameterModes} params actual={parameters |> List.map TypeId.value} expected={expectedParameters |> List.map TypeId.value} result actual=#{TypeId.value result} expected=#{TypeId.value expectedResult} failure actual={failure |> Option.map TypeId.value} expected={expectedFailure |> Option.map TypeId.value} roles={Map.tryFind target dispatch.Calls.FunctionRoles = Some method'.ParameterRoles} dispositions={Map.tryFind target dispatch.Calls.FunctionDispositions = Some expectedDispositions} relations={Map.tryFind target dispatch.Calls.FunctionRelations} expectedRelations={effectiveMethodRelations conformance.AssociatedRelations method'} pure={method'.Pure} noalloc={method'.NoAlloc} nonblocking={method'.NonBlocking} nopanic={method'.NoPanic} notrap={method'.NoTrap}"
-                                        else
-                                            None
+                                                    Some
+                                                        $"conformance#{ConformanceId.value conformance.ConformanceId} iface=#{InterfaceId.value conformance.InterfaceId} target=#{TypeId.value conformance.TargetTypeId} assoc={conformance.AssociatedTypes |> List.map TypeId.value} slot=#{FunctionId.value slot} binding #{FunctionId.value target} app={body.TypeApplications
+                                                                                                                                                                                                                                                                                                                                                            |> List.tryFind (fun value -> value.TypeId = conformance.TargetTypeId)
+                                                                                                                                                                                                                                                                                                                                                            |> Option.map (fun value -> value.TemplateTypeId, value.Arguments)} modes={modes = method'.ParameterModes} params actual={parameters |> List.map TypeId.value} expected={expectedParameters |> List.map TypeId.value} result actual=#{TypeId.value result} expected=#{TypeId.value expectedResult} failure actual={failure |> Option.map TypeId.value} expected={expectedFailure |> Option.map TypeId.value} roles={Map.tryFind target dispatch.Calls.FunctionRoles = Some method'.ParameterRoles} dispositions={Map.tryFind target dispatch.Calls.FunctionDispositions = Some expectedDispositions} relations={Map.tryFind target dispatch.Calls.FunctionRelations} expectedRelations={effectiveMethodRelations conformance.AssociatedRelations method'} pure={method'.Pure} noalloc={method'.NoAlloc} nonblocking={method'.NonBlocking} nopanic={method'.NoPanic} notrap={method'.NoTrap}"
+                                            else
+                                                None
                                     | _ ->
                                         Some
                                             $"conformance#{ConformanceId.value conformance.ConformanceId} slot #{FunctionId.value slot} missing method"))

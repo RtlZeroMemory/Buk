@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B (C if compiler files change) |
-| Depends on | none; SCALAR-001 adds `u64`/`i8`/`i16` formatters when it lands |
+| Depends on | IFACE-GENERIC-001 (generic interface methods); SCALAR-001 adds `u64`/`i8`/`i16` formatters when it lands |
 | Unblocks | INTERP-001, TEST-001 messages, PARSE-001 round trips, fallible `Main` error text, FLAGSHIP-001 output |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |

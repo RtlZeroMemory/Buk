@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// An interface default body returns a sibling member's whole Self.Item result
+// and passes a Self.Item value to another sibling.
+module Main;
+
+interface Source
+{
+    type Item;
+    func Get(self): Self.Item;
+    func Echo(self, take item: Self.Item): Self.Item;
+    func First(self): Self.Item { return self.Echo(self.Get()); }
+}
+
+struct Seven { Value: i32; }
+
+conform Seven to Source
+{
+    type Item = i32;
+    func Get(self): i32 { return self.Value; }
+    func Echo(self, take item: i32): i32 { return item; }
+}
+
+export func Main(): i32
+{
+    return Seven { Value: 42 }.First();
+}

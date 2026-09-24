@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM095 @ 16:11
+// expect-error: SEM095 @ 17:7
+// An inferred method argument that does not satisfy the slot's own bound is
+// rejected at the call, with a receiver and receiverless.
+module Main;
+interface Sink { func Put(change self, value: i32); }
+interface Render
+{
+    func Render[W](self, change writer: W): i32 requires W: Sink;
+    func Make[V](take value: V): i32 requires V: Sink;
+}
+func Use[T](value: T): i32 requires T: Render
+{
+    var number: i32 = 0;
+    value.Render(change number);
+    T.Make(7);
+    return number;
+}
+export func Main(): i32 { return 42; }

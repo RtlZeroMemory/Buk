@@ -1,0 +1,30 @@
+// corpus: run
+// expect-exit: 42
+// A receiverless generic interface method called on a bound type parameter
+// infers its method argument from the call.
+module Main;
+
+interface Maker
+{
+    func Twice[V](take value: V, take other: V): V;
+}
+
+struct Left { Tag: i32; }
+
+conform Left to Maker
+{
+    func Twice[V](take value: V, take other: V): V { return take value; }
+}
+
+func Use[M](value: i32): i32 requires M: Maker
+{
+    let kept = M.Twice(value, 7);
+    let flag = M.Twice(true, false);
+    if not flag { return 1; }
+    return kept;
+}
+
+export func Main(): i32
+{
+    return Use[Left](42);
+}

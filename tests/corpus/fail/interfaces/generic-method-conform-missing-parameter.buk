@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM100 @ 9:1
+// expect-error: SEM100 @ 9:1
+// A non-generic member does not fulfill a generic interface method. The second
+// SEM100 is the pre-existing duplicate conformance report.
+module Main;
+interface Show { func Pick[W](self, take value: W): W; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Pick(self, take value: i32): i32 { return take value; } }
+export func Main(): i32 { return 42; }

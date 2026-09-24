@@ -193,18 +193,30 @@ module internal FunctionSummaries =
         private
             { Functions: Map<FunctionId, BoundFunction>
               ApplicationTemplates: Map<FunctionId, FunctionId>
+              InterfaceSlots: Map<FunctionId, FunctionId>
               Interfaces: seq<SemanticInterface>
               Imports: ImportedFunction list
               ImportedTemplates: ImportedGenericFunction list
               Cache: System.Collections.Generic.Dictionary<FunctionId, bool> }
 
-    let createCleanup functions applicationTemplates interfaces imports importedTemplates =
+    // InterfaceSlots maps each specialized application of a generic interface
+    // method to its slot: the application is the same method, so every exit
+    // and effect fact reads the slot's declared contract.
+    let createCleanup functions applicationTemplates interfaceSlots interfaces imports importedTemplates =
         { Functions = functions
           ApplicationTemplates = applicationTemplates
+          InterfaceSlots = interfaceSlots
           Interfaces = interfaces
           Imports = imports
           ImportedTemplates = importedTemplates
           Cache = System.Collections.Generic.Dictionary<FunctionId, bool>() }
+
+    let private interfaceSlotMethod (state: CleanupState) slot =
+        let slot = Map.tryFind slot state.InterfaceSlots |> Option.defaultValue slot
+
+        state.Interfaces
+        |> Seq.collect _.Methods
+        |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
 
 
     let rec cleanupSafeCore (state: CleanupState) visiting functionId =
@@ -235,9 +247,7 @@ module internal FunctionSummaries =
                     | BoundInterfaceCall(_, _, slot, failure, _, arguments, _) ->
                         many arguments
                         && failure.IsNone
-                        && (state.Interfaces
-                            |> Seq.collect _.Methods
-                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                        && (interfaceSlotMethod state slot
                             |> Option.exists (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap))
                     | BoundAtomicOperation(_, _, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
@@ -367,9 +377,7 @@ module internal FunctionSummaries =
                         && bodyExitSafe state requireNoPanic requireNoTrap visiting target
                     | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
-                        && (state.Cleanup.Interfaces
-                            |> Seq.collect _.Methods
-                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                        && (interfaceSlotMethod state.Cleanup slot
                             |> Option.exists (fun method' ->
                                 (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
                     | BoundAtomicOperation(_, _, arguments)
@@ -516,9 +524,7 @@ module internal FunctionSummaries =
                         EffectFacts.join (nested arguments) (publishedEffectFacts state visiting target)
                     | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         let contract =
-                            state.Cleanup.Interfaces
-                            |> Seq.collect _.Methods
-                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                            interfaceSlotMethod state.Cleanup slot
                             |> Option.map (fun method' ->
                                 { Domains = method'.Effects
                                   Blocking = method'.Blocking })
@@ -677,9 +683,7 @@ module internal FunctionSummaries =
                             |> Option.exists _.NoAlloc)
                     | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
-                        && (state.Cleanup.Interfaces
-                            |> Seq.collect _.Methods
-                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                        && (interfaceSlotMethod state.Cleanup slot
                             |> Option.exists (fun method' -> method'.NoAlloc && (not requirePure || method'.Pure)))
                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
                                  nested) -> expressionSafe nested && not requirePure
@@ -1482,8 +1486,7 @@ module internal FunctionSummaries =
             |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
             |> Option.bind (fun (conformance, _) ->
                 let slot =
-                    Map.tryFind slot effects.Cleanup.ApplicationTemplates
-                    |> Option.defaultValue slot
+                    Map.tryFind slot effects.Cleanup.InterfaceSlots |> Option.defaultValue slot
 
                 conformance.MethodBindings
                 |> List.tryFind (_.Slot >> (=) slot)

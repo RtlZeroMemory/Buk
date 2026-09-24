@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM106 @ 14:39
+// Two bounds offer a generic method of the same name; a written method argument
+// that meets only one slot's bound does not choose between them.
+module Main;
+interface Sink { func Put(change self, value: i32); }
+interface A { func Render[W](self, change writer: W): i32 requires W: Sink; }
+interface B { func Render[W](self, change writer: W): i32; }
+struct P { X: i32; }
+conform P to A { func Render[W](self, change writer: W): i32 requires W: Sink { return 1; } }
+conform P to B { func Render[W](self, change writer: W): i32 { return 42; } }
+func Use[T](value: T): i32 requires T: A, T: B
+{
+    var number: i32 = 0; return value.Render[i32](change number);
+}
+export func Main(): i32 { return 42; }

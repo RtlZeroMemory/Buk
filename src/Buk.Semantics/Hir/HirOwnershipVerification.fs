@@ -336,7 +336,7 @@ module internal HirOwnershipVerification =
                 match expression.Kind with
                 | HirCall(target, _, _, _) -> not (bodyExitSafe true false Set.empty target)
                 | HirInterfaceCall(_, _, slot, _, _, _, _) ->
-                    Map.tryFind slot interfaceMethods
+                    HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                     |> Option.exists (fun (_, _, method') -> not method'.NoPanic)
                 | HirCallableCall(callable, _, _, _) ->
                     Map.tryFind callable.Type typeDefinitions

@@ -809,8 +809,12 @@ module ImportedDeclarations =
                             { header with
                                 Function = recoverUnclaimedOwner true claimed header.Function })
 
+                    // A conformance member template of a built-in owner
+                    // (`conform i32 to DisplayFormat` with a generic method)
+                    // is owned by that built-in type, which every package has.
                     let importedGenericTypes =
-                        [ yield! importedTypeDefinitions |> List.map _.TypeId
+                        [ yield! BuiltinTypeIdentity.all |> List.map (fst >> BuiltinTypes.id builtins)
+                          yield! importedTypeDefinitions |> List.map _.TypeId
                           yield! importedTypeApplications |> List.map _.TypeId
                           yield! importedTypeConstructors |> List.map _.TypeId
                           yield!

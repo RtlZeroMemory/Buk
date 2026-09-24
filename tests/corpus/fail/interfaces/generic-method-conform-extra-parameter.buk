@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM100 @ 9:1
+// expect-error: SEM100 @ 9:1
+// A conformance member with more method generic parameters than the slot does
+// not fulfill it. The second SEM100 is the pre-existing duplicate conformance
+// report, which diagnostics work removes.
+module Main;
+interface Show { func Pick[W](self, take value: W): W; }
+conform Pair to Show { func Pick[W, X](self, take value: W): W { return take value; } }
+struct Pair { Left: i32; }
+export func Main(): i32 { return 42; }

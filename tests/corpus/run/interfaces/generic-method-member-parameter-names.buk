@@ -1,0 +1,50 @@
+// corpus: run
+// expect-exit: 42
+// A conformance member binds the slot's method parameters by position: it may
+// rename them, and it may require less of them than the slot grants.
+module Main;
+
+interface Sink { func Put(change self, value: i32); }
+
+interface Render
+{
+    func Render[W](self, change writer: W, count: i32): i32 requires W: Sink;
+}
+
+struct Counter { Total: i32; }
+
+conform Counter to Sink
+{
+    func Put(change self, value: i32) { self.Total = self.Total + value; }
+}
+
+struct Renamed { X: i32; }
+
+conform Renamed to Render
+{
+    func Render[Out](self, change writer: Out, count: i32): i32 requires Out: Sink
+    {
+        writer.Put(self.X);
+        return count;
+    }
+}
+
+struct Weaker { X: i32; }
+
+conform Weaker to Render
+{
+    func Render[W](self, change writer: W, count: i32): i32 { return self.X + count; }
+}
+
+func Use[T, W](value: T, change writer: W): i32 requires T: Render, W: Sink
+{
+    return value.Render(change writer, 1);
+}
+
+export func Main(): i32
+{
+    var counter = Counter { Total: 0 };
+    let renamed = Use(Renamed { X: 20 }, change counter);
+    let weaker = Use(Weaker { X: 20 }, change counter);
+    return counter.Total + renamed + weaker;
+}

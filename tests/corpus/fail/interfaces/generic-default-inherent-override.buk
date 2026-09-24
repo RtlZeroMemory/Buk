@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM380 @ 10:5
+// expect-error: SEM380 @ 10:5
+// An inherent member that would be auto-bound over a method-generic default is
+// an override too, and is rejected at that member.
+module Main;
+interface Show { func Pick[W](self, take value: W): W [nonblocking] { return take value; } }
+struct Pair
+{
+    func Pick[W](self, take value: W): W { return take value; }
+    Left: i32;
+}
+conform Pair to Show;
+export func Main(): i32 { return 42; }

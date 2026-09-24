@@ -838,8 +838,9 @@ module internal MirValueVerification =
                     match selectedMethod with
                     | Some((owner, interface', method'), methodArguments) when owner = interfaceId ->
                         match
-                            interfaceCallSubstitution
+                            interfaceCallContract
                                 substituteType
+                                typeFacts.TypeApplications
                                 interface'
                                 method'
                                 methodArguments
@@ -848,13 +849,10 @@ module internal MirValueVerification =
                                 (arguments |> List.map _.Type)
                         with
                         | None -> Error "MIR031 invalid interface call signature"
-                        | Some substitution when
-                            (specializedInterfaceFailure substituteType neverType method' substitution).IsNone
-                            ->
-                            let parameterTypes =
-                                method'.ParameterTypes |> List.map (substituteType substitution)
+                        | Some contract when (specializedInterfaceFailure neverType method' contract).IsNone ->
+                            let parameterTypes = method'.ParameterTypes |> List.map contract
 
-                            let resultType = substituteType substitution method'.ResultType
+                            let resultType = contract method'.ResultType
 
                             if
                                 resultType <> value.Type

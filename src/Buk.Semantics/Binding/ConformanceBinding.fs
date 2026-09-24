@@ -550,6 +550,17 @@ module internal ConformanceBinding =
             Ok(SelectedMethod(functionId, DefaultFulfillment))
         | _ ->
             match exact with
+            // A call through a bound binds a method-generic slot's default body
+            // directly, so a member overriding that default would be bypassed.
+            // Until one dispatch route exists, such an override is rejected.
+            | [ candidate, _ ] when not method.GenericParameters.IsEmpty && method.DefaultImplementation.IsSome ->
+                Error(
+                    diagnostic
+                        "SEM380"
+                        tree
+                        candidate.Syntax.Range
+                        $"overriding the default body of generic interface method '{method.Name}' is not yet supported (IFACE-GENERIC-DEFAULT-001)"
+                )
             | [ candidate, arguments ] when candidate.ConformanceId.IsSome || arguments.IsEmpty ->
                 Ok(
                     SelectedMethod(

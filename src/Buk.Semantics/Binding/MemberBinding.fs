@@ -354,6 +354,17 @@ module internal MemberBinding =
                             yield candidate, arguments
         }
 
+    // How a call supplies an interface method's own generic arguments.
+    // NoMethodArguments selects only non-generic methods. InferMethodArguments
+    // also selects a generic method unapplied: its method parameters stay in
+    // the selected types so the caller infers them from the call and asks
+    // again with SolvedMethodArguments. SyntaxMethodArguments are written.
+    type InterfaceMethodArguments =
+        | NoMethodArguments
+        | InferMethodArguments
+        | SyntaxMethodArguments of BracketItemSyntax list
+        | SolvedMethodArguments of TypeId list
+
     // The selected dispatch contract is the existing body-call tuple. Naming it
     // keeps selection diagnostics concrete without changing downstream consumers.
     type SelectedInterfaceMethod =
@@ -370,12 +381,15 @@ module internal MemberBinding =
 
     // Evaluation happens in the driver (constraints, opaque, erased, concrete).
     // Selection intentionally uses this different, established precedence.
+    // Candidates are identified by interface, interface arguments and slot
+    // before any method argument or bound is applied, so a bound never
+    // changes which candidate is selected.
     let selectInterfaceMethod
         tree
         (name: Token)
         (selectedInterface: InterfaceId option)
         validProtocol
-        (erasedMatches: SelectedInterfaceMethod list)
+        (erasedMatches: 'Candidate list)
         opaqueMatches
         constraintMatches
         concreteMatches

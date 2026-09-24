@@ -4509,3 +4509,67 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                         FiniteScalar = None } ] }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)
+
+    // A conformance member of a generic interface method is a template whose
+    // parameters are the conformance parameters followed by the member's own
+    // method parameters. The verifier maps the slot's method parameters onto
+    // that suffix; another arity, kind or prefix is not a fulfillment.
+    [<Theory;
+      InlineData("valid");
+      InlineData("extra");
+      InlineData("missing");
+      InlineData("kind");
+      InlineData("prefix");
+      Trait("Category", "MIR")>]
+    member _.``MIR conformance of a generic interface method maps the member's own parameters``(scenario: string) =
+        let source =
+            "module Main; interface Show { func Pick[W](self, take value: W): W; } struct Pair { Left: i32; } conform Pair to Show { func Pick[W](self, take value: W): W { return take value; } } export func Main(): i32 { return Pair { Left: 1 }.Pick(42); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let forge (body: UncheckedMir) =
+            let conformance = Assert.Single(body.Conformances)
+            let target = (Assert.Single(conformance.MethodBindings)).Target
+
+            let extra: MirGenericParameter =
+                { TypeId = builtins.I32
+                  Kind = ConcreteTypeKind }
+
+            let forgeTemplate (template: MirFunctionTemplate) =
+                if template.Function.FunctionId <> target then
+                    template
+                else
+                    match scenario with
+                    | "extra" ->
+                        { template with
+                            Parameters = template.Parameters @ [ extra ] }
+                    | "missing" -> { template with Parameters = [] }
+                    | "kind" ->
+                        { template with
+                            Parameters =
+                                template.Parameters
+                                |> List.map (fun parameter ->
+                                    { parameter with
+                                        Kind = ConstKind builtins.USize }) }
+                    | _ -> template
+
+            { body with
+                FunctionTemplates = body.FunctionTemplates |> List.map forgeTemplate
+                Conformances =
+                    if scenario = "prefix" then
+                        [ { conformance with
+                              Parameters = [ extra ] } ]
+                    else
+                        body.Conformances }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge (Pipeline.lower builtins verified), scenario with
+        | Ok _, "valid" -> ()
+        | Error message, "valid" -> failwith $"valid generic method conformance was rejected: {message}"
+        // A member template or conformance with another arity, kind or prefix
+        // also no longer matches its own applications; whichever of the
+        // conformance (MIR027) and application (MIR030) checks runs first
+        // reports it.
+        | Error message, _ -> Assert.True(message.Contains "MIR027" || message.Contains "MIR030", message)
+        | Ok _, _ -> failwith $"forged generic method conformance ({scenario}) was admitted"

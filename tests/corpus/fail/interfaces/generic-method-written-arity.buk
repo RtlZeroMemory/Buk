@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM076 @ 8:60
+// A written method argument list of the wrong length is reported as an arity
+// mismatch on the selected slot, not as a missing method.
+module Main;
+interface Show { func Pick[W](self, take value: W): W; }
+conform Pair to Show { func Pick[W](self, take value: W): W { return take value; } }
+func Use[T](value: T): i32 requires T: Show { return value.Pick[i32, bool](42); }
+struct Pair { Left: i32; }
+export func Main(): i32 { return 42; }

@@ -326,6 +326,31 @@ module internal HirExpressionVerification =
             parameterTypes = [ source ] && resultType = target && proved
         | _ -> false
 
+    // An interface default body binds each associated slot as its own
+    // template parameter and publishes a whole parameter/result/failure type
+    // that is Self's projection as that slot. Binding reads a sibling member
+    // call on the interface's own Self and parameters through that
+    // representation (DeclarationCompletion.resolveInterfaceMethod), so the
+    // verifier recomputes the call contract the same way. Nested projections
+    // keep the interned application, exactly as the default header does.
+    let internal ownDefaultContractType
+        (context: HirBodyVerificationContext)
+        (interface': HirInterface)
+        subject
+        interfaceArguments
+        =
+        let own = interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+        let slots = interface'.AssociatedTypes |> List.map fst |> Set.ofList
+
+        fun typeId ->
+            if subject :: interfaceArguments <> own then
+                typeId
+            else
+                match Map.tryFind typeId context.Applications with
+                | Some application when application.Arguments = own && slots.Contains application.TemplateTypeId ->
+                    application.TemplateTypeId
+                | _ -> typeId
+
     let validConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source target conversion =
 
         match conversion with
@@ -1731,9 +1756,13 @@ module internal HirExpressionVerification =
                             |> Option.map (fun typeId -> Map.add slot typeId bindings)
                             |> Option.defaultValue bindings)
 
-                    let parameterTypes = method'.ParameterTypes |> List.map (substitute substitution)
-                    let resultType = substitute substitution method'.ResultType
-                    let declaredFailure = method'.FailureType |> Option.map (substitute substitution)
+                    let substitute =
+                        substitute substitution
+                        >> ownDefaultContractType context interface' subject interfaceArguments
+
+                    let parameterTypes = method'.ParameterTypes |> List.map substitute
+                    let resultType = substitute method'.ResultType
+                    let declaredFailure = method'.FailureType |> Option.map substitute
 
                     let validFailure =
                         match failureType, failure with

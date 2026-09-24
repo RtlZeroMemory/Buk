@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM100 @ 10:1
+// expect-error: SEM100 @ 10:1
+// A member that requires more of its method parameter than the slot grants
+// does not fulfill the slot. The second SEM100 is the pre-existing duplicate.
+module Main;
+interface Marker { }
+interface Show { func Pick[W](self, take value: W): W; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Pick[W](self, take value: W): W requires W: Marker { return take value; } }
+export func Main(): i32 { return 42; }

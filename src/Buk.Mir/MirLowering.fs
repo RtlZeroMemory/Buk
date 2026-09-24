@@ -3117,12 +3117,25 @@ module internal MirLowering =
 
         let panicFunctions, _ = Hir.exitFacts verifiedHir
 
+        // A generic interface method is invoked through a specialized
+        // application of its slot; that application is the same method, so it
+        // shares the slot's panic classification.
         let panicInterfaceMethods =
-            hir.Conformances
-            |> List.collect _.MethodBindings
-            |> List.choose (fun { Slot = slot; Target = target } ->
-                if panicFunctions.Contains target then Some slot else None)
+            let slots =
+                hir.Conformances
+                |> List.collect _.MethodBindings
+                |> List.choose (fun { Slot = slot; Target = target } ->
+                    if panicFunctions.Contains target then Some slot else None)
+                |> Set.ofList
+
+            hir.FunctionApplications
+            |> List.choose (fun application ->
+                if slots.Contains application.TemplateFunctionId then
+                    Some application.FunctionId
+                else
+                    None)
             |> Set.ofList
+            |> Set.union slots
 
         let interfaceMethods =
             hir.Interfaces

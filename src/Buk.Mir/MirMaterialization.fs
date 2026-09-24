@@ -2723,8 +2723,9 @@ module internal MirMaterialization =
                                 let methodArguments = methodArguments |> List.map (substituteType substitution)
 
                                 match
-                                    interfaceCallSubstitution
+                                    interfaceCallContract
                                         substituteType
+                                        typeApplications
                                         interface'
                                         method'
                                         methodArguments
@@ -2732,12 +2733,11 @@ module internal MirMaterialization =
                                         subject
                                         (arguments |> List.map _.Type)
                                 with
-                                | Some ifaceSubstitution ->
-                                    specializedInterfaceFailure substituteType neverType method' ifaceSubstitution
+                                | Some contract -> specializedInterfaceFailure neverType method' contract
                                 | None ->
                                     let ifaceSubstitution = substitution |> Map.add interface'.SelfTypeId subject
 
-                                    specializedInterfaceFailure substituteType neverType method' ifaceSubstitution
+                                    specializedInterfaceFailure neverType method' (substituteType ifaceSubstitution)
                             | _ -> Some builtins.I32
 
                         function
@@ -2782,7 +2782,7 @@ module internal MirMaterialization =
                             MirInterfaceInvoke(
                                 substituteType substitution subject,
                                 interfaceId,
-                                target,
+                                substituteFunction substitution target,
                                 arguments |> List.map value,
                                 success,
                                 failure,
@@ -2797,7 +2797,7 @@ module internal MirMaterialization =
                             MirInterfaceInvokeNoPanic(
                                 substituteType substitution subject,
                                 interfaceId,
-                                target,
+                                substituteFunction substitution target,
                                 arguments |> List.map value,
                                 success,
                                 interfaceArguments |> List.map (substituteType substitution)
@@ -2812,7 +2812,7 @@ module internal MirMaterialization =
                             MirInterfaceInvokePanic(
                                 substituteType substitution subject,
                                 interfaceId,
-                                target,
+                                substituteFunction substitution target,
                                 arguments |> List.map value,
                                 success,
                                 panic,
@@ -2827,6 +2827,7 @@ module internal MirMaterialization =
                                                          panic,
                                                          interfaceArguments) ->
                             let subject = substituteType substitution subject
+                            let target = substituteFunction substitution target
                             let arguments = arguments |> List.map value
 
                             let interfaceArguments =

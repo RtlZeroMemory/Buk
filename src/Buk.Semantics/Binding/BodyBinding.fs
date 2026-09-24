@@ -88,6 +88,14 @@ module internal BodyBinding =
                 header
                 substitution
 
+        let resolveInterfaceSlot =
+            DeclarationCompletion.resolveInterfaceSlot
+                declarationState
+                bindInitializer
+                authenticatedProtocols
+                header
+                substitution
+
         let selectedBodyDischarge () =
             match header.ConcurrencyPrimitive, header.ParameterTypes with
             | (Some StructuredCallbackScope | Some RuntimeHostEntry), [ _; payload; provider; _ ] ->
@@ -96,7 +104,7 @@ module internal BodyBinding =
                       Text = "Discharge"
                       Range = header.Syntax.Range }
 
-                resolveInterfaceMethod Map.empty (Some DischargeProtocol) provider name None
+                resolveInterfaceMethod Map.empty (Some DischargeProtocol) provider name MemberBinding.NoMethodArguments
                 |> Result.bind
                     (fun (interfaceId, arguments, target, receiver, _, roles, modes, types, result, failure) ->
                         if
@@ -395,9 +403,18 @@ module internal BodyBinding =
                       -> AuthenticatedProtocolIdentity option
                       -> TypeId
                       -> Token
-                      -> BracketItemSyntax list option
+                      -> MemberBinding.InterfaceMethodArguments
                       -> Result<MemberBinding.SelectedInterfaceMethod, Diagnostic> =
                 resolveInterfaceMethod
+
+            let bodyResolveInterfaceSlot
+                : Map<string, BoundExpression option>
+                      -> AuthenticatedProtocolIdentity option
+                      -> TypeId
+                      -> Token
+                      -> MemberBinding.InterfaceMethodArguments
+                      -> Result<MemberBinding.SelectedInterfaceMethod * FunctionHeader, Diagnostic> =
+                resolveInterfaceSlot
 
             let bodyResolveFailureConversion
                 : TypeId -> TypeId -> TextRange -> Result<BoundFailureConversion, Diagnostic> =
@@ -587,6 +604,9 @@ module internal BodyBinding =
 
             let bodyResolveInterfaceMethod =
                 fun scope a b c d -> synchronize (fun () -> bodyResolveInterfaceMethod scope a b c d)
+
+            let bodyResolveInterfaceSlot =
+                fun scope a b c d -> synchronize (fun () -> bodyResolveInterfaceSlot scope a b c d)
 
             let bodyResolveOwnedFunction =
                 fun a b c -> synchronize (fun () -> bodyResolveOwnedFunction a b c)
@@ -2348,7 +2368,7 @@ module internal BodyBinding =
                                     (Some protocol)
                                     left.Type
                                     name
-                                    None
+                                    MemberBinding.NoMethodArguments
                                 |> Result.bind (fun selected ->
                                     let expectedResult =
                                         if equality then
@@ -3628,6 +3648,116 @@ module internal BodyBinding =
                                 failure
                                 values))
 
+                // A generic interface method selected without written method
+                // arguments comes back unapplied: its template is the slot
+                // contract with the slot's own method parameters and bounds.
+                // Those parameters are solved from this call by the same local
+                // inference an ordinary generic call uses, and the solved
+                // arguments then select the slot application.
+                let bindSelectedInterfaceCall
+                    (boundReceiver: BoundExpression option)
+                    (name: Token)
+                    subjectType
+                    (resolveSolved: TypeId list -> Result<MemberBinding.SelectedInterfaceMethod, Diagnostic>)
+                    (argumentsFor: bool -> PassingMode list -> ExpressionSyntax list)
+                    (
+                        ((interfaceId,
+                          interfaceArguments,
+                          functionId,
+                          hasReceiver,
+                          parameterNames,
+                          parameterRoles,
+                          parameterModes,
+                          parameterTypes,
+                          resultType,
+                          failureType): MemberBinding.SelectedInterfaceMethod),
+                        (target: FunctionHeader)
+                    ) =
+                    let receiver = if hasReceiver then boundReceiver else None
+                    let arguments = argumentsFor hasReceiver parameterModes
+
+                    if target.GenericParameters.IsEmpty || functionId <> target.FunctionId then
+                        bindInterfaceCall
+                            receiver
+                            name
+                            subjectType
+                            interfaceId
+                            interfaceArguments
+                            functionId
+                            parameterNames
+                            parameterRoles
+                            parameterModes
+                            parameterTypes
+                            resultType
+                            failureType
+                            arguments
+                    else
+                        let omitted = List.replicate target.GenericParameters.Length None
+                        let expectedResult = bodyState.ExpectedType
+                        let previous = bodyState.InferenceTypes
+
+                        bodyState.InferenceTypes <-
+                            Set.difference (ExpressionInference.inferenceTypes target) rigidInferenceTypes
+
+                        let values =
+                            bindArgumentsWithConstraints
+                                receiver
+                                (Some(target, omitted, expectedResult))
+                                target.Constraints
+                                name
+                                parameterNames
+                                parameterRoles
+                                parameterModes
+                                parameterTypes
+                                arguments
+
+                        bodyState.InferenceTypes <- previous
+
+                        values
+                        |> Result.bind (fun values ->
+                            let genericIds = ExpressionInference.inferenceTypes target
+
+                            let actualTypes =
+                                ExpressionInference.actualArgumentTypes target values
+                                |> List.filter (fun (index, _) ->
+                                    target.ParameterRoles[index] <> StorageDestination
+                                    || bodyContainsInferenceType genericIds target.ParameterTypes[index])
+
+                            bodyInferFunctionArguments target omitted omitted actualTypes expectedResult
+                            |> Result.map (fillOmittedFailureSelection target omitted)
+                            |> Result.bind (ExpressionInference.completeArguments bodyTree target)
+                            |> Result.bind resolveSolved
+                            |> Result.bind
+                                (fun
+                                    (interfaceId,
+                                     interfaceArguments,
+                                     functionId,
+                                     _,
+                                     _,
+                                     _,
+                                     _,
+                                     solvedTypes,
+                                     resultType,
+                                     failureType) ->
+                                    let values =
+                                        List.zip solvedTypes values
+                                        |> List.map (fun (expected, value) -> coerceCallableArgument expected value)
+
+                                    let failureType = inhabitedFailure failureType
+
+                                    bindCallFailure $"interface function '{name.Text}'" failureType
+                                    |> Result.map (fun failure ->
+                                        MemberBinding.interfaceCall
+                                            range
+                                            subjectType
+                                            interfaceId
+                                            interfaceArguments
+                                            functionId
+                                            resultType
+                                            failureType
+                                            failure
+                                            values)))
+
                 let isListTargetAnnotation (item: BracketItemSyntax) =
                     match item.Tokens with
                     | first :: _ when first.Kind = Identifier && first.Text = "List" ->
@@ -3713,43 +3843,32 @@ module internal BodyBinding =
                     |> Result.bind (function
                         | Some expression -> Ok expression
                         | None ->
-                            bodyResolveInterfaceMethod
-                                (BodyState.constantScope bodyState)
-                                None
-                                receiverType
-                                methodName
-                                methodArguments
-                            |> Result.bind
-                                (fun
-                                    (interfaceId,
-                                     interfaceArguments,
-                                     functionId,
-                                     hasReceiver,
-                                     names,
-                                     roles,
-                                     modes,
-                                     types,
-                                     resultType,
-                                     failureType) ->
-                                    bindInterfaceCall
-                                        (if hasReceiver then boundReceiver else None)
-                                        methodName
-                                        receiverType
-                                        interfaceId
-                                        interfaceArguments
-                                        functionId
-                                        names
-                                        roles
-                                        modes
-                                        types
-                                        resultType
-                                        failureType
-                                        (MemberBinding.interfaceReceiverArguments
+                            let resolve =
+                                bodyResolveInterfaceSlot
+                                    (BodyState.constantScope bodyState)
+                                    None
+                                    receiverType
+                                    methodName
+
+                            resolve (
+                                match methodArguments with
+                                | Some syntax -> MemberBinding.SyntaxMethodArguments syntax
+                                | None -> MemberBinding.InferMethodArguments
+                            )
+                            |> Result.bind (
+                                bindSelectedInterfaceCall
+                                    boundReceiver
+                                    methodName
+                                    receiverType
+                                    (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                    (fun hasReceiver modes ->
+                                        MemberBinding.interfaceReceiverArguments
                                             range
                                             hasReceiver
                                             modes
                                             receiverSyntax
-                                            arguments)))
+                                            arguments)
+                            ))
 
                 let tryBindCompilerKnownReceiverMethod
                     (methodName: Token)
@@ -4044,7 +4163,12 @@ module internal BodyBinding =
                           Text = "Discharge"
                           Range = range }
 
-                    resolveInterfaceMethod Map.empty (Some DischargeProtocol) provider.Type methodName None
+                    resolveInterfaceMethod
+                        Map.empty
+                        (Some DischargeProtocol)
+                        provider.Type
+                        methodName
+                        MemberBinding.NoMethodArguments
                     |> Result.bind
                         (fun (interfaceId, arguments, target, hasReceiver, _, roles, modes, types, result, failure) ->
                             if
@@ -6070,7 +6194,7 @@ module internal BodyBinding =
                             None
                             subjectType
                             methodName
-                            (Some methodArguments)
+                            (MemberBinding.SyntaxMethodArguments methodArguments)
                         |> Result.bind
                             (fun
                                 (interfaceId,
@@ -6113,33 +6237,18 @@ module internal BodyBinding =
                     match subjectType with
                     | Error problem -> Error problem
                     | Ok subjectType ->
-                        bodyResolveInterfaceMethod (BodyState.constantScope bodyState) None subjectType methodName None
-                        |> Result.bind
-                            (fun
-                                (interfaceId,
-                                 interfaceArguments,
-                                 functionId,
-                                 _,
-                                 parameterNames,
-                                 parameterRoles,
-                                 parameterModes,
-                                 parameterTypes,
-                                 resultType,
-                                 failureType) ->
-                                bindInterfaceCall
-                                    None
-                                    methodName
-                                    subjectType
-                                    interfaceId
-                                    interfaceArguments
-                                    functionId
-                                    parameterNames
-                                    parameterRoles
-                                    parameterModes
-                                    parameterTypes
-                                    resultType
-                                    failureType
-                                    arguments)
+                        let resolve =
+                            bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None subjectType methodName
+
+                        resolve MemberBinding.InferMethodArguments
+                        |> Result.bind (
+                            bindSelectedInterfaceCall
+                                None
+                                methodName
+                                subjectType
+                                (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                (fun _ _ -> arguments)
+                        )
                 | CallExpression(NameExpression name, arguments, _) ->
                     match bodyState.Locals.TryGetValue name.Text with
                     | true, local when local.Available ->

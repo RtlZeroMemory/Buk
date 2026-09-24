@@ -1295,3 +1295,106 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic interface methods and default sibling failures survive source deletion``() =
+        let producer =
+            "module Shapes; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; func PutTwice(change self, value: i32) fails Self.Error { self.Put(value); self.Put(value); } } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; } export struct Counter { Total: i32; Limit: i32; } conform Counter to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } export struct Point { X: i32; Y: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.PutTwice(self.X); writer.Put(self.Y); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); return 0; }"
+
+        // The consumer adds its own Render conformance, calls the method
+        // through its own bound with inferred and written method arguments,
+        // and instantiates the published generic caller with a fresh type.
+        let consumer =
+            "module Main; import Shapes.{Full, Sink, Render, Counter, Point, RenderAll}; struct Pair { Left: i32; } conform Pair to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.PutTwice(self.Left); } } func Local[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); value.Render[W](change writer); return 0; } export func Main(): i32 { var counter = Counter { Total: 0, Limit: 100 }; let first = RenderAll(Point { X: 5, Y: 2 }, change counter) catch { _ => 100, }; let second = RenderAll(Pair { Left: 5 }, change counter) catch { _ => 100, }; let third = Local(Pair { Left: 5 }, change counter) catch { _ => 100, }; var small = Counter { Total: 0, Limit: 7 }; let failed = RenderAll(Pair { Left: 5 }, change small) catch { .Overflow => 0, }; if small.Total != 5 { return 1; } return counter.Total + first + second + third + failed; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "shapes")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "shapes.buk")
+        File.WriteAllText(librarySource, producer)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"interface-generic-shapes\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nshapes = { path = \"shapes\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "interface-generic-shapes" |> Helpers.get,
+                  Path.Combine(output, "interface-generic-shapes.bki"),
+                  [ "Full"; "Sink"; "Render"; "Counter"; "Point"; "RenderAll" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``built in owners and generic defaults of generic interface methods survive source deletion``() =
+        // Built-in receivers own member templates across the package boundary;
+        // a producer default calls its generic sibling with inferred and
+        // written arguments; the consumer calls producer members directly
+        // with inferred and written arguments and through the published caller.
+        let producer =
+            "module Shapes; export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink; func RenderTwice[W](self, change writer: W) fails W.Error requires W: Sink { self.Render(change writer); self.Render[W](change writer); } } conform i32 to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.Put(self); } } conform bool to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { if self { writer.Put(1); } } } export struct Point { X: i32; } conform Point to Render { func Render[W](self, change writer: W) fails W.Error requires W: Sink { writer.Put(self.X); } } export func RenderAll[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink { value.Render(change writer); return 0; }"
+
+        let consumer =
+            "module Main; import Shapes.{Sink, Render, Point, RenderAll}; enum Full { Overflow } struct Tally { Total: i32; Limit: i32; } conform Tally to Sink { type Error = Full; func Put(change self, value: i32) fails Full { if self.Total + value > self.Limit { fail Full.Overflow; } self.Total = self.Total + value; } } func Direct(value: i32, flag: bool, point: Point, change tally: Tally): i32 fails Full { value.Render(change tally); flag.Render[Tally](change tally); point.Render[Tally](change tally); point.RenderTwice(change tally); return 0; } export func Main(): i32 { var tally = Tally { Total: 0, Limit: 100 }; let a = RenderAll(20, change tally) catch { _ => 100, }; let b = RenderAll(true, change tally) catch { _ => 100, }; let c = Direct(5, true, Point { X: 4 }, change tally) catch { _ => 100, }; var small = Tally { Total: 0, Limit: 3 }; let failed = RenderAll(Point { X: 4 }, change small) catch { .Overflow => 3, }; return tally.Total + a + b + c + failed; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "shapes")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "shapes.buk")
+        File.WriteAllText(librarySource, producer)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"interface-generic-builtins\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nshapes = { path = \"shapes\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "interface-generic-builtins" |> Helpers.get,
+                  Path.Combine(output, "interface-generic-builtins.bki"),
+                  [ "Sink"; "Render"; "Point"; "RenderAll" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)

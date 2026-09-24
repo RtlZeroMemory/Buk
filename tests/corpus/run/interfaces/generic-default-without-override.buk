@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// A conformance that does not override a method-generic default uses it on a
+// concrete receiver and through a bound, with inferred and written arguments.
+module Main;
+
+interface Show
+{
+    func Pick[W](self, take value: W): W [nonblocking] { return take value; }
+}
+
+struct Pair { Left: i32; }
+
+conform Pair to Show { }
+
+func Use[T](value: T): i32 requires T: Show
+{
+    let flag = value.Pick[bool](true);
+    if not flag { return 100; }
+    return value.Pick(30);
+}
+
+export func Main(): i32
+{
+    let pair = Pair { Left: 1 };
+    return pair.Pick(11) + Use(pair) + pair.Left;
+}

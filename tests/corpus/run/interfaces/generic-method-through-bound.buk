@@ -1,0 +1,74 @@
+// corpus: run
+// expect-exit: 42
+// A generic interface method whose failure is its own parameter's associated
+// Error, in the DisplayFormat shape: called on a concrete receiver, through a
+// bound with inferred and with written method arguments, and with a failing
+// writer whose failure propagates through the generic caller.
+module Main;
+
+enum Full { Overflow }
+
+interface Sink
+{
+    type Error;
+    func Put(change self, value: i32) fails Self.Error;
+}
+
+interface Render
+{
+    func Render[W](self, change writer: W) fails W.Error requires W: Sink;
+}
+
+struct Counter { Total: i32; Limit: i32; }
+
+conform Counter to Sink
+{
+    type Error = Full;
+    func Put(change self, value: i32) fails Full
+    {
+        if self.Total + value > self.Limit { fail Full.Overflow; }
+        self.Total = self.Total + value;
+    }
+}
+
+struct Point { X: i32; Y: i32; }
+
+conform Point to Render
+{
+    func Render[W](self, change writer: W) fails W.Error requires W: Sink
+    {
+        writer.Put(self.X);
+        writer.Put(self.Y);
+    }
+}
+
+func Inferred[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink
+{
+    value.Render(change writer);
+    return 0;
+}
+
+func Written[T, W](value: T, change writer: W): i32 fails W.Error requires T: Render, W: Sink
+{
+    value.Render[W](change writer);
+    return 0;
+}
+
+func Direct(point: Point, change writer: Counter): i32 fails Full
+{
+    point.Render(change writer);
+    return 0;
+}
+
+export func Main(): i32
+{
+    var counter = Counter { Total: 0, Limit: 100 };
+    let point = Point { X: 4, Y: 3 };
+    let first = Direct(point, change counter) catch { _ => 100, };
+    let second = Inferred(point, change counter) catch { _ => 100, };
+    let third = Written(point, change counter) catch { _ => 100, };
+    var small = Counter { Total: 0, Limit: 5 };
+    let failed = Inferred(point, change small) catch { .Overflow => 21, };
+    if small.Total != 4 { return 1; }
+    return counter.Total + first + second + third + failed;
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM095 @ 20:11
+// A written method argument that does not satisfy the slot's own bound is
+// rejected at the call.
+module Main;
+interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; }
+interface Render
+{
+    func Render[W](self, change writer: W) fails W.Error requires W: Sink;
+}
+struct Point { X: i32; }
+enum Full { Overflow }
+conform Point to Render
+{
+    func Render[W](self, change writer: W) fails W.Error requires W: Sink { }
+}
+func Use[T](value: T): i32 requires T: Render
+{
+    var number: i32 = 0;
+    value.Render[i32](change number) catch { _ => 0, };
+    return number;
+}
+export func Main(): i32 { return 42; }

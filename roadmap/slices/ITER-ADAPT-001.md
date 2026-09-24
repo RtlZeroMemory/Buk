@@ -23,6 +23,11 @@ Pipelines beyond `Map`/`Filter` are written as hand loops. Opaque results keep
 the implementer hidden, so the adapters can become generator bodies in
 CORE-GENERATOR-001 without an API change.
 
+Note: `Map`, `Filter`, `MapError` and `Collect` are method-generic `Iterator`
+slots with default bodies. Until IFACE-GENERIC-DEFAULT-001 lands, a conformance
+cannot override them (SEM380, decision IG4); new adapters that are ordinary
+defaults are unaffected.
+
 ## Scope
 
 - Adapters: `Enumerate`, `Zip`, `Take`, `Skip`, `TakeWhile`, `SkipWhile`,

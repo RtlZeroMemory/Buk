@@ -967,9 +967,7 @@ module internal MirCallContracts =
                             | _ -> false)
 
                     let interfaceSafe slot =
-                        body.Interfaces
-                        |> List.collect _.Methods
-                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                        MirFacts.interfaceSlotMethod body slot
                         |> Option.exists (fun method' ->
                             (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap))
 
@@ -1108,9 +1106,7 @@ module internal MirCallContracts =
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
-                            && (body.Interfaces
-                                |> List.collect _.Methods
-                                |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                            && (MirFacts.interfaceSlotMethod body slot
                                 |> Option.exists (fun method' -> method'.NoAlloc && (not requirePure || method'.Pure)))
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments) && callableSafe callable.Type
@@ -1163,9 +1159,7 @@ module internal MirCallContracts =
                         | Some(MirInterfaceInvokePanic(_, _, slot, values, _, _, _))
                         | Some(MirInterfaceInvokeFailurePanic(_, _, slot, values, _, _, _, _)) ->
                             argumentsSafe values
-                            && (body.Interfaces
-                                |> List.collect _.Methods
-                                |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                            && (MirFacts.interfaceSlotMethod body slot
                                 |> Option.exists (fun method' -> method'.NoAlloc && (not requirePure || method'.Pure)))
                         | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                             valueSafe callable && argumentsSafe values && callableSafe callable.Type
@@ -1210,10 +1204,7 @@ module internal MirCallContracts =
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
-                            && (body.Interfaces
-                                |> List.collect _.Methods
-                                |> List.tryFind (fun method' -> method'.FunctionId = slot)
-                                |> Option.exists _.NonBlocking)
+                            && (MirFacts.interfaceSlotMethod body slot |> Option.exists _.NonBlocking)
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments)
                             && (Map.tryFind callable.Type typeDefinitions
@@ -1253,10 +1244,7 @@ module internal MirCallContracts =
                         | _ -> true
 
                     let interfaceSafe slot =
-                        body.Interfaces
-                        |> List.collect _.Methods
-                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
-                        |> Option.exists _.NonBlocking
+                        MirFacts.interfaceSlotMethod body slot |> Option.exists _.NonBlocking
 
                     let terminatorSafe =
                         function
@@ -1398,12 +1386,35 @@ module internal MirCallContracts =
 
         let mutable panicChanged = true
 
+        // Instantiated keeps a generic conformance member's template id as the
+        // binding target; its specialized applications are the executable
+        // witnesses. A specialized application of a generic interface method
+        // slot is the same method and shares the slot's classification.
+        let applicationsByTemplate =
+            body.FunctionApplications
+            |> List.groupBy _.TemplateFunctionId
+            |> List.map (fun (template, applications) -> template, applications |> List.map _.FunctionId)
+            |> Map.ofList
+
         let panicSlots functions =
-            body.Conformances
-            |> List.collect _.MethodBindings
-            |> List.choose (fun { Slot = slot; Target = target } ->
-                if Set.contains target functions then Some slot else None)
-            |> Set.ofList
+            let slots =
+                body.Conformances
+                |> List.collect _.MethodBindings
+                |> List.choose (fun { Slot = slot; Target = target } ->
+                    if
+                        Set.contains target functions
+                        || (Map.tryFind target applicationsByTemplate
+                            |> Option.exists (List.exists (fun application -> Set.contains application functions)))
+                    then
+                        Some slot
+                    else
+                        None)
+                |> Set.ofList
+
+            slots
+            |> Seq.collect (fun slot -> Map.tryFind slot applicationsByTemplate |> Option.defaultValue [])
+            |> Set.ofSeq
+            |> Set.union slots
 
         while panicChanged do
             let slots = panicSlots panicFunctions

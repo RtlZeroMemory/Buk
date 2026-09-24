@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// A call on a concrete receiver is a static call to the selected member and
+// uses that member's own contract, which may require less than the slot. The
+// same argument through a bound is rejected, see the fail case
+// generic-method-bound-member-contract.
+module Main;
+interface Sink { func Put(change self, value: i32); }
+interface Render { func Render[W](self, change writer: W): i32 requires W: Sink; }
+struct Weaker { X: i32; }
+conform Weaker to Render { func Render[W](self, change writer: W): i32 { return self.X; } }
+export func Main(): i32
+{
+    var number: i32 = 0;
+    return Weaker { X: 42 }.Render(change number);
+}

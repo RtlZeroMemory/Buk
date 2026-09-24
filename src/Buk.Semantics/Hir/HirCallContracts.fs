@@ -522,7 +522,7 @@ module internal HirCallContracts =
                     | HirIntegerNamed(_, arguments) -> many arguments
                     | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
-                        && (Map.tryFind slot interfaceMethods
+                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                             |> Option.exists (fun (_, _, method') ->
                                 (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap)))
                     | HirCallableCall(callable, _, _, arguments) ->
@@ -839,7 +839,7 @@ module internal HirCallContracts =
                     | HirIntegerNamed(_, arguments) -> many arguments
                     | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
-                        && (Map.tryFind slot interfaceMethods
+                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                             |> Option.exists (fun (_, _, method') -> method'.NonBlocking))
                     | HirCallableCall(callable, _, _, arguments) ->
                         many (callable :: arguments)
@@ -1120,7 +1120,7 @@ module internal HirCallContracts =
                 | HirCall(target, _, _, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
                 | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                     let contract =
-                        Map.tryFind slot interfaceMethods
+                        HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                         |> Option.map (fun (_, _, method') ->
                             { Domains = method'.Effects
                               Blocking = method'.Blocking })
@@ -1326,7 +1326,7 @@ module internal HirCallContracts =
                     | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
                     | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
-                        && (Map.tryFind slot interfaceMethods
+                        && (HirFacts.interfaceSlotMethod functionApplicationsById interfaceMethods slot
                             |> Option.exists (fun (_, _, method') ->
                                 method'.NoAlloc && (not requirePure || method'.Pure)))
                     | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),

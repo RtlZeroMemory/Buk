@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A generic slot keeps its declared noalloc/no_panic contract at calls through
+// its specialized application, inferred and written, from callers with the
+// same ceilings.
+module Main;
+interface Show { func Count[W](self, take value: W): i32 [noalloc, no_panic]; }
+interface Size { func Measure[W](self, take value: W): i32 [noalloc]; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Count[W](self, take value: W): i32 { return self.Left; } }
+conform Pair to Size { func Measure[W](self, take value: W): i32 { return self.Left; } }
+func Inferred[S](v: S): i32 [noalloc, no_panic] requires S: Show { return v.Count(true); }
+func Written[S](v: S): i32 [noalloc, no_panic] requires S: Show { return v.Count[i32](0); }
+func Measured[S](v: S): i32 [noalloc] requires S: Size { return v.Measure(false); }
+export func Main(): i32
+{
+    let pair = Pair { Left: 42 };
+    if Written(pair) != 42 { return 1; }
+    if Measured(pair) != 42 { return 2; }
+    return Inferred(pair);
+}

@@ -3254,7 +3254,11 @@ module internal DeclarationCompletion =
         state.Context <- next
         admitted
 
-    and requestFunctionApplicationWithConstraints
+    // The ordinary admission of explicit or solved generic arguments against a
+    // template's parameters and constraints: arity, kinds, allocator arguments,
+    // default-noop evidence and every bound under the caller's constraints.
+    // Function applications and interface-method slot applications share it.
+    and validateGenericArguments
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         availableConstraints
@@ -3402,35 +3406,44 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
                             defaultNoopMissing
                     )
-                | None ->
-                    match
-                        FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments)
-                    with
-                    | true, application -> Ok application
-                    | _ ->
-                        let functionId, next = SemanticContext.addFunction state.Context
-                        state.Context <- next
-                        let bodyId, next = SemanticContext.addBody state.Context
-                        state.Context <- next
+                | None -> Ok substitution
 
-                        let application = (appliedHeader state) template arguments functionId bodyId
+    and requestFunctionApplicationWithConstraints
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        (template: FunctionHeader)
+        arguments
+        =
+        match (validateGenericArguments state bindInitializer) availableConstraints template arguments with
+        | Error problem -> Error problem
+        | Ok _ ->
+            match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
+            | true, application -> Ok application
+            | _ ->
+                let functionId, next = SemanticContext.addFunction state.Context
+                state.Context <- next
+                let bodyId, next = SemanticContext.addBody state.Context
+                state.Context <- next
 
-                        let scopedResultEscapes =
-                            (scopedCallable state bindInitializer) application.ResultType
-                            && not (
-                                template.Syntax.DeclarationOnly
-                                && (scopedCarrier state bindInitializer) application.ResultType
-                            )
+                let application = (appliedHeader state) template arguments functionId bodyId
 
-                        FunctionApplications.finishSourceApplication
-                            state.Tree
-                            state.FunctionApplications
-                            template
-                            arguments
-                            functionId
-                            bodyId
-                            application
-                            scopedResultEscapes
+                let scopedResultEscapes =
+                    (scopedCallable state bindInitializer) application.ResultType
+                    && not (
+                        template.Syntax.DeclarationOnly
+                        && (scopedCarrier state bindInitializer) application.ResultType
+                    )
+
+                FunctionApplications.finishSourceApplication
+                    state.Tree
+                    state.FunctionApplications
+                    template
+                    arguments
+                    functionId
+                    bodyId
+                    application
+                    scopedResultEscapes
 
     and requestFunctionApplication
         (state: State)
@@ -4250,7 +4263,9 @@ module internal DeclarationCompletion =
     // Interface selection is owned by MemberBinding. This driver executes the
     // associated-type and generic-method demands it selects, preserving eager
     // constraint/opaque/erased/concrete matching and all diagnostic ordering.
-    let resolveInterfaceMethod
+    // It also returns the selected slot contract as a template: unapplied for
+    // InferMethodArguments, so the caller infers against the slot's bounds.
+    let resolveInterfaceSlot
         (state: State)
         bindInitializer
         authenticatedProtocols
@@ -4260,7 +4275,7 @@ module internal DeclarationCompletion =
         protocol
         subjectType
         (name: Token)
-        (methodArguments: BracketItemSyntax list option)
+        (methodArguments: MemberBinding.InterfaceMethodArguments)
         =
         let tree = state.Tree
         let errors = state.Errors
@@ -4283,76 +4298,177 @@ module internal DeclarationCompletion =
                 state.InterfaceCompletions
                 protocol
 
+        // Selection sees only the interface, its arguments and the slot's name;
+        // a written arity is checked on the selected slot. NoMethodArguments
+        // keeps generic slots out of selection.
         let matchMethod (interface': SemanticInterface<AssociatedConstantDefault>) (arguments: TypeId list) =
             MemberBinding.interfaceMethod validProtocol protocol selectedInterface name.Text interface'
-            |> Option.bind (fun method' ->
-                let interfaceSubstitution =
-                    MemberBinding.interfaceSubstitution subjectType interface' arguments
-                    |> fun bindings ->
-                        (bindings, interface'.AssociatedTypes)
-                        ||> List.fold (fun bindings (_, slot, _) ->
-                            Map.add
-                                slot
-                                ((requestApplicationCore state) (AssociatedTemplate slot) (subjectType :: arguments))
-                                bindings)
+            |> Option.filter (fun method' ->
+                match methodArguments with
+                | MemberBinding.NoMethodArguments -> method'.GenericParameters.IsEmpty
+                | _ -> true)
+            |> Option.map (fun method' ->
+                (interface'.InterfaceId, arguments, method'.FunctionId), (interface', method'))
 
-                let application =
-                    match methodArguments with
-                    | None when method'.GenericParameters.IsEmpty -> Some(method'.FunctionId, [])
-                    | Some syntax when syntax.Length = method'.GenericParameters.Length ->
-                        match
-                            List.zip method'.GenericParameters syntax
-                            |> List.map (fun (parameter, item) ->
-                                resolveGenericArgumentWithConstraints
-                                    state
-                                    bindInitializer
-                                    header.Constraints
-                                    constantScope
-                                    substitution
-                                    parameter
-                                    item.Tokens)
-                            |> TypeSyntaxBinding.collectResults
-                        with
-                        | Error problem ->
-                            errors.Add problem
-                            None
-                        | Ok supplied ->
-                            match (requestInterfaceFunctionApplication state bindInitializer) method' supplied with
-                            | Error problem ->
-                                errors.Add problem
-                                None
-                            | Ok functionId ->
-                                for candidate, implementationArguments in
-                                    MemberBinding.interfaceImplementationRequests
-                                        state.ConformanceDeclarations
-                                        headers
-                                        interface'.InterfaceId
-                                        method'.Name
-                                        supplied do
-                                    match requestFunctionApplication candidate implementationArguments with
-                                    | Ok _ -> ()
-                                    | Error problem -> errors.Add problem
+        // The selected slot's contract under Self, the interface arguments and
+        // the associated projections. A default body of this interface binds
+        // each associated slot as its own generic parameter and publishes a
+        // whole parameter/result/failure type that is the Self projection as
+        // that slot (completeInterface). A sibling call on the interface's own
+        // Self and parameters reads a whole projection the same way, so
+        // Self.Error propagates by identity and a whole Self.Item flows
+        // unchanged; nested projections keep the interned application, exactly
+        // as the default header does. The slot's own method parameters stay
+        // generic: the result is the template that written, solved and
+        // inferred method arguments are admitted against.
+        let slotTemplate
+            (interface': SemanticInterface<AssociatedConstantDefault>)
+            arguments
+            (method': SemanticInterfaceMethod)
+            =
+            let interfaceSubstitution =
+                MemberBinding.interfaceSubstitution subjectType interface' arguments
+                |> fun bindings ->
+                    (bindings, interface'.AssociatedTypes)
+                    ||> List.fold (fun bindings (_, slot, _) ->
+                        Map.add
+                            slot
+                            ((requestApplicationCore state) (AssociatedTemplate slot) (subjectType :: arguments))
+                            bindings)
 
-                                Some(functionId, supplied)
-                    | _ -> None
+            let ownSlot =
+                if
+                    subjectType = interface'.SelfTypeId
+                    && arguments = (interface'.Parameters |> List.map _.TypeId)
+                then
+                    interface'.AssociatedTypes
+                    |> List.choose (fun (_, slot, _) ->
+                        Map.tryFind slot interfaceSubstitution
+                        |> Option.map (fun projection -> projection, slot))
+                    |> Map.ofList
+                else
+                    Map.empty
 
-                application
-                |> Option.map (fun (functionId, supplied) ->
-                    let typeSubstitution =
-                        MemberBinding.methodSubstitution method' supplied interfaceSubstitution
+            // One substitution pass over the slot's own types: constructor
+            // applications such as Self[A] must see Self and A together.
+            let contract (bindings: Map<TypeId, TypeId>) typeId =
+                let substituted = (substituteType state) bindings Set.empty typeId
+                Map.tryFind substituted ownSlot |> Option.defaultValue substituted
 
-                    interface'.InterfaceId,
-                    arguments,
-                    functionId,
-                    method'.HasReceiver,
-                    method'.ParameterNames,
-                    method'.ParameterRoles,
-                    method'.ParameterModes,
-                    method'.ParameterTypes
-                    |> List.map ((substituteType state) typeSubstitution Set.empty),
-                    (substituteType state) typeSubstitution Set.empty method'.ResultType,
-                    method'.FailureType
-                    |> Option.map ((substituteType state) typeSubstitution Set.empty)))
+            let substitute = contract interfaceSubstitution
+
+            let applied supplied (template: FunctionHeader) =
+                let substitute =
+                    contract (MemberBinding.methodSubstitution method' supplied interfaceSubstitution)
+
+                { template with
+                    ParameterTypes = method'.ParameterTypes |> List.map substitute
+                    ResultType = substitute method'.ResultType
+                    FailureType = method'.FailureType |> Option.map substitute }
+
+            applied,
+            { header with
+                Syntax =
+                    { header.Syntax with
+                        Range = name.Range }
+                FunctionId = method'.FunctionId
+                Name = method'.Name
+                OwnerTypeId = None
+                ConformanceId = None
+                IsCleanup = false
+                HasReceiver = method'.HasReceiver
+                GenericParameters = method'.GenericParameters
+                GenerativeParameter = None
+                Constraints =
+                    method'.Constraints
+                    |> List.map (fun constraint' ->
+                        { constraint' with
+                            Subject = substitute constraint'.Subject
+                            Arguments = constraint'.Arguments |> List.map substitute })
+                ParameterNames = method'.ParameterNames
+                ParameterRoles = method'.ParameterRoles
+                ParameterModes = method'.ParameterModes
+                ParameterTypes = method'.ParameterTypes |> List.map substitute
+                ResultType = substitute method'.ResultType
+                FailureType = method'.FailureType |> Option.map substitute
+                Pure = method'.Pure
+                NoAlloc = method'.NoAlloc
+                NonBlocking = method'.NonBlocking
+                NoPanic = method'.NoPanic
+                NoTrap = method'.NoTrap }
+
+        // Written and solved method arguments are one demand: the ordinary
+        // generic-argument admission checks them against the selected slot's
+        // own parameters and bounds before the slot application and the
+        // member applications are requested. Omitted arguments of a generic
+        // slot leave it unapplied for the caller's inference.
+        let applySelected
+            (interface': SemanticInterface<AssociatedConstantDefault>, method': SemanticInterfaceMethod)
+            arguments
+            =
+            let applied, template = slotTemplate interface' arguments method'
+            let generics = method'.GenericParameters
+
+            let supplied =
+                match methodArguments with
+                | MemberBinding.NoMethodArguments
+                | MemberBinding.InferMethodArguments -> Ok []
+                | MemberBinding.SyntaxMethodArguments syntax when syntax.Length <> generics.Length ->
+                    Error(
+                        diagnostic
+                            "SEM076"
+                            tree
+                            name.Range
+                            $"interface method '{method'.Name}' expects {generics.Length} generic arguments, found {syntax.Length}"
+                    )
+                | MemberBinding.SyntaxMethodArguments syntax ->
+                    List.zip generics syntax
+                    |> List.map (fun (parameter, item) ->
+                        resolveGenericArgumentWithConstraints
+                            state
+                            bindInitializer
+                            header.Constraints
+                            constantScope
+                            substitution
+                            parameter
+                            item.Tokens)
+                    |> TypeSyntaxBinding.collectResults
+                | MemberBinding.SolvedMethodArguments supplied -> Ok supplied
+
+            supplied
+            |> Result.bind (fun supplied ->
+                if supplied.IsEmpty then
+                    Ok(method'.FunctionId, template)
+                else
+                    (validateGenericArguments state bindInitializer) header.Constraints template supplied
+                    |> Result.bind (fun _ ->
+                        (requestInterfaceFunctionApplication state bindInitializer) method' supplied
+                        |> Result.map (fun functionId ->
+                            for candidate, implementationArguments in
+                                MemberBinding.interfaceImplementationRequests
+                                    state.ConformanceDeclarations
+                                    headers
+                                    interface'.InterfaceId
+                                    method'.Name
+                                    supplied do
+                                match requestFunctionApplication candidate implementationArguments with
+                                | Ok _ -> ()
+                                | Error problem -> errors.Add problem
+
+                            functionId, applied supplied template)))
+            |> Result.map (fun (functionId, contract) ->
+                ((interface'.InterfaceId,
+                  arguments,
+                  functionId,
+                  contract.HasReceiver,
+                  contract.ParameterNames,
+                  contract.ParameterRoles,
+                  contract.ParameterModes,
+                  contract.ParameterTypes,
+                  contract.ResultType,
+                  contract.FailureType)
+                : MemberBinding.SelectedInterfaceMethod),
+                contract)
 
         let constraints =
             if protocol.IsNone then
@@ -4409,15 +4525,45 @@ module internal DeclarationCompletion =
                     else
                         None)
 
+        let candidates =
+            erasedMatches @ opaqueMatches @ constraintMatches @ concreteMatches
+            |> Map.ofList
+
         MemberBinding.selectInterfaceMethod
             tree
             name
             selectedInterface
             validProtocol
-            erasedMatches
-            opaqueMatches
-            constraintMatches
-            concreteMatches
+            (erasedMatches |> List.map fst)
+            (opaqueMatches |> List.map fst)
+            (constraintMatches |> List.map fst)
+            (concreteMatches |> List.map fst)
+        |> Result.bind (fun ((_, arguments, _) as key) -> applySelected candidates[key] arguments)
+
+    let resolveInterfaceMethod
+        (state: State)
+        bindInitializer
+        authenticatedProtocols
+        header
+        substitution
+        constantScope
+        protocol
+        subjectType
+        name
+        methodArguments
+        =
+        resolveInterfaceSlot
+            state
+            bindInitializer
+            authenticatedProtocols
+            header
+            substitution
+            constantScope
+            protocol
+            subjectType
+            name
+            methodArguments
+        |> Result.map fst
 
     // Exact protocol conversion selection is shared by failure propagation and
     // numeric From/TryFrom. It never chains: one nominal conformance must match

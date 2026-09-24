@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM100 @ 14:1
+// expect-error: SEM100 @ 14:1
+// A member whose failure type differs from the slot's W.Error does not fulfill
+// it. The second SEM100 is the pre-existing duplicate conformance report.
+module Main;
+enum Other { Bad }
+interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; }
+interface Render
+{
+    func Render[W](self, change writer: W) fails W.Error requires W: Sink;
+}
+struct Point { X: i32; }
+conform Point to Render { func Render[W](self, change writer: W) fails Other requires W: Sink { fail Other.Bad; } }
+export func Main(): i32 { return 42; }

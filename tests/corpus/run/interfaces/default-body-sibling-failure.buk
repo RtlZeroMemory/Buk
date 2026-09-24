@@ -1,0 +1,54 @@
+// corpus: run
+// expect-exit: 42
+// An interface default body calls a sibling member that fails Self.Error; the
+// failure propagates by identity through the default and reaches the caller.
+module Main;
+
+enum Full { Overflow }
+
+interface Sink
+{
+    type Error;
+    func Put(change self, value: i32) fails Self.Error;
+    func PutTwice(change self, value: i32) fails Self.Error
+    {
+        self.Put(value);
+        self.Put(value);
+    }
+}
+
+struct Counter { Total: i32; Limit: i32; }
+
+conform Counter to Sink
+{
+    type Error = Full;
+    func Put(change self, value: i32) fails Full
+    {
+        if self.Total + value > self.Limit { fail Full.Overflow; }
+        self.Total = self.Total + value;
+    }
+}
+
+func Twice(change counter: Counter, value: i32): i32 fails Full
+{
+    counter.PutTwice(value);
+    return counter.Total;
+}
+
+func Generic[S](change sink: S, value: i32): i32 fails S.Error requires S: Sink
+{
+    sink.PutTwice(value);
+    return 0;
+}
+
+export func Main(): i32
+{
+    var counter = Counter { Total: 0, Limit: 100 };
+    let total = Twice(change counter, 10) catch { _ => 100, };
+    let generic = Generic(change counter, 10) catch { _ => 100, };
+    var small = Counter { Total: 0, Limit: 15 };
+    let failed = Twice(change small, 10) catch { .Overflow => 2, };
+    if small.Total != 10 { return 1; }
+    if total != 20 { return 3; }
+    return counter.Total + generic + failed;
+}

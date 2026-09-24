@@ -177,7 +177,23 @@ mismatches rather than silently selecting a default. Only an empty accessible
 candidate set permits the interface default; without one the slot is missing.
 Unrelated functions/extensions and inaccessible foreign members do not suppress
 a default. This accepted 2026-09-08 rule supersedes default-first design;
-bounded default bodies and fulfillment are implemented with [S04 evidence](../roadmap/history/s04-conformance-conversion-acceptance.md). General generic-interface and method-prerequisite admission remain bounded by existing diagnostics.
+bounded default bodies and fulfillment are implemented with [S04 evidence](../roadmap/history/s04-conformance-conversion-acceptance.md).
+
+An interface method may declare its own generic parameters and bounds, for
+example `func Display[W](self, change writer: W) fails W.Error requires W: TextWriter`.
+A conformance member binds them by position: equal arity and kinds, any names,
+and no bound the slot does not grant. A call infers omitted method arguments by
+the local application inference below, whether the receiver is a concrete type
+or a bound generic parameter, and written arguments remain valid. A call
+through a bound uses the slot's contract: its method arguments must satisfy the
+slot's own bounds, and a bound never selects between candidates. A call on a
+concrete receiver is a static call to the selected conformance member and uses
+that member's own contract, which lies within the slot's ceilings.
+Inside an interface default body, a whole `Self` projection written in the
+body and the same whole projection in a sibling member's contract are one
+type, so a sibling's `fails Self.Error` propagates into the default by
+identity and a whole `Self.Item` argument or result flows unchanged.
+
 The normalized receiver mode, generic arity/kinds and constraints, parameter
 labels/dispositions/types, result, typed failure, safety, execution, effects,
 capability, allocation/storage, backing, and crossing contract must satisfy the

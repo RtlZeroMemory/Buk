@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// A conformance implements a generic interface method with its own generic
+// parameter; concrete receivers call it with inferred and with written method
+// arguments, and two different method arguments give two specializations.
+module Main;
+
+interface Show
+{
+    func Pick[W](self, take value: W): W;
+}
+
+struct Pair { Left: i32; }
+
+conform Pair to Show
+{
+    func Pick[W](self, take value: W): W { return take value; }
+}
+
+export func Main(): i32
+{
+    let pair = Pair { Left: 1 };
+    let inferred = pair.Pick(20);
+    let written = pair.Pick[i32](21);
+    let flag = pair.Pick(true);
+    if not flag { return 1; }
+    return inferred + written + pair.Left;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM083 @ 10:60
+// A method parameter that the call cannot determine is reported as a missing
+// type argument, not as a missing method.
+module Main;
+interface Make { func Count[W](self): i32; }
+struct Pair { Left: i32; }
+conform Pair to Make { func Count[W](self): i32 { return self.Left; } }
+export func Main(): i32 { return Use(Pair { Left: 42 }); }
+func Use[T](value: T): i32 requires T: Make { return value.Count(); }

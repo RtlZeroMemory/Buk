@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM309 @ 9:1
+// A generic slot without no_panic may panic; a no_panic caller that calls it
+// through a bound exceeds its ceiling.
+module Main;
+interface Show { func Count[W](self, take value: W): i32; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Count[W](self, take value: W): i32 { return self.Left + 1; } }
+func Wrap[S](v: S): i32 [noalloc, no_panic] requires S: Show { return v.Count(true); }
+export func Main(): i32 { return 42; }

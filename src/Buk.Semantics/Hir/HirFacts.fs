@@ -409,6 +409,20 @@ module internal HirFacts =
 
         statements body.Statements |> List.distinct
 
+    // A generic interface method is called through a specialized application
+    // of its slot. The application is the same method: every exit, effect and
+    // blocking fact of the call reads the slot's declared contract.
+    let interfaceSlotMethod
+        (functionApplications: Map<FunctionId, HirFunctionApplication>)
+        (interfaceMethods: Map<FunctionId, 'Method>)
+        slot
+        =
+        match Map.tryFind slot interfaceMethods with
+        | Some method' -> Some method'
+        | None ->
+            Map.tryFind slot functionApplications
+            |> Option.bind (fun application -> Map.tryFind application.TemplateFunctionId interfaceMethods)
+
     let exitFacts (program: HirProgram) =
         let typeDefinitions =
             program.Types
@@ -470,6 +484,10 @@ module internal HirFacts =
                     match failure with
                     | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
                     | _ -> []
+
+                // A generic method call names a specialized application of
+                // the slot; the conformance bindings belong to the slot itself.
+                let slot = Map.tryFind slot applications |> Option.defaultValue slot
 
                 panic,
                 trap,

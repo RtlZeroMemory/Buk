@@ -775,6 +775,21 @@ module internal MirFacts =
                     else
                         None))
 
+    // A generic interface method is invoked through a specialized application
+    // of its slot. The application is the same method: exit, effect and
+    // blocking facts of the call read the slot's declared contract.
+    let interfaceSlotMethod (body: UncheckedMir) slot =
+        let methods = body.Interfaces |> List.collect _.Methods
+
+        methods
+        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+        |> Option.orElseWith (fun () ->
+            body.FunctionApplications
+            |> List.tryFind (fun application -> application.FunctionId = slot)
+            |> Option.bind (fun application ->
+                methods
+                |> List.tryFind (fun method' -> method'.FunctionId = application.TemplateFunctionId)))
+
     // Discharge addresses name the interface method. A specialized application
     // of that slot is the same method with interface arguments already stored
     // on the address; Instantiated verification keys only the method identity.
@@ -893,8 +908,37 @@ module internal MirFacts =
                        && selection.BoundFunctionId = target))
         | _ -> false
 
-    let interfaceCallSubstitution
+    // An interface default body binds each associated slot as its own
+    // template parameter and publishes a whole parameter/result/failure type
+    // that is Self's projection as that slot. Binding reads a sibling member
+    // call on the interface's own Self and parameters through that
+    // representation (DeclarationCompletion.resolveInterfaceMethod), so the
+    // call contract is recomputed the same way. Nested projections keep the
+    // interned application, exactly as the default header does.
+    let ownDefaultContractType
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (interface': MirInterface)
+        subject
+        interfaceArguments
+        =
+        let own = interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+        let slots = interface'.AssociatedTypes |> List.map fst |> Set.ofList
+
+        fun typeId ->
+            if subject :: interfaceArguments <> own then
+                typeId
+            else
+                match Map.tryFind typeId typeApplications with
+                | Some application when application.Arguments = own && slots.Contains application.TemplateTypeId ->
+                    application.TemplateTypeId
+                | _ -> typeId
+
+    // The selected contract of one interface call: the slot's types under
+    // Self, the interface arguments and the method arguments. None when the
+    // arities or the supplied argument types do not match that contract.
+    let interfaceCallContract
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
+        typeApplications
         (interface': MirInterface)
         (method': MirInterfaceMethod)
         methodArguments
@@ -917,23 +961,22 @@ module internal MirFacts =
                 |> Map.ofList
                 |> Map.add interface'.SelfTypeId subject
 
-            let expectedTypes = method'.ParameterTypes |> List.map (substituteType substitution)
+            let contract =
+                substituteType substitution
+                >> ownDefaultContractType typeApplications interface' subject interfaceArguments
+
+            let expectedTypes = method'.ParameterTypes |> List.map contract
 
             if expectedTypes = argumentTypes then
-                Some substitution
+                Some contract
             else
                 None
 
     // Binding interned `fails Never` as no edge. Associated Error can still
     // substitute to Never; collapse it before classifying panic vs failure
     // invokes so Iterator.Next with Error=Never matches the call.
-    let specializedInterfaceFailure
-        (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
-        neverType
-        (method': MirInterfaceMethod)
-        substitution
-        =
-        match method'.FailureType |> Option.map (substituteType substitution), neverType with
+    let specializedInterfaceFailure neverType (method': MirInterfaceMethod) (contract: TypeId -> TypeId) =
+        match method'.FailureType |> Option.map contract, neverType with
         | Some source, Some neverId when source = neverId -> None
         | failureType, _ -> failureType
 
@@ -1180,9 +1223,7 @@ module internal MirFacts =
                 | MirCall(target, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
                 | MirInterfaceCall(_, _, slot, arguments, _) ->
                     let contract =
-                        body.Interfaces
-                        |> List.collect _.Methods
-                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                        interfaceSlotMethod body slot
                         |> Option.map (fun method' ->
                             { Domains = method'.Effects
                               Blocking = method'.Blocking })
@@ -1252,9 +1293,7 @@ module internal MirFacts =
                 | _ -> EffectFacts.none
 
             let interfaceFacts slot =
-                body.Interfaces
-                |> List.collect _.Methods
-                |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                interfaceSlotMethod body slot
                 |> Option.map (fun method' ->
                     { Domains = method'.Effects
                       Blocking = method'.Blocking })

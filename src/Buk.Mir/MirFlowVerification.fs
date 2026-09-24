@@ -549,8 +549,8 @@ module internal MirFlowVerification =
 
         let neverType = Map.tryFind NeverType body.AuthenticatedTypes
 
-        let interfaceFailure method' substitution =
-            specializedInterfaceFailure substituteType neverType method' substitution
+        let interfaceFailure method' contract =
+            specializedInterfaceFailure neverType method' contract
 
         let crossingState = context.Crossing
         let cases = context.Cases
@@ -1151,8 +1151,9 @@ module internal MirFlowVerification =
                             match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                             | Some((owner, interface', method'), methodArguments) when owner = interfaceId ->
                                 match
-                                    interfaceCallSubstitution
+                                    interfaceCallContract
                                         substituteType
+                                        typeApplications
                                         interface'
                                         method'
                                         methodArguments
@@ -1160,16 +1161,10 @@ module internal MirFlowVerification =
                                         subject
                                         (arguments |> List.map _.Type)
                                 with
-                                | Some substitution ->
-                                    match interfaceFailure method' substitution with
+                                | Some contract ->
+                                    match interfaceFailure method' contract with
                                     | Some failureType ->
-                                        Some(
-                                            block.Id,
-                                            (substituteType substitution method'.ResultType,
-                                             failureType,
-                                             success,
-                                             failure)
-                                        )
+                                        Some(block.Id, (contract method'.ResultType, failureType, success, failure))
                                     | None -> None
                                 | _ -> None
                             | _ -> None
@@ -1196,8 +1191,9 @@ module internal MirFlowVerification =
                                 && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                 ->
                                 match
-                                    interfaceCallSubstitution
+                                    interfaceCallContract
                                         substituteType
+                                        typeApplications
                                         interface'
                                         method'
                                         methodArguments
@@ -1205,8 +1201,8 @@ module internal MirFlowVerification =
                                         subject
                                         (arguments |> List.map _.Type)
                                 with
-                                | Some substitution when (interfaceFailure method' substitution).IsNone ->
-                                    let successType = substituteType substitution method'.ResultType
+                                | Some contract when (interfaceFailure method' contract).IsNone ->
+                                    let successType = contract method'.ResultType
                                     Some(block.Id, (successType, builtins.I32, success, success))
                                 | _ -> None
                             | _ -> None
@@ -1222,8 +1218,9 @@ module internal MirFlowVerification =
                                 && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                 ->
                                 match
-                                    interfaceCallSubstitution
+                                    interfaceCallContract
                                         substituteType
+                                        typeApplications
                                         interface'
                                         method'
                                         methodArguments
@@ -1231,8 +1228,8 @@ module internal MirFlowVerification =
                                         subject
                                         (arguments |> List.map _.Type)
                                 with
-                                | Some substitution when (interfaceFailure method' substitution).IsNone ->
-                                    let successType = substituteType substitution method'.ResultType
+                                | Some contract when (interfaceFailure method' contract).IsNone ->
+                                    let successType = contract method'.ResultType
                                     Some(block.Id, (successType, builtins.I32, success, success))
                                 | _ -> None
                             | _ -> None
@@ -1309,12 +1306,28 @@ module internal MirFlowVerification =
                             match expectedPhase with
                             | SemanticGeneric -> panicInterfaceMethods.Contains slot
                             | Instantiated ->
-                                exactConformance subject interfaceId interfaceArguments
-                                |> Option.bind (fun (conformance, _) ->
+                                // A generic method call names a slot application
+                                // and binds a member template; the executable
+                                // witness is the member's concrete application.
+                                match
+                                    selectInterfaceMethod interfaceMethods functionApplicationsById slot,
+                                    exactConformance subject interfaceId interfaceArguments
+                                with
+                                | Some((_, _, method'), methodArguments), Some(conformance, bindings) ->
                                     conformance.MethodBindings
-                                    |> List.tryFind (_.Slot >> (=) slot)
-                                    |> Option.map _.Target)
-                                |> Option.exists panicFunctions.Contains
+                                    |> List.tryFind (_.Slot >> (=) method'.FunctionId)
+                                    |> Option.map (fun binding ->
+                                        MirMaterialization.resolveAppliedConformanceTarget
+                                            body
+                                            substituteType
+                                            conformance
+                                            bindings
+                                            method'
+                                            methodArguments
+                                            binding.Target
+                                        |> Result.defaultValue binding.Target)
+                                    |> Option.exists panicFunctions.Contains
+                                | _ -> false
                             | _ -> false
 
                         panics || nested arguments
@@ -2610,8 +2623,9 @@ module internal MirFlowVerification =
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
-                                        interfaceCallSubstitution
+                                        interfaceCallContract
                                             substituteType
+                                            typeApplications
                                             interface'
                                             method'
                                             methodArguments
@@ -2619,11 +2633,10 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution when (interfaceFailure method' substitution).IsSome ->
-                                        let resultType = substituteType substitution method'.ResultType
+                                    | Some contract when (interfaceFailure method' contract).IsSome ->
+                                        let resultType = contract method'.ResultType
 
-                                        let parameterTypes =
-                                            method'.ParameterTypes |> List.map (substituteType substitution)
+                                        let parameterTypes = method'.ParameterTypes |> List.map contract
 
                                         let callValue =
                                             { Kind =
@@ -3003,8 +3016,9 @@ module internal MirFlowVerification =
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
-                                        interfaceCallSubstitution
+                                        interfaceCallContract
                                             substituteType
+                                            typeApplications
                                             interface'
                                             method'
                                             methodArguments
@@ -3012,11 +3026,10 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution when (interfaceFailure method' substitution).IsNone ->
-                                        let resultType = substituteType substitution method'.ResultType
+                                    | Some contract when (interfaceFailure method' contract).IsNone ->
+                                        let resultType = contract method'.ResultType
 
-                                        let parameterTypes =
-                                            method'.ParameterTypes |> List.map (substituteType substitution)
+                                        let parameterTypes = method'.ParameterTypes |> List.map contract
 
                                         let callValue =
                                             { Kind =
@@ -3110,8 +3123,9 @@ module internal MirFlowVerification =
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
-                                        interfaceCallSubstitution
+                                        interfaceCallContract
                                             substituteType
+                                            typeApplications
                                             interface'
                                             method'
                                             methodArguments
@@ -3119,13 +3133,12 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution ->
-                                        match interfaceFailure method' substitution with
+                                    | Some contract ->
+                                        match interfaceFailure method' contract with
                                         | None ->
-                                            let resultType = substituteType substitution method'.ResultType
+                                            let resultType = contract method'.ResultType
 
-                                            let parameterTypes =
-                                                method'.ParameterTypes |> List.map (substituteType substitution)
+                                            let parameterTypes = method'.ParameterTypes |> List.map contract
 
                                             let callValue =
                                                 { Kind =
@@ -3192,8 +3205,9 @@ module internal MirFlowVerification =
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
-                                        interfaceCallSubstitution
+                                        interfaceCallContract
                                             substituteType
+                                            typeApplications
                                             interface'
                                             method'
                                             methodArguments
@@ -3201,11 +3215,10 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution when (interfaceFailure method' substitution).IsSome ->
-                                        let resultType = substituteType substitution method'.ResultType
+                                    | Some contract when (interfaceFailure method' contract).IsSome ->
+                                        let resultType = contract method'.ResultType
 
-                                        let parameterTypes =
-                                            method'.ParameterTypes |> List.map (substituteType substitution)
+                                        let parameterTypes = method'.ParameterTypes |> List.map contract
 
                                         let callValue =
                                             { Kind =
