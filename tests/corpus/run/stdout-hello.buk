@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: hello, corpus
+// expect-stdout:
+// Writes one line through the platform console owner; the final empty directive is the
+// text after the trailing newline, so stdout must be exactly "hello, corpus\n".
+module Main;
+
+import Std.Platform.{ConsoleError, Output};
+
+func Greet(): i32 fails ConsoleError
+{
+    Output.Standard.Write("hello, corpus\n");
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Greet() catch { _ => 1, };
+}

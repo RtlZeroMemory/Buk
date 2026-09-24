@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: first
+// expect-stdout: second
+// expect-stdout:
+// Successive writes append to stdout in call order; the empty final directive requires the
+// output to end with exactly one newline.
+module Main;
+
+import Std.Platform.{ConsoleError, Output};
+
+func Emit(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    output.Write("first\n");
+    output.Write("second\n");
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Emit() catch { _ => 1, };
+}

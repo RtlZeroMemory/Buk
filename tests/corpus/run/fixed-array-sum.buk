@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Sums an inline fixed array by runtime index and by shared iteration; both totals must agree.
+module Main;
+
+import Std.Kernel.{Option};
+
+export func Main(): i32
+{
+    let values: [i32; 4] = [3, 8, 13, 18];
+    var indexed = 0;
+    var index: usize = 0;
+
+    while index < values.Count()
+    {
+        indexed = indexed + values[index];
+        index = index + 1;
+    }
+
+    var iterated = 0;
+
+    for value in values
+    {
+        iterated = iterated + value;
+    }
+
+    if indexed != iterated { return 1; }
+    return iterated;
+}

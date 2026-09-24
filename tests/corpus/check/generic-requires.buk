@@ -1,0 +1,28 @@
+// corpus: check
+// A named generic constrained by a nominal interface binds through an explicit conformance.
+module Main;
+
+interface Measured
+{
+    func Measure(value: Self): i32;
+}
+
+struct Parcel
+{
+    Size: i32;
+}
+
+conform Parcel to Measured
+{
+    func Measure(value: Parcel): i32 { return value.Size; }
+}
+
+func Total[T](first: T, second: T): i32 requires T: Measured
+{
+    return T.Measure(first) + T.Measure(second);
+}
+
+export func Main(): i32
+{
+    return Total(Parcel { Size: 20 }, Parcel { Size: 22 });
+}

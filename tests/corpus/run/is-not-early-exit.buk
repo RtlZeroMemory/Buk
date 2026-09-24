@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// A binding negated pattern whose body always returns exposes the positive binding after
+// the if; the scrutinee is evaluated exactly once on both the hit and the miss path.
+module Main;
+
+union Maybe
+{
+    None,
+    Some(i32)
+}
+
+func Make(change calls: i32, value: Maybe): Maybe
+{
+    calls = calls + 1;
+    return value;
+}
+
+func Pick(change calls: i32, value: Maybe): i32
+{
+    if Make(change calls, value) is not .Some(item) { return 0; }
+    return item;
+}
+
+export func Main(): i32
+{
+    var calls = 0;
+    let hit = Pick(change calls, Maybe.Some(40));
+    let miss = Pick(change calls, Maybe.None);
+    if calls != 2 { return 1; }
+    return hit + miss + calls;
+}

@@ -1,0 +1,35 @@
+// corpus: run
+// expect-exit: 42
+// Each failure case is caught at the call and translated by a total match; the success
+// path skips the handler, so only the three distinct contributions sum to 42.
+module Main;
+
+enum ParseError
+{
+    Empty,
+    Negative
+}
+
+func Check(value: i32): i32 fails ParseError
+{
+    if value == 0 { fail ParseError.Empty; }
+    if value < 0 { fail ParseError.Negative; }
+    return value;
+}
+
+func Recover(error: ParseError): i32
+{
+    return match error
+    {
+        .Empty => 10,
+        .Negative => 30,
+    };
+}
+
+export func Main(): i32
+{
+    let empty = Check(0) catch { error => Recover(error), };
+    let negative = Check(-5) catch { error => Recover(error), };
+    let passed = Check(2) catch { _ => 100, };
+    return empty + negative + passed;
+}

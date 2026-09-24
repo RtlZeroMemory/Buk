@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 101
+// A controlled Panic that no frame contains ends the process with the Panic exit code 101.
+module Main;
+
+func Checked(value: i32): i32
+{
+    if value > 40 { panic; }
+    return value;
+}
+
+export func Main(): i32
+{
+    return Checked(42);
+}

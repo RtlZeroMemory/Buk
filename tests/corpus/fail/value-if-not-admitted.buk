@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SYN019 @ 11:17
+// expect-error: SYN013 @ 11:20
+// An if expression in value position is not admitted syntax. The parser currently reports
+// SYN019 at the `if` and a recovery cascade of SYN013/SYN019 through the rest of the statement.
+module Main;
+
+export func Main(): i32
+{
+    let flag = true;
+    let value = if flag { 42 } else { 0 };
+    return value;
+}

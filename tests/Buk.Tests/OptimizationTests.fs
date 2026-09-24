@@ -4,6 +4,8 @@
 // Proves profile identity, exact-plan admission, native equivalence and rejection.
 // Why and how:
 // Reuses the existing backend and native helpers so one test surface covers the policy boundary.
+// The slow representative-consumer matrix lives in OptimizationConsumerTests so it runs as a
+// parallel xUnit collection; OptimizationProfiles keeps one candidate list for both classes.
 namespace Buk.Tests
 
 open System
@@ -20,9 +22,13 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+// OptimizationProfiles names the normal LLVM profile candidates once for both optimization
+// collections, so every per-profile matrix iterates the same list.
+module internal OptimizationProfiles =
+    let candidates = [ "baseline"; "o2"; "o3"; "size"; "size-aggressive" ]
+
 [<Trait("Slice", "optimization")>]
 type OptimizationTests() =
-    let candidateProfiles = [ "baseline"; "o2"; "o3"; "size"; "size-aggressive" ]
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``O2 plan verifies and emits with an explicit identity``() =
@@ -71,7 +77,6 @@ type OptimizationTests() =
             Assert.Contains(pipeline, artifact.CodegenIdentity)
             Assert.NotEqual<string>(artifact.RawLlvmText, artifact.LlvmText)
             Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
-
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``host observations bind baseline and O2 plans``() =
@@ -220,7 +225,7 @@ type OptimizationTests() =
 
         let root = Helpers.tempSourcePackage source
 
-        for profile in candidateProfiles do
+        for profile in OptimizationProfiles.candidates do
             let artifact =
                 Service.buildWithOptimization profile (Path.Combine(root, "buk.toml")) (Path.Combine(root, profile))
                 |> Helpers.get
@@ -236,7 +241,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
 
-        for profile in candidateProfiles do
+        for profile in OptimizationProfiles.candidates do
             let artifact =
                 Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
                 |> Helpers.get
@@ -251,7 +256,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
 
-        for profile in candidateProfiles do
+        for profile in OptimizationProfiles.candidates do
             let artifact =
                 Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
                 |> Helpers.get
@@ -307,7 +312,7 @@ type OptimizationTests() =
 
             Service.grantResolvedAuthority manifest [ "test" ] |> Helpers.get |> ignore
 
-            candidateProfiles
+            OptimizationProfiles.candidates
             |> List.map (fun profile ->
                 let artifact =
                     Service.buildWithOptimization profile manifest (Path.Combine(root, $"{mode}-{profile}"))
@@ -372,7 +377,7 @@ type OptimizationTests() =
         )
 
         let builtArtifacts =
-            candidateProfiles
+            OptimizationProfiles.candidates
             |> List.map (fun profile ->
                 profile,
                 Service.buildWithOptimization profile (Path.Combine(app, "buk.toml")) (Path.Combine(app, profile))
@@ -434,7 +439,7 @@ type OptimizationTests() =
             sourceFree
 
         let sourceFreeArtifacts =
-            candidateProfiles
+            OptimizationProfiles.candidates
             |> List.map (fun profile -> profile, compileSourceFree profile (Path.Combine(app, profile)))
 
         let baselineArtifact =
@@ -509,78 +514,6 @@ type OptimizationTests() =
 
         for profile, sourceFree in sourceFreeArtifacts do
             Assert.Contains($"{profile}|", sourceFree.Artifact.CodegenIdentity)
-
-    [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
-    member _.``O2 preserves representative range collection and file consumers``() =
-        let assertProfiles (root: string) (manifest: string) (expected: int) (run: Buk.Compiler.BuildArtifact -> int) =
-            let exits =
-                candidateProfiles
-                |> List.map (fun profile ->
-                    let artifact =
-                        Service.buildWithOptimization profile manifest (Path.Combine(root, profile))
-                        |> Helpers.get
-
-                    let exitCode = run artifact
-                    Assert.Equal(expected, exitCode)
-                    exitCode)
-
-            Assert.Equal(exits.Head, exits.Tail.Head)
-
-        let rangeRoot =
-            Helpers.tempKernelSourcePackage
-                "module Main; import Std.Kernel.{Option, Range, RangeIter}; func Run(): i32 { var total: i32 = 0; for value in 0..5 { total = total + value; } return total; } export func Main(): i32 { return Run(); }"
-
-        assertProfiles rangeRoot (Path.Combine(rangeRoot, "buk.toml")) 10 (fun artifact ->
-            Helpers.run artifact.ExecutablePath)
-
-        let collectionRoot =
-            Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
-
-        assertProfiles collectionRoot (Path.Combine(collectionRoot, "buk.toml")) 42 (fun artifact ->
-            Helpers.run artifact.ExecutablePath)
-
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-        let fileRoot = Helpers.testArtifactRoot "optimization-file"
-        Directory.CreateDirectory(Path.Combine(fileRoot, "src")) |> ignore
-        File.WriteAllBytes(Path.Combine(fileRoot, "optimization.bin"), [| 42uy |])
-
-        File.WriteAllText(
-            Path.Combine(fileRoot, "src", "main.buk"),
-            "module Main; import Std.Kernel.{From}; import Std.Platform.{File, FileError, Path, PathFromTextError, PathView}; union AppError { Path(PathFromTextError), File(FileError) } conform AppError to From[PathFromTextError] { func From(take value: PathFromTextError): AppError { return AppError.Path(value); } } conform AppError to From[FileError] { func From(take value: FileError): AppError { return AppError.File(value); } } func Borrow(path: Path): PathView [noalloc] { return path.AsView(); } func Run(in storage: Allocator): i32 fails AppError { let path = Path.FromText(\"optimization.bin\"); use file = File.OpenRead(Borrow(path)); var bytes: [u8; 128] = [0; 128]; var buffer = bytes.AsMutableSpan(); if file.Read(change buffer) != 1 { return 0; } if bytes[0] != 42 or bytes[127] != 0 { return 0; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
-        )
-
-        let kernel =
-            Path.GetRelativePath(fileRoot, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
-
-        let platform =
-            Path.GetRelativePath(fileRoot, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
-
-        let fileManifest = Path.Combine(fileRoot, "buk.toml")
-
-        File.WriteAllText(
-            fileManifest,
-            $"[package]\nname = \"optimization-file\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = {{ path = \"{kernel}\" }}\nplatform = {{ path = \"{platform}\" }}\n[native.system.targets.\"{Helpers.target.Triple}\"]\norder = [{{ input = \"ucrt\" }}]\n[native.system.targets.\"{Helpers.target.Triple}\".inputs.ucrt]\nkind = \"system-library\"\nname = \"ucrt.lib\"\n"
-        )
-
-        Service.grantResolvedAuthority fileManifest Helpers.platformAuthorityPackages
-        |> Helpers.get
-        |> ignore
-
-        let runFile (artifact: Buk.Compiler.BuildArtifact) =
-            if artifact.CodegenIdentity.Contains("o2|", StringComparison.Ordinal) then
-                Assert.Contains("llvm.memset", artifact.LlvmText)
-                File.WriteAllText(Path.Combine(fileRoot, "o2.ll"), artifact.LlvmText)
-
-            use child =
-                Process.Start(
-                    ProcessStartInfo(artifact.ExecutablePath, UseShellExecute = false, WorkingDirectory = fileRoot)
-                )
-
-            child.WaitForExit()
-            child.ExitCode
-
-        assertProfiles fileRoot fileManifest 42 runFile
 
     [<Fact; Trait("Category", "Native")>]
     member _.``O2 locked build, package and measurement retain profile identity``() =

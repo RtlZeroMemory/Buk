@@ -1,0 +1,27 @@
+// corpus: fail
+// expect-error: SEM117 @ 25:16
+// A MoveOnly value retired by `take` cannot be observed afterwards.
+module Main;
+
+@move_only struct Token
+{
+    Value: i32;
+}
+
+func Consume(take token: Token): i32
+{
+    return token.Value;
+}
+
+func Observe(token: Token): i32
+{
+    return token.Value;
+}
+
+export func Main(): i32
+{
+    let token = Token { Value: 42 };
+    let first = Consume(take token);
+    if Observe(token) == 42 { return 0; }
+    return first;
+}

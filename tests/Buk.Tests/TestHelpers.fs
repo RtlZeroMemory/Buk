@@ -7,6 +7,9 @@
 // Tests share admission helpers without sharing writable directories; Std sources
 // are read once because they are immutable repository files, then copied into a
 // fresh package tree per test so parallel runs cannot overwrite each other.
+// Artifact roots live under .buk/test-artifacts; the first root of a process prunes
+// roots older than the retention window, and withArtifactRoot deletes a root whose
+// lifetime ends with its body, so repeated runs do not accumulate native outputs.
 namespace Buk.Tests
 
 open System
@@ -192,14 +195,111 @@ module internal Helpers =
             else
                 repositoryRoot parent.FullName
 
+    // Best-effort recursive deletion for test-owned trees. A reparse point (symlink or
+    // junction) is removed as a link and never entered, so deletion cannot escape the
+    // tree. Locked or vanished entries are left for a later prune: artifact cleanup must
+    // never turn a passed test or an unrelated test's root creation into a failure.
+    let rec private tryDeleteTree (directory: DirectoryInfo) =
+        let entries =
+            try
+                directory.GetFileSystemInfos()
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> [||]
+
+        for entry in entries do
+            try
+                if entry.Attributes.HasFlag FileAttributes.ReparsePoint then
+                    entry.Delete()
+                else
+                    match entry with
+                    | :? DirectoryInfo as child -> tryDeleteTree child
+                    | file ->
+                        file.Attributes <- FileAttributes.Normal
+                        file.Delete()
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> ()
+
+        try
+            directory.Delete()
+        with
+        | :? IOException
+        | :? UnauthorizedAccessException -> ()
+
+    let private artifactParent () =
+        Path.Combine(repositoryRoot AppContext.BaseDirectory, ".buk", "test-artifacts")
+
+    /// Reads a BUK_TEST_ARTIFACT_RETENTION_HOURS value: unset or empty means 24 hours and
+    /// 0 disables pruning. A negative or malformed value also disables it, because a
+    /// mistyped setting must not widen what the test process deletes.
+    let parseRetentionHours (setting: string) =
+        match setting with
+        | null
+        | "" -> Some 24
+        | text ->
+            match
+                Int32.TryParse(text.Trim(), Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture)
+            with
+            | true, hours when hours > 0 -> Some hours
+            | _ -> None
+
+    /// Deletes the direct children of parent whose LastWriteTimeUtc is more than hours
+    /// before now. A child that is itself a reparse point is skipped rather than unlinked,
+    /// and nested links are removed without being entered. Failures are ignored.
+    let pruneArtifactsOlderThan (parent: string) (hours: int) (now: DateTime) =
+        let parent = DirectoryInfo parent
+
+        let children =
+            try
+                if parent.Exists then parent.GetDirectories() else [||]
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> [||]
+
+        for child in children do
+            try
+                // Comparing elapsed hours avoids DateTime arithmetic overflow for very
+                // large retention settings.
+                if
+                    not (child.Attributes.HasFlag FileAttributes.ReparsePoint)
+                    && (now - child.LastWriteTimeUtc).TotalHours > float hours
+                then
+                    tryDeleteTree child
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> ()
+
+    // Runs at most once per test process, before the first root of that process exists,
+    // so it never removes a root this process created; a concurrent process's root is at
+    // risk only once its directory is older than the retention window. F# `lazy` is
+    // thread-safe (ExecutionAndPublication), so parallel collections wait for one prune.
+    let private pruneStaleArtifacts =
+        lazy
+            match parseRetentionHours (Environment.GetEnvironmentVariable "BUK_TEST_ARTIFACT_RETENTION_HOURS") with
+            | None -> ()
+            | Some hours -> pruneArtifactsOlderThan (artifactParent ()) hours DateTime.UtcNow
+
     let testArtifactRoot (name: string) =
-        let repository = repositoryRoot AppContext.BaseDirectory
+        pruneStaleArtifacts.Force()
 
         let root =
-            Path.Combine(repository, ".buk", "test-artifacts", name + "-" + Guid.NewGuid().ToString("N"))
+            Path.Combine(artifactParent (), name + "-" + Guid.NewGuid().ToString("N"))
 
         Directory.CreateDirectory root |> ignore
         root
+
+    /// Runs body with a fresh artifact root and deletes that root when body returns.
+    /// An exception leaves the root in place for diagnosis, as does BUK_KEEP_TEST_ARTIFACTS=1.
+    /// Use it only when nothing inspects the root's paths after body returns.
+    let withArtifactRoot (name: string) (body: string -> 'T) =
+        let root = testArtifactRoot name
+        let result = body root
+
+        if Environment.GetEnvironmentVariable "BUK_KEEP_TEST_ARTIFACTS" <> "1" then
+            tryDeleteTree (DirectoryInfo root)
+
+        result
 
     let private stdPackageSources =
         lazy

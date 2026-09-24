@@ -117,8 +117,7 @@ type NativeStdTests() =
     member _.``Std Platform console writes through its authenticated Sys dependency``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, ".buk", "tests", "buk-sys-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot "buk-sys"
 
         let tool = Path.Combine(root, "tool")
         Directory.CreateDirectory(Path.Combine(tool, "src")) |> ignore
