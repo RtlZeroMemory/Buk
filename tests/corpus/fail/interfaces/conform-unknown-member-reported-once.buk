@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM102 @ 8:61
+// A conformance function that names no interface slot is reported once.
+module Main;
+interface Show { func Pick(self, value: i32): i32; }
+struct Pair { Left: i32; }
+conform Pair to Show {
+    func Pick(self, value: i32): i32 { return value; } func Extra(self): i32 { return 1; }
+}
+export func Main(): i32 { return 42; }

@@ -2,7 +2,8 @@
 // ConformanceDeclarations owns source conformance completion and publication state.
 // What it does:
 // Prepares target/method facts and validates parent selection with ordered diagnostics; caches syntax-
-// identity results, and tracks active demands, drafts, selected parents and defaults.
+// identity results, and tracks active demands, drafts, selected parents, defaults and
+// the conformances fulfillment has completed (each exactly once).
 // Why and how:
 // Syntax keys retain reference identity. Draft publication precedes rule registration
 // and method-header publication; result caching follows both. The driver resolves
@@ -27,6 +28,7 @@ module internal ConformanceDeclarations =
               Defaults: Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>
               Parents: Dictionary<ConformanceId, ConformanceId option>
               Completed: Dictionary<ConformanceId, SemanticConformance>
+              Fulfilled: HashSet<ConformanceId>
               DefaultBindings: Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId> }
 
     let create () =
@@ -37,6 +39,7 @@ module internal ConformanceDeclarations =
           Defaults = Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
           Parents = Dictionary<ConformanceId, ConformanceId option>()
           Completed = Dictionary<ConformanceId, SemanticConformance>()
+          Fulfilled = HashSet<ConformanceId>()
           DefaultBindings = Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>() }
 
     let registerDraft state normalization (draft: ConformanceDraft) =
@@ -88,7 +91,23 @@ module internal ConformanceDeclarations =
     let completed state =
         state.Completed.Values :> seq<SemanticConformance>
 
+    let tryCompleted state conformanceId =
+        match state.Completed.TryGetValue conformanceId with
+        | true, conformance -> Some conformance
+        | _ -> None
+
+    // Synthesized finite-scalar conformances publish a provisional record at
+    // declaration; fulfillment replaces it.
     let publishCompleted state (conformance: SemanticConformance) =
+        state.Completed[conformance.ConformanceId] <- conformance
+
+    let isFulfilled state conformanceId = state.Fulfilled.Contains conformanceId
+
+    // Fulfillment runs once per conformance, so its diagnostics are reported once.
+    let publishFulfilled state (conformance: SemanticConformance) =
+        if not (state.Fulfilled.Add conformance.ConformanceId) then
+            invalidOp $"conformance {conformance.ConformanceId} was fulfilled twice"
+
         state.Completed[conformance.ConformanceId] <- conformance
 
     let defaults state =

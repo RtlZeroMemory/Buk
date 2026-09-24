@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM296 @ 9:1
+// A specialization that changes its parent's associated type is reported
+// once, after the final conformance fulfillment pass.
+module Main;
+struct Holder[T] { Value: T; }
+interface Tagged { type Item; }
+conform[T] Holder[T] to Tagged { type Item = T; }
+conform Holder[i32] to Tagged { type Item = bool; }
+export func Main(): i32 { return 42; }

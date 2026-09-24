@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM100 @ 9:1
+// A conformance member that does not satisfy its interface slot is reported
+// exactly once, although conformance completion runs before and after body
+// binding.
+module Main;
+interface Show { func Pick(self, value: i32): i32; }
+struct Pair { Left: i32; }
+conform Pair to Show { func Pick(self, value: i32): bool { return true; } }
+export func Main(): i32 { return 42; }

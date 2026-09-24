@@ -5349,6 +5349,10 @@ module internal DeclarationCompletion =
             | Ok _ -> ()
             | Error _ -> ()
 
+    // Fulfill each eligible declared conformance exactly once. Binding calls this
+    // before body binding (failure conversion reads nominal choices) and again
+    // after it registers default witnesses; the second call completes only the
+    // conformances those witnesses made eligible, so no member diagnostic repeats.
     let fulfillConformances
         (state: State)
         bindInitializer
@@ -5357,10 +5361,8 @@ module internal DeclarationCompletion =
         (resolvedAssociatedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
         (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         =
-        let importedConformances = state.Imports.Conformances
         let conformanceDeclarations = state.ConformanceDeclarations
         let headers = state.Headers
-        let typeCatalog = state.TypeCatalog
         let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
         let authenticatedTypes = state.Names.AuthenticatedTypes
         let knownTypes = state.Names.KnownTypes
@@ -5378,18 +5380,16 @@ module internal DeclarationCompletion =
         let requestFunctionApplicationWithConstraints =
             requestFunctionApplicationWithConstraints state bindInitializer
 
-        let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
-        let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
-
         for conformance in
             ConformanceDeclarations.drafts conformanceDeclarations
             |> Seq.filter (fun conformance ->
-                not (
-                    ConformanceDeclarations.defaults conformanceDeclarations
-                    |> Seq.exists (fun entry -> entry.Key = conformance.ConformanceId)
-                )
-                || (ConformanceDeclarations.tryDefaultBinding conformanceDeclarations conformance.ConformanceId
-                    |> fst)) do
+                not (ConformanceDeclarations.isFulfilled conformanceDeclarations conformance.ConformanceId)
+                && (not (
+                        ConformanceDeclarations.defaults conformanceDeclarations
+                        |> Seq.exists (fun entry -> entry.Key = conformance.ConformanceId)
+                    )
+                    || (ConformanceDeclarations.tryDefaultBinding conformanceDeclarations conformance.ConformanceId
+                        |> fst))) do
             match
                 completeConformanceConstantsFor
                     state
@@ -5413,8 +5413,6 @@ module internal DeclarationCompletion =
                     |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                     |> Map.ofList
                     |> Map.add "Self" conformance.TargetTypeId
-
-                conformanceConstraints.Add(conformance.ConformanceId, conformance.Constraints)
 
                 let supplied = ConformanceBinding.suppliedMembers tree conformance.Syntax errors
 
@@ -5504,11 +5502,6 @@ module internal DeclarationCompletion =
                             |> Option.map (fun (_, arguments) -> candidate, arguments))
 
                     let declaredConstraints =
-                        let conformanceConstraints =
-                            match conformanceConstraints.TryGetValue conformance.ConformanceId with
-                            | true, values -> values
-                            | _ -> []
-
                         let methodConstraints =
                             method.Constraints
                             |> List.map (fun constraint' ->
@@ -5517,7 +5510,7 @@ module internal DeclarationCompletion =
                                     Arguments =
                                         constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
 
-                        expandInterfaceConstraints (conformanceConstraints @ methodConstraints)
+                        expandInterfaceConstraints (conformance.Constraints @ methodConstraints)
 
                     let exact =
                         candidates
@@ -5659,8 +5652,35 @@ module internal DeclarationCompletion =
                         associatedRelations
                         bindings
 
-                ConformanceDeclarations.publishCompleted conformanceDeclarations completed
-                semanticConformances.Add completed
+                ConformanceDeclarations.publishFulfilled conformanceDeclarations completed
+
+    // Check whole-set contracts once, after the final fulfillment pass: a
+    // specialization against its parent (SEM296) and interface prerequisites
+    // (SEM187). Returns imported conformances, then fulfilled declarations in
+    // declaration order.
+    let checkConformanceContracts (state: State) (semanticInterfacesById: Map<InterfaceId, SemanticInterface>) =
+        let conformanceDeclarations = state.ConformanceDeclarations
+        let typeCatalog = state.TypeCatalog
+        let tree = state.Tree
+        let errors = state.Errors
+        let substituteType = substituteType state
+        let drafts = ConformanceDeclarations.drafts conformanceDeclarations
+
+        let conformanceConstraints =
+            drafts
+            |> Seq.map (fun draft -> draft.ConformanceId, draft.Constraints)
+            |> Map.ofSeq
+
+        let semanticConformances =
+            ResizeArray<SemanticConformance>(
+                Seq.append
+                    state.Imports.Conformances
+                    (drafts
+                     |> Seq.filter (fun draft ->
+                         ConformanceDeclarations.isFulfilled conformanceDeclarations draft.ConformanceId)
+                     |> Seq.choose (fun draft ->
+                         ConformanceDeclarations.tryCompleted conformanceDeclarations draft.ConformanceId))
+            )
 
         let semanticConformancesById =
             semanticConformances
@@ -5713,10 +5733,8 @@ module internal DeclarationCompletion =
             | Some substitution ->
                 let declared =
                     conformanceConstraints
-                    |> _.TryGetValue(conformance.ConformanceId)
-                    |> function
-                        | true, constraints -> constraints
-                        | _ -> []
+                    |> Map.tryFind conformance.ConformanceId
+                    |> Option.defaultValue []
 
                 for prerequisite in interface'.Constraints do
                     let subject = substituteType substitution Set.empty prerequisite.Subject

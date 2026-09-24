@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM187 @ 9:1
+// A conformance whose interface prerequisite has no conformance is reported
+// once, after the final conformance fulfillment pass.
+module Main;
+interface Base { }
+interface Derived requires Self: Base { }
+struct Pair { Left: i32; }
+conform Pair to Derived;
+export func Main(): i32 { return 42; }

@@ -947,7 +947,6 @@ module Binding =
                                 canonicalFixCandidates
                                 resolvedAssociatedTypes
                                 semanticInterfacesById
-                            |> ignore
 
                             let synthesizedFunctionIds =
                                 finiteScalarFunctions
@@ -1044,14 +1043,18 @@ module Binding =
                                 |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
                                 |> Map.ofSeq
 
+                            // Default witnesses now exist; complete the conformances
+                            // that waited for them, then check the whole set once.
+                            DeclarationCompletion.fulfillConformances
+                                declarationState
+                                bindInitializer
+                                authenticatedProtocols
+                                canonicalFixCandidates
+                                resolvedAssociatedTypes
+                                semanticInterfacesById
+
                             let semanticConformances =
-                                DeclarationCompletion.fulfillConformances
-                                    declarationState
-                                    bindInitializer
-                                    authenticatedProtocols
-                                    canonicalFixCandidates
-                                    resolvedAssociatedTypes
-                                    semanticInterfacesById
+                                DeclarationCompletion.checkConformanceContracts declarationState semanticInterfacesById
 
                             let mutable functionApplicationIndex = 0
 
