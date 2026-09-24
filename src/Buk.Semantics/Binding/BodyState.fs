@@ -64,7 +64,8 @@ type internal BodyBindingState =
       PoisonedLocals: HashSet<string>
       // Diagnostics caused only by an earlier reported root (reference identity).
       Cascades: HashSet<Diagnostic>
-      // A statement of the current body failed to bind, so its flow facts are partial.
+      // A statement of the current body that could have diverged failed to bind, so its
+      // flow facts are partial (see BindingModel.statementMayDiverge).
       mutable IncompleteFlow: bool
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
       NestedTargets: HashSet<FunctionId> }
@@ -608,7 +609,7 @@ module internal BodyState =
     // Divergence was observed by BoundFlow in the driver. Only a falling-through
     // Unit body allocates an implicit return local; missing non-Unit returns
     // diagnose without changing the identity frontier or supplied statements.
-    // A statement that already failed to bind (for example a dropped return) makes
+    // A failed statement that could have diverged (for example a dropped return) makes
     // the observed flow partial, so its reported diagnostic owns the missing return.
     let completeStatements tree (state: BodyBindingState) unitType name resultType range diverges statements =
         if diverges || (resultType <> unitType && state.IncompleteFlow) then

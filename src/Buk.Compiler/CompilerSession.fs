@@ -321,7 +321,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.HirBody()
                 |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
-            (Hir.dump >> ContentHash.ofString)
+            (Hir.value >> Hir.fingerprint)
 
     member this.MirGeneric() =
         query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint

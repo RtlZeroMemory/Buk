@@ -27,7 +27,7 @@ type CompilerCliTests() =
 
             String.concat " " ((String.concat " " invocation.Path + $" [{positionals}]") :: options @ switches)
         | CommandLine.Help -> "help"
-        | CommandLine.UsageError message -> $"usage: {message}"
+        | CommandLine.UsageError(message, _) -> $"usage: {message}"
 
     let compiler () =
         Path.Combine(
@@ -186,6 +186,32 @@ type CompilerCliTests() =
     member _.``malformed invocations are usage errors``(arguments: string, expected: string) =
         let values = if arguments = "" then [||] else arguments.Split '|'
         Assert.Equal(expected, describe values)
+
+    // `--diagnostics json` read before the error selects JSON; a flag after the first
+    // classification error is never read, and an invalid format value is itself human.
+    [<Theory; Trait("Category", "NativeSpine")>]
+    [<InlineData("--diagnostics|json|build|m", "'build' requires '--out'", true)>]
+    [<InlineData("build|m|--diagnostics|json|--out|a|--out|b", "duplicate flag '--out'", true)>]
+    [<InlineData("build|m|--out|a|--out|b|--diagnostics|json", "duplicate flag '--out'", false)>]
+    [<InlineData("--diagnostics|json|frob", "unknown command 'frob'", true)>]
+    [<InlineData("--diagnostics|json", "missing command", true)>]
+    [<InlineData("build|m|--out|a|--diagnostics|xml", "'--diagnostics' must be 'human' or 'json', not 'xml'", false)>]
+    [<InlineData("build|m", "'build' requires '--out'", false)>]
+    member _.``usage errors keep the diagnostics format read before them``
+        (arguments: string, expected: string, json: bool)
+        =
+        match CommandLine.parse (arguments.Split '|') with
+        | CommandLine.UsageError(message, format) ->
+            Assert.Equal(expected, message)
+
+            Assert.Equal(
+                (if json then
+                     CommandLine.DiagnosticFormat.Json
+                 else
+                     CommandLine.DiagnosticFormat.Human),
+                format
+            )
+        | outcome -> failwithf "expected a usage error, got %A" outcome
 
     [<Theory; Trait("Category", "NativeSpine")>]
     [<InlineData("help")>]
@@ -484,3 +510,136 @@ type CompilerCliTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``an ungranted package keeps its located syntax errors beside the grant command``() =
+        let text =
+            "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { let x: i32 = ; return Boundary(x); }"
+
+        let package = Helpers.tempSourcePackage text
+
+        match Service.emitHir (Path.Combine(package, "buk.toml")) with
+        | Error(UserDiagnostics diagnostics) ->
+            // Binding never ran, so nothing was replaced: the syntax error keeps its location
+            // and PRJ032 still names the grant the package will need.
+            let syntax, rest =
+                diagnostics |> List.partition (fun diagnostic -> diagnostic.Category = Syntax)
+
+            Assert.NotEmpty syntax
+
+            for diagnostic in syntax do
+                Assert.Equal("syntax", diagnostic.Stage)
+                Assert.True(diagnostic.FileId.IsSome)
+                Assert.True(diagnostic.Range.IsSome)
+
+            Assert.Contains(
+                syntax,
+                fun diagnostic -> diagnostic.Range.Value.Start = text.IndexOf("= ;", StringComparison.Ordinal) + 2
+            )
+
+            match rest with
+            | [ grant ] ->
+                Assert.Equal("PRJ032", grant.Id)
+                Assert.Contains("test needs trusted primitives authority", grant.Notes)
+
+                Assert.DoesNotContain(
+                    grant.Notes,
+                    fun note -> note.StartsWith("binding test without it", StringComparison.Ordinal)
+                )
+            | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
+        | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
+
+    // Every non-diagnostic failure category has one exact JSON shape.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``JSON failures carry their category fields``() =
+        let parse (text: string) =
+            use document = JsonDocument.Parse text
+            let root = document.RootElement
+
+            root.EnumerateObject()
+            |> Seq.map (fun property ->
+                property.Name,
+                match property.Value.ValueKind with
+                | JsonValueKind.Number -> property.Value.GetRawText()
+                | _ -> property.Value.GetString())
+            |> Seq.toList
+
+        let schema = "schemaVersion", "buk.cli-diagnostics.v1"
+        let noSources _ = None
+
+        Assert.Equal<(string * string) list>(
+            [ schema
+              "failure", "infrastructure"
+              "message", "TOOL001 native linker was not found" ],
+            Program.failureJson noSources (InfrastructureFailure "TOOL001 native linker was not found")
+            |> parse
+        )
+
+        Assert.Equal<(string * string) list>(
+            [ schema; "failure", "cancelled" ],
+            Program.failureJson noSources CompilationCancelled |> parse
+        )
+
+        Assert.Equal<(string * string) list>(
+            [ schema
+              "failure", "capacity"
+              "key", "ParseFile:entry"
+              "limit", "syntax-characters"
+              "maximum", "4"
+              "observed", "5" ],
+            Program.failureJson
+                noSources
+                (CompilationCapacity
+                    { Key = "ParseFile:entry"
+                      Limit = "syntax-characters"
+                      Maximum = 4
+                      Observed = 5L })
+            |> parse
+        )
+
+        Assert.Equal<(string * string) list>(
+            [ schema; "failure", "usage"; "message", "'build' requires '--out'" ],
+            Program.usageJson "'build' requires '--out'" |> parse
+        )
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``the CLI writes usage and infrastructure failures as one JSON object``() =
+        let exitCode, output, error = runCompiler [ "--diagnostics"; "json"; "build"; "m" ]
+        Assert.Equal(Program.UsageExitCode, exitCode)
+        Assert.Equal("", output)
+
+        do
+            use document = JsonDocument.Parse error
+            let payload = document.RootElement
+            Assert.Equal("buk.cli-diagnostics.v1", payload.GetProperty("schemaVersion").GetString())
+            Assert.Equal("usage", payload.GetProperty("failure").GetString())
+            Assert.Equal("'build' requires '--out'", payload.GetProperty("message").GetString())
+
+        // Without the flag the same error is human text followed by the usage summary.
+        let exitCode, _, error = runCompiler [ "build"; "m" ]
+        Assert.Equal(Program.UsageExitCode, exitCode)
+        Assert.StartsWith("bukc: 'build' requires '--out'", error)
+        Assert.Contains(CommandLine.usage.Replace("\r\n", "\n"), error.Replace("\r\n", "\n"))
+
+        let root = Helpers.testArtifactRoot "cli-json-infrastructure"
+        let header = Path.Combine(root, "missing.h")
+
+        let exitCode, _, error =
+            runCompiler
+                [ "--diagnostics"
+                  "json"
+                  "ffi"
+                  "bindgen"
+                  header
+                  "--module"
+                  "Missing"
+                  "--link"
+                  "missing"
+                  "--out"
+                  Path.Combine(root, "missing.buk") ]
+
+        Assert.Equal(2, exitCode)
+        use document = JsonDocument.Parse error
+        let payload = document.RootElement
+        Assert.Equal("infrastructure", payload.GetProperty("failure").GetString())
+        Assert.Equal($"header does not exist: {header}", payload.GetProperty("message").GetString())

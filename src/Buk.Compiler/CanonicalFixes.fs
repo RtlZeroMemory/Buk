@@ -413,6 +413,14 @@ module internal CanonicalFixes =
         functions |> List.collect _.Body |> List.iter collectSyntax
         fixes |> Seq.toList
 
+    // A relation fix is machine-applicable only when removing the source relation leaves the
+    // complete verified program unchanged, signatures and relation contracts included. The
+    // candidate pads the removed text with spaces, so every source range is unchanged and
+    // the structural fingerprint compares exactly the semantic content. The textual HIR dump
+    // is a display that omits contract detail, so it cannot prove equivalence.
+    let private sameVerifiedHir candidate original =
+        Hir.fingerprint (Hir.value candidate) = Hir.fingerprint (Hir.value original)
+
     let authenticatedIteratorRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
         session.Hir()
         |> Result.map (fun original ->
@@ -439,7 +447,7 @@ module internal CanonicalFixes =
                     let candidate = CompilerSession(candidateSnapshot, QueryExecutor())
 
                     match candidate.Hir() with
-                    | Ok value when Hir.dump value = Hir.dump original ->
+                    | Ok value when sameVerifiedHir value original ->
                         Some
                             { Id = "CAN008"
                               Applicability = "machine-applicable"
@@ -507,7 +515,7 @@ module internal CanonicalFixes =
                                 Identity = Text.hash candidateSource }
 
                         match CompilerSession(candidateSnapshot, QueryExecutor()).Hir() with
-                        | Ok value when Hir.dump value = Hir.dump original ->
+                        | Ok value when sameVerifiedHir value original ->
                             Some
                                 { Id = "CAN006"
                                   Applicability = "machine-applicable"

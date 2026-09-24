@@ -778,9 +778,12 @@ module FfiBindgen =
 
     /// Explains a package's failed binding by missing authority. When `snapshot` itself
     /// requested authority that no current grant or receipt supplies, it was bound without that
-    /// authority and its diagnostics are consequences of the gap (for example Std.Kernel's
-    /// associated-type and generic-interface errors), so they are replaced by one PRJ032 naming
-    /// the grant command. Otherwise the diagnostics are returned unchanged.
+    /// authority. Its binder diagnostics located in its own entry source are then consequences
+    /// of the gap (for example Std.Kernel's associated-type and generic-interface errors), so
+    /// they are replaced by one PRJ032 naming the grant command. Diagnostics no authority can
+    /// change stay as reported beside PRJ032: syntax errors (binding never ran), import and
+    /// project checks, and anything located outside the package. Without an uncovered request
+    /// the diagnostics are returned unchanged.
     ///
     /// Whether an ungranted request matters is only known once binding fails: a package that
     /// owns a canonical identity its build never relies on binds correctly without authority,
@@ -798,6 +801,17 @@ module FfiBindgen =
             with
             | None -> diagnostics
             | Some missing ->
+                // Only the binder consults authority: its declaration and constant-evaluation
+                // diagnostics in this package's entry source are the cascade PRJ032 explains.
+                let entryFile = Text.fileId snapshot.EntrySource
+
+                let authorityDependent (diagnostic: Diagnostic) =
+                    diagnostic.Category = Semantic
+                    && (diagnostic.Stage = "binding" || diagnostic.Stage = "const-evaluation")
+                    && diagnostic.FileId = Some entryFile
+
+                let cascade, retained = diagnostics |> List.partition authorityDependent
+
                 // A grant replaces the previous one, so the command names every package with an
                 // intrinsic request plus those the current valid grant already covers.
                 let packages =
@@ -823,23 +837,26 @@ module FfiBindgen =
                          @ quote root.ManifestPath :: (packages |> List.map quote))
 
                 let reasons = String.concat ", " missing.Reasons
-                let first = diagnostics |> Diagnostics.order |> List.head
 
-                [ { Id = "PRJ032"
-                    Category = Project
-                    Stage = "project"
-                    FileId = None
-                    Range = None
-                    Message =
-                      $"package '{missing.Package}' requires a resolved-authority grant for this build graph; run: {command}"
-                    Related = []
-                    Notes =
-                      [ $"{missing.Package} needs {reasons} authority"
-                        $"binding {missing.Package} without it reported {diagnostics.Length} diagnostic(s); the first: {first.Id} {first.Message}"
-                        if grantExists then
-                            $"existing grant {path} does not cover the current graph; a package, its sources or native inputs changed since it was granted"
-                        else
-                            $"no grant exists at {path}" ] } ]
+                { Id = "PRJ032"
+                  Category = Project
+                  Stage = "project"
+                  FileId = None
+                  Range = None
+                  Message =
+                    $"package '{missing.Package}' requires a resolved-authority grant for this build graph; run: {command}"
+                  Related = []
+                  Notes =
+                    [ $"{missing.Package} needs {reasons} authority"
+                      match Diagnostics.order cascade with
+                      | first :: _ ->
+                          $"binding {missing.Package} without it reported {cascade.Length} diagnostic(s); the first: {first.Id} {first.Message}"
+                      | [] -> ()
+                      if grantExists then
+                          $"existing grant {path} does not cover the current graph; a package, its sources or native inputs changed since it was granted"
+                      else
+                          $"no grant exists at {path}" ] }
+                :: retained
 
     let authorityState (cancellation: System.Threading.CancellationToken) root =
         flatten root

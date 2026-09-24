@@ -3,7 +3,8 @@
 // What it does:
 // Builds a leaf/dependent library graph natively through isolated memos and checks hits, misses,
 // byte-identical artifacts, tamper isolation, concurrent single compilation, bounds, authority keys and
-// the PRJ032 attribution of an unretained missing-authority failure.
+// the PRJ032 attribution of an unretained missing-authority failure. Key-derivation, gate-cancellation
+// and replayed-capacity cases drive the memo directly with loaded snapshots and synthetic products.
 // Why and how:
 // Each test owns its memo and package tree, so dispositions are deterministic under parallel
 // collections that share the process-wide memo. Measured builds expose library-cache spans and the
@@ -16,6 +17,7 @@ open System.Threading
 open System.Threading.Tasks
 open Buk.Base
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Xunit
 
@@ -54,6 +56,42 @@ module private LibraryMemoFixture =
         root
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
+
+    // The app root and its leaf library as the loader admits them; no linker is involved.
+    let snapshots root =
+        let target = Target.admittedHost () |> Helpers.get
+
+        let app =
+            Loader.load (manifest root) target "release" "memo-test-toolchain"
+            |> Helpers.get
+
+        let library =
+            app.Dependencies
+            |> List.exactlyOne
+            |> snd
+            |> _.Dependencies
+            |> List.exactlyOne
+            |> snd
+
+        app, library
+
+    let work limits =
+        CompilationHost.compilationWork CancellationToken.None limits
+
+    let product: LibraryCompilationMemo.LibraryProduct =
+        { Bundle = [| 1uy; 2uy |]
+          Object = [| 3uy |] }
+
+    // Memo work is charged and replayed inside a query evaluation, as PackageCompilation runs it.
+    // Each request uses its own executor, so the evaluation is never a query-cache hit.
+    let inQuery (work: CompilationHost.CompilationWork) run =
+        work.Queries.Evaluate(
+            QueryKey.create "Library:memo-test",
+            work.Cancellation,
+            run,
+            fun _ -> ContentHash.ofString "memo-test"
+        )
+        |> CompilerFailure.ofQueryResult
 
     let buildWith memo refreshLock manifestPath output =
         NativeBuild.buildWithSessionMeasured
@@ -409,3 +447,241 @@ type LibraryCompilationMemoTests() =
         )
 
         Assert.Equal(1, LibraryCompilationMemo.count memo)
+
+    // snapshot.Identity already covers the package bytes, dependencies, native inputs, target
+    // triple, profile and toolchain. These inputs are added by the key itself; each must
+    // separate compilations or a retained artifact would be served to a request it never fit.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``every key input beyond the snapshot identity separates compilations``() =
+        let root = LibraryMemoFixture.create ()
+        let app, library = LibraryMemoFixture.snapshots root
+        let defaults = LibraryMemoFixture.work QueryLimits.defaults
+
+        let key root work snapshot =
+            LibraryCompilationMemo.key root work snapshot []
+            |> LibraryCompilationMemo.keyValue
+
+        let baseline = key app defaults library
+        Assert.Equal(baseline, key app (LibraryMemoFixture.work QueryLimits.defaults) library)
+
+        let variants =
+            [ "library profile", key app defaults { library with Profile = "o2" }
+              "root profile", key { app with Profile = "o2" } defaults library
+              "root toolchain",
+              key
+                  { app with
+                      ToolchainIdentity = "other-toolchain" }
+                  defaults
+                  library
+              "data layout",
+              key
+                  app
+                  defaults
+                  { library with
+                      Target =
+                          { library.Target with
+                              DataLayout = library.Target.DataLayout + "-changed" } }
+              "linker kind",
+              key
+                  app
+                  defaults
+                  { library with
+                      Target =
+                          { library.Target with
+                              LinkerKind = "changed-linker" } }
+              "query limits",
+              key
+                  app
+                  (LibraryMemoFixture.work
+                      { QueryLimits.defaults with
+                          MaxInferenceWork = QueryLimits.defaults.MaxInferenceWork - 1 })
+                  library
+              "aggregate work",
+              key
+                  app
+                  { defaults with
+                      BoundAggregateWork = true }
+                  library ]
+
+        for name, variant in variants do
+            Assert.True(variant <> baseline, $"{name} did not change the library key")
+
+        Assert.Equal(variants.Length, variants |> List.map snd |> List.distinct |> List.length)
+
+        // A changed key is a miss: the retained baseline entry is never served to it.
+        let memo = LibraryCompilationMemo.create 16
+        let mutable compilations = 0
+
+        let obtain root work snapshot =
+            let request = LibraryMemoFixture.work QueryLimits.defaults
+
+            LibraryMemoFixture.inQuery request (fun () ->
+                LibraryCompilationMemo.obtain
+                    memo
+                    request
+                    (LibraryCompilationMemo.key root work snapshot [])
+                    (fun () ->
+                        compilations <- compilations + 1
+                        Ok LibraryMemoFixture.product))
+            |> Helpers.get
+            |> ignore
+
+        obtain app defaults library
+        obtain app defaults library
+        Assert.Equal(1, compilations)
+
+        obtain app defaults { library with Profile = "o2" }
+        obtain { app with Profile = "o2" } defaults library
+
+        obtain
+            app
+            defaults
+            { library with
+                Target =
+                    { library.Target with
+                        DataLayout = library.Target.DataLayout + "-changed" } }
+
+        obtain
+            app
+            (LibraryMemoFixture.work
+                { QueryLimits.defaults with
+                    MaxInferenceWork = QueryLimits.defaults.MaxInferenceWork - 1 })
+            library
+
+        obtain
+            app
+            { defaults with
+                BoundAggregateWork = true }
+            library
+
+        Assert.Equal(6, compilations)
+        Assert.Equal(6, LibraryCompilationMemo.count memo)
+
+    // The waiter is cancelled at the key's gate while the first request compiles. It reports
+    // cancellation, never compiles, and leaves the slot to the compiler, whose product is then
+    // retained and served.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a request cancelled while waiting on a compiling key leaves the entry to its compiler``() =
+        let root = LibraryMemoFixture.create ()
+        let app, library = LibraryMemoFixture.snapshots root
+        let memo = LibraryCompilationMemo.create 4
+
+        let key =
+            LibraryCompilationMemo.key app (LibraryMemoFixture.work QueryLimits.defaults) library []
+
+        use compiling = new ManualResetEventSlim(false)
+        use finish = new ManualResetEventSlim(false)
+        use waiting = new ManualResetEventSlim(false)
+        use cancellation = new CancellationTokenSource()
+        let timeout = TimeSpan.FromSeconds 30.0
+
+        let first =
+            Task.Run(fun () ->
+                let work = LibraryMemoFixture.work QueryLimits.defaults
+
+                LibraryMemoFixture.inQuery work (fun () ->
+                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                        compiling.Set()
+                        Assert.True(finish.Wait timeout)
+                        Ok LibraryMemoFixture.product)))
+
+        Assert.True(compiling.Wait timeout)
+
+        let waiterWork =
+            CompilationHost.compilationWork cancellation.Token QueryLimits.defaults
+
+        let waiter =
+            Task.Run(fun () ->
+                LibraryMemoFixture.inQuery waiterWork (fun () ->
+                    waiting.Set()
+
+                    LibraryCompilationMemo.obtain memo waiterWork key (fun () ->
+                        failwith "a cancelled waiter must not compile")))
+
+        // Past the evaluation's own cancellation check, the waiter's only cancellation point
+        // is the gate the first request holds.
+        Assert.True(waiting.Wait timeout)
+        cancellation.Cancel()
+
+        match waiter.Wait timeout, waiter.Result with
+        | true, Error CompilationCancelled -> ()
+        | completed, result -> failwithf "expected the waiter to be cancelled, got %b %A" completed result
+
+        Assert.Equal(0, LibraryCompilationMemo.count memo)
+        finish.Set()
+        Assert.True(first.Wait timeout)
+        first.Result |> Helpers.get |> ignore
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+
+        let later = LibraryMemoFixture.work QueryLimits.defaults
+
+        LibraryMemoFixture.inQuery later (fun () ->
+            LibraryCompilationMemo.obtain memo later key (fun () -> failwith "a retained key must hit"))
+        |> Helpers.get
+        |> ignore
+
+    // A hit replays the producer's work into the current request. When the request has
+    // already spent part of its budget, the replay latches capacity at the same unit, limit and
+    // observed total as recompiling would; the failure is the request's own and the retained
+    // entry keeps serving requests that fit.
+    [<Fact; Trait("Category", "Query")>]
+    member _.``a replayed hit crosses request capacity exactly where recompiling would``() =
+        let root = LibraryMemoFixture.create ()
+        let app, library = LibraryMemoFixture.snapshots root
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxInferenceWork = 15 }
+
+        let key = LibraryCompilationMemo.key app (LibraryMemoFixture.work limits) library []
+        let memo = LibraryCompilationMemo.create 4
+        let mutable compilations = 0
+
+        let charge (work: CompilationHost.CompilationWork) units =
+            for _ in 1..units do
+                work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
+
+        // Each request first spends `prior` units of its own, then obtains the library, whose
+        // compilation charges ten units.
+        let request memo prior =
+            let work = LibraryMemoFixture.work limits
+
+            let result =
+                LibraryMemoFixture.inQuery work (fun () ->
+                    charge work prior
+
+                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                        compilations <- compilations + 1
+                        charge work 10
+                        Ok LibraryMemoFixture.product))
+
+            result |> Result.map ignore, work.Queries.Statistics().RequestWork
+
+        let produced, producedWork = request memo 0
+        Assert.Equal(Ok(), produced)
+        Assert.Equal<Map<string, int64>>(Map.ofList [ "inference-work", 10L ], producedWork)
+
+        let hit, hitWork = request memo 0
+        Assert.Equal(Ok(), hit)
+        Assert.Equal<Map<string, int64>>(producedWork, hitWork)
+        Assert.Equal(1, compilations)
+
+        let crossed, crossedWork = request memo 10
+        Assert.Equal(1, compilations)
+        let recompiled, recompiledWork = request (LibraryCompilationMemo.create 0) 10
+        Assert.Equal(2, compilations)
+
+        match crossed, recompiled with
+        | Error(CompilationCapacity replayed), Error(CompilationCapacity expected) ->
+            Assert.Equal(expected, replayed)
+            Assert.Equal("inference-work", replayed.Limit)
+            Assert.Equal(15, replayed.Maximum)
+            Assert.Equal(16L, replayed.Observed)
+        | replayed, expected -> failwithf "expected equal capacity failures, got %A and %A" replayed expected
+
+        Assert.Equal<Map<string, int64>>(recompiledWork, crossedWork)
+
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+        let after, _ = request memo 0
+        Assert.Equal(Ok(), after)
+        Assert.Equal(2, compilations)

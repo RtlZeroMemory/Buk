@@ -81,6 +81,11 @@ module Binding =
                 let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
+                // The module path claims its first segment as a namespace; `C` is the
+                // compiler's C ABI namespace.
+                if reservedQualifierName modulePath.Head.Text then
+                    errors.Add(reservedQualifierDiagnostic tree modulePath.Head "module")
+
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
 
                 let constantState, importConstantProblems =

@@ -1296,6 +1296,28 @@ type SemanticFoundationTests() =
                  "SEM017 unknown function 'Missing'",
                  "SEM030 function 'callable' may not return a value")>]
     [<InlineData("export func Main(): i32 { let value = 1; }", "SEM030 function 'Main' may not return a value", "")>]
+    // A rejected initializer that cannot leave the function keeps the genuine missing
+    // return; an unknown callee might return Never, so it owns the missing return.
+    [<InlineData("export func Main(): i32 { let x: i32 = true; }",
+                 "SEM022 binding 'x' initializer has the wrong type: expected 'i32', found 'bool'",
+                 "SEM030 function 'Main' may not return a value")>]
+    [<InlineData("export func Main(): i32 { var y: i32 = 0; y = true; }",
+                 "SEM025 assignment to 'y' has the wrong type: expected 'i32', found 'bool'",
+                 "SEM030 function 'Main' may not return a value")>]
+    [<InlineData("export func Main(): i32 { let x: i32 = Missing(); }", "SEM017 unknown function 'Missing'", "")>]
+    [<InlineData("export func Main(): i32 { if true { return Missing(); } else { return 1; } }",
+                 "SEM017 unknown function 'Missing'",
+                 "")>]
+    // A defer action dropped by its own failure is not an empty defer.
+    [<InlineData("export func Main(): i32 { var x = Missing(); defer { x = 0; } return 1; }",
+                 "SEM017 unknown function 'Missing'",
+                 "")>]
+    [<InlineData("export func Main(): i32 { var x: i32 = 1; defer { x = true; } return 1; }",
+                 "SEM025 assignment to 'x' has the wrong type: expected 'i32', found 'bool'",
+                 "")>]
+    [<InlineData("func Work() { defer { let y: i32 = true; return; } } export func Main(): i32 { Work(); return 1; }",
+                 "SEM022 binding 'y' initializer has the wrong type: expected 'i32', found 'bool'",
+                 "SEM154 defer requires a non-empty synchronous action without return, break, or continue")>]
     member _.``rejected statements report only their root diagnostics``(source: string, first: string, second: string) =
         let expected =
             [ first; second ] |> List.filter (String.IsNullOrEmpty >> not) |> List.sort

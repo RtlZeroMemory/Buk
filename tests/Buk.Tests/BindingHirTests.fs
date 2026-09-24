@@ -109,6 +109,79 @@ type BindingHirTests() =
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM041")
             | Ok _ -> failwithf "compiler-owned type '%s' was hijacked by a local declaration" name
 
+    // `C` owns the compiler's C ABI identities (`C.Size`, `C.Int`...). Without the
+    // reservation, `enum C { Size, ... func From }` made `C.Size.From(41)` silently lower to
+    // the builtin conversion instead of naming the user's declaration.
+    [<Theory; Trait("Category", "Semantics")>]
+    [<InlineData("enum C { Size, Other, func From(self, value: usize): C { return C.Other; } } export func Main(): i32 { let size = C.Size.From(41); return 0; }",
+                 "SEM041",
+                 "reserved type 'C'")>]
+    [<InlineData("struct C { Value: i32; } export func Main(): i32 { return 0; }", "SEM041", "reserved type 'C'")>]
+    [<InlineData("type C = i32; export func Main(): i32 { return 0; }", "SEM041", "reserved type alias 'C'")>]
+    [<InlineData("interface C { } export func Main(): i32 { return 0; }", "SEM085", "reserved interface 'C'")>]
+    [<InlineData("func C(): i32 { return 1; } export func Main(): i32 { return C(); }",
+                 "SEM348",
+                 "reserved function name 'C': 'C.*' names compiler-owned builtin types")>]
+    [<InlineData("const C: i32 = 1; export func Main(): i32 { return C; }",
+                 "SEM348",
+                 "reserved constant name 'C': 'C.*' names compiler-owned builtin types")>]
+    member _.``the C ABI qualifier is a reserved module scope declaration name``
+        (source: string, id: string, message: string)
+        =
+        match
+            $"module Main; {source}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            let reserved = diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = id)
+            let diagnostic = Assert.Single reserved
+            Assert.Equal(message, diagnostic.Message)
+            Assert.Equal(Some(TextRange.create (source.IndexOf " C" + 1 + "module Main; ".Length) 1), diagnostic.Range)
+        | Ok _ -> failwith "a declaration named C was admitted"
+
+    [<Theory; Trait("Category", "Semantics")>]
+    [<InlineData("module C;")>]
+    [<InlineData("module C.Tools;")>]
+    member _.``a module path cannot claim the C ABI namespace``(header: string) =
+        match
+            $"{header} export func Main(): i32 {{ return 0; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM348", diagnostic.Id)
+            Assert.Equal("reserved module name 'C': 'C.*' names compiler-owned builtin types", diagnostic.Message)
+            Assert.Equal(Some(TextRange.create "module ".Length 1), diagnostic.Range)
+        | Ok _ -> failwith "a module path starting with C was admitted"
+
+    // Only module scope declarations are reserved: members (cases, fields, methods), generic
+    // parameters (Std.Runtime's `Runtime[C]`) and a module path merely containing C remain
+    // ordinary, and a local `C` shadows the qualifier like a local `u8`.
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``members generic parameters and locals may still be named C``() =
+        let admitted =
+            [ "module Main; enum Choice { A, B, C } struct Row { C: i32; } struct Cell { Value: i32; func C(self): i32 { return self.Value; } } func Same[C](value: C): C { return value; } export func Main(): i32 { let row = Row { C: 1 }; let cell = Cell { Value: 1 }; let C = Same(40); return C + row.C + cell.C(); }"
+              "module Tools.C; export func Main(): i32 { return 0; }" ]
+
+        for source in admitted do
+            source
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+            |> ignore
+
+        // A local named C is an ordinary receiver, not the C ABI namespace.
+        match
+            "module Main; export func Main(): i32 { let C: i32 = 1; let size = C.Size.From(41); return 0; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM348" || diagnostic.Id = "SEM041")
+        | Ok _ -> failwith "a local C was read as the C ABI namespace"
+
     [<Fact; Trait("Category", "Semantics")>]
     member _.``exported body effects are inferred without source annotations``() =
         let context = Helpers.semanticContext ()

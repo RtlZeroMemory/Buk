@@ -1523,12 +1523,16 @@ module internal ClosureBinding =
 
     // Conflicts are observed before structural admission, but malformed action
     // shape takes diagnostic precedence. State restoration belongs to the driver.
+    // An action dropped because it failed to bind (`actionsFailed`) already reported its
+    // root diagnostic; the resulting shorter action list is its cascade, not an empty or
+    // malformed defer, so only the spelled shape is judged then.
     let deferProblem
         tree
         range
         (actions: StatementSyntax list)
         (boundActions: BoundStatement list)
         (captureModes: IReadOnlyDictionary<LocalId, PassingMode * bool * CleanupId option>)
+        actionsFailed
         =
         let conflicting =
             captureModes
@@ -1536,7 +1540,7 @@ module internal ClosureBinding =
 
         if
             actions.IsEmpty
-            || boundActions.Length <> actions.Length
+            || (boundActions.Length <> actions.Length && not actionsFailed)
             || List.exists deferTransfersControl actions
         then
             Some(
