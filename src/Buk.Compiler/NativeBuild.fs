@@ -7,7 +7,7 @@
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
-// Only `build` and `resolve` write buk.lock; `--locked` modes and measurement verify or ignore it, never rewrite it.
+// buk.lock is written only by `resolve` and the build-routed `build` and `package`; the `--locked` modes verify it and measurement ignores it, never rewriting it.
 namespace Buk.Compiler
 
 open System
