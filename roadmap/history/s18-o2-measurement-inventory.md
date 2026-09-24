@@ -30,8 +30,8 @@ framework or a default-selection decision.
 
 Raw evidence:
 
-- [measurement-report.json](../../.buk/product-workers/S18-O2-MEASUREMENT/measurement-report.json) and
-  [measurement-raw-index.json](../../.buk/product-workers/S18-O2-MEASUREMENT/measurement-raw-index.json)
+- `.buk/product-workers/S18-O2-MEASUREMENT/measurement-report.json` (ignored, local evidence) and
+  `.buk/product-workers/S18-O2-MEASUREMENT/measurement-raw-index.json`
   are ignored retained evidence; their final SHA256 values are recorded in the
   S18 handoff after publication.
 
