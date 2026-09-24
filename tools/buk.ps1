@@ -941,6 +941,13 @@ function Invoke-DiffCheck {
     if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
     & git -C $script:RepositoryRoot diff --cached --check
     if ($LASTEXITCODE -ne 0) { throw 'git diff --cached --check failed' }
+    # A clean slice branch's candidate is its committed diff, which the worktree
+    # checks above cannot see.
+    $slice = Get-SliceBranchContext
+    if ($slice) {
+        & git -C $script:RepositoryRoot diff --check $slice.base HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check of the slice branch failed' }
+    }
     Write-Host 'PASS diff-check'
 }
 
@@ -1763,7 +1770,9 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     if ($null -eq $profileData) { throw "unknown validation profile '$Name'" }
     if ($profileData.implemented -ne $true) { throw "NOT IMPLEMENTED: validation profile '$Name' is not runnable until its production workspace exists." }
 
-    $identity = Get-HarnessIdentity
+    # A clean slice branch validates its committed diff against freshly fetched
+    # origin/main; local main keeps the worktree candidate (Get-CandidateIdentity).
+    $identity = Get-CandidateIdentity -Fetch
     $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
     $script:FullSuiteEvidence = $null
     $toolchain = Get-ToolchainReceipt
@@ -1788,7 +1797,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
         }
     }
     finally {
-        Assert-SameIdentity $identity (Get-HarnessIdentity)
+        Assert-SameIdentity $identity (Get-CandidateIdentity)
         if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) {
             throw 'toolchain changed during validation'
         }
@@ -1797,7 +1806,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
         Assert-ReceiptTestEvidence $results
         Assert-ReceiptNumericPolicyEvidence $Name $results $identity.baseIdentity
         Assert-TruthEvidence $identity $review $results
-        Assert-SameIdentity $identity (Get-HarnessIdentity)
+        Assert-SameIdentity $identity (Get-CandidateIdentity)
         Assert-ReviewFiles $review
         if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
         $digest = $identity.trackedContentDigest
@@ -1833,7 +1842,12 @@ try {
     switch ($Command) {
         'doctor' { Invoke-Doctor }
         'identity' {
-            $identity = Get-HarnessIdentity
+            # Local main/dirty work: base HEAD + prospective tree. Clean slice branch:
+            # base merge-base(HEAD, freshly fetched origin/main) + HEAD^{tree}.
+            $identity = Get-CandidateIdentity -Fetch
+            $slice = Get-SliceBranchContext
+            $identity.candidate = if ($slice) { 'slice-branch' } else { 'worktree' }
+            if ($slice) { $identity.branch = $slice.branch; $identity.originMain = $slice.remoteMain }
             if ($Check) {
                 $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
                 $identity.remoteMain = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
@@ -1841,6 +1855,7 @@ try {
                 $identity.commonBase = (Invoke-HarnessGit @('merge-base', 'HEAD', $identity.remoteMain)).Trim()
             }
             $identity.paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+            $identity.reviewTier = Get-ReviewTier $identity.paths
             $identity | ConvertTo-Json -Depth 8
         }
         'status' { Write-Output (Invoke-HarnessGit @('status', '--short', '--branch')) }
@@ -1850,6 +1865,13 @@ try {
             Test-Harness -WithCompiler:$WithCompiler
         }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
+        'land' { Invoke-SliceLand $Receipt }
+        'slice-start' {
+            # -Slice is accepted as the ID here: slice-start has no test-trait filter.
+            $id = if ($SliceId) { $SliceId } else { $Slice }
+            $null = Invoke-SliceStart $id
+        }
+        'slice-pr' { $null = Invoke-SlicePullRequest -DryRun:$DryRun }
         'sync' { Invoke-ReviewedSync $ReviewReport }
         'truth' { Invoke-Truth }
         'clean' { $null = Invoke-ArtifactClean -RetentionHours $RetentionHours -Apply:$Apply -Measure:$Measure }

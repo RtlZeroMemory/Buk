@@ -911,6 +911,68 @@ function Assert-ReviewFiles($Evidence) {
     }
 }
 
+function Assert-NoUnfinishedGitOperation {
+    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
+        $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
+        if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
+    }
+}
+
+# Aliases and multiple destinations must be reconciled explicitly rather than
+# assuming they identify one repository.
+function Assert-SingleOriginDestination([string] $Message) {
+    $fetchUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--all', 'origin')).Trim().Split("`n"))
+    $pushUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--push', '--all', 'origin')).Trim().Split("`n"))
+    if ($fetchUrls.Count -ne 1 -or $pushUrls.Count -ne 1 -or $fetchUrls[0] -cne $pushUrls[0]) { throw $Message }
+}
+
+function Test-CleanWorktree {
+    return -not (Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all'))
+}
+
+function Get-CurrentBranch {
+    return (Invoke-HarnessGit @('branch', '--show-current')).Trim()
+}
+
+function Test-GitReference([string] $Reference) {
+    try { $null = Invoke-HarnessGit @('rev-parse', '--verify', '--quiet', $Reference); return $true } catch { return $false }
+}
+
+# The branch flow trusts only refs/remotes/origin/main. Fetching refreshes it
+# (remote-tracking refs mirror the remote, hence '+'); reading never fetches.
+function Update-OriginMain {
+    $null = Invoke-HarnessGit @('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+    return (Invoke-HarnessGit @('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}')).Trim()
+}
+
+function Get-OriginMainTip {
+    try { return (Invoke-HarnessGit @('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}')).Trim() } catch { return $null }
+}
+
+# Slice-branch candidate context: HEAD is a named branch other than main
+# (compared case-insensitively) and the worktree is clean. The committed slice is
+# then the candidate: base = merge-base(HEAD, origin/main). $null means the
+# worktree candidate (local main, detached HEAD or uncommitted work).
+function Get-SliceBranchContext([switch] $Fetch) {
+    $branch = Get-CurrentBranch
+    if (-not $branch -or $branch -ieq 'main' -or -not (Test-CleanWorktree)) { return $null }
+    $remote = if ($Fetch) { Update-OriginMain } else { Get-OriginMainTip }
+    if (-not $remote) { throw 'slice-branch identity requires refs/remotes/origin/main; run identity or validate (they fetch it) or git fetch origin main' }
+    return [ordered]@{ branch = $branch; remoteMain = $remote; base = (Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim() }
+}
+
+# Candidate identity for identity/validate/land. Worktree candidates keep
+# Get-HarnessIdentity exactly (base = HEAD, prospective tree). A clean slice
+# branch uses base = merge-base(HEAD, origin/main) and tree = HEAD^{tree}, so the
+# reviewed paths are the whole branch diff. sync/publish keep Get-HarnessIdentity.
+function Get-CandidateIdentity([switch] $Fetch) {
+    $slice = Get-SliceBranchContext -Fetch:$Fetch
+    if ($null -eq $slice) { return Get-HarnessIdentity }
+    $tree = Get-ProspectiveTree
+    if ($tree -ne (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()) { throw 'clean slice branch prospective tree differs from HEAD^{tree}' }
+    return [ordered]@{ baseIdentity = $slice.base; trackedContentDigest = Get-TrackedContentDigest; treeIdentity = $tree }
+}
+
 function Invoke-ReviewedSync([string] $ReviewPath) {
     $identity = Get-HarnessIdentity
     $dirty = [bool](Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all'))
@@ -919,14 +981,9 @@ function Invoke-ReviewedSync([string] $ReviewPath) {
         if (-not $ReviewPath) { throw 'sync requires -ReviewReport <settled review JSON> for the local candidate' }
         $review = Read-PublicationEvidence $ReviewPath 'foundation' $identity
     }
-    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'sync requires local main' }
-    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
-        $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
-        if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
-    }
-    $fetchUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--all', 'origin')).Trim().Split("`n"))
-    $pushUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--push', '--all', 'origin')).Trim().Split("`n"))
-    if ($fetchUrls.Count -ne 1 -or $pushUrls.Count -ne 1 -or $fetchUrls[0] -cne $pushUrls[0]) { throw 'sync requires one identical origin fetch/push destination' }
+    if ((Get-CurrentBranch) -cne 'main') { throw 'sync requires local main' }
+    Assert-NoUnfinishedGitOperation
+    Assert-SingleOriginDestination 'sync requires one identical origin fetch/push destination'
     $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
     $remote = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
     if ((Invoke-HarnessGit @('merge-base', $identity.baseIdentity, $remote)).Trim() -ne $identity.baseIdentity) { throw 'sync requires fast-forward ancestry; preserve divergent work for explicit reconciliation' }
@@ -939,30 +996,36 @@ function Invoke-ReviewedSync([string] $ReviewPath) {
     Write-Host "SYNCED $remote; prior review and validation identities are stale"
 }
 
+# Receipt verification shared by publish and land, so both routes admit exactly
+# the same evidence: the exact successful profile steps, unchanged profile and
+# toolchain, intact TRX and numeric-policy evidence, the configured review
+# policy with unchanged attestation/report/standard files re-admitted against
+# the receipt identity, and executed evidence for every new truth claim.
+function Assert-PublishableReceipt($Receipt) {
+    if ($Receipt.schemaVersion -ne 'buk.validation-receipt.v2' -or $Receipt.result -ne 'passed') { throw 'publication requires a successful reviewed v2 receipt' }
+    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
+    $selectedProfile = $profiles.profiles.($Receipt.profile)
+    if (-not $selectedProfile -or $selectedProfile.implemented -ne $true -or
+        (Get-JsonIdentity @($Receipt.executedStepIds)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps)) -or
+        @($Receipt.results).Count -ne @($selectedProfile.rootSteps).Count -or
+        @($Receipt.results | Where-Object result -NE 'passed').Count -gt 0 -or
+        (Get-JsonIdentity @($Receipt.results.step)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps))) { throw 'receipt does not contain the exact successful profile steps' }
+    if ($Receipt.profileIdentity -ne (Get-JsonIdentity $profiles.profiles.($Receipt.profile))) { throw 'receipt profile changed' }
+    if ($Receipt.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
+    Assert-ReceiptTestEvidence $Receipt.results
+    Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity
+    Assert-ReviewPolicyMode $Receipt.review $profiles
+    Assert-ReviewFiles $Receipt.review
+    $null = Read-PublicationEvidence $Receipt.review.attestation $Receipt.profile $Receipt
+    Assert-TruthEvidence $Receipt $Receipt.review $Receipt.results
+}
+
 function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) {
     if (-not $ReceiptPath -or -not $CommitMessage) { throw 'publish requires -Receipt <S3 JSON> -Message <commit message>' }
     $receipt = Read-Json $ReceiptPath
-    if ($receipt.schemaVersion -ne 'buk.validation-receipt.v2' -or $receipt.result -ne 'passed') { throw 'publish requires a successful reviewed v2 receipt' }
-    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
-    $selectedProfile = $profiles.profiles.($receipt.profile)
-    if (-not $selectedProfile -or $selectedProfile.implemented -ne $true -or
-        (Get-JsonIdentity @($receipt.executedStepIds)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps)) -or
-        @($receipt.results).Count -ne @($selectedProfile.rootSteps).Count -or
-        @($receipt.results | Where-Object result -NE 'passed').Count -gt 0 -or
-        (Get-JsonIdentity @($receipt.results.step)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps))) { throw 'receipt does not contain the exact successful profile steps' }
-    if ($receipt.profileIdentity -ne (Get-JsonIdentity $profiles.profiles.($receipt.profile))) { throw 'receipt profile changed' }
-    if ($receipt.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
-    Assert-ReceiptTestEvidence $receipt.results
-    Assert-ReceiptNumericPolicyEvidence $receipt.profile $receipt.results $receipt.baseIdentity
-    Assert-ReviewPolicyMode $receipt.review $profiles
-    Assert-ReviewFiles $receipt.review
-    $null = Read-PublicationEvidence $receipt.review.attestation $receipt.profile $receipt
-    Assert-TruthEvidence $receipt $receipt.review $receipt.results
-    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'publication requires local main' }
-    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
-        $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
-        if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
-    }
+    Assert-PublishableReceipt $receipt
+    if ((Get-CurrentBranch) -cne 'main') { throw 'publication requires local main' }
+    Assert-NoUnfinishedGitOperation
     $current = Get-HarnessIdentity
     if ($current.trackedContentDigest -ne $receipt.trackedContentDigest -or $current.treeIdentity -ne $receipt.treeIdentity) { throw 'publication content differs from reviewed receipt' }
     $head = $current.baseIdentity
@@ -972,9 +1035,7 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
         $tree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
         if ($parent -ne $receipt.baseIdentity -or $tree -ne $receipt.treeIdentity) { throw 'HEAD is neither receipt base nor its exact publication commit' }
     }
-    $fetchUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--all', 'origin')).Trim().Split("`n"))
-    $pushUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--push', '--all', 'origin')).Trim().Split("`n"))
-    if ($fetchUrls.Count -ne 1 -or $pushUrls.Count -ne 1 -or $fetchUrls[0] -cne $pushUrls[0]) { throw 'publication requires one identical origin fetch/push destination; reconcile distinct URLs explicitly before publication' }
+    Assert-SingleOriginDestination 'publication requires one identical origin fetch/push destination; reconcile distinct URLs explicitly before publication'
     $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
     $remote = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
     if ($remote -eq $head -and $isRetry) { Write-Host "PUBLISHED $head (already remote)"; return }
@@ -997,6 +1058,181 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     catch { throw "local reviewed commit $head is preserved; publication is unconfirmed. Retry publish with the same receipt after resolving the transport/remote condition. $($_.Exception.Message)" }
     Write-Host "PUBLISHED $head"
 }
+
+# Validated slice-branch landing: a validated fast-forward of origin/main to the
+# committed slice is publication. It requires a clean named non-main branch whose
+# merge-base with freshly fetched origin/main is the receipt base and equals
+# origin/main, HEAD^{tree} equal to the receipt tree, the receipt digest, and the
+# same receipt checks as publish. It pushes the branch ref (so a pull request for
+# it is marked merged) and then HEAD to main, never forcing either, and confirms
+# the remote tip. A retry after an unconfirmed push reports the existing landing.
+function Invoke-SliceLand([string] $ReceiptPath) {
+    if (-not $ReceiptPath) { throw 'land requires -Receipt <S3 JSON>' }
+    $receipt = Read-Json $ReceiptPath
+    $branch = Get-CurrentBranch
+    if (-not $branch) { throw 'land requires a named slice branch; detached HEAD cannot be landed' }
+    if ($branch -ieq 'main') { throw 'land requires a slice branch, not main; publish local main candidates with publish' }
+    Assert-NoUnfinishedGitOperation
+    if (-not (Test-CleanWorktree)) { throw 'land requires a clean worktree; commit the complete reviewed slice first' }
+    Assert-SingleOriginDestination 'land requires one identical origin fetch/push destination; reconcile distinct URLs explicitly before landing'
+    $remote = Update-OriginMain
+    $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    $headTree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+    if ($remote -eq $head) {
+        if ($headTree -ne $receipt.treeIdentity -or (Get-TrackedContentDigest) -ne $receipt.trackedContentDigest -or
+            -not (Test-GitReference "$($receipt.baseIdentity)^{commit}") -or
+            (Invoke-HarnessGit @('merge-base', 'HEAD', $receipt.baseIdentity)).Trim() -ne $receipt.baseIdentity) {
+            throw 'origin/main already equals HEAD, but HEAD is not the reviewed receipt candidate'
+        }
+        Write-Host "LANDED $head (already remote)"
+        return
+    }
+    if ($receipt.baseIdentity -ne $remote) {
+        throw "origin/main advanced to $remote since receipt base $($receipt.baseIdentity); rebase the slice onto origin/main, repeat the tier-appropriate review for the rebased candidate, revalidate, then land the new receipt (never force)"
+    }
+    if ((Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim() -ne $remote) { throw 'land requires HEAD to descend from origin/main (fast-forward only)' }
+    if ($headTree -ne $receipt.treeIdentity) { throw 'landing tree differs from the reviewed receipt tree' }
+    if ((Get-TrackedContentDigest) -ne $receipt.trackedContentDigest) { throw 'landing content differs from the reviewed receipt' }
+    Assert-PublishableReceipt $receipt
+    # Receipt verification can execute the compiler; the candidate must be unchanged.
+    Assert-SameIdentity $receipt (Get-CandidateIdentity)
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $head) { throw 'HEAD moved during landing verification' }
+    try { $null = Invoke-HarnessGit @('push', 'origin', "${head}:refs/heads/$branch") }
+    catch { throw "the slice branch push was rejected, so main was not updated. If the branch was rebased, update it explicitly (git push --force-with-lease origin HEAD:refs/heads/$branch) and retry land. $($_.Exception.Message)" }
+    try {
+        $null = Invoke-HarnessGit @('push', 'origin', "${head}:refs/heads/main")
+        $remoteTip = (Invoke-HarnessGit @('ls-remote', '--exit-code', 'origin', 'refs/heads/main')).Split("`t")[0].Trim()
+        if ($remoteTip -ne $head) { throw 'remote tip does not equal the landed commit' }
+    }
+    catch { throw "landing of $head is unconfirmed. Retry land with the same receipt after resolving the transport/remote condition. $($_.Exception.Message)" }
+    Write-Host "LANDED $head on origin/main from $branch; update local main with sync from the main checkout"
+}
+
+# Creates <parent-of-repo>/Buk-worktrees/<id> on a new slice/<id> branch at the
+# freshly fetched origin/main and records .buk/slice.json there.
+function Invoke-SliceStart([string] $Id, [string] $WorktreeParent) {
+    if (-not $Id -or $Id -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' -or $Id.EndsWith('.') -or $Id.Contains('..') -or $Id.EndsWith('.lock')) {
+        throw 'slice-start requires -SliceId <ID> of letters, digits, dot, dash or underscore (for example S21)'
+    }
+    $lower = $Id.ToLowerInvariant()
+    $branch = "slice/$lower"
+    if (-not $WorktreeParent) { $WorktreeParent = Join-Path (Split-Path -Parent $script:RepositoryRoot) 'Buk-worktrees' }
+    $directory = [IO.Path]::GetFullPath((Join-Path $WorktreeParent $lower))
+    if (Test-Path -LiteralPath $directory) { throw "slice worktree directory already exists: $directory" }
+    if (Test-GitReference "refs/heads/$branch") { throw "slice branch already exists: $branch" }
+    Assert-SingleOriginDestination 'slice-start requires one identical origin fetch/push destination'
+    $base = Update-OriginMain
+    New-Item -ItemType Directory -Force -Path $WorktreeParent | Out-Null
+    $null = Invoke-HarnessGit @('worktree', 'add', '--no-track', '-b', $branch, $directory, $base)
+    $record = [ordered]@{
+        schemaVersion = 'buk.slice.v1'; id = $Id; branch = $branch; base = $base
+        createdUtc = [DateTimeOffset]::UtcNow.ToString('O'); spec = "roadmap/slices/$Id.md"
+    }
+    Write-HarnessJson (Join-Path $directory '.buk/slice.json') $record
+    Write-Host "SLICE $Id started: $directory on $branch at origin/main $base"
+    if (-not (Test-Path -LiteralPath (Join-Path $directory $record.spec))) { Write-Host "  note: spec $($record.spec) is not on origin/main yet" }
+    Write-Host '  next:'
+    Write-Host "    cd `"$directory`""
+    Write-Host '    pwsh ./tools/buk.ps1 context'
+    Write-Host '    (implement; commit on the slice branch; test -Affected; build)'
+    Write-Host '    pwsh ./tools/buk.ps1 slice-pr'
+    Write-Host '    pwsh ./tools/buk.ps1 identity   # freeze, then tiered review'
+    Write-Host "    pwsh ./tools/buk.ps1 validate -Profile <profile> -ReviewReport .buk/reviews/$lower/review.json"
+    Write-Host '    pwsh ./tools/buk.ps1 land -Receipt <receipt printed by validate>'
+    return $record
+}
+
+# Changed paths of the current work against merge-base(HEAD, origin/main),
+# including uncommitted, staged, untracked (unignored) and deleted paths.
+function Get-BranchChangedPaths {
+    $remote = Get-OriginMainTip
+    if (-not $remote) { throw 'changed-path analysis requires refs/remotes/origin/main; run git fetch origin main (or context -Fetch)' }
+    $base = (Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim()
+    $tree = Get-ProspectiveTree
+    $paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $base, $tree)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+    return [ordered]@{ remoteMain = $remote; base = $base; tree = $tree; paths = $paths }
+}
+
+# Slice identity for PR/context: .buk/slice.json when it names this branch,
+# otherwise the suffix of a slice/<id> branch; $null for other branches.
+function Get-ActiveSlice([string] $Branch = (Get-CurrentBranch)) {
+    $recordPath = Join-Path $script:RepositoryRoot '.buk/slice.json'
+    if (Test-Path -LiteralPath $recordPath -PathType Leaf) {
+        $record = Read-Json $recordPath
+        if ($record.schemaVersion -ceq 'buk.slice.v1' -and $record.branch -ceq $Branch) { return $record }
+    }
+    if ($Branch -cmatch '^slice/(?<id>.+)$') {
+        return [pscustomobject]@{ schemaVersion = 'buk.slice.v1'; id = $Matches.id; branch = $Branch; base = $null; createdUtc = $null; spec = "roadmap/slices/$($Matches.id).md" }
+    }
+    return $null
+}
+
+function Get-FirstMarkdownHeading([string] $Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    # ReadAllLines closes the file; an abandoned ReadLines enumerator keeps it open.
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^ {0,3}#{1,6}[ \t]+(?<text>.+?)[ \t#]*$') { return $Matches.text.Trim() }
+    }
+    return $null
+}
+
+# Push and draft-PR plan for the current slice branch; slice-pr executes it or,
+# with -DryRun, only prints it.
+function Get-SlicePullRequestPlan {
+    $branch = Get-CurrentBranch
+    if (-not $branch -or $branch -ieq 'main') { throw 'slice-pr requires a slice branch (see slice-start); main is published with land/publish' }
+    $slice = Get-ActiveSlice $branch
+    $id = if ($slice) { $slice.id } else { $branch }
+    $spec = if ($slice) { $slice.spec } else { $null }
+    $heading = if ($spec) { Get-FirstMarkdownHeading (Join-Path $script:RepositoryRoot $spec) } else { $null }
+    $title = if (-not $heading) { $id } elseif ($heading.StartsWith($id, [StringComparison]::OrdinalIgnoreCase)) { $heading } else { "${id}: $heading" }
+    $changes = Get-BranchChangedPaths
+    $tier = Get-ReviewTier $changes.paths
+    $reviewers = switch ($tier) { 'A' { 'one independent reviewer' } 'B' { 'one independent reviewer plus the mid-slice adversarial pre-review' } default { 'three independent reviewers on distinct surfaces' } }
+    $body = @(
+        "Slice: $id",
+        "Spec: $(if ($spec) { $spec } else { '(none recorded)' })",
+        "Review tier: $tier ($reviewers; computed from $($changes.paths.Count) changed paths vs merge-base $($changes.base))",
+        '',
+        'Landing checklist (validated land of this branch is publication):',
+        '- [ ] Spec acceptance implemented; canonical owners and status ledgers updated',
+        '- [ ] test -Affected and focused tests pass',
+        "- [ ] Tier $tier review attestation with zero unresolved confirmed findings",
+        '- [ ] validate (S3) receipt for the frozen identity',
+        '- [ ] land -Receipt <receipt> (fast-forward origin/main; never force)'
+    ) -join "`n"
+    $bodyPath = Join-Path $script:RepositoryRoot ('.buk/pr/' + ($branch -replace '[^A-Za-z0-9._-]', '-') + '.md')
+    return [ordered]@{
+        branch = $branch; id = $id; spec = $spec; title = $title; tier = $tier; body = $body; bodyPath = $bodyPath
+        push = @('push', '-u', 'origin', $branch)
+        view = @('pr', 'view', $branch, '--json', 'url', '--jq', '.url')
+        create = @('pr', 'create', '--draft', '--base', 'main', '--head', $branch, '--title', $title, '--body-file', $bodyPath)
+    }
+}
+
+function Invoke-SlicePullRequest([switch] $DryRun) {
+    if (-not $DryRun -and -not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'slice-pr requires the GitHub CLI (gh); install and authenticate it, or use -DryRun' }
+    $plan = Get-SlicePullRequestPlan
+    if ($DryRun) {
+        Write-Host "DRY-RUN git $($plan.push -join ' ')"
+        Write-Host "DRY-RUN gh $($plan.view -join ' ')"
+        Write-Host "DRY-RUN gh $(@($plan.create | ForEach-Object { if ($_ -match '\s') { "'$_'" } else { $_ } }) -join ' ')"
+        Write-Host "DRY-RUN body ($($plan.bodyPath)):"
+        Write-Host $plan.body
+        return $plan
+    }
+    Assert-SingleOriginDestination 'slice-pr requires one identical origin fetch/push destination'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $plan.bodyPath) | Out-Null
+    [IO.File]::WriteAllText($plan.bodyPath, $plan.body, [Text.UTF8Encoding]::new($false))
+    $null = Invoke-HarnessGit $plan.push
+    $existing = & gh @($plan.view) 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$existing".Trim()) { Write-Host "PR $("$existing".Trim()) (already open for $($plan.branch))"; return $plan }
+    $created = & gh @($plan.create)
+    if ($LASTEXITCODE -ne 0) { throw "gh pr create failed with exit $LASTEXITCODE" }
+    Write-Host "PR $("$created".Trim()) (draft, $($plan.title))"
+    return $plan
+}
+
 
 function Assert-HarnessRejects([string] $Name, [string] $Expected, [scriptblock] $Action) {
     $reason = $null
@@ -1136,6 +1372,133 @@ function Test-TieredReviewFixture([string] $Root, [string] $ReviewDirectory, [st
     }
     finally { [IO.File]::WriteAllBytes($ProfilePath, $profilesBytes) }
     Write-Host 'PASS tiered-review: classification, tier floor, reviewer counts, pre-review and policy dispatch'
+}
+
+function Get-RemoteReference([string] $Reference) {
+    $line = (Invoke-HarnessGit @('ls-remote', 'origin', $Reference)).Trim()
+    if (-not $line) { return $null }
+    return $line.Split("`t")[0].Trim()
+}
+
+# Branch-flow self-test on the fixture repository and its bare origin: slice
+# identity, land refusals (main, detached, dirty, unfinished operation, distinct
+# push URL, changed tree, advanced origin, diverged branch ref), fast-forward
+# landing with branch push and retry, then slice-start and the slice-pr plan.
+function Test-SliceFlowFixture([string] $Root, [string] $GeneratedParent, [scriptblock] $MakeReceipt) {
+    $mainHead = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    if (-not (Test-CleanWorktree) -or (Update-OriginMain) -ne $mainHead) { throw 'slice-flow fixture requires a clean published main' }
+    $placeholder = Join-Path $Root '.buk/land-placeholder.json'
+    Write-HarnessJson $placeholder ([ordered]@{ schemaVersion = 'placeholder' })
+    Assert-HarnessRejects 'land on main' 'not main' { Invoke-SliceLand $placeholder }
+    if ($null -ne (Get-SliceBranchContext)) { throw 'local main was treated as a slice branch' }
+    $null = Invoke-HarnessGit @('checkout', '--detach', 'HEAD')
+    Assert-HarnessRejects 'land detached' 'detached HEAD' { Invoke-SliceLand $placeholder }
+    if ($null -ne (Get-SliceBranchContext)) { throw 'detached HEAD was treated as a slice branch' }
+    $null = Invoke-HarnessGit @('checkout', 'main')
+
+    $branch = 'slice/land-fixture'
+    $landPath = Join-Path $Root 'land-fixture.txt'
+    $null = Invoke-HarnessGit @('checkout', '-b', $branch)
+    [IO.File]::WriteAllText($landPath, 'first landing')
+    $null = Invoke-HarnessGit @('add', 'land-fixture.txt')
+    $null = Invoke-HarnessGit @('commit', '-m', 'Land fixture')
+    $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    $identity = Get-CandidateIdentity -Fetch
+    if ($identity.baseIdentity -ne $mainHead -or $identity.treeIdentity -ne (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -or
+        @(Get-ReviewChangedPaths $identity) -join ',' -cne 'land-fixture.txt') { throw 'clean slice branch identity is not its committed diff against origin/main' }
+    if ((Get-HarnessIdentity).baseIdentity -ne $head) { throw 'Get-HarnessIdentity changed behavior on a slice branch' }
+    [IO.File]::WriteAllText($landPath, 'uncommitted')
+    if ((Get-CandidateIdentity).baseIdentity -ne $head) { throw 'dirty slice branch did not keep the worktree candidate' }
+    [IO.File]::WriteAllText($landPath, 'first landing')
+    $receiptPath = & $MakeReceipt $identity
+
+    $dirtyPath = Join-Path $Root 'land-dirty.txt'
+    [IO.File]::WriteAllText($dirtyPath, 'dirty')
+    Assert-HarnessRejects 'land dirty worktree' 'clean worktree' { Invoke-SliceLand $receiptPath }
+    Remove-Item -LiteralPath $dirtyPath
+    $mergeHead = Join-Path $Root '.git/MERGE_HEAD'
+    [IO.File]::WriteAllText($mergeHead, $head)
+    Assert-HarnessRejects 'land unfinished merge' 'unfinished Git operation: MERGE_HEAD' { Invoke-SliceLand $receiptPath }
+    Remove-Item -LiteralPath $mergeHead
+    $remoteUrl = (Invoke-HarnessGit @('remote', 'get-url', 'origin')).Trim()
+    $null = Invoke-HarnessGit @('config', 'remote.origin.pushurl', ($remoteUrl + '-other'))
+    Assert-HarnessRejects 'land distinct push destination' 'one identical origin' { Invoke-SliceLand $receiptPath }
+    $null = Invoke-HarnessGit @('config', '--unset', 'remote.origin.pushurl')
+    [IO.File]::WriteAllText($landPath, 'unreviewed follow-up')
+    $null = Invoke-HarnessGit @('commit', '-am', 'Unreviewed follow-up')
+    Assert-HarnessRejects 'land changed tree' 'landing tree differs' { Invoke-SliceLand $receiptPath }
+    $null = Invoke-HarnessGit @('reset', '--hard', $head)
+    if ((Get-RemoteReference 'refs/heads/main') -ne $mainHead) { throw 'a refused land updated origin/main' }
+
+    Invoke-SliceLand $receiptPath
+    if ((Get-RemoteReference 'refs/heads/main') -ne $head -or (Get-RemoteReference "refs/heads/$branch") -ne $head) { throw 'land did not fast-forward origin/main and push the slice branch' }
+    Invoke-SliceLand $receiptPath
+
+    [IO.File]::WriteAllText($landPath, 'second landing')
+    $null = Invoke-HarnessGit @('commit', '-am', 'Second land fixture')
+    $null = Invoke-HarnessGit @('push', 'origin', "HEAD:refs/heads/$branch")
+    $receiptPath = & $MakeReceipt (Get-CandidateIdentity -Fetch)
+    $remoteTree = (Invoke-HarnessGit @('rev-parse', "$head^{tree}")).Trim()
+    $foreign = (Invoke-HarnessGit @('commit-tree', $remoteTree, '-p', $head, '-m', 'Remote advancement fixture')).Trim()
+    $null = Invoke-HarnessGit @('push', 'origin', "${foreign}:refs/heads/main")
+    Assert-HarnessRejects 'land after origin advanced' 'origin/main advanced' { Invoke-SliceLand $receiptPath }
+    if ((Get-RemoteReference 'refs/heads/main') -ne $foreign) { throw 'land overwrote an advanced origin/main' }
+
+    # Rebase equivalent: the reviewed change re-applied on the advanced tip.
+    $null = Invoke-HarnessGit @('reset', '--hard', $foreign)
+    [IO.File]::WriteAllText($landPath, 'second landing')
+    $null = Invoke-HarnessGit @('commit', '-am', 'Rebased second land fixture')
+    $rebased = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    $receiptPath = & $MakeReceipt (Get-CandidateIdentity -Fetch)
+    Assert-HarnessRejects 'land diverged branch ref' 'slice branch push was rejected' { Invoke-SliceLand $receiptPath }
+    if ((Get-RemoteReference 'refs/heads/main') -ne $foreign) { throw 'a rejected branch push still updated origin/main' }
+    $null = Invoke-HarnessGit @('push', "--force-with-lease=refs/heads/${branch}", 'origin', "HEAD:refs/heads/$branch")
+    Invoke-SliceLand $receiptPath
+    if ((Get-RemoteReference 'refs/heads/main') -ne $rebased) { throw 'rebased slice did not land' }
+    $null = Invoke-HarnessGit @('checkout', 'main')
+    $null = Invoke-HarnessGit @('merge', '--ff-only', 'refs/remotes/origin/main')
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $rebased -or -not (Test-CleanWorktree)) { throw 'fixture main did not return to the landed tip' }
+
+    $slicesParent = Join-Path $GeneratedParent ('buk-harness-slices-' + [guid]::NewGuid().ToString('N'))
+    $sliceRoot = Join-Path $slicesParent 's99-fixture'
+    try {
+        foreach ($bad in @('', 'bad/id', '-flag', 'dots..id', 'name.lock')) {
+            Assert-HarnessRejects "slice-start id '$bad'" 'requires -SliceId' { Invoke-SliceStart $bad $slicesParent }
+        }
+        $record = Invoke-SliceStart 'S99-Fixture' $slicesParent
+        $recorded = Read-Json (Join-Path $sliceRoot '.buk/slice.json')
+        if ($record.branch -cne 'slice/s99-fixture' -or $recorded.schemaVersion -cne 'buk.slice.v1' -or $recorded.id -cne 'S99-Fixture' -or
+            $recorded.base -ne $rebased -or $recorded.spec -cne 'roadmap/slices/S99-Fixture.md' -or
+            (Invoke-HarnessGit @('rev-parse', 'HEAD') -Root $sliceRoot).Trim() -ne $rebased -or
+            (Invoke-HarnessGit @('branch', '--show-current') -Root $sliceRoot).Trim() -cne 'slice/s99-fixture') { throw 'slice-start did not create the recorded worktree branch at origin/main' }
+        Assert-HarnessRejects 'slice-start existing branch' 'slice branch already exists' { Invoke-SliceStart 'S99-Fixture' (Join-Path $slicesParent 'elsewhere') }
+        New-Item -ItemType Directory -Path (Join-Path $slicesParent 's98-fixture') | Out-Null
+        Assert-HarnessRejects 'slice-start existing directory' 'directory already exists' { Invoke-SliceStart 'S98-Fixture' $slicesParent }
+        if (Test-GitReference 'refs/heads/slice/s98-fixture') { throw 'refused slice-start created a branch' }
+        Assert-HarnessRejects 'slice-pr on main' 'requires a slice branch' { Invoke-SlicePullRequest -DryRun }
+        $script:RepositoryRoot = $sliceRoot
+        try {
+            New-Item -ItemType Directory -Force -Path (Join-Path $sliceRoot 'roadmap/slices') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $sliceRoot 'roadmap/slices/S99-Fixture.md'), "Intro`n# S99-Fixture: Fixture slice`n## Later`n")
+            $plan = Invoke-SlicePullRequest -DryRun
+            if ($plan.title -cne 'S99-Fixture: Fixture slice' -or $plan.tier -cne 'A' -or $plan.body -notmatch 'Review tier: A' -or
+                $plan.body -notmatch 'roadmap/slices/S99-Fixture\.md' -or ($plan.push -join ' ') -cne 'push -u origin slice/s99-fixture' -or
+                ($plan.create[0..6] -join ' ') -cne 'pr create --draft --base main --head slice/s99-fixture' -or
+                $plan.create[7] -cne '--title' -or $plan.create[8] -cne $plan.title) { throw 'slice-pr dry-run plan is wrong' }
+            if (Test-Path -LiteralPath $plan.bodyPath) { throw 'slice-pr dry run wrote files' }
+            [IO.File]::WriteAllText((Join-Path $sliceRoot 'roadmap/slices/S99-Fixture.md'), "# Fixture heading`n")
+            New-Item -ItemType Directory -Force -Path (Join-Path $sliceRoot 'src/Buk.Codegen') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $sliceRoot 'src/Buk.Codegen/Fixture.fs'), 'module Fixture')
+            $plan = Invoke-SlicePullRequest -DryRun
+            if ($plan.title -cne 'S99-Fixture: Fixture heading' -or $plan.tier -cne 'C') { throw 'slice-pr plan did not follow the spec heading and changed-tree tier' }
+        }
+        finally { $script:RepositoryRoot = $Root }
+    }
+    finally {
+        try { $null = Invoke-HarnessGit @('worktree', 'remove', '--force', $sliceRoot) } catch { }
+        if (Test-Path -LiteralPath $slicesParent) { Remove-GeneratedDirectory $slicesParent $GeneratedParent 'buk-harness-slices-*' }
+    }
+    Write-Host 'PASS slice-flow: slice identity, land refusals, fast-forward landing, retry, slice-start and slice-pr plan'
 }
 
 function Test-HarnessState([switch] $WithCompiler) {
@@ -1495,7 +1858,8 @@ function Test-HarnessState([switch] $WithCompiler) {
         Assert-HarnessRejects 'receipt review mode consistency' 'does not match configured policy' { Assert-ReviewPolicyMode $deferredEvidence $policyProfiles }
         foreach ($id in 1..3) { [IO.File]::WriteAllText((Join-Path $reviewDirectory "$id.md"), 'Synthetic harness fixture; not compiler evidence.') }
         $makeReview = {
-            $identity = Get-HarnessIdentity
+            param($identity)
+            if ($null -eq $identity) { $identity = Get-HarnessIdentity }
             $reviewPath = Join-Path $reviewDirectory 'review.json'
             $fixturePaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
             $reviewValue = [ordered]@{
@@ -1514,8 +1878,9 @@ function Test-HarnessState([switch] $WithCompiler) {
             return $reviewPath
         }
         $makeReceipt = {
-            $identity = Get-HarnessIdentity
-            $reviewPath = & $makeReview
+            param($identity)
+            if ($null -eq $identity) { $identity = Get-HarnessIdentity }
+            $reviewPath = & $makeReview $identity
             $review = Read-ReviewEvidence $reviewPath 'foundation' $identity
             $profile = (Read-Json (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')).profiles.foundation
             $receipt = [ordered]@{
@@ -1671,6 +2036,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         Remove-Item -LiteralPath $hookPath
         Invoke-ReviewedPublish $receiptPath 'Retry must preserve original commit'
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $preserved) { throw 'publish retry created a different commit' }
+        Test-SliceFlowFixture $temporaryRoot $generatedParent $makeReceipt
         if ($WithCompiler) {
             $script:RepositoryRoot = $originalRoot
             try {
