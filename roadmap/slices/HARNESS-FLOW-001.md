@@ -8,7 +8,7 @@
 | Unblocks | HARNESS-HARDEN-001, HARNESS-TRAIN-001 |
 | Decisions | W1, W2, W3; the harness-flow entry of the decision log |
 | Profile | foundation |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
