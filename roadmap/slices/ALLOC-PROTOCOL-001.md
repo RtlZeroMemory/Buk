@@ -43,7 +43,10 @@ are compiler identities, so no Std type can be an allocator.
 - Capability construction from any conformance's witness table, and the
   verifier rules that keep the capability unforgeable.
 - `AllocError` becomes an authenticated Std type in the semantic-support
-  family; reclassify `buk.builtin/AllocError` (SB13) with its evidence.
+  family, and the Kernel declaration of `Allocator` replaces the builtin type
+  identity; reclassify `buk.builtin/Allocator` and `buk.builtin/AllocError`
+  (SB13) with their evidence. The protocol identity `buk.protocol/Allocator`
+  and the capability ABI stay (permanent substrate).
 - Migrate every first-party mention of the builtin identities.
 
 ## Out of scope

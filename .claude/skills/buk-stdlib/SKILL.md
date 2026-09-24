@@ -22,7 +22,7 @@ Current rules to remember:
 - **Every Std change adds corpus cases** (`buk-corpus` skill). Promote a ledger
   state only with passing evidence.
 - **Std program (SB1–SB15).** Follow `std/package-architecture.md` (package
-  chain, no re-exports). SB6: no exported placeholders, no exported `extern`
+  chain, no re-exports). SB6/SB6a: no exported placeholders (no-op behavior; `@trusted` bridge stubs that the compiler lowers are not placeholders), no exported `extern`
   outside `Std.Sys.Win32`/`Std.Sys.Posix`, no public fields on guard or
   resource types, honest ledger rows. SB8: a stand-in for an unimplemented
   feature goes on the owning slice's adoption list, not in a TODO comment, and

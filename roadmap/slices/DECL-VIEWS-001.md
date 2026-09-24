@@ -36,9 +36,11 @@ representation causes no API churn (SB11 phase 1).
 ## Scope
 
 - `@builtin_representation(<name>)`: a compiler-known structural attribute on
-  a Kernel type declaration that binds the declaration to a compiler-owned
-  representation. It is admitted only in the authenticated Kernel package, and
-  one representation has exactly one declaration.
+  a Std type declaration that binds the declaration to a compiler-owned
+  representation. It is admitted only in the authenticated Std package that owns
+  the representation (Std.Kernel for the views; Std.Memory for the containers,
+  from DECL-CONTAINERS-001), and one representation has exactly one
+  declaration.
 - Declarations in Std.Kernel for StringView, Span and MutableSpan with every
   method that the binder resolves by spelling today. Methods that need the
   machine (length, pointer, trusted construction such as
@@ -72,13 +74,18 @@ representation causes no API churn (SB11 phase 1).
   `GetChecked`) is never selected for a StringView or Span receiver, and a
   StringView receiver never selects a user function (regressions for the
   name-hijack class).
-- `@builtin_representation` outside Std.Kernel, or twice for one
-  representation, is rejected with a user diagnostic.
+- `@builtin_representation` outside the authenticated Std owner of that
+  representation, or twice for one representation, is rejected with a user
+  diagnostic.
 - Every existing view operation keeps its behavior; the full suite passes
   unchanged apart from the deleted spelling-dispatch tests.
 - A source-free consumer calls view methods through the Kernel bundle.
 - The primitives ledger shows the three identities in the new class with
   passing hostile evidence.
+- Numeric-policy session imports are recorded before and after (SB15). If the
+  slice would take the session above 85% of the import limit, it stops and
+  waits for the capacity rule's prerequisites (CAPSULE-PRIVATE-DISPATCH-001 and
+  the import-once part of COMPILER-CACHE-001).
 
 ## Tests
 
@@ -95,7 +102,8 @@ and `String`'s text operations forward to the view methods.
 - `TextEquals`, `TextContains`, `TextStartsWith` (Std.Kernel) and their callers
   in Std.Memory: replaced by methods here.
 - `String.ToOwned(value: StringView, in:)` (Std.Memory), a static stand-in for
-  `view.ToOwned(in:)`: becomes the `ToOwned` conformance of StringView here.
+  `view.ToOwned(in:)`: becomes the `ToOwned` conformance of StringView here
+  (the one owner of that conversion; STRING-001 only uses it).
 
 ## Documents and ledgers to update
 

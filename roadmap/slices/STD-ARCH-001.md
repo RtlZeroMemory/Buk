@@ -6,7 +6,7 @@
 | Minimum review tier | C (`std/` and `language/` documents, `status/compiler-primitives.json`) |
 | Depends on | TEXT-001, MODULES-001 (their review residuals are folded in) |
 | Unblocks | STD-KERNEL-001, lane M, and the ordering of lanes G, C, S and H below |
-| Decisions | SB1–SB15 (recorded here), T4 (figure corrected) |
+| Decisions | SB1–SB15 (recorded here), SB6a (proposed correction from review), T4 (figure corrected) |
 | Profile | stdlib-core |
 | Status | landed |
 

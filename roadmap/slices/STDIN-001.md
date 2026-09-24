@@ -6,7 +6,7 @@
 | Minimum review tier | C (`lib/Std.Sys.*`) |
 | Depends on | none across lanes |
 | Unblocks | FLAGSHIP-001 reading from a pipe; interactive tools |
-| Decisions | D9, SB4, SB7 |
+| Decisions | D9, SB3, SB4 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -20,15 +20,17 @@ and as lines of text, on Windows and Linux.
 The flagship needs to read piped input, and Std has only console output today
 (`Std.Sys.Console` exports writers only). This is the first slice of lane M
 because it has no cross-lane prerequisite; STD-SYS-001 later moves its externs
-into the ABI base packages with everything else (SB7).
+into the ABI base packages with everything else (SB3, SB4).
 
 ## Scope
 
 - `Std.Sys.Console` reads from the standard input handle (Windows `ReadFile` on
   the standard input handle; POSIX `read` on descriptor 0).
 - Std.Platform: an explicit `StandardInput` value (no ambient global, D9) that
-  implements the Std.IO `Reader` protocol, plus a line reader that yields
-  `StringView` lines into a caller-supplied buffer or `in:` storage.
+  implements the Std.IO `Reader` protocol, plus a line reader that yields byte
+  lines (`Span[u8]`) into a caller-supplied buffer or `in:` storage. Text lines
+  (`StringView`) need checked UTF-8 admission and come with UNICODE-001's Std
+  use; this slice writes no UTF-8 validator and asserts no validity.
 - End of input, short reads and a closed input handle are reported honestly.
 
 ## Out of scope
@@ -40,6 +42,7 @@ Terminal modes and raw keyboard input.
 - Piped input is read completely, including a last line without a newline and
   CRLF input on Windows.
 - Empty input reports end of input at once.
+- Bytes that are not valid UTF-8 are returned unchanged as byte lines.
 - The same program behaves the same on Windows and in the Linux lane (SB4).
 
 ## Tests

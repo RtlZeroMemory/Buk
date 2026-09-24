@@ -5,7 +5,7 @@
 | Lane | S |
 | Minimum review tier | B |
 | Depends on | TEXT-001 (landed) |
-| Unblocks | TEXT-DEBUG-001 and the rest of lane S (smaller modules to change), MIGRATE-HEAP-001 (no Kernel→Memory cycle) |
+| Unblocks | TEXT-DEBUG-001 and the rest of lane S (smaller modules to change); DECL-CONTAINERS-001 (no Kernel→Memory cycle once List is declared in Std.Memory) |
 | Decisions | SB2, SB5, SB14, D5, P5 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -20,9 +20,11 @@ today builds and runs identically afterwards.
 
 Kernel is one 1,817-line module and Memory one module. About half of Kernel is
 154 conformance blocks, many repeating one pattern per width pair. Kernel's
-`Iterator.Collect` builds a `List` (`CollectIntoList`), which is a Kernel→Memory
-dependency that blocks MIGRATE-HEAP-001. Every later lane-S slice edits these
-files, so the structure should be settled first.
+`Iterator.Collect` builds a `List` (`CollectIntoList`). List is a compiler
+builtin today, but once DECL-CONTAINERS-001 declares it in Std.Memory that
+becomes a Kernel→Memory cycle, which would also block MIGRATE-HEAP-001.
+Every later lane-S slice edits these files, so the structure should be settled
+first.
 
 ## Scope
 
@@ -38,8 +40,9 @@ files, so the structure should be settled first.
   From, TryFrom and C-bridge conformance families into the generated module
   `Std.Kernel.Scalars`. The generator lives under `tools/` or `lib/` (the
   slice decides) and is run by a harness command; the generated file carries a
-  header naming the generator. The freshness gate is STD-LINT-001's; until it
-  lands, a focused test compares the file with the generator output.
+  header naming the generator. `truth` checks freshness (SB5); STD-LINT-001
+  owns that check, and until it lands a focused test compares the file with the
+  generator output.
 - **FromIterator and Collect (SB2).** `FromIterator[T]` is declared in Kernel.
   `Iterator.Collect[C](take self, in storage)` requires `C: FromIterator[Self.Item]`,
   and List implements `FromIterator` in Std.Memory. The failure contract keeps

@@ -1,4 +1,4 @@
-# STD-PLATFORM-001: honest Platform, Sync and Thread surface
+# STD-PLATFORM-001: honest Platform, Sync, Thread and Runtime surface
 
 | Field | Value |
 | --- | --- |
@@ -6,7 +6,7 @@
 | Minimum review tier | C (Std public API, guard types) |
 | Depends on | STD-SYS-001 |
 | Unblocks | STD-TIME-001, STD-RUNTIME-001 |
-| Decisions | SB3, SB4, SB6, SB14, D5 |
+| Decisions | SB3, SB4, SB6, SB6a, SB14, D5 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -33,13 +33,17 @@ protocol.
 - OsString and Path reuse Memory's text storage owners (SB14).
 - `PathView` and `OsStringView` detach through `ToOwned` conformances;
   delete the static stand-ins and migrate callers, including `dogfood/Rift`.
-- Remove placeholders from the Platform-tier exports (SB6).
+- Remove the SB6a placeholders from the exports: `BlockingExecutor` in
+  Std.Runtime, whose `Run` completes work in place. STD-RUNTIME-001 implements
+  it later. Trusted runtime bridges (`Scope.Spawn`, `RuntimeHost.Run`) are not
+  placeholders and stay.
 - D5 sweep and dead-code removal.
-- Declare the Memory dependency in Platform, Sync and Thread (SB3).
+- Declare the Memory dependency in Platform, Sync, Thread and Runtime (SB3).
 
 ## Out of scope
 
-Runtime (STD-RUNTIME-001); time (STD-TIME-001); standard input (STDIN-001).
+Runtime internals and evidence (STD-RUNTIME-001); time (STD-TIME-001);
+standard input (STDIN-001).
 
 ## Acceptance
 
@@ -47,6 +51,7 @@ Runtime (STD-RUNTIME-001); time (STD-TIME-001); standard input (STDIN-001).
 - Path and OsString round trips (lossless POSIX bytes, Windows code units)
   keep passing, including source-free consumers.
 - The full suite and the Rift black-box corpus pass.
+- `BlockingExecutor` is no longer exported, and no first-party code uses it.
 
 ## Tests
 
@@ -61,10 +66,12 @@ This slice is Std use.
 
 - `Path.ToOwned(view)`, `OsString.ToOwned(view)` static stand-ins.
 - `ThreadScope` public fields.
+- `BlockingExecutor` export (SB6a).
 
 ## Documents and ledgers to update
 
 `std/platform-io.md`, `std/native-threading.md`, `std/synchronization.md`,
+`std/runtime-async.md`,
 `std/foundation-api.md`, `status/stdlib-capabilities.json`.
 
 ## Flagship use

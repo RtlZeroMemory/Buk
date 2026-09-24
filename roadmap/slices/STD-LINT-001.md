@@ -23,12 +23,13 @@ not only by reviewers.
    - no exported `extern` outside the Sys ABI base packages;
    - no public fields on guard or resource types (`@must_drop` or
      `@move_only` owners in the Platform tier and Runtime);
-   - generated-file freshness (`Std.Kernel.Scalars`, SB5);
+   - generated-file freshness (`Std.Kernel.Scalars`, SB5), run inside `truth`
+     as SB5 states;
    - doc comments on exports, phased in per package with a recorded list of
      packages still exempt;
    - the charter's API grammar (canonical verbs, no Try twins, no aliases);
-   - a per-capsule size report for Std bundles (SB15), with the numeric-policy
-     session imports against the limit.
+   - a per-capsule size report for Std bundles (SB15). The session-import
+     trend against the limit is NIGHTLY-001's.
 2. **`bukc fix` and the idiom gate (SB7):** a `bukc fix <buk.toml>` command
    applies the machine-applicable canonical fixes that `bukc facts` reports
    (with a report-only mode), and S3 fails when canonical-fix findings remain

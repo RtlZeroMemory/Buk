@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | RAWSTORAGE-001, HASHMAP-001 (lane order: new containers after the first RawStorage consumer); CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15) |
+| Depends on | RAWSTORAGE-001; follows MIGRATE-HEAP-002 in lane S; CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15; cross-lane, see the roadmap table) |
 | Unblocks | breadth-first work lists, schedulers, top-k selection, dense flag sets |
 | Decisions | SB11, SB15, P5 |
 | Profile | stdlib-core |

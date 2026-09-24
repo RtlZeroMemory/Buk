@@ -38,7 +38,8 @@ intrinsics.
   - `Runes()` (UTF-8 decode) and `AsBytes()`.
 - Owned text (`String`, Std.Memory): String is immutable. It has
   `ByteLength`, `AsView`, `AsBytes`, `Clone` and the view operations above by
-  forwarding to `AsView()`. `StringView.ToOwned(in: storage)` detaches a view.
+  forwarding to `AsView()`. Detaching a view uses `view.ToOwned(in: storage)`,
+  whose conformance DECL-VIEWS-001 owns.
 - Construction (`StringBuilder`, Std.Memory): `Create(capacity, in: storage)`,
   `Append(text)`, `AppendRune(rune)`, `ByteLength`, `AsView`, the consuming
   `Build(take self): String` (no copy) and `Abandon`. There is no `String.Append`.

@@ -102,11 +102,10 @@
       "deShim": {
         "note": "Decision SB13 target disposition, recorded without evidence. classification stays evidence-governed; each removal slice reclassifies its identities when it lands.",
         "dispositions": [
-          {"identities": ["buk.builtin/StringView", "buk.builtin/Span", "buk.builtin/MutableSpan"], "target": "bootstrap-temporary", "removalSlice": "DECL-VIEWS-001", "plan": "Std.Kernel declares the type and every method; the compiler keeps only the representation"},
+          {"identities": ["buk.builtin/StringView", "buk.builtin/Span", "buk.builtin/MutableSpan"], "target": "bootstrap-temporary", "removalSlice": "DECL-VIEWS-001", "plan": "the buk.builtin type identity is replaced by the Std.Kernel declaration, which owns every method; the representation stays compiler-owned through @builtin_representation"},
           {"identities": ["buk.builtin/Box", "buk.builtin/OwnedArray", "buk.builtin/List"], "target": "bootstrap-temporary", "removalSlice": "MIGRATE-HEAP-001", "plan": "declared in Std by DECL-CONTAINERS-001, then implemented in Buk on RawStorage"},
           {"identities": ["buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/Shared", "buk.builtin/Weak"], "target": "bootstrap-temporary", "removalSlice": "MIGRATE-HEAP-002", "plan": "declared in Std by DECL-CONTAINERS-001, then implemented in Buk (inline [Uninit[T]; N]; RawStorage plus Atomic)"},
-          {"identities": ["buk.builtin/AllocError"], "target": "bootstrap-temporary", "removalSlice": "ALLOC-PROTOCOL-001", "plan": "moves to Std.Kernel as an authenticated Std type"},
-          {"identities": ["buk.builtin/Allocator"], "target": "permanent", "removalSlice": null, "plan": "Allocator protocol identity and ABI stay compiler-known; ALLOC-PROTOCOL-001 declares the protocol in Std.Kernel"},
+          {"identities": ["buk.builtin/Allocator", "buk.builtin/AllocError"], "target": "bootstrap-temporary", "removalSlice": "ALLOC-PROTOCOL-001", "plan": "the Std.Kernel declarations replace the builtin type identities (AllocError becomes an authenticated Std type); the protocol identity buk.protocol/Allocator and the capability ABI stay permanent"},
           {"identities": ["buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Atomic"], "target": "permanent", "removalSlice": null, "plan": "permanent substrate"}
         ]
       },
@@ -311,6 +310,12 @@
         }
       }],
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
+      "deShim": {
+        "note": "Decision SB13 target disposition, recorded without evidence. classification stays evidence-governed; each removal slice reclassifies its identities when it lands.",
+        "dispositions": [
+          {"identities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release"], "target": "bootstrap-temporary", "removalSlice": "STD-RUNTIME-001", "plan": "each bridge is retired when its Buk implementation lands (SB11, Era 3)"}
+        ]
+      },
       "removalMilestone": "advanced-concurrency",
       "removalTrigger": "Delete each trusted role when its ordinary Buk plus admitted FFI implementation lands; no compatibility declaration or alternate compiler path remains."
     },

@@ -80,7 +80,7 @@ Scope/Spawn handling and outcome disposition omitted from this fragment:
 ```buk
 let (left, right) = entries.SplitAtMut(mid);
 
-Thread.Scope(
+Scope(
     capacity: 2,
     |scope|
     {

@@ -6,7 +6,7 @@
 | Minimum review tier | C (runtime, trusted bridges) |
 | Depends on | STD-PLATFORM-001; the Era 3 runtime work (waiter queues, multi-worker host) |
 | Unblocks | the Channel surface, Beacon dogfood, removal of trusted runtime bridges |
-| Decisions | SB6, SB11 |
+| Decisions | SB6, SB6a, SB11 |
 | Profile | stdlib-core |
 | Status | queued (Era 3) |
 
@@ -19,9 +19,12 @@ exported Runtime API has executable evidence or is removed from the exports.
 
 At 45a7873 no test references `Channel`, `Sender`, `Receiver`, `Semaphore`,
 `Permit`, `ManualResetSignal`, `DrainSet`, `BlockingExecutor` or
-`ExternalCompleter`. `Scope.Spawn`'s body is `trap`, and
-`BlockingExecutor.Run` completes the work in place instead of running it. SB6
-requires that the public surface does not promise behavior that does not exist.
+`ExternalCompleter`. `BlockingExecutor.Run` completes the work in place
+instead of running it; STD-PLATFORM-001 removes it from the exports (SB6a) and
+this slice implements it. `Scope.Spawn` and `RuntimeHost.Run` are trusted
+runtime bridges: their Std bodies are stubs or source adapters that the compiler
+lowers, and they have native evidence. SB6 requires that the public surface does
+not promise behavior that does not exist.
 
 ## Scope
 
@@ -29,8 +32,7 @@ requires that the public surface does not promise behavior that does not exist.
   and channels.
 - Tests for Channel, Semaphore, Select and Signal: success, cancellation,
   capacity and ownership outcomes.
-- Placeholders (`Scope.Spawn`, `BlockingExecutor`) are either implemented or
-  removed from the exports until they are (SB6).
+- Implement `BlockingExecutor` on a real worker and export it again (SB6a).
 - Retire trusted runtime bridges whose Buk implementation lands (SB11).
 
 ## Out of scope
@@ -54,7 +56,7 @@ This slice is Std use.
 
 ## Adoption list
 
-- `Scope.Spawn` (trap body) and `BlockingExecutor` (in-place completion).
+- `BlockingExecutor` (removed from the exports by STD-PLATFORM-001).
 
 ## Documents and ledgers to update
 

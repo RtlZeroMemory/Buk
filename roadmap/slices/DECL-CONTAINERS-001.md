@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (builtin identity, projection identity, binder dispatch) |
-| Depends on | DECL-VIEWS-001 (the declaration mechanism and ledger class); DEFAULT-WITNESS-IDENTITY-001 (lane order) |
+| Depends on | DECL-VIEWS-001 (the declaration mechanism and ledger class); DEFAULT-WITNESS-IDENTITY-001 (lane order); STD-KERNEL-001 (SB2: Kernel's `Collect` must stop naming `List` before List is declared in Std.Memory; cross-lane, see the roadmap table) |
 | Unblocks | MIGRATE-HEAP-001, MIGRATE-HEAP-002 (the representation swap causes no API churn) |
 | Decisions | SB1, SB11, SB13, P5 |
 | Profile | stdlib-core |
@@ -13,8 +13,9 @@
 ## Goal
 
 `List[T]`, `OwnedArray[T]`, `Box[T]`, `SmallList[T, N]`, `Shared[T]` and
-`Weak[T]` get Std declarations that own their API, marked
-`@builtin_representation(...)` (the DECL-VIEWS-001 mechanism). Their methods
+`Weak[T]` get Std.Memory declarations that own their API, marked
+`@builtin_representation(...)` (the DECL-VIEWS-001 mechanism; Std.Memory is
+the authenticated owner of the container representations, SB1). Their methods
 leave the binder's spelling dispatch. The representation stays compiler-owned
 until MIGRATE-HEAP-001 and MIGRATE-HEAP-002 replace it with Buk code.
 
@@ -45,6 +46,10 @@ container APIs.
 - Name-hijack regressions as in DECL-VIEWS-001, for container receivers.
 - Every existing container operation keeps its behavior and native results.
 - A source-free consumer uses containers through the Std bundles.
+- Numeric-policy session imports are recorded before and after (SB15). If the
+  slice would take the session above 85% of the import limit, it stops and
+  waits for the capacity rule's prerequisites (CAPSULE-PRIVATE-DISPATCH-001 and
+  the import-once part of COMPILER-CACHE-001).
 
 ## Tests
 

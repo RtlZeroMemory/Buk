@@ -119,7 +119,7 @@ Dropping/disappearance is never detach. There is no ordinary safe Detach. A
 narrow unsafe platform detach requires an independently proven lifetime,
 containment, cleanup, TLS, and reclamation owner.
 
-Thread.Scope/Spawn/Join use explicit Thread authority; scope/join project
+`Scope` and `Spawn` (functions of the module `Std.Thread`) and `ThreadHandle.Join` use explicit Thread authority; scope/join project
 Blocking. Suspending runtime code uses a chosen BlockingExecutor boundary;
 work is never silently relocated.
 
@@ -130,7 +130,7 @@ Query identity includes threading platform/trampoline/trap policy and public
 crossing contract; `.bki` never exposes OS handle layout.
 
 ```buk
-match Thread.Spawn(|| Run(take state), in: threads)
+match Spawn(|| Run(take state), in: threads)
 {
     .Started(thread) => match thread.Join()
     {

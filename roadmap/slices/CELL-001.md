@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | C (interior mutability, crossing facts) |
-| Depends on | none across lanes |
+| Depends on | none across lanes; follows QUEUE-001 in lane S; the design gate below may add a compiler prerequisite |
 | Unblocks | counters and caches behind shared views without `Change` authority |
 | Decisions | P5 |
 | Profile | stdlib-core |
@@ -30,6 +30,16 @@ view has to thread `Change` authority through every caller.
 - Crossing facts: neither type may cross a thread or an await in a way the
   doc forbids (negative cases).
 
+## Design gate
+
+How `MutCell.Set(self, value)` mutates through a Look receiver is not settled
+by ordinary Buk today. Options: (a) a new interior-mutability primitive, with
+an irreducibility argument and an entry in `status/compiler-primitives.json`;
+(b) a Std implementation over `RawStorage` and raw pointers inside a reasoned
+`unsafe` block, if the relation model and the backend's Look-parameter
+assumptions keep it sound. How a Std type declares NoSend is part of the same
+gate. Record the choice in the decision log before implementation.
+
 ## Out of scope
 
 Synchronized cells (Std.Sync).
@@ -37,6 +47,7 @@ Synchronized cells (Std.Sync).
 ## Acceptance
 
 - Get/Set through a Look view work; a non-Copy `T` is rejected.
+- Two Look aliases of one cell observe each other's `Set` (no stale copy).
 - Sending a cell to another thread is rejected at compile time.
 
 ## Tests

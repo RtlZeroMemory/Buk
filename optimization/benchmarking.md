@@ -15,7 +15,7 @@ assembly, optional-tool skips, interpretation, and nonclaims.
 Initial runtime kernels cover span sum, mutable add-into aliasing, iterator
 filter/map/fold, typed-failure cold path, arena allocate/reset, and Unicode
 scan. Each has a simple reference and edge cases.
-Measured SIMD/text candidates include ByteSpan equality/search/copy/fill,
+Measured SIMD/text candidates include byte-span (`Span[u8]`) equality/search/copy/fill,
 UTF-8 validation, ordinal text, ASCII classification, newline/lexer/JSON scans,
 hashing, and control bytes. Evidence includes scalar equivalence, zero/short/
 tail cases, IR/assembly, allocation/size, portable fallback, and actually

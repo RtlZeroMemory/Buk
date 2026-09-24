@@ -15,7 +15,7 @@ point. Rebase onto `origin/main` before landing.
 | --- | --- | --- |
 | **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-002 → SYNTAX-ERGO-001 → MODULES-003 → TRY-MARKER-001 → EXEC-ERGO-001 |
 | **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-PATTERN-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
-| **S: standard library in Buk** | `lib/` except lane M's packages, `std/*.md` except lane M's documents, Std corpus tests | STD-KERNEL-001 → TEXT-DEBUG-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 → MIGRATE-HEAP-002 → UNICODE-001 → BYTES-001 → QUEUE-001 → CELL-001 |
+| **S: standard library in Buk** | `lib/` except lane M's packages, `std/*.md` except lane M's documents, Std corpus tests | STD-KERNEL-001 → TEXT-DEBUG-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → UNICODE-001 → BYTES-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 → MIGRATE-HEAP-002 → QUEUE-001 → CELL-001 |
 | **M: Std system layer** | `lib/Std.Sys.*`, `lib/Std.Platform`, `lib/Std.IO`, `lib/Std.Sync`, `lib/Std.Thread`, `lib/Std.Runtime`, `std/platform-io.md`, `std/native-threading.md`, `std/synchronization.md`, `std/runtime-async.md`, `std/temporal.md` | STDIN-001 → STD-SYS-001 → STD-PLATFORM-001 → SYSTEM-ALLOC-001; STD-TIME-001 in Era 2; STD-RUNTIME-001 in Era 3 |
 | **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | VIEW-SELF-COPY-001 → COMPILER-CACHE-001 (import-once part first) → DIAG-003 → RELATION-SOURCE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001; DEBUG-INFO-001 in Era 2 |
 | **G: generics and iterator foundation** | generic interface methods and defaults, static opaque results, default-witness projection identity, imported member resolution, builtin declarations in Std (`@builtin_representation`), the Allocator protocol, generators, `language/generics-interfaces.md`, `language/generators.md` | CAPSULE-PRIVATE-DISPATCH-001 → DECL-VIEWS-001 → IMPORTED-STATIC-MEMBER-001 → DEFAULT-WITNESS-IDENTITY-001 → DECL-CONTAINERS-001 → ALLOC-PROTOCOL-001 → DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 → IFACE-GENERIC-DEFAULT-001 → GENERIC-EFFECT-001; CORE-GENERATOR-001 first in Era 2 |
@@ -25,7 +25,12 @@ point. Rebase onto `origin/main` before landing.
 Cross-lane prerequisites are owned by the table in the
 [roadmap](../roadmap.md#lanes); each spec's "Depends on" field must agree with
 that table, and a change updates the table and the affected specs together.
-When two lanes must touch the same file (commonly
+Some slices of lanes G and M must edit a package that lane S owns (DECL-VIEWS-001
+and ALLOC-PROTOCOL-001 edit `lib/Std.Kernel`; DECL-CONTAINERS-001 and
+SYSTEM-ALLOC-001 edit `lib/Std.Memory`). Such a slice takes lane S's slot for
+that package while it runs: the S writer does not start a slice that edits the
+same package until it lands, and the cross-lane table records any ordering that
+matters. When two lanes must touch the same file (commonly
 `src/Buk.Semantics/Binding/BodyBinding.fs`), the later lander rebases; keep such
 edits small and local, and never reformat unrelated code. BINDER-SPLIT-001 runs
 only when L1/L2 have no slice in flight.

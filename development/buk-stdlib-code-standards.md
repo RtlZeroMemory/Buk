@@ -199,7 +199,7 @@ standalone linter or writing a clear report is not a substitute.
 - Have sibling sources and consumers been updated and obsolete owners removed?
 
 See [validation policy](validation-policy.md) for exact settlement and
-[the modernization plan](../roadmap/history/stdlib-modernization-plan.md) for execution.
+the historical [modernization plan](../roadmap/history/stdlib-modernization-plan.md) for background; the [roadmap](../roadmap/roadmap.md) owns execution and the SB decisions in the [decision log](decision-log.md) own the Std program.
 
 ## Structural range Start zero
 

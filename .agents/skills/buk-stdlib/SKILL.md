@@ -37,10 +37,11 @@ Std follows the architecture and de-shimming program (decisions SB1–SB15 in th
 [decision log](../../../development/decision-log.md#2026-09-24-std-architecture-and-de-shimming-program-std-arch-001))
 and the package chain in [package architecture](../../../std/package-architecture.md):
 
-- **No lying API (SB6).** Never export a placeholder (a body that traps or
-  pretends to run work), a raw `extern` outside the Sys ABI base packages, or a
-  public field on a guard or resource type. Ledger rows claim only what tests
-  show.
+- **No lying API (SB6, SB6a).** Never export a placeholder (code whose
+  exported behavior is a no-op, such as pretending to run work), a raw `extern`
+  outside the Sys ABI base packages, or a public field on a guard or resource
+  type. A `@trusted(...)` bridge whose stub body the compiler lowers is not a
+  placeholder. Ledger rows claim only what tests show.
 - **Std use and adoption list (SB8).** A feature slice lands the Std change its
   "Std use" section names. When Std must use a stand-in for a designed but
   unimplemented feature, add the stand-in to the adoption list of the slice

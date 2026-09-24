@@ -154,7 +154,7 @@ Do not write a forwarding catch.
 Preferred:
 
 ```buk
-func Decode(bytes: ByteSpan): Model fails DecodeError
+func Decode(bytes: Span[u8]): Model fails DecodeError
 {
     let header = ReadHeader(bytes);
     let body = ReadBody(bytes, header);

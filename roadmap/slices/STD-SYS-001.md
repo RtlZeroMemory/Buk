@@ -39,7 +39,8 @@ single-module packages (M7), so the base packages become possible.
   `YieldThread` result meaning, and `Close` behavior on handles.
 - Linux tests for every per-concern package (runnable in the LINUX-LANE-001
   container where available; report honestly where not).
-- Declare the Memory dependency where a Sys package needs owned data (SB3).
+- Sys packages depend only on Kernel and the Sys ABI base (SB3); owned data
+  belongs in the Platform tier.
 - Migrate every first-party consumer in the same slice (SB7).
 
 ## Out of scope

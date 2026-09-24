@@ -5,7 +5,7 @@
 | Lane | M |
 | Minimum review tier | C (allocator, process startup) |
 | Depends on | STD-SYS-001 (heap externs in the ABI base); ALLOC-PROTOCOL-001 (cross-lane, see the roadmap table) |
-| Unblocks | MIGRATE-HEAP-001 parity measurements against a Std System allocator |
+| Unblocks | Pool and fixed allocators in Std; deleting the compiler's System allocation path |
 | Decisions | SB11, SB12, D9 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -17,6 +17,12 @@ protocol over the target heap (`HeapAlloc`/`HeapReAlloc`/`HeapFree` on Windows,
 `malloc`/`realloc`/`free` on POSIX). Generated startup still hands the
 System-backed process-root allocator to `Main`'s declared storage parameter
 (D9); only the implementation moves from the compiler to Std.
+
+## Lanes
+
+This lane M slice writes `lib/Std.Memory` (`Std.Memory.Allocators`), a lane S
+path, and deletes compiler code; it takes lane S's slot for that package while
+it runs (see the slice README's shared-path rule).
 
 ## Why now
 

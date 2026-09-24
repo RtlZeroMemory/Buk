@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C |
-| Depends on | none (MODULES-001 recommended first for lane order only) |
+| Depends on | none (follows MODULES-002 in lane L1, for lane order only) |
 | Unblocks | cleaner Std/dogfood; removes `Ignore()` and helper-function workarounds |
 | Decisions | D3, D7 |
 | Profile | stdlib-core |

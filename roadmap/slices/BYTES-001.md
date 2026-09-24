@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | STD-KERNEL-001 (lane order) |
+| Depends on | STD-KERNEL-001; follows UNICODE-001 in lane S |
 | Unblocks | binary parsing and serialization, JSON input, IO buffering |
 | Decisions | P5 |
 | Profile | stdlib-core |

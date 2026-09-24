@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | DECL-VIEWS-001 (StringView methods in Kernel), STRING-001 (lane order) |
+| Depends on | DECL-VIEWS-001 (StringView methods in Kernel; cross-lane, see the roadmap table); STRING-001; follows PARSE-001 in lane S |
 | Unblocks | JSON string parsing, byte input decoding, Unicode-aware trimming and case folding |
 | Decisions | SB1, P5 |
 | Profile | stdlib-core |
@@ -49,7 +49,9 @@ Table-driven native tests; corpus run cases.
 
 ## Std use
 
-Platform's `ToText` conversions and Json's string handling use `FromBytes`.
+Platform's `ToText` conversions and Json's string handling use `FromBytes`, and
+STDIN-001's line reader gains text lines (`StringView`) on top of its byte
+lines.
 
 ## Adoption list
 

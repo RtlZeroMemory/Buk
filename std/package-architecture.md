@@ -37,7 +37,9 @@ use `Std.*`.
 
 **Kernel** holds the language-adjacent vocabulary: Unit, Never, Option, Result,
 Rejected, Ordering and ranges; scalar conformances; the Eq, Hash, Ord, From,
-TryFrom, Discharge and Iterator protocols; `FromIterator`; text output
+TryFrom, Discharge and Iterator protocols; `FromIterator`; the Allocator
+protocol with `Layout`, `Allocation` and `AllocError` (SB12; System, Arena and
+Pool are Memory conformances of it); text output
 (`TextWriter`, `DisplayFormat`); and the declarations of the builtin views
 (StringView, Span, MutableSpan) with all their methods. The compiler supplies a
 builtin view's representation (`@builtin_representation(...)`), and Kernel owns
@@ -147,13 +149,14 @@ match it yet; each difference has an owning slice:
 
 | Difference today | Owning slice |
 | --- | --- |
-| No `Std.Sys.Win32`/`Std.Sys.Posix`; each `Std.Sys.*` package declares its own externs, some exported | [STD-SYS-001](../roadmap/slices/STD-SYS-001.md) |
-| Platform, Sync, Thread and Runtime do not declare Memory; Platform's OsString and Path store `List[u16]` or `List[u8]` directly | [STD-SYS-001](../roadmap/slices/STD-SYS-001.md), [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) |
+| No `Std.Sys.Win32`/`Std.Sys.Posix`; each `Std.Sys.*` package except Arguments declares its own externs, and all of them are exported | [STD-SYS-001](../roadmap/slices/STD-SYS-001.md) |
+| Platform, Sync, Thread and Runtime do not declare Memory; Platform's OsString and Path store `List[u16]` or `List[u8]` directly | [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) |
 | Kernel and Memory are single modules; scalar conformances are hand-written; Kernel's `Collect` names `List` | [STD-KERNEL-001](../roadmap/slices/STD-KERNEL-001.md) |
 | StringView, Span and MutableSpan methods come from the compiler, and free text helpers stand in for methods | [DECL-VIEWS-001](../roadmap/slices/DECL-VIEWS-001.md) |
 | System, Arena and the allocator protocol are compiler-owned or absent | [ALLOC-PROTOCOL-001](../roadmap/slices/ALLOC-PROTOCOL-001.md), [SYSTEM-ALLOC-001](../roadmap/slices/SYSTEM-ALLOC-001.md), [ARENA-001](../roadmap/slices/ARENA-001.md) |
 | Container builtins (List, OwnedArray, Box, SmallList, Shared, Weak) | [DECL-CONTAINERS-001](../roadmap/slices/DECL-CONTAINERS-001.md), [MIGRATE-HEAP-001](../roadmap/slices/MIGRATE-HEAP-001.md), [MIGRATE-HEAP-002](../roadmap/slices/MIGRATE-HEAP-002.md) |
-| Runtime placeholders on the public surface; guard types with public fields | [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md), [STD-RUNTIME-001](../roadmap/slices/STD-RUNTIME-001.md) |
+| A Runtime placeholder on the public surface (`BlockingExecutor`); guard and scope types with public fields | [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) (removal), [STD-RUNTIME-001](../roadmap/slices/STD-RUNTIME-001.md) (implementation) |
+| Std.Testing is an ordinary package; test-target-only use is not enforced | [TEST-001](../roadmap/slices/TEST-001.md) (runner), [STD-LINT-001](../roadmap/slices/STD-LINT-001.md) (check) |
 | No mechanical enforcement of this document | [STD-LINT-001](../roadmap/slices/STD-LINT-001.md), [DOC-LINT-001](../roadmap/slices/DOC-LINT-001.md) |
 
 Delivery staging does not delete designed breadth. Shared and Weak follow core
