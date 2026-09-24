@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B (C if compiler files change) |
-| Depends on | IFACE-GENERIC-001 (generic interface methods), IFACE-GENERIC-002 (generic-slot conformances through intermediate libraries); SCALAR-001 adds `u64`/`i8`/`i16` formatters when it lands |
+| Depends on | [IFACE-GENERIC-001](IFACE-GENERIC-001.md) (generic interface methods), [IFACE-GENERIC-002](IFACE-GENERIC-002.md) (generic-slot conformances through intermediate libraries), SCALAR-001 (all integer widths) |
 | Unblocks | INTERP-001, TEST-001 messages, PARSE-001 round trips, fallible `Main` error text, FLAGSHIP-001 output |
 | Decisions | P2, P5, T1, T2, T3, T4 |
 | Profile | stdlib-core |
@@ -34,8 +34,19 @@ Deferred, each with its owner:
 - `Debug` and its escaping policy: [TEXT-DEBUG-001](TEXT-DEBUG-001.md).
 - Format expressions: [INTERP-001](INTERP-001.md).
 
-Import-budget measurements (2026-09-24, compiler with IFACE-GENERIC-002;
-strict numeric-policy qualification of `lib/`, limit 134,217,728 bytes):
+Import-budget measurements (2026-09-24; strict numeric-policy qualification
+of `lib/` after the Std grants, limit 134,217,728 bytes).
+
+Final, with the landed [IFACE-GENERIC-002](IFACE-GENERIC-002.md) compiler:
+
+| Library | Session imports |
+| --- | --- |
+| Baseline (origin/main before TEXT-001) | 78,354,814 (58.4%) |
+| TEXT-001 without String Display | 99,128,198 (73.9%) |
+| TEXT-001 as landed (with String Display) | 100,705,484 (75.0%) |
+
+Structure comparison, measured earlier against the IFACE-GENERIC-002 branch
+(Kernel-only application for the `.bki` sizes, no String Display):
 
 | Structure | Kernel.bki | Session imports | Display member capsule |
 | --- | --- | --- | --- |
@@ -47,7 +58,9 @@ With T4 the shells sit at the compiler's floor: bool's Display (no helper)
 is 19.5 KB and StringView's (`W.Write(change writer, self)`) is 14.5 KB;
 `WriteRune` is 10.6 KB and `Hex`/`Binary` 3.9 KB each. The remaining cost is
 capsule encoding and sibling type applications (CAPSULE-PRIVATE-DISPATCH-001)
-and per-qualification re-imports (COMPILER-CACHE-001).
+and per-qualification re-imports (COMPILER-CACHE-001). Further Std slices
+that add generic code wait for [CAPSULE-PRIVATE-DISPATCH-001](CAPSULE-PRIVATE-DISPATCH-001.md)
+(capsule sharing, CP2) and the COMPILER-CACHE-001 import-once item.
 
 Acceptance status: the exact-stdout cells, sink-error propagation and the
 builder cell are met. "No allocation for Output writes" is met for the console
