@@ -181,7 +181,7 @@ module internal ProjectionIdentity =
 
         let integer key =
             primitive key
-            |> Option.bind (BuiltinTypeIdentity.integerShape 64)
+            |> Option.bind (BuiltinTypeIdentity.integerShape BuiltinTypeIdentity.admittedPointerBits)
             |> Option.isSome
 
         let boolean key =

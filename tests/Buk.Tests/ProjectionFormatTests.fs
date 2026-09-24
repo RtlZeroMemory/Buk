@@ -1030,6 +1030,12 @@ type ProjectionFormatTests() =
 
     [<Theory;
       InlineData("width");
+      InlineData("i8-width");
+      InlineData("i16-width");
+      InlineData("i32-long-form");
+      InlineData("u64-signed-form");
+      InlineData("rune-surrogate");
+      InlineData("rune-maximum");
       InlineData("kind");
       InlineData("unit");
       InlineData("nominal");
@@ -1043,6 +1049,12 @@ type ProjectionFormatTests() =
             let typeKey, value =
                 match scenario with
                 | "width" -> "buk.builtin/u8", UnsignedConstantContract 256UL
+                | "i8-width" -> "buk.builtin/i8", Int64ConstantContract 128L
+                | "i16-width" -> "buk.builtin/i16", Int64ConstantContract -32769L
+                | "i32-long-form" -> "buk.builtin/i32", Int64ConstantContract 1L
+                | "u64-signed-form" -> "buk.builtin/u64", Int64ConstantContract 1L
+                | "rune-surrogate" -> "buk.builtin/Rune", UnsignedConstantContract 0xD800UL
+                | "rune-maximum" -> "buk.builtin/Rune", UnsignedConstantContract 0x110000UL
                 | "kind" -> "buk.builtin/i32", BooleanConstantContract true
                 | "unit" -> "buk.builtin/Unit", UnitConstantContract
                 | "nominal" -> "model.core/cell", Int32ConstantContract 42

@@ -182,6 +182,18 @@ module Meta =
                                     boolean source (left = right)
                                 | BoundNotEqual, BoundBooleanConstant left, BoundBooleanConstant right, _, _ ->
                                     boolean source (left <> right)
+                                // Runes compare by scalar value and admit no arithmetic.
+                                | _, BoundUnsignedConstant a, BoundUnsignedConstant b, _, _ when
+                                    left.Type = builtins.Rune && right.Type = builtins.Rune
+                                    ->
+                                    match operation with
+                                    | BoundEqual -> boolean source (a = b)
+                                    | BoundNotEqual -> boolean source (a <> b)
+                                    | BoundLess -> boolean source (a < b)
+                                    | BoundLessEqual -> boolean source (a <= b)
+                                    | BoundGreater -> boolean source (a > b)
+                                    | BoundGreaterEqual -> boolean source (a >= b)
+                                    | _ -> unsupported source.Origin
                                 | _, _, _, Some a, Some b when
                                     operation = BoundShiftLeft || operation = BoundShiftRight
                                     ->

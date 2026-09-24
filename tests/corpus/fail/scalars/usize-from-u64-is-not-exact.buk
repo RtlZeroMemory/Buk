@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM205 @ 9:17
+// usize may be narrower than 64 bits on some target, so u64 to usize is TryFrom, never From.
+module Main;
+
+export func Main(): i32
+{
+    let wide: u64 = 1;
+    let narrow = usize.From(wide);
+    return 42;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX003 @ 8:20
+// Integer prefixes are lowercase: 0X is not a hexadecimal prefix.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = 0X10;
+    return 42;
+}

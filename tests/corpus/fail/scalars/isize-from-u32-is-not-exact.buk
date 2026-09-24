@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM205 @ 9:17
+// isize may be only 32 bits, so u32 does not convert to it exactly.
+module Main;
+
+export func Main(): i32
+{
+    let value: u32 = 1;
+    let signed = isize.From(value);
+    return 42;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX003 @ 8:20
+// A digit separator separates digits, so it cannot follow the prefix directly.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = 0x_1F;
+    return 42;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:28
+// String literals share the escape set, so a surrogate u-escape is rejected there too.
+module Main;
+
+export func Main(): i32
+{
+    let text: StringView = "a\u{D800}";
+    return 42;
+}

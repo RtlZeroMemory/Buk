@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Negating the isize minimum overflows and panics instead of wrapping.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = -9223372036854775808;
+    let ignored = -value;
+    return 0;
+}

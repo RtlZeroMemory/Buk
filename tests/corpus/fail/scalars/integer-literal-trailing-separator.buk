@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX003 @ 8:20
+// A digit separator cannot end an integer literal.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = 1_;
+    return 42;
+}

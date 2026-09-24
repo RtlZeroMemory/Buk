@@ -197,10 +197,12 @@ module BuiltinTypeIdentity =
     let isRuneScalar (value: uint64) =
         value <= maximumRuneScalar && (value < firstSurrogate || value > lastSurrogate)
 
-    // Constant forms on the admitted 64-bit targets: an i32 constant is only i32; every
-    // other signed width carries an in-range i64 constant; unsigned widths and Rune carry
-    // an in-range u64 constant.
-    let private constantPointerBits = 64
+    /// The pointer width of every admitted target; isize and usize take this width.
+    let admittedPointerBits = 64
+
+    // Constant forms: an i32 constant is only i32; every other signed width carries an
+    // in-range i64 constant; unsigned widths and Rune carry an in-range u64 constant.
+    let private constantPointerBits = admittedPointerBits
 
     let signedConstantFits identity (value: int64) =
         identity <> I32

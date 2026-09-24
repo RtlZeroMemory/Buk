@@ -1657,11 +1657,12 @@ module internal LlvmTerminators =
 
                         let minimum = 1UL <<< (width - 1)
 
+                        // All ones at the operand width, stated exactly for every width.
                         let negativeOne =
-                            if width = 32 then
-                                uint64 UInt32.MaxValue
-                            else
+                            if width = 64 then
                                 UInt64.MaxValue
+                            else
+                                (1UL <<< width) - 1UL
 
                         builder.BuildOr(
                             invalidZero,

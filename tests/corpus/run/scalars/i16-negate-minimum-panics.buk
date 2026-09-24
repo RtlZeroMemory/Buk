@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Negating the i16 minimum overflows and panics instead of wrapping.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = -32768;
+    let ignored = -value;
+    return 0;
+}

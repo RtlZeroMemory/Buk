@@ -497,14 +497,15 @@ module IntegerLiteral =
         else
             Int32.MaxValue
 
-    /// A well-formed spelling: at least one digit of its radix, `_` only between or before
-    /// digits and never last. Its value may still exceed every integer type.
+    /// A well-formed spelling: at least one digit of its radix, and `_` only between
+    /// digits (never first after the prefix, never last). Its value may still exceed
+    /// every integer type.
     let isWellFormed (text: string) =
         let radix, body = split text
 
         body.Length > 0
         && not (body.EndsWith '_')
-        && (radix <> 10 || body[0] <> '_')
+        && body[0] <> '_'
         && body |> Seq.exists (fun character -> character <> '_')
         && body
            |> Seq.forall (fun character -> character = '_' || digitValue character < radix)
@@ -616,7 +617,8 @@ module Lexer =
 
         // A character literal runs from `'` to the next unescaped `'` on the same line;
         // the binder decodes its escapes, as it does for string literals. An unterminated
-        // literal recovers as the quote plus one character, so the rest of the line lexes.
+        // literal recovers as the quote plus one character or escape, so the rest of the
+        // line lexes and the parser sees one literal.
         let lexCharacter kind start =
             index <- index + 1
             let body = index
@@ -633,16 +635,20 @@ module Lexer =
                     terminated <- true
                 | '\r'
                 | '\n' -> stopped <- true
-                | '\\' when cursor + 1 < text.Length -> cursor <- cursor + 2
+                | '\\' when cursor + 1 < text.Length && text[cursor + 1] <> '\r' && text[cursor + 1] <> '\n' ->
+                    cursor <- cursor + 2
                 | _ -> cursor <- cursor + 1
 
+            // Recovery keeps one character or one two-character escape, so an escaped
+            // quote cannot open a second literal.
+            let onLine position =
+                position < text.Length && text[position] <> '\r' && text[position] <> '\n'
+
             index <-
-                if terminated then
-                    cursor
-                elif body < text.Length && text[body] <> '\r' && text[body] <> '\n' then
-                    body + 1
-                else
-                    body
+                if terminated then cursor
+                elif onLine body && text[body] = '\\' && onLine (body + 1) then body + 2
+                elif onLine body then body + 1
+                else body
 
             addToken kind start index
 

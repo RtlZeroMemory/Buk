@@ -137,25 +137,34 @@ type SemanticClosureTests() =
         let from =
             module'.Interfaces |> List.find (fun interface' -> interface'.Name = "From")
 
+        // 62 checked integer pairs plus Rune.TryFrom(u32).
         Assert.Equal(
-            18,
+            63,
             module'.Conformances
             |> List.filter (fun conformance -> conformance.InterfaceId = tryFrom.InterfaceId)
             |> List.length
         )
 
         let ordinary =
-            [ builtins.I32
+            [ builtins.I8
+              builtins.I16
+              builtins.I32
               builtins.I64
+              builtins.ISize
               builtins.U8
               builtins.U16
               builtins.U32
+              builtins.U64
               builtins.USize ]
 
         let checkedPairs =
             module'.Conformances
             |> List.choose (fun conformance ->
-                if conformance.InterfaceId = tryFrom.InterfaceId then
+                if
+                    conformance.InterfaceId = tryFrom.InterfaceId
+                    && List.contains conformance.InterfaceArguments.Head ordinary
+                    && List.contains conformance.TargetTypeId ordinary
+                then
                     Some(conformance.InterfaceArguments.Head, conformance.TargetTypeId)
                 else
                     None)
@@ -207,7 +216,7 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         Assert.Equal(
-            18,
+            63,
             projected.Conformances
             |> List.filter (fun conformance ->
                 StableKey.value conformance.InterfaceKey = AuthenticatedProtocolIdentity.stableKey TryFromProtocol)

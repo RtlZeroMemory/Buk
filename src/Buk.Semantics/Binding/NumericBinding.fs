@@ -57,9 +57,10 @@ module internal NumericBinding =
                             Error $"'\\u{{{digits}}}' is not a Unicode scalar value"
             | escape -> Error $"unsupported escape '\\{escape}'"
 
-    // Decodes the literal body text[start..limit) into scalar values.
+    // Decodes the literal body text[start..limit) into scalar values, each marked when it
+    // was written as a Unicode escape.
     let private decodeScalars (text: string) start limit =
-        let values = ResizeArray<uint64>()
+        let values = ResizeArray<uint64 * bool>()
         let mutable index = start
         let mutable problem = None
 
@@ -67,13 +68,13 @@ module internal NumericBinding =
             if text[index] = '\\' then
                 match decodeEscape text index limit with
                 | Ok(value, length) ->
-                    values.Add value
+                    values.Add(value, text[index + 1] = 'u')
                     index <- index + length
                 | Error message -> problem <- Some message
             else
                 match System.Text.Rune.DecodeFromUtf16(text.AsSpan(index, limit - index)) with
                 | System.Buffers.OperationStatus.Done, rune, consumed ->
-                    values.Add(uint64 rune.Value)
+                    values.Add(uint64 rune.Value, false)
                     index <- index + consumed
                 | _ -> problem <- Some "text is not valid Unicode"
 
@@ -86,7 +87,7 @@ module internal NumericBinding =
         |> Result.map (fun values ->
             let text = StringBuilder()
 
-            for value in values do
+            for value, _ in values do
                 text.Append(System.Text.Rune(int value).ToString()) |> ignore
 
             Encoding.UTF8.GetBytes(text.ToString()))
@@ -146,12 +147,12 @@ module internal NumericBinding =
         match decodeScalars token.Text start (token.Text.Length - 1) with
         | Error message -> problem $"character literal: {message}"
         | Ok [] -> problem "character literal is empty"
-        | Ok [ value ] when not isByte ->
+        | Ok [ value, _ ] when not isByte ->
             Ok
                 { Kind = BoundUnsignedConstant value
                   Type = builtins.Rune
                   Origin = token.Range }
-        | Ok [ value ] when value <= 0x7FUL && not (token.Text.Contains @"\u") ->
+        | Ok [ value, false ] when value <= 0x7FUL ->
             Ok
                 { Kind = BoundUnsignedConstant value
                   Type = builtins.U8

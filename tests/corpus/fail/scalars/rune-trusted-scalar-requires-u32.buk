@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM019 @ 11:43
+// Rune.FromTrustedScalar takes exactly a u32; any other argument type is a source error.
+module Main;
+
+export func Main(): i32
+{
+    let bits: i32 = 65;
+    unsafe "the probe value is a scalar value"
+    {
+        let rune = Rune.FromTrustedScalar(bits);
+    }
+    return 42;
+}

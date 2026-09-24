@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM205 @ 9:17
+// A signed source never converts exactly into an unsigned type.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = 1;
+    let size = usize.From(value);
+    return 42;
+}

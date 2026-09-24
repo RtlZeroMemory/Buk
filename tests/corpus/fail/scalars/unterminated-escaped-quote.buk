@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX005 @ 8:23
+// An unterminated literal whose last character is an escaped quote reports once.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '\';
+    return 42;
+}

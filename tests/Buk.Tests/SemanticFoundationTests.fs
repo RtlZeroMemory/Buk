@@ -636,31 +636,55 @@ type SemanticFoundationTests() =
         source |> Helpers.bind |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
-    member _.``integer conversion admission is the finite six width matrix``() =
+    member _.``integer conversion admission is the portable ten width matrix``() =
         let builtins = Helpers.semanticContext () |> Helpers.builtins
 
         let ordinary =
-            [ builtins.I32
+            [ builtins.I8
+              builtins.I16
+              builtins.I32
               builtins.I64
+              builtins.ISize
               builtins.U8
               builtins.U16
               builtins.U32
+              builtins.U64
               builtins.USize ]
 
+        // Decision SC1: From only where exact on every target, with isize/usize any width
+        // from 32 to 64 bits. Stated explicitly, not re-derived from the implementation.
         let exact =
             Set.ofList
-                [ builtins.I32, builtins.I64
-                  builtins.U8, builtins.U16
-                  builtins.U8, builtins.U32
-                  builtins.U8, builtins.USize
+                [ builtins.I8, builtins.I16
+                  builtins.I8, builtins.I32
+                  builtins.I8, builtins.I64
+                  builtins.I8, builtins.ISize
+                  builtins.I16, builtins.I32
+                  builtins.I16, builtins.I64
+                  builtins.I16, builtins.ISize
+                  builtins.I32, builtins.I64
+                  builtins.I32, builtins.ISize
+                  builtins.ISize, builtins.I64
+                  builtins.U8, builtins.I16
                   builtins.U8, builtins.I32
                   builtins.U8, builtins.I64
-                  builtins.U16, builtins.U32
-                  builtins.U16, builtins.USize
+                  builtins.U8, builtins.ISize
+                  builtins.U8, builtins.U16
+                  builtins.U8, builtins.U32
+                  builtins.U8, builtins.U64
+                  builtins.U8, builtins.USize
                   builtins.U16, builtins.I32
                   builtins.U16, builtins.I64
+                  builtins.U16, builtins.ISize
+                  builtins.U16, builtins.U32
+                  builtins.U16, builtins.U64
+                  builtins.U16, builtins.USize
+                  builtins.U32, builtins.I64
+                  builtins.U32, builtins.U64
                   builtins.U32, builtins.USize
-                  builtins.U32, builtins.I64 ]
+                  builtins.USize, builtins.U64 ]
+
+        Assert.Equal(28, exact.Count)
 
         for source in ordinary do
             for target in ordinary do
@@ -673,6 +697,21 @@ type SemanticFoundationTests() =
                     source <> target,
                     IntegerConversion.admits builtins TruncatingIntegerConversion source target
                 )
+
+        // Rune: only its exact u32 bits; the trusted cast is the one truncating form.
+        for scalar in ordinary do
+            Assert.Equal(
+                (scalar = builtins.U32),
+                IntegerConversion.admits builtins ExactIntegerConversion builtins.Rune scalar
+            )
+
+            Assert.False(IntegerConversion.admits builtins ExactIntegerConversion scalar builtins.Rune)
+            Assert.False(IntegerConversion.admits builtins TruncatingIntegerConversion builtins.Rune scalar)
+
+            Assert.Equal(
+                (scalar = builtins.U32),
+                IntegerConversion.admits builtins TruncatingIntegerConversion scalar builtins.Rune
+            )
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference"); Trait("Category", "Const")>]
     member _.``resolved u8 const arithmetic rejects overflow at its intermediate width``() =

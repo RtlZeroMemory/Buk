@@ -127,7 +127,7 @@ type NumericPolicyTests() =
     [<InlineData("000", true)>]
     [<InlineData("0002", true)>]
     [<InlineData("0x2", true)>]
-    [<InlineData("0x_02", true)>]
+    [<InlineData("0x_02", false)>]
     [<InlineData("0X02", false)>]
     [<InlineData("2_", false)>]
     [<InlineData("0b10", true)>]

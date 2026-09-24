@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX003 @ 8:20
+// A binary literal takes only the digits 0 and 1.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = 0b12;
+    return 42;
+}

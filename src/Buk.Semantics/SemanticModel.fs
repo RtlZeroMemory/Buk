@@ -155,8 +155,8 @@ and IntegerConversionMode =
 
 [<RequireQualifiedAccess>]
 module IntegerConversion =
-    /// The admitted targets are 64-bit; isize/usize take this width for layout and lowering.
-    let targetPointerBits = 64
+    /// isize/usize take the admitted target pointer width for layout and lowering.
+    let targetPointerBits = BuiltinTypeIdentity.admittedPointerBits
 
     // Exact conversion admission treats the target-width integers as any width in
     // [MinimumTargetBits, targetPointerBits], so a From stays exact on every target.

@@ -15,6 +15,99 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    // Constants of the SCALAR-001 widths and Rune fit their exact type in HIR and MIR:
+    // i32 alone uses the Int32 form, other signed widths an in-range Int64 form, unsigned
+    // widths and Rune an in-range unsigned form (Rune also a Unicode scalar value).
+    [<Theory;
+      InlineData("i8", "signed", "-128", true);
+      InlineData("i8", "signed", "128", false);
+      InlineData("i8", "signed", "-129", false);
+      InlineData("i16", "signed", "32768", false);
+      InlineData("i32", "signed", "1", false);
+      InlineData("isize", "signed", "-9223372036854775808", true);
+      InlineData("u64", "signed", "1", false);
+      InlineData("u64", "unsigned", "18446744073709551615", true);
+      InlineData("u8", "unsigned", "256", false);
+      InlineData("Rune", "unsigned", "1114111", true);
+      InlineData("Rune", "unsigned", "55296", false);
+      InlineData("Rune", "unsigned", "1114112", false);
+      Trait("Category", "MIR")>]
+    member _.``HIR and MIR constants fit their exact scalar type``
+        (typeName: string, form: string, value: string, admitted: bool)
+        =
+        let initial = if typeName = "Rune" then "'a'" else "1"
+
+        let source =
+            $"module Main; func Probe(): {typeName} {{ return {initial}; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let lowered = Hir.lower bound
+        let probe = lowered.Bodies |> List.find (fun body -> Some body.FunctionId <> lowered.MainFunctionId)
+
+        let hirKind =
+            if form = "signed" then
+                HirInt64Constant(System.Int64.Parse value)
+            else
+                HirUnsignedConstant(System.UInt64.Parse value)
+
+        let forgedHir =
+            { lowered with
+                Bodies =
+                    lowered.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = probe.FunctionId then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, returned, origin) ->
+                                            HirReturn(local, { returned with Kind = hirKind }, origin)
+                                        | statement -> statement) }
+                        else
+                            body) }
+
+        Assert.Equal(admitted, Hir.verify builtins forgedHir |> Result.isOk)
+
+        let mirKind =
+            if form = "signed" then
+                MirInt64Constant(System.Int64.Parse value)
+            else
+                MirUnsignedConstant(System.UInt64.Parse value)
+
+        let instantiated =
+            lowered
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Helpers.get
+
+        let forgedMir =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirReturn returned when
+                                                            returned.Type <> builtins.I32
+                                                            || typeName = "i32"
+                                                            ->
+                                                            MirReturn { returned with Kind = mirKind }
+                                                        | terminator -> terminator) }) }) })
+                instantiated
+
+        Assert.Equal(admitted, forgedMir |> Result.isOk)
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-CHANGE-ROW")>]
     member _.``MIR Change pass requires imported opaque Change operation``(invoking: bool) =
         let source =

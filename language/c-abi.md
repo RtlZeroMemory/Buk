@@ -35,7 +35,8 @@ admitted target has an exact `From` bridge in both directions: C.SChar, C.UChar,
 C.Short, C.UShort, C.Int, C.UInt, C.LongLong, C.ULongLong, C.SSize (isize) and
 C.Size (usize). C.Char, C.Long, C.ULong and C.WChar have none, because their
 width or signedness varies by target. [Types](types.md) owns the conversion
-rules.
+rules. A C argument or return narrower than 32 bits follows the target ABI's
+integer-extension rule; the C AbiPlan records it.
 
 ```buk
 export extern unsafe func SomeCApi(value: C.Long): C.Int;

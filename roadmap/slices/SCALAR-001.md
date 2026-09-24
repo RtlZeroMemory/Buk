@@ -104,7 +104,10 @@ driven); FFI round trip.
   - literal patterns beyond i32 go to
     [SCALAR-PATTERN-001](SCALAR-PATTERN-001.md);
   - integer `Hash` conformances go to [HASH-001](HASH-001.md);
-  - i128/u128 go to [SCALAR-002](SCALAR-002.md), which is parked.
+  - i128/u128 go to [SCALAR-002](SCALAR-002.md), which is parked;
+  - SysV C-call integer extension for narrow scalars goes to
+    [ABI-INTEXT-001](ABI-INTEXT-001.md). This gap predates the slice for u8,
+    u16 and the narrow C scalars; Windows x64 is not affected.
 - The atomic decrement in `lib/Std.Runtime` still adds `usize` maximum,
   because `Atomic[T]` has no `FetchSub`. That operation belongs with the
   atomic family, not this slice.

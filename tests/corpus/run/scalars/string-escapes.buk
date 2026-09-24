@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// String literals use the one shared escape set: quotes, backslash, control escapes
+// and u-escapes encode as UTF-8 exactly like the directly written characters.
+module Main;
+
+func ByteAt(text: StringView, index: usize): u8
+{
+    return match text.GetByteChecked(index)
+    {
+        .None => 0,
+        .Some(value) => value,
+    };
+}
+
+export func Main(): i32
+{
+    let escaped = "\'\"\\\u{E9}\u{1F600}\0";
+    let direct = "'\"\\é😀\0";
+    if escaped.ByteLength() != 11 { return 1; }
+    if direct.ByteLength() != 11 { return 2; }
+    var index: usize = 0;
+    while index < escaped.ByteLength()
+    {
+        if ByteAt(escaped, index) != ByteAt(direct, index) { return 3; }
+        index = index + 1;
+    }
+    if ByteAt(escaped, 3) != 0xC3 { return 4; }
+    if ByteAt(escaped, 5) != 0xF0 { return 5; }
+    if ByteAt(escaped, 10) != 0 { return 6; }
+    return 42;
+}

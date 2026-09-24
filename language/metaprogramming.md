@@ -20,8 +20,8 @@ profiles, and one generated-input admission boundary**. The cross-cutting Phase-
 handoff is recorded in `../roadmap/meta-architecture-freeze.md`.
 
 Current implementation: module `const Name [: Type] = expression;` and exported
-module constants admit i32/i64/u8/u16/u32/usize/bool values, checked arithmetic,
-Boolean operations and named constant dependencies. Binding uses isolated module
+module constants admit ordinary integer, bool and Rune values, checked integer
+arithmetic, Rune comparisons, Boolean operations and named constant dependencies. Binding uses isolated module
 scope; Meta evaluates the typed expression with a shared 65,536-step budget and
 128-level evaluation/dependency limits. Failed dependencies are cached as well as
 successful values. Cycles, overflow and unsupported operations reject compilation.

@@ -557,7 +557,10 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
                   targetMinimum - 1I
                   targetMinimum
                   targetMaximum
-                  targetMaximum + 1I ]
+                  targetMaximum + 1I
+                  // The first out-of-range value whose truncation is non-negative, so
+                  // only the round-trip check can reject it.
+                  (targetMaximum + 1I) * 2I ]
                 |> List.filter (fun value -> value >= sourceMinimum && value <= sourceMaximum)
                 |> List.distinct
 

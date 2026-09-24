@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// Rune constants compare by scalar value during constant evaluation, like integers.
+module Main;
+
+const First: Rune = 'a';
+const Last: Rune = 'z';
+const Ordered: bool = First < Last;
+const Same: bool = First == '\u{61}';
+const Different: bool = First != Last;
+const NotAfter: bool = Last <= First;
+
+export func Main(): i32
+{
+    if not Ordered { return 1; }
+    if not Same { return 2; }
+    if not Different { return 3; }
+    if NotAfter { return 4; }
+    return 42;
+}

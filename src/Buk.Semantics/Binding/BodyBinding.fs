@@ -4992,6 +4992,17 @@ module internal BodyBinding =
                     // checked route is the Kernel's Rune.TryFrom(u32).
                     bindExpected builtins.U32 bindExpression argument
                     |> Result.bind (fun value ->
+                        if value.Type <> builtins.U32 then
+                            Error(
+                                diagnostic
+                                    "SEM019"
+                                    bodyTree
+                                    value.Origin
+                                    $"Rune.FromTrustedScalar argument has the wrong type: {TypeDisplay.mismatch describeType builtins.U32 value.Type}"
+                            )
+                        else
+                            Ok value)
+                    |> Result.bind (fun value ->
                         bindUnsafeOperation range TrustedIntrinsic (fun () ->
                             { Kind = BoundUnary(BoundIntegerConvert TruncatingIntegerConversion, value)
                               Type = builtins.Rune
