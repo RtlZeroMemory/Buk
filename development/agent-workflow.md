@@ -164,19 +164,25 @@ slice-start (worktree + slice/<id> branch from origin/main)
   -> slice-pr (draft PR)
   -> tiered reviews, consolidated findings, fixes/rechecks
   -> truth reconciliation (ledgers, docs, spec status)
-  -> exactly one S3 (validate -Profile … -ReviewReport …)
+  -> exactly one S3 (validate -Profile … -ReviewReport …; holds the S3 slot)
   -> receipt
-  -> land (verify receipt, fast-forward push origin/main; never force)
+  -> land -Rebase (rebase with review/evidence carry-over if origin/main
+     advanced; verify receipt, fast-forward push origin/main; never force main)
   -> next slice in the lane
 ```
 
 The main-checkout route (`publish` commits an uncommitted candidate on local
-`main` and pushes) remains available for coordinator reconciliations. If
-`origin/main` advanced, rebase the slice branch and rerun affected tests. A
-rebase creates a new candidate: reviewers issue new reports naming the rebased
-candidate's `treeIdentity` from `identity` (short, delta-scoped reports are
-fine), then write a new attestation and validate again. Every final report
-contains the tree identity it reviewed.
+`main` and pushes) remains available for coordinator reconciliations.
+
+If `origin/main` advanced, `land -Rebase` rebases the slice and carries the
+reviews over by patch identity when upstream touched no slice path. It carries
+the evidence over when every upstream path is inert, and otherwise reruns the
+profile ([rebase carry-over](validation-policy.md#rebase-carry-over)). When it
+refuses (upstream touched a slice path, or the rebase conflicts), rebase by hand
+and rerun the affected tests. That manual rebase creates a new candidate:
+reviewers issue new reports naming the rebased candidate's `treeIdentity` from
+`identity` (short, delta-scoped reports are fine), then write a new attestation
+and validate again. Every final report contains the tree identity it reviewed.
 CI or nightly jobs invoke the same harness profiles and validate the same
 receipts. They do not invent another gate or truth system.
 
@@ -260,7 +266,7 @@ pwsh ./tools/buk.ps1 test -Slice native
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
 pwsh ./tools/buk.ps1 test -FullSuite
 pwsh ./tools/buk.ps1 validate -Profile foundation -ReviewReport .buk/reviews/<slice>/review.json
-pwsh ./tools/buk.ps1 land -Receipt <emitted-receipt.json>
+pwsh ./tools/buk.ps1 land -Rebase -Receipt <emitted-receipt.json>
 pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete slice outcome>'   # main-checkout route
 ```
 
@@ -292,7 +298,9 @@ fixes and rechecks, write the tiered attestation described in the
 missing or incomplete review as clearance or handwrite successful test/receipt
 claims.
 
-If `origin/main` advanced, `land` and `publish` stop before changing anything.
+If `origin/main` advanced, `publish` and a plain `land` stop before changing
+anything; `land -Rebase` rebases the slice branch (see above) and never forces
+`main`.
 `context -Fetch` shows the live tip and the ahead/behind counts. Bring a main
 checkout forward only by fast-forward, never reset, force or autostash:
 `git fetch origin` then `git merge --ff-only --no-overwrite-ignore

@@ -97,6 +97,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>
   - **Evidence.** It carries over when every upstream path is inert (only
     truth, architecture and diff-check rerun). Otherwise the full profile
     reruns inside `land`, so run `land -Rebase` in the background too.
+  - **Failures after the rebase.** If the continuation fails, the branch
+    stays rebased. Fix the cause and rerun the same `land -Rebase -Receipt`
+    to resume. The message names the pre-rebase commit.
   - **Refusals.** When upstream touched a slice path, or the rebase
     conflicts, the branch is left unchanged. Then rebase manually
     (`git rebase origin/main`), rerun affected tests, run `identity` again,

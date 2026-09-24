@@ -70,10 +70,10 @@ $script:CommandHelp = @(
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
     @{ group = 'inner loop'; command = 'check'; text = 'Pre-review checkpoint: truth, format -Check, build, architecture, diff --check.'; example = 'check' }
     @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]' }
-    @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase]' }
+    @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase [-WaitMinutes 240]]' }
     @{ group = 'gates'; command = 'publish'; text = 'Commit and push a validated candidate on local main.'; example = 'publish -Receipt <receipt.json> -Message "<outcome>"' }
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
-    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/bsum/buk.toml]' }
+    @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
     @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
@@ -593,7 +593,7 @@ function ConvertTo-GrantArguments([string] $Command, $Tracked) {
     $arguments = @('authority', 'grant')
     $index = 3
     if (Test-Ordinal $tokens[3] '--target') {
-        if ($tokens.Count -lt 7 -or $tokens[4] -cnotmatch '\A[A-Za-z0-9_.-]+\z') { throw "refused grant command (malformed target): $Command" }
+        if ($tokens.Count -lt 7 -or $tokens[4] -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_.-]*\z') { throw "refused grant command (malformed target): $Command" }
         $arguments += @('--target', $tokens[4])
         $index = 5
     }
@@ -650,8 +650,8 @@ function Invoke-Grants([string] $Manifest, [int] $MaxPasses = 3) {
         if ($pass -ge $MaxPasses) { throw "grants: $scope still names grants after $MaxPasses passes: $($pending.commands -join '; ')" }
         foreach ($command in $pending.commands) {
             $arguments = ConvertTo-GrantArguments $command $tracked
-            Invoke-BukCompiler $arguments
             Write-Host "GRANT $command"
+            try { Invoke-BukCompiler $arguments } catch { throw "grants: $command failed: $($_.Exception.Message)" }
         }
     }
 }
@@ -1563,7 +1563,7 @@ function Test-Grants {
     $grantLog = [Collections.Generic.List[string]]::new()
     $grantScript = [Collections.Generic.Queue[object]]::new()
     function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
-        if ($Arguments[0] -ceq 'authority') { $grantLog.Add(($Arguments -join ' ')); return }
+        if ($Arguments[0] -ceq 'authority') { $grantLog.Add(($Arguments -join ' ')); if ($Arguments[-1] -ceq 'Buk.Std.Fail') { throw 'fixture grant failure' }; return }
         if ($Arguments[0] -cne 'numeric-policy' -or $Arguments[2] -cne '--out' -or $Arguments[4] -cne '--strict' -or -not $AllowFailure) { throw "unexpected compiler call: $($Arguments -join ' ')" }
         $next = $grantScript.Dequeue()
         Write-HarnessJson $Arguments[3] ([ordered]@{ compliant = $next.compliant; violations = 0; qualifications = @($next.failures | ForEach-Object { [ordered]@{ passed = $false; failure = $_ } }) })
@@ -1604,7 +1604,10 @@ function Test-Grants {
             @('shell text', "bukc authority grant $(& $spell $lib) Buk.Std.A;calc", 'malformed package'),
             @('chained command', "bukc authority grant $(& $spell $lib) Buk.Std.A && calc", 'malformed package'),
             @('no packages', "bukc authority grant $(& $spell $lib)", 'exact'),
-            @('malformed target', "bukc authority grant --target `"x y`" $(& $spell $lib) Buk.Std.A", 'malformed target')
+            @('malformed target', "bukc authority grant --target `"x y`" $(& $spell $lib) Buk.Std.A", 'malformed target'),
+            @('option as target', "bukc authority grant --target --help $(& $spell $lib) Buk.Std.A", 'malformed target'),
+            @('case-variant verb', "bukc Authority grant $(& $spell $lib) Buk.Std.A", 'exact'),
+            @('case-variant manifest', "bukc authority grant $(& $spell (Join-Path $grantRoot 'lib/std.a/buk.toml')) Buk.Std.A", 'tracked buk.toml')
         )) { Assert-HarnessRejects "grant $($case[0])" $case[2] { ConvertTo-GrantArguments $case[1] $tracked } }
 
         $needed = "package 'Buk.Std.A' requires a resolved-authority grant for this build graph; run: bukc authority grant $(& $spell $lib) Buk.Std.A"
@@ -1615,7 +1618,8 @@ function Test-Grants {
             @{ name = 'no grant named'; script = @(@{ compliant = $false; failures = @('a numeric literal violation') }); expected = 'names no grant'; grants = 0 },
             @{ name = 'refused command'; script = @(@{ compliant = $false; failures = @("x; run: bukc authority grant $(& $spell $outside) Buk.Std.A") }); expected = 'tracked buk.toml'; grants = 0 },
             @{ name = 'manifest pass'; manifest = 'dogfood/my app/buk.toml'; script = @(@{ diagnostics = @(, @('PRJ032', "package 'App' requires a resolved-authority grant for this build graph; run: bukc authority grant `"$app`" App")) }, @{ diagnostics = @() }); passes = 1; grants = 1 },
-            @{ name = 'manifest without grants'; manifest = 'dogfood/my app/buk.toml'; script = @(@{ diagnostics = @(, @('SEM101', 'unknown name')) }); expected = 'no grant resolves, first: SEM101'; grants = 0 }
+            @{ name = 'manifest without grants'; manifest = 'dogfood/my app/buk.toml'; script = @(@{ diagnostics = @(, @('SEM101', 'unknown name')) }); expected = 'no grant resolves, first: SEM101'; grants = 0 },
+            @{ name = 'failing grant'; script = @(@{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.Fail')) }); expected = 'Buk.Std.Fail failed: fixture grant failure'; grants = 1 }
         )) {
             $grantLog.Clear(); $grantScript.Clear()
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }

@@ -48,6 +48,13 @@ worktree of the clone shares.
   (default 240; 0 refuses at once). `slot` prints the current holder.
 - Separate clones on one machine are not serialized. Use one clone with
   worktrees per machine.
+- The slot follows the `validate` process, not its children. Stopping a
+  validation means stopping its whole process tree (and a `linux-native`
+  container). Otherwise an orphaned suite keeps running after the slot is
+  free.
+- The holder record is informational. A reader holding it open never fails an
+  acquisition or a release; the harness logs the skipped record update
+  instead.
 
 `grants` restores the resolved-authority grants that native builds of
 Std-dependent graphs need:
@@ -196,8 +203,17 @@ decides what carries over.
 
 1. **Refusals leave everything unchanged.** A rebase conflict aborts the
    rebase. A carry-over check that fails after the rebase resets the branch
-   to its original commit.
-2. **Review carry-over.** A review binds to the slice's **patch identity**:
+   to its original commit. The rebase never moves another branch
+   (`--no-update-refs`).
+2. **The rebased tree's harness finishes the landing.** Once the rebase
+   succeeds, the rebasing process runs nothing more. A fresh `land -Rebase`
+   process of the rebased tree builds the receipt, reruns what must rerun,
+   verifies and pushes. An upstream gate change therefore applies to the
+   landing. If that continuation fails (for example a failing rerun), the
+   branch stays rebased and the message names the pre-rebase commit.
+   `land -Rebase` with the same receipt resumes from the rebased branch.
+   `git reset --hard <pre-rebase commit>` undoes the rebase.
+3. **Review carry-over.** A review binds to the slice's **patch identity**:
    the SHA-256 of the raw base-to-tree diff (every changed path with its old
    and new mode and blob, without rename detection). The attestation binds
    the base and the tree, so it already determines the patch identity;
@@ -211,7 +227,7 @@ decides what carries over.
 
    Otherwise the slice needs a manual rebase, new reports naming the new
    identity, and a new `validate`.
-3. **Evidence carry-over.** The evidence carries over when every path that
+4. **Evidence carry-over.** The evidence carries over when every path that
    differs between the tree the evidence ran on and the rebased tree is inert
    under the list below, read from `origin/main`. `land` then reruns only the
    profile's `truth`, `architecture` and `diff-check` steps on the rebased
@@ -219,18 +235,22 @@ decides what carries over.
    reruns the full profile on the rebased tree with the carried review,
    holding the S3 slot. Semantic interactions between disjoint code changes
    are real, and only tests catch them.
-4. **Receipts.** The receipt of a rebased candidate records a `carryOver`
+5. **Receipts.** The receipt of a rebased candidate records a `carryOver`
    entry naming:
    - the review rule, the reviewed identity and the patch identity;
    - the evidence rule (`inert-upstream` or `rerun`) and the identity the
      evidence ran on.
 
-   Each step is marked `carried` or `carry-over-rerun`. A chain of rebases
+   Under `inert-upstream`, every step is marked either `carried` or
+   `carry-over-rerun`. Under `rerun`, every step is fresh. A chain of rebases
    always compares against the original reviewed identity and the original
    evidence tree.
-5. **The branch copy.** `land` replaces the remote copy of the slice branch
-   with `--force-with-lease`, pinned to the branch's own pre-rebase commit,
-   and fast-forwards `main` without force.
+6. **The branch copy.** After `-Rebase`, `land` replaces the remote copy of
+   the slice branch only when that copy is an earlier version of this slice
+   (its tree is the receipt's or the reviewed tree). It uses
+   `--force-with-lease`, pinned to exactly that remote commit, so another
+   writer's push is never overwritten. `land` then fast-forwards `main`
+   without force.
 
 **Inert paths** are documents that no build, test or gate reads. They are
 listed in the block below, which the harness reads from `origin/main`: a
@@ -249,8 +269,7 @@ input.
 + ^development/[^/]+\.md$
 - ^development/(buk-code-standards|buk-stdlib-code-standards|fsharp-code-standards|validation-policy)\.md$
 + ^CONTEXT\.md$
-+ ^(.+/)?README\.md$
-- ^(src|tests|tools)/
++ ^README\.md$
 ```
 
 `publish` (main-checkout route) requires local `main` at the receipt base, or

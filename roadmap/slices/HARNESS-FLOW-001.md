@@ -52,7 +52,9 @@ documentation. DIAG-002 and IFACE-GENERIC-001 each lost a full cycle this way.
 3. **Rebase-tolerant landing (item 11).**
    - (a) `land -Rebase` rebases the slice onto freshly fetched `origin/main`.
      A conflict aborts the rebase and leaves the branch, worktree and remotes
-     unchanged.
+     unchanged. After a successful rebase, a fresh harness process of the
+     rebased tree finishes the landing. A failed continuation leaves the
+     branch rebased, and `land -Rebase` resumes from it.
    - (b) **Review carry-over.** A review binds to the slice's patch identity
      and its changed-path set. The patch identity is the SHA-256 of the
      base-to-tree raw diff: paths, modes and blob IDs, without rename
@@ -100,8 +102,9 @@ documentation. DIAG-002 and IFACE-GENERIC-001 each lost a full cycle this way.
   original attestation, report hashes and reviewed identity. Its
   `evidenceIdentity` names the tree the tests actually ran on, so a chain of
   rebases always compares against the original review and evidence.
-- `land -Rebase` updates the slice branch with `--force-with-lease` pinned to
-  the pre-rebase tip, then fast-forwards `main` without force.
+- `land -Rebase` replaces the remote slice branch only when it is an earlier
+  version of the slice, using `--force-with-lease` pinned to that commit. It
+  then fast-forwards `main` without force.
 
 ## Acceptance
 

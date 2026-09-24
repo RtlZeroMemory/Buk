@@ -9,7 +9,7 @@ D*/P*/W*/SB* and the other decision IDs are in the [decision log](../../developm
 
 A lane is a sequence of slices with one writer at a time and mostly disjoint
 path ownership. Lanes run in parallel; `origin/main` is the only integration
-point. Rebase onto `origin/main` before landing.
+point. `land -Rebase` absorbs an advanced `origin/main` when it lands.
 
 | Lane | Owns (primary paths) | First slices |
 | --- | --- | --- |
