@@ -841,6 +841,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-RepositoryEnumeration
     Test-ArtifactClean
     Test-TestAffinity
+    Test-CommandHelp
 
     $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -922,6 +923,107 @@ function Test-Harness([switch] $WithCompiler) {
     Test-Architecture
     Test-ArchitectureSelfTest
     Write-Host 'PASS harness-self-test'
+}
+
+# One row per routed command; help prints them grouped and the self-test keeps
+# this table equal to the -Command ValidateSet.
+$script:CommandHelp = @(
+    @{ group = 'session'; command = 'context'; text = 'Session briefing: branch, origin/main, slice, review tier, affected tests, slice specs.'; example = 'context [-Fetch]' }
+    @{ group = 'session'; command = 'slice-start'; text = 'Create ../Buk-worktrees/<id> on slice/<id> from fetched origin/main.'; example = 'slice-start -SliceId S21' }
+    @{ group = 'session'; command = 'slice-pr'; text = 'Push the slice branch and open (or show) its draft PR.'; example = 'slice-pr [-DryRun]' }
+    @{ group = 'session'; command = 'land'; text = 'Fast-forward origin/main to a validated slice branch (publication; never force).'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json' }
+    @{ group = 'inner loop'; command = 'build'; text = 'Authoritative locked restore plus full Release rebuild and build stamp.'; example = 'build' }
+    @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite.'; example = 'test -Affected | test -Filter "Category=MIR"' }
+    @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
+    @{ group = 'inner loop'; command = 'check'; text = 'Checkpoint: S0 (truth, format, incremental build, NativeSpine) or S1.'; example = 'check -Stage S0' }
+    @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile and emit the receipt for the reviewed identity.'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json' }
+    @{ group = 'gates'; command = 'publish'; text = 'Commit and push a validated local-main candidate.'; example = 'publish -Receipt <receipt.json> -Message "<outcome>"' }
+    @{ group = 'gates'; command = 'sync'; text = 'Fast-forward local main to origin/main (reviewed candidate if dirty).'; example = 'sync [-ReviewReport <review.json>]' }
+    @{ group = 'gates'; command = 'identity'; text = 'Print the candidate identity, changed paths and review tier.'; example = 'identity [-Check]' }
+    @{ group = 'maintenance'; command = 'clean'; text = 'Dry-run (or -Apply) removal of old generated test directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
+    @{ group = 'maintenance'; command = 'doctor'; text = 'Check toolchain, SDK pin, NuGet sources and linker.'; example = 'doctor' }
+    @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and stale paths.'; example = 'truth' }
+    @{ group = 'maintenance'; command = 'harness-test'; text = 'Run the harness, state and architecture self-tests.'; example = 'harness-test [-WithCompiler]' }
+    @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
+    @{ group = 'other'; command = 'restore'; text = 'Restore tools and packages (-Locked uses lock files).'; example = 'restore [-Locked]' }
+    @{ group = 'other'; command = 'linux-test'; text = 'Build and test inside the pinned Linux container.'; example = 'linux-test -Slice native' }
+    @{ group = 'other'; command = 'resolve'; text = 'Resolve a package manifest with bukc.'; example = 'resolve -Manifest <buk.toml> [-Optimization o2]' }
+    @{ group = 'other'; command = 'package'; text = 'Package a manifest into an archive.'; example = 'package -Manifest <buk.toml> -Output <archive.zip>' }
+    @{ group = 'other'; command = 'ffi-authorize'; text = 'Grant FFI authority to packages.'; example = 'ffi-authorize -Manifest <buk.toml> -Package <name>' }
+    @{ group = 'other'; command = 'numeric-policy'; text = 'Generate (or -Check verify) a numeric-policy report.'; example = 'numeric-policy [-Strict] [-Output <report.json>]' }
+    @{ group = 'other'; command = 'concurrency-map'; text = 'Print the concurrency map of a manifest.'; example = 'concurrency-map -Manifest <buk.toml>' }
+    @{ group = 'other'; command = 'status'; text = 'git status --short --branch.'; example = 'status' }
+    @{ group = 'other'; command = 'diff'; text = 'Diff HEAD against the prospective tree.'; example = 'diff' }
+    @{ group = 'other'; command = 'measure'; text = 'Measure native or session compilation.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json>' }
+    @{ group = 'other'; command = 'design-reference-integrity'; text = 'Check Markdown links and heading anchors.'; example = 'design-reference-integrity' }
+    @{ group = 'other'; command = 'stale-contracts'; text = 'Check truth plus retired contract phrases.'; example = 'stale-contracts' }
+)
+
+function Show-Help {
+    Write-Output 'Buk repository harness: pwsh ./tools/buk.ps1 <command> [options]'
+    foreach ($group in @('session', 'inner loop', 'gates', 'maintenance', 'other')) {
+        Write-Output ''
+        Write-Output "${group}:"
+        foreach ($row in @($script:CommandHelp | Where-Object { $_.group -eq $group })) {
+            Write-Output ('  {0,-27} {1}' -f $row.command, $row.text)
+            Write-Output ('  {0,-27}   e.g. pwsh ./tools/buk.ps1 {1}' -f '', $row.example)
+        }
+    }
+}
+
+function Test-CommandHelp {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepositoryRoot 'tools/buk.ps1'), [ref] $null, [ref] $null)
+    $parameter = @($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Command' })[0]
+    $set = @($parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' })[0]
+    $declared = @($set.PositionalArguments | ForEach-Object { $_.Value } | Sort-Object)
+    $documented = @($script:CommandHelp | ForEach-Object { $_.command } | Sort-Object)
+    if (($declared -join ',') -cne ($documented -join ',')) { throw "help table differs from the command set: $(@(Compare-Object $declared $documented | ForEach-Object InputObject) -join ', ')" }
+}
+
+# Session briefing on stdout. Reads Git state only (the prospective tree uses a
+# temporary index that is removed); fetches origin main only with -Fetch.
+function Invoke-Context([switch] $Fetch) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $branch = Get-CurrentBranch
+    $head = (Invoke-HarnessGit @('log', '-1', '--format=%h %s')).Trim()
+    $remote = if ($Fetch) { Update-OriginMain } else { Get-OriginMainTip }
+    $status = @((Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all')).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries) | Where-Object { $_ -match '^[ MADRCU?!]{2} ' })
+    Write-Output "root        $($script:RepositoryRoot)"
+    Write-Output "branch      $(if ($branch) { $branch } else { '(detached)' })"
+    Write-Output "HEAD        $head"
+    Write-Output "worktree    $(if ($status.Count) { "dirty ($($status.Count) entries)" } else { 'clean' })"
+    if (-not $remote) {
+        Write-Output 'origin/main unknown (no refs/remotes/origin/main; run context -Fetch)'
+    }
+    else {
+        $counts = (Invoke-HarnessGit @('rev-list', '--left-right', '--count', "HEAD...$remote")).Trim() -split '\s+'
+        $age = (Invoke-HarnessGit @('log', '-1', '--format=%cr', $remote)).Trim()
+        Write-Output "origin/main $($remote.Substring(0, 12)) ($(if ($Fetch) { 'fetched now' } else { 'last fetch; -Fetch refreshes' }); committed $age); ahead $($counts[0]), behind $($counts[1])"
+    }
+    $slice = if ($branch) { Get-ActiveSlice $branch } else { $null }
+    Write-Output "slice       $(if ($slice) { "$($slice.id) ($($slice.branch); spec $($slice.spec))" } else { 'none' })"
+    if ($remote) {
+        $changes = Get-BranchChangedPaths
+        $tier = Get-ReviewTier $changes.paths
+        Write-Output "changes     $($changes.paths.Count) paths vs merge-base $($changes.base.Substring(0, 12))"
+        foreach ($path in @($changes.paths | Select-Object -First 40)) { Write-Output "            $path" }
+        if ($changes.paths.Count -gt 40) { Write-Output "            ... $($changes.paths.Count - 40) more" }
+        Write-Output "review tier $(if ($changes.paths.Count) { "$tier (reviewers: A=1, B=1+preReview, C=3)" } else { 'none (no changes)' })"
+        $selection = Get-AffectedTestSelection $changes.paths (Read-TestAffinity)
+        $wide = @($selection.fullSuite) + @($selection.unmapped | ForEach-Object { "$_ (unmapped)" })
+        $affected = if ($wide.Count) { "full suite required (-AllowFullSuite): $($wide -join '; ')" } elseif ($selection.filter) { $selection.filter } else { 'no affected tests' }
+        Write-Output "affected    $affected"
+    }
+    $specDirectory = Join-Path $script:RepositoryRoot 'roadmap/slices'
+    if (Test-Path -LiteralPath $specDirectory -PathType Container) {
+        $specs = @(Get-ChildItem -LiteralPath $specDirectory -Filter '*.md' -File | Sort-Object Name)
+        Write-Output "slice specs $($specs.Count) in roadmap/slices"
+        foreach ($spec in $specs) {
+            $heading = Get-FirstMarkdownHeading $spec.FullName
+            Write-Output ('            {0,-28} {1}' -f $spec.BaseName, $(if ($heading) { $heading } else { '' }))
+        }
+    }
+    Write-Output "context     $([math]::Round($timer.Elapsed.TotalMilliseconds))ms"
 }
 
 function Invoke-Doctor {
@@ -1951,6 +2053,8 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
 try {
     Set-Location $script:RepositoryRoot
     switch ($Command) {
+        'help' { Show-Help }
+        'context' { Invoke-Context -Fetch:$Fetch }
         'doctor' { Invoke-Doctor }
         'identity' {
             # Local main/dirty work: base HEAD + prospective tree. Clean slice branch:
@@ -1965,7 +2069,7 @@ try {
                 $identity.remoteHistory = Invoke-HarnessGit @('log', '-8', '--format=%H %s', $identity.remoteMain)
                 $identity.commonBase = (Invoke-HarnessGit @('merge-base', 'HEAD', $identity.remoteMain)).Trim()
             }
-            $identity.paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+            $identity.paths = @((Invoke-HarnessGit @('diff', '--name-only', '--no-renames', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
             $identity.reviewTier = Get-ReviewTier $identity.paths
             $identity | ConvertTo-Json -Depth 8
         }

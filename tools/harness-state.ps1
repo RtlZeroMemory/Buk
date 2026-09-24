@@ -685,7 +685,7 @@ function Assert-ReviewStandards($Entries, [string[]] $Required) {
 
 # Complete changed-path inventory of a candidate (base commit to prospective tree).
 function Get-ReviewChangedPaths($Identity) {
-    return @((Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+    return @((Invoke-HarnessGit @('diff', '--name-only', '--no-renames', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
 }
 
 function Assert-ReviewPaths($Review, [string[]] $Changed) {
@@ -1149,7 +1149,7 @@ function Get-BranchChangedPaths {
     if (-not $remote) { throw 'changed-path analysis requires refs/remotes/origin/main; run git fetch origin main (or context -Fetch)' }
     $base = (Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim()
     $tree = Get-ProspectiveTree
-    $paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $base, $tree)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+    $paths = @((Invoke-HarnessGit @('diff', '--name-only', '--no-renames', '-z', $base, $tree)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
     return [ordered]@{ remoteMain = $remote; base = $base; tree = $tree; paths = $paths }
 }
 
@@ -1305,6 +1305,21 @@ function Test-TieredReviewFixture([string] $Root, [string] $ReviewDirectory, [st
         $actual = Get-ReviewTier $case.paths
         if ($actual -cne $case.tier) { throw "review tier for '$($case.paths -join ', ')' was $actual, expected $($case.tier)" }
     }
+    # A rename must expose its deleted source path; Git's default rename
+    # detection would otherwise hide a C-tier source moved to an A-tier path.
+    $moved = New-TierFixtureIdentity $Root 'src/Buk.Codegen/Moved.fs'
+    $movedBase = (Invoke-HarnessGit @('commit-tree', $moved.treeIdentity, '-p', 'HEAD', '-m', 'Rename fixture base')).Trim()
+    $renameIndex = Join-Path $Root ('.buk/tier-index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $null = Invoke-HarnessGit @('read-tree', $moved.treeIdentity) $renameIndex
+        $movedBlob = (Invoke-HarnessGit @('rev-parse', "$($moved.treeIdentity):src/Buk.Codegen/Moved.fs")).Trim()
+        $null = Invoke-HarnessGit @('update-index', '--force-remove', 'src/Buk.Codegen/Moved.fs') $renameIndex
+        $null = Invoke-HarnessGit @('update-index', '--add', '--cacheinfo', "100644,$movedBlob,roadmap/Moved.fs") $renameIndex
+        $renamedTree = (Invoke-HarnessGit @('write-tree') $renameIndex).Trim()
+    }
+    finally { if (Test-Path -LiteralPath $renameIndex) { Remove-Item -LiteralPath $renameIndex } }
+    $renamePaths = @(Get-ReviewChangedPaths ([ordered]@{ baseIdentity = $movedBase; treeIdentity = $renamedTree }))
+    if (($renamePaths | Sort-Object) -join ',' -cne 'roadmap/Moved.fs,src/Buk.Codegen/Moved.fs' -or (Get-ReviewTier $renamePaths) -cne 'C') { throw "rename hid its source path from review: $($renamePaths -join ', ')" }
     New-Item -ItemType Directory -Force -Path (Join-Path $ReviewDirectory 'tier') | Out-Null
     foreach ($name in @('1', '2', '3', 'pre')) { [IO.File]::WriteAllText((Join-Path $ReviewDirectory "tier/$name.md"), 'Synthetic tier fixture; not compiler evidence.') }
     $low = New-TierFixtureIdentity $Root 'roadmap/tier-fixture.md'
@@ -1840,7 +1855,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         $policyProfiles.reviewPolicy.mode = 'deferred-combined'
         Write-HarnessJson $policyProfilePath $policyProfiles
         $deferredIdentity = Get-HarnessIdentity
-        $deferredPaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $deferredIdentity.baseIdentity, $deferredIdentity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+        $deferredPaths = @((Invoke-HarnessGit @('diff', '--name-only', '--no-renames', '-z', $deferredIdentity.baseIdentity, $deferredIdentity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
         Write-HarnessJson $deferredPath ([ordered]@{
             schemaVersion = 'buk.review.v1'; reviewMode = 'deferred-combined'; profile = 'foundation'; goal = 'harness-fixture'
             baseIdentity = $deferredIdentity.baseIdentity; trackedContentDigest = $deferredIdentity.trackedContentDigest; treeIdentity = $deferredIdentity.treeIdentity
@@ -1861,7 +1876,7 @@ function Test-HarnessState([switch] $WithCompiler) {
             param($identity)
             if ($null -eq $identity) { $identity = Get-HarnessIdentity }
             $reviewPath = Join-Path $reviewDirectory 'review.json'
-            $fixturePaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+            $fixturePaths = @((Invoke-HarnessGit @('diff', '--name-only', '--no-renames', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
             $reviewValue = [ordered]@{
                 schemaVersion = 'buk.review.v1'; profile = 'foundation'; goal = 'harness-fixture'
                 baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
