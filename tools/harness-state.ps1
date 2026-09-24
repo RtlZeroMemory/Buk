@@ -397,6 +397,13 @@ function Assert-ReleaseBuild {
 function Ensure-ReleaseBuild {
     Add-HarnessCommand 'harness' @('verify-release')
     $record = $script:HarnessCommands[$script:HarnessCommands.Count - 1]
+    if ($script:RequireVerifiedBuild) {
+        # Concurrent validation steps share the built outputs; nobody may rebuild them.
+        $record['reason'] = 'verify only: concurrent validation forbids rebuilding'
+        Assert-ReleaseBuild
+        Write-Host 'BUILD verified (concurrent validation; no rebuild)'
+        return
+    }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $reason = 'input verification failed'
     try {
@@ -546,6 +553,40 @@ function Read-TestEvidence([string] $Directory, [string] $TestFilter, [string[]]
     return [ordered]@{ filter = $TestFilter; executed = $executed; passed = $passed; skipped = $skipped; reports = $reports }
 }
 
+# Ordinal, case-sensitive name -> occurrence count.
+function Get-NameMultiplicity([string[]] $Names) {
+    $counts = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
+    foreach ($name in @($Names)) {
+        if ($null -eq $name) { continue }
+        if ($counts.ContainsKey($name)) { $counts[$name]++ } else { $counts[$name] = 1 }
+    }
+    return , $counts
+}
+
+# xUnit v2 truncates long theory string arguments in display names (50
+# characters then an ellipsis), so distinct rows of one theory can share a
+# display name. Category coverage therefore compares multisets: every listed
+# display name needs at least as many passing full-suite results with that exact
+# name. Rows sharing a display name belong to one method and share its traits,
+# and the full suite admits no failed result, so equal names cannot hide one.
+function Test-CategoryCoverageNames([string[]] $Listed, [string[]] $Passed) {
+    $available = Get-NameMultiplicity $Passed
+    foreach ($entry in (Get-NameMultiplicity $Listed).GetEnumerator()) {
+        if (-not $available.ContainsKey($entry.Key) -or $available[$entry.Key] -lt $entry.Value) { return $false }
+    }
+    return $true
+}
+
+function Test-SameNameMultiset([string[]] $Left, [string[]] $Right) {
+    $leftCounts = Get-NameMultiplicity $Left
+    $rightCounts = Get-NameMultiplicity $Right
+    if ($leftCounts.Count -ne $rightCounts.Count) { return $false }
+    foreach ($entry in $leftCounts.GetEnumerator()) {
+        if (-not $rightCounts.ContainsKey($entry.Key) -or $rightCounts[$entry.Key] -ne $entry.Value) { return $false }
+    }
+    return $true
+}
+
 function Assert-ReceiptTestEvidence($Results) {
     foreach ($step in $Results) {
         if ($step.step -in @('tests', 'hir-verifier', 'mir-verifier', 'llvm-verifier', 'dogfood', 'linux-native') -and -not $step.tests) { throw "receipt missing test evidence for '$($step.step)'" }
@@ -565,12 +606,14 @@ function Assert-ReceiptTestEvidence($Results) {
                 $passed = [string[]]@($actual.reports | ForEach-Object { $_.passedTests })
                 $claimed = @($test.passedTests)
                 if (@($claimed | Where-Object { $null -eq $_ }).Count -gt 0) { throw 'receipt test evidence contains a null entry' }
-                if ($claimed.Count -ne @($claimed | Select-Object -Unique).Count) { throw 'receipt category coverage contains duplicate case identities' }
                 if ($test.executed -ne $claimed.Count -or $test.passed -ne $claimed.Count -or $test.skipped -ne 0) {
                     throw 'receipt category coverage counts disagree with listed tests'
                 }
+                # Display names are a multiset (xUnit truncates long theory arguments):
+                # each claimed occurrence needs its own passing full-suite result.
                 $missing = @($claimed | Where-Object { $_ -cnotin $passed })
                 if ($missing.Count -gt 0) { throw 'receipt category coverage missing from full-suite TRX' }
+                if (-not (Test-CategoryCoverageNames $claimed $passed)) { throw 'receipt category coverage claims duplicate case identities beyond the full-suite TRX' }
                 $discovered = $null
                 if ($script:HarnessFixture) {
                     if ($null -eq $test.discoveredTests) { throw 'receipt category coverage requires discovered case identities' }
@@ -591,10 +634,7 @@ function Assert-ReceiptTestEvidence($Results) {
                     }
                     $discovered = @(Get-ListedTestNames $test.filter)
                 }
-                if ($discovered.Count -ne @($discovered | Select-Object -Unique).Count) { throw 'receipt category coverage discovery is ambiguous' }
-                $omitted = @($discovered | Where-Object { $_ -cnotin $claimed })
-                $invented = @($claimed | Where-Object { $_ -cnotin $discovered })
-                if ($omitted.Count -gt 0 -or $invented.Count -gt 0 -or $claimed.Count -ne $discovered.Count) {
+                if (-not (Test-SameNameMultiset $claimed $discovered)) {
                     throw 'receipt category coverage is incomplete for current discovery'
                 }
             }
@@ -652,7 +692,102 @@ function Assert-ReceiptNumericPolicyEvidence([string] $ProfileName, $Results, [s
     if ($mode -eq 'strict' -and (-not $report.compliant -or $report.violations -ne 0 -or
         @($report.unqualifiedSources).Count -ne 0 -or @($report.qualifications | Where-Object { -not $_.passed }).Count -ne 0 -or
         @($report.files | ForEach-Object diagnostics).Count -ne 0)) { throw 'strict numeric policy did not pass' }
-    Invoke-BukCompiler @('numeric-policy', 'verify-inputs', $root, $path) -RequireCurrentBuild
+    Assert-NumericPolicyInputs $root $path $mode
+}
+
+# Content digest of every file below $Root, ignored files included (authority
+# grants live in ignored package .buk directories), keyed by relative path;
+# reparse points are not followed.
+function Get-DirectoryContentDigest([string] $Root) {
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $files = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push([IO.DirectoryInfo]::new($rootPath))
+    while ($pending.Count -gt 0) {
+        foreach ($entry in $pending.Pop().EnumerateFileSystemInfos()) {
+            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { $files[[IO.Path]::GetRelativePath($rootPath, $entry.FullName).Replace('\', '/')] = 'link'; continue }
+            if ($entry -is [IO.DirectoryInfo]) { $pending.Push($entry) }
+            else { $files[[IO.Path]::GetRelativePath($rootPath, $entry.FullName).Replace('\', '/')] = $entry.FullName }
+        }
+    }
+    $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+    try {
+        foreach ($entry in $files.GetEnumerator()) {
+            $hash.AppendData([Text.Encoding]::UTF8.GetBytes($entry.Key + "`0"))
+            if ($entry.Value -ceq 'link') { $hash.AppendData([Text.Encoding]::ASCII.GetBytes("link`0")); continue }
+            $bytes = [IO.File]::ReadAllBytes($entry.Value)
+            $hash.AppendData([Text.Encoding]::ASCII.GetBytes($bytes.LongLength.ToString([Globalization.CultureInfo]::InvariantCulture) + "`0"))
+            $hash.AppendData($bytes)
+        }
+        return [Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant()
+    }
+    finally { $hash.Dispose() }
+}
+
+# Facts a numeric-policy input verification depends on, or $null when a result
+# must not be reused: no current verified Release build, a missing report, or a
+# manifest path dependency outside the audited root (its inputs are not hashed).
+# True when every manifest `path = "..."` below $Root resolves inside it, so
+# the root's content digest covers every package source and manifest input.
+function Test-NumericPolicyRootClosed([string] $Root) {
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    foreach ($manifest in Get-ChildItem -LiteralPath $rootPath -Filter 'buk.toml' -File -Recurse) {
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($manifest.FullName), '\bpath\s*=\s*"(?<path>[^"]*)"')) {
+            $target = [IO.Path]::GetFullPath((Join-Path $manifest.DirectoryName $match.Groups['path'].Value))
+            if (-not $target.StartsWith($rootPath + [IO.Path]::DirectorySeparatorChar, $comparison)) { return $false }
+        }
+    }
+    return $true
+}
+
+function Get-NumericPolicyVerificationFacts([string] $Root, [string] $ReportPath, [string] $Mode) {
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    if (-not (Test-Path -LiteralPath $stampPath -PathType Leaf) -or -not (Test-Path -LiteralPath $ReportPath -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $Root -PathType Container) -or -not (Test-NumericPolicyRootClosed $Root) -or
+        -not (Test-CurrentReleaseBuild)) { return $null }
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $stamp = Read-Json $stampPath
+    return [ordered]@{
+        schemaVersion = 'buk.numeric-policy-verification.v1'; root = $rootPath; mode = $Mode
+        report = (Get-FileHash -LiteralPath $ReportPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        content = Get-DirectoryContentDigest $rootPath
+        buildOutputIdentity = $stamp.outputIdentity; toolchainIdentity = $stamp.toolchainIdentity
+    }
+}
+
+# Records a verified (report, audited content, compiler build, toolchain) key.
+# Only records when the audited content still equals $ContentBefore, the state
+# the preceding bukc run verified.
+function Register-NumericPolicyVerification([string] $Root, [string] $ReportPath, [string] $Mode, [string] $ContentBefore,
+    [scriptblock] $Observe = { param($observedRoot, $observedReport, $observedMode) Get-NumericPolicyVerificationFacts $observedRoot $observedReport $observedMode }) {
+    if (-not $ContentBefore) { return }
+    $facts = & $Observe $Root $ReportPath $Mode
+    if ($null -eq $facts -or $facts.content -ne $ContentBefore) { return }
+    $key = Get-JsonIdentity $facts
+    Write-HarnessJson (Join-Path $script:RepositoryRoot ".buk/numeric-policy/verified/$key.json") ([ordered]@{ key = $key; facts = $facts; verifiedUtc = [DateTimeOffset]::UtcNow.ToString('O') })
+}
+
+# Input verification for a numeric-policy report. Generation already verifies
+# its inputs before writing; receipt issuance and publication preflight/post-hook
+# checks reuse that verification only for an identical key (report bytes, every
+# file under the audited root, compiler build output and toolchain). Any change,
+# or an unkeyable state, runs bukc verify-inputs against the current build.
+function Assert-NumericPolicyInputs([string] $Root, [string] $ReportPath, [string] $Mode,
+    [scriptblock] $Observe = { param($observedRoot, $observedReport, $observedMode) Get-NumericPolicyVerificationFacts $observedRoot $observedReport $observedMode },
+    [scriptblock] $Verify = { param($verifiedRoot, $verifiedReport) Invoke-BukCompiler @('numeric-policy', 'verify-inputs', $verifiedRoot, $verifiedReport) -RequireCurrentBuild }) {
+    $facts = & $Observe $Root $ReportPath $Mode
+    if ($null -ne $facts) {
+        $key = Get-JsonIdentity $facts
+        if (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot ".buk/numeric-policy/verified/$key.json") -PathType Leaf) {
+            Add-HarnessCommand 'harness' @('numeric-policy-verify-inputs', 'reuse', $key)
+            $script:HarnessCommands[$script:HarnessCommands.Count - 1]['reason'] = 'reuse: identical report, audited content, compiler build and toolchain were verified'
+            Write-Host "NUMERIC-POLICY inputs reuse verified key $key"
+            return
+        }
+    }
+    & $Verify $Root $ReportPath
+    if ($null -ne $facts) { Register-NumericPolicyVerification $Root $ReportPath $Mode $facts.content $Observe }
 }
 
 function Get-RequiredReviewStandards([string[]] $Paths) {
@@ -1240,6 +1375,66 @@ function Assert-HarnessRejects([string] $Name, [string] $Expected, [scriptblock]
     if (-not $reason -or $reason -notlike "*$Expected*") { throw "harness case '$Name' expected '$Expected', got '$reason'" }
 }
 
+# Numeric-policy verification reuse: the audited-content digest covers ignored
+# authority files and paths, a root with an escaping path dependency is not
+# keyable, and a verification is reused only for an identical key that was
+# unchanged across a successful verification.
+function Test-NumericPolicyReuse {
+    $parent = Get-GeneratedTempParent
+    $root = Join-Path $parent ('buk-harness-numeric-' + [guid]::NewGuid().ToString('N'))
+    $originalRoot = $script:RepositoryRoot
+    try {
+        $lib = Join-Path $root 'lib'
+        foreach ($relative in @('lib/A/src', 'lib/A/.buk', 'lib/B/src', 'outside')) { New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $lib 'A/buk.toml'), "[package]`nname = `"a`"`n[dependencies]`nb = { path = `"../B`" }`n")
+        [IO.File]::WriteAllText((Join-Path $lib 'B/buk.toml'), "[package]`nname = `"b`"`n")
+        [IO.File]::WriteAllText((Join-Path $lib 'A/src/main.buk'), 'module A;')
+        $grant = Join-Path $lib 'A/.buk/resolved-authority.grant.json'
+        [IO.File]::WriteAllText($grant, '{"grant":1}')
+        $digest = Get-DirectoryContentDigest $lib
+        [IO.File]::WriteAllText($grant, '{"grant":2}')
+        if ((Get-DirectoryContentDigest $lib) -eq $digest) { throw 'numeric-policy content digest ignored an authority grant' }
+        [IO.File]::WriteAllText($grant, '{"grant":1}')
+        Move-Item -LiteralPath (Join-Path $lib 'A/src/main.buk') -Destination (Join-Path $lib 'B/src/main.buk')
+        if ((Get-DirectoryContentDigest $lib) -eq $digest) { throw 'numeric-policy content digest ignored a moved source' }
+        Move-Item -LiteralPath (Join-Path $lib 'B/src/main.buk') -Destination (Join-Path $lib 'A/src/main.buk')
+        if ((Get-DirectoryContentDigest $lib) -ne $digest) { throw 'numeric-policy content digest is not stable' }
+        if (-not (Test-NumericPolicyRootClosed $lib)) { throw 'in-root path dependency was treated as external' }
+        [IO.File]::WriteAllText((Join-Path $lib 'B/buk.toml'), "[package]`nname = `"b`"`n[dependencies]`nx = { path = `"../../outside`" }`n")
+        if (Test-NumericPolicyRootClosed $lib) { throw 'escaping path dependency was accepted as keyable' }
+
+        $script:RepositoryRoot = $root
+        $numericFacts = [ordered]@{ schemaVersion = 'fixture'; content = 'content-1'; report = 'report-1' }
+        $numericVerifications = [Collections.Generic.List[string]]::new()
+        $numericDrift = $false
+        $numericObservations = [Collections.Generic.List[int]]::new()
+        $numericFailure = $false
+        $observe = { param($observedRoot, $observedReport, $observedMode) if ($null -eq $numericFacts) { return $null }; $copy = [ordered]@{}; foreach ($entry in $numericFacts.GetEnumerator()) { $copy[$entry.Key] = $entry.Value }; if ($numericDrift) { $numericObservations.Add(1); $copy.content = "drift-$($numericObservations.Count)" }; $copy }
+        $verify = { param($verifiedRoot, $verifiedReport) $numericVerifications.Add($verifiedReport); if ($numericFailure) { throw 'bukc numeric-policy failed' } }
+        $check = { Assert-NumericPolicyInputs $lib 'report.json' 'strict' -Observe $observe -Verify $verify }
+        & $check; & $check
+        if ($numericVerifications.Count -ne 1) { throw 'identical numeric-policy key was not reused' }
+        $numericFacts.content = 'content-2'
+        & $check
+        if ($numericVerifications.Count -ne 2) { throw 'changed numeric-policy content reused a verification' }
+        $numericFacts.content = 'content-3'; $numericFailure = $true
+        Assert-HarnessRejects 'failed numeric verification' 'bukc numeric-policy failed' { & $check }
+        $numericFailure = $false
+        & $check
+        if ($numericVerifications.Count -ne 4) { throw 'failed numeric-policy verification was recorded' }
+        $numericFacts.content = 'content-4'; $numericDrift = $true
+        & $check; & $check
+        if ($numericVerifications.Count -ne 6) { throw 'numeric-policy verification was recorded despite content drift' }
+        $numericDrift = $false; $numericFacts = $null
+        & $check; & $check
+        if ($numericVerifications.Count -ne 8) { throw 'unkeyable numeric-policy state reused a verification' }
+    }
+    finally {
+        $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $root $parent 'buk-harness-numeric-*'
+    }
+}
+
 # Synthetic candidate: HEAD plus one added path, built in a private index so the
 # fixture worktree is untouched. Only the review readers consume it.
 function New-TierFixtureIdentity([string] $Root, [string] $RelativePath) {
@@ -1776,6 +1971,23 @@ function Test-HarnessState([switch] $WithCompiler) {
         $subset.executed = 1
         $subset.passed = 1
         Assert-HarnessRejects 'coverage without discovery' 'requires discovered case identities' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($subset) }) }
+        # Truncated theory display names repeat; coverage is a multiset comparison.
+        if (-not (Test-CategoryCoverageNames @('a', 'a') @('a', 'b', 'a')) -or (Test-CategoryCoverageNames @('a', 'a') @('a', 'b')) -or
+            (Test-CategoryCoverageNames @('A') @('a'))) { throw 'category coverage multiset comparison is wrong' }
+        $truncated = 'Buk.Tests.Mir.Theory(body: "let ignored = match flag { true => Consume(take to"' + [char]0x00B7 + [char]0x00B7 + [char]0x00B7 + ')'
+        $escapedTruncated = [Security.SecurityElement]::Escape($truncated)
+        [IO.File]::WriteAllText($trxPath, $twoPassing.Replace('Buk.Tests.Mir.One', $escapedTruncated).Replace('Buk.Tests.Mir.Two', $escapedTruncated))
+        $repeated = Read-TestEvidence $trxDirectory 'Category=MirVerifier'
+        $repeated.coverageFromFullSuite = $true
+        $repeated.passedTests = @($truncated, $truncated)
+        $repeated.discoveredTests = @($truncated, $truncated)
+        Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($repeated) })
+        $repeated.discoveredTests = @($truncated)
+        Assert-HarnessRejects 'repeated display name beyond discovery' 'incomplete for current discovery' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($repeated) }) }
+        $repeated.discoveredTests = @($truncated, $truncated, $truncated)
+        $repeated.passedTests = @($truncated, $truncated, $truncated); $repeated.executed = 3; $repeated.passed = 3
+        Assert-HarnessRejects 'repeated display name beyond full suite' 'duplicate case identities' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($repeated) }) }
+        [IO.File]::WriteAllText($trxPath, $passing)
         [IO.File]::WriteAllText($trxPath, $passing)
         [IO.File]::WriteAllText($trxPath, $passing)
         Assert-ReceiptTestEvidence @($testStep)

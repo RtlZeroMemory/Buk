@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'land', 'clean', 'doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure', 'design-reference-integrity', 'stale-contracts')]
+    [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'land', 'clean', 'profile-step', 'doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure', 'design-reference-integrity', 'stale-contracts')]
     [string] $Command = 'help',
 
     [switch] $Check,
@@ -40,6 +40,9 @@ param(
 
     # clean: also compute the size of eligible directories (walks every file).
     [switch] $Measure,
+
+    # profile-step (internal): the isolated validation step to run.
+    [string] $Step,
 
     [string] $Manifest,
 
@@ -842,6 +845,10 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ArtifactClean
     Test-TestAffinity
     Test-CommandHelp
+    Test-ProfileSchedule
+    Test-ConcurrentProfileStep
+    Test-ArchitectureSelfTestCache
+    Test-NumericPolicyReuse
 
     $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -921,7 +928,7 @@ function Test-Harness([switch] $WithCompiler) {
     }
     Test-HarnessState -WithCompiler:$WithCompiler
     Test-Architecture
-    Test-ArchitectureSelfTest
+    Invoke-ArchitectureSelfTest
     Write-Host 'PASS harness-self-test'
 }
 
@@ -945,6 +952,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and stale paths.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Run the harness, state and architecture self-tests.'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
+    @{ group = 'other'; command = 'profile-step'; text = 'Internal: run one admitted validation step in isolation (validate runs these concurrently with tests).'; example = 'profile-step -Step truth -Profile stdlib-core -Output .buk/steps/truth.json' }
     @{ group = 'other'; command = 'restore'; text = 'Restore tools and packages (-Locked uses lock files).'; example = 'restore [-Locked]' }
     @{ group = 'other'; command = 'linux-test'; text = 'Build and test inside the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'resolve'; text = 'Resolve a package manifest with bukc.'; example = 'resolve -Manifest <buk.toml> [-Optimization o2]' }
@@ -1515,6 +1523,50 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
     Write-Host 'PASS architecture'
 }
 
+# Inputs of Test-ArchitectureSelfTest: both harness scripts and every file
+# New-ArchitectureTestRoot copies (production F# sources/projects outside
+# bin/obj, the architecture ledger and the documentation source inventory).
+function Get-ArchitectureSelfTestInputs {
+    $paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($relative in @('tools/buk.ps1', 'tools/harness-state.ps1', 'status/compiler-architecture.json', 'roadmap/compiler-modularization/source-inventory.json')) { [void] $paths.Add($relative) }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsi', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) {
+        [void] $paths.Add([IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName).Replace('\', '/'))
+    }
+    return @($paths)
+}
+
+function Get-ArchitectureSelfTestKey {
+    return Get-JsonIdentity ([ordered]@{
+        schemaVersion = 'buk.architecture-selftest.v1'
+        pwsh = $PSVersionTable.PSVersion.ToString()
+        platform = [Runtime.InteropServices.RuntimeInformation]::OSDescription
+        inputs = Get-TrackedContentDigest (Get-ArchitectureSelfTestInputs)
+    })
+}
+
+# The architecture self-test mutates ~46 copies of src; its outcome is a pure
+# function of the key inputs. A passing run is recorded under .buk for its key
+# (recomputed after the run and recorded only if unchanged) and an identical key
+# reuses it. The cache hit/miss is recorded as a harness command of the step.
+function Invoke-ArchitectureSelfTest {
+    $key = Get-ArchitectureSelfTestKey
+    $marker = Join-Path $script:RepositoryRoot ".buk/architecture-selftest/$key.json"
+    Add-HarnessCommand 'harness' @('architecture-self-test', $key)
+    $record = $script:HarnessCommands[$script:HarnessCommands.Count - 1]
+    if (Test-Path -LiteralPath $marker -PathType Leaf) {
+        $record['reason'] = 'cache hit: identical harness and fixture inputs passed before'
+        Write-Host "PASS architecture-self-test (cache hit $key)"
+        return
+    }
+    $record['reason'] = 'cache miss: executed'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Test-ArchitectureSelfTest
+    $record['elapsedMilliseconds'] = $timer.Elapsed.TotalMilliseconds
+    if ((Get-ArchitectureSelfTestKey) -eq $key) {
+        Write-HarnessJson $marker ([ordered]@{ schemaVersion = 'buk.architecture-selftest.v1'; key = $key; passedUtc = [DateTimeOffset]::UtcNow.ToString('O') })
+    }
+}
+
 function New-ArchitectureTestRoot {
     $root = Join-Path (Get-GeneratedTempParent) ('buk-architecture-' + [guid]::NewGuid().ToString('N'))
     $files = @(Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsi', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
@@ -1801,12 +1853,6 @@ function Get-ListedTestNames([string] $Filter) {
     return $names
 }
 
-function Test-CategoryCoverageNames([string[]] $Listed, [string[]] $Passed) {
-    if (@($Listed | Group-Object | Where-Object Count -GT 1)) { return $false }
-    $missing = @($Listed | Where-Object { $_ -cnotin $Passed })
-    return ($missing.Count -eq 0)
-}
-
 function Invoke-CategoryCoverageFromFullSuite([string] $Filter) {
     if (-not $script:FullSuiteEvidence -or $script:FullSuiteEvidence.filter) {
         throw "category coverage requires a prior unfiltered full-suite TRX for '$Filter'"
@@ -1917,7 +1963,11 @@ function Invoke-NumericPolicyReport([string] $Mode) {
     $path = Join-Path $script:RepositoryRoot ('.buk/numeric-policy/' + [Guid]::NewGuid().ToString('N') + '.json')
     $arguments = @('numeric-policy', $root, '--out', $path)
     if ($Mode -eq 'strict') { $arguments += '--strict' }
+    $contentBefore = if (Test-Path -LiteralPath $root -PathType Container) { Get-DirectoryContentDigest $root } else { $null }
     Invoke-BukCompiler $arguments
+    # Generation verifies its inputs before writing the report; record that
+    # verification so receipt/publication checks reuse it while nothing changed.
+    Register-NumericPolicyVerification $root $path $Mode $contentBefore
     $report = Read-Json $path
     $script:NumericPolicyEvidence.Add([ordered]@{
         path = [IO.Path]::GetRelativePath($script:RepositoryRoot, $path).Replace('\', '/')
@@ -1925,6 +1975,179 @@ function Invoke-NumericPolicyReport([string] $Mode) {
         mode = $Mode; root = $root; inventoryIdentity = $report.inventoryIdentity
         compliant = $report.compliant; violations = $report.violations
     })
+}
+
+# Steps that neither build nor consume test evidence. When a profile has a
+# 'tests' step they run as isolated child harness processes concurrently with
+# the suite (only verifying, never rebuilding, the Release build).
+$script:ConcurrentProfileSteps = @('truth', 'stale-contracts', 'design-reference-integrity', 'architecture', 'numeric-policy', 'diff-check')
+$script:RequireVerifiedBuild = $false
+
+# Runs one step and returns its receipt record (commands, tests and numeric
+# policy evidence produced by that step).
+function Invoke-RecordedStep([string] $Step, [string] $NumericPolicyMode) {
+    $commandStart = $script:HarnessCommands.Count
+    $testStart = $script:TestEvidence.Count
+    $policyStart = $script:NumericPolicyEvidence.Count
+    $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
+    Invoke-Step $Step $NumericPolicyMode
+    return [ordered]@{
+        step = $Step; result = 'passed'; startedUtc = $stepStart
+        completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+        commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
+        tests = @($script:TestEvidence | Select-Object -Skip $testStart)
+        numericPolicy = @($script:NumericPolicyEvidence | Select-Object -Skip $policyStart)
+    }
+}
+
+# Runs profile steps in order. With a 'tests' step, the steps admitted for
+# isolation start when 'tests' starts (after every earlier step, including
+# release-build) and are awaited after the last sequential step; records keep
+# their profile positions. A sequential failure stops started children; a child
+# failure fails the run after every started child is accounted for.
+function Invoke-ProfileSteps([string[]] $Steps, [scriptblock] $RunStep, [scriptblock] $StartStep, [scriptblock] $CompleteStep, [scriptblock] $StopStep) {
+    $concurrent = if ('tests' -cin $Steps) { @($Steps | Where-Object { $_ -cin $script:ConcurrentProfileSteps }) } else { @() }
+    $records = @{}
+    $handles = [Collections.Generic.List[object]]::new()
+    $settled = $false
+    try {
+        foreach ($step in $Steps) {
+            if ($step -cin $concurrent) { continue }
+            if ($step -ceq 'tests') { foreach ($name in $concurrent) { $handles.Add((& $StartStep $name)) } }
+            $records[$step] = & $RunStep $step
+        }
+        $failures = [Collections.Generic.List[string]]::new()
+        foreach ($handle in $handles) {
+            try { $records[$handle.step] = & $CompleteStep $handle }
+            catch { $failures.Add("$($handle.step): $($_.Exception.Message)") }
+        }
+        $settled = $true
+        if ($failures.Count -gt 0) { throw ('concurrent validation steps failed:' + [Environment]::NewLine + ($failures -join [Environment]::NewLine)) }
+    }
+    finally {
+        if (-not $settled) { foreach ($handle in $handles) { try { & $StopStep $handle } catch { } } }
+    }
+    return @(foreach ($step in $Steps) { $records[$step] })
+}
+
+# Starts one admitted step as `buk.ps1 profile-step` in a child pwsh process with
+# its output captured under .buk/steps.
+function Start-ConcurrentProfileStep([string] $Step, [string] $ProfileName) {
+    $directory = Join-Path $script:RepositoryRoot '.buk/steps'
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    $stem = Join-Path $directory ([guid]::NewGuid().ToString('N') + "-$Step")
+    $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', (Join-Path $script:RepositoryRoot 'tools/buk.ps1'), 'profile-step', '-Step', $Step, '-Profile', $ProfileName, '-Output', "$stem.json")) {
+        $start.ArgumentList.Add($argument)
+    }
+    $process = [Diagnostics.Process]::Start($start)
+    Write-Host "CONCURRENT start $Step (pid $($process.Id))"
+    return [pscustomobject]@{
+        step = $Step; process = $process; record = "$stem.json"
+        stdout = $process.StandardOutput.ReadToEndAsync(); stderr = $process.StandardError.ReadToEndAsync()
+    }
+}
+
+function Complete-ConcurrentProfileStep($Handle) {
+    $Handle.process.WaitForExit()
+    $exitCode = $Handle.process.ExitCode
+    $output = $Handle.stdout.GetAwaiter().GetResult()
+    $errorText = $Handle.stderr.GetAwaiter().GetResult()
+    foreach ($line in ("$output".TrimEnd() -split '\r?\n')) { if ($line) { Write-Host "[$($Handle.step)] $line" } }
+    $Handle.process.Dispose()
+    if ($exitCode -ne 0 -or -not (Test-Path -LiteralPath $Handle.record -PathType Leaf)) {
+        $detail = ("$errorText".Trim() -split '\r?\n' | Select-Object -Last 12) -join ' | '
+        throw "exit $exitCode; $detail"
+    }
+    $record = Read-Json $Handle.record
+    Remove-Item -LiteralPath $Handle.record
+    if ($record.step -cne $Handle.step -or $record.result -cne 'passed') { throw 'child step record does not match its step' }
+    $record | Add-Member -NotePropertyName execution -NotePropertyValue 'concurrent-with-tests' -Force
+    Write-Host "CONCURRENT done $($Handle.step)"
+    return $record
+}
+
+function Stop-ConcurrentProfileStep($Handle) {
+    try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { }
+}
+
+# Schedule self-test with fake runners: concurrent steps start when 'tests'
+# starts, records keep profile order, profiles without tests stay sequential,
+# and sequential or child failures stop or report every started child.
+function Test-ProfileSchedule {
+    $scheduleLog = [Collections.Generic.List[string]]::new()
+    $scheduleFail = ''
+    $run = { param($name) $scheduleLog.Add("run:$name"); if ($name -ceq $scheduleFail) { throw "fixture $name failed" }; [ordered]@{ step = $name; mode = 'sequential' } }
+    $start = { param($name) $scheduleLog.Add("start:$name"); [pscustomobject]@{ step = $name } }
+    $complete = { param($handle) $scheduleLog.Add("complete:$($handle.step)"); if ($handle.step -ceq $scheduleFail) { throw "fixture $($handle.step) failed" }; [ordered]@{ step = $handle.step; mode = 'concurrent' } }
+    $stop = { param($handle) $scheduleLog.Add("stop:$($handle.step)") }
+    $steps = @('doctor', 'design-reference-integrity', 'release-build', 'tests', 'architecture', 'mir-verifier', 'numeric-policy', 'truth', 'diff-check')
+    $records = @(Invoke-ProfileSteps $steps -RunStep $run -StartStep $start -CompleteStep $complete -StopStep $stop)
+    if (($records | ForEach-Object { $_.step }) -join ',' -cne ($steps -join ',')) { throw 'profile schedule changed the receipt step order' }
+    if (@($records | Where-Object { $_.mode -eq 'concurrent' } | ForEach-Object { $_.step }) -join ',' -cne 'design-reference-integrity,architecture,numeric-policy,truth,diff-check') { throw 'profile schedule ran the wrong steps concurrently' }
+    $expected = 'run:doctor,run:release-build,start:design-reference-integrity,start:architecture,start:numeric-policy,start:truth,start:diff-check,run:tests,run:mir-verifier,complete:design-reference-integrity,complete:architecture,complete:numeric-policy,complete:truth,complete:diff-check'
+    if (($scheduleLog -join ',') -cne $expected) { throw "profile schedule order is wrong: $($scheduleLog -join ',')" }
+    $scheduleLog.Clear()
+    $foundation = @('doctor', 'truth', 'design-reference-integrity', 'harness-self-test', 'diff-check')
+    $records = @(Invoke-ProfileSteps $foundation -RunStep $run -StartStep $start -CompleteStep $complete -StopStep $stop)
+    if (($scheduleLog -join ',') -cne (($foundation | ForEach-Object { "run:$_" }) -join ',')) { throw 'a profile without tests ran steps concurrently' }
+    $scheduleLog.Clear(); $scheduleFail = 'tests'
+    Assert-HarnessRejects 'sequential failure with children' 'fixture tests failed' { Invoke-ProfileSteps $steps -RunStep $run -StartStep $start -CompleteStep $complete -StopStep $stop }
+    if (@($scheduleLog | Where-Object { $_ -like 'stop:*' }).Count -ne 5 -or @($scheduleLog | Where-Object { $_ -like 'complete:*' }).Count -ne 0) { throw 'a sequential failure did not stop every started child' }
+    $scheduleLog.Clear(); $scheduleFail = 'architecture'
+    Assert-HarnessRejects 'concurrent step failure' 'architecture: fixture architecture failed' { Invoke-ProfileSteps $steps -RunStep $run -StartStep $start -CompleteStep $complete -StopStep $stop }
+    if (@($scheduleLog | Where-Object { $_ -like 'complete:*' }).Count -ne 5 -or @($scheduleLog | Where-Object { $_ -like 'stop:*' }).Count -ne 0) { throw 'a child failure did not await every started child' }
+}
+
+# Real child processes: an admitted step returns its passed record; a step not
+# admitted for isolation fails in the child and is reported by the parent.
+function Test-ConcurrentProfileStep {
+    $record = Complete-ConcurrentProfileStep (Start-ConcurrentProfileStep 'truth' 'stdlib-core')
+    if ($record.step -cne 'truth' -or $record.result -cne 'passed' -or $record.execution -cne 'concurrent-with-tests' -or -not $record.startedUtc -or -not $record.completedUtc) { throw 'concurrent child step record is wrong' }
+    $handle = Start-ConcurrentProfileStep 'tests' 'stdlib-core'
+    Assert-HarnessRejects 'isolated non-admitted step' 'not admitted for isolated execution' { Complete-ConcurrentProfileStep $handle }
+}
+
+# Architecture self-test cache key: covers harness scripts, ledger, inventory and
+# production F# sources/projects, ignores bin/obj, and a recorded key is a hit.
+function Test-ArchitectureSelfTestCache {
+    $originalRoot = $script:RepositoryRoot
+    $parent = Get-GeneratedTempParent
+    $root = Join-Path $parent ('buk-harness-archcache-' + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($relative in @('tools/buk.ps1', 'tools/harness-state.ps1', 'status/compiler-architecture.json', 'roadmap/compiler-modularization/source-inventory.json', 'src/Buk.Base/Buk.Base.fsproj', 'src/Buk.Base/Primitives.fs')) {
+            $destination = Join-Path $root $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $originalRoot $relative) -Destination $destination
+        }
+        $script:RepositoryRoot = $root
+        $key = Get-ArchitectureSelfTestKey
+        foreach ($relative in @('src/Buk.Base/Primitives.fs', 'tools/harness-state.ps1', 'status/compiler-architecture.json', 'roadmap/compiler-modularization/source-inventory.json')) {
+            $path = Join-Path $root $relative
+            $bytes = [IO.File]::ReadAllBytes($path)
+            [IO.File]::AppendAllText($path, ' ')
+            if ((Get-ArchitectureSelfTestKey) -eq $key) { throw "architecture self-test key ignored '$relative'" }
+            [IO.File]::WriteAllBytes($path, $bytes)
+        }
+        New-Item -ItemType Directory -Force -Path (Join-Path $root 'src/Buk.Base/obj') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $root 'src/Buk.Base/obj/Generated.fs'), 'module Generated')
+        [IO.File]::WriteAllText((Join-Path $root 'src/Buk.Base/Added.fsi'), 'module Added')
+        if ((Get-ArchitectureSelfTestKey) -eq $key) { throw 'architecture self-test key ignored an added signature' }
+        Remove-Item -LiteralPath (Join-Path $root 'src/Buk.Base/Added.fsi')
+        if ((Get-ArchitectureSelfTestKey) -ne $key) { throw 'architecture self-test key depends on obj output' }
+        Write-HarnessJson (Join-Path $root ".buk/architecture-selftest/$key.json") ([ordered]@{ key = $key })
+        $commandStart = $script:HarnessCommands.Count
+        Invoke-ArchitectureSelfTest
+        $recorded = @($script:HarnessCommands | Select-Object -Skip $commandStart)
+        if ($recorded.Count -ne 1 -or $recorded[0].arguments[1] -cne $key -or $recorded[0].reason -notlike 'cache hit*') { throw 'recorded architecture self-test key was not reused' }
+    }
+    finally {
+        $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $root $parent 'buk-harness-archcache-*'
+    }
 }
 
 function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
@@ -1941,7 +2164,7 @@ function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
             Invoke-WorkspaceCommand test -FullSuite
             $script:FullSuiteEvidence = $script:TestEvidence[$script:TestEvidence.Count - 1]
         }
-        'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
+        'architecture' { Test-Architecture; Invoke-ArchitectureSelfTest }
         'hir-verifier' { Invoke-TestCategory HIR }
         'mir-verifier' { Invoke-TestCategory MIR }
         'llvm-verifier' { Invoke-TestCategory LLVM }
@@ -1994,22 +2217,16 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     $review = if ($EmitReceipt) { Read-PublicationEvidence $ReviewReport $Name $identity } else { $null }
     $results = [System.Collections.Generic.List[object]]::new()
     try {
-        foreach ($step in @($profileData.rootSteps)) {
-            $commandStart = $script:HarnessCommands.Count
-            $testStart = $script:TestEvidence.Count
-            $policyStart = $script:NumericPolicyEvidence.Count
-            $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
-            Invoke-Step $step $profileData.numericPolicyMode
-            $results.Add([ordered]@{
-                step = $step; result = 'passed'; startedUtc = $stepStart
-                completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
-                commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
-                tests = @($script:TestEvidence | Select-Object -Skip $testStart)
-                numericPolicy = @($script:NumericPolicyEvidence | Select-Object -Skip $policyStart)
-            })
-        }
+        $records = Invoke-ProfileSteps @($profileData.rootSteps) `
+            -RunStep { param($step) Invoke-RecordedStep $step $profileData.numericPolicyMode } `
+            -StartStep { param($step) $script:RequireVerifiedBuild = $true; Start-ConcurrentProfileStep $step $Name } `
+            -CompleteStep { param($handle) Complete-ConcurrentProfileStep $handle } `
+            -StopStep { param($handle) Stop-ConcurrentProfileStep $handle }
+        foreach ($record in $records) { $results.Add($record) }
     }
     finally {
+        $script:RequireVerifiedBuild = $false
+        # Re-verified after every sequential and concurrent step has finished.
         Assert-SameIdentity $identity (Get-CandidateIdentity)
         if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) {
             throw 'toolchain changed during validation'
@@ -2054,6 +2271,14 @@ try {
     Set-Location $script:RepositoryRoot
     switch ($Command) {
         'help' { Show-Help }
+        'profile-step' {
+            if (-not $Step -or -not $Profile -or -not $Output) { throw 'profile-step requires -Step <id> -Profile <name> -Output <record.json>' }
+            if ($Step -cnotin $script:ConcurrentProfileSteps) { throw "step '$Step' is not admitted for isolated execution" }
+            $profileData = (Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')).profiles.$Profile
+            if ($null -eq $profileData -or $Step -cnotin @($profileData.rootSteps)) { throw "profile '$Profile' has no step '$Step'" }
+            $script:RequireVerifiedBuild = $true
+            Write-HarnessJson $Output (Invoke-RecordedStep $Step $profileData.numericPolicyMode)
+        }
         'context' { Invoke-Context -Fetch:$Fetch }
         'doctor' { Invoke-Doctor }
         'identity' {
@@ -2214,7 +2439,7 @@ try {
                 Ensure-ReleaseBuild
                 Invoke-WorkspaceCommand test -FullSuite
                 Test-Architecture
-                Test-ArchitectureSelfTest
+                Invoke-ArchitectureSelfTest
                 Invoke-DiffCheck
             }
         }
