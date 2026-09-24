@@ -1,0 +1,56 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Std.Kernel gives every new scalar Eq and Ord conformances and every exact C bridge a
+// From conformance in both directions, so generic code selects them by constraint.
+module Main;
+
+import Std.Kernel.{Eq, From, Ord, Ordering};
+
+func Larger[T](left: T, right: T): T requires T: Ord
+{
+    if T.Compare(left, right) is .Less { return right; }
+    return left;
+}
+
+func Same[T](left: T, right: T): bool requires T: Eq
+{
+    return T.Equals(left, right);
+}
+
+func Exact[T, S](take value: S): T requires T: From[S]
+{
+    return T.From(take value);
+}
+
+export func Main(): i32
+{
+    let smallest: i8 = -128;
+    let largest: i8 = 127;
+    if Larger(smallest, largest) != largest { return 1; }
+    let top: u64 = 18446744073709551615;
+    let one: u64 = 1;
+    if Larger(top, one) != top { return 2; }
+    let first: i16 = -2;
+    if not Same(first, first) { return 3; }
+    let signed: isize = -1;
+    let zero: isize = 0;
+    if Larger(signed, zero) != zero { return 4; }
+    if Larger('a', 'z') != 'z' { return 5; }
+    if not Same('A', '\u{41}') { return 6; }
+    let native: C.ULongLong = Exact(top);
+    let back: u64 = Exact(native);
+    if back != top { return 7; }
+    let small: C.SChar = Exact(smallest);
+    let restored: i8 = Exact(small);
+    if restored != smallest { return 8; }
+    let short: C.Short = Exact(first);
+    let shortBack: i16 = Exact(short);
+    if shortBack != first { return 9; }
+    let size: C.SSize = Exact(signed);
+    let sizeBack: isize = Exact(size);
+    if sizeBack != signed { return 10; }
+    let widened: i64 = Exact(signed);
+    if widened != -1 { return 11; }
+    return 42;
+}

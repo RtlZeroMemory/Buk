@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Enum and flags representations admit the new widths: a signed i8 representation keeps
+// negative discriminants, and a u64 flags domain reaches its top bit, through the exact
+// From and checked TryFrom conversions.
+module Main;
+
+import Std.Kernel.{From, NumericConversionError, TryFrom};
+
+enum Level: i8 { Low = -128, Middle = 0, High = 127 }
+
+flags enum Wide: u64 { Bottom = 1, Top = 0x8000_0000_0000_0000 }
+
+export func Main(): i32
+{
+    if i8.From(Level.Low) != -128 { return 1; }
+    let middle: i8 = 0;
+    let found = Level.TryFrom(middle) catch { _ => Level.High, };
+    if found != Level.Middle { return 2; }
+    let hole: i8 = 5;
+    let missing = Level.TryFrom(hole) catch { .InvalidDiscriminant => Level.Low, _ => Level.High, };
+    if missing != Level.Low { return 3; }
+    let both = Wide.Bottom | Wide.Top;
+    if both.Bits() != 0x8000_0000_0000_0001 { return 4; }
+    if not both.Has(Wide.Top) { return 5; }
+    let stray: u64 = 2;
+    let rejected = Wide.TryFrom(stray) catch { .UndeclaredBits => Wide.Empty, _ => Wide.All, };
+    if rejected != Wide.Empty { return 6; }
+    return 42;
+}
