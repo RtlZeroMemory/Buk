@@ -18,6 +18,7 @@ decision, its rationale and its implementation slice.
   public API or ABI, projected contract or artifact format that published code
   would depend on) is never ratified automatically. It waits for explicit owner
   ratification; work that does not depend on it continues.
+- When the owner delegates design authority for a period (as on 24 September 2026, to the coordinating session acting as architect), an entry may be recorded with status `decided under the owner's delegation (<date>); owner notified`. Such an entry has the force of a ratified decision, including for public semantics. The coordinator reports every such entry to the owner when the delegated work ends, and the owner may reverse any of them with a new entry.
 - A ratified decision is implemented by the slice named in its entry. Until that
   slice lands, current source and current evidence keep their existing meaning:
   "ratified design" is not "implemented".
