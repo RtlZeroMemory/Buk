@@ -107,10 +107,12 @@ type SemanticClosureTests() =
             |> List.sort
 
         Assert.Equal<string list>(
-            [ "CapacityError"
+            [ "BinaryText"
+              "CapacityError"
               "DisjointIndexError"
               "FilterIterator"
               "HashState"
+              "HexText"
               "MapErrorIterator"
               "MapIterator"
               "Never"
@@ -127,7 +129,15 @@ type SemanticClosureTests() =
         )
 
         Assert.Equal<string list>(
-            [ "Discharge"; "Eq"; "From"; "Hash"; "Iterator"; "Ord"; "TryFrom" ],
+            [ "Discharge"
+              "DisplayFormat"
+              "Eq"
+              "From"
+              "Hash"
+              "Iterator"
+              "Ord"
+              "TextWriter"
+              "TryFrom" ],
             module'.Interfaces |> List.map _.Name |> List.sort
         )
 
