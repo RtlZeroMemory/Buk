@@ -2,7 +2,8 @@
   "schemaVersion": "buk.workflow-profiles.v1",
   "receiptSchemaVersion": "buk.validation-receipt.v2",
   "reviewPolicy": {
-    "mode": "strict",
+    "mode": "tiered",
+    "description": "Risk-tiered buk.review.v1 attestation: the declared tier (A|B|C) must be at least Get-ReviewTier of the complete changed tree. A needs one independent report, B one report plus a mid-slice adversarial preReview, C three distinct reports. Identity, path, collective/individual lens, standard and unresolved-finding rules match strict mode.",
     "combinedReviewAfter": "S08"
   },
   "knownStepIds": [
@@ -38,46 +39,6 @@
       ],
       "conditionalLanes": []
     },
-    "native-spine": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-algebraic": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
     "semantic-generics-interfaces": {
       "implemented": true,
       "numericPolicyMode": "strict",
@@ -100,206 +61,6 @@
       ],
       "conditionalLanes": ["native-host"]
     },
-    "semantic-ownership-modes": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-typed-failure": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-panic-trap": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-allocation-routing": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-system-allocator": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-storage-reclaim": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "semantic-core": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "borrow-relations": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "borrow-core": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "projection-core": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
     "stdlib-core": {
       "implemented": true,
       "numericPolicyMode": "strict",
@@ -317,26 +78,6 @@
         "llvm-verifier",
         "native-run",
         "numeric-policy",
-        "truth",
-        "diff-check"
-      ],
-      "conditionalLanes": ["native-host"]
-    },
-    "c-ffi-core": {
-      "implemented": true,
-      "rootSteps": [
-        "doctor",
-        "design-reference-integrity",
-        "stale-contracts",
-        "format-check",
-        "locked-restore",
-        "release-build",
-        "tests",
-        "architecture",
-        "hir-verifier",
-        "mir-verifier",
-        "llvm-verifier",
-        "native-run",
         "truth",
         "diff-check"
       ],
