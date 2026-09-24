@@ -51,6 +51,11 @@ CORE-GENERATOR-001 without an API change.
 - Adapters that override an Iterator generic default member need
   IFACE-GENERIC-DEFAULT-001.
 
+## Out of scope
+
+- Terminals and span algorithms (ITER-TERMINAL-001).
+- Generator bodies for the adapters (CORE-GENERATOR-001, IT8).
+
 ## Design notes and known code sites
 
 - Today's adapters are `MapIterator`, `FilterIterator` and `MapErrorIterator`
@@ -58,11 +63,6 @@ CORE-GENERATOR-001 without an API change.
   `lib/Std.Kernel/src/kernel.buk`; they become private implementers.
 - Opaque results come from OPAQUE-RESULT-001; do not add Std-specific
   exemptions to its owners.
-
-## Out of scope
-
-- Terminals and span algorithms (ITER-TERMINAL-001).
-- Generator bodies for the adapters (CORE-GENERATOR-001, IT8).
 
 ## Acceptance
 

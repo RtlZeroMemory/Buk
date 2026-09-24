@@ -33,6 +33,10 @@ is fixed.
   body (applied to the conforming type), so two dependencies that both conform
   a type through the same default agree on it.
 - Source-free consumers and generic capsules use the same identity.
+- This enforces the existing rule in `compiler/projection-interface.md`
+  ("Resolved conformance identity includes each slot's explicit/inherent/default
+  fulfillment kind and selected declaration"): a default fulfillment selects
+  the interface's declaration.
 - Repair the owner in projection identity, not the BKI217 check in
   `src/Buk.Compiler/SourceFreeDependencies.fs`; the check stays strict.
 
@@ -54,7 +58,7 @@ is fixed.
 - A conformance that overrides the default still projects the override's own
   identity; two packages that disagree on a real override still get BKI217.
 - A default added to an interface does not change the projected identity of
-  conformances that do not use it.
+  conformances that override it, or of their other slots.
 
 ## Tests
 
@@ -63,7 +67,8 @@ package, two conforming packages, one application).
 
 ## Documents and ledgers to update
 
-`compiler/` projection documentation if identity rules are stated there,
+`compiler/projection-interface.md` if the default-fulfillment wording needs
+sharpening,
 `status/language-capabilities.json` (projection row evidence),
 `status/compiler-architecture.json` for new files.
 

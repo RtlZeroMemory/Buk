@@ -37,8 +37,8 @@ so interface-provided factories are unusable across package boundaries.
 
 ## Design notes and known code sites
 
-- SEM056 is emitted from `src/Buk.Semantics/Binding/ConstructionBinding.fs`
-  (unknown case on a type) and `BodyBinding.fs`; the fix belongs where
+- The repro reaches SEM056 "unknown case … on …" in
+  `src/Buk.Semantics/Binding/ConstructionBinding.fs`; the fix belongs where
   `Type.Member` lookup consults imported conformances, so that a conformance
   member is found before falling back to case selection.
 

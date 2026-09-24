@@ -148,6 +148,11 @@ Corpus run, compile-fail and check cases for every acceptance bullet; existing
   `language/iteration.md` (replace the strict merge and remove the gated
   explicit selection section), `language/generators.md` (the error-union
   sentence).
+- `language/generics-interfaces.md` (the sentences saying unannotated iterator
+  merging and Collect retain their strict contracts and that the explicit
+  error-target experiment needs its own admission gate).
+- `status/stdlib-capabilities.json` (`std.generator-iterator-adapters`: drop
+  "local Error selection" from its blocker, IT5).
 - `development/buk-stdlib-code-standards.md`: the IT4 Std standard (exported
   non-generic Std APIs spell a small nominal error; exported generic signatures
   may use sets computed from their type parameters).

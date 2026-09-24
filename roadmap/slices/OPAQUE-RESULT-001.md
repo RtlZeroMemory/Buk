@@ -57,14 +57,6 @@ name it as their first blocker.
   dispatch) through their actual contracts, not generator-specific or
   Std-specific exemptions.
 
-## Design notes and known code sites
-
-- Refusal sites: `FunctionSignatures.prepareResultType`,
-  `DeclarationContracts.admitOpaque`, `MemberBinding.completeOpaqueReturn` and
-  `TypeSyntaxBinding` in `src/Buk.Semantics/Binding/`.
-- Accepted semantics: `language/generics-interfaces.md` (opaque results,
-  "Future generator opaque results").
-
 ## Out of scope
 
 - Migrating Std adapters to opaque results (ITER-ADAPT-001).
@@ -74,6 +66,14 @@ name it as their first blocker.
 - Erased or boxed dispatch.
 - BKI-INFERENCE-001's lending and opaque-consumer precision stays frozen (P4);
   this slice carries existing relation facts, it does not widen inference.
+
+## Design notes and known code sites
+
+- Refusal sites: `FunctionSignatures.prepareResultType`,
+  `DeclarationContracts.admitOpaque`, `MemberBinding.completeOpaqueReturn` and
+  `TypeSyntaxBinding` in `src/Buk.Semantics/Binding/`.
+- Accepted semantics: `language/generics-interfaces.md` (opaque results,
+  "Future generator opaque results").
 
 ## Acceptance
 

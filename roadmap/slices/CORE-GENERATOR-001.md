@@ -60,19 +60,21 @@ with no API change.
 - Migrate the Std adapter implementers from ITER-ADAPT-001 to generator bodies
   and delete the replaced implementer structs in the same change.
 
-## Design notes and known code sites
-
-- The superseded normative passages are the `yield next` rows and paragraphs of
-  `language/generators.md`, the `yield_statement` production and the contextual
-  `next` rule of `language/grammar.md`, and "Future generator failure boundary"
-  in `language/failure.md`.
-- Opaque-result owners are completed by OPAQUE-RESULT-001; do not add
-  generator-specific bypasses of their refusals.
-
 ## Out of scope
 
 Anything the plan marks out of scope; named opaque syntax
 (CORE-NAMED-OPAQUE-001).
+
+## Design notes and known code sites
+
+- The superseded normative passages are the `yield next` rows and paragraphs of
+  `language/generators.md`, the `yield_statement` production and the contextual
+  `next` rule of `language/grammar.md`, "Future generator failure boundary"
+  in `language/failure.md`, the forwarded-step and forwarded-failure parts of
+  "Designed generator extension" in `compiler/hir.md` and the forwarded
+  yield-next outcome in `compiler/mir.md`.
+- Opaque-result owners are completed by OPAQUE-RESULT-001; do not add
+  generator-specific bypasses of their refusals.
 
 ## Acceptance
 
@@ -100,7 +102,12 @@ generator grammar: remove the `yield next` production, the contextual `next`
 rule and the sentence excluding bare `fails` for generators),
 `language/failure.md` ("Future generator failure boundary": remove `yield next`
 forwarding and the error-union exclusion), `language/iteration.md`,
+`compiler/hir.md` ("Designed generator extension": remove forwarded-step
+continuations and terminal-versus-forwarded failure), `compiler/mir.md` (the
+designed generator continuation: remove the forwarded yield-next outcome),
 `status/language-capabilities.json` (`lang.generator-iterators`),
+`status/stdlib-capabilities.json` (`std.generator-iterator-adapters`: drop
+"local Error selection" (IT5) and restate callback modes per IT10),
 `status/compiler-architecture.json`.
 
 ## Flagship use

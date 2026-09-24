@@ -44,17 +44,17 @@ they land before the adapters (IT7).
   sort with caller-supplied scratch storage, or unstable pdqsort; decide in the
   slice and state the allocation behavior.
 
+## Out of scope
+
+- Adapters (ITER-ADAPT-001).
+- Generator bodies (CORE-GENERATOR-001).
+
 ## Design notes and known code sites
 
 - The `Iterator` interface and `Collect` are in `lib/Std.Kernel/src/kernel.buk`;
   terminals are interface default members beside `Collect`.
 - Early-exit residual handling follows the existing `Collect` MustDrop policy
   road in `language/iteration.md`.
-
-## Out of scope
-
-- Adapters (ITER-ADAPT-001).
-- Generator bodies (CORE-GENERATOR-001).
 
 ## Acceptance
 

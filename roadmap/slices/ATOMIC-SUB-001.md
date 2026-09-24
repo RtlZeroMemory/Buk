@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Lane | Era 3 runtime and concurrency (no lane row) |
-| Minimum review tier | B |
+| Minimum review tier | B requested; the harness floor is C (LLVM, projection and `std/` paths) |
 | Depends on | SCALAR-001 (landed; SC6 admits every integer in `Atomic[T]`) |
 | Unblocks | readable Std.Runtime counters |
 | Decisions | SC6 |
@@ -50,6 +50,10 @@ Other atomic operations; memory-order changes.
   wrap at the minimum.
 - No first-party decrement is written as an add of a maximum value.
 - Existing runtime tests pass unchanged in behavior.
+- Negative: `FetchSub`/`Decrement` on a non-integer `Atomic[T]` (for example
+  `bool`) are rejected.
+- Source-free: a consumer compiled against `.bki` uses `FetchSub`/`Decrement`
+  with the same behavior (projection rehydration and verifiers admit them).
 
 ## Tests
 

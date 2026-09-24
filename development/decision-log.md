@@ -109,9 +109,12 @@ inference, the non-fused Iterator paragraphs in
 [iteration](../language/iteration.md) and [generators](../language/generators.md),
 `yield next`, the generator plan's "recovery after failure" and "accidental
 fused None" matrix cells, and the Look-only restriction on transforming
-callbacks. The normative language documents ([failure](../language/failure.md),
-[iteration](../language/iteration.md), [generators](../language/generators.md))
-are updated by the implementing slices, not by this entry; until those slices
+callbacks. The normative documents that state the superseded rules
+([failure](../language/failure.md), [iteration](../language/iteration.md),
+[generators](../language/generators.md), [grammar](../language/grammar.md),
+[generics and interfaces](../language/generics-interfaces.md), and the
+generator extensions in [HIR](../compiler/hir.md) and [MIR](../compiler/mir.md))
+are updated by the implementing slices named in each spec, not by this entry; until those slices
 land, current source and evidence keep their existing meaning.
 
 | ID | Decision | Rationale | Status | Implementation slice |
