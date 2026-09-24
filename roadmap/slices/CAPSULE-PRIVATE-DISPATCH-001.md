@@ -6,7 +6,7 @@
 | Minimum review tier | C (source-free instantiation, projection closure, MIR dispatch) |
 | Depends on | IFACE-GENERIC-002 |
 | Unblocks | Std generics built on private helpers (StringBuilder behind TextWriter, internal adapters); removal of the workaround imports in IFACE-GENERIC-002's tests |
-| Decisions | CP1 |
+| Decisions | CP1, CP2 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -50,6 +50,14 @@ iterator results.
   capsule's private conformances, or in the owner bundle the capsule references,
   and request the member application there.
 - Keep one resolution route for source and source-free consumers.
+- **Capsule sharing by owner reference (CP2).**
+  - A consumer bundle references a dependency's capsule by owner identity; it no
+    longer copies the capsule verbatim. Today Platform carries a copy of Kernel's
+    Collect default, and a library whose capsules reach an interface carries
+    private copies of the imported member capsules: Memory with String Display is
+    0.77 MB instead of 0.19 MB.
+  - The capsule's owner package remains the single source of that capsule.
+  - This fits CP1: dispatch and closure both resolve through the owner.
 
 ## Acceptance
 
@@ -63,6 +71,11 @@ iterator results.
   case without importing `Builder`.
 - Hostile: a forged private conformance in a capsule (wrong target, or a member
   that does not satisfy the slot) is still rejected.
+- Bundle size: a dependent's bundle does not grow with its dependencies' capsule
+  bodies (regression test).
+- Capacity headroom: the `bukc numeric-policy lib` session stays well below the
+  imported-bytes limit. Record the numbers before and after; with TEXT-001 today
+  it is 128.4 MB of 134.2 MB.
 
 ## Adoption
 
