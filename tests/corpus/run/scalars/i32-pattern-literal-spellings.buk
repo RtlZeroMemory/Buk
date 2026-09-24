@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// i32 literal patterns decode hexadecimal, binary and separated spellings by value,
+// through the same decoder as expressions.
+module Main;
+
+func Classify(value: i32): i32
+{
+    return match value
+    {
+        0x10 => 1,
+        0b11 => 2,
+        1_000 => 3,
+        0x20..=0x2F => 4,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Classify(16) != 1 { return 1; }
+    if Classify(3) != 2 { return 2; }
+    if Classify(1000) != 3 { return 3; }
+    if Classify(47) != 4 { return 4; }
+    if Classify(48) != 0 { return 5; }
+    return 42;
+}

@@ -617,8 +617,7 @@ module Lexer =
 
         // A character literal runs from `'` to the next unescaped `'` on the same line;
         // the binder decodes its escapes, as it does for string literals. An unterminated
-        // literal recovers as the quote plus one character or escape, so the rest of the
-        // line lexes and the parser sees one literal.
+        // literal recovers up to the next delimiter, so the parser sees one literal.
         let lexCharacter kind start =
             index <- index + 1
             let body = index
@@ -639,20 +638,35 @@ module Lexer =
                     cursor <- cursor + 2
                 | _ -> cursor <- cursor + 1
 
-            // Recovery keeps one character or one two-character escape, so an escaped
-            // quote cannot open a second literal.
+            // Recovery runs to the next delimiter or whitespace on the line, taking escapes
+            // as units, so an escaped quote cannot open a second literal and the statement
+            // punctuation after the literal still reaches the parser.
             let onLine position =
                 position < text.Length && text[position] <> '\r' && text[position] <> '\n'
 
-            index <-
-                if terminated then
-                    cursor
-                elif onLine body && text[body] = '\\' && onLine (body + 1) then
-                    body + 2
-                elif onLine body then
-                    body + 1
-                else
-                    body
+            let delimiter position =
+                Char.IsWhiteSpace text[position]
+                || (match text[position] with
+                    | ';'
+                    | ','
+                    | ')'
+                    | ']'
+                    | '}' -> true
+                    | _ -> false)
+
+            let mutable recovered = body
+
+            if not terminated then
+                while onLine recovered && not (delimiter recovered) do
+                    cancellation.ThrowIfCancellationRequested()
+
+                    recovered <-
+                        if text[recovered] = '\\' && onLine (recovered + 1) then
+                            recovered + 2
+                        else
+                            recovered + 1
+
+            index <- if terminated then cursor else recovered
 
             addToken kind start index
 

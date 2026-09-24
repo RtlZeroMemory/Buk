@@ -14,7 +14,6 @@
 namespace Buk.Semantics
 
 open System
-open System.Globalization
 open Buk.Base
 open Buk.SourceSyntax
 
@@ -107,6 +106,12 @@ module internal PatternBinding =
 
     open BindingModel
 
+    // Pattern literals decode through the one IntegerLiteral owner, like expressions.
+    let private i32Literal (token: Token) =
+        IntegerLiteral.tryValue token.Text
+        |> Option.filter (fun value -> value <= uint64 Int32.MaxValue)
+        |> Option.map int32
+
     let prepare
         (tree: SyntaxTree)
         (bodyState: BodyBindingState)
@@ -128,13 +133,10 @@ module internal PatternBinding =
         | BindingPattern(token, _) ->
             Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
         | IntegerRangePattern(lower, Some upper, inclusive, range) when subjectType = builtins.I32 ->
-            match
-                Int32.TryParse(lower.Text, NumberStyles.None, CultureInfo.InvariantCulture),
-                Int32.TryParse(upper.Text, NumberStyles.None, CultureInfo.InvariantCulture)
-            with
-            | (true, lower), (true, upper) when lower < upper || (inclusive && lower = upper) ->
+            match i32Literal lower, i32Literal upper with
+            | Some lower, Some upper when lower < upper || (inclusive && lower = upper) ->
                 Ok(ReadyPattern(BoundInt32RangePattern(lower, upper, inclusive)))
-            | (true, _), (true, _) -> Error(diagnostic "SEM074" tree range "integer pattern range is empty")
+            | Some _, Some _ -> Error(diagnostic "SEM074" tree range "integer pattern range is empty")
             | _ -> Error(diagnostic "SEM006" tree range "integer literal is outside i32 range")
         | IntegerRangePattern(_, _, _, range) when subjectType = builtins.I32 ->
             Error(diagnostic "SEM049" tree range "pattern range requires an upper bound")
@@ -147,9 +149,9 @@ module internal PatternBinding =
                     $"pattern range has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.I32}"
             )
         | IntegerPattern token when subjectType = builtins.I32 ->
-            match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-            | true, value -> Ok(ReadyPattern(BoundInt32Pattern value))
-            | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+            match i32Literal token with
+            | Some value -> Ok(ReadyPattern(BoundInt32Pattern value))
+            | None -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
         | BooleanPattern(_, value) when subjectType = builtins.Bool -> Ok(ReadyPattern(BoundBooleanPattern value))
         | IntegerPattern token ->
             Error(

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: LEX005 @ 9:23
+// An unterminated literal recovers up to the statement punctuation, so a longer body
+// still reports exactly one diagnostic.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '\u{41;
+    return 42;
+}
