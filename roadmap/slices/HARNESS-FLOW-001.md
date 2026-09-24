@@ -6,7 +6,7 @@
 | Minimum review tier | C (all of `tools/`) |
 | Depends on | none |
 | Unblocks | HARNESS-HARDEN-001, HARNESS-TRAIN-001 |
-| Decisions | W1, W2, W3; the harness-flow entry of the decision log |
+| Decisions | W1, W2, W3, HF1–HF6 |
 | Profile | foundation |
 | Status | landed |
 
@@ -43,11 +43,12 @@ documentation. DIAG-002 and IFACE-GENERIC-001 each lost a full cycle this way.
      new `slot` command shows the status.
 2. **Grants (item 7b).** A `grants` command replaces the coordinator's
    `grant-std.ps1`.
-   - It runs the strict numeric policy over `lib`.
-   - It executes the PRJ032 `bukc authority grant` commands the report names,
-     and repeats until the report is compliant (at most three passes).
+   - It runs the strict numeric policy over `lib`, or `bukc facts check` of
+     one `-Manifest` (for example `dogfood/bsum/buk.toml`).
+   - It executes the PRJ032 `bukc authority grant` commands the result names,
+     and repeats until none remains (at most three grant passes).
    - It admits only the exact grant command form, with a manifest that is a
-     candidate file under `lib/`. It never uses a shell.
+     tracked `buk.toml` of the repository. It never uses a shell.
 3. **Rebase-tolerant landing (item 11).**
    - (a) `land -Rebase` rebases the slice onto freshly fetched `origin/main`.
      A conflict aborts the rebase and leaves the branch, worktree and remotes
@@ -108,9 +109,10 @@ documentation. DIAG-002 and IFACE-GENERIC-001 each lost a full cycle this way.
   - **Slot:** a second holder is refused while a live holder exists; a killed
     holder frees the slot at once; an old `acquiredUtc` on a live holder never
     frees it; a stale handle's release does not affect a newer holder.
-  - **Grants:** a report whose grant command has extra tokens, a foreign
-    manifest or a non-grant verb is refused; a compliant report issues no
-    grants; three noncompliant passes fail.
+  - **Grants:** a report whose grant command has extra tokens, an untracked
+    or foreign manifest or a non-grant verb is refused; a compliant report
+    issues no grants; three noncompliant passes fail; the manifest route
+    grants from PRJ032 diagnostics.
   - **Carry-over:** a forged patch identity is refused; an upstream path in
     the slice's set is refused, with no change; a non-inert path claimed inert
     is refused; a rebase conflict aborts with no change; a non-inert upstream
@@ -130,6 +132,7 @@ documentation. DIAG-002 and IFACE-GENERIC-001 each lost a full cycle this way.
   for `development/validation-policy.md`.
 - `CONTEXT.md` and `.claude/skills/buk-slice/SKILL.md`: workflow.
 - `roadmap/roadmap.md`, `roadmap/slices/README.md`: the lane H row.
+- `development/decision-log.md`: HF1–HF6.
 
 ## Flagship use
 

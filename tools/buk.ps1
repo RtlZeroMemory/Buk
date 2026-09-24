@@ -1834,9 +1834,10 @@ try {
             # Local main/dirty work: base HEAD + prospective tree. Clean slice branch:
             # base merge-base(HEAD, freshly fetched origin/main) + HEAD^{tree}.
             $identity = Get-CandidateIdentity -Fetch
-            $slice = Get-SliceBranchContext
-            $identity.candidate = if ($slice) { 'slice-branch' } else { 'worktree' }
-            if ($slice) { $identity.branch = $slice.branch; $identity.originMain = $slice.remoteMain }
+            # Not $slice: at script scope that is the [string] -Slice parameter.
+            $branchContext = Get-SliceBranchContext
+            $identity.candidate = if ($branchContext) { 'slice-branch' } else { 'worktree' }
+            if ($branchContext) { $identity.branch = $branchContext.branch; $identity.originMain = $branchContext.remoteMain }
             $identity.paths = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
             $identity.reviewTier = if ($identity.paths.Count) { Get-ReviewTier $identity.paths } else { $null }
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
