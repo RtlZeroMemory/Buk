@@ -29,6 +29,14 @@ string and involves no runtime format parsing.
   `$"…".ToString(in:)`, following std/formatting.md) with explicit storage.
 - The numeric policy treats literals inside holes as code (existing rule).
 
+- Sink spelling: names never overload (SEM090), and `TextWriter` has exactly
+  one member, `Write(StringView)` (TEXT-001). Writing a format expression
+  therefore needs either a distinct name or a lowering of
+  `writer.Write($"…")` into a sequence of `Write`/`Display` calls. Decide
+  which in the design gate, and update `std/formatting.md` and
+  `std/foundation-api.md` accordingly (the `FormatExpr` members there are
+  design, not API).
+
 ## Out of scope
 
 Runtime format strings; localization (globalization lane).

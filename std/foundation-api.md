@@ -166,12 +166,15 @@ export interface Comparator[T]
     func Compare(self, left: T, right: T): Ordering [pure, noalloc];
 }
 
+// A text sink has one write operation; names never overload. Convenience
+// writers are free functions over the sink until interface defaults on
+// shared Kernel interfaces are admitted, then they become TextWriter defaults.
 export interface TextWriter
 {
     type Error;
     func Write(change self, text: StringView) fails Self.Error;
-    func Write(change self, value: FormatExpr) fails Self.Error;
 }
+export func WriteRune[W](change writer: W, rune: Rune) fails W.Error requires W: TextWriter;
 export opaque FormatExpr;
 export opaque FormatSpec;
 export interface Formatter[T]
@@ -181,6 +184,13 @@ export interface Formatter[T]
 }
 export interface DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter; }
 export interface Debug { func Debug[W](self, change writer: W) fails W.Error requires W: TextWriter; }
+
+// Radix presentations of every type that converts losslessly to u64:
+// lowercase digits, no prefix, padding or sign, "0" for zero.
+export opaque HexText;
+export opaque BinaryText;
+export func Hex[T](take value: T): HexText requires u64: From[T];
+export func Binary[T](take value: T): BinaryText requires u64: From[T];
 
 export opaque DisplayWidthProfile;
 export struct Display

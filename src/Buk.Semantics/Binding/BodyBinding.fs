@@ -3838,6 +3838,37 @@ module internal BodyBinding =
                                             failure
                                             values)))
 
+                // `u64.From(value)` whose source is not a concrete integer can
+                // only mean the in-scope bound `requires u64: From[T]` (or
+                // TryFrom). Such a call binds through that bound's slot before
+                // the scalar conversion intrinsic is considered; the intrinsic
+                // stays the route for concrete integer sources. Slot selection
+                // is the ordinary constrained one, so two such bounds on one
+                // scalar are ambiguous like any two bounded candidates.
+                let hasBoundScalarConversion protocol targetType sourceType =
+                    not (NumericBinding.isInteger builtins sourceType)
+                    && (Map.tryFind protocol authenticatedProtocols
+                        |> Option.exists (fun interfaceId ->
+                            MemberBinding.constraintProvesConversion
+                                header.Constraints
+                                interfaceId
+                                sourceType
+                                targetType))
+
+                let bindBoundScalarConversion targetType (methodName: Token) argument =
+                    let resolve =
+                        bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None targetType methodName
+
+                    resolve MemberBinding.InferMethodArguments
+                    |> Result.bind (
+                        bindSelectedInterfaceCall
+                            None
+                            methodName
+                            targetType
+                            (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                            (fun _ _ -> [ argument ])
+                    )
+
                 let isListTargetAnnotation (item: BracketItemSyntax) =
                     match item.Tokens with
                     | first :: _ when first.Kind = Identifier && first.Text = "List" ->
@@ -5289,6 +5320,8 @@ module internal BodyBinding =
                                             primitive (bindExpression argument)
                                         else
                                             bindCall None methodName conversion [ argument ])
+                            | _ when hasBoundScalarConversion FromProtocol targetType sourceType ->
+                                bindBoundScalarConversion targetType methodName argument
                             | _ when not (authenticatedProtocols.ContainsKey FromProtocol) ->
                                 bindExpected sourceType bindExpression argument
                                 |> Result.bind (
@@ -5367,6 +5400,8 @@ module internal BodyBinding =
 
                     sourceType
                     |> Result.bind (function
+                        | Some sourceType when hasBoundScalarConversion TryFromProtocol targetType sourceType ->
+                            bindBoundScalarConversion targetType methodName argument
                         | Some sourceType ->
                             bodyResolveNumericConversion TryFromProtocol sourceType targetType range
                             |> Result.bind (fun conversion -> bindCall None methodName conversion [ argument ])

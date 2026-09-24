@@ -1,0 +1,142 @@
+# VIEW-SELF-COPY-001: views into by-value Look receivers
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Minimum review tier | C |
+| Depends on | none |
+| Unblocks | the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
+| Decisions | P1 (correctness bugs first); the receiver-passing rule is decided in this slice's design gate |
+| Profile | stdlib-core |
+| Status | queued (correctness first, P1) |
+
+## Goal
+
+A method whose result borrows from a Look receiver of a Copy aggregate returns
+a view that stays valid for as long as the caller's value does. Today the
+compiler accepts such a method and generates wrong code.
+
+## Why now
+
+Found by TEXT-001. This is a soundness bug: the borrow checker accepts a view
+whose backing is a by-value copy of `self` that lives in the callee's frame.
+After the call returns, later calls reuse that stack memory and the view reads
+garbage (the first bytes of `i64.MIN` text came out corrupted).
+
+## Problem and regressions
+
+1. **Wrong code (first regression).** Only Std.Kernel is needed (for
+   `Option`). The program must exit 42; today it exits 1. Taking
+   `buffer.Bytes.AsSpan()[buffer.Start..]` directly in `Main` instead of
+   calling `Tail` exits 42.
+
+   ```buk
+   struct Buffer
+   {
+       Bytes: [u8; 64];
+       Start: usize;
+       func Tail(self): Span[u8] { return self.Bytes.AsSpan()[self.Start..]; }
+   }
+   func Fill(): Buffer
+   {
+       var buffer = Buffer { Bytes: [0; 64], Start: 40 };
+       var index: usize = 40;
+       while index < 64 { buffer.Bytes[index] = 7; index = index + 1; }
+       return buffer;
+   }
+   func Noise(depth: usize): usize
+   {
+       var filler: [u8; 64] = [9; 64];
+       if depth == 0 { return usize.From(filler[3]); }
+       return Noise(depth - 1) + usize.From(filler[5]);
+   }
+   func Sum(bytes: Span[u8]): usize
+   {
+       let noise = Noise(3);
+       var total: usize = 0;
+       var index: usize = 0;
+       while index < bytes.Count()
+       {
+           let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+           total = total + value;
+           index = index + 1;
+       }
+       return total + noise - noise;
+   }
+   export func Main(): i32
+   {
+       let buffer = Fill();
+       let total = Sum(buffer.Tail());
+       if total != 168 { return 1; }
+       return 42;
+   }
+   ```
+
+2. **Internal error, receiver form (second regression).** The same kind of
+   method written as
+   `unsafe "…" { return StringView.FromTrustedUtf8(self.Bytes.AsSpan()[self.Start..self.End]); }`
+   fails with `internal compiler error: MIR062 invalid inferred relation
+   summary … inference failed`.
+
+3. **Internal error, parameter form (third regression).** Relation inference
+   also fails with MIR062, with no `self` involved, when the slice expression
+   is written inside the unsafe call:
+
+   ```buk
+   func TrustedText(bytes: Span[u8], start: usize, end: usize): StringView
+   {
+       unsafe "ASCII only" { return StringView.FromTrustedUtf8(bytes[start..end]); }
+   }
+   ```
+
+   Binding the slice to a local first (`let text = bytes[start..end];`) and
+   passing the local compiles.
+
+## Scope
+
+- Design gate (delegated; record the choice in the decision log):
+  - (a) a Look receiver (and a Look parameter) of a Copy aggregate whose
+    result carries a borrow relation to it is passed by reference, because the
+    relation claims a borrow of `self` and the ABI must honor it;
+  - (b) reject a borrow-returning method on a by-value Copy receiver with a
+    user diagnostic.
+
+  Recommended: (a). The relation is the source of truth and codegen must
+  follow it, and it keeps the natural API shape.
+- Audit every by-value lowering of Look receivers and parameters whose results
+  carry relations (MIR lowering, ABI plan, LLVM), including source-free
+  instantiation.
+- Relation inference for `FromTrustedUtf8` and similar trusted constructors
+  applied to a slice or field expression: infer the relation, or report a user
+  diagnostic, never MIR062.
+
+## Out of scope
+
+Relation inference for other shapes (DIAG-003 item 14 keeps the general
+MIR062 classification).
+
+## Acceptance
+
+- Regression 1 returns 42.
+- A hostile case: deep stack reuse after the call cannot corrupt the view
+  (several calls with large frames between creating and reading the view).
+- The same pattern works across a source-free import of the method's package.
+- Regressions 2 and 3 compile and run correctly, or give a user diagnostic;
+  never an internal compiler error.
+
+## Tests
+
+Corpus run cases (`tests/corpus/run/`), with regression 1 first; a
+source-free native test.
+
+## Documents and ledgers to update
+
+`language/borrowing.md` or `language/ownership.md` if the receiver-passing
+rule becomes normative text; `compiler/mir.md`; `status/language-capabilities.json`.
+
+## Adoption
+
+TEXT-001's formatting cores take the caller's stack buffer
+(`SignedText(value, change buffer)`) to avoid this bug. Once it is fixed they
+may move to the natural shape (a small `FormattedText` value with a
+`Text(self): StringView` method).

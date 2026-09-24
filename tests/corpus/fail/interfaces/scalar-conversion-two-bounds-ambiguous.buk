@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM106 @ 12:16
+// Two `From` bounds on the same scalar are two bounded candidates for the one `From` slot;
+// a bound never changes which candidate is selected, so the call is ambiguous.
+module Main;
+
+import Std.Kernel.{From};
+
+func First[A, B](take first: A, second: B): u64 requires u64: From[A], u64: From[B]
+{
+    return u64.From(take first);
+}
+
+export func Main(): i32
+{
+    let small: u8 = 40;
+    let wide: u32 = 2;
+    return i32.Truncate(First(small, wide));
+}

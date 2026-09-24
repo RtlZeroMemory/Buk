@@ -1,0 +1,69 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 0 7f c2,80 df,bf e0,a0,80 ed,9f,bf ef,bf,bf f0,90,80,80 f4,8f,bf,bf
+// expect-stdout: A é € 😀
+// expect-stdout:
+// WriteRune writes one exact UTF-8 sequence per call, switching from 1 to 4 bytes exactly
+// at the scalar boundaries U+0080, U+0800 and U+10000, including U+0000, the last scalar
+// before the surrogate block and U+10FFFF.
+module Main;
+
+import Std.Kernel.{DisplayFormat, Hex, Option, TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+// Shows every received write as its bytes in hex, so each sequence is checked exactly.
+struct ByteDump { Target: Output; Writes: usize; }
+
+conform ByteDump to TextWriter
+{
+    type Error = ConsoleError;
+    func Write(change self, text: StringView) fails ConsoleError
+    {
+        var target = self.Target;
+        var index: usize = 0;
+        while index < text.ByteLength()
+        {
+            if index != 0 { WriteRune(change target, ','); }
+            let byte = match text.GetByteChecked(index)
+            {
+                .None => panic,
+                .Some(value) => value,
+            };
+            Hex(byte).Display(change target);
+            index = index + 1;
+        }
+        self.Writes = self.Writes + 1;
+    }
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    var dump = ByteDump { Target: Output.Standard, Writes: 0 };
+    let runes: [Rune; 9] = ['\0', '\u{7F}', '\u{80}', '\u{7FF}', '\u{800}', '\u{D7FF}', '\u{FFFF}', '\u{10000}', '\u{10FFFF}'];
+    var index: usize = 0;
+    while index < runes.Count()
+    {
+        if index != 0 { WriteRune(change output, ' '); }
+        let rune: Rune = runes[index];
+        WriteRune(change dump, rune);
+        index = index + 1;
+    }
+    if dump.Writes != 9 { return 2; }
+    WriteRune(change output, '\n');
+    WriteRune(change output, 'A');
+    WriteRune(change output, ' ');
+    WriteRune(change output, 'é');
+    WriteRune(change output, ' ');
+    WriteRune(change output, '€');
+    WriteRune(change output, ' ');
+    WriteRune(change output, '😀');
+    WriteRune(change output, '\n');
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

@@ -6,9 +6,56 @@
 | Minimum review tier | B (C if compiler files change) |
 | Depends on | IFACE-GENERIC-001 (generic interface methods), IFACE-GENERIC-002 (generic-slot conformances through intermediate libraries); SCALAR-001 adds `u64`/`i8`/`i16` formatters when it lands |
 | Unblocks | INTERP-001, TEST-001 messages, PARSE-001 round trips, fallible `Main` error text, FLAGSHIP-001 output |
-| Decisions | P2, P5 |
+| Decisions | P2, P5, T1, T2, T3, T4 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
+
+## Outcome
+
+Landed: `TextWriter` (one `Write`), `WriteRune`, `DisplayFormat` for bool,
+StringView, Rune, owned String and all ten integer widths, `Hex`/`Binary`
+(decisions T1, T2), a non-generic formatting core with thin generic shells
+(T4), `Output`/`ErrorOutput`/`StringBuilder` as text sinks, `WriteLine`,
+Weave's `WriteNode` through `WriteRune`, and the deletion of
+`Output.WriteBoolean` (decision T3). T2 also repaired the compiler owner so
+that `u64.From(take value)` in a generic body binds through an in-scope
+`u64: From[T]` (or `TryFrom`) bound.
+
+Deferred, each with its owner:
+
+- The natural `FormattedText.Text()` method shape for the formatting cores:
+  [VIEW-SELF-COPY-001](VIEW-SELF-COPY-001.md). A method returning a view of
+  a by-value `self` miscompiles today, so the cores take the caller's buffer.
+- `noalloc` through generic writers and Rift's move to `DisplayFormat`:
+  [GENERIC-EFFECT-001](GENERIC-EFFECT-001.md) (decision GE1). Rift writes its
+  two fixed JSON documents directly until then.
+- `WriteRune` and later convenience writers as `TextWriter` defaults:
+  [DEFAULT-WITNESS-IDENTITY-001](DEFAULT-WITNESS-IDENTITY-001.md).
+- `Debug` and its escaping policy: [TEXT-DEBUG-001](TEXT-DEBUG-001.md).
+- Format expressions: [INTERP-001](INTERP-001.md).
+
+Import-budget measurements (2026-09-24, compiler with IFACE-GENERIC-002;
+strict numeric-policy qualification of `lib/`, limit 134,217,728 bytes):
+
+| Structure | Kernel.bki | Session imports | Display member capsule |
+| --- | --- | --- | --- |
+| Baseline (before TEXT-001) | 566 KB | 62,485,976 (46.6%) | — |
+| Generic writers inside each member | 1,023 KB | 101.8 MB (75.9%) | about 27.6 KB |
+| T4: non-generic cores, thin shells | 927 KB | 93,616,386 (69.8%) | about 20 KB |
+
+With T4 the shells sit at the compiler's floor: bool's Display (no helper)
+is 19.5 KB and StringView's (`W.Write(change writer, self)`) is 14.5 KB;
+`WriteRune` is 10.6 KB and `Hex`/`Binary` 3.9 KB each. The remaining cost is
+capsule encoding and sibling type applications (CAPSULE-PRIVATE-DISPATCH-001)
+and per-qualification re-imports (COMPILER-CACHE-001).
+
+Acceptance status: the exact-stdout cells, sink-error propagation and the
+builder cell are met. "No allocation for Output writes" is met for the console
+routes (`Write`, `WriteLine`, run under `[noalloc]`); through a generic writer
+it is not, and such a `[noalloc]` body currently fails with an internal
+verifier error (GENERIC-EFFECT-001). A rejected `Hex(value)` reports SEM095
+without a source location when the callee is imported; anchoring it belongs to
+[DIAG-003](DIAG-003.md).
 
 ## Goal
 

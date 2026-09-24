@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 2a 101010
+// Hex and Binary accept a program's own type through its `u64: From` conformance: Std's
+// generic body instantiates with the consumer's conversion.
+module Main;
+
+import Std.Kernel.{Binary, DisplayFormat, From, Hex, TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+struct Meters { Value: u32; }
+
+conform u64 to From[Meters]
+{
+    func From(take value: Meters): u64
+    {
+        let meters: u32 = value.Value;
+        return u64.From(meters);
+    }
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    Hex(Meters { Value: 42 }).Display(change output);
+    WriteRune(change output, ' ');
+    Binary(Meters { Value: 42 }).Display(change output);
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

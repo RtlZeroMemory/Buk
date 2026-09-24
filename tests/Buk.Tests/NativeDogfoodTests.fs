@@ -463,7 +463,7 @@ path = "vendor/short{extension}"
 
         let publishedPackages =
             [ "Buk.Std.IO", [ "Reader" ]
-              "Buk.Std.Kernel", [ "From"; "Option" ]
+              "Buk.Std.Kernel", [ "From"; "Option"; "TryFrom"; "WriteRune" ]
               "Buk.Std.Platform", [ "Args"; "ConsoleError"; "ErrorOutput"; "OsStringView"; "Output" ] ]
             |> List.map (fun (name, declarations) ->
                 let bundle = Path.Combine(sourceFree, name + ".bki")
@@ -506,3 +506,84 @@ path = "vendor/short{extension}"
         |> Array.iter (fun source ->
             let relative = Path.GetRelativePath(repository, source).Replace('/', '\\')
             Assert.Contains(relative, solution))
+
+    // Both console text sinks deliver through the same TextWriter route: a generic
+    // writer, WriteRune and WriteLine reach exactly their own stream, in call order.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``Console TextWriter sinks write exact text to stdout and stderr``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "text-writer-console"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let source =
+            """module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, ErrorOutput, Output};
+
+func Emit[W](change writer: W, value: i64) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, "value=");
+    value.Display(change writer);
+    WriteRune(change writer, 'é');
+    WriteRune(change writer, '\n');
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    var error = ErrorOutput.Standard;
+    Emit(change output, -7);
+    Emit(change error, 12);
+    output.WriteLine("out");
+    error.WriteLine("err");
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}
+"""
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        let dependencies =
+            [ "kernel", "Std.Kernel"; "platform", "Std.Platform" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"text-writer-console\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+
+        let start =
+            ProcessStartInfo(
+                artifact.ExecutablePath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = UTF8Encoding(false),
+                StandardErrorEncoding = UTF8Encoding(false)
+            )
+
+        use child = Process.Start start
+        let standardOutput = child.StandardOutput.ReadToEnd()
+        let standardError = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.Equal((42, "value=-7é\nout\n", "value=12é\nerr\n"), (child.ExitCode, standardOutput, standardError))

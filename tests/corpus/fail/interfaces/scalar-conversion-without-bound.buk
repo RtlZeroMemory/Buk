@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM205 @ 12:12
+// Without a `u64: From[T]` bound, `u64.From` of a generic value has no conversion to
+// choose, because the scalar intrinsic needs a concrete integer source.
+module Main;
+
+import Std.Kernel.{From};
+
+func Widen[T](take value: T): u64
+{
+    return u64.From(take value);
+}
+
+export func Main(): i32
+{
+    let small: u8 = 1;
+    return i32.Truncate(Widen(small));
+}

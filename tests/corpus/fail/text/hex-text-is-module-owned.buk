@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM176 @ 12:18
+// HexText is a module-owned presentation: a consumer can obtain one only from Hex, never
+// construct one from its representation.
+module Main;
+
+import Std.Kernel.{HexText};
+
+export func Main(): i32
+{
+    let forged = HexText { Value: 3 };
+    return 0;
+}

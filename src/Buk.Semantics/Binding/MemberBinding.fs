@@ -17,6 +17,15 @@ open Buk.SourceSyntax
 module internal MemberBinding =
     open BindingModel
 
+    // A bound `target: Protocol[source]` among the enclosing constraints proves a
+    // conversion that has no nominal conformance (a generic source or target).
+    let constraintProvesConversion (constraints: SemanticConstraint list) protocolId source target =
+        constraints
+        |> List.exists (fun constraint' ->
+            constraint'.Subject = target
+            && constraint'.InterfaceId = protocolId
+            && constraint'.Arguments = [ source ])
+
     // The declaration driver selects nominal identity and specializes its stored
     // target before this check. Eligibility summaries are checked after bodies.
     let resolveFailureConversion tree source target range (candidate: FunctionHeader option) =

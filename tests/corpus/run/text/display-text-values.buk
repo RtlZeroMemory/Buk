@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-exit: 42
+// expect-stdout: true false view owned é
+// expect-stdout:
+// bool, StringView, owned String and Rune display their canonical text through the same
+// generic DisplayFormat route.
+module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Memory.{String};
+import Std.Platform.{ConsoleError, Output};
+
+func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat
+{
+    value.Display(change output);
+    WriteRune(change output, separator);
+}
+
+func Run(in storage: Allocator): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    let owned = String.ToOwned("owned") catch { _ => panic, };
+    Item(change output, true, ' ');
+    Item(change output, false, ' ');
+    Item(change output, "view", ' ');
+    Item(change output, owned, ' ');
+    Item(change output, 'é', '\n');
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 1, };
+}

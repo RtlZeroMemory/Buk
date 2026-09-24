@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM205 @ 12:12
+// Without a `u8: TryFrom[T]` bound, `u8.TryFrom` of a generic value has no conversion to
+// choose, because the scalar conversion needs a concrete integer source.
+module Main;
+
+import Std.Kernel.{NumericConversionError, TryFrom};
+
+func Narrow[T](value: T): u8 fails NumericConversionError
+{
+    return u8.TryFrom(value);
+}
+
+export func Main(): i32
+{
+    let wide: u16 = 2;
+    let narrowed = Narrow(wide) catch { _ => 0, };
+    return i32.From(narrowed);
+}

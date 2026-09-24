@@ -1,0 +1,56 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: a12|a|
+// A sink failure propagates unchanged as the writer's own error type out of a generic
+// write, WriteRune and DisplayFormat, and writes after the failing one never run: with
+// two writes allowed the rune fails, with one allowed the integer's Display fails.
+module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Platform.{Output};
+
+const RuneFailureCode: i32 = 20;
+const DisplayFailureCode: i32 = 22;
+const RuneFailureBudget: i32 = 2;
+const DisplayFailureBudget: i32 = 1;
+
+enum SinkError { Exhausted }
+
+struct Limited { Remaining: i32; Target: Output; }
+
+conform Limited to TextWriter
+{
+    type Error = SinkError;
+    func Write(change self, text: StringView) fails SinkError
+    {
+        if self.Remaining == 0 { fail SinkError.Exhausted; }
+        self.Remaining = self.Remaining - 1;
+        self.Target.Write(text) catch { _ => panic, };
+    }
+}
+
+func Emit[W](change writer: W) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, "a");
+    let number: u16 = 12;
+    number.Display(change writer);
+    WriteRune(change writer, 'c');
+    W.Write(change writer, "never");
+}
+
+func Run(budget: i32): i32 fails SinkError
+{
+    var sink = Limited { Remaining: budget, Target: Output.Standard };
+    Emit(change sink);
+    return 1;
+}
+
+export func Main(): i32
+{
+    let first = Run(RuneFailureBudget) catch { .Exhausted => RuneFailureCode, };
+    Output.Standard.Write("|") catch { _ => panic, };
+    let second = Run(DisplayFailureBudget) catch { .Exhausted => DisplayFailureCode, };
+    Output.Standard.Write("|") catch { _ => panic, };
+    return first + second;
+}

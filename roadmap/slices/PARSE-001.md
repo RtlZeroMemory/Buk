@@ -28,6 +28,14 @@ without allocation.
 - Float formatting: shortest round-trip (Ryu or Grisu-exact/Dragon4 fallback)
   and fixed precision (`Format` with precision).
 
+## Open question for the design gate
+
+Does generic numeric code (`Parse[T]`, `Sum`) need designed numeric-category
+interfaces (for example "unsigned integer" or "integer"), or do `From`/`TryFrom`
+bounds suffice? TEXT-001's `Hex[T](take value: T) requires u64: From[T]` uses a
+conversion bound on purpose, so that no category hierarchy starts by accident.
+Decide the question here, with its own decision entry.
+
 ## Acceptance
 
 - Integer parse at every width boundary.

@@ -104,7 +104,9 @@ from the coarse anchor to those spans.
     compose through borrowed file views`) is an inference limitation until shown
     otherwise. Decide whether any such case is a user contract violation; if so,
     report a user diagnostic that says what to change, and keep the rest as
-    invariants.
+    invariants. The `StringView.FromTrustedUtf8(<slice expression>)` variant
+    (a view built from a sliced span or from a field of `self` inside the
+    unsafe call) belongs to [VIEW-SELF-COPY-001](VIEW-SELF-COPY-001.md).
 15. **Remaining MIR061 recovery problems.** Classify each `RecoveryProblem.set`
     site in `MirBorrow` as user-caused or invariant, with the reason recorded in the
     `compiler/diagnostics.md` table: for example "callback store origin is not
@@ -133,6 +135,15 @@ from the coarse anchor to those spans.
       problem (for example SEM017) and SEM065;
     - a failed arm value on the only arm covering a case reports only the arm's
       problem.
+
+18. **Unsatisfied bound on an inferred call** (found by TEXT-001's review).
+    SEM095 for a call whose inferred type argument violates a bound is placed on
+    the callee's declaration, and has no location at all when the callee is
+    imported: `Hex(value)` with `value: i32` against Std.Kernel's
+    `requires u64: From[T]` prints only the message. Anchor it at the call
+    (MD3), naming the argument, the bound and the callee. Regression: tighten
+    `tests/corpus/fail/text/hex-rejects-signed.buk` and
+    `hex-rejects-non-integer.buk` to `@ line:col`.
 
 ## Acceptance
 

@@ -1,0 +1,37 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: first
+// expect-stdout: generic!
+// expect-stdout: line
+// expect-stdout:
+// Output is a TextWriter: a generic writer function and WriteRune reach stdout in call
+// order, WriteLine appends exactly one newline, and ErrorOutput text never reaches stdout.
+module Main;
+
+import Std.Kernel.{TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, ErrorOutput, Output};
+
+func Emit[W](change writer: W, text: StringView) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, text);
+    WriteRune(change writer, '!');
+    WriteRune(change writer, '\n');
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    output.WriteLine("first");
+    Emit(change output, "generic");
+    var error = ErrorOutput.Standard;
+    Emit(change error, "diagnostic");
+    ErrorOutput.Standard.WriteLine("diagnostic line");
+    output.WriteLine("line");
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

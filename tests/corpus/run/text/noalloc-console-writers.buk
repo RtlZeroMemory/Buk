@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: direct
+// expect-stdout: line
+// expect-stdout:
+// The console text routes allocate nothing: Write and WriteLine on Output and ErrorOutput
+// run inside a function whose declared ceiling is noalloc.
+module Main;
+
+import Std.Platform.{ConsoleError, ErrorOutput, Output};
+
+func Report(): i32 fails ConsoleError [noalloc]
+{
+    let output = Output.Standard;
+    output.Write("direct\n");
+    output.WriteLine("line");
+    ErrorOutput.Standard.WriteLine("diagnostic");
+    return 42;
+}
+
+export func Main(): i32 [noalloc]
+{
+    return Report() catch { _ => 1, };
+}

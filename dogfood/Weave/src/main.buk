@@ -1,6 +1,6 @@
 module Main;
 
-import Std.Kernel.{From, Option};
+import Std.Kernel.{From, Option, TryFrom, WriteRune};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, OsStringView, Output};
 
 const GraphNodeCount: usize = 8;
@@ -207,21 +207,15 @@ func EdgeArgument(value: OsStringView): Option[Edge]
     };
 }
 
-func WriteNode(output: Output, node: usize) fails ConsoleError
+func WriteNode(change output: Output, node: usize) fails ConsoleError
 {
-    if node == usize.From(FirstNodeId) { output.Write("A"); return; }
-    if node == usize.From(NodeB) { output.Write("B"); return; }
-    if node == usize.From(NodeC) { output.Write("C"); return; }
-    if node == usize.From(NodeD) { output.Write("D"); return; }
-    if node == usize.From(NodeE) { output.Write("E"); return; }
-    if node == usize.From(NodeF) { output.Write("F"); return; }
-    if node == usize.From(NodeG) { output.Write("G"); return; }
-    output.Write("H");
+    let letter = u32.From(FirstNodeLetter) + u32.Truncate(node);
+    WriteRune(change output, Rune.TryFrom(letter) catch { _ => panic, });
 }
 
 func Report(impacted: Span[Mark]) fails ConsoleError
 {
-    let output = Output.Standard;
+    var output = Output.Standard;
     var first = true;
     var index = FirstNodeIndex;
     while index < impacted.Count()
@@ -234,7 +228,7 @@ func Report(impacted: Span[Mark]) fails ConsoleError
         if selected
         {
             if not first { output.Write(" "); }
-            WriteNode(output, index);
+            WriteNode(change output, index);
             first = false;
         }
         index = index + NodeIndexStride;

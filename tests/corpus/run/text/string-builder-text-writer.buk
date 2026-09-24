@@ -1,0 +1,38 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-exit: 42
+// expect-stdout: alpha-beta;-42
+// StringBuilder is a TextWriter whose growth uses its captured storage: a zero-capacity
+// builder accumulates generic writes, runes and a displayed integer in order, and Build
+// returns exactly that text.
+module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Memory.{StringBuilder};
+import Std.Platform.{Output};
+
+const ExpectedByteLength: usize = 14;
+
+func Append[W](change writer: W, text: StringView, separator: Rune) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, text);
+    WriteRune(change writer, separator);
+}
+
+func Build(in storage: Allocator): i32 fails AllocError
+{
+    var builder = StringBuilder.Create(0);
+    Append(change builder, "alpha", '-');
+    Append(change builder, "beta", ';');
+    let value: i64 = -42;
+    value.Display(change builder);
+    let text = builder.Build();
+    if text.ByteLength() != ExpectedByteLength { return 2; }
+    Output.Standard.Write(text.AsView()) catch { _ => panic, };
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Build() catch { _ => 1, };
+}

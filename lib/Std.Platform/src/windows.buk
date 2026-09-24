@@ -1,7 +1,7 @@
 module Std.Platform;
 
 import Std.IO.{Reader, Writer};
-import Std.Kernel.{From, Iterator, Option};
+import Std.Kernel.{From, Iterator, Option, TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
@@ -892,6 +892,12 @@ export enum Output
 {
     Standard,
 
+    export func WriteLine(self, text: StringView) fails ConsoleError
+    {
+        self.Write(text);
+        self.Write("\n");
+    }
+
     export func Write(self, text: StringView) fails ConsoleError
     {
         if not WriteStandardOutput(text)
@@ -907,23 +913,17 @@ export enum Output
             fail ConsoleError.WriteFailed;
         }
     }
-
-    export func WriteBoolean(self, value: bool) fails ConsoleError
-    {
-        if value
-        {
-            self.Write("true");
-        }
-        else
-        {
-            self.Write("false");
-        }
-    }
 }
 
 export enum ErrorOutput
 {
     Standard,
+
+    export func WriteLine(self, text: StringView) fails ConsoleError
+    {
+        self.Write(text);
+        self.Write("\n");
+    }
 
     export func Write(self, text: StringView) fails ConsoleError
     {
@@ -945,5 +945,24 @@ conform Output to Writer
     {
         self.WriteBytes(bytes);
         return bytes.Count();
+    }
+}
+
+// Console text sinks are stateless selectors; the text route owns the write.
+conform Output to TextWriter
+{
+    type Error = ConsoleError;
+    func Write(change self, text: StringView) fails ConsoleError
+    {
+        self.Write(text);
+    }
+}
+
+conform ErrorOutput to TextWriter
+{
+    type Error = ConsoleError;
+    func Write(change self, text: StringView) fails ConsoleError
+    {
+        self.Write(text);
     }
 }

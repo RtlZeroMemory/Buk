@@ -17,10 +17,12 @@ func Ignore() {}
 func Report(equal: bool): i32 fails RiftError
 {
     let output = Output.Standard;
-    output.Write("{\"equal\":");
-    output.WriteBoolean(equal);
-    output.Write("}\n");
-    if equal { return EqualExit; }
+    if equal
+    {
+        output.Write("{\"equal\":true}\n");
+        return EqualExit;
+    }
+    output.Write("{\"equal\":false}\n");
     return DifferentExit;
 }
 

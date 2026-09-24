@@ -192,7 +192,7 @@ use file = File.OpenRead(path.AsView());
 
 ```buk
 output.Write("{\"equal\":");
-output.WriteBoolean(equal);
+equal.Display(change output);
 output.Write("}\n");
 ```
 

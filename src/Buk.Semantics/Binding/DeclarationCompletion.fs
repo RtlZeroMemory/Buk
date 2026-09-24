@@ -4725,11 +4725,7 @@ module internal DeclarationCompletion =
         | None -> MemberBinding.resolveFailureConversion state.Tree source target range None
         | Some fromId ->
             let proved =
-                constraints
-                |> List.exists (fun (constraint': SemanticConstraint) ->
-                    constraint'.Subject = target
-                    && constraint'.InterfaceId = fromId
-                    && constraint'.Arguments = [ source ])
+                MemberBinding.constraintProvesConversion constraints fromId source target
 
             match proved, Map.tryFind fromId (InterfaceBinding.definitions state.InterfaceCompletions) with
             | true, Some(interface': SemanticInterface<AssociatedConstantDefault>) ->

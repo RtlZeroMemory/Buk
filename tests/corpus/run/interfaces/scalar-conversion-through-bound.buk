@@ -1,0 +1,47 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Inside a generic body `u64.From(take value)` and `u8.TryFrom(value)` with `value: T`
+// bind through the in-scope bounds `u64: From[T]` and `u8: TryFrom[T]`; each
+// instantiation selects that type's own conformance. Concrete scalar sources in the same
+// body still use the exact scalar conversion.
+module Main;
+
+import Std.Kernel.{From, NumericConversionError, TryFrom};
+
+struct Meters { Value: u32; }
+
+conform u64 to From[Meters]
+{
+    func From(take value: Meters): u64
+    {
+        let meters: u32 = value.Value;
+        return u64.From(meters);
+    }
+}
+
+func Widen[T](take value: T): u64 requires u64: From[T]
+{
+    let fixed: u16 = 2;
+    return u64.From(take value) + u64.From(fixed);
+}
+
+func Narrow[T](value: T): u8 fails NumericConversionError requires u8: TryFrom[T]
+{
+    return u8.TryFrom(value);
+}
+
+export func Main(): i32
+{
+    let small: u8 = 10;
+    let wide: u32 = 20;
+    let total = Widen(small) + Widen(wide) + Widen(Meters { Value: 4 });
+    if total != 40 { return 1; }
+    let fits: u16 = 2;
+    let narrowed = Narrow(fits) catch { _ => 0, };
+    if narrowed != 2 { return 2; }
+    let tooWide: u32 = 256;
+    let rejected = Narrow(tooWide) catch { .OutOfRange => 7, _ => 0, };
+    if rejected != 7 { return 3; }
+    return i32.From(narrowed) + 40;
+}

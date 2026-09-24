@@ -43,7 +43,10 @@ is fixed.
 ## Out of scope
 
 - Overrides of generic defaults (IFACE-GENERIC-DEFAULT-001).
-- New Std default methods (their own Std slices once this lands).
+- New Std default methods (their own Std slices once this lands). The first
+  of them: TEXT-001's free `WriteRune[W](change writer: W, rune: Rune)` (and
+  any later free convenience writer over `TextWriter`) becomes a `TextWriter`
+  default when this lands, and the free function is deleted.
 
 ## Design notes and known code sites
 

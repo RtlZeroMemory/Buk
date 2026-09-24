@@ -1,0 +1,49 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 0 255
+// expect-stdout: 0 65535
+// expect-stdout: 0 4294967295
+// expect-stdout: 0 18446744073709551615
+// expect-stdout: 0 18446744073709551615
+// expect-stdout:
+// Every unsigned width displays zero and its maximum in decimal with no sign or padding.
+module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+func Row[T](change output: Output, zero: T, maximum: T) fails ConsoleError
+    requires T: DisplayFormat
+{
+    zero.Display(change output);
+    WriteRune(change output, ' ');
+    maximum.Display(change output);
+    WriteRune(change output, '\n');
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    let u8Zero: u8 = 0;
+    let u8Maximum: u8 = 255;
+    Row(change output, u8Zero, u8Maximum);
+    let u16Zero: u16 = 0;
+    let u16Maximum: u16 = 65535;
+    Row(change output, u16Zero, u16Maximum);
+    let u32Zero: u32 = 0;
+    let u32Maximum: u32 = 4294967295;
+    Row(change output, u32Zero, u32Maximum);
+    let u64Zero: u64 = 0;
+    let u64Maximum: u64 = 18446744073709551615;
+    Row(change output, u64Zero, u64Maximum);
+    let usizeZero: usize = 0;
+    let usizeMaximum: usize = 18446744073709551615;
+    Row(change output, usizeZero, usizeMaximum);
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

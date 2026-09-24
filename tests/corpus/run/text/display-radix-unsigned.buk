@@ -1,0 +1,66 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: 0 0
+// expect-stdout: ff 11111111
+// expect-stdout: ffff 1111111111111111
+// expect-stdout: ffffffff 11111111111111111111111111111111
+// expect-stdout: ffffffffffffffff 1111111111111111111111111111111111111111111111111111111111111111
+// expect-stdout: ffffffffffffffff 1111111111111111111111111111111111111111111111111111111111111111
+// expect-stdout: a 1010 10 10000 abcdef 1
+// expect-stdout: ffffff85
+// expect-stdout:
+// Hex and Binary accept every width that converts losslessly to u64: lowercase digits, no
+// prefix, padding or sign, and 0 for zero. A signed value is shown as its bit pattern only
+// after the caller chooses that meaning with Truncate.
+module Main;
+
+import Std.Kernel.{Binary, BinaryText, DisplayFormat, Hex, HexText, TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+func Row(change output: Output, hex: HexText, binary: BinaryText) fails ConsoleError
+{
+    Item(change output, hex, ' ');
+    Item(change output, binary, '\n');
+}
+
+func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat
+{
+    value.Display(change output);
+    WriteRune(change output, separator);
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    let zero: u8 = 0;
+    Row(change output, Hex(zero), Binary(zero));
+    let u8Maximum: u8 = 255;
+    Row(change output, Hex(u8Maximum), Binary(u8Maximum));
+    let u16Maximum: u16 = 65535;
+    Row(change output, Hex(u16Maximum), Binary(u16Maximum));
+    let u32Maximum: u32 = 4294967295;
+    Row(change output, Hex(u32Maximum), Binary(u32Maximum));
+    let u64Maximum: u64 = 18446744073709551615;
+    Row(change output, Hex(u64Maximum), Binary(u64Maximum));
+    let usizeMaximum: usize = 18446744073709551615;
+    Row(change output, Hex(usizeMaximum), Binary(usizeMaximum));
+    let ten: u32 = 10;
+    let sixteen: u32 = 16;
+    let letters: u64 = 0xABCDEF;
+    let one: usize = 1;
+    Item(change output, Hex(ten), ' ');
+    Item(change output, Binary(ten), ' ');
+    Item(change output, Hex(sixteen), ' ');
+    Item(change output, Binary(sixteen), ' ');
+    Item(change output, Hex(letters), ' ');
+    Item(change output, Hex(one), '\n');
+    let negative: i32 = -123;
+    Item(change output, Hex(u32.Truncate(negative)), '\n');
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

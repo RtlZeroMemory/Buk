@@ -23,7 +23,7 @@ The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Missing today:
 - literal patterns beyond i32 (SCALAR-PATTERN-001);
 - floats;
-- number formatting and parsing;
+- number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;
 - a Buk test framework;
 - a formatter and an LSP.
@@ -47,8 +47,8 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | --- | --- |
 | L1: language surface and packages | [SYNTAX-ERGO-001](roadmap/slices/SYNTAX-ERGO-001.md) |
 | L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
-| S: standard library in Buk | [TEXT-001](roadmap/slices/TEXT-001.md) |
-| C: compiler core | [DIAG-003](roadmap/slices/DIAG-003.md) |
+| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
+| C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
 | G: generics and iterator foundation | IFACE-GENERIC-001 |
 | H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |

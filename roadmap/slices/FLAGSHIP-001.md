@@ -54,6 +54,15 @@ a grep-like tool and a jq-lite; both need less numeric work.
 - Every pain point found (boilerplate, confusing diagnostics, missing API) is
   filed as a slice or decision entry within the same week.
 
+## Existing dogfood notes
+
+- Weave writes node letters through `WriteRune` (TEXT-001).
+- Rift writes its two fixed JSON documents with direct `Output.Write` calls.
+  Its dogfood test pins the report path as `[noalloc]`, and a generic writer
+  call does not yet carry the concrete writer's `noalloc` fact. It moves to
+  `equal.Display(change output)` when
+  [GENERIC-EFFECT-001](GENERIC-EFFECT-001.md) lands.
+
 ## Documents and ledgers to update
 
 `development/dogfood.md`, `dogfood/<name>/README.md`, CONTEXT.md (flagship

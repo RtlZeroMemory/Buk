@@ -37,7 +37,12 @@ Exact numeric `From` shares the consuming nominal [From protocol](failure.md).
 Proven-Copy scalar arguments keep ordinary unmarked call ergonomics; explicit
 `take` still retires a binding. Checked `TryFrom` borrows its scalar source and
 fails with `NumericConversionError.OutOfRange`. Primitive and constrained calls
-select the same nominal conversion identity. `Truncate` is the explicit
+select the same nominal conversion identity: inside a generic body,
+`u64.From(take value)` with `value: T` selects the in-scope bound
+`u64: From[T]` (and `u8.TryFrom(value)` the bound `u8: TryFrom[T]`); without
+such a bound the call is rejected, because the scalar conversion needs a
+concrete integer source. Two such bounds on one scalar are two bounded
+candidates for the same slot and the call is ambiguous. `Truncate` is the explicit
 destination-width operation and is never considered by `From` or `TryFrom`.
 
 The implemented ordinary integer set is i8, i16, i32, i64, isize, u8, u16,

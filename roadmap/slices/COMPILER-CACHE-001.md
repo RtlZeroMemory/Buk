@@ -50,6 +50,9 @@ Recommended: a **per-user local trust root**.
 - Add the missing in-process memo test: the post-compile authority bracket
   ("authority inputs changed during library compilation") fails closed and
   retains nothing.
+- The numeric-policy qualification session should decode each imported
+  bundle once. Today every KB of Kernel.bki costs about 80–90 KB of session
+  imports across 38 qualifications (TEXT-001 measurements).
 
 ## Acceptance
 
