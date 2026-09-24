@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | none |
 | Unblocks | RELATION-SOURCE-001 (lane C); the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
-| Decisions | P1 (correctness bugs first); the receiver-passing rule is decided in this slice's design gate |
+| Decisions | P1 (correctness bugs first), VS1 (owner-ratified receiver passing) |
 | Profile | stdlib-core |
 | Status | queued (correctness first, P1) |
 
@@ -96,15 +96,9 @@ garbage (the first bytes of `i64.MIN` text came out corrupted).
 
 ## Scope
 
-- Design gate (delegated; record the choice in the decision log):
-  - (a) a Look receiver (and a Look parameter) of a Copy aggregate whose
-    result carries a borrow relation to it is passed by reference, because the
-    relation claims a borrow of `self` and the ABI must honor it;
-  - (b) reject a borrow-returning method on a by-value Copy receiver with a
-    user diagnostic.
-
-  Recommended: (a). The relation is the source of truth and codegen must
-  follow it, and it keeps the natural API shape.
+- Apply VS1: pass a Look receiver or parameter of a Copy aggregate by reference
+  when the result borrows from it. The relation is the source of truth; rejecting
+  the source pattern is not a fix.
 - Audit every by-value lowering of Look receivers and parameters whose results
   carry relations (MIR lowering, ABI plan, LLVM), including source-free
   instantiation.
