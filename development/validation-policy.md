@@ -14,7 +14,8 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
   the pinned repository-local Fantomas; editors define no second formatting
   truth.
 - **S1, checkpoint.** `check` before review: truth and Markdown links, `format
-  -Check`, the incremental build, architecture and `git diff --check`. It runs
+  -Check`, the incremental build, architecture, tracked-lock currency and
+  `git diff --check`. It runs
   no tests; the affected tests come from `test -Affected`.
 - **S2, conditional lanes.** Only the lanes the change triggers (below).
 - **S3, terminal.** `validate` runs exactly one selected root profile once
@@ -48,10 +49,12 @@ worktree of the clone shares.
   (default 240; 0 refuses at once). `slot` prints the current holder.
 - Separate clones on one machine are not serialized. Use one clone with
   worktrees per machine.
-- The slot follows the `validate` process, not its children. Stopping a
-  validation means stopping its whole process tree (and a `linux-native`
-  container). Otherwise an orphaned suite keeps running after the slot is
-  free.
+- The slot follows the `validate` process, not its children. On Windows a
+  validation holding the slot binds itself and every process it starts to a
+  kill-on-close job, so killing `validate` also stops its suite. Elsewhere,
+  and for a `linux-native` container, stopping a validation means stopping
+  its whole process tree; otherwise an orphaned suite keeps running after the
+  slot is free.
 - The holder record is informational. A reader holding it open never fails an
   acquisition or a release; the harness logs the skipped record update
   instead.
@@ -77,7 +80,8 @@ to hide a failing step. `validate`, `publish` and `land` refuse a profile
 without the `release-build` and `tests` steps when any changed path is a
 non-Markdown file under `src/`, `tests/`, `lib/` or `dogfood/`, or any
 `Directory.Build.*`, `Directory.Packages.props` or `packages.lock.json`, or the
-root `global.json`, `Buk.sln` or `NuGet.Config`. Compiler refactors therefore
+root `global.json`, `Buk.sln` or `NuGet.Config`, or
+`status/compiler-primitives.json` (a test reads it). Compiler refactors therefore
 use a profile that builds and tests; code-standard prose with no executable
 change uses `foundation`. Do not rerun the compiler suite merely to
 re-establish the published baseline.
@@ -92,8 +96,9 @@ corpora, Linux lanes, fuzzing) run as the nightly job, not as publication slices
 relevant measurements from the nightly baseline and its own focused runs.
 
 Generated test output is disposable. `clean` lists stale `.buk/test-artifacts`,
-`artifacts/tests` and unreferenced `.buk/test-results` directories and `clean
--Apply` deletes them without following links. The test helpers prune their own
+`artifacts/tests`, unreferenced `.buk/test-results` and leftover
+`.buk/linux-lane` directories, and `clean -Apply` deletes them without
+following links. The test helpers prune their own
 artifacts older than `BUK_TEST_ARTIFACT_RETENTION_HOURS` (default 24).
 
 ## Build and test evidence
@@ -102,9 +107,11 @@ The Release build stamp (`.buk/build/release.json`) hashes the admitted project
 graph, explicit and discovered compile inputs, shared build/restore
 definitions, restore assets, reference assemblies,
 every Release output byte and the toolchain. Unsupported MSBuild imports,
-targets, conditions, wildcards and response files are refused. Every project
-and explicit MSBuild item must be a tracked or unignored file; a Git-ignored
-input is refused. Content and
+targets, conditions, wildcards and response files are refused. Every project,
+explicit MSBuild item and existing shared or restore input
+(`Directory.Build.*`, `Directory.Packages.props`, `packages.lock.json`,
+`global.json`, `NuGet.Config`) must be a tracked or unignored file; a
+Git-ignored input is refused. Content and
 output bytes, never timestamps, authorize reuse. Changed project inputs rebuild
 that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
@@ -134,6 +141,25 @@ all of it: exact passing steps, unchanged profile and toolchain, intact TRX and
 numeric-policy evidence (re-verified with the current compiler), the re-admitted
 review, and executed evidence for every new truth claim. Receipts of earlier
 schemas cannot be published.
+
+## Tracked locks
+
+Tests and validation never write tracked files. The repository builds tracked
+manifests (the dogfood programs, the native-spine fixture) with `--locked`, so a
+stale lock fails with the regeneration command instead of being rewritten.
+
+Every tracked `buk.lock` must equal the graph its manifest resolves to. The
+read-only `bukc resolve --locked <buk.toml>` checks one lock. `locks` checks
+every tracked lock, and `locks -Apply` regenerates the stale ones. `check` and
+the building profiles' concurrent `lock-check` step run the same verification.
+
+A change to a Std package's source changes the identity that every dependent
+lock records, so such a slice regenerates the locks (`locks -Apply`) in the
+same candidate. Library packages under `lib/` commit no lock, because only a
+build root reads its lock (decision HH1). Their locks are ignored, and
+`lock-check` refuses a tracked one.
+
+## Numeric policy
 
 Std profiles run `numeric-policy` over the whole `lib` tree in `strict` mode:
 zero violations, no file diagnostics, complete coverage and passing target
@@ -189,6 +215,10 @@ regardless of failure. A failed S3 emits no receipt: fix the cause, settle the
 changed candidate, then run its S3. Do not repeat unchanged successful runs or
 push after a failure.
 
+`check` and the `diff-check` step reject whitespace errors in the worktree,
+in the index and in the committed work since `merge-base(HEAD, origin/main)`,
+on any branch.
+
 `land` requires a clean named slice branch whose merge-base with freshly
 fetched `origin/main` is the receipt base and equals `origin/main`, the exact
 receipt tree and content, and the receipt checks above. It pushes the branch
@@ -212,7 +242,9 @@ decides what carries over.
    landing. If that continuation fails (for example a failing rerun), the
    branch stays rebased and the message names the pre-rebase commit.
    `land -Rebase` with the same receipt resumes from the rebased branch.
-   `git reset --hard <pre-rebase commit>` undoes the rebase.
+   `git reset --hard <pre-rebase commit>` undoes the rebase. `land -Rebase`
+   requires a passing receipt and linear slice history: a merge commit
+   between `origin/main` and HEAD is refused.
 3. **Review carry-over.** A review binds to the slice's **patch identity**:
    the SHA-256 of the raw base-to-tree diff (every changed path with its old
    and new mode and blob, without rename detection). The attestation binds

@@ -45,7 +45,11 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
   - add new files to the fsproj *and* `status/compiler-architecture.json`;
   - FS1182 clean;
   - `pwsh ./tools/buk.ps1 format` before review, then `pwsh ./tools/buk.ps1 check`
-    (truth and links, format -Check, build, architecture, diff --check).
+    (truth and links, format -Check, build, architecture, tracked locks,
+    diff --check).
+- A Std source change changes the identity recorded in the tracked dogfood and
+  fixture locks. Regenerate them with `pwsh ./tools/buk.ps1 locks -Apply` in
+  the same slice.
 - Greenfield: delete what you replace, and migrate every first-party use in the
   same slice.
 - After two failures with the same symptom, stop editing. Dump the phase facts

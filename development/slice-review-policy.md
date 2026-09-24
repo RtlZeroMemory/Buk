@@ -16,7 +16,9 @@ remain history and cannot be published.
 
 The exact patterns live in `Get-ReviewTier` in `tools/harness-state.ps1`. That
 function is the single owner. Change the patterns there and in this table
-together. C paths match case-insensitively, so a spelling variant cannot lower
+together. The harness takes the higher of the candidate's tier and the tier
+that the base commit's own `Get-ReviewTier` computes for the same paths, so a
+candidate that edits the function cannot lower its own tier. C paths match case-insensitively, so a spelling variant cannot lower
 the tier. A requires every changed path to qualify, matched case-sensitively: a
 `.md` file outside `language/` and `std/` (so `.claude/` Markdown such as skills
 stays A), or a path under `tests/` or `roadmap/`, or one of

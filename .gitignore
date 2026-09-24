@@ -10,3 +10,6 @@ TestResults/
 *.userosscache
 *.sln.docstates
 artifacts/
+
+# Library packages commit no lock: only a build root reads its buk.lock (decision HH1).
+/lib/**/buk.lock

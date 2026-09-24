@@ -275,6 +275,23 @@ module internal NativeBuild =
     let resolvePackages manifestPath =
         resolvePackagesWithOptimization "baseline" manifestPath
 
+    // Read-only lock check (`bukc resolve --locked`): the lock must equal the resolved
+    // graph byte for byte; nothing is written, so a stale tracked lock is reported, not repaired.
+    let verifyLockWithOptimization profile manifestPath =
+        loaderProfile profile
+        |> Result.bind (fun selected ->
+            createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                selected)
+        |> Result.bind (fun (session, _) ->
+            Loader.verifyLock session.Snapshot
+            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics))
+
+    let verifyLock manifestPath =
+        verifyLockWithOptimization "baseline" manifestPath
+
     let buildLockedWithOptimization profile manifestPath outputDirectory =
         loaderProfile profile
         |> Result.bind (fun selected ->

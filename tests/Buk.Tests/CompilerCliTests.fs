@@ -132,6 +132,8 @@ type CompilerCliTests() =
     [<InlineData("resolve|m", "resolve [m]")>]
     [<InlineData("resolve|m|--profile|o2", "resolve [m] --profile=o2")>]
     [<InlineData("resolve|--profile|o2|m", "resolve [m] --profile=o2")>]
+    [<InlineData("resolve|m|--locked", "resolve [m] --locked")>]
+    [<InlineData("resolve|--locked|m|--profile|o2", "resolve [m] --profile=o2 --locked")>]
     [<InlineData("package|m|--out|a.zip", "package [m] --out=a.zip")>]
     [<InlineData("package|m|--out|a.zip|--profile|o2", "package [m] --out=a.zip --profile=o2")>]
     [<InlineData("package|m|--profile|o2|--out|a.zip", "package [m] --out=a.zip --profile=o2")>]
@@ -401,6 +403,58 @@ type CompilerCliTests() =
 
         Assert.Equal(1, exitCode)
         Assert.Contains($"{appSource}:4:12: SEM015 [binding] ", error)
+
+    // HARNESS-HARDEN-001: `resolve --locked` verifies a lock read-only. A missing lock
+    // (PRJ023) and a lock stale against a changed dependency (PRJ024) fail with exit 1
+    // and leave the lock bytes untouched; plain `resolve` rewrites it.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``resolve locked verifies the lock without writing it``() =
+        let root = Helpers.testArtifactRoot "cli-resolve-locked"
+        let library = Path.Combine(root, "numbers")
+        let app = Path.Combine(root, "app")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"numbers\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let librarySource = Path.Combine(library, "src", "numbers.buk")
+        File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 {\n    return 42;\n}\n")
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nnumbers = { path = \"../numbers\" }\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(app, "src", "main.buk"),
+            "module Main;\nimport Numbers.{Answer};\nexport func Main(): i32 {\n    return Answer();\n}\n"
+        )
+
+        let lock = Path.Combine(app, "buk.lock")
+
+        let missing, _, missingError =
+            runCompilerIn root [ "resolve"; "--locked"; manifest ]
+
+        Assert.Equal(1, missing)
+        Assert.Contains("PRJ023", missingError)
+        Assert.False(File.Exists lock)
+
+        let resolved, _, _ = runCompilerIn root [ "resolve"; manifest ]
+        Assert.Equal(0, resolved)
+        Assert.True(File.Exists lock)
+        let current, _, _ = runCompilerIn root [ "resolve"; manifest; "--locked" ]
+        Assert.Equal(0, current)
+
+        let written = File.ReadAllBytes lock
+        File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 {\n    return 43;\n}\n")
+        let stale, _, staleError = runCompilerIn root [ "resolve"; "--locked"; manifest ]
+        Assert.Equal(1, stale)
+        Assert.Contains("PRJ024", staleError)
+        Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
 
     // DIAG-002: a MIR borrow rejection is a source diagnostic (exit 1) whose related spans
     // say what happened there, in human and JSON form alike.

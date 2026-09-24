@@ -52,7 +52,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [STDIN-001](roadmap/slices/STDIN-001.md) |
 | C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
 | G: generics and iterator foundation | [CAPSULE-PRIVATE-DISPATCH-001](roadmap/slices/CAPSULE-PRIVATE-DISPATCH-001.md) |
-| H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
+| H: harness, tests and tooling | [HARNESS-TRAIN-001](roadmap/slices/HARNESS-TRAIN-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
@@ -70,7 +70,7 @@ pwsh ./tools/buk.ps1 build                        # verified Release build: reus
 pwsh ./tools/buk.ps1 test -Affected               # tests mapped from changed paths
 pwsh ./tools/buk.ps1 test -Filter "Category=Corpus"   # file-based corpus (tests/corpus)
 pwsh ./tools/buk.ps1 format                       # Fantomas for F#
-pwsh ./tools/buk.ps1 check                        # pre-review: truth+links, format -Check, build, architecture, diff --check
+pwsh ./tools/buk.ps1 check                        # pre-review: truth+links, format -Check, build, architecture, locks, diff --check
 pwsh ./tools/buk.ps1 slice-pr                     # push branch + draft PR
 # reviews per tier → fixes → final clear reports → review JSON
 pwsh ./tools/buk.ps1 identity                     # candidate identity (and patch identity) for the review JSON

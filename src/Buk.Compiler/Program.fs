@@ -283,9 +283,11 @@ module Program =
             | Ok() -> 0
             | Error failure -> failFor (Some manifest) failure
         | [ "resolve" ], [ manifest ] ->
-            match option CommandLine.Flag.Profile with
-            | Some profile -> Service.resolvePackagesWithOptimization profile manifest
-            | None -> Service.resolvePackages manifest
+            match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
+            | false, Some profile -> Service.resolvePackagesWithOptimization profile manifest
+            | false, None -> Service.resolvePackages manifest
+            | true, Some profile -> Service.verifyLockWithOptimization profile manifest
+            | true, None -> Service.verifyLock manifest
             |> printLine (Some manifest)
         | [ "package" ], [ manifest ] ->
             match option CommandLine.Flag.Profile with

@@ -6,14 +6,14 @@
     },
     "semantic-generics-interfaces": {
       "numericPolicyMode": "strict",
-      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "truth", "diff-check"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "lock-check", "truth", "diff-check"]
     },
     "stdlib-core": {
       "numericPolicyMode": "strict",
-      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "truth", "diff-check"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "numeric-policy", "lock-check", "truth", "diff-check"]
     },
     "advanced-concurrency": {
-      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "linux-native", "truth", "diff-check"]
+      "rootSteps": ["doctor", "format-check", "release-build", "tests", "architecture", "native-run", "lock-check", "linux-native", "truth", "diff-check"]
     }
   }
 }

@@ -7,7 +7,7 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
-        'validate', 'land', 'publish', 'slot', 'grants', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
+        'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
         'measure', 'numeric-policy', 'linux-test', 'profile-step')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
@@ -52,10 +52,10 @@ $script:RequiredArchitectureIds = @(
     'terminal-linker-adapter', 'meta-semantic-owner', 'ffi-semantic-owner'
 )
 # Validation steps with a route in Invoke-Step; profiles may use only these.
-$script:ProfileSteps = @('doctor', 'truth', 'harness-self-test', 'format-check', 'release-build', 'tests', 'architecture', 'native-run', 'numeric-policy', 'linux-native', 'diff-check')
+$script:ProfileSteps = @('doctor', 'truth', 'harness-self-test', 'format-check', 'release-build', 'tests', 'architecture', 'native-run', 'numeric-policy', 'lock-check', 'linux-native', 'diff-check')
 # Steps that neither build nor produce test evidence. In a profile with 'tests'
 # they run as isolated child processes concurrently with the suite.
-$script:ConcurrentProfileSteps = @('truth', 'architecture', 'numeric-policy', 'diff-check')
+$script:ConcurrentProfileSteps = @('truth', 'architecture', 'numeric-policy', 'lock-check', 'diff-check')
 
 # ---- Help ----
 
@@ -73,10 +73,11 @@ $script:CommandHelp = @(
     @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase [-WaitMinutes 240]]' }
     @{ group = 'gates'; command = 'publish'; text = 'Commit and push a validated candidate on local main.'; example = 'publish -Receipt <receipt.json> -Message "<outcome>"' }
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
+    @{ group = 'gates'; command = 'locks'; text = 'Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).'; example = 'locks [-Apply]' }
     @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
-    @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
+    @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test and Linux lane directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one bukc measure run on the verified build.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>]' }
@@ -252,10 +253,26 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
         }
     }
     if ($project.rootProfile -and $project.rootProfile -cnotin @($profiles.profiles.PSObject.Properties.Name)) { $errors.Add("project rootProfile '$($project.rootProfile)' is not a validation profile") }
+    $roadmap = Join-Path $Root 'roadmap/roadmap.md'
+    if (-not (Test-Path -LiteralPath $roadmap -PathType Leaf)) { $errors.Add('missing truth file: roadmap/roadmap.md') }
+    else {
+        $expected = Get-RoadmapNextGoal ([IO.File]::ReadAllText($roadmap))
+        if (-not $expected) { $errors.Add('roadmap/roadmap.md has no lane rows') }
+        elseif (-not (Test-Ordinal $project.nextGoal $expected)) { $errors.Add("project nextGoal '$($project.nextGoal)' differs from the roadmap lane rows; expected '$expected'") }
+    }
     $policy = Join-Path $Root 'development/validation-policy.md'
     if (-not (Test-Path -LiteralPath $policy -PathType Leaf)) { $errors.Add('missing truth file: development/validation-policy.md') }
     else { try { $null = ConvertFrom-InertPathBlock ([IO.File]::ReadAllText($policy)) 'development/validation-policy.md' } catch { $errors.Add($_.Exception.Message) } }
     return $errors
+}
+
+# The next slice of every lane: the first slice link of each "| **<lane>: ...** |"
+# row of the roadmap's lane table, as "<lane> <ID>" joined by "; ".
+function Get-RoadmapNextGoal([string] $Text) {
+    $entries = foreach ($line in ($Text -split '\r?\n')) {
+        if ($line -cmatch '^\| \*\*(?<lane>[A-Z][A-Z0-9]*): [^|*]+\*\* \| [^|]*?\[(?<id>[A-Z][A-Z0-9-]*)\]\(slices/') { "$($Matches.lane) $($Matches.id)" }
+    }
+    return (@($entries) -join '; ')
 }
 
 # Canonical docs use ATX headings and inline links. Skip fenced/indented examples
@@ -473,11 +490,17 @@ function Invoke-AffectedTests([switch] $AllowFullSuite) {
     else { Write-Host "AFFECTED filter: $($selection.filter)"; Invoke-Tests $selection.filter }
 }
 
+# Whitespace errors in the worktree, the index and the committed work since
+# merge-base(HEAD, origin/main): a slice branch (clean or dirty), local main ahead of
+# origin or any other branch. Without origin/main only the uncommitted work is checked.
 function Invoke-DiffCheck {
     $ranges = @(, @('diff', '--check')) + @(, @('diff', '--cached', '--check'))
-    # A clean slice branch's candidate is its committed diff, which the worktree checks cannot see.
-    $slice = Get-SliceBranchContext
-    if ($slice) { $ranges += , @('diff', '--check', $slice.base, 'HEAD') }
+    $remote = Get-OriginMainTip
+    if ($remote) {
+        $base = (Invoke-HarnessGit @('merge-base', 'HEAD', $remote)).Trim()
+        $ranges += , @('diff', '--check', $base, 'HEAD')
+    }
+    else { Write-Warning 'diff-check: no refs/remotes/origin/main, so committed work is not checked; run git fetch origin main' }
     foreach ($arguments in $ranges) {
         & git -C $script:RepositoryRoot @arguments | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "git $($arguments -join ' ') failed" }
@@ -489,7 +512,8 @@ function Invoke-NativeRun {
     $output = Join-Path $script:RepositoryRoot '.buk/native-spine'
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
     New-Item -ItemType Directory -Path $output | Out-Null
-    Invoke-BukCompiler @('build', (Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'), '--out', $output)
+    # --locked: validation never rewrites the fixture's tracked lock.
+    Invoke-BukCompiler @('build', (Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'), '--out', $output, '--locked')
     if (-not (Test-Path -LiteralPath (Join-Path $output $(if ($IsWindows) { 'native-spine-basic.obj' } else { 'native-spine-basic.o' })))) { throw 'native object was not emitted' }
     $executable = Join-Path $output $(if ($IsWindows) { 'native-spine-basic.exe' } else { 'native-spine-basic' })
     if (-not (Test-Path -LiteralPath $executable)) { throw 'native executable was not linked' }
@@ -516,10 +540,9 @@ function Invoke-LinuxTest([string] $TestFilter) {
     Invoke-LinuxLane $image $TestFilter
 }
 
-# Copies the candidate files into a fresh .buk/linux-lane/<guid> and commits them
-# in a private repository there (forced: a tracked file may match .gitignore).
-function New-LinuxLaneCopy {
-    $lane = Join-Path $script:RepositoryRoot ('.buk/linux-lane/' + [guid]::NewGuid().ToString('N'))
+# Copies the candidate files into the fresh directory $Lane and commits them in a
+# private repository there (forced: a tracked file may match .gitignore).
+function New-LinuxLaneCopy([string] $Lane) {
     foreach ($relative in Get-ProspectiveTrackedFiles) {
         $destination = Join-Path $lane $relative
         [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
@@ -529,7 +552,6 @@ function New-LinuxLaneCopy {
     foreach ($arguments in @(@('init', '--quiet', '--initial-branch=main'), @('add', '--all', '--force', '--', '.'), @('commit', '--quiet', '--no-verify', '-m', 'Linux lane candidate'))) {
         $null = Invoke-HarnessGit ($settings + $arguments) -Root $lane
     }
-    return $lane
 }
 
 # Restores, fully builds, grants authority and tests (-Filter, else the full
@@ -541,8 +563,10 @@ function New-LinuxLaneCopy {
 # build current before the lane must still be current after it.
 function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
     $hostBuild = Test-CurrentReleaseBuild
-    $lane = New-LinuxLaneCopy
+    # The copy is created inside the try, so a failed or interrupted copy is removed too.
+    $lane = Join-Path $script:RepositoryRoot ('.buk/linux-lane/' + [guid]::NewGuid().ToString('N'))
     try {
+        New-LinuxLaneCopy $lane
         $packages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
         $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:/workspace", '--workdir', '/workspace', $Image)
         $harness = $run + @('pwsh', './tools/buk.ps1')
@@ -560,7 +584,7 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
         $script:TestEvidence.Add($result)
     }
     finally {
-        try { Remove-GeneratedDirectory $lane '*' (Split-Path -Parent $lane) } catch { Write-Warning "Linux lane copy was not removed: $($_.Exception.Message)" }
+        if (Test-Path -LiteralPath $lane) { try { Remove-GeneratedDirectory $lane '*' (Split-Path -Parent $lane) } catch { Write-Warning "Linux lane copy was not removed: $($_.Exception.Message)" } }
     }
     if ($hostBuild) { Assert-ReleaseBuild }
 }
@@ -575,6 +599,30 @@ function Invoke-NumericPolicyReport([string] $Mode) {
         path = Get-RelativePath $path; sha256 = Get-FileSha256 $path; mode = $Mode; root = $root
         inventoryIdentity = $report.inventoryIdentity; compliant = $report.compliant; violations = $report.violations
     })
+}
+
+# ---- Lock currency ----
+
+# Every tracked buk.lock must equal the graph its manifest resolves to today
+# (`bukc resolve --locked`, read-only). Library packages under lib/ commit no lock
+# (decision HH1): only a build root reads its lock. -Apply regenerates the stale
+# locks with `bukc resolve` and verifies them again.
+function Invoke-LockCheck([switch] $Apply) {
+    $locks = @(Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached', '--', ':(glob)**/buk.lock')) | Where-Object { Test-Path -LiteralPath (Join-Path $script:RepositoryRoot $_) -PathType Leaf })
+    $problems = [Collections.Generic.List[string]]::new()
+    $stale = [Collections.Generic.List[string]]::new()
+    foreach ($lock in $locks) {
+        if ($lock -cmatch '^lib/') { $problems.Add("$lock is a library lock; library packages under lib/ commit no lock (git rm it)"); continue }
+        $manifest = Join-Path $script:RepositoryRoot ([IO.Path]::GetDirectoryName($lock) + '/buk.toml')
+        if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { $problems.Add("$lock has no buk.toml beside it"); continue }
+        if ((Invoke-BukCompiler @('resolve', '--locked', $manifest) -AllowFailure) -eq 0) { continue }
+        if (-not $Apply) { $stale.Add($lock); continue }
+        Invoke-BukCompiler @('resolve', $manifest)
+        if ((Invoke-BukCompiler @('resolve', '--locked', $manifest) -AllowFailure) -ne 0) { $problems.Add("$lock is still stale after bukc resolve") } else { Write-Host "LOCK regenerated $lock" }
+    }
+    if ($stale.Count) { $problems.Add("stale tracked locks (regenerate with: pwsh ./tools/buk.ps1 locks -Apply): $($stale -join ', ')") }
+    if ($problems.Count) { throw ($problems -join [Environment]::NewLine) }
+    Write-Host "PASS lock-check: $($locks.Count) tracked lock(s) current"
 }
 
 # ---- Grants ----
@@ -731,8 +779,8 @@ function Get-TreeSize([IO.DirectoryInfo] $Directory) {
 }
 
 # Garbage-collects generated test directories older than the retention window:
-# children of .buk/test-artifacts, artifacts/tests and .buk/test-results, except
-# test-results directories named by a receipt. Dry run by default (counts; sizes
+# children of .buk/test-artifacts, artifacts/tests, .buk/test-results (except
+# test-results directories named by a receipt) and leftover .buk/linux-lane copies. Dry run by default (counts; sizes
 # only with -Measure); -Apply deletes without following links.
 function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $RetentionHours = 72, [switch] $Apply, [switch] $Measure, [DateTime] $NowUtc = [DateTime]::UtcNow) {
     if ($RetentionHours -lt 1) { throw 'clean requires -RetentionHours of at least 1' }
@@ -741,7 +789,7 @@ function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $Re
     Write-Host "CLEAN $(if ($Apply) { 'apply' } else { 'dry-run' }) (retention ${RetentionHours}h; cutoff $($cutoff.ToString('O')))"
     $summary = [Collections.Generic.List[object]]::new()
     $failures = [Collections.Generic.List[string]]::new()
-    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results')) {
+    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane')) {
         $parent = Join-Path $Root $relative
         $row = [ordered]@{ target = $relative; total = 0; eligible = [Collections.Generic.List[string]]::new(); protected = 0; bytes = $null; removed = 0 }
         $summary.Add($row)
@@ -790,7 +838,7 @@ function Invoke-Context([switch] $Fetch) {
         Write-Output "changes     $($changes.paths.Count) paths vs merge-base $($changes.base.Substring(0, 12))"
         foreach ($path in @($changes.paths | Select-Object -First 40)) { Write-Output "            $path" }
         if ($changes.paths.Count -gt 40) { Write-Output "            ... $($changes.paths.Count - 40) more" }
-        Write-Output "review tier $(if ($changes.paths.Count) { "$(Get-ReviewTier $changes.paths) (reviewers: A=1, B=1+preReview, C=3)" } else { 'none (no changes)' })"
+        Write-Output "review tier $(if ($changes.paths.Count) { "$(Get-EffectiveReviewTier $changes.base $changes.paths) (reviewers: A=1, B=1+preReview, C=3)" } else { 'none (no changes)' })"
         $selection = Get-AffectedTestSelection $changes.paths (Read-TestAffinity)
         $wide = @($selection.fullSuite) + @($selection.unmapped | ForEach-Object { "$_ (unmapped)" })
         Write-Output "affected    $(if ($wide.Count) { "full suite required (-AllowFullSuite): $($wide -join '; ')" } elseif ($selection.filter) { $selection.filter } else { 'no affected tests' })"
@@ -1117,6 +1165,7 @@ function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
         'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
         'native-run' { Invoke-NativeRun }
         'numeric-policy' { Invoke-NumericPolicyReport $NumericPolicyMode }
+        'lock-check' { Invoke-LockCheck }
         'linux-native' { Invoke-LinuxTest }
         'diff-check' { Invoke-DiffCheck }
         default { throw "unknown validation step '$Step'" }
@@ -1226,6 +1275,7 @@ function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $Carri
     }
     else { $reviewed = $identity; $review = Read-ReviewEvidence $ReviewPath $Name $identity }
     $slot = if (Test-ProfileNeedsS3Slot $profileData) { Enter-S3Slot (Get-S3SlotOwner) $script:SlotWaitMinutes } else { $null }
+    if ($slot) { Enable-ProcessTreeKillOnExit }
     try {
         $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
         $toolchain = Get-ToolchainReceipt
@@ -1273,22 +1323,54 @@ function Test-CommandHelp {
     if (($declared -join ',') -cne ($documented -join ',')) { throw "help table differs from the command set: $(@(Compare-Object $declared $documented | ForEach-Object InputObject) -join ', ')" }
 }
 
-# One top-level definition per function name across both harness files: buk.ps1
-# defines its functions after dot-sourcing harness-state.ps1, so a same-named
-# function (names are case-insensitive) would silently replace an evidence gate.
-function Test-HarnessFunctionOwners {
-    $names = foreach ($file in @('tools/harness-state.ps1', 'tools/buk.ps1')) {
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepositoryRoot $file), [ref] $null, [ref] $null)
-        $ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $false).Name
+# Functions a script defines in its own scope: at top level, inside statement
+# blocks (if, foreach, try) and inside dot-sourced script blocks (`. { ... }`), but
+# not inside other functions or invoked (`& { }`) or stored script blocks.
+function Get-ScriptScopeFunctionNames([Management.Automation.Language.Ast] $Ast) {
+    foreach ($definition in $Ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+        $inScope = $true
+        for ($node = $definition.Parent; $null -ne $node -and $node -ne $Ast; $node = $node.Parent) {
+            if ($node -is [Management.Automation.Language.FunctionDefinitionAst]) { $inScope = $false; break }
+            if ($node -is [Management.Automation.Language.ScriptBlockExpressionAst]) {
+                $command = $node.Parent
+                $dotSourced = $command -is [Management.Automation.Language.CommandAst] -and $command.InvocationOperator -eq [Management.Automation.Language.TokenKind]::Dot -and $command.CommandElements[0] -eq $node
+                if (-not $dotSourced) { $inScope = $false; break }
+            }
+        }
+        if ($inScope) { $definition.Name }
     }
+}
+
+# One script-scope definition per function name across both harness files:
+# buk.ps1 defines its functions after dot-sourcing harness-state.ps1, so a
+# same-named function (names are case-insensitive), even one defined inside a
+# dot-sourced script block, would silently replace an evidence gate.
+function Test-HarnessFunctionOwners([string[]] $Sources) {
+    if (-not $Sources) { $Sources = @('tools/harness-state.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) }) }
+    $names = foreach ($source in $Sources) { Get-ScriptScopeFunctionNames ([Management.Automation.Language.Parser]::ParseInput($source, [ref] $null, [ref] $null)) }
     $duplicates = @($names | Group-Object | Where-Object Count -GT 1 | ForEach-Object Name)
     if ($duplicates.Count -or @($names).Count -lt 100) { throw "harness functions are defined more than once (or the files were not parsed): $($duplicates -join ', ')" }
+}
+
+# The guard sees every script-scope definition, including dot-sourced ones and a
+# redefined tier gate, and ignores nested and invoked definitions.
+function Test-HarnessFunctionOwnersFixture {
+    $fixture = 'function A {}; if ($true) { function B {} }; . { function C {}; . { function D {} } }; function E { function Nested {} }; & { function Invoked {} }; $stored = { function Stored {} }'
+    $names = @(Get-ScriptScopeFunctionNames ([Management.Automation.Language.Parser]::ParseInput($fixture, [ref] $null, [ref] $null)) | Sort-Object)
+    if (($names -join ',') -cne 'A,B,C,D,E') { throw "the function-owner guard saw the wrong definitions: $($names -join ',')" }
+    $live = @('tools/harness-state.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) })
+    Test-HarnessFunctionOwners $live
+    foreach ($case in @(
+        @('dot-sourced redefinition', '. { function Get-ReviewTier([string[]] $ChangedPaths) { return ''A'' } }'),
+        @('case-variant redefinition', 'function get-reviewtier { ''A'' }'),
+        @('conditional redefinition', 'if ($true) { function Assert-PublishableReceipt { } }')
+    )) { Assert-HarnessRejects "function guard $($case[0])" 'defined more than once' { Test-HarnessFunctionOwners ($live + @($case[1])) } }
 }
 
 function New-SelfTestRoot {
     $root = New-GeneratedDirectory 'buk-harness-truth-'
     foreach ($relative in @('status/project-state.json', 'status/language-capabilities.json', 'status/stdlib-capabilities.json', 'status/compiler-architecture.json',
-        'development/agent-workflow-profiles.json', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'development/validation-policy.md', 'global.json', 'NuGet.Config')) {
+        'development/agent-workflow-profiles.json', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'development/validation-policy.md', 'roadmap/roadmap.md', 'global.json', 'NuGet.Config')) {
         $destination = Join-Path $root $relative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
         Copy-Item -LiteralPath (Join-Path $script:RepositoryRoot $relative) -Destination $destination
@@ -1318,6 +1400,8 @@ function Test-TruthDetection {
         @('requires at least one implementation-active feature', $project, { param($j) $j.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active' | ForEach-Object { $_.Value = 'implemented' }; $j.activeGoal = 'goal' }),
         @('has no corresponding capability row', $project, { param($j) $j.features | Add-Member -NotePropertyName 'fixture-feature' -NotePropertyValue 'implementation-active'; $j.activeGoal = 'goal' }),
         @('is not a validation profile', $project, { param($j) $j.rootProfile = 'retired-profile' }),
+        @('differs from the roadmap lane rows', $project, { param($j) $j.nextGoal = 'L1 STALE-001' }),
+        @('has no lane rows', 'roadmap/roadmap.md', $null, { param($p) [IO.File]::WriteAllText($p, '# Roadmap without lanes') }),
         @('exactly one buk-inert-paths block', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('```buk-inert-paths', '```text')) }),
         @('is not ''+ ^regex''', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("``````buk-inert-paths`n", "``````buk-inert-paths`n+ roadmap/unanchored.md`n")) }),
         @('unknown step', $profiles, { param($j) $j.profiles.foundation.rootSteps = @($j.profiles.foundation.rootSteps) + @('unknown-step') }),
@@ -1385,7 +1469,7 @@ function Test-ArtifactClean {
     try {
         $old = [DateTime]::UtcNow.AddDays(-10)
         $referenced = [guid]::NewGuid().ToString('N'); $unreferenced = [guid]::NewGuid().ToString('N'); $fresh = [guid]::NewGuid().ToString('N')
-        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", 'sentinel')) {
+        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', 'sentinel')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null
         }
         [IO.File]::WriteAllText((Join-Path $root 'sentinel/keep.txt'), 'outside the clean targets')
@@ -1398,14 +1482,14 @@ function Test-ArtifactClean {
         try { New-Item -ItemType $linkType -Path (Join-Path $root 'artifacts/tests/old-c/link') -Target (Join-Path $root 'sentinel') -ErrorAction Stop | Out-Null }
         catch { $linked = $false; Write-Host "SKIP clean reparse-point case: $($_.Exception.Message)" }
         Write-HarnessJson (Join-Path $root '.buk/receipts/foundation/receipt.json') ([ordered]@{ results = @([ordered]@{ tests = @([ordered]@{ reports = @([ordered]@{ path = ".buk/test-results/$referenced/run.trx" }) }) }) })
-        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced")) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
+        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
         $dry = Invoke-ArtifactClean -Root $root -Measure
         $counts = @($dry | ForEach-Object { "$($_.target)=$($_.eligible.Count)/$($_.protected)" }) -join ','
-        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1') { throw "clean dry run selected the wrong targets: $counts" }
+        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0') { throw "clean dry run selected the wrong targets: $counts" }
         if (-not (Test-Path -LiteralPath (Join-Path $root '.buk/test-artifacts/old-a')) -or ($dry | Where-Object { $_.removed -ne 0 })) { throw 'clean dry run deleted a directory' }
         if (($dry | Where-Object target -EQ '.buk/test-artifacts').bytes -le 0) { throw 'clean -Measure reported no size' }
         $null = Invoke-ArtifactClean -Root $root -Apply
-        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced")) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
+        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
         foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $kept))) { throw "clean -Apply removed protected '$kept'" }
         }
@@ -1545,6 +1629,11 @@ function Test-LinuxLane {
         $laneLog.Clear(); $laneFail = 'linux tests'
         Assert-HarnessRejects 'failed Linux lane' 'fixture linux tests failed' { Invoke-LinuxLane ('sha256:' + 'a' * 64) '' }
         if ($script:TestEvidence.Count -ne $before -or @(Get-ChildItem -LiteralPath (Join-Path $laneHost '.buk/linux-lane')).Count) { throw 'Linux lane kept evidence or a copy' }
+        # A copy that fails half-way is removed as well.
+        function New-LinuxLaneCopy([string] $Lane) { $null = New-Item -ItemType Directory -Force -Path (Join-Path $Lane 'partial'); throw 'fixture copy failed' }
+        $laneLog.Clear(); $laneFail = ''
+        Assert-HarnessRejects 'failed Linux lane copy' 'fixture copy failed' { Invoke-LinuxLane ('sha256:' + 'a' * 64) '' }
+        if ($laneLog.Count -or @(Get-ChildItem -LiteralPath (Join-Path $laneHost '.buk/linux-lane')).Count) { throw 'a failed Linux lane copy was kept or reached the container' }
     }
     finally {
         $script:RequireVerifiedBuild = $false; $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
@@ -1631,6 +1720,132 @@ function Test-Grants {
     finally {
         $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
         Remove-GeneratedDirectory $grantRoot 'buk-harness-grants-*'
+    }
+}
+
+# Agent definitions: the reviewer and the lane writer pin medium effort, the lane
+# writer describes the in-harness flow and foreground reviewers, and no agent,
+# skill or session guide names a machine path or a retired coordinator helper.
+function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
+    $errors = [Collections.Generic.List[string]]::new()
+    $frontmatter = { param($text) if ($text -cmatch '\A---\r?\n(?<body>(?:.*\r?\n)*?)---\r?\n') { $Matches.body } else { '' } }
+    foreach ($agent in @('buk-reviewer', 'buk-lane-writer')) {
+        $path = Join-Path $Root ".claude/agents/$agent.md"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { $errors.Add("missing agent definition .claude/agents/$agent.md"); continue }
+        $header = & $frontmatter ([IO.File]::ReadAllText($path))
+        if ($header -cnotmatch "(?m)^name: $agent\r?$" -or $header -cnotmatch '(?m)^model: opus\r?$' -or $header -cnotmatch '(?m)^effort: medium\r?$') { $errors.Add("agent $agent must pin name, model: opus and effort: medium") }
+    }
+    $writer = Join-Path $Root '.claude/agents/buk-lane-writer.md'
+    if (Test-Path -LiteralPath $writer -PathType Leaf) {
+        $text = [IO.File]::ReadAllText($writer)
+        foreach ($required in @('slice-start', 'pwsh ./tools/buk.ps1 grants', 'validate', 'land -Rebase', 'run_in_background: false', 'foreground')) { if (-not $text.Contains($required)) { $errors.Add("buk-lane-writer.md does not describe '$required'") } }
+    }
+    $guides = @('CONTEXT.md', 'AGENTS.md', 'CLAUDE.md') + @(foreach ($directory in @('.claude', '.agents')) { if (Test-Path -LiteralPath (Join-Path $Root $directory)) { Get-ChildItem -LiteralPath (Join-Path $Root $directory) -Filter '*.md' -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($Root, $_.FullName).Replace('\', '/') } } })
+    foreach ($relative in $guides) {
+        $path = Join-Path $Root $relative
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($path), '(?i)\b[a-z]:\\[^\s`]+|/Users/[^\s`]+|s3-lock\.ps1|grant-std\.ps1')) { $errors.Add("$relative names a machine path or retired helper: $($match.Value)") }
+    }
+    return $errors
+}
+
+function Test-AgentDefinitions {
+    $errors = @(Get-AgentDefinitionErrors)
+    if ($errors.Count) { throw "agent definitions: $($errors -join '; ')" }
+    $root = New-GeneratedDirectory 'buk-harness-agents-'
+    try {
+        foreach ($case in @(
+            @('.claude/agents/buk-reviewer.md', { param($t) $t.Replace("effort: medium`n", '') }, 'must pin name'),
+            @('.claude/agents/buk-lane-writer.md', { param($t) $t.Replace('land -Rebase', 'land') }, "does not describe 'land -Rebase'"),
+            @('.claude/agents/buk-lane-writer.md', { param($t) $t.Replace('run_in_background: false', 'run_in_background: true') }, "does not describe 'run_in_background: false'"),
+            @('.claude/skills/buk-slice/SKILL.md', { param($t) $t + "`nRun pwsh C:\Users\someone\coord\s3-lock.ps1 acquire.`n" }, 'names a machine path or retired helper')
+        )) {
+            Remove-GeneratedDirectory $root 'buk-harness-agents-*'
+            New-Item -ItemType Directory -Path $root | Out-Null
+            foreach ($relative in @('.claude/agents/buk-reviewer.md', '.claude/agents/buk-lane-writer.md', '.claude/skills/buk-slice/SKILL.md', 'CONTEXT.md')) {
+                $destination = Join-Path $root $relative
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+                [IO.File]::WriteAllText($destination, [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $relative)).Replace("`r`n", "`n"))
+            }
+            if (@(Get-AgentDefinitionErrors $root).Count) { throw "an unmodified agent fixture was rejected: $(@(Get-AgentDefinitionErrors $root) -join '; ')" }
+            $target = Join-Path $root $case[0]
+            [IO.File]::WriteAllText($target, (& $case[1] ([IO.File]::ReadAllText($target))))
+            if (-not (@(Get-AgentDefinitionErrors $root) -like "*$($case[2])*")) { throw "agent definition check missed: $($case[2]) in $($case[0])" }
+        }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-agents-*' }
+}
+
+# Lock currency over a fixture repository with the compiler stubbed: a stale lock
+# names the regeneration command, -Apply regenerates and re-verifies it, a library
+# lock and a lock without a manifest are refused, and untracked locks are ignored.
+function Test-LockCheck {
+    $lockRoot = New-GeneratedDirectory 'buk-harness-locks-'
+    $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
+    $lockLog = [Collections.Generic.List[string]]::new()
+    $staleLocks = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
+        $relative = Get-RelativePath $Arguments[-1]
+        $lockLog.Add("$($Arguments[0..($Arguments.Count - 2)] -join ' ') $relative")
+        if ($Arguments.Count -eq 2) { [void] $staleLocks.Remove($relative); return }
+        return $(if ($staleLocks.Contains($relative)) { 1 } else { 0 })
+    }
+    try {
+        $script:HarnessFixture = $true; $script:RepositoryRoot = $lockRoot
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
+        foreach ($relative in @('dogfood/App/buk.toml', 'dogfood/App/buk.lock', 'tests/fixtures/f/buk.toml', 'tests/fixtures/f/buk.lock')) { $null = Set-FixtureFile $relative 'x' }
+        $null = Invoke-HarnessGit @('add', '--all')
+        $null = Set-FixtureFile 'dogfood/Untracked/buk.lock' 'x'
+        Invoke-LockCheck
+        if (($lockLog -join ',') -cne 'resolve --locked dogfood/App/buk.toml,resolve --locked tests/fixtures/f/buk.toml') { throw "lock check verified the wrong manifests: $($lockLog -join ',')" }
+        [void] $staleLocks.Add('dogfood/App/buk.toml')
+        Assert-HarnessRejects 'stale tracked lock' 'stale tracked locks (regenerate with: pwsh ./tools/buk.ps1 locks -Apply): dogfood/App/buk.lock' { Invoke-LockCheck }
+        $lockLog.Clear()
+        Invoke-LockCheck -Apply
+        if (($lockLog -join ',') -cne 'resolve --locked dogfood/App/buk.toml,resolve dogfood/App/buk.toml,resolve --locked dogfood/App/buk.toml,resolve --locked tests/fixtures/f/buk.toml') { throw "locks -Apply did not regenerate and re-verify: $($lockLog -join ',')" }
+        foreach ($case in @(@('lib/Std.X/buk.lock', 'library packages under lib/ commit no lock'), @('dogfood/Orphan/buk.lock', 'has no buk.toml beside it'))) {
+            $null = Set-FixtureFile $case[0] 'x'
+            $null = Invoke-HarnessGit @('add', '--', $case[0])
+            Assert-HarnessRejects "tracked $($case[0])" $case[1] { Invoke-LockCheck }
+            $null = Invoke-HarnessGit @('rm', '--quiet', '--cached', '--', $case[0])
+        }
+    }
+    finally {
+        $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $lockRoot 'buk-harness-locks-*'
+    }
+}
+
+# diff-check covers committed work on any branch: local main ahead of origin and a
+# dirty slice branch (both were skipped when only clean slice branches were checked).
+function Test-DiffCheckFixture {
+    $root = New-GeneratedDirectory 'buk-harness-diffcheck-'
+    $remote = New-GeneratedDirectory 'buk-harness-diffremote-'
+    $originalRoot = $script:RepositoryRoot; $fixture = $script:HarnessFixture
+    try {
+        $script:HarnessFixture = $true; $script:RepositoryRoot = $root
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
+        foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'), @('core.autocrlf', 'false'))) { $null = Invoke-HarnessGit (@('config') + $setting) }
+        $null = Set-FixtureFile 'seed.txt' 'seed'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Seed')
+        $null = Invoke-HarnessGit @('init', '--bare', $remote) -Root $remote
+        $null = Invoke-HarnessGit @('remote', 'add', 'origin', $remote)
+        $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+        $base = Update-OriginMain
+        Invoke-DiffCheck
+        $null = Set-FixtureFile 'bad.txt' "trailing whitespace   `n"
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Whitespace on main')
+        Assert-HarnessRejects 'committed whitespace on local main' "git diff --check $base HEAD failed" { Invoke-DiffCheck *> $null }
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '-b', 'slice/dirty', $base)
+        $null = Set-FixtureFile 'bad.txt' "trailing whitespace   `n"
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Whitespace on a slice')
+        $null = Set-FixtureFile 'untracked.txt' 'clean dirty work'
+        Assert-HarnessRejects 'committed whitespace on a dirty slice branch' "git diff --check $base HEAD failed" { Invoke-DiffCheck *> $null }
+    }
+    finally {
+        $script:HarnessFixture = $fixture; $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $root 'buk-harness-diffcheck-*'
+        Remove-GeneratedDirectory $remote 'buk-harness-diffremote-*'
     }
 }
 
@@ -1810,6 +2025,8 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
 function Test-Harness([switch] $WithCompiler) {
     Test-CommandHelp
     Test-HarnessFunctionOwners
+    Test-HarnessFunctionOwnersFixture
+    Test-AgentDefinitions
     Test-TruthDetection
     Test-DocumentLinkFixture
     Test-ArtifactClean
@@ -1817,6 +2034,8 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ProfileSchedule
     Test-LinuxLane
     Test-Grants
+    Test-LockCheck
+    Test-DiffCheckFixture
     Test-ConcurrentProfileStep
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
@@ -1843,7 +2062,7 @@ try {
             $identity.candidate = if ($branchContext) { 'slice-branch' } else { 'worktree' }
             if ($branchContext) { $identity.branch = $branchContext.branch; $identity.originMain = $branchContext.remoteMain }
             $identity.paths = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
-            $identity.reviewTier = if ($identity.paths.Count) { Get-ReviewTier $identity.paths } else { $null }
+            $identity.reviewTier = if ($identity.paths.Count) { Get-EffectiveReviewTier $identity.baseIdentity $identity.paths } else { $null }
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
             $identity | ConvertTo-Json -Depth 8
         }
@@ -1862,6 +2081,7 @@ try {
             Invoke-Format -Check
             Ensure-ReleaseBuild
             Test-Architecture
+            Invoke-LockCheck
             Invoke-DiffCheck
             Write-Host 'PASS check (tests are not included; run test -Affected)'
         }
@@ -1872,6 +2092,7 @@ try {
         'land' { Invoke-SliceLand $Receipt -Rebase:$Rebase }
         'slot' { Write-Output "S3 slot $(Get-S3SlotStatus)" }
         'grants' { $null = Invoke-Grants $Manifest }
+        'locks' { Invoke-LockCheck -Apply:$Apply }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'truth' { Invoke-Truth }
         'doctor' { Invoke-Doctor }

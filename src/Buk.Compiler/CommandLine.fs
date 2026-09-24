@@ -145,7 +145,7 @@ module CommandLine =
         [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
           command [ "measure"; "session" ] 1 (Some 1) [ "--out" ] [ "--out" ] []
-          command [ "resolve" ] 1 (Some 1) [ "--profile" ] [] []
+          command [ "resolve" ] 1 (Some 1) [ "--profile" ] [] [ "--locked" ]
           command [ "package" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] []
           command [ "emit"; "hir" ] 1 (Some 1) [] [] []
           command [ "emit"; "mir" ] 1 (Some 1) [] [] []
@@ -171,7 +171,7 @@ module CommandLine =
               $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}]"
               $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
               "  bukc measure session <buk.toml> --out <sample.json>"
-              $"  bukc resolve <buk.toml> [--profile {profiles}]"
+              $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"
               $"  bukc package <buk.toml> --out <archive.zip> [--profile {profiles}]"
               "  bukc emit <hir|mir|c-header> <buk.toml>"
               $"  bukc emit llvm <buk.toml> [--profile {profiles} [--raw]]"
