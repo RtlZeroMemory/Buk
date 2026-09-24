@@ -4,7 +4,9 @@ $script:TestEvidence = [System.Collections.Generic.List[object]]::new()
 $script:NumericPolicyEvidence = [System.Collections.Generic.List[object]]::new()
 $script:FullSuiteEvidence = $null
 
-function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile) {
+# Runs Git in $Root (default: the repository) with UTF-8 output, no ambient
+# repository routing and no global excludes; a nonzero exit throws.
+function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile, [string] $Root = $script:RepositoryRoot) {
     $start = [Diagnostics.ProcessStartInfo]::new('git')
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
@@ -22,7 +24,7 @@ function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile) {
         $start.ArgumentList.Add('-c'); $start.ArgumentList.Add('commit.gpgSign=false')
         $start.ArgumentList.Add('-c'); $start.ArgumentList.Add('init.templateDir=')
     }
-    foreach ($argument in @('-C', $script:RepositoryRoot, '-c', 'core.excludesFile=') + $GitArguments) {
+    foreach ($argument in @('-C', $Root, '-c', 'core.excludesFile=') + $GitArguments) {
         $start.ArgumentList.Add($argument)
     }
     if ($IndexFile) { $start.Environment['GIT_INDEX_FILE'] = $IndexFile }

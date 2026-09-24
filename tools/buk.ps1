@@ -210,13 +210,65 @@ function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $Pol
     return $errors
 }
 
-function Get-RepositoryTextFiles([string] $Root) {
-    Get-ChildItem -LiteralPath $Root -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.FullName -notmatch '[\\/]\.git[\\/]' -and
-            $_.FullName -notmatch '[\\/]\.buk[\\/]' -and
-            $_.Extension -in '.md', '.json', '.ps1', '.toml', '.props', '.config'
+# True only when $Root is the top level of a real Git work tree. Self-test roots
+# carry an empty fake .git directory (Git then discovers an enclosing repository
+# or none), so a matching top level is required before trusting Git enumeration.
+function Test-GitWorkTreeRoot([string] $Root) {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return $false }
+    try {
+        $probe = (Invoke-HarnessGit @('rev-parse', '--is-inside-work-tree', '--show-toplevel') -Root $Root).Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
+    }
+    catch { return $false }
+    if ($probe.Count -ne 2 -or $probe[0].Trim() -cne 'true') { return $false }
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    return [string]::Equals([IO.Path]::GetFullPath($probe[1].Trim()).TrimEnd('\', '/'), [IO.Path]::GetFullPath($Root).TrimEnd('\', '/'), $comparison)
+}
+
+# Enumerates existing repository files with one of $Extensions. A real work tree
+# uses Git's tracked plus unignored-untracked set (global excludes disabled, as in
+# the settled identity), so ignored generated trees such as .buk/, artifacts/,
+# bin/ and obj/ are never walked. Other roots use a filesystem walk that prunes
+# those generated directories while descending and never follows reparse points.
+# Both routes exclude any .git/.buk path segment relative to $Root.
+function Get-RepositoryFiles([string] $Root, [string[]] $Extensions) {
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $wanted = [Collections.Generic.HashSet[string]]::new([string[]]$Extensions, [StringComparer]::OrdinalIgnoreCase)
+    $excluded = '(^|/)\.(git|buk)(/|$)'
+    $files = [Collections.Generic.List[IO.FileInfo]]::new()
+    if (Test-GitWorkTreeRoot $rootPath) {
+        $listing = Invoke-HarnessGit @('ls-files', '-z', '--cached', '--others', '--exclude-standard') -Root $rootPath
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($relative in $listing.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
+            if (-not $seen.Add($relative) -or $relative -match $excluded) { continue }
+            if (-not $wanted.Contains([IO.Path]::GetExtension($relative))) { continue }
+            $full = [IO.Path]::GetFullPath((Join-Path $rootPath $relative))
+            # Deleted tracked paths and gitlink directories are not file content.
+            if ([IO.File]::Exists($full)) { $files.Add([IO.FileInfo]::new($full)) }
         }
+        return $files
+    }
+    $pruned = [Collections.Generic.HashSet[string]]::new([string[]]@('.git', '.buk', 'bin', 'obj', 'artifacts'), [StringComparer]::OrdinalIgnoreCase)
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push([IO.DirectoryInfo]::new($rootPath))
+    while ($pending.Count -gt 0) {
+        $directory = $pending.Pop()
+        try { $entries = @($directory.EnumerateFileSystemInfos()) } catch { continue }
+        foreach ($entry in $entries) {
+            if ($entry -is [IO.DirectoryInfo]) {
+                if ($pruned.Contains($entry.Name) -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                $pending.Push($entry)
+            }
+            elseif ($wanted.Contains($entry.Extension)) {
+                $relative = [IO.Path]::GetRelativePath($rootPath, $entry.FullName).Replace('\', '/')
+                if ($relative -notmatch $excluded) { $files.Add($entry) }
+            }
+        }
+    }
+    return $files
+}
+
+function Get-RepositoryTextFiles([string] $Root) {
+    Get-RepositoryFiles $Root @('.md', '.json', '.ps1', '.toml', '.props', '.config')
 }
 
 function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
@@ -370,9 +422,9 @@ function Get-DocumentStructure([string] $Content, [string] $Relative, $Errors) {
 function Test-DocumentLinks([string] $Root = $script:RepositoryRoot) {
     $errors = [Collections.Generic.List[string]]::new()
     $documents = @{}
-    foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.md' -File -Recurse) {
-        # .buk is generated harness evidence and worker state, not canonical docs.
-        if ($file.FullName -match '[\\/]\.git[\\/]|[\\/]\.buk[\\/]') { continue }
+    # .buk and other ignored generated trees are harness evidence and worker
+    # state, not canonical docs; Get-RepositoryFiles never enumerates them.
+    foreach ($file in Get-RepositoryFiles $Root @('.md')) {
         $relative = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
         $documents[$file.FullName] = Get-DocumentStructure (Get-Content -Raw -LiteralPath $file.FullName) $relative $errors
     }
@@ -524,6 +576,51 @@ function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblo
     finally { Remove-GeneratedDirectory $root (Get-GeneratedTempParent) 'buk-harness-*' }
 }
 
+# Enumeration self-test: the filesystem fallback prunes generated directories and
+# the Git route admits tracked plus unignored-untracked files only. Both must
+# still surface an ordinary broken link or stale path.
+function Test-RepositoryEnumeration {
+    $parent = Get-GeneratedTempParent
+    $walkRoot = Join-Path $parent ('buk-harness-walk-' + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($relative in @('.git', '.buk/evidence', 'artifacts/tests/x', 'src/A/bin/Release', 'src/A/obj', 'docs/nested')) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $walkRoot $relative) | Out-Null
+        }
+        foreach ($relative in @('.buk/evidence/g.md', 'artifacts/tests/x/g.md', 'src/A/bin/Release/g.md', 'src/A/obj/g.md')) {
+            Set-Content -LiteralPath (Join-Path $walkRoot $relative) -Value '[generated](missing.md)'
+        }
+        Set-Content -LiteralPath (Join-Path $walkRoot 'docs/nested/kept.md') -Value '# Kept'
+        $found = @(Get-RepositoryTextFiles $walkRoot | ForEach-Object { [IO.Path]::GetRelativePath($walkRoot, $_.FullName).Replace('\', '/') })
+        if ($found.Count -ne 1 -or $found[0] -cne 'docs/nested/kept.md') { throw "filesystem enumeration did not prune generated trees: $($found -join ', ')" }
+        Test-DocumentLinks -Root $walkRoot
+        Set-Content -LiteralPath (Join-Path $walkRoot 'docs/nested/kept.md') -Value '[published](missing.md)'
+        Assert-HarnessRejects 'fallback broken link' 'broken Markdown link' { Test-DocumentLinks -Root $walkRoot }
+    }
+    finally { Remove-GeneratedDirectory $walkRoot $parent 'buk-harness-walk-*' }
+
+    $gitRoot = Join-Path $parent ('buk-harness-gitwalk-' + [guid]::NewGuid().ToString('N'))
+    $priorFixture = $script:HarnessFixture
+    try {
+        New-Item -ItemType Directory -Path (Join-Path $gitRoot 'generated') | Out-Null
+        $script:HarnessFixture = $true
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main') -Root $gitRoot
+        if (-not (Test-GitWorkTreeRoot $gitRoot)) { throw 'real Git work tree root was not recognized' }
+        if (Test-GitWorkTreeRoot (Join-Path $gitRoot 'generated')) { throw 'Git subdirectory was accepted as a work tree root' }
+        [IO.File]::WriteAllText((Join-Path $gitRoot '.gitignore'), "generated/`n")
+        foreach ($name in @('tracked.md', 'deleted.md', 'untracked.json', 'generated/ignored.md')) {
+            [IO.File]::WriteAllText((Join-Path $gitRoot $name), ('docs/' + 'status'))
+        }
+        $null = Invoke-HarnessGit @('add', 'tracked.md', 'deleted.md') -Root $gitRoot
+        Remove-Item -LiteralPath (Join-Path $gitRoot 'deleted.md')
+        $found = @(Get-RepositoryTextFiles $gitRoot | ForEach-Object { [IO.Path]::GetRelativePath($gitRoot, $_.FullName).Replace('\', '/') } | Sort-Object)
+        if (($found -join ',') -cne 'tracked.md,untracked.json') { throw "Git enumeration admitted the wrong file set: $($found -join ', ')" }
+    }
+    finally {
+        $script:HarnessFixture = $priorFixture
+        Remove-GeneratedDirectory $gitRoot $parent 'buk-harness-gitwalk-*'
+    }
+}
+
 function Test-Harness([switch] $WithCompiler) {
     Assert-HarnessRejects 'implicit full suite' 'explicit Filter/Slice or -FullSuite' { Assert-TestSelection '' }
     Assert-HarnessRejects 'conflicting selectors' 'exclusively' { Assert-TestSelection 'Category=HIR' -FullSuite }
@@ -562,6 +659,7 @@ function Test-Harness([switch] $WithCompiler) {
         if (-not $rejected) { throw 'document-link self-test did not reject a broken published link' }
     }
     finally { Remove-GeneratedDirectory $linkRoot (Get-GeneratedTempParent) 'buk-harness-links-*' }
+    Test-RepositoryEnumeration
 
     $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
     try {
