@@ -13,7 +13,7 @@
   "currentLane": "era1-lanes",
   "activeGoal": "ERA1-LANES",
   "rootProfile": "stdlib-core",
-  "nextGoal": "L1 MODULES-001; L2 SCALAR-001; S TEXT-001; C CONFORM-DIAG-001 then DIAG-003; H HARNESS-HARDEN-001; F FLAGSHIP-001",
+  "nextGoal": "L1 MODULES-001; L2 SCALAR-001; S TEXT-001; C DIAG-003; H HARNESS-HARDEN-001; F FLAGSHIP-001",
   "blockers": [
     "Ordinary-program gaps (Era 1): single-file packages (MODULES-001); no f32/f64, u64/i8/i16 or character literals (SCALAR-001, FLOAT-001); no number formatting/parsing (TEXT-001, PARSE-001); no HashMap/Arena (RAWSTORAGE-001, HASHMAP-001, ARENA-001); no Buk test framework (TEST-001). See roadmap/roadmap.md.",
     "Runtime (Era 3): RuntimeHost is single-worker; Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization waiter queues, Channel surface, Supervisor/ServiceHandle incomplete; Beacon dogfood absent.",
