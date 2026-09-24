@@ -1771,11 +1771,17 @@ try {
         }
         'check' {
             if (-not $Stage) { throw 'check requires -Stage S0 or S1' }
+            # S0/S1 are edit-loop checkpoints, not publication evidence. They use the
+            # verified Release stamp: reuse when inputs/outputs match, rebuild only
+            # changed projects (and dependents whose reference assembly changed),
+            # and fall back to a locked restore plus full rebuild when the graph,
+            # restore, toolchain or output identity changed. A stale lock file
+            # therefore fails here; refresh it explicitly with `restore`. Only the
+            # S3 profile step 'release-build' performs the authoritative full rebuild.
             if ($Stage -eq 'S0') {
                 Invoke-Truth
                 Invoke-WorkspaceCommand format -VerifyFormat
-                Invoke-WorkspaceCommand restore
-                Invoke-WorkspaceCommand build
+                Ensure-ReleaseBuild
                 Invoke-TestCategory NativeSpine
             }
             else {
@@ -1784,7 +1790,7 @@ try {
                 Test-Harness
                 Invoke-WorkspaceCommand format -VerifyFormat
                 Invoke-WorkspaceCommand restore -LockedRestore
-                Invoke-WorkspaceCommand build
+                Ensure-ReleaseBuild
                 Invoke-WorkspaceCommand test -FullSuite
                 Test-Architecture
                 Test-ArchitectureSelfTest
