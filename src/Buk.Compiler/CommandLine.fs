@@ -4,7 +4,8 @@
 // Splits arguments into a command path, positionals, `--flag value` options and boolean
 // switches, then checks them against the selected command's shape. Flags may appear in any
 // order; unknown, repeated, missing-value, missing-required and disallowed flags and wrong
-// positional counts are usage errors.
+// positional counts are usage errors. A usage error keeps the `--diagnostics` format read
+// before it, so `--diagnostics json` callers receive JSON even for a malformed invocation.
 // Why and how:
 // Every flag has one arity across all commands, so tokens are classified before the command
 // is known. The command is then the longest table path that prefixes the positionals (so
@@ -30,10 +31,18 @@ module CommandLine =
           Options: Map<string, string>
           Switches: Set<string> }
 
+    /// How bukc presents compiler failures and usage errors (`--diagnostics human|json`).
+    [<RequireQualifiedAccess>]
+    type DiagnosticFormat =
+        | Human
+        | Json
+
     type Outcome =
         | Run of Invocation
         | Help
-        | UsageError of string
+        /// The message and the presentation format: JSON when `--diagnostics json` was read
+        /// before the error, otherwise human text.
+        | UsageError of message: string * format: DiagnosticFormat
 
     /// Every flag the CLI accepts. Call sites name flags through this type and `spelling`
     /// is the one place that maps them to their text, so no caller keys behavior on a literal.
@@ -77,6 +86,15 @@ module CommandLine =
 
     /// The value of an option the command table declares as required; `parse` has checked it.
     let requiredOption flag (invocation: Invocation) = invocation.Options[spelling flag]
+
+    // Any value other than `json` (including an invalid one, itself a usage error) is human.
+    let private formatOf (options: Map<string, string>) =
+        match options.TryFind(spelling Flag.Diagnostics) with
+        | Some "json" -> DiagnosticFormat.Json
+        | _ -> DiagnosticFormat.Human
+
+    /// The presentation format a parsed invocation selected.
+    let diagnosticFormat (invocation: Invocation) = formatOf invocation.Options
 
     // One arity per flag spelling, shared by every command.
     let private optionFlags =
@@ -151,11 +169,12 @@ module CommandLine =
               "  bukc help | bukc --help"
               ""
               "Flags may appear in any order. Every command also accepts --diagnostics human|json"
-              "(compiler failures on stderr; json writes one buk.cli-diagnostics.v1 object)."
+              "(failures and usage errors on stderr; json writes one buk.cli-diagnostics.v1 object)."
               "Exit codes: 0 success, 1 source diagnostics or strict policy failure, 2 infrastructure,"
               "3 cancelled, 4 capacity, 64 usage error." ]
 
     // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
+    // An error also returns the options read before it, which select the error's format.
     let private classify (arguments: string list) =
         let rec loop positionals (options: Map<string, string>) switches remaining =
             match remaining with
@@ -165,15 +184,15 @@ module CommandLine =
                     match rest with
                     | value :: rest when not (Map.containsKey flag options) ->
                         loop positionals (Map.add flag value options) switches rest
-                    | _ :: _ -> Error $"duplicate flag '{flag}'"
-                    | [] -> Error $"flag '{flag}' requires a value"
+                    | _ :: _ -> Error($"duplicate flag '{flag}'", options)
+                    | [] -> Error($"flag '{flag}' requires a value", options)
                 elif Set.contains flag switchFlags then
                     if Set.contains flag switches then
-                        Error $"duplicate flag '{flag}'"
+                        Error($"duplicate flag '{flag}'", options)
                     else
                         loop positionals options (Set.add flag switches) rest
                 else
-                    Error $"unknown flag '{flag}'"
+                    Error($"unknown flag '{flag}'", options)
             | value :: rest -> loop (value :: positionals) options switches rest
 
         loop [] Map.empty Set.empty arguments
@@ -223,7 +242,7 @@ module CommandLine =
     /// Parses `arguments` against the command table.
     let parse (arguments: string array) =
         match classify (List.ofArray arguments) with
-        | Error message -> UsageError message
+        | Error(message, options) -> UsageError(message, formatOf options)
         | Ok(positionals, options, switches) ->
             let selected =
                 commands
@@ -231,14 +250,16 @@ module CommandLine =
                 |> List.sortByDescending (fun command -> command.Path.Length)
                 |> List.tryHead
 
+            let usageError message = UsageError(message, formatOf options)
+
             match selected with
             | _ when Set.contains (spelling Flag.Help) switches -> Help
             | Some command when command.Path = [ "help" ] -> Help
             | Some command ->
                 match check command (List.skip command.Path.Length positionals) options switches with
                 | Ok invocation -> Run invocation
-                | Error message -> UsageError message
+                | Error message -> usageError message
             | None ->
                 match positionals with
-                | [] -> UsageError "missing command"
-                | first :: _ -> UsageError $"unknown command '{first}'"
+                | [] -> usageError "missing command"
+                | first :: _ -> usageError $"unknown command '{first}'"

@@ -5,7 +5,8 @@
 // prints results and presents compiler failures as human text or one JSON object.
 // Why and how:
 // The CLI preserves diagnostic (1), infrastructure (2), cancellation (3) and capacity (4)
-// exit categories and reports usage errors as 64; semantic decisions and artifact
+// exit categories and reports usage errors as 64, in the requested format when
+// `--diagnostics json` was read before the error; semantic decisions and artifact
 // construction stay with the invoked owners. Human diagnostics are located as
 // path:line:column with a source excerpt when the diagnostics' source is known: a
 // dependency failure carries its package source, and a request root's source is re-resolved
@@ -26,9 +27,8 @@ module Program =
     [<Literal>]
     let UsageExitCode = 64
 
-    type private DiagnosticFormat =
-        | HumanDiagnostics
-        | JsonDiagnostics
+    [<Literal>]
+    let DiagnosticsSchema = "buk.cli-diagnostics.v1"
 
     // Human output names files relative to the working directory when they lie beneath it.
     let private displayPath (path: string) =
@@ -55,16 +55,19 @@ module Program =
 
     // The object goes to a terminal or a JSON reader, never into HTML, so apostrophes and
     // non-ASCII message text stay literal instead of being escaped.
-    let private writeJson (write: Utf8JsonWriter -> unit) =
+    let private jsonObject (write: Utf8JsonWriter -> unit) =
         use stream = new MemoryStream()
 
         do
             use writer =
                 new Utf8JsonWriter(stream, JsonWriterOptions(Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping))
 
+            writer.WriteStartObject()
+            writer.WriteString("schemaVersion", DiagnosticsSchema)
             write writer
+            writer.WriteEndObject()
 
-        Console.Error.WriteLine(Encoding.UTF8.GetString(stream.ToArray()))
+        Encoding.UTF8.GetString(stream.ToArray())
 
     let private writeLocation (writer: Utf8JsonWriter) (location: DiagnosticLocation option) (range: TextRange option) =
         match location with
@@ -86,13 +89,11 @@ module Program =
             writer.WriteNull "start"
             writer.WriteNull "length"
 
-    // One buk.cli-diagnostics.v1 object per failure. Coordinates are one-based; the end is the
-    // exclusive end position; start/length are the stage's UTF-16 source offsets.
-    let private writeJsonFailure sources failure =
-        writeJson (fun writer ->
-            writer.WriteStartObject()
-            writer.WriteString("schemaVersion", "buk.cli-diagnostics.v1")
-
+    /// The buk.cli-diagnostics.v1 object for one compiler failure: `failure` is diagnostics,
+    /// infrastructure, cancelled or capacity. Coordinates are one-based; the end is the
+    /// exclusive end position; start/length are the stage's UTF-16 source offsets.
+    let failureJson (sources: SourceFileId -> DiagnosticSource option) failure =
+        jsonObject (fun writer ->
             match failure with
             | UserDiagnostics diagnostics
             | PackageDiagnostics(_, diagnostics) ->
@@ -133,9 +134,13 @@ module Program =
                 writer.WriteString("key", capacity.Key)
                 writer.WriteString("limit", capacity.Limit)
                 writer.WriteNumber("maximum", capacity.Maximum)
-                writer.WriteNumber("observed", capacity.Observed)
+                writer.WriteNumber("observed", capacity.Observed))
 
-            writer.WriteEndObject())
+    /// The buk.cli-diagnostics.v1 object for a malformed invocation (`failure` is usage).
+    let usageJson (message: string) =
+        jsonObject (fun writer ->
+            writer.WriteString("failure", "usage")
+            writer.WriteString("message", message))
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.
@@ -147,8 +152,8 @@ module Program =
             | _ -> lookup None
 
         match format, failure with
-        | JsonDiagnostics, _ -> writeJsonFailure sources failure
-        | HumanDiagnostics, (UserDiagnostics diagnostics | PackageDiagnostics(_, diagnostics)) ->
+        | CommandLine.DiagnosticFormat.Json, _ -> Console.Error.WriteLine(failureJson sources failure)
+        | CommandLine.DiagnosticFormat.Human, (UserDiagnostics diagnostics | PackageDiagnostics(_, diagnostics)) ->
             let display fileId =
                 sources fileId
                 |> Option.map (fun source ->
@@ -158,16 +163,22 @@ module Program =
             diagnostics
             |> Diagnostics.order
             |> List.iter (Diagnostics.renderWithSource display >> Console.Error.WriteLine)
-        | HumanDiagnostics, InfrastructureFailure message -> Console.Error.WriteLine($"infrastructure: {message}")
-        | HumanDiagnostics, CompilationCancelled -> Console.Error.WriteLine("compilation cancelled")
-        | HumanDiagnostics, CompilationCapacity capacity ->
+        | CommandLine.DiagnosticFormat.Human, InfrastructureFailure message ->
+            Console.Error.WriteLine($"infrastructure: {message}")
+        | CommandLine.DiagnosticFormat.Human, CompilationCancelled -> Console.Error.WriteLine("compilation cancelled")
+        | CommandLine.DiagnosticFormat.Human, CompilationCapacity capacity ->
             Console.Error.WriteLine($"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}")
 
         exitCode failure
 
-    let private usageError (message: string) =
-        Console.Error.WriteLine($"bukc: {message}")
-        Console.Error.WriteLine(CommandLine.usage)
+    // JSON mode writes only the object, so stderr stays one parseable document.
+    let private usageError format (message: string) =
+        match format with
+        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(usageJson message)
+        | CommandLine.DiagnosticFormat.Human ->
+            Console.Error.WriteLine($"bukc: {message}")
+            Console.Error.WriteLine(CommandLine.usage)
+
         UsageExitCode
 
     // Report mode writes the observed debt without failing solely on noncompliance.
@@ -193,10 +204,7 @@ module Program =
 
         let json = CommandLine.hasSwitch CommandLine.Flag.Json invocation
 
-        let format =
-            match option CommandLine.Flag.Diagnostics with
-            | Some "json" -> JsonDiagnostics
-            | _ -> HumanDiagnostics
+        let format = CommandLine.diagnosticFormat invocation
 
         // Failures of a command over one manifest render against that manifest's root source.
         let failFor (manifest: string option) failure =
@@ -272,7 +280,7 @@ module Program =
                 Service.emitLlvmWithOptimization profile raw manifest
                 |> printText (Some manifest)
             | None, false -> Service.emitLlvm manifest |> printText (Some manifest)
-            | None, true -> usageError "'emit llvm --raw' requires '--profile'"
+            | None, true -> usageError format "'emit llvm --raw' requires '--profile'"
         // A Buk manifest selects its declared native dependency; any other input is a C header.
         | [ "ffi"; "bindgen" ], [ input ] when input.EndsWith(".toml", StringComparison.OrdinalIgnoreCase) ->
             Service.generateFfiBindings
@@ -292,7 +300,8 @@ module Program =
             | Ok path ->
                 Console.WriteLine path
                 0
-            | Error message when format = JsonDiagnostics -> failFor None (InfrastructureFailure message)
+            | Error message when format = CommandLine.DiagnosticFormat.Json ->
+                failFor None (InfrastructureFailure message)
             | Error message ->
                 Console.Error.WriteLine message
                 2
@@ -332,7 +341,7 @@ module Program =
             Service.semanticExplanation subject manifest
             |> Result.map (Service.renderSemanticExplanation json)
             |> printText (Some manifest)
-        | [ "explain" ], _ -> usageError "only 'explain api' compares two manifests"
+        | [ "explain" ], _ -> usageError format "only 'explain api' compares two manifests"
         | [ "concurrency-map" ], [ manifest ] ->
             Service.semanticReport "concurrency" manifest
             |> Result.map Service.renderSemanticReport
@@ -351,5 +360,5 @@ module Program =
         | CommandLine.Help ->
             Console.WriteLine CommandLine.usage
             0
-        | CommandLine.UsageError message -> usageError message
+        | CommandLine.UsageError(message, format) -> usageError format message
         | CommandLine.Run invocation -> run invocation

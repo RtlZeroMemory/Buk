@@ -222,6 +222,25 @@ type BorrowRelationNativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // A body relation pin may publish a wider contract than the body needs. Removing it keeps
+    // every statement but narrows the verified body relations, so it is not equivalent; the
+    // textual HIR dump renders statements only and used to offer CAN006 for it.
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``relation removal fixes require the complete verified program to be unchanged``() =
+        let fixes source =
+            let root = Helpers.tempSourcePackage source
+
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+            |> _.Fixes
+            |> List.filter (fun fix -> fix.Id = "CAN006")
+
+        let program pin =
+            $"module Main; view struct TestView {{ Value: i32; }} func Pick(left: TestView, right: TestView): TestView [{pin}] {{ return left; }} export func Main(): i32 {{ return Pick(TestView {{ Value: 42 }}, TestView {{ Value: 1 }}).Value; }}"
+
+        Assert.Single(fixes (program "borrows(result, left)")) |> ignore
+        Assert.Empty(fixes (program "borrows(result, left), borrows(result, right)"))
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``versioned semantic reports share facts tests and fingerprinted fixes``() =
         let source =

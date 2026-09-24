@@ -158,10 +158,10 @@ module internal BodyBinding =
                      |> Option.map (fun (_, _, scope) -> scope)
                      |> Option.defaultValue Map.empty)
 
-            // Builtin type spellings are reserved, so an unshadowed qualifier with a
-            // builtin spelling resolves to exactly that builtin type. Static intrinsic
-            // arms dispatch on this resolved identity; a lexical value of the same name
-            // keeps ordinary receiver binding.
+            // Builtin type spellings and their qualifiers (`C` of `C.Size`) are reserved
+            // declaration names, so an unshadowed qualifier with a builtin spelling resolves
+            // to exactly that builtin type. Static intrinsic arms dispatch on this resolved
+            // identity; a lexical value of the same name keeps ordinary receiver binding.
             let tryBuiltinQualifier (name: Token) =
                 if BodyState.unshadowedName bodyState name then
                     BuiltinTypeIdentity.tryParse name.Text
@@ -7906,7 +7906,11 @@ module internal BodyBinding =
                         let beforeErrors = bodyState.Errors.Count
                         let next = bindStatement loopDepth statement
 
-                        if next.IsNone && bodyState.Errors.Count > beforeErrors then
+                        if
+                            next.IsNone
+                            && bodyState.Errors.Count > beforeErrors
+                            && statementMayDiverge statement
+                        then
                             bodyState.IncompleteFlow <- true
 
                         match statement, next with
@@ -9015,16 +9019,25 @@ module internal BodyBinding =
                     let outerNames = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
                     let beforeActions = availability outerNames
                     let beforeUses = bodyState.ArmedUses
+                    let beforeErrors = bodyState.Errors.Count
                     let boundActions = bindNestedStatements loopDepth actions
+                    let actionsFailed = bodyState.Errors.Count > beforeErrors
 
                     let captureModes =
                         ClosureBinding.deferCaptureModes outerNames bodyState.Locals boundActions
 
                     restoreLocals outerNames
 
-                    match ClosureBinding.deferProblem bodyTree range actions boundActions captureModes with
+                    match
+                        ClosureBinding.deferProblem bodyTree range actions boundActions captureModes actionsFailed
+                    with
                     | Some problem ->
                         bodyState.Errors.Add problem
+                        restoreAvailability beforeActions
+                        bodyState.ArmedUses <- beforeUses
+                        None
+                    // A dropped action reported its own diagnostic; never arm a partial defer.
+                    | None when boundActions.Length <> actions.Length ->
                         restoreAvailability beforeActions
                         bodyState.ArmedUses <- beforeUses
                         None

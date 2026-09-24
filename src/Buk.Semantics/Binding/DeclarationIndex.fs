@@ -80,7 +80,7 @@ module internal DeclarationIndex =
             match syntax.Name with
             | None -> errors.Add(diagnostic "SEM040" tree syntax.Range "type name is missing")
             | Some name ->
-                if reservedTypeName name.Text then
+                if reservedDeclarationName name.Text then
                     errors.Add(diagnostic "SEM041" tree name.Range $"reserved type '{name.Text}'")
 
                 let typeId, next = SemanticContext.addType currentContext
@@ -168,7 +168,7 @@ module internal DeclarationIndex =
             match syntax.Name with
             | None -> errors.Add(diagnostic "SEM291" tree syntax.Range "type alias name is missing")
             | Some name ->
-                if reservedTypeName name.Text then
+                if reservedDeclarationName name.Text then
                     errors.Add(diagnostic "SEM041" tree name.Range $"reserved type alias '{name.Text}'")
 
                 let parameters = ResizeArray<SemanticGenericParameter>()
@@ -286,7 +286,7 @@ module internal DeclarationIndex =
             match syntax.Name with
             | None -> errors.Add(diagnostic "SEM084" tree syntax.Range "interface name is missing")
             | Some name ->
-                if reservedTypeName name.Text then
+                if reservedDeclarationName name.Text then
                     errors.Add(diagnostic "SEM085" tree name.Range $"reserved interface '{name.Text}'")
 
                 let interfaceId, next = SemanticContext.addInterface currentContext
@@ -613,6 +613,12 @@ module internal DeclarationIndex =
                     diagnostic "SEM159" tree syntax.Range "cleanup cannot declare method-local generic parameters"
                 )
 
+            // Methods are members of their owner; only a module-scope function claims the name.
+            match owner, syntax.Name with
+            | None, Some name when reservedQualifierName name.Text ->
+                problems.Add(reservedQualifierDiagnostic tree name "function")
+            | _ -> ()
+
             owner
             |> Option.iter (fun owner ->
                 for parameter in owner.Parameters do
@@ -720,6 +726,12 @@ module internal DeclarationIndex =
         let problems = ResizeArray<Diagnostic>()
 
         for syntax in tree.Constants do
+            // A reserved name is still admitted so its uses do not cascade as unknown values.
+            match syntax.Name with
+            | Some name when reservedQualifierName name.Text ->
+                problems.Add(reservedQualifierDiagnostic tree name "constant")
+            | _ -> ()
+
             match syntax.Name with
             | Some name when Set.contains (None, name.Text) importedKeys ->
                 problems.Add(diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import")

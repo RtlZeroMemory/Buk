@@ -193,6 +193,78 @@ service. Invalid transactions change no file. Multi-file transactions are
 admitted only for a real fix, with interruption recovery and exact scope.
 No AI-specific analyzer, parser, cache or repair semantics is introduced.
 
+## Command-line interface
+
+`bukc` is the CLI adapter: `CommandLine` owns the argument grammar and usage text,
+`Program` owns dispatch, presentation and exit codes, and every command calls a
+compiler service. Flags may appear anywhere after `bukc`, before or after the
+command words. Each flag has one arity across all commands: `--out`, `--profile`,
+`--build-out`, `--module`, `--link`, `--target` and `--diagnostics` take the next
+token as their value; `--locked`, `--strict`, `--raw`, `--json` and `--help` are
+switches. An unknown, repeated, value-less, disallowed or missing required flag
+and a wrong positional count are usage errors. The command is the longest table
+path that prefixes the positionals, so `numeric-policy verify-inputs` is not
+`numeric-policy <root>`.
+
+| Command | Positionals | Flags (required in bold) |
+| --- | --- | --- |
+| `build` | `<buk.toml>` | **`--out <directory>`**, `--profile`, `--locked` |
+| `measure native` | `<buk.toml>` | **`--out <sample.json>`**, `--profile`, `--build-out <directory>` |
+| `measure session` | `<buk.toml>` | **`--out <sample.json>`** |
+| `resolve` | `<buk.toml>` | `--profile` |
+| `package` | `<buk.toml>` | **`--out <archive.zip>`**, `--profile` |
+| `emit hir`, `emit mir`, `emit c-header` | `<buk.toml>` | none |
+| `emit llvm` | `<buk.toml>` | `--profile`, `--raw` (requires `--profile`) |
+| `ffi bindgen` | `<header>` or `<buk.toml>` | **`--module <name>`**, **`--link <dependency>`**, **`--out <file>`** |
+| `ffi verify` | `<buk.toml>` | none |
+| `authority grant` | `<buk.toml> <package>...` | `--target <triple>` |
+| `numeric-policy` | `<root>` | **`--out <report.json>`**, `--strict` |
+| `numeric-policy verify-inputs` | `<root> <report.json>` | none |
+| `unsafe-map` | `<buk.toml>` | `--json` |
+| `explain` | `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` |
+| `concurrency-map` | `<buk.toml>` | none |
+| `facts` | `<operation> <buk.toml>` | none |
+| `help` | none | none |
+
+`--profile` names `baseline`, `o2`, `o3`, `size` or `size-aggressive`. `--help`
+and `help` print the usage summary and exit 0. `explain` subjects are
+`ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
+`api` over two manifests, and the text reports `ffi` and `concurrency`.
+
+`ffi bindgen` routes by its input: a path ending in `.toml` (any case) is a Buk
+manifest, and bindgen runs Clang over the one header of the declared C native
+dependency named by `--link`, with that dependency's Clang path, include roots,
+defines and options and the snapshot's target. Any other input is a C header
+generated for the default Windows target with `clang` from the path. A missing
+header, Clang failure, unsupported declaration or unknown, duplicate or non-C
+native dependency is an infrastructure failure.
+
+Every command accepts `--diagnostics human|json`; other values are usage errors.
+Output on success goes to stdout; failures and usage errors go to stderr. Human
+mode renders each source diagnostic as `path:line:column: ID [stage] message`
+with the source line, a caret underline and located related spans; a diagnostic
+without a known file keeps the structural form. JSON mode writes exactly one
+`buk.cli-diagnostics.v1` object:
+
+- `schemaVersion`: `"buk.cli-diagnostics.v1"`.
+- `failure`: `diagnostics`, `infrastructure`, `cancelled`, `capacity` or `usage`.
+- `diagnostics`: an ordered array (for `diagnostics` only). Each item has `id`,
+  `category`, `stage`, `path`, `line`, `column`, `endLine`, `endColumn`
+  (one-based; the end is exclusive), `start` and `length` (UTF-16 source
+  offsets), `message`, `related` (objects with the same location members) and
+  `notes` (strings). Location members are `null` when the file or range is
+  unknown.
+- `message`: the infrastructure or usage message.
+- `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
+  configured maximum and observed amount (for `capacity` only).
+
+A usage error honors `--diagnostics json` when the flag was read before the
+error: classification stops at the first malformed flag, and an invalid format
+value is itself reported as human text.
+
+Exit codes: 0 success; 1 source diagnostics or a strict numeric-policy failure;
+2 infrastructure failure; 3 cancelled; 4 capacity exceeded; 64 usage error.
+
 ## Unified semantic explanation contract
 
 `buk explain` is one compiler-service product surface over canonical semantic

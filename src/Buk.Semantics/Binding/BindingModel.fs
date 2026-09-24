@@ -216,6 +216,16 @@ module internal BindingModel =
     let reservedTypeName name =
         BuiltinTypeIdentity.tryParse name |> Option.isSome
 
+    // Module-scope declarations (types, aliases, interfaces, functions, constants and the
+    // module path) may not take a builtin qualifier: `C.Size.From(x)` must mean the
+    // compiler-owned C ABI conversion, never a member of a user `enum C`. Lexical binders
+    // (locals and generic parameters such as Std.Runtime's `Runtime[C]`) are not declarations
+    // in this sense; a local `C` shadows the qualifier exactly as a local `u8` shadows `u8`.
+    let reservedQualifierName name = BuiltinTypeIdentity.isQualifier name
+
+    let reservedDeclarationName name =
+        reservedTypeName name || reservedQualifierName name
+
     let diagnostic id (tree: SyntaxTree) range message =
         { Id = id
           Category = Semantic
@@ -225,6 +235,15 @@ module internal BindingModel =
           Message = message
           Related = []
           Notes = [] }
+
+    // Function, constant and module declarations have no type-declaration diagnostic of
+    // their own, so a builtin qualifier they take is reported under one shared ID.
+    let reservedQualifierDiagnostic tree (name: Token) declaration =
+        diagnostic
+            "SEM348"
+            tree
+            name.Range
+            $"reserved {declaration} name '{name.Text}': '{name.Text}.*' names compiler-owned builtin types"
 
     // Const parameters name an exact scalar domain, never a runtime type slot.
     // Header admission resolves only primitive annotations; initializer and argument
@@ -282,3 +301,78 @@ module internal BindingModel =
         | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range
+
+    // Whether a statement that failed to bind could have diverged had it bound. Return
+    // analysis cannot see a dropped statement, so only such a statement makes the body's
+    // flow facts partial: `return Missing();` or `let x = Missing();` (the unknown callee
+    // may return Never) owns the missing return, while `let x: i32 = true;` cannot leave
+    // the function and a genuine missing return is still reported beside it. The walk is
+    // syntactic and conservative: every return/break/continue, `loop`/`while true`, fail,
+    // panic, trap, call or await counts. Closure bodies do not, because creating a closure
+    // runs none of its statements, and defer actions never diverge the enclosing flow.
+    let rec statementMayDiverge statement =
+        match statement with
+        | ReturnStatement _
+        | BreakStatement _
+        | ContinueStatement _
+        | LoopStatement _
+        | WhileStatement(BooleanExpression(_, true), _, _) -> true
+        | ConstantStatement _
+        | DeferStatement _ -> false
+        | BindingStatement(_, _, _, value, _)
+        | TupleBindingStatement(_, _, value, _)
+        | AssignmentStatement(_, _, value, _)
+        | ExpressionStatement(value, _)
+        | UseStatement(_, value, _) -> expressionMayDiverge value
+        | FieldAssignmentStatement(target, _, value, _) -> expressionMayDiverge target || expressionMayDiverge value
+        | IfStatement(condition, whenTrue, whenFalse, _, _) ->
+            expressionMayDiverge condition
+            || List.exists statementMayDiverge whenTrue
+            || List.exists statementMayDiverge whenFalse
+        | WhileStatement(condition, body, _)
+        | ForStatement(_, condition, body, _)
+        | AwaitForStatement(_, condition, body, _)
+        | ScratchStatement(condition, _, body, _) ->
+            expressionMayDiverge condition || List.exists statementMayDiverge body
+        | UnsafeStatement(_, body, _)
+        | BlockStatement(body, _) -> List.exists statementMayDiverge body
+
+    and expressionMayDiverge expression =
+        match expression with
+        | FailExpression _
+        | PanicExpression _
+        | TrapExpression _
+        | CallExpression _
+        | AwaitExpression _ -> true
+        | IntegerExpression _
+        | StringExpression _
+        | BooleanExpression _
+        | NameExpression _
+        | CaseExpression _
+        | ClosureExpression _
+        | InvalidExpression _ -> false
+        | PassingExpression(_, value, _)
+        | AttemptExpression(value, _)
+        | TryExpression(value, _)
+        | UnsafeExpression(_, value, _)
+        | LabeledExpression(_, value, _)
+        | UnaryExpression(_, value, _)
+        | GroupedExpression(value, _)
+        | MemberExpression(value, _, _)
+        | BracketExpression(value, _, _)
+        | IsExpression(value, _, _, _) -> expressionMayDiverge value
+        | BinaryExpression(left, _, right, _)
+        | RangeExpression(left, right, _, _)
+        | FixedArrayRepeatExpression(left, right, _) -> expressionMayDiverge left || expressionMayDiverge right
+        | WithUpdateExpression(_, value, fields, _)
+        | ProductExpression(value, fields, _) ->
+            expressionMayDiverge value || List.exists (snd >> expressionMayDiverge) fields
+        | TupleExpression(values, _)
+        | FixedArrayExpression(values, _) -> List.exists expressionMayDiverge values
+        | MatchExpression(value, arms, _)
+        | CatchExpression(value, arms, _) ->
+            expressionMayDiverge value
+            || arms
+               |> List.exists (fun arm ->
+                   (arm.Condition |> Option.exists expressionMayDiverge)
+                   || expressionMayDiverge arm.Value)

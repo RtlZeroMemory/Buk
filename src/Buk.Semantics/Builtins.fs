@@ -118,6 +118,19 @@ module BuiltinTypeIdentity =
         all
         |> List.tryPick (fun (identity, spelling) -> if spelling = name then Some identity else None)
 
+    /// The namespace qualifiers of dotted builtin spellings: `C` in `C.Size`. A qualifier is
+    /// no type itself, but the compiler owns every identity under it, so declaring the bare
+    /// qualifier would give `C.Size` two meanings.
+    let qualifiers =
+        all
+        |> List.choose (fun (_, spelling) ->
+            match spelling.IndexOf '.' with
+            | -1 -> None
+            | dot -> Some(spelling.Substring(0, dot)))
+        |> List.distinct
+
+    let isQualifier name = List.contains name qualifiers
+
     let name identity =
         all |> List.find (fst >> (=) identity) |> snd
 
