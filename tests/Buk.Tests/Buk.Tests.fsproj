@@ -104,5 +104,6 @@
     <Compile Include="ProjectionHostileTests.fs" />
     <Compile Include="ProjectionExecutionTests.fs" />
     <Compile Include="ProjectionConcurrencyTests.fs" />
+    <Compile Include="CorpusTests.fs" />
   </ItemGroup>
 </Project>

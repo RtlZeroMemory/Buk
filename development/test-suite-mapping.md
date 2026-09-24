@@ -73,6 +73,7 @@ stayed in their previous type.
 | `NativeExecutionTests` | `NativeWriteFailureTests` | `native` | WriteAll and Copy preserve owned failure payloads after progress; Output Writer reports invalid stdout and empty WriteAll never invokes its writer; From Take preserves Copy reuse unless explicitly taken; native failure barriers precede one conversion and identity bypasses From; From result cannot borrow storage from its consumed source |
 | `NativeCollectionTests` | `ResidualReplacementNativeTests`, `ResidualExitNativeTests`, `ResidualCaptureNativeTests`, `ResidualOperandNativeTests`, `ResidualConstructionNativeTests` | `native` | owned collections discharge residual resource payloads (see below) |
 | `OptimizationTests` | `OptimizationConsumerTests` | `optimization` | O2 preserves representative range collection and file consumers |
+| *(new)* | `CorpusTests` | `corpus` | corpus case, one row per `tests/corpus` file |
 
 A theory whose rows were divided between two classes keeps one body in a
 shared case module (`ThreadMixedCaptureCase`, `ThreadScopeSplitCase`,

@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM019 @ 16:16
+// expect-error: SEM015 @ 17:8
+// An i32 argument does not implicitly widen to an i64 parameter. SEM015 is the current
+// cascade from the rejected `wide` binding; drop it here once the binder stops cascading.
+module Main;
+
+func Widen(value: i64): i64
+{
+    return value;
+}
+
+export func Main(): i32
+{
+    let narrow: i32 = 42;
+    let wide = Widen(narrow);
+    if wide == 42 { return 42; }
+    return 0;
+}
