@@ -5174,8 +5174,7 @@ module internal BodyBinding =
                         |> Option.get
                         |> BuiltinTypes.id builtins
 
-                    let source =
-                        IntegerConversion.cBridgeSource builtins target |> Option.get
+                    let source = IntegerConversion.cBridgeSource builtins target |> Option.get
 
                     if not (authenticatedProtocols.ContainsKey FromProtocol) then
                         bindExpected source bindExpression argument
