@@ -44,18 +44,23 @@ type private BorrowStoreGraph =
 
 // Recovery shares one diagnostic cell and memo tables across the original function
 // invocation. A failed query keeps precisely the original partial/negative cache entry.
-// `Rule` classifies `Problem` as a user-caused rule; every write goes through
-// RecoveryProblem, so a later invariant problem always clears an earlier rule.
-type private BorrowRecoveryProblem =
+// `Rule` classifies `Problem` as a user-caused rule. Every write goes through
+// RecoveryProblem, whose precedence does not depend on write order: a user-caused rule
+// dominates an invariant problem recorded before or after it. An invariant that the
+// user's error causes (such as relation inference failing on the escaping result) is
+// then reported as that error; once the program is fixed, an independent invariant
+// still fails the build as an internal compiler error.
+type internal BorrowRecoveryProblem =
     { mutable Problem: string option
       mutable Rule: MirRuleViolation option }
 
 [<RequireQualifiedAccess>]
-module private RecoveryProblem =
-    /// Records an invariant problem, or clears the problem.
+module internal RecoveryProblem =
+    /// Records an invariant problem, or clears the problem, unless a user-caused rule is
+    /// already recorded.
     let set (state: BorrowRecoveryProblem) problem =
-        state.Problem <- problem
-        state.Rule <- None
+        if state.Rule.IsNone then
+            state.Problem <- problem
 
     /// Records a user-caused rule violation with its verifier text.
     let setRule (state: BorrowRecoveryProblem) rule problem =
@@ -3233,7 +3238,7 @@ module internal MirBorrow =
                         if not (exportsEvent boundary event) then
                             RecoveryProblem.setRule
                                 recoveryProblem
-                                (violation UndeclaredBoundaryEvent (locationOf pointId))
+                                (violation UninferredBoundaryEvent (locationOf pointId))
                                 "MIR064 boundary event effect was not exported")
                 | _ -> ())
 
@@ -4959,8 +4964,14 @@ module internal MirBorrow =
                 | _ -> false
 
             if not borrowedCalls.IsEmpty && not exactMaterialization then
-                RecoveryProblem.set recoveryProblem
-                <| Some
+                RecoveryProblem.setRule
+                    recoveryProblem
+                    { Rule = BorrowedResultEscape
+                      FunctionId = function'.FunctionId
+                      Location =
+                        recovery.PointIds
+                        |> Seq.tryFind (fun pair -> pair.Value = pointId)
+                        |> Option.map _.Key }
                     $"MIR061 borrowed result requires direct immutable storage in function #{FunctionId.value function'.FunctionId} at point {PointId.value pointId}"
 
             let escapingStore =

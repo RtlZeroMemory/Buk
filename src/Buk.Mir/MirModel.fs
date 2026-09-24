@@ -688,8 +688,10 @@ type MirSourceRule =
     /// An owner taken by a fallible call is still live on the failure edge.
     | FallibleTakeOwnerEscape
     /// A call invalidates a parameter of the enclosing function, whose contract does not
-    /// declare that invalidation.
-    | UndeclaredBoundaryEvent
+    /// declare that invalidation. Body-bearing contracts are inferred (language/borrowing.md),
+    /// but invalidation events are not inferred yet, so this is an unsupported shape the
+    /// user can pin rather than a broken language rule.
+    | UninferredBoundaryEvent
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =

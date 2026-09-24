@@ -6,7 +6,7 @@
 | Minimum review tier | C (binder recovery, projection attribution) |
 | Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) |
 | Unblocks | LSP, faster agent iteration |
-| Decisions | P2, D11, DG1 |
+| Decisions | P2, D11, DG1, DG2 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -78,9 +78,13 @@ from the coarse anchor to those spans.
     fallible call whose failure edge keeps it live. Regressions:
     `NativeExecutionTests` and `ThreadCrossingTests` (`later argument failure
     rejects an unprotected block capture`).
-12. **Undeclared parameter invalidation (`SEM353`).** Name the parameter and the
-    event, and offer the `invalidated_by(...)` relation as a fix. Regression:
-    `tests/corpus/fail/diagnostics/undeclared-parameter-invalidation.buk`.
+12. **Invalidation-event inference (decision DG2).** Body-bearing contracts are
+    inferred (`language/borrowing.md`), but boundary event authentication does not
+    infer a call's invalidation of a parameter, so an undeclared one is reported as
+    the Unsupported `SEM353`. Infer the event into the function's contract; the
+    regression `tests/corpus/fail/diagnostics/undeclared-parameter-invalidation.buk`
+    then becomes a `run` case, and `SEM353` remains only for contracts that cannot
+    be inferred (bodyless and imported declarations).
 13. **Source-free parity for imported places.** A consumer that writes
     `let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut());`
     against published `Borrow`/`Exclusive` fails with the invariant "MIR061
@@ -95,6 +99,20 @@ from the coarse anchor to those spans.
     otherwise. Decide whether any such case is a user contract violation; if so,
     report a user diagnostic that says what to change, and keep the rest as
     invariants.
+15. **Remaining MIR061 recovery problems.** Classify each `RecoveryProblem.set`
+    site in `MirBorrow` as user-caused or invariant, with the reason recorded in the
+    `compiler/diagnostics.md` table: for example "callback store origin is not
+    admitted", "partition Next source is not a mutable local", the MutableSpan
+    SplitAtMut/GetDisjointMut source checks, "forwarded relation cannot weaken its
+    source loan", "borrowed argument forwarding is not yet admitted", "boundary
+    relation requires dedicated import" and "initializer result requires immediate
+    immutable storage". A user-caused site gets a rule, a regression and a user
+    diagnostic.
+16. **Capture borrows.** A witnessed SEM202 whose borrower is a closure capture of
+    the same place says "'value' is changed here while a borrow of it is still
+    live". Name the closure or child that holds the capture. Regression:
+    `ThreadBoundaryTests` (`Thread Scope rejects mutation while a shared child is
+    live`).
 
 ## Acceptance
 

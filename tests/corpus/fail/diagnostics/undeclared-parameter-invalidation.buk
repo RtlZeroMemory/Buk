@@ -1,7 +1,8 @@
 // corpus: fail
-// expect-error: SEM353 @ 19:5
-// `Work` resets its borrowed parameter through `Reset`, but its own signature does not
-// declare that invalidation, so callers could keep borrows of `cell` across the call.
+// expect-error: SEM353 @ 20:5
+// `Work` resets its borrowed parameter through `Reset`. Body-bearing contracts are
+// inferred, but bukc cannot yet infer an invalidation event, so it reports this as an
+// unsupported shape and asks for `invalidated_by(...)` (decision DG2).
 module Main;
 
 struct Cell

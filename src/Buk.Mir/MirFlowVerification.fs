@@ -264,10 +264,11 @@ module internal MirFlowVerification =
           Rule = None }
 
     // Every problem write goes through these two, so `Rule` always classifies the current
-    // `Problem`: an invariant problem clears an earlier user-caused rule.
+    // `Problem`. As in the boundary check, a user-caused rule dominates an invariant
+    // problem recorded before or after it.
     let setProblem (state: MirFlowState) problem =
-        state.Problem <- problem
-        state.Rule <- None
+        if state.Rule.IsNone then
+            state.Problem <- problem
 
     let setRuleProblem (state: MirFlowState) rule problem =
         state.Problem <- Some problem

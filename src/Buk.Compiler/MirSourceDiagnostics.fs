@@ -3,7 +3,7 @@
 // What it does:
 // Locates a source violation's witnesses against the SemanticGeneric source map and renders
 // borrow conflicts (SEM202), suspension crossings (SEM349) and user-caused rules reported
-// without a witness pair (SEM202, SEM350-SEM353) as user diagnostics with source names and
+// without a witness pair (SEM202, SEM350-SEM352, and the unsupported SEM353) as user diagnostics with source names and
 // labelled related spans. Every other rejection is a compiler invariant failure.
 // Why and how:
 // The MIR producer classifies each rejection by its rule (the table in
@@ -94,20 +94,21 @@ module internal MirSourceDiagnostics =
         | ReleaseRetentionLoan -> "released"
         | _ -> "changed"
 
-    let private borrowKind =
-        function
-        | SharedLoan -> "a shared borrow"
-        | ExclusiveLoan -> "an exclusive borrow"
-        | BackingLoan -> "a borrow of its storage"
+    // How `item` borrows from `source`, as one clause.
+    let private holds loanKind item source =
+        match loanKind with
+        | SharedLoan -> $"{item} holds a shared borrow of {source}"
+        | ExclusiveLoan -> $"{item} holds an exclusive borrow of {source}"
+        | BackingLoan -> $"{item} borrows the storage of {source}"
         | InvalidationLoan
-        | NextChangeRetentionLoan -> "a borrow that ends when it is changed"
+        | NextChangeRetentionLoan -> $"{item} borrows from {source} until {source} is changed"
         | ResetInvalidationLoan
-        | ResetRetentionLoan -> "a borrow that ends when it is reset"
+        | ResetRetentionLoan -> $"{item} borrows from {source} until {source} is reset"
         | RewindInvalidationLoan
-        | RewindRetentionLoan -> "a borrow that ends when it is rewound"
+        | RewindRetentionLoan -> $"{item} borrows from {source} until {source} is rewound"
         | ReleaseInvalidationLoan
-        | ReleaseRetentionLoan -> "a borrow that ends when it is released"
-        | GenerationBoundLoan -> "a borrow bound to its current generation"
+        | ReleaseRetentionLoan -> $"{item} borrows from {source} until {source} is released"
+        | GenerationBoundLoan -> $"{item} is bound to the current generation of {source}"
 
     let private rank (conflict: BorrowConflict) =
         match conflict.LoanKind with
@@ -144,9 +145,26 @@ module internal MirSourceDiagnostics =
             let sourced = grouped |> List.minBy (_.Borrow >> rank)
             let conflict = sourced.Borrow
             let origins = sourced.BorrowOrigins
-            let sourceText = quoted "the borrowed place" (nameIn tokens origins.SourceOrigin)
-            let itemText = quoted "the borrowed value" (nameIn tokens origins.ItemOrigin)
+            let sourceName = nameIn tokens origins.SourceOrigin
+            let itemName = nameIn tokens origins.ItemOrigin
+            let sourceText = quoted "the borrowed place" sourceName
             let verb = conflictVerb conflict.LoanKind
+
+            // A capture that borrows a place carries that place's name; naming both would
+            // say the place borrows from itself.
+            let selfNamed = itemName.IsSome && itemName = sourceName
+
+            let itemText =
+                if selfNamed then
+                    "the borrow"
+                else
+                    quoted "the borrowed value" itemName
+
+            let message =
+                if selfNamed then
+                    $"{sourceText} is {verb} here while a borrow of it is still live"
+                else
+                    $"{sourceText} is {verb} here while {itemText}, which borrows from it, is still live"
 
             let backings =
                 origins.BackingOrigins
@@ -159,7 +177,7 @@ module internal MirSourceDiagnostics =
               Stage = "borrow"
               FileId = Some(Text.fileId source)
               Range = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
-              Message = $"{sourceText} is {verb} here while {itemText}, which borrows from it, is still live"
+              Message = message
               Related =
                 related (
                     [ origins.IssuedOrigin, $"{sourceText} is borrowed here"
@@ -169,7 +187,7 @@ module internal MirSourceDiagnostics =
                     @ backings
                 )
               Notes =
-                [ $"{itemText} holds {borrowKind conflict.LoanKind} of {sourceText}"
+                [ holds conflict.LoanKind itemText sourceText
                   + (if origins.WitnessUseOrigin.IsSome then
                          $"; end that use of {itemText} before {sourceText} is {verb}"
                      else
@@ -231,21 +249,22 @@ module internal MirSourceDiagnostics =
                     "SEM352",
                     $"an owner taken by a fallible call in {functionName} is still live when the call fails",
                     "every failure path must return, transfer, discharge or commit the taken owner"
-                | UndeclaredBoundaryEvent ->
+                | UninferredBoundaryEvent ->
                     "SEM353",
-                    $"{functionName} invalidates a borrowed parameter through a call, but its signature does not declare that invalidation",
-                    $"declare it with `invalidated_by(...)` on {functionName}, or stop invalidating the parameter"
+                    $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
+                    $"pin the invalidation with `invalidated_by(...)` on {functionName}"
 
             { Id = id
-              Category = Semantic
+              Category =
+                match sourced.Violation.Rule with
+                | UninferredBoundaryEvent -> Unsupported
+                | _ -> Semantic
               Stage = "borrow"
               FileId = Some(Text.fileId source)
               Range = sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
               Related = related [ sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
-              Notes =
-                [ advice
-                  "the precise spans of the borrow and the conflicting operation for this rule are not yet reported (tracked as DIAG-003)" ] })
+              Notes = [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per conflicting activation of one borrowed item, using its most specific loan.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.

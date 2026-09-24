@@ -55,13 +55,17 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | Conflicting loan, access or invalidated backing, without a witness pair (for example a Thread Scope parent change while a child borrows) | Boundary borrow solver | User | `SEM202` at the conflict's statement, otherwise the enclosing function |
 | A value held across a suspension without NoSuspend freedom, a retained backing or the required resume context | Boundary borrow solver; async frame planner (`MirAsync`) | User | `SEM349` at the statement that suspends; the value's declaration is labelled |
 | A crossing requirement without proof of the crossing fact | Boundary borrow solver | User | `SEM350` at the crossing statement |
-| A borrowed value escaping into storage, a result or a failure without an authenticated relation | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
+| A borrowed value escaping into storage, a result or a failure without an authenticated relation, or a borrowed call result kept in storage that is not direct immutable storage | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
 | An owner taken by a fallible call still live on its failure edge | Flow verifier (`MirFlowVerification`) | User | `SEM352` at the failing exit |
-| A call's invalidation of a parameter that the enclosing contract does not declare | Boundary event authentication (`MirBorrow`) | User | `SEM353` at the call |
+| A call's invalidation of a parameter that the enclosing body-bearing contract does not declare: invalidation events are not inferred yet | Boundary event authentication (`MirBorrow`) | User, Unsupported category | `SEM353` at the call, suggesting `invalidated_by(...)` |
 | Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
 
-A rejection with both user-caused and invariant problems in one function
-reports the user-caused ones. Witnesses are located against the SemanticGeneric
+When one function's check records both a user-caused rule and an invariant
+problem, in either order, the user-caused rule is reported: the invariant is
+often its consequence (relation inference fails on the escaping result), and an
+independent invariant still fails the build as an internal compiler error once
+the program is fixed. A solver witness is recorded only when no earlier problem
+exists. Witnesses are located against the SemanticGeneric
 body, whose application table maps every instantiated function and local back to
 its source, so a violation inside a generic instance is reported in the generic's
 source. A diagnostic without witness spans names its function and notes that the

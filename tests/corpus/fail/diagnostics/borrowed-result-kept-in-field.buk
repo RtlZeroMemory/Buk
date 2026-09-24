@@ -1,0 +1,35 @@
+// corpus: fail
+// expect-error: SEM351 @ 29:5
+// A borrowed call result stored into a field of a `change` parameter outlives the
+// call's borrow of `source`; it is a user diagnostic, not an internal error.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+view struct Holder
+{
+    Saved: TestView;
+}
+
+func Borrow(source: Cell): TestView [borrows(result, source)]
+{
+    return TestView { Value: source.Value };
+}
+
+func Store(change holder: Holder, source: Cell)
+{
+    holder.Saved = Borrow(source);
+}
+
+export func Main(): i32
+{
+    return 42;
+}

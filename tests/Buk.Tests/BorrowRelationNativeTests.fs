@@ -441,6 +441,39 @@ type BorrowRelationNativeTests() =
         | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
         | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
+    // Names are the first identifier token of a declaration, so a `use` binding is named
+    // by its binding, and a borrowed result kept in a field is a user diagnostic.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``MIR borrow diagnostics name use bindings and stored borrowed results``() =
+        let useBound =
+            "module Main; view struct TestView { Value: i32; } @move_only @must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } } func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { use cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
+
+        let root = Helpers.tempSourcePackage useBound
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal(
+                "'cell' is reset here while 'borrowed', which borrows from it, is still live",
+                diagnostic.Message
+            )
+
+            Assert.Contains("'cell' is declared here", diagnostic.Related |> List.map _.Label)
+
+            Assert.Equal(
+                "'borrowed' borrows from 'cell' until 'cell' is reset; end that use of 'borrowed' before 'cell' is reset",
+                Assert.Single diagnostic.Notes
+            )
+        | result -> failwithf "expected one SEM202 naming the use binding, got %A" result
+
+        let stored =
+            "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } view struct Holder { Saved: TestView; } func Borrow(source: Cell): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Store(change holder: Holder, source: Cell) { holder.Saved = Borrow(source); } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage stored
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
+        | result -> failwithf "expected SEM351 for a stored borrowed result, got %A" result
+
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("reset", "Reset")>]
     [<InlineData("rewind", "Rewind")>]

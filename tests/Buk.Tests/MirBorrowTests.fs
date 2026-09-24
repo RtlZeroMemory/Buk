@@ -15,6 +15,45 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirBorrowTests() =
 
+    // The precedence of a recovery problem does not depend on write order: a user-caused
+    // rule dominates an invariant recorded before or after it.
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``recovery problems let a user rule dominate an invariant in either order``() =
+        let rule =
+            { Rule = BorrowedResultEscape
+              FunctionId = FunctionId.create 1
+              Location = None }
+
+        let fresh () : BorrowRecoveryProblem = { Problem = None; Rule = None }
+
+        let ruleThenInvariant = fresh ()
+        RecoveryProblem.setRule ruleThenInvariant rule "MIR061 user"
+        RecoveryProblem.set ruleThenInvariant (Some "MIR061 invariant")
+        Assert.Equal(Some "MIR061 user", ruleThenInvariant.Problem)
+        Assert.Equal(Some rule, ruleThenInvariant.Rule)
+
+        let ruleThenClear = fresh ()
+        RecoveryProblem.setRule ruleThenClear rule "MIR061 user"
+        RecoveryProblem.set ruleThenClear None
+        Assert.Equal(Some "MIR061 user", ruleThenClear.Problem)
+
+        let invariantThenRule = fresh ()
+        RecoveryProblem.set invariantThenRule (Some "MIR061 invariant")
+        RecoveryProblem.setRule invariantThenRule rule "MIR061 user"
+        Assert.Equal(Some "MIR061 user", invariantThenRule.Problem)
+        Assert.Equal(Some rule, invariantThenRule.Rule)
+
+        let invariantOnly = fresh ()
+        RecoveryProblem.set invariantOnly (Some "MIR061 invariant")
+        RecoveryProblem.set invariantOnly (Some "MIR062 later invariant")
+        Assert.Equal(Some "MIR062 later invariant", invariantOnly.Problem)
+        Assert.Equal(None, invariantOnly.Rule)
+
+        let ruleOnly = fresh ()
+        RecoveryProblem.setRule ruleOnly rule "MIR061 user"
+        Assert.Equal(Some "MIR061 user", ruleOnly.Problem)
+        Assert.Equal(Some rule, ruleOnly.Rule)
+
     [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``indexed mutation independently requires mutable backing in HIR and MIR``() =
         let bound =

@@ -6,7 +6,7 @@
 | Minimum review tier | C (MIR/borrow reporting) |
 | Depends on | the 2026-09-24 reconciliation (DIAG-001 part: path:line:col rendering, expected/found types, cascade suppression, JSON diagnostics) |
 | Unblocks | DIAG-003, VERIFY-CONSOLIDATE-001 (moves the borrow check with its classification), LSP |
-| Decisions | P2, DG1 |
+| Decisions | P2, DG1, DG2 |
 | Profile | stdlib-core |
 | Status | landed |
 
@@ -35,8 +35,9 @@ qualifiers versus generic parameters and the PRJ032 attribution residuals
    no span. MIR admission now returns a `MirRejection` that its producer
    classifies by the rule that fails (decision DG1): borrow conflicts (SEM202),
    suspension crossings (SEM349), unproven crossings (SEM350), borrowed-value
-   escapes (SEM351), fallible Take owner escapes (SEM352) and undeclared
-   parameter invalidation (SEM353) are user diagnostics with exit code 1,
+   escapes (SEM351), fallible Take owner escapes (SEM352) and, as an
+   Unsupported-category limitation (decision DG2), uninferred parameter
+   invalidation (SEM353) are user diagnostics with exit code 1,
    located against the SemanticGeneric source map; every other failure is an
    invariant, reported as an internal compiler error with a bug-report hint
    (exit 5). The string-equality routing is gone, and the classification table

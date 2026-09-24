@@ -92,10 +92,7 @@ type ThreadBoundaryTests() =
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
 
-            Assert.Equal(
-                "'value' is changed here while 'value', which borrows from it, is still live",
-                diagnostic.Message
-            )
+            Assert.Equal("'value' is changed here while a borrow of it is still live", diagnostic.Message)
         | result -> failwithf "expected shared scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "Backend")>]
