@@ -120,6 +120,18 @@ from the coarse anchor to those spans.
     `ThreadBoundaryTests` (`Thread Scope rejects mutation while a shared child is
     live`).
 
+17. **Match-coverage cascades** (split from MODULES-001's final review). Match
+    coverage is recorded only after an arm's value binds, so a failed arm value
+    leaves its pattern uncovered and the match adds a cascading SEM065 (and
+    SEM063 when no arm bound). Record coverage as soon as an arm's pattern binds,
+    whatever its value does, and suppress SEM065 only through an explicit flag
+    that some arm's *pattern* failed, never by counting errors. Regressions:
+    - an unreachable arm plus a missing case reports both SEM062 and SEM065;
+    - a failed arm value plus a separately uncovered case reports the arm's
+      problem (for example SEM017) and SEM065;
+    - a failed arm value on the only arm covering a case reports only the arm's
+      problem.
+
 ## Acceptance
 
 - A file with one syntax error still reports an unrelated type error elsewhere.

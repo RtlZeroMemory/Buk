@@ -13,7 +13,7 @@ point. Rebase onto `origin/main` before landing.
 
 | Lane | Owns (primary paths) | First slices |
 | --- | --- | --- |
-| **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-001 → SYNTAX-ERGO-001 → MODULES-002 → TRY-MARKER-001 → EXEC-ERGO-001 |
+| **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-001 → SYNTAX-ERGO-001 → MODULES-002 → MODULES-003 → TRY-MARKER-001 → EXEC-ERGO-001 |
 | **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → SCALAR-PATTERN-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
 | **S: standard library in Buk** | `lib/`, `std/*.md`, Std corpus tests | TEXT-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 |
 | **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | DIAG-002 → CONFORM-DIAG-001 → DIAG-003 → COMPILER-CACHE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 |
