@@ -1527,10 +1527,13 @@ module internal ProjectionClosure =
                                         let applications = Dictionary<StableKey, GenericFunctionApplication>()
 
                                         // A conformance reached through the closure contributes its
-                                        // contract. A member whose own capsule this bundle emits is
-                                        // reached through that capsule: its body enters this capsule
-                                        // only when this capsule's own definitions reach it. Members
-                                        // without an emitted capsule stay in the closure.
+                                        // contract. A member of a concrete-head conformance whose own
+                                        // capsule this bundle emits is reached through that capsule:
+                                        // its body enters this capsule only when this capsule's own
+                                        // definitions reach it. Members of generic conformances stay:
+                                        // their definitions declare the conformance parameters that
+                                        // the closure's target applications (MapIterator[I, …]) use.
+                                        // Members without an emitted capsule stay as well.
                                         let conformanceMembers = HashSet<StableKey>()
 
                                         let includeDefinition (definition: GenericDefinition) =
@@ -1702,7 +1705,8 @@ module internal ProjectionClosure =
                                                 addReference contract
 
                                                 if
-                                                    not (definitions.ContainsKey bound)
+                                                    conformance.GenericParameters.IsEmpty
+                                                    && not (definitions.ContainsKey bound)
                                                     && emittedCapsuleKeys.Contains bound
                                                 then
                                                     conformanceMembers.Add bound |> ignore
