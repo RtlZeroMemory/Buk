@@ -19,10 +19,13 @@ mistakes read well.
 
 1. **Borrow/MIR errors as user diagnostics.** Today only the exact string
    `"MIR061 conflicting imported boundary relation"` is routed to user
-   diagnostics (`src/Buk.Compiler/CompilerSession.fs:338-341`). Other user
-   errors, such as a lock guard live across `await`, surface as
-   `infrastructure: MIR052 local #N` with exit 2 and no span, and tests lock this
-   in (`tests/Buk.Tests/RuntimeScopeTests.fs:218`). Classify MIR verifier
+   diagnostics (`CompilerSession.InstantiatedMir` in
+   `src/Buk.Compiler/CompilerSession.fs`, with a sibling copy in
+   `compileSourceFreeModules` in `src/Buk.Compiler/SourceFreeCompilation.fs`).
+   Other user errors, such as a lock guard live across `await`, surface as
+   `infrastructure: MIR052 local #N` with exit 2 and no span, and a test locks
+   this in (``lock guard live across await is rejected`` in
+   `tests/Buk.Tests/ThreadCrossingTests.fs`). Classify MIR verifier
    failures into user-caused (reported with source spans, local names and
    witness notes) versus internal (an internal compiler error with a bug-report
    hint). Remove the string-equality routing. Coordinate with
@@ -30,7 +33,8 @@ mistakes read well.
    this slice first with a classification table, and let VERIFY-CONSOLIDATE-001
    move the owner.
 2. **Semantics after syntax errors.** A syntax error currently aborts all
-   semantic analysis (`src/Buk.Semantics/Binding/Binding.fs:56`). Bind the
+   semantic analysis (the `tree.Diagnostics` check at the start of
+   `bindModuleCore` in `src/Buk.Semantics/Binding/Binding.fs`). Bind the
    declarations that parsed cleanly and suppress diagnostics that depend on
    broken regions.
 3. **No internal identities in messages.** Examples are `function#101` in SEM230

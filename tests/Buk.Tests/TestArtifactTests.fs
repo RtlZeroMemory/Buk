@@ -1,8 +1,9 @@
 // What this file is:
 // Tests for the shared test-artifact lifetime helpers. `TestArtifactTests` is one xUnit collection.
 // What it does:
-// Checks the retention setting parser, the stale-root prune (including links it must not follow)
-// and Helpers.withArtifactRoot deletion on success and retention on failure.
+// Checks the retention setting parser, the stale-root prune (including links it must not follow and
+// entries it cannot delete), that the prune runs at most once per process, and
+// Helpers.withArtifactRoot deletion on success and retention on failure.
 // Why and how:
 // Every native suite writes its packages through these helpers, so a prune that followed a link or
 // deleted a fresh root could destroy data or break parallel tests. The cases build small trees in
@@ -90,6 +91,64 @@ type TestArtifactTests() =
             Helpers.pruneArtifactsOlderThan parent Int32.MaxValue now
             Helpers.pruneArtifactsOlderThan (Path.Combine(root, "missing")) 24 now
             Assert.True(Directory.Exists fresh))
+
+    [<Fact>]
+    member _.``artifact prune never throws on an entry it cannot delete``() =
+        Helpers.withArtifactRoot "artifact-prune-locked" (fun root ->
+            let parent = Path.Combine(root, "parent")
+            let blocked = Path.Combine(parent, "blocked")
+            let nested = Path.Combine(blocked, "nested")
+            let sibling = Path.Combine(parent, "sibling")
+            Directory.CreateDirectory nested |> ignore
+            Directory.CreateDirectory sibling |> ignore
+            let held = Path.Combine(nested, "held.obj")
+            File.WriteAllText(held, "held")
+            File.WriteAllText(Path.Combine(sibling, "output.obj"), "stale")
+            let now = DateTime.UtcNow.AddHours 48.0
+
+            // Windows refuses to delete a file open without delete sharing (IOException); other
+            // hosts refuse to enumerate a directory without permissions (UnauthorizedAccessException).
+            // Either way the prune must skip the entry, keep going and return normally.
+            if OperatingSystem.IsWindows() then
+                use _handle = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None)
+                Helpers.pruneArtifactsOlderThan parent 24 now
+                Assert.True(File.Exists held)
+            else
+                File.SetUnixFileMode(nested, UnixFileMode.None)
+
+                try
+                    Helpers.pruneArtifactsOlderThan parent 24 now
+                finally
+                    File.SetUnixFileMode(
+                        nested,
+                        UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+                    )
+
+            Assert.False(Directory.Exists sibling)
+
+            // Once the entry is released, a later prune removes the rest of the stale child.
+            Helpers.pruneArtifactsOlderThan parent 24 now
+            Assert.False(Directory.Exists blocked))
+
+    [<Fact>]
+    member _.``the stale-root prune runs at most once per process``() =
+        // testArtifactRoot forces the one lazy prune before it creates a root, so whichever test
+        // creates this process's first root runs it. Afterwards no root this process creates may be
+        // treated as stale, however old it looks, even when many roots are created concurrently.
+        let first = Helpers.testArtifactRoot "artifact-prune-once"
+
+        try
+            Directory.SetLastWriteTimeUtc(first, DateTime.UtcNow.AddDays -30.0)
+
+            let later =
+                Array.Parallel.init 8 (fun index -> Helpers.testArtifactRoot $"artifact-prune-once-{index}")
+
+            for root in later do
+                Directory.Delete(root, true)
+
+            Assert.True(Directory.Exists first)
+        finally
+            Directory.Delete(first, true)
 
     [<Fact>]
     member _.``withArtifactRoot deletes its root after success and keeps it after an exception``() =

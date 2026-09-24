@@ -8,8 +8,10 @@
 // Thread and Runtime tests are spread over several xUnit classes so their native builds run as
 // parallel collections; one module keeps the manifest shapes and authority grants identical for
 // all of them. buildThread and buildRuntime return the build result, so their roots outlive the
-// call and are left to the artifact prune. The run/emit variants own their root through
-// Helpers.withArtifactRoot and delete it once the exit code or LLVM text has been produced.
+// call and are left to the artifact prune. The run variants own their root through
+// Helpers.withArtifactRoot and take the test's exit-code check, which runs inside the root's
+// lifetime: a wrong exit code fails before deletion and keeps the package for diagnosis. The emit
+// variant returns the LLVM text, which is itself the evidence, and deletes its root.
 namespace Buk.Tests
 
 open System
@@ -20,6 +22,9 @@ open Buk.Project
 open Xunit
 
 module internal RuntimeSupport =
+    /// The usual exit-code check for the run variants: the program must exit with `expected`.
+    let expectExit (expected: int) (actual: int) = Assert.Equal(expected, actual)
+
     let buildThread (name: string) (source: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
@@ -175,8 +180,8 @@ path = "vendor/{objectName}"
         |> _.ExecutablePath
         |> Helpers.run
 
-    let buildAndRunThreadWithNative name source nativeSource =
-        Helpers.withArtifactRoot name (fun root -> buildAndRunThreadWithNativeIn root name source nativeSource)
+    let buildAndRunThreadWithNative name source nativeSource (check: int -> unit) =
+        Helpers.withArtifactRoot name (fun root -> buildAndRunThreadWithNativeIn root name source nativeSource |> check)
 
     let private buildRuntimeIn root name (source: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -205,12 +210,13 @@ path = "vendor/{objectName}"
     let buildRuntime name source =
         buildRuntimeIn (Helpers.testArtifactRoot name) name source
 
-    let buildAndRunRuntime name source =
+    let buildAndRunRuntime name source (check: int -> unit) =
         Helpers.withArtifactRoot name (fun root ->
             buildRuntimeIn root name source
             |> Helpers.get
             |> _.ExecutablePath
-            |> Helpers.run)
+            |> Helpers.run
+            |> check)
 
     let private emitRuntimeLlvmIn root name (source: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -348,5 +354,6 @@ path = "vendor/{objectName}"
         let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
         Helpers.run artifact.ExecutablePath
 
-    let buildAndRunRuntimeWithNative name source nativeSource =
-        Helpers.withArtifactRoot name (fun root -> buildAndRunRuntimeWithNativeIn root name source nativeSource)
+    let buildAndRunRuntimeWithNative name source nativeSource (check: int -> unit) =
+        Helpers.withArtifactRoot name (fun root ->
+            buildAndRunRuntimeWithNativeIn root name source nativeSource |> check)

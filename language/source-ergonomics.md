@@ -38,8 +38,10 @@ earlier named local, and inference never chooses ownership, storage or error pol
 Retain principal local inference and optional deliberate local assertions/public ceilings.
 Equal inferred public facts preserve PublicContractHash; changed guarantees
 must be explained by API diff. Body/codegen dependencies invalidate separately.
-[Value `if` and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
-are ratified (decision D3); production style changes when SYNTAX-ERGO-001 lands.
+Ratified changes ([decisions D3, D4 and D7](../development/decision-log.md#language-decisions))
+cover [value `if` and value blocks](control-patterns.md#conditional-expressions-and-value-blocks),
+the compiler-known derive stage and fallible `Main`. Production style changes
+when the language capability ledger records each as implemented.
 
 ## Non-negotiable power preservation
 
@@ -224,8 +226,9 @@ pattern bindings after an all-exiting body; its `while`, match-guard, compound,
 Generator/yield now has an accepted future [contract](generators.md), separately
 gated from current admission; the other exclusions are unchanged.
 Value `if`, value-position blocks in `if`/`match` branches, `_ = expression;`
-and fallible `Main` are ratified (decisions D3/D7) and become admitted source
-when SYNTAX-ERGO-001 lands. General block-tail values stay rejected.
+and fallible `Main` are ratified design (see the ratified changes above) and
+become admitted source when implemented. General block-tail values stay
+rejected.
 
 ### 2.1 Objective canonical rewrites
 
@@ -503,9 +506,8 @@ conversion chains or changes the one-direct-From failure-propagation law. User t
 to express the same result when the derive facet is implemented.
 
 The compiler-known derive stage (`From`, `Eq`, `Hash`, `Ord`; later `Clone` and
-`Format`) is scheduled in Era 1 as DERIVE-001 (decision D4) rather than after
-general Meta. When user meta lands, it re-expresses these derives and the
-compiler-owned generator is deleted.
+`Format`) does not depend on general Meta. When user meta exists, it
+re-expresses these derives and the compiler-owned generator is deleted.
 
 ## 8. Normal Buk
 
@@ -637,7 +639,7 @@ This reconciliation explicitly rejects:
 - subjective functional-style compiler warnings;
 - removing/depowering HKT, meta, FFI, unsafe, colorless async, or projection.
 
-Value `if` and value blocks in `if`/`match` branches are ratified (D3); the
+Value `if` and value blocks in `if`/`match` branches are ratified design; the
 rejection of universal tail-valued statement blocks above is unchanged.
 
 ## 11. Implementation boundary

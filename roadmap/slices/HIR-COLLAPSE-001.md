@@ -14,7 +14,7 @@
 
 Stop maintaining the bound tree and HIR as parallel structures. Today
 `BoundExpressionKind` and `HirExpressionKind` have the same 44 cases
-(`src/Buk.Semantics/SemanticModel.fs:372`, `src/Buk.Semantics/Hir/HirModel.fs:151`),
+(in `src/Buk.Semantics/SemanticModel.fs` and `src/Buk.Semantics/Hir/HirModel.fs`),
 HIR production is 1.7K lines and HIR verification is about 17K lines.
 
 ## Design gate

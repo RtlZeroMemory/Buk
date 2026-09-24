@@ -7,9 +7,10 @@ Source files use .buk, manifests use buk.toml, resolved locks use buk.lock, and
 materialized interfaces use .bki.
 
 A package is a module graph: every `.buk` file under the package root is a
-member module, with target-specific files selected by the manifest (decision D10,
-implemented by MODULES-001). Until that slice lands, the compiler admits one
-source file per package target.
+member module, with target-specific files selected by the manifest. This is a
+ratified change ([decision D10](../development/decision-log.md#language-decisions));
+until the language capability ledger records it as implemented, the compiler
+admits one source file per package target.
 
     module Accounts.Registration;
 

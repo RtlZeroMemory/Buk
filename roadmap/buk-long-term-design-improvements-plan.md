@@ -51,11 +51,17 @@ nor promote implementation evidence.
 | D07 | Locks acquire through Look, capture explicit stable storage and Discharge, and return rejected ownership | Lock-construction amendment plus existing safety law | [Synchronization](../std/synchronization.md), [ownership](../language/ownership.md) |
 | D08 | Give humans, CLI, editors, and agents one truthful contract/repair service | Existing architecture plus service-contract extension | [Services](../compiler/services-tooling.md), [diagnostics](../compiler/diagnostics.md) |
 | D09 | Bound compiler work and measure small-edit latency | Existing architecture plus resource-budget policy | [Queries](../compiler/query-engine.md), [incrementality](../compiler/incremental-compilation.md) |
-| D10 | Distribute source-free libraries through the existing package route and explicit persistent producer trust | Previously unspecified artifact/trust amendment | [Packages](../language/modules-packages.md), [projection](../compiler/projection-interface.md) |
+| DIST-001 (formerly D10) | Distribute source-free libraries through the existing package route and explicit persistent producer trust | Previously unspecified artifact/trust amendment | [Packages](../language/modules-packages.md), [projection](../compiler/projection-interface.md) |
 | D11 | Complete one real structured-concurrency product before broader runtime power | Sharpen existing acceptance | [Runtime](../std/runtime-async.md), [async](../language/async-execution.md) |
 | D12 | Measure independent human/AI task outcomes and realistic product performance | Evidence-method amendment | [Dogfood](../development/dogfood.md), [benchmarking](../optimization/benchmarking.md) |
 
 All D01–D12 commitments and dependency gates are accepted. D03 ratifies evaluation of the restricted-if candidate; source admission remains conditional on the readability gate in the control owner. No capability state advances from this ratification alone.
+
+Superseded 2026-09-24: these D01–D12 identifiers are not
+[decision log](../development/decision-log.md) IDs. Decision-log D3 withdraws the
+restricted-if readability gate, D9 makes explicit platform authority a designed
+refinement rather than a prerequisite, and this plan's source-free distribution
+item is tracked as DIST-001 (parked by P7).
 
 ## 3. Design choices, code, and rationale
 
@@ -342,7 +348,7 @@ Do not freeze arbitrary millisecond claims without a workload and hardware. Spri
 
 **Why:** the edit/check/repair cycle remains usable as language power and package count grow.
 
-### D10: Source-free libraries that survive a fresh process
+### DIST-001 (formerly D10): Source-free libraries that survive a fresh process
 
 Extend the existing deterministic ZIP packaging writer and canonical loader/resolver. Executable packaging retains its current product meaning. Library transport contains an authenticated inventory of the existing package/semantic/native identities; that inventory is not another package manifest or resolution authority.
 
@@ -510,7 +516,7 @@ and generated-program performance in every claim.
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
 | --- | --- | --- | --- |
-| 6.1 Settle artifact and trust contract | Packages/projection owners, Std native closure mirrors, Project/Projection/Service models. | Ratified D10; 3.1 | One authenticated inventory, exact companion/native closure and trust separation; no new resolver or ambient authority. |
+| 6.1 Settle artifact and trust contract | Packages/projection owners, Std native closure mirrors, Project/Projection/Service models. | Ratified DIST-001 (formerly D10); 3.1 | One authenticated inventory, exact companion/native closure and trust separation; no new resolver or ambient authority. |
 | 6.2 Implement packaging/import | `src/Buk.Project/Project.fs`, Projection/Encoding, `src/Buk.Compiler/Service.fs`, FfiBindgen and Program. | 6.1, 5.2 | Atomic deterministic archives; bounded hostile import; declared files/licenses only; producer-key/cohort/native authorization checks. |
 | 6.3 Fresh-process source-free demonstration | ProjectionTests, FfiTests, NativeTests and TestHelpers; one real consumer fixture. | 6.2 | Producer exits, source unavailable, explicit key pin installed, consumer builds offline locked and runs; clean environment reproduces result. |
 | 6.4 Upgrade and failure recovery | Same owners; README/product guide and API-diff service. | 3.5, 6.3 | Contract-breaking upgrade explained; stale/removed trust and missing native input fail cleanly; interrupted packaging leaves prior valid output intact. |
@@ -702,7 +708,9 @@ baseline-linked API drift and complete failure-site tooling under D08.
 D04 retains explicit resource policy: neither an automatic cleanup tier nor a
 unique-cleanup resource default is accepted. D03's restricted-if human comparison
 is still required. Explicit platform authority is completed without deleting
-effect facts or granting ambient/test-package privileges.
+effect facts or granting ambient/test-package privileges. (Superseded: the
+human comparison is withdrawn by decision-log D3, and platform authority is no
+longer a prerequisite under D9.)
 
 [The roadmap](roadmap.md) now places these amendments in dependency order.
 The sprint numbers above remain thematic groupings, not dispatch instructions.

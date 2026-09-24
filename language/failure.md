@@ -33,16 +33,29 @@ value transfers through propagation without additional caller syntax. Moving
 an error preserves its storage/backing and resource obligations; it does not
 clone payloads, extend their backing, or discharge them implicitly.
 
-**Visible propagation (ratified, decision D1; implemented by TRY-MARKER-001).**
-Every expression whose typed failure propagates out of the current function is
-marked with the prefix `try`. `try` has one meaning: a failure may leave here.
-Its operand is either a failing call, an expression containing failing calls
-(one `try` covers every failing call in its operand), or a `Result` value (the
-existing re-entry form below). A failing call that is neither handled by
-`catch`, materialized by `attempt`, nor covered by `try` is rejected with a
-machine-applicable fix. `try await op` awaits and then propagates. Until
-TRY-MARKER-001 lands, current source propagates without the marker as described
-next.
+**Visible propagation.** Ratified change
+([decision D1](../development/decision-log.md#language-decisions)): every
+expression whose typed failure propagates out of the current function or
+closure body is marked with the prefix `try`. `try` has one meaning: a failure
+may leave here. Its operand is either a failing call, an expression containing
+failing calls (one `try` covers every failing call in its operand), or a
+`Result` value (the existing re-entry form below). A failing call that is
+neither handled by `catch`, materialized by `attempt`, nor covered by `try` is
+rejected with a machine-applicable fix. `try await op` awaits and then
+propagates. The marker obeys these edge rules:
+
+- `try` covers the failure edges of the calls in its operand. It re-enters a
+  `Result` only when its operand has no failure edge. For
+  `f(): Result[A, E1] fails E2`, `try f()` propagates E2 and yields the
+  `Result[A, E1]` value; `try (try f())` also re-enters E1.
+- A `try` whose operand has no failure edge and is not a `Result` value is
+  redundant and receives a canonical-fix warning that removes it.
+- A `try` inside a closure body propagates to that closure's own callable
+  failure contract, never to the enclosing function. The enclosing function
+  observes the failure only where it calls the closure.
+
+Until the language capability ledger records the marker as implemented, current
+source propagates without it as described next.
 
 Compatible calls propagate automatically by identity or exactly one visible
 direct From[E1] for E2 whose selected safe conversion is Direct, infallible,

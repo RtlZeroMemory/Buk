@@ -61,7 +61,9 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
 - Promote a capability `state` in `status/*.json` only with passing evidence
   tests.
 - Update `CONTEXT.md` if the lane's next slice or a "rule that bites" changed.
-- Mark the spec `Status: landed` in the landing commit.
+- Mark the spec `Status: landed` in the reviewed candidate, before `validate`.
+  `land` only fast-forwards `origin/main` to the validated commit; it creates no
+  commit of its own, so the status must already be in the reviewed tree.
 
 ## 5. Review (tiered)
 
@@ -87,7 +89,10 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt path printed by validate>
 - If `land` reports that origin advanced:
   - `git fetch` and `git rebase origin/main`;
   - rerun affected tests;
-  - have reviewers re-acknowledge (only the surfaces the rebase touched);
+  - run `pwsh ./tools/buk.ps1 identity` again: the rebase created a new
+    candidate;
+  - reviewers issue new reports naming the rebased candidate's `treeIdentity`
+    (short, delta-scoped reports are fine), then write a new attestation;
   - validate again.
 
   After rebasing your own `slice/<id>` branch, update its remote copy with

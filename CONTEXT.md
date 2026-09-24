@@ -51,8 +51,8 @@ The semantic core is mature. The ordinary-program surface is not. Missing today:
 | H: harness, tests and tooling | [NIGHTLY-001](roadmap/slices/NIGHTLY-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |
 
-Parked: D10 distribution, BKI-INFERENCE-001, COMPILER-PERF-001 scorecard
-(see the roadmap's "Parked and frozen" table).
+Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001,
+COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).
 
 ## Slice workflow
 
@@ -76,9 +76,10 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
 
 - Review tiers (the harness computes the floor from changed paths):
   - A: docs, tests, roadmap; one reviewer.
-  - B: most compiler and Std code; one reviewer plus a mid-slice pre-review.
-  - C: language semantics, projection/ABI/LLVM/borrow, unsafe Std, harness
-    publication gate; three reviewers.
+  - B: most compiler and Std code, and agent configuration
+    (`.claude/settings.json`); one reviewer plus a mid-slice pre-review.
+  - C: language semantics, projection/ABI/LLVM/borrow, unsafe Std, all of
+    `tools/`; three reviewers.
 - Split a slice that is not clear after two review rounds or twelve hours.
 
 ## Rules that bite

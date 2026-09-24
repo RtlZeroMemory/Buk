@@ -10,14 +10,14 @@
   ],
   "designFreeze": "complete",
   "currentPhase": 8,
-  "currentLane": "advanced-power",
+  "currentLane": "era1-lanes",
   "activeGoal": "ERA1-LANES",
   "rootProfile": "stdlib-core",
   "nextGoal": "L1 MODULES-001; L2 SCALAR-001; S TEXT-001; C DIAG-002; H NIGHTLY-001; F FLAGSHIP-001",
   "blockers": [
     "Ordinary-program gaps (Era 1): single-file packages (MODULES-001); no f32/f64, u64/i8/i16 or character literals (SCALAR-001, FLOAT-001); no number formatting/parsing (TEXT-001, PARSE-001); no HashMap/Arena (RAWSTORAGE-001, HASHMAP-001, ARENA-001); no Buk test framework (TEST-001). See roadmap/roadmap.md.",
     "Runtime (Era 3): RuntimeHost is single-worker; Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization waiter queues, Channel surface, Supervisor/ServiceHandle incomplete; Beacon dogfood absent.",
-    "Distribution: fresh-process source-free distribution (D10) parked until before a public preview; branch codex/d10-source-free-libraries at 4052722 preserved.",
+    "Distribution: fresh-process source-free distribution (DIST-001, formerly \"D10\") parked until before a public preview; branch codex/d10-source-free-libraries at 4052722 preserved.",
     "Platform: Linux native execution is not claimed for most capabilities until LINUX-LANE-001.",
     "Archived blocker history: roadmap/history/project-state-blockers-2026-09-23.md."
   ],

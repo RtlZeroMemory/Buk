@@ -29,7 +29,7 @@ implementation's current output as the specification.
 | Platform/execution | Actual source-present/source-free/native and target claims; ABI values/layout, async/cancellation and controlled race schedules where affected; bounded work, invalidation and determinism. |
 
 Cross this matrix with already-admitted mechanisms the feature can trigger,
-following [cross-system pressure tests](../roadmap/history/goal-authoring.md#cross-system-pressure-test-law).
+following the [cross-system pressure tests](#cross-system-pressure-tests) below.
 Exercise interacting pairs and higher-order combinations where order, state or
 ownership changes the result; isolated happy paths are insufficient. Exhaust
 small finite domains. For large domains use explicit equivalence classes,
@@ -38,6 +38,40 @@ and minimized regressions. Generated tests supplement targeted scenarios.
 Do not activate unrelated unimplemented features or manufacture enormous test
 cross-products without a distinct invariant, but never omit a relevant case to
 save a gate. Unavailable evidence stays explicit and cannot satisfy its claim.
+
+### Cross-system pressure tests
+
+A feature is not vertically complete merely because its isolated syntax/API and
+happy path work. Before publication, the slice inventories every already-admitted
+semantic axis the feature can materially trigger and either tests that
+interaction or records why it is structurally impossible or not applicable.
+Relevant axes include:
+
+```text
+Look / Change / Take and Copy/move retirement
+typed failure, Panic/Trap and fallible-Take disposition
+MustDrop / cleanup / Discharge / StorageReclaim
+allocation and StorageDestination forwarding
+borrow/backing/invalidation/generation/access summaries
+Direct / Selectable / Suspending execution and crossing
+Iterator ownership/lending/residual semantics
+capabilities/effects and unsafe/FFI boundaries
+projection, source-free reconstruction and API diff
+query identity/invalidation and structured explanation/repair
+```
+
+This is a bounded interaction matrix, not a Cartesian test explosion. Test only
+interactions reachable through the feature's contract, and prefer seam-crossing
+compositions that exercise several subsystem boundaries over many redundant
+same-layer examples. A public or generic feature normally needs source-free
+parity; an ownership/resource feature normally needs success, typed-failure and
+Panic/controlled-exit traces; a suspending feature normally needs retained-loan,
+cancellation/drain and crossing negatives; generated code must pass ordinary
+admission rather than generator-only assertions.
+
+Reviewers challenge the interaction inventory. A missing relevant axis is a
+correctness finding, not optional polish: new power must compose through
+existing owners instead of creating a parallel semantic universe.
 
 ## Assertions and negative injection
 

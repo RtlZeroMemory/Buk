@@ -5,7 +5,7 @@
 | Lane | L1 |
 | Minimum review tier | C |
 | Depends on | none |
-| Unblocks | FLAGSHIP-001 (beyond one file), Std package layout, any program over a few hundred lines |
+| Unblocks | FLAGSHIP-001 (beyond one file), QUERY-DRIVER-001 (per-file parsing), Std package layout, any program over a few hundred lines |
 | Decisions | D10, P2 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -18,7 +18,7 @@ member module. Executables and libraries may span any number of files.
 ## Why now
 
 Every package is limited to one source file today:
-`src/Buk.Project/Project.fs:1600-1650` returns
+`loadManifest` in `src/Buk.Project/Project.fs` returns
 `PRJ015 multiple source files require the Phase-4 module/package graph`. The
 flagship application and a readable Std are impossible without this.
 `lib/Std.Runtime/src/runtime.buk` is already 1,241 lines in one file.
@@ -59,7 +59,7 @@ generated sources (Meta).
 
 ## Design notes and known code sites
 
-- `src/Buk.Project/Project.fs:1600-1650` (source-path selection; PRJ012/PRJ015/PRJ021).
+- `loadManifest` in `src/Buk.Project/Project.fs` (source-path selection; PRJ012/PRJ015/PRJ021).
 - `Binding.bindPackageModuleWithWork` binds one module. It needs a package-level
   declaration table spanning modules. Look at how imported packages are resolved
   (`src/Buk.Semantics/Imports/*`) and reuse that resolution path for

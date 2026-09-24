@@ -23,4 +23,6 @@
 - **Long commands.** A full suite takes about 8 min (12 xUnit threads) and S3 a
   little longer; run them in the background and continue other work. Don't poll.
 - **Commits.** End commit messages with the attribution line required by the
-  session. Never force-push. Never skip hooks.
+  session. Never force-push `main` or anyone else's branch; after rebasing your
+  own `slice/<id>` branch, update its remote copy with
+  `git push --force-with-lease` (the command `land` prints). Never skip hooks.

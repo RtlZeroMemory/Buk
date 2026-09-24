@@ -35,7 +35,9 @@ compiler-owner changes. Before an implementation slice, reconcile its precise
 grammar/topic/Std/diagnostic/projection owners together, record the finite
 contract, and implement it. Resolve ordinary details autonomously within these
 bounds; a reviewed contract sub-publication does not complete an implementation
-outcome. Preserve unrelated freezes and the restricted-if human gate.
+outcome. Preserve unrelated freezes and the restricted-if human gate (the
+latter superseded by decision D3 in the
+[decision log](../development/decision-log.md)).
 
 Do not add a universal cast, new stack collection, implicit allocator, generic
 TryFrom framework without a consumer, standalone lambda inference, bound method

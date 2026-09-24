@@ -20,7 +20,7 @@ following the direct-sink design in `std/formatting.md`
 
 Std cannot turn an integer into text. `Output.WriteBoolean` is the only typed
 printer, and Weave prints node ids with an 8-way `if` ladder
-(`dogfood/Weave/src/main.buk:210-220`).
+(`WriteNode` in `dogfood/Weave/src/main.buk`).
 
 ## Scope (Buk code in `lib/`, no compiler change expected)
 

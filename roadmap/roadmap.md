@@ -24,10 +24,12 @@ to `origin/main`:
 - harness: git-aware enumeration, incremental `build` (`build -Full` for the
   authoritative rebuild), `clean`, tiered-only review, branch/PR slice flow
   (`slice-start`, `slice-pr`, `land`), `test -Affected`, `context`, `help`,
-  concurrent S3 checks, four profiles instead of seventeen, and consolidation
-  from 4,848 to 3,190 lines (the retired `sync`, `stale-contracts`,
+  concurrent S3 checks, four profiles instead of seventeen, and a harness of
+  about 3,190 lines after adding these commands (origin/main before the
+  reconciliation: 3,207 lines; the 4,848-line figure was an intermediate state
+  of the reconciliation branch). The retired `sync`, `stale-contracts`,
   `design-reference-integrity` and thin `bukc` wrappers are gone; link checks
-  run inside `truth`);
+  run inside `truth`;
 - tests: rebalanced xUnit collections, artifact retention, file-based corpus
   runner (`tests/corpus/`);
 - compiler: human diagnostics (`path:line:col` with source excerpts, JSON
@@ -37,8 +39,10 @@ to `origin/main`:
   fixed), resolve-before-intrinsic dispatch (user methods named `Nullable`,
   `IsNotNull`… no longer hijacked), relaxed numeric-literal policy (D5), a
   pipe-deadlock fix for child processes, opt-in LLVM verify-each, and an
-  in-process library compilation memo (repeat builds of Rift in one process:
-  about 8–9 s → 2.5–3 s).
+  in-process library compilation memo (repeated Rift builds in one process:
+  about 8–9 s → 2.5–3 s; conditions and the other
+  [measurements](history/reconciliation-2026-09-24-measurements.md) are recorded
+  separately).
 
 DIAG-001 (the first diagnostics step) is therefore complete; DIAG-002 carries
 the remaining diagnostics work.
@@ -60,12 +64,17 @@ ownership and the slice lifecycle.
 | **H: harness, tests, tooling** | [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
 | **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |
 
-Cross-lane prerequisites (the rest of each lane is independent):
+Cross-lane prerequisites (the rest of each lane is independent). This table is
+the single owner of cross-lane ordering: each spec's "Depends on" field must
+agree with it, and a change to a cross-lane prerequisite updates this table and
+the affected specs together.
 
 | Slice | Waits for |
 | --- | --- |
 | FLOAT-001 | SCALAR-001 |
 | INTERP-001 | TEXT-001 |
+| STRING-001 | SCALAR-001 (`Rune`) |
+| ERROR-COMPOSE-001 | ITER-ADAPT-001 (adapter consumers) |
 | HASH-001 | SCALAR-001, DERIVE-001 |
 | RAWSTORAGE-001 | SCALAR-001 |
 | HASHMAP-001 | RAWSTORAGE-001, HASH-001, DERIVE-001 |
@@ -85,8 +94,8 @@ Cross-lane prerequisites (the rest of each lane is independent):
   in synchronous code, or `const One = 1`.
 - **Era 2: product core.** Minimal LSP, `explain` service with failure sites,
   JSON parse/serialize, Process/Environment/Path completion, generators
-  (CORE-GENERATOR-001), Linux parity, then D10 distribution before a first
-  public preview.
+  (CORE-GENERATOR-001), Linux parity, then DIST-001 (source-free distribution,
+  formerly "D10") before a first public preview.
 - **Era 3: runtime and concurrency.** Waiter queues, multi-worker runtime,
   Operation/Select/Channel, retire trusted runtime bridges, Beacon. Driven by
   flagship needs.
@@ -98,7 +107,7 @@ Cross-lane prerequisites (the rest of each lane is independent):
 
 | Item | Disposition |
 | --- | --- |
-| D10 source-free distribution | Parked (P7). Reviewed branch `codex/d10-source-free-libraries` (4052722) preserved; integrate in Era 2 before a public preview. |
+| DIST-001 source-free distribution (formerly "D10") | Parked (P7). Reviewed branch `codex/d10-source-free-libraries` (4052722) preserved; integrate in Era 2 before a public preview. |
 | BKI-INFERENCE-001 | Frozen (P4) until the flagship needs lending/opaque precision. The failure-site service part moves to DIAG-002/Era 2. |
 | COMPILER-PERF-001 | Its all-or-nothing scorecard is retired (P8); partial wins are salvaged by REF-ASSEMBLY-001 and TEST-PROJECT-SPLIT-001. |
 | OPT-GEN-002…008, LTO/PGO, SIMD | Era 4, gated on named flagship workloads. |
@@ -110,6 +119,12 @@ The superseded 23 September order is preserved in
 [history/roadmap-order-2026-09-23.md](history/roadmap-order-2026-09-23.md).
 
 ## Historical execution baseline — 9 September 2026
+
+Everything from here to the end of this document is historical context. Where it
+conflicts with the current order above or the
+[decision log](../development/decision-log.md), those win: in particular the
+restricted-if human gate is superseded by D3, and `semantic-panic-trap` and the
+other retired validation profiles are no longer admitted.
 
 Verified origin/main: `64e8614923fe23a92f89d15e39a8858af23ef13c`. **CORE-ARCH-001 is complete**, including Batch C `95206bae` and the unused-binding cleanup. [Post-refactor reconciliation](history/strategic-reconciliation-64e8614.md) records code findings, independently checked receipts and remaining limits. The retained C and cleanup gates each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks, zero skips, and native exit 42. This is retained Windows evidence, not fresh Linux/fresh-process qualification or proof that deferred features were implemented.
 
@@ -151,12 +166,12 @@ Map/Collect target-error experiment, then resource/lending support. Existing
 product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/admission criteria precede widening task
 2.4. Under the owner's current deferred-combined policy, author comparison is
 recorded honestly and independent readability review remains deferred. This is
-separate from restricted-if's human gate. The current order above inserts S12's name-first migration and S13's
+separate from restricted-if's human gate (superseded by D3). The current order above inserts S12's name-first migration and S13's
 callable-relation prerequisite and sequences the accepted design amendments.
 
 Source-free artifact/trust/import and fresh-process upgrade qualification require stable identity, bounded decoding/authentication and actual fresh-process consumers. CORE-QUERY-001 limits move before an actual consumer that needs them; measured optimization and full editor tooling do not block unrelated sequential work. Then complete native synchronization/Once, structured Runtime, Channel and Beacon in the accepted dependency order. CORE-ERASURE-001 gates the first consumer needing owned/advanced/suspending erasure; finish that consumer's complete prerequisite without blocking unrelated work on all erasure breadth.
 
-Restricted-if keeps its human-evidence gate. General const/meta/derive, typed JSON/Smart FFI, advanced breadth and independent product qualification retain their frozen dependencies. No absent human cohort or future Runtime API blocks an independently eligible authorized slice.
+Restricted-if keeps its human-evidence gate (superseded by D3). General const/meta/derive, typed JSON/Smart FFI, advanced breadth and independent product qualification retain their frozen dependencies. No absent human cohort or future Runtime API blocks an independently eligible authorized slice.
 
 ### Principal closure lane
 
@@ -185,7 +200,8 @@ Use actual OwnedArray initializer and SmallList.Drain callbacks as native
 acceptance; migrate only when the new spelling is executable. Equivalent
 explicit/inferred forms must agree in normalized IR, projected generic capsules,
 public hashes and native behavior. Explanations expose the real demand origin;
-canonical fixes preserve deliberate pinning. Use `semantic-panic-trap` with
+canonical fixes preserve deliberate pinning. Use `semantic-panic-trap` (historical;
+that profile is retired, see the current profiles) with
 required projection/borrow/native lanes; add actual concurrency execution when
 claiming concurrency acceptance. A sequential closure slice need not wait for
 unfinished runtime APIs, but Beacon requires the full relevant closure matrix.
@@ -309,7 +325,7 @@ contract, member-owner and symbol checks remain active. This is bounded comparis
 parity, not completion of library artifact transport/trust or a fresh compiler
 process qualification. Derivation, new numeric widths, payload-case inference,
 resource-prefix closure, runtime obligations and the restricted-if human gate
-remain separate.
+(superseded by D3) remain separate.
 
 `CORE-RESOURCE-001` implements the bounded SmallList/OwnedArray resource Set
 replacement/rejection boundary; its publication profile is `semantic-panic-trap`.

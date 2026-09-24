@@ -138,10 +138,13 @@ projects suspension only while waiting and never hides a BlockingExecutor.
 
 ## Platform authority completion
 
-CORE-PLATFORM-AUTHORITY-001 accepts completion of explicit OS authority before
-new platform/Runtime IO breadth. Authority values permit operations; inferred
-effects describe operations that may occur. Both remain projected and checked.
-No capability keyword or uses/effect family is removed by this amendment.
+Explicit OS authority is a designed refinement of platform access, not a
+prerequisite for Std platform or Runtime IO work
+([decision D9](../development/decision-log.md#language-decisions)). Until it is
+implemented, Std platform operations are reached through explicit calls and no
+hidden service. Under the refinement, authority values permit operations;
+inferred effects describe operations that may occur. Both remain projected and
+checked. No capability keyword or uses/effect family is removed by it.
 
 Use one authenticated platform root at executable entry and least-authority
 values passed as ordinary arguments or existing lexical using parameters.
@@ -150,9 +153,10 @@ ordinary lexical forwarding. There is no new local using binding, member-path
 candidate search, ambient context or call-site using syntax. Existing handle
 authority is accounted for rather than repeatedly requested without a purpose.
 
-Migrate actual Platform APIs and their Windows/Linux/root/foreign authority
-evidence atomically within the delivery lane. Resolved-graph FFI permission and
-audited effect translation remain necessary. Withholding a named capability
-alone is not a sandbox for untrusted native code or code holding other handles.
+Implementing the refinement migrates the actual Platform APIs and their
+Windows/Linux/root/foreign authority evidence atomically. Resolved-graph FFI
+permission and audited effect translation remain necessary. Withholding a named
+capability alone is not a sandbox for untrusted native code or code holding
+other handles.
 Test doubles use ordinary nominal interfaces and authorized factories; test
 package kind does not unlock private constructors.

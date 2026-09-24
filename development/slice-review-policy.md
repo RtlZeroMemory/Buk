@@ -10,16 +10,17 @@ remain history and cannot be published.
 
 | Tier | When (computed from changed paths) | Required reviews |
 | --- | --- | --- |
-| **C** | Any path under `language/`, `std/`, `src/Buk.Semantics/Projection/`, `src/Buk.Semantics/Imports/`, `src/Buk.Codegen/`, `src/Buk.Backend.Llvm/`, `src/Buk.Mir/` borrow/relations/async/admission owners, `lib/Std.Sys.*`, `status/compiler-primitives.json`, `tools/harness-state.ps1`, `development/agent-workflow-profiles.json` | Three distinct reviewers on distinct surfaces |
-| **B** | Everything that is neither A nor C (most compiler and Std changes, `tools/buk.ps1`) | One final reviewer **plus** a mid-slice adversarial pre-review (`preReview`) |
-| **A** | Only Markdown outside `language/`/`std/`, `tests/`, `roadmap/`, capability/project/architecture ledgers, `.claude/`, `CONTEXT.md` | One reviewer |
+| **C** | Any path under `language/`, `std/`, `src/Buk.Semantics/Projection/`, `src/Buk.Semantics/Imports/`, `src/Buk.Codegen/`, `src/Buk.Backend.Llvm/`, `src/Buk.Mir/` borrow/relations/async/admission owners, `lib/Std.Sys.*`, `status/compiler-primitives.json`, any path under `tools/`, `development/agent-workflow-profiles.json` | Three distinct reviewers on distinct surfaces |
+| **B** | Everything that is neither A nor C (most compiler and Std changes, agent configuration such as `.claude/settings.json`) | One final reviewer **plus** a mid-slice adversarial pre-review (`preReview`) |
+| **A** | Only Markdown outside `language/`/`std/`, `tests/`, `roadmap/`, capability/project/architecture ledgers, `CONTEXT.md` | One reviewer |
 
 The exact patterns live in `Get-ReviewTier` in `tools/harness-state.ps1`. That
 function is the single owner. Change the patterns there and in this table
 together. C paths match case-insensitively, so a spelling variant cannot lower
 the tier. A requires every changed path to qualify, matched case-sensitively: a
-`.md` file outside `language/` and `std/`, or a path under `tests/`, `roadmap/`
-or `.claude/`, or one of `status/project-state.json`,
+`.md` file outside `language/` and `std/` (so `.claude/` Markdown such as skills
+stays A), or a path under `tests/` or `roadmap/`, or one of
+`status/project-state.json`,
 `status/language-capabilities.json`, `status/stdlib-capabilities.json`,
 `status/compiler-architecture.json` and `CONTEXT.md`. The MIR owners are the
 files whose names start with `MirBorrow`, `Relations`, `MirRelationInference`,
@@ -59,8 +60,10 @@ Collectively the reports cover `correctness` and `architecture`, plus
 and `harness` when `tools/` or the workflow/validation policies change.
 
 Each report:
-- names its reviewer (real model and agent), the candidate identity, its scope,
-  the invariants checked and the commands run;
+- names its reviewer (real model and agent), the candidate tree identity it
+  reviewed (`treeIdentity` from `identity`), its scope, the invariants checked
+  and the commands run. A fix or rebase creates a new candidate; the recheck is a
+  new report, possibly scoped to the delta, that names the new tree identity;
 - gives each finding a location, impact, expected versus actual behavior, a
   reproduction or exact argument, the owner to fix and the missing regression;
 - treats finding no defect as a valid result, but never counts an unperformed
@@ -106,9 +109,14 @@ unless:
 - `baseIdentity`, `trackedContentDigest` and `treeIdentity` equal the candidate
   (`identity` prints them) and `goal` is nonempty;
 - `paths` lists exactly the changed paths (no more, no fewer);
-- `tier` is the string `A`, `B` or `C` and not below the computed tier;
+- `tier` is exactly the string `A`, `B` or `C` (compared ordinally) and not
+  below the computed tier;
 - `reviews[]` has at least 1 (A, B) or 3 (C) entries with that many distinct
-  `reviewer` names;
+  `reviewer` names. Each `reviewer` is one string without control or format
+  characters, and the names must be distinct ignoring case;
+- all reviewer names, lenses, verdicts and paths are compared ordinally, so
+  invisible characters such as U+00AD or U+200B count as characters;
+- each final report file contains the candidate's full `treeIdentity`;
 - tier B has `preReview { reviewer, report }` with a nonempty report. A
   `preReview` on tier A or C is optional and checked the same way when present;
 - the reviews' lenses together include `correctness` and `architecture`, plus

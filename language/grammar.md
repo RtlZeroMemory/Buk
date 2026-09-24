@@ -4,9 +4,10 @@ This document owns the normative syntactic skeleton. Lexical token details,
 precedence, and recovery are compiler-owned refinements that cannot admit a
 shape outside these productions. Semantic restrictions belong to topic owners.
 
-[Conditional expressions and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
-are ratified (decision D3) and scheduled as SYNTAX-ERGO-001. Their productions
-are added below when that slice lands; until then the grammar is unchanged.
+Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
+[conditional expressions and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
+are ratified design. Their productions join the baseline below when they are
+implemented; until then the grammar is unchanged.
 
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
@@ -385,8 +386,9 @@ the bounded [static representation rule](generics-interfaces.md#named-opaque-sta
 These later forms use S12's named-slot grammar without expanding S12's scope.
 
 Each implementation updates the baseline productions, parser tests, normalized
-contracts, diagnostics and source-free/native acceptance together. Restricted
-value-if remains outside admitted grammar until its separate human gate passes.
+contracts, diagnostics and source-free/native acceptance together. Value `if`
+and value-position blocks follow the ratified conditional-expression rules
+referenced at the top of this document; no other gate applies to them.
 No local using declaration or general tail-expression block is added.
 
 ## Name-first declaration target

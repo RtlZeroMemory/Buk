@@ -29,16 +29,20 @@ Safe Buk guarantees:
 - typed deterministic metaprogramming over stable semantic views, with no host
   plugins, token substitution, or ambient compile-time authority.
 
+Ratified changes ([decisions D1 and D9](../development/decision-log.md#language-decisions))
+refine two of these guarantees.
+
 "No hidden ambient service" means no service is reached implicitly. Std
 platform operations such as files, console and processes are reached through
 explicit calls; capability-scoped platform authority is a designed refinement,
-not a prerequisite for Std IO (decision D9). `System` is the process-root
-allocator value handed to a `Main` that declares `in storage: Allocator`; it is
-never a hidden fallback.
+not a prerequisite for Std IO. `System` is the process-root allocator value
+handed to a `Main` that declares `in storage: Allocator`; it is never a hidden
+fallback.
 
 Every effect that changes control or ownership is visible at its use site:
-`change`, `take`, `await`, and, once TRY-MARKER-001 lands, `try` for
-propagated typed failure (decision D1).
+`change`, `take`, `await`, and `try` for propagated typed failure. The `try`
+marker is ratified design; until the language capability ledger records it as
+implemented, typed failure propagates without it.
 
 The canonical declaration shape is:
 
