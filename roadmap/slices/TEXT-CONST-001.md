@@ -51,6 +51,10 @@ module-qualified identities in `.bki`.
 - Empty, ASCII, escaped and non-ASCII literals yield their exact bytes in a
   module constant and an inherent constant; repeated calls observe stable
   backing after stack reuse.
+- An inherent literal constant on a generic nominal owner resolves through
+  valid applied types and type aliases, retaining the nominal owner/member
+  identity and exact bytes in a source-free consumer. Invalid applications and
+  inaccessible owners or members receive user diagnostics.
 - A source-free consumer reads an exported constant with the same bytes and
   owner; a private or internal constant cannot be accessed outside its scope.
 - A nonliteral initializer (including concatenation or a call) and a string
@@ -60,8 +64,9 @@ module-qualified identities in `.bki`.
 
 ## Tests
 
-Corpus run/fail cases for each admission and rejection; source-free native
-consumer and static-backing regression.
+Corpus run/fail cases for each admission and rejection, including a generic
+inherent owner through an applied type and alias; source-free native consumer
+for that owner and a static-backing regression.
 
 ## Std use
 
