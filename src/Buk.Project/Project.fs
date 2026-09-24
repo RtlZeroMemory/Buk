@@ -1675,7 +1675,9 @@ module Loader =
                                                            |> List.map (fun (input: ResolvedNativeInput) ->
                                                                $"{input.Id}={ContentHash.value input.Identity}")
                                                            |> String.concat ","
-                                                           nativeOrder |> sprintf "%A"
+                                                           nativeOrder
+                                                           |> StructuralFingerprint.ofValue
+                                                           |> ContentHash.value
                                                            runtimePayloads
                                                            |> List.map (fun (payload: ResolvedRuntimePayload) ->
                                                                $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")

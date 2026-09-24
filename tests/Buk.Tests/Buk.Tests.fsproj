@@ -31,6 +31,7 @@
     <Compile Include="NumericPolicyTests.fs" />
     <Compile Include="SourceSyntaxTests.fs" />
     <Compile Include="PackageTests.fs" />
+    <Compile Include="CompilerCliTests.fs" />
     <Compile Include="BlockClosureTests.fs" />
     <Compile Include="GenericCallbackContextTests.fs" />
     <Compile Include="ClosureContextTests.fs" />
@@ -80,6 +81,7 @@
     <Compile Include="RuntimeConfigTests.fs" />
     <Compile Include="RuntimeCancellationTests.fs" />
     <Compile Include="QueryTests.fs" />
+    <Compile Include="StructuralFingerprintTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
     <Compile Include="FiniteScalarNativeTests.fs" />
     <Compile Include="NativeAdmissionTests.fs" />

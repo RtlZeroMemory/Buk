@@ -13,6 +13,7 @@
     <PackageReference Include="FSharp.Core" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="ChildProcess.fs" />
     <Compile Include="ServiceModel.fs" />
     <Compile Include="FfiBindgen.fs" />
     <Compile Include="SemanticServices.fs" />
@@ -28,6 +29,7 @@
     <Compile Include="NativeBuild.fs" />
     <Compile Include="SemanticOperations.fs" />
     <Compile Include="Service.fs" />
+    <Compile Include="CommandLine.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 </Project>

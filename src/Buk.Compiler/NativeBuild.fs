@@ -4,6 +4,8 @@
 // Native build, package, archive and opt-in nested timing of that path.
 // Why and how:
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
+// A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
+// Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
 namespace Buk.Compiler
 
@@ -114,11 +116,19 @@ module internal NativeBuild =
                                     (Text.bytes session.Snapshot.EntrySource)
                                     imports
                         ))
-                    |> Result.mapError sourceFreeFailure
+                    |> Result.mapError (
+                        sourceFreeFailure
+                        >> function
+                            | UserDiagnostics diagnostics ->
+                                UserDiagnostics(
+                                    FfiBindgen.explainMissingAuthority session.Snapshot session.Snapshot diagnostics
+                                )
+                            | failure -> failure
+                    )
                     |> Result.bind (fun compilation ->
                         let dependencyObjects =
                             compiled.Values
-                            |> Seq.map (fun (_, objectPath, _, _) -> objectPath)
+                            |> Seq.map (fun (_, objectPath, _) -> objectPath)
                             |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                             |> Seq.toList
 
@@ -177,9 +187,6 @@ module internal NativeBuild =
                             |> Result.bind (fun verifiedPlan ->
                                 let plan = LinkPlan.value verifiedPlan
                                 let start = ProcessStartInfo(plan.LinkerPath)
-                                start.UseShellExecute <- false
-                                start.RedirectStandardOutput <- true
-                                start.RedirectStandardError <- true
 
                                 for argument in plan.Arguments do
                                     start.ArgumentList.Add argument
@@ -187,15 +194,12 @@ module internal NativeBuild =
                                 work.Queries.Measure(
                                     "link-execute",
                                     fun () ->
-                                        use childProcess = Process.Start start
-                                        let standardOutput = childProcess.StandardOutput.ReadToEnd()
-                                        let standardError = childProcess.StandardError.ReadToEnd()
-                                        childProcess.WaitForExit()
+                                        let linked = ChildProcess.run start
 
-                                        if childProcess.ExitCode <> 0 then
+                                        if linked.ExitCode <> 0 then
                                             Error(
                                                 InfrastructureFailure
-                                                    $"LNK006 linker failed ({childProcess.ExitCode}): {standardOutput}{standardError}"
+                                                    $"LNK006 linker failed ({linked.ExitCode}): {linked.StandardOutput}{linked.StandardError}"
                                             )
                                         else
                                             Ok()
@@ -476,21 +480,15 @@ module internal NativeBuild =
                 let start =
                     ProcessStartInfo(
                         artifact.ExecutablePath,
-                        UseShellExecute = false,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
                         WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
                     )
 
                 let runtimeWall = Stopwatch.StartNew()
-                use child = Process.Start start
-                child.StandardOutput.ReadToEnd() |> ignore
-                child.StandardError.ReadToEnd() |> ignore
-                child.WaitForExit()
+                let child = ChildProcess.run start
                 runtimeWall.Stop()
                 observedExitCode <- Some child.ExitCode
                 observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
-                observedRuntimeProcessCpuMilliseconds <- Some child.TotalProcessorTime.TotalMilliseconds
+                observedRuntimeProcessCpuMilliseconds <- Some child.ProcessorTime.TotalMilliseconds
                 correctnessIdentity <- $"exit:{child.ExitCode}"
                 write "ok" "" artifact.CodegenIdentity (Some queries)
                 Ok artifact.ExecutablePath

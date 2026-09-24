@@ -5,6 +5,7 @@
 // Why and how:
 // A build-local dictionary owns compiled libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
 // Measurement spans name repeated HIR, ABI, parse and projection work. Leaf emission reuses admitted HIR; dependent emission reuses the source-free CodegenUnit. Public raw-input admission is unchanged.
+// A library's diagnostics index its own entry source, so its compile failure carries that source (PackageDiagnostics).
 namespace Buk.Compiler
 
 open System
@@ -561,8 +562,7 @@ module internal PackageCompilation =
                                                 cohort
                                                 bundlePath
                                                 (SemanticContext.create ())
-                                            |> Result.map (fun dependency ->
-                                                dependency, objectPath, mir, bound.UsizeRangeStartZeros))))))))))
+                                            |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
 
     let importedDeclarations
         work
@@ -865,11 +865,7 @@ module internal PackageCompilation =
                                     cohort
                                     bundlePath
                                     (SemanticContext.create ())
-                                |> Result.map (fun projected ->
-                                    projected,
-                                    objectPath,
-                                    compilation.Mir,
-                                    compilation.Bound.UsizeRangeStartZeros)))))))
+                                |> Result.map (fun projected -> projected, objectPath, compilation.Mir)))))))
 
     let libraryCompiler work (root: WorkspaceSnapshot) staging =
         let cohort = projectionCohort
@@ -880,7 +876,7 @@ module internal PackageCompilation =
         // This build-local cache publishes only completed artifacts, so recursion
         // shares a dependency once without serving a partially compiled library.
         let compiled =
-            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady * TextRange list>(
+            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
                 if OperatingSystem.IsWindows() then
                     StringComparer.OrdinalIgnoreCase
                 else
@@ -903,7 +899,7 @@ module internal PackageCompilation =
                                 Catalog = ImportedTypeCatalog.withContext context dependency.Catalog })
                     )
                 | (_, snapshot: WorkspaceSnapshot) :: rest ->
-                    let bundlePath, _, _, _ = compiled[snapshot.ManifestPath]
+                    let bundlePath, _, _ = compiled[snapshot.ManifestPath]
 
                     StableKey.create snapshot.Manifest.Name
                     |> Result.mapError InfrastructureFailure
@@ -930,9 +926,21 @@ module internal PackageCompilation =
                     | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
                     | dependencies ->
                         loadDirectDependencies dependencies
-                        |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot))
-                |> Result.map (fun (_, objectPath, mir, zeros) ->
-                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir, zeros
+                        |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
+                    // This library's file ids index its own entry source, not the request
+                    // root's. Attribute its diagnostics here (or the authority gap that caused
+                    // them); failures of its dependencies were already attributed by their
+                    // own compileDependency call.
+                    |> Result.mapError (function
+                        | UserDiagnostics diagnostics ->
+                            let source: DiagnosticSource =
+                                { SourceFile = snapshot.EntryPath
+                                  Content = snapshot.EntrySource }
+
+                            PackageDiagnostics(source, FfiBindgen.explainMissingAuthority root snapshot diagnostics)
+                        | failure -> failure))
+                |> Result.map (fun (_, objectPath, mir) ->
+                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
                     compiled.Add(snapshot.ManifestPath, artifact)
                     artifact)
 

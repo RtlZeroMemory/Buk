@@ -30,7 +30,8 @@ module internal NumericPolicyService =
 
     let numericPolicyFailure =
         function
-        | UserDiagnostics diagnostics ->
+        | UserDiagnostics diagnostics
+        | PackageDiagnostics(_, diagnostics) ->
             diagnostics
             |> Diagnostics.order
             |> List.map Diagnostics.render
@@ -368,7 +369,6 @@ module internal NumericPolicyService =
                         let qualifications = ResizeArray<NumericPolicyQualificationV1>()
                         let qualified = HashSet<string>(pathComparer)
                         let mutable terminalFailure = None
-                        let mutable files = files
 
                         let matchesInventory snapshot =
                             let visited = HashSet<string * ContentHash>()
@@ -443,7 +443,7 @@ module internal NumericPolicyService =
                                                             libraryCompiler work snapshot staging
 
                                                         compileLibrary snapshot
-                                                        |> Result.bind (fun (_, _, _, zeros) ->
+                                                        |> Result.bind (fun _ ->
                                                             cancellation.ThrowIfCancellationRequested()
 
                                                             numericPolicyAuthority cancellation limits snapshot
@@ -452,7 +452,7 @@ module internal NumericPolicyService =
                                                                     current = (inputs.AuthorityInputs,
                                                                                inputs.AuthorityState)
                                                                 then
-                                                                    Ok zeros
+                                                                    Ok()
                                                                 else
                                                                     Error(
                                                                         InfrastructureFailure
@@ -470,34 +470,21 @@ module internal NumericPolicyService =
                                             inputs.Source
                                             |> Option.iter (fun source -> qualified.Add source.Path |> ignore)
 
-                                            match validation, inputs.Source with
-                                            | Ok zeros, Some source ->
-                                                files <-
-                                                    files
-                                                    |> List.map (fun file ->
-                                                        if pathComparer.Equals(file.Path, source.Path) then
-                                                            { file with
-                                                                Diagnostics =
-                                                                    file.Diagnostics
-                                                                    |> NumericPolicy.exemptSemanticStructuralZeros
-                                                                        zeros }
-                                                        else
-                                                            file)
-                                            | _ -> ()
-
                                         qualifications.Add
                                             { inputs with
                                                 Passed = Result.isOk validation
                                                 FailureKind =
                                                     match validation with
                                                     | Ok _ -> None
-                                                    | Error(UserDiagnostics _) -> Some "diagnostics"
+                                                    | Error(UserDiagnostics _)
+                                                    | Error(PackageDiagnostics _) -> Some "diagnostics"
                                                     | Error(InfrastructureFailure _) -> Some "infrastructure"
                                                     | Error CompilationCancelled -> Some "cancelled"
                                                     | Error(CompilationCapacity _) -> Some "capacity"
                                                 Diagnostics =
                                                     match validation with
-                                                    | Error(UserDiagnostics problems) ->
+                                                    | Error(UserDiagnostics problems)
+                                                    | Error(PackageDiagnostics(_, problems)) ->
                                                         problems
                                                         |> Diagnostics.order
                                                         |> List.map SemanticServices.semanticDiagnostic

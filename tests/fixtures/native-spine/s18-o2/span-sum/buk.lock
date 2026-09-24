@@ -11,7 +11,7 @@
       "manifest": "../../../../../lib/Std.Kernel/buk.toml",
       "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
       "sourceHash": "732276f72a1ddf60bff9ab3802a02a232cee8687ff6f385920efcf0fe8de7f94",
-      "identity": "f2499ef9c9bb43638d8acd8464da4134aac589d48c542ce213087072d6c9834e",
+      "identity": "ecd6d91f28ccf18e2df5440645251b206551e9eba5c7bde5672b407e895147b9",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -24,7 +24,7 @@
       "manifest": "../process-input/buk.toml",
       "manifestHash": "82706671c83abdc96c98abc9d9b9d55839fd36955458a0eab2f2ac0ba8a75c00",
       "sourceHash": "2a2980c10eae6fd18da30430e53bdd7533368bb7e571d2793c983d0baf178c59",
-      "identity": "a54cda4092ad221a5a3de48ef4a529f71da5b924afeca4cc79f175009111027c",
+      "identity": "d9f6ed4f75d1e860205be80650edd2b40ac8f9cfd701e91bc4c0b291063d7577",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -37,19 +37,19 @@
       "manifest": "buk.toml",
       "manifestHash": "bbc11ea4879d7db5b367513e95b0d38507e43031156eb8ec9c4c61dca56eafac",
       "sourceHash": "de26df8734778c7401111fff2f73d5c21dc7e5b7ba72c3fd0300e08d88150886",
-      "identity": "247b4c39600a77333a8d39b4359f379caf3f95f3fa80abf0c17ace325f666924",
+      "identity": "dc98b074dff819a8971ef62c79182d5c1f478ff774450046db417cede8e702a7",
       "dependencies": [
         {
           "alias": "input",
           "name": "s18-process-input",
           "version": "0.0.0",
-          "identity": "a54cda4092ad221a5a3de48ef4a529f71da5b924afeca4cc79f175009111027c"
+          "identity": "d9f6ed4f75d1e860205be80650edd2b40ac8f9cfd701e91bc4c0b291063d7577"
         },
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
           "version": "0.1.0",
-          "identity": "f2499ef9c9bb43638d8acd8464da4134aac589d48c542ce213087072d6c9834e"
+          "identity": "ecd6d91f28ccf18e2df5440645251b206551e9eba5c7bde5672b407e895147b9"
         }
       ],
       "nativeInputs": [],

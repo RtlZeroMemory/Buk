@@ -64,7 +64,8 @@ module internal CompilationHost =
 
     let consumerFailure =
         function
-        | UserDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
+        | UserDiagnostics diagnostics
+        | PackageDiagnostics(_, diagnostics) -> ConsumerDiagnostics diagnostics
         | InfrastructureFailure message -> ConsumerVerification message
         | CompilationCancelled -> ConsumerCancelled
         | CompilationCapacity capacity -> ConsumerCapacity capacity
@@ -123,15 +124,10 @@ module internal CompilationHost =
         let start =
             ProcessStartInfo((if windows then "where.exe" else "which"), (if windows then "lld-link.exe" else "clang"))
 
-        start.RedirectStandardOutput <- true
-        start.RedirectStandardError <- true
-        start.UseShellExecute <- false
-        use childProcess = Process.Start start
-        let output = childProcess.StandardOutput.ReadToEnd()
-        childProcess.WaitForExit()
+        let located = ChildProcess.run start
 
-        if childProcess.ExitCode = 0 then
-            output.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+        if located.ExitCode = 0 then
+            located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
             |> Array.tryHead
         else
             None
@@ -222,6 +218,19 @@ module internal CompilationHost =
 
     let createSession manifestPath =
         createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
+
+    // UserDiagnostics carry file ids, not text, and a request root's file id names its entry
+    // source. Presentation re-resolves that source through the same host loader route; None
+    // (no host target, linker or loadable graph) leaves callers with structural rendering.
+    let rootDiagnosticSource manifestPath : DiagnosticSource option =
+        match Target.admittedHost (), findLinker () with
+        | Ok target, Some linker ->
+            Loader.load manifestPath target "release" (toolchainIdentity linker)
+            |> Result.toOption
+            |> Option.map (fun snapshot ->
+                { SourceFile = snapshot.EntryPath
+                  Content = snapshot.EntrySource })
+        | _ -> None
 
     // Bounded MSVC layout search replaces AllDirectories enumeration of the
     // Visual Studio tree. The admitted x64 CRT is normally
@@ -502,7 +511,8 @@ module internal CompilationHost =
 
     let compilerFailureText failure =
         match failure with
-        | UserDiagnostics diagnostics ->
+        | UserDiagnostics diagnostics
+        | PackageDiagnostics(_, diagnostics) ->
             diagnostics
             |> Diagnostics.order
             |> List.map Diagnostics.render

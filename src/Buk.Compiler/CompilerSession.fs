@@ -252,7 +252,8 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             semantics
                             tree
                     with
-                    | Error diagnostics -> Ok(Error diagnostics)
+                    // A package bound without authority it requested reports that gap instead.
+                    | Error diagnostics -> Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
                     | Ok module' ->
                         TreatyVerifier.authenticateModule snapshot module'
                         |> Result.map (fst >> Ok)
@@ -261,7 +262,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             >> fun message -> InfrastructureFailure("FFI treaty verification failed: " + message)
                         )))
             (function
-             | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
+             | Ok program -> ContentHash.ofString ("ok|" + ContentHash.value (StructuralFingerprint.ofValue program))
              | Error diagnostics ->
                  diagnostics
                  |> Diagnostics.order
@@ -276,7 +277,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 this.TypecheckModule()
                 |> Result.map (Result.bind (EntryPoint.validateExecutable builtins)))
             (function
-             | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
+             | Ok program -> ContentHash.ofString ("ok|" + ContentHash.value (StructuralFingerprint.ofValue program))
              | Error diagnostics ->
                  diagnostics
                  |> Diagnostics.order
