@@ -310,10 +310,17 @@ module internal ConstantBinding =
     let normalizeAppliedRecipe state normalization context substitution term =
         TypeNormalization.normalizeConstantWithBudget normalization context state.Budget substitution term
 
-    let evaluateLocalInitializer budget builtins tree range declaredType (value: BoundExpression) =
-        if declaredType |> Option.exists ((<>) value.Type) then
-            Error(diagnostic "SEM327" tree range "constant initializer does not match its declared type")
-        else
+    let evaluateLocalInitializer budget builtins describe tree range declaredType (value: BoundExpression) =
+        match declaredType with
+        | Some declared when declared <> value.Type ->
+            Error(
+                diagnostic
+                    "SEM327"
+                    tree
+                    range
+                    $"constant initializer does not match its declared type: {TypeDisplay.mismatch describe declared value.Type}"
+            )
+        | _ ->
             evaluateScalar
                 budget
                 builtins

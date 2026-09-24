@@ -86,6 +86,39 @@ module internal DeclarationCompletion =
         state.Context <- SemanticContext.merge state.Context context
         state.Context
 
+    // Diagnostics spell types from facts this module has already interned: local and
+    // imported headers name nominal types and templates, source applications name
+    // their template arguments, and the catalog supplies structural shapes. No
+    // declaration is demanded, so reporting a mismatch never advances completion.
+    let typeDisplay (state: State) : TypeId -> string =
+        let names =
+            lazy
+                (let names = Dictionary<TypeId, string>()
+
+                 for header in state.Names.UniqueHeaders @ state.Names.ImportedTypeHeaders do
+                     names.TryAdd(header.TypeId, header.Name) |> ignore
+
+                 for KeyValue(typeId, definition) in state.ImportedDefinitionsById do
+                     names.TryAdd(typeId, definition.Name) |> ignore
+
+                 names)
+
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
+        TypeDisplay.render
+            { Builtins = state.Builtins
+              Catalog = state.TypeCatalog
+              SourceApplication =
+                fun typeId ->
+                    match applications.TryGetValue typeId with
+                    | true, application -> Some(application.Template, application.Arguments)
+                    | _ -> None
+              NominalName =
+                fun typeId ->
+                    match names.Value.TryGetValue typeId with
+                    | true, name -> Some name
+                    | _ -> None }
+
     let private beginConstantSchedule (state: State) key =
         state.ConstantScheduling <- true
         state.ConstantPending.Clear()

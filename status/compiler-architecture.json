@@ -729,6 +729,7 @@
       "files": [
         "src/Buk.Semantics/SignatureBinding.fs",
         "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/TypeDisplay.fs",
         "src/Buk.Semantics/Binding/DeclarationIndex.fs",
         "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
         "src/Buk.Semantics/Binding/TypeDefinitions.fs",

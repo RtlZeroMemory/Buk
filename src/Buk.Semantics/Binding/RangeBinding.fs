@@ -60,6 +60,7 @@ module internal RangeBinding =
 
     let complete
         (builtins: BuiltinTypes)
+        describe
         tree
         range
         (shape: RangeShape)
@@ -71,7 +72,13 @@ module internal RangeBinding =
         elif start.Type <> shape.Payload || finish.Type <> shape.Payload then
             Error(diagnostic "SEM345" tree range "range endpoints must use the same admitted integer type")
         else
-            ConstructionBinding.completeProduct tree range shape.Type [ shape.Start, start; shape.Bound, finish ] false
+            ConstructionBinding.completeProduct
+                describe
+                tree
+                range
+                shape.Type
+                [ shape.Start, start; shape.Bound, finish ]
+                false
 
     let query range (operation: BoundUnaryOperator) resultType receiver =
         { Kind = BoundUnary(operation, receiver)

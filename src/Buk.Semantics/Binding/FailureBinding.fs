@@ -109,9 +109,15 @@ module internal FailureBinding =
         | None, BoundFail _ -> { operand with Type = handler.Type }
         | _ -> operand
 
-    let catchType tree range (operand: BoundExpression) (handler: BoundExpression) =
+    let catchType describe tree range (operand: BoundExpression) (handler: BoundExpression) =
         if handler.Type <> operand.Type then
-            Error(diagnostic "SEM130" tree range "catch handler has the wrong success type")
+            Error(
+                diagnostic
+                    "SEM130"
+                    tree
+                    range
+                    $"catch handler has the wrong success type: {TypeDisplay.mismatch describe operand.Type handler.Type}"
+            )
         else
             Ok()
 
@@ -183,6 +189,7 @@ module internal FailureBinding =
             local.Retirements <- local.Retirements + 1
             Ok()
         | true, _ -> Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+        | _ when BodyState.isPoisoned state token.Text -> Error(BodyState.poisonedUse state tree token.Range token.Text)
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
 
     // Call failure admission precedes conversion demand. Capture and infallible

@@ -933,6 +933,93 @@ type FfiTests() =
         |> Helpers.get
         |> ignore
 
+    // Raw-pointer, builtin-qualifier and finite-scalar intrinsics apply only after the
+    // receiver or qualifier resolves to their owning category; the same spellings on a
+    // user type, on a call result and behind a local that shadows a builtin type name
+    // select the declared user members.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``compiler-known member spellings resolve declared user members``() =
+        let root =
+            Helpers.tempSourcePackage
+                """module Main;
+struct Cell {
+    Value: i32;
+    func Nullable(self): i32 { return self.Value; }
+    func IsNotNull(self): bool { return self.Value > 0; }
+    func Reinterpret[T](self): i32 { return self.Value + 1; }
+    func Truncate(self, by: i32): i32 { return self.Value - by; }
+    func FromRaw(value: i32): Cell { return Cell { Value: value }; }
+    func Seed(value: u32): Cell { return Cell { Value: 1 }; }
+    func TryFrom(value: i32): Cell { return Cell { Value: value + 2 }; }
+    func FromBitsTruncate(value: i32): Cell { return Cell { Value: value + 3 }; }
+}
+struct Maker { Base: i32; func FromRaw(self, value: i32, count: usize): i32 { return self.Base + value; } }
+func Make(): Cell { return Cell { Value: 10 }; }
+export func Main(): i32 {
+    let cell = Cell { Value: 10 };
+    if cell.Nullable() != 10 { return 1; }
+    if Make().Nullable() != 10 { return 2; }
+    if not cell.IsNotNull() or not Make().IsNotNull() { return 3; }
+    if cell.Reinterpret[bool]() != 11 or Make().Reinterpret[u8]() != 11 { return 4; }
+    if cell.Truncate(3) != 7 { return 5; }
+    if Cell.FromRaw(4).Value != 4 { return 6; }
+    if Cell.Seed(7).Value != 1 { return 7; }
+    if Cell.TryFrom(1).Value != 3 { return 8; }
+    if Cell.FromBitsTruncate(1).Value != 4 { return 9; }
+    let Span = Maker { Base: 2 };
+    return Span.FromRaw(40, 1);
+}
+"""
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // Raw pointers keep owning these names: wrong pointer kinds and shapes report the
+    // pointer diagnostics, while a user type without the member reports ordinary lookup.
+    [<Theory;
+      InlineData("unsafe func Probe(pointer: NullablePtr[u8]): NullablePtr[u8] { unsafe \"probe\" { return pointer.Nullable(); } }",
+                 "SEM258",
+                 "Nullable requires a non-null raw pointer");
+      InlineData("unsafe func Probe(pointer: Ptr[u8]): bool { unsafe \"probe\" { return pointer.IsNotNull(); } }",
+                 "SEM258",
+                 "IsNotNull requires a nullable raw pointer");
+      InlineData("unsafe func Probe(pointer: Ptr[u8]): Ptr[u8] { unsafe \"probe\" { return pointer.Reinterpret[u8](1); } }",
+                 "SEM018",
+                 "function 'Reinterpret' expects no arguments");
+      InlineData("unsafe func Probe(pointer: Ptr[u8]): Ptr[u8] { unsafe \"probe\" { return pointer.Reinterpret[u8, u8](); } }",
+                 "SEM259",
+                 "Reinterpret requires exactly one named pointee type");
+      InlineData("unsafe func Probe(pointer: Out[i32]): MutPtr[i32] { unsafe \"probe\" { return pointer.Reinterpret[i32](); } }",
+                 "SEM258",
+                 "initialization-state pointers cannot be reinterpreted");
+      InlineData("struct Plain { Value: i32; } func Probe(value: Plain): i32 { return value.Nullable(); }",
+                 "SEM105",
+                 "type has no constrained interface method 'Nullable'");
+      InlineData("struct Plain { Value: i32; } func Probe(value: Plain): bool { return value.IsNotNull(); }",
+                 "SEM105",
+                 "type has no constrained interface method 'IsNotNull'");
+      InlineData("struct Plain { Value: i32; } func Probe(value: Plain): i32 { return value.Reinterpret[u8](); }",
+                 "SEM105",
+                 "type has no constrained interface method 'Reinterpret'");
+      Trait("Category", "Semantics")>]
+    member _.``raw pointer member names dispatch on the resolved receiver``
+        (declaration: string, id: string, message: string)
+        =
+        match
+            $"module Raw; {declaration}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            Assert.Equal<(string * string) list>(
+                [ id, message ],
+                diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)
+            )
+        | Ok _ -> Assert.Fail "expected member rejection"
+
     [<Fact;
       HostileTestId("FFI-C-IDENTITY-EXACT");
       PrimitiveFamilyEvidence("ffi-types", "ordinary-lookalike-denial", "FFI-C-IDENTITY-EXACT")>]

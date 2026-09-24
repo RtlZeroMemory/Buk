@@ -62,34 +62,33 @@ module internal ForeignExpressionBinding =
             else
                 Set.empty }
 
-    // Reject initialization-state pointers before resolving the target pointee.
-    let reinterpretPointer tree range (definition: SemanticTypeDefinition option) =
-        match definition with
-        | Some { Kind = RawPointerType((OutValue | OutPointer | Uninitialized), _) } ->
-            Error(diagnostic "SEM258" tree range "initialization-state pointers cannot be reinterpreted")
-        | Some { Kind = RawPointerType(kind, _) } -> Ok kind
-        | _ -> Error(diagnostic "SEM258" tree range "Reinterpret requires a raw pointer")
-
     // These source forms retain their different declaration demand routes.
     type ReinterpretTarget =
         | NamedPointee of Token
         | AssociatedPointee of TypeSyntax
 
-    let reinterpretTarget tree (targetType: BracketItemSyntax) =
-        match targetType.Tokens with
-        | [ name ] when name.Kind = Identifier -> Ok(NamedPointee name)
-        | [ name; dot; associated ] when name.Kind = Identifier && dot.Kind = Dot && associated.Kind = Identifier ->
-            Ok(
-                AssociatedPointee
-                    { Boundary = NamedTypeSyntax
-                      Name = Some name
-                      Arguments = []
-                      Associated = Some associated
-                      FixedArray = None
-                      Range = targetType.Range }
-            )
-        | _ -> Error(diagnostic "SEM259" tree targetType.Range "Reinterpret target must be a named pointee type")
+    // Only an already-resolved raw-pointer receiver reaches this shape check, so
+    // a same-named user method never sees pointer diagnostics.
+    let reinterpretTarget tree range (typeArguments: BracketItemSyntax list) (arguments: ExpressionSyntax list) =
+        match typeArguments, arguments with
+        | [ targetType ], [] ->
+            match targetType.Tokens with
+            | [ name ] when name.Kind = Identifier -> Ok(NamedPointee name)
+            | [ name; dot; associated ] when name.Kind = Identifier && dot.Kind = Dot && associated.Kind = Identifier ->
+                Ok(
+                    AssociatedPointee
+                        { Boundary = NamedTypeSyntax
+                          Name = Some name
+                          Arguments = []
+                          Associated = Some associated
+                          FixedArray = None
+                          Range = targetType.Range }
+                )
+            | _ -> Error(diagnostic "SEM259" tree targetType.Range "Reinterpret target must be a named pointee type")
+        | [ _ ], _ -> Error(diagnostic "SEM018" tree range "function 'Reinterpret' expects no arguments")
+        | _ -> Error(diagnostic "SEM259" tree range "Reinterpret requires exactly one named pointee type")
 
+    // Called first so initialization-state pointers reject before target resolution.
     let reinterpretTemplate tree range kind =
         let template =
             match kind with
@@ -105,48 +104,33 @@ module internal ForeignExpressionBinding =
         | Some template -> Ok template
         | None -> Error(diagnostic "SEM258" tree range "initialization-state pointers cannot be reinterpreted")
 
-    let nullablePointer tree range (definition: SemanticTypeDefinition option) =
-        match definition with
-        | Some { Kind = RawPointerType(ReadPointer, payload) } -> Ok(BuiltinNullablePtr, payload)
-        | Some { Kind = RawPointerType(MutablePointer, payload) } -> Ok(BuiltinNullableMutPtr, payload)
-        | _ -> Error(diagnostic "SEM258" tree range "Nullable requires a non-null raw pointer")
-
-    let requireNullablePointer tree range (definition: SemanticTypeDefinition option) =
-        match definition with
-        | Some { Kind = RawPointerType((NullableReadPointer | NullableMutablePointer), _) } -> Ok()
-        | _ -> Error(diagnostic "SEM258" tree range "IsNotNull requires a nullable raw pointer")
-
-    // Admission precedes unsafe evidence. The returned mutability selects the
-    // matching view/span operation and template; readable pointers never upgrade.
-    let viewReconstruction tree range typeName (definition: SemanticTypeDefinition option) =
-        match typeName, definition with
-        | name, Some { Kind = RawPointerType(ReadPointer, payload) } when
-            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.View
-            ->
-            Ok(false, payload)
-        | name, Some { Kind = RawPointerType(MutablePointer, payload) } when
-            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutView
-            ->
-            Ok(true, payload)
-        | _ -> Error(diagnostic "SEM312" tree range $"{typeName}.FromRaw requires its matching typed raw pointer")
-
-    let spanReconstruction tree range typeName (definition: SemanticTypeDefinition option) =
-        match typeName, definition with
-        | name, Some { Kind = RawPointerType(ReadPointer, payload) } when
-            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.Span
-            ->
-            Ok(false, payload)
-        | name, Some { Kind = RawPointerType(MutablePointer, payload) } when
-            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutableSpan
-            ->
-            Ok(true, payload)
+    // Admission precedes unsafe evidence. The caller has already resolved the
+    // qualifier to View or MutView; the returned mutability selects the matching
+    // view operation and template, and readable pointers never upgrade.
+    let viewReconstruction tree range owner (definition: SemanticTypeDefinition option) =
+        match owner, definition with
+        | BuiltinTypeIdentity.View, Some { Kind = RawPointerType(ReadPointer, payload) } -> Ok(false, payload)
+        | BuiltinTypeIdentity.MutView, Some { Kind = RawPointerType(MutablePointer, payload) } -> Ok(true, payload)
         | _ ->
             Error(
                 diagnostic
                     "SEM312"
                     tree
                     range
-                    $"{typeName}.FromRaw requires its matching typed raw pointer and usize count"
+                    $"{BuiltinTypeIdentity.name owner}.FromRaw requires its matching typed raw pointer"
+            )
+
+    let spanReconstruction tree range owner (definition: SemanticTypeDefinition option) =
+        match owner, definition with
+        | BuiltinTypeIdentity.Span, Some { Kind = RawPointerType(ReadPointer, payload) } -> Ok(false, payload)
+        | BuiltinTypeIdentity.MutableSpan, Some { Kind = RawPointerType(MutablePointer, payload) } -> Ok(true, payload)
+        | _ ->
+            Error(
+                diagnostic
+                    "SEM312"
+                    tree
+                    range
+                    $"{BuiltinTypeIdentity.name owner}.FromRaw requires its matching typed raw pointer and usize count"
             )
 
     let viewFromRaw mutableView range evidence pointer resultType =
@@ -179,11 +163,18 @@ module internal ForeignExpressionBinding =
         | Some { Kind = SpanType payload } when payload = byteType -> Ok()
         | _ -> Error(diagnostic "SEM205" tree range "StringView.FromTrustedUtf8 requires Span[u8]")
 
+    // Pointee reads return the payload, pointer conversions wrap it in another
+    // raw-pointer template, and predicates return an exact scalar.
+    type PointerUnaryResult =
+        | PointeeResult
+        | PointerResult of BuiltinTypeTemplate
+        | ExactResult of TypeId
+
     type PointerUnaryContract =
         { Operation: BoundUnaryOperator
           Category: UnsafeCategory
           PayloadType: TypeId
-          ResultTemplate: BuiltinTypeTemplate option
+          Result: PointerUnaryResult
           RetiresLocal: bool }
 
     type PointerBinaryContract =
@@ -213,27 +204,42 @@ module internal ForeignExpressionBinding =
           Type = contract.ResultType
           Origin = range }
 
+    // The raw-pointer family owns these zero-argument members, so this runs only
+    // after the receiver type is resolved; any other receiver keeps ordinary
+    // member resolution. Nullable and IsNotNull are pointer-owned names for every
+    // pointer kind: a wrong kind reports SEM258 instead of searching user methods.
     // Both receiver roads share these contracts, but retain their different
     // evaluation/admission order. Only the local road retires Out/Uninit bindings.
-    let tryPointerUnary (definition: SemanticTypeDefinition option) name =
+    let tryPointerUnary tree range (boolType: TypeId) (definition: SemanticTypeDefinition option) name =
         match definition with
         | Some { Kind = RawPointerType(kind, payload) } ->
-            let contract operation category template retires =
-                Some
-                    { Operation = operation
-                      Category = category
-                      PayloadType = payload
-                      ResultTemplate = template
-                      RetiresLocal = retires }
+            let contract operation category result retires =
+                Some(
+                    Ok
+                        { Operation = operation
+                          Category = category
+                          PayloadType = payload
+                          Result = result
+                          RetiresLocal = retires }
+                )
 
             match kind, name with
-            | (ReadPointer | MutablePointer), "Read" -> contract BoundPointerRead RawPointerDeref None false
-            | MutablePointer, "Take" -> contract BoundPointerTake RawPointerDeref None false
-            | NullableReadPointer, "AssumeNonNull" -> contract BoundAssumeNonNull AssumeNonNull (Some BuiltinPtr) false
+            | (ReadPointer | MutablePointer), "Read" -> contract BoundPointerRead RawPointerDeref PointeeResult false
+            | MutablePointer, "Take" -> contract BoundPointerTake RawPointerDeref PointeeResult false
+            | NullableReadPointer, "AssumeNonNull" ->
+                contract BoundAssumeNonNull AssumeNonNull (PointerResult BuiltinPtr) false
             | NullableMutablePointer, "AssumeNonNull" ->
-                contract BoundAssumeNonNull AssumeNonNull (Some BuiltinMutPtr) false
-            | (OutValue | OutPointer), "Take" -> contract BoundOutTake OutPointerTake None true
-            | Uninitialized, "AssumeInit" -> contract BoundAssumeInit UninitAssume None true
+                contract BoundAssumeNonNull AssumeNonNull (PointerResult BuiltinMutPtr) false
+            | (OutValue | OutPointer), "Take" -> contract BoundOutTake OutPointerTake PointeeResult true
+            | Uninitialized, "AssumeInit" -> contract BoundAssumeInit UninitAssume PointeeResult true
+            | ReadPointer, "Nullable" ->
+                contract BoundPointerNullable PointerReinterpret (PointerResult BuiltinNullablePtr) false
+            | MutablePointer, "Nullable" ->
+                contract BoundPointerNullable PointerReinterpret (PointerResult BuiltinNullableMutPtr) false
+            | _, "Nullable" -> Some(Error(diagnostic "SEM258" tree range "Nullable requires a non-null raw pointer"))
+            | (NullableReadPointer | NullableMutablePointer), "IsNotNull" ->
+                contract BoundPointerIsNotNull RawPointerDeref (ExactResult boolType) false
+            | _, "IsNotNull" -> Some(Error(diagnostic "SEM258" tree range "IsNotNull requires a nullable raw pointer"))
             | _ -> None
         | _ -> None
 
