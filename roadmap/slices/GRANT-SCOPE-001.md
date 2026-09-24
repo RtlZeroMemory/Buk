@@ -25,21 +25,24 @@ until the user runs `bukc authority grant` again.
 ## Scope
 
 - At the single resolved-authority identity owner, omit the root package's
-  source identity only when its current requested authority row is empty.
-  Keep that source in the identity when the root requests RawFfi, canonical
-  semantics or trusted primitives. Do not change compilation or artifact
-  cache identities, which must still track the root's source.
-- The authenticated grant continues to bind the root package identity and
-  manifest, exact resolved dependency edges and package identities, target,
-  toolchain identity and native input/order/payload/resource identities. For
-  every authority-requesting package it binds manifest hash, source identity,
-  native facts, exact RawFfi modules, canonical semantic roles and trusted
-  declaration-to-primitive pairs. The signed package rows remain canonical,
-  unique and current. A change in any of these facts invalidates the grant.
-- An edited root source must still be parsed for new authority requests. A
-  new root request makes the exemption inapplicable and requires a fresh grant;
-  source and manifest alone never self-grant. Keep the existing signature and
-  explicit grant command as the only authority admission.
+  source identity only when its freshly derived requested authority row is
+  empty. Keep that source in the identity when the root requests RawFfi,
+  canonical semantics or trusted primitives. Do not change compilation or
+  artifact cache identities, which must still track the root's source.
+- The authenticated root identity still binds its package name and manifest
+  hash, exact resolved dependency aliases and package identities, target,
+  toolchain identity and native input/order/payload/resource identities. Every
+  dependency's source identity remains bound, whether or not it requests
+  authority. Each selected authority package row also binds its manifest hash,
+  source identity, native facts, exact RawFfi modules, canonical semantic roles
+  and trusted declaration-to-primitive pairs. The signed rows remain canonical,
+  unique, selected from current requests and current in full. Changing any
+  bound fact invalidates the grant.
+- An edited root source must still be parsed for new authority requests before
+  deciding the source exemption. A new root request makes the exemption
+  inapplicable and requires a fresh grant; source and manifest alone never
+  self-grant. Keep the existing signature and explicit grant command as the
+  only authority admission.
 
 ## Out of scope
 
@@ -60,9 +63,10 @@ scope. `compiler/services-tooling.md`, `language/modules-packages.md` and
   authority request; the next build succeeds without regranting and recompiles
   the changed application. Revert or make several edits with the same result.
 - Hostile cases: adding a root RawFfi, trusted or canonical request; editing
-  an authorized dependency's source or manifest; changing its request list,
-  native inputs/order/payload/resource facts, graph edge, target or toolchain;
-  each makes the old grant unusable and reports PRJ032 where authority is needed.
+  any dependency's source or manifest; changing a selected package's request
+  list, root manifest, native inputs/order/payload/resource facts, graph edge
+  or alias, target or toolchain; each makes the old grant unusable and reports
+  PRJ032 where authority is needed.
 - A forged, corrupted, duplicate, reordered or wrong-target grant is rejected.
   A non-requesting root source edit never turns an unauthorized declaration
   into an authorized one, including across concurrent edit/build races.
