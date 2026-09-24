@@ -12,8 +12,9 @@ single-slice Luna/Sol/Astra dispatch contract, which is preserved in
 - Each lane runs one slice at a time. Each slice has a spec in
   [slices/](slices/README.md).
 - Lanes run in parallel. `origin/main` is the only integration point.
-- Implementation sessions use Claude Code with Opus 5.5 by default (decision
-  W5). Any model may implement or review if the report names it truthfully.
+- Implementation sessions and reviews use Claude Code with Opus 5.5 at medium
+  effort (decision W5). Independent lanes run as parallel agents, one writer per
+  lane, each in its own `slice-start` worktree.
 
 ## Starting a lane
 

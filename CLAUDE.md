@@ -14,12 +14,13 @@
   for independent reviews. Give each reviewer a distinct surface, the frozen
   candidate identity (`pwsh ./tools/buk.ps1 identity`) and the changed paths.
   Reviewers never edit tracked files. Record their real model in the report.
+- **Model.** Development and reviews run on Opus 5.5 at medium effort (decision W5).
 - **Parallel work.** One slice per worktree (`pwsh ./tools/buk.ps1 slice-start`).
   Subagents may explore and review in parallel; only the slice writer edits
   tracked files and runs harness commands that mutate state.
 - **Shell.** Windows host. The harness is PowerShell 7 (`pwsh`). Bash (Git Bash)
   is fine for read-only inspection.
-- **Long commands.** A full suite takes 15–20 min and S3 about 30 min; run them in
-  the background and continue other work. Don't poll.
+- **Long commands.** A full suite takes about 8 min (12 xUnit threads) and S3 a
+  little longer; run them in the background and continue other work. Don't poll.
 - **Commits.** End commit messages with the attribution line required by the
   session. Never force-push. Never skip hooks.

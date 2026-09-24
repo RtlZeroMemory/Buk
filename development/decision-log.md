@@ -63,5 +63,5 @@ ratified by the owner on 24 September 2026 ("implement all of your suggestions")
 | W2 | Slices are developed on `slice/<id>` branches in their own worktrees, opened as draft PRs, and published by `buk.ps1 land` (fast-forward of the validated branch head onto `origin/main`). `publish` on local `main` remains available. | ratified |
 | W3 | Parallel lanes with disjoint path ownership run concurrently. Each lane has one writer; `origin/main` is the only integration point. | ratified |
 | W4 | A slice that is not clear after two review rounds or twelve working hours is split; the finished part lands. | ratified |
-| W5 | Implementation sessions use Claude Code (Opus 5.5). Reviews may be Claude subagents or Codex reviewers; every report names its real reviewer model. | ratified |
+| W5 | Implementation sessions and reviews use Claude Code with Opus 5.5 at **medium** effort (owner choice, 24 September 2026). Lanes run as parallel sessions or agents, one writer per lane; reviewers are `buk-reviewer` agents at the same model and effort. Every report names its real reviewer model. | ratified |
 | W6 | This reconciliation itself was published directly to `origin/main` on owner instruction (24 September 2026), with full-suite evidence recorded in the commit, as a one-time exception to the slice publication gate. | recorded |

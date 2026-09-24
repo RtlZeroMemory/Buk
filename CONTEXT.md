@@ -104,7 +104,7 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
-  - The full suite takes ~15–20 min. Run it at S3, not in the inner loop.
+  - The full suite takes about 8 min. Run it at S3, not in the inner loop.
 - **Native builds of Std-dependent programs need an authority grant.** Tests grant
   automatically. On the CLI, run
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
