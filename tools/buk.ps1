@@ -75,7 +75,8 @@ param(
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
-    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure', 'semantic-panic-trap', 'semantic-allocation-routing', 'semantic-system-allocator', 'semantic-storage-reclaim', 'semantic-core', 'borrow-relations', 'borrow-core', 'projection-core', 'stdlib-core', 'c-ffi-core', 'advanced-concurrency')]
+    # Must equal the profiles in development/agent-workflow-profiles.json (self-tested).
+    [ValidateSet('foundation', 'stdlib-core', 'semantic-generics-interfaces', 'advanced-concurrency')]
     [string] $Profile
 )
 
@@ -900,12 +901,7 @@ function Test-Harness([switch] $WithCompiler) {
     }
     finally { Remove-GeneratedDirectory $documentRoot (Get-GeneratedTempParent) 'buk-harness-documents-*' }
 
-    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
-    if ($profiles.profiles.'native-spine'.implemented -eq $false) {
-        $nativeRejected = $false
-        try { Invoke-Profile native-spine } catch { $nativeRejected = $_.Exception.Message -like 'NOT IMPLEMENTED:*' }
-        if (-not $nativeRejected) { throw 'native-spine profile did not return NOT IMPLEMENTED before its routes were activated' }
-    }
+    Test-ProfileSet
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
     $paths = Get-ProspectiveTrackedFiles
@@ -975,6 +971,28 @@ function Show-Help {
         foreach ($row in @($script:CommandHelp | Where-Object { $_.group -eq $group })) {
             Write-Output ('  {0,-27} {1}' -f $row.command, $row.text)
             Write-Output ('  {0,-27}   e.g. pwsh ./tools/buk.ps1 {1}' -f '', $row.example)
+        }
+    }
+}
+
+# The -Profile ValidateSet and the profile ledger name the same set; every
+# profile is implemented; the active rootProfile exists; and receipts of
+# retired profiles stay readable JSON (they can no longer be published).
+function Test-ProfileSet {
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepositoryRoot 'tools/buk.ps1'), [ref] $null, [ref] $null)
+    $parameter = @($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Profile' })[0]
+    $set = @($parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' })[0]
+    $declared = @($set.PositionalArguments | ForEach-Object { $_.Value } | Sort-Object)
+    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
+    $ledger = @($profiles.profiles.PSObject.Properties.Name | Sort-Object)
+    if (($declared -join ',') -cne ($ledger -join ',')) { throw "-Profile ValidateSet differs from the profile ledger: $(@(Compare-Object $declared $ledger | ForEach-Object InputObject) -join ', ')" }
+    foreach ($name in $ledger) { if ($profiles.profiles.$name.implemented -ne $true) { throw "profile '$name' is declared but not implemented" } }
+    $project = Read-Json (Join-Path $script:RepositoryRoot 'status/project-state.json')
+    if ($project.rootProfile -and $project.rootProfile -cnotin $ledger) { throw "project rootProfile '$($project.rootProfile)' is not a validation profile" }
+    $receipts = Join-Path $script:RepositoryRoot '.buk/receipts'
+    if (Test-Path -LiteralPath $receipts -PathType Container) {
+        foreach ($directory in Get-ChildItem -LiteralPath $receipts -Directory | Where-Object { $_.Name -cnotin $ledger }) {
+            foreach ($file in Get-ChildItem -LiteralPath $directory.FullName -Filter '*.json' -File | Select-Object -First 1) { $null = Read-Json $file.FullName }
         }
     }
 }
