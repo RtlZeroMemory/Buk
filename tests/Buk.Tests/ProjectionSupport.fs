@@ -78,15 +78,15 @@ module internal ProjectionFixture =
 
     let cohort = ProjectionCohort.current
     let package = key "model"
-    let moduleKey = key "model.core"
-    let cell = key "model.core/cell"
-    let iterator = key "model.core/iterator"
-    let iteratorSelf = key "model.core/iterator/Self"
-    let iteratorItem = key "model.core/iterator/associated/Item"
-    let nextSlot = key "model.core/iterator/member/Next"
-    let next = key "model.core/cell.iterator/member/Next"
-    let map = key "model.core/map"
-    let privateMap = key "model.core/private.map.helper"
+    let moduleKey = key "model/core"
+    let cell = key "model/core/cell"
+    let iterator = key "model/core/iterator"
+    let iteratorSelf = key "model/core/iterator/Self"
+    let iteratorItem = key "model/core/iterator/associated/Item"
+    let nextSlot = key "model/core/iterator/member/Next"
+    let next = key "model/core/cell.iterator/member/Next"
+    let map = key "model/core/map"
+    let privateMap = key "model/core/private.map.helper"
     let relation = Projection.relationSummary RelationDescriptor.stableShared
 
     let genericReturn value =
@@ -124,7 +124,7 @@ module internal ProjectionFixture =
     let generic =
         Projection.executableGenericCapsule
             map
-            (key "model.core/map.body")
+            (key "model/core/map.body")
             [ privateMap ]
             [ relation.Hash ]
             cohort
@@ -362,7 +362,7 @@ module internal ProjectionFixture =
           TypeApplications = []
           FixedArrays = []
           Conformances =
-            [ { ConformanceKey = key "model.core/cell.iterator"
+            [ { ConformanceKey = key "model/core/cell.iterator"
                 ParentConformanceKey = None
                 GenericParameters = []
                 ConstantParameters = []

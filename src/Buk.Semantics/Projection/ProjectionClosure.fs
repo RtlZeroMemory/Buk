@@ -1134,8 +1134,22 @@ module internal ProjectionClosure =
 
                                         owners
 
+                                    // A package publishes only the conformances it declares.
+                                    // An imported conformance (for example the producer's
+                                    // `conform i32 to Show`) stays owned by its producer's
+                                    // bundle; consumers reach it through that dependency and
+                                    // never republish it, or its member capsules, as their own.
+                                    let importedConformanceKeys =
+                                        boundModule.Conformances
+                                        |> List.choose (fun conformance ->
+                                            conformance.DeclarationKey
+                                            |> Option.bind (stable >> Result.toOption))
+                                        |> Set.ofList
+
                                     let publicConformances =
                                         conformances
+                                        |> List.filter (fun conformance ->
+                                            not (importedConformanceKeys.Contains conformance.ConformanceKey))
                                         |> List.filter (fun conformance ->
                                             (exportedTypeOwners.Contains conformance.TargetTypeKey
                                              || (BuiltinTypeIdentity.tryParseStableKey (
@@ -1493,6 +1507,11 @@ module internal ProjectionClosure =
                                         |> Seq.map (fun definition -> definition.DefinitionKey, definition)
                                         |> Map.ofSeq
 
+                                    let emittedCapsuleKeys =
+                                        publicGenericRoots
+                                        |> Seq.choose (fun functionId -> Map.tryFind functionId functionKeys)
+                                        |> Set.ofSeq
+
                                     let closeCapsule capsule =
                                         let references = HashSet<StableKey>()
                                         let pendingReferences = Queue<StableKey>()
@@ -1507,8 +1526,18 @@ module internal ProjectionClosure =
 
                                         let applications = Dictionary<StableKey, GenericFunctionApplication>()
 
+                                        // A conformance reached through the closure contributes its
+                                        // contract. A member whose own capsule this bundle emits is
+                                        // reached through that capsule: its body enters this capsule
+                                        // only when this capsule's own definitions reach it. Members
+                                        // without an emitted capsule stay in the closure.
+                                        let conformanceMembers = HashSet<StableKey>()
+
                                         let includeDefinition (definition: GenericDefinition) =
-                                            if definitions.TryAdd(definition.DefinitionKey, definition) then
+                                            if
+                                                not (conformanceMembers.Contains definition.DefinitionKey)
+                                                && definitions.TryAdd(definition.DefinitionKey, definition)
+                                            then
                                                 addReference definition.DefinitionKey
 
                                                 definition.GenericParameters |> List.iter addReference
@@ -1671,6 +1700,13 @@ module internal ProjectionClosure =
                                             conformance.MemberBindings
                                             |> List.iter (fun { Slot = contract; Target = bound } ->
                                                 addReference contract
+
+                                                if
+                                                    not (definitions.ContainsKey bound)
+                                                    && emittedCapsuleKeys.Contains bound
+                                                then
+                                                    conformanceMembers.Add bound |> ignore
+
                                                 addReference bound)
 
                                         while pendingReferences.Count > 0 do

@@ -593,6 +593,21 @@ module internal ProjectionBundle =
                             Error(VerificationFailed "BKI207 duplicate target triple")
                         elif duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
                             Error(VerificationFailed "BKI203 duplicate semantic identity")
+                        // A bundle publishes only the conformances its package
+                        // declares. A dependency's conformance stays in the
+                        // dependency's bundle; a consumer reaches it there.
+                        elif
+                            conformanceKeys
+                            |> List.exists (fun key ->
+                                not (
+                                    (StableKey.value key)
+                                        .StartsWith(
+                                            StableKey.value parsed.Manifest.Package + "/",
+                                            StringComparison.Ordinal
+                                        )
+                                ))
+                        then
+                            Error(VerificationFailed "BKI242 conformance is not declared by this package")
                         else
                             nativeRequirements
                             |> Result.bind (fun nativeRequirements ->

@@ -883,7 +883,7 @@ type ProjectionFormatTests() =
             let input = ProjectionFixture.input ()
 
             let declaration value =
-                { DeclarationKey = ProjectionFixture.key "model.core/cell/member/Answer"
+                { DeclarationKey = ProjectionFixture.key "model/core/cell/member/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
                   ConstantParameters = []
@@ -945,7 +945,7 @@ type ProjectionFormatTests() =
                             Shape =
                                 TypeDeclaration
                                     { owner with
-                                        GenericParameters = [ "T", ProjectionFixture.key "model.core/cell/T" ] } }
+                                        GenericParameters = [ "T", ProjectionFixture.key "model/core/cell/T" ] } }
                     | _ -> declaration)
 
             let owner =
@@ -955,7 +955,7 @@ type ProjectionFormatTests() =
                 | _ -> "cell"
 
             let declaration =
-                { DeclarationKey = ProjectionFixture.key $"model.core/{owner}/member/Answer"
+                { DeclarationKey = ProjectionFixture.key $"model/core/{owner}/member/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = if scenario = "name" then "Other" else "Answer"
                   ConstantParameters = []
@@ -964,7 +964,7 @@ type ProjectionFormatTests() =
                     ConstantDeclaration(
                         ProjectionFixture.key (
                             if scenario = "symbolic" then
-                                "model.core/cell/T"
+                                "model/core/cell/T"
                             else
                                 "buk.builtin/i32"
                         ),
@@ -988,7 +988,7 @@ type ProjectionFormatTests() =
     member _.``module constants round trip and invalidate public values``() =
         ProjectionFixture.withBundle (fun _ path ->
             let declaration value =
-                { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
+                { DeclarationKey = ProjectionFixture.key "model/core/const/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
                   ConstantParameters = []
@@ -1057,17 +1057,17 @@ type ProjectionFormatTests() =
                 | "rune-maximum" -> "buk.builtin/Rune", UnsignedConstantContract 0x110000UL
                 | "kind" -> "buk.builtin/i32", BooleanConstantContract true
                 | "unit" -> "buk.builtin/Unit", UnitConstantContract
-                | "nominal" -> "model.core/cell", Int32ConstantContract 42
+                | "nominal" -> "model/core/cell", Int32ConstantContract 42
                 | _ -> "buk.builtin/i32", Int32ConstantContract 42
 
             let declaration =
-                { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
+                { DeclarationKey = ProjectionFixture.key "model/core/const/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
                   ConstantParameters = []
                   ConstructorParameters =
                     if scenario = "parameters" then
-                        [ ProjectionFixture.key "model.core/T", 1 ]
+                        [ ProjectionFixture.key "model/core/T", 1 ]
                     else
                         []
                   Shape = ConstantDeclaration(ProjectionFixture.key typeKey, value)
@@ -2251,7 +2251,7 @@ type ProjectionFormatTests() =
             let unrelated =
                 Projection.executableGenericCapsule
                     ProjectionFixture.map
-                    (ProjectionFixture.key "model.core/map.independent-body")
+                    (ProjectionFixture.key "model/core/map.independent-body")
                     []
                     [ ProjectionFixture.relation.Hash ]
                     ProjectionFixture.cohort
@@ -2322,7 +2322,7 @@ type ProjectionFormatTests() =
         Directory.CreateDirectory root |> ignore
 
         try
-            let extra = ProjectionFixture.key "model.core/extra"
+            let extra = ProjectionFixture.key "model/core/extra"
 
             let extraDeclaration =
                 { DeclarationKey = extra
@@ -2398,7 +2398,7 @@ type ProjectionFormatTests() =
             let changedGeneric =
                 Projection.executableGenericCapsule
                     ProjectionFixture.map
-                    (ProjectionFixture.key "model.core/map.changed-body")
+                    (ProjectionFixture.key "model/core/map.changed-body")
                     [ ProjectionFixture.privateMap ]
                     [ ProjectionFixture.relation.Hash ]
                     ProjectionFixture.cohort
@@ -2437,7 +2437,7 @@ type ProjectionFormatTests() =
         let generic =
             Projection.executableGenericCapsule
                 ProjectionFixture.map
-                (ProjectionFixture.key "model.core/map.bad-body")
+                (ProjectionFixture.key "model/core/map.bad-body")
                 [ ProjectionFixture.privateMap ]
                 [ missingRelation ]
                 ProjectionFixture.cohort
@@ -2552,7 +2552,7 @@ type ProjectionFormatTests() =
                     "x86_64-pc-windows-msvc"
                     64
                     [ ProjectionFixture.cell, { Size = 4; Alignment = 4 }
-                      ProjectionFixture.key "model.core/extra", { Size = 4; Alignment = 4 } ]
+                      ProjectionFixture.key "model/core/extra", { Size = 4; Alignment = 4 } ]
 
             match
                 Projection.emit
@@ -2576,7 +2576,7 @@ type ProjectionFormatTests() =
                     { declaration with
                         Shape =
                             TypeDeclaration
-                                { Kind = OpaqueContract(ProjectionFixture.key "model.core/missing")
+                                { Kind = OpaqueContract(ProjectionFixture.key "model/core/missing")
                                   GenericParameters = []
                                   Constraints = []
                                   Representation = None
@@ -2771,7 +2771,7 @@ type ProjectionFormatTests() =
 
         let arrays =
             [ for index in 1..12000 do
-                  let key = ProjectionFixture.key $"model.core/deep-array/{index}"
+                  let key = ProjectionFixture.key $"model/core/deep-array/{index}"
 
                   yield
                       { TypeKey = key
@@ -2781,7 +2781,7 @@ type ProjectionFormatTests() =
                   element <- key ]
 
         let declaration =
-            { DeclarationKey = ProjectionFixture.key "model.core/deep-array-holder"
+            { DeclarationKey = ProjectionFixture.key "model/core/deep-array-holder"
               ConstantParameters = []
               ConstructorParameters = []
               ModuleKey = ProjectionFixture.moduleKey
@@ -2933,8 +2933,8 @@ type ProjectionFormatTests() =
             | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
             | result -> failwithf "expected interface symbol alias rejection, got %A" result
 
-            let parameter = ProjectionFixture.key "model.core/iterator/parameter/T"
-            let associated = ProjectionFixture.key "model.core/iterator/associated/A"
+            let parameter = ProjectionFixture.key "model/core/iterator/parameter/T"
+            let associated = ProjectionFixture.key "model/core/iterator/associated/A"
 
             let cyclicSubstitution =
                 { input with
@@ -2978,7 +2978,7 @@ type ProjectionFormatTests() =
 
             let conformanceChain count cyclic =
                 let keys =
-                    List.init count (fun index -> ProjectionFixture.key $"model.core/associated/Chain{index}")
+                    List.init count (fun index -> ProjectionFixture.key $"model/core/associated/Chain{index}")
 
                 let names = List.init count (fun index -> $"Chain{index}")
 
@@ -3041,7 +3041,7 @@ type ProjectionFormatTests() =
                 | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
                 | other -> failwithf "expected bounded conformance substitution rejection, got %A" other
 
-            let arrayParameter = ProjectionFixture.key "model.core/iterator/parameter/ArrayItem"
+            let arrayParameter = ProjectionFixture.key "model/core/iterator/parameter/ArrayItem"
             let i32 = ProjectionFixture.key "buk.builtin/i32"
 
             let symbolicArray =
@@ -3103,10 +3103,10 @@ type ProjectionFormatTests() =
             |> ProjectionFixture.get
             |> ignore
 
-            let left = ProjectionFixture.key "model.core/type-application/left"
-            let right = ProjectionFixture.key "model.core/type-application/right"
-            let chainTemplate = ProjectionFixture.key "model.core/Chain"
-            let chainParameter = ProjectionFixture.key "model.core/Chain/T"
+            let left = ProjectionFixture.key "model/core/type-application/left"
+            let right = ProjectionFixture.key "model/core/type-application/right"
+            let chainTemplate = ProjectionFixture.key "model/core/Chain"
+            let chainParameter = ProjectionFixture.key "model/core/Chain/T"
 
             let chainDeclaration =
                 { DeclarationKey = chainTemplate

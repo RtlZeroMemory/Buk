@@ -1086,7 +1086,7 @@ type ProjectionHostileTests() =
                     |> List.map (fun declaration ->
                         if declaration.DeclarationKey = ProjectionFixture.next then
                             { declaration with
-                                DeclarationKey = ProjectionFixture.key "model.core/iterator/member/ForgedNextIdentity" }
+                                DeclarationKey = ProjectionFixture.key "model/core/iterator/member/ForgedNextIdentity" }
                         else
                             declaration) })
 

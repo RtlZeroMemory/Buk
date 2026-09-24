@@ -1398,3 +1398,274 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+    // A package publishes only the conformances it declares. An intermediate
+    // library that imports an interface with a generic method (and therefore
+    // sees the producer's `conform i32 to Show`) must not republish the
+    // producer's conformance or its member capsules as its own.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``intermediate libraries do not republish imported generic method conformances``() =
+        let producer =
+            "module Kern; export interface Sink { func Put(change self, value: i32); } export interface Show { func Show[W](self, change sink: W) requires W: Sink; } export struct One { V: i32; } export struct Two { V: i32; } export struct Three { V: i32; } conform One to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self.V); } } conform Two to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self.V * 2); } } conform Three to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self.V * 3); } } conform i32 to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self); } } conform bool to Show { func Show[W](self, change sink: W) requires W: Sink { if self { W.Put(change sink, 1); } } } export func Format[T, W](value: T, change sink: W) requires T: Show, W: Sink { value.Show(change sink); }"
+
+        let intermediate =
+            "module Mem; import Kern.{Show, Sink, Format, One}; export struct Builder { Total: i32; } conform Builder to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export struct Text { V: i32; } conform Text to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self.V); 7.Show(change sink); } } export func Render[T](value: T): i32 requires T: Show { var b = Builder { Total: 0 }; value.Show(change b); return b.Total; } export func Sum(): i32 { var b = Builder { Total: 0 }; 3.Show(change b); true.Show(change b); Format(One { V: 1 }, change b); return b.Total; }"
+
+        // Sum = 3 + 1 + 1; Two = 8; Three = 3; 10; Text = 2 + 7; total 35.
+        let consumer =
+            "module Main; import Kern.{Show, Two, Three}; import Mem.{Render, Sum, Text, Builder}; export func Main(): i32 { return Sum() + Render(Two { V: 4 }) + Render(Three { V: 1 }) + Render(10) + Render(Text { V: 2 }) + 7; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let producerRoot = Path.Combine(root, "kern")
+        let intermediateRoot = Path.Combine(root, "mem")
+        Directory.CreateDirectory(Path.Combine(producerRoot, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(intermediateRoot, "src")) |> ignore
+        let producerSource = Path.Combine(producerRoot, "src", "kern.buk")
+        let intermediateSource = Path.Combine(intermediateRoot, "src", "mem.buk")
+        File.WriteAllText(producerSource, producer)
+        File.WriteAllText(intermediateSource, intermediate)
+
+        File.WriteAllText(
+            Path.Combine(producerRoot, "buk.toml"),
+            "[package]\nname = \"iface-kern\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(intermediateRoot, "buk.toml"),
+            "[package]\nname = \"iface-mem\"\nkind = \"library\"\nroot = \"src\"\n\n[dependencies]\nkern = { path = \"../kern\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.AppendAllText(manifest, "\n[dependencies]\nkern = { path = \"kern\" }\nmem = { path = \"mem\" }\n")
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let load name =
+            let package = StableKey.create name |> Helpers.get
+
+            Projection.openBundle (Path.Combine(output, name + ".bki"))
+            |> Result.bind (
+                Projection.authenticate CompilationHost.localProjectionTrust package CompilationHost.projectionCohort
+            )
+            |> Result.bind Projection.verify
+            |> Helpers.get
+
+        let kern = load "iface-kern"
+        let mem = load "iface-mem"
+
+        // Ownership: the intermediate bundle carries no producer conformance
+        // and no capsule defined by the producer.
+        Assert.DoesNotContain(
+            Projection.conformances mem,
+            fun conformance -> (StableKey.value conformance.ConformanceKey).StartsWith("iface-kern/")
+        )
+
+        let capsules bundle =
+            Projection.declarations bundle
+            |> List.choose _.GenericCapsule
+            |> List.distinct
+            |> List.map (fun hash ->
+                Projection.loadGeneric hash CompilationHost.projectionCohort bundle
+                |> Helpers.get
+                |> Projection.capsuleFacts)
+
+        Assert.DoesNotContain(
+            capsules mem,
+            fun capsule -> (StableKey.value capsule.DefinitionKey).StartsWith("iface-kern/")
+        )
+
+        // Closure: each producer conformance member capsule holds exactly its
+        // own definition; members of the same slot never enter each other.
+        let memberCapsules =
+            capsules kern
+            |> List.filter (fun capsule -> (StableKey.value capsule.DefinitionKey).Contains("/conformance/"))
+
+        Assert.Equal(5, memberCapsules.Length)
+
+        for capsule in memberCapsules do
+            Assert.Equal<StableKey list>([ capsule.DefinitionKey ], capsule.Definitions |> List.map _.DefinitionKey)
+
+        // Hostile: a bundle that republishes the producer's builtin-target
+        // conformance and member capsule as its own is still rejected.
+        let producerMember =
+            Projection.declarations kern
+            |> List.find (fun declaration ->
+                declaration.GenericCapsule.IsSome
+                && (StableKey.value declaration.DeclarationKey).Contains("/conformance/")
+                && Projection.conformances kern
+                   |> List.exists (fun conformance ->
+                       (StableKey.value conformance.TargetTypeKey).StartsWith("buk.builtin")
+                       && conformance.MemberBindings
+                          |> List.exists (_.Target >> (=) declaration.DeclarationKey)))
+
+        let producerConformance =
+            Projection.conformances kern
+            |> List.find (fun conformance ->
+                conformance.MemberBindings
+                |> List.exists (_.Target >> (=) producerMember.DeclarationKey))
+
+        let producerCapsule =
+            Projection.loadGeneric producerMember.GenericCapsule.Value CompilationHost.projectionCohort kern
+            |> Helpers.get
+            |> Projection.capsuleFacts
+
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module Mem; export func Forty(): i32 { return 40; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let hir =
+            Hir.lower { Module = bound; Main = None }
+            |> Hir.verifyLibrary builtins
+            |> Helpers.get
+
+        let forgedPackage = StableKey.create "iface-mem" |> Helpers.get
+
+        let baseline =
+            Projection.projectModule forgedPackage CompilationHost.projectionCohort builtins bound hir [] None None
+            |> Helpers.get
+
+        let forgedPath = Path.Combine(root, "forged-republish.bki")
+
+        let emitted =
+            Projection.emit
+                CompilationHost.localProjectionSigner
+                forgedPath
+                { baseline with
+                    // The forgery carries the producer's interfaces too, so the
+                    // rejection is about the republished capsule's missing
+                    // closure, not about an undeclared interface.
+                    Declarations =
+                        baseline.Declarations
+                        @ [ producerMember ]
+                        @ (Projection.declarations kern
+                           |> List.filter (fun declaration ->
+                               match declaration.Shape with
+                               | InterfaceDeclaration _ -> true
+                               | _ -> false))
+                    Conformances = baseline.Conformances @ [ producerConformance ]
+                    Generics = baseline.Generics @ [ producerCapsule ]
+                    Targets = [ Projection.targetOverlay (Target.admittedHost () |> Helpers.get).Triple 64 [] ] }
+
+        Helpers.get emitted |> ignore
+
+        let loaded =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Main; import Kern.{Show}; import Mem.{Forty}; export func Main(): i32 { return Forty() + 2; }")
+                [ StableKey.create "iface-kern" |> Helpers.get, Path.Combine(output, "iface-kern.bki"), [ "Show" ]
+                  forgedPackage, forgedPath, [ "Forty" ] ]
+
+        match loaded with
+        | Error failure -> Assert.Contains("BKI242", sprintf "%A" failure)
+        | Ok _ -> failwith "a dependency that republishes the producer's conformance was admitted"
+
+        File.Delete producerSource
+        File.Delete intermediateSource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "iface-kern" |> Helpers.get,
+                  Path.Combine(output, "iface-kern.bki"),
+                  [ "Show"; "Two"; "Three" ]
+                  StableKey.create "iface-mem" |> Helpers.get,
+                  Path.Combine(output, "iface-mem.bki"),
+                  [ "Render"; "Sum"; "Text"; "Builder" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    // Capsules close over what their own bodies reach. With N conformances of
+    // one generic-slot interface, each member capsule holds only its own
+    // definition, so total capsule content stays linear in N even when a
+    // public generic dispatches through the slot.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic slot member capsules stay linear in the number of conformances``() =
+        let count = 16
+
+        let conformances =
+            [ for index in 1..count ->
+                  $"export struct T{index} {{ V: i32; }} conform T{index} to Show {{ func Show[W](self, change sink: W) requires W: Sink {{ W.Put(change sink, self.V + {index}); }} }}" ]
+            |> String.concat " "
+
+        let producer =
+            "module Wide; export interface Sink { func Put(change self, value: i32); } export interface Show { func Show[W](self, change sink: W) requires W: Sink; } "
+            + conformances
+            + " conform i32 to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self); } } export func Format[T, W](value: T, change sink: W) requires T: Show, W: Sink { value.Show(change sink); }"
+
+        let consumer =
+            "module Main; import Wide.{Sink, Show, Format, T16}; struct Tally { Total: i32; } conform Tally to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export func Main(): i32 { var tally = Tally { Total: 0 }; Format(T16 { V: 10 }, change tally); Format(16, change tally); return tally.Total; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let producerRoot = Path.Combine(root, "wide")
+        Directory.CreateDirectory(Path.Combine(producerRoot, "src")) |> ignore
+        File.WriteAllText(Path.Combine(producerRoot, "src", "wide.buk"), producer)
+
+        File.WriteAllText(
+            Path.Combine(producerRoot, "buk.toml"),
+            "[package]\nname = \"iface-wide\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nwide = { path = \"wide\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let bundle =
+            Projection.openBundle (Path.Combine(output, "iface-wide.bki"))
+            |> Result.bind (
+                Projection.authenticate
+                    CompilationHost.localProjectionTrust
+                    (StableKey.create "iface-wide" |> Helpers.get)
+                    CompilationHost.projectionCohort
+            )
+            |> Result.bind Projection.verify
+            |> Helpers.get
+
+        let capsules =
+            Projection.declarations bundle
+            |> List.choose _.GenericCapsule
+            |> List.distinct
+            |> List.map (fun hash ->
+                Projection.loadGeneric hash CompilationHost.projectionCohort bundle
+                |> Helpers.get
+                |> Projection.capsuleFacts)
+
+        let memberCapsules =
+            capsules
+            |> List.filter (fun capsule -> (StableKey.value capsule.DefinitionKey).Contains("/conformance/"))
+
+        Assert.Equal(count + 1, memberCapsules.Length)
+
+        for capsule in memberCapsules do
+            Assert.Equal<StableKey list>([ capsule.DefinitionKey ], capsule.Definitions |> List.map _.DefinitionKey)
+
+        // Format reaches the slot, not every implementation of it.
+        let format =
+            capsules
+            |> List.find (fun capsule -> (StableKey.value capsule.DefinitionKey).EndsWith("/Format"))
+
+        Assert.Equal<StableKey list>([ format.DefinitionKey ], format.Definitions |> List.map _.DefinitionKey)
+
+        Assert.Equal(count + 2, capsules |> List.sumBy (fun capsule -> capsule.Definitions.Length))
