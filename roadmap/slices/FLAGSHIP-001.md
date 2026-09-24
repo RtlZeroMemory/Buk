@@ -8,7 +8,7 @@
 | Unblocks | the evidence for every ergonomic decision |
 | Decisions | P1, P3 |
 | Profile | stdlib-core |
-| Status | queued (start immediately) |
+| Status | in progress (stage 0 landed) |
 
 ## Goal
 
@@ -34,15 +34,20 @@ a grep-like tool and a jq-lite; both need less numeric work.
 
 ## Scope per stage
 
-| Stage | Needs | Adds |
-| --- | --- | --- |
-| 0 (now) | current Buk | Argument parsing, file reading, line splitting, counting lines/bytes, fixed-format output via existing Std |
-| 1 | TEXT-001, SYNTAX-ERGO-001, DERIVE-001 | Real output, value `if`, derived error unions |
-| 2 | MODULES-001 | Split into modules (cli, input, aggregate, output) |
-| 3 | SCALAR-001, FLOAT-001, PARSE-001 | Numeric columns, sum/mean |
-| 4 | HASHMAP-001, STRING-001, ITER-ADAPT-001 | group-by |
-| 5 | TEST-001 | Buk unit tests |
-| 6 | Era 3 runtime | Parallel chunk processing |
+| Stage | Needs | Adds | State |
+| --- | --- | --- | --- |
+| 0 | current Buk | Argument parsing, file reading, line splitting, counting lines/bytes, fixed-format output via existing Std | landed: `dogfood/bsum`, lines/bytes/blank lines/CSV-TSV field range, aligned tables, exit statuses 0/1/2 (decision F1) |
+| 1 | TEXT-001, SYNTAX-ERGO-001, DERIVE-001 | Real output, value `if`, derived error unions | partly: TEXT-001 output (`TextWriter`, `DisplayFormat`) in use; SYNTAX-ERGO-001 and DERIVE-001 not landed |
+| 2 | MODULES-001 | Split into modules (cli, input, aggregate, output) | landed with stage 0 (five modules) |
+| 3 | SCALAR-001, FLOAT-001, PARSE-001 | Numeric columns, sum/mean | waiting |
+| 4 | HASHMAP-001, STRING-001, ITER-ADAPT-001 | group-by | waiting |
+| 5 | TEST-001 | Buk unit tests | waiting |
+| 6 | Era 3 runtime | Parallel chunk processing | waiting |
+
+Reading standard input waits for [STDIN-001](STDIN-001.md); printing native
+file names for [NATIVE-TEXT-001](NATIVE-TEXT-001.md). The friction found so far
+is indexed in [dogfood/bsum/PAIN-POINTS.md](../../dogfood/bsum/PAIN-POINTS.md),
+and the build-time log is in [dogfood/bsum/README.md](../../dogfood/bsum/README.md#build-time-log).
 
 ## Acceptance (per stage)
 

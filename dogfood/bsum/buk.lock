@@ -1,0 +1,370 @@
+{
+  "schema": "buk.lock.v3",
+  "target": "x86_64-pc-windows-msvc",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "root": "Buk.Bsum",
+  "packages": [
+    {
+      "name": "Buk.Bsum",
+      "version": "0.1.0",
+      "manifest": "buk.toml",
+      "manifestHash": "da8bf0edd04b5f8db1c3fffccc7ca0f52ea7f21873590a126c36d0a23283b685",
+      "sourceHash": "88180e46799afbbc67356ee83b6699678d905fa04dccc8b680d40c771d11f52e",
+      "sources": [
+        {
+          "path": "src/aggregate.buk",
+          "hash": "f37cd6a461bd7de10a1d3c4cd4f6641021df0e511fb2250b399c3ffa6ac3fed0"
+        },
+        {
+          "path": "src/cli.buk",
+          "hash": "7a382ba9479fb55d078503ba5fb0fa8e51e9a6facba179b8e624c345a2229c66"
+        },
+        {
+          "path": "src/input.buk",
+          "hash": "889d4a74799aeec540e9ba3cc4a91f5611ecd7af3caf121082a3dc1687341088"
+        },
+        {
+          "path": "src/main.buk",
+          "hash": "6cb2a6186e878ddf0b5c044f3297303e336f16499f8cdfc8ed1bdb294fa8e588"
+        },
+        {
+          "path": "src/output.buk",
+          "hash": "10aa21502e7a2dff10cea3ae11611c790155cf46af45ea49bb4dbe66ef42d9c3"
+        }
+      ],
+      "identity": "a6e0660af2a9dfa59962a7adb0ef84e2df1ec94e0a1d282a99991ab4a59a7d00",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        },
+        {
+          "alias": "platform",
+          "name": "Buk.Std.Platform",
+          "version": "0.1.0",
+          "identity": "0d5ec6c2208949d6f81a80abd003452b2f72a5b04f5521ddc64ae0d378e4c4cc"
+        }
+      ],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.IO",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.IO/buk.toml",
+      "manifestHash": "0c2d44ee71c1b5288f39f5389b1ef95e32b7d314660330e624cd2794adc2e72f",
+      "sourceHash": "777c08af836aa8ecffb6344cb0f7b5582994675c8410dadac99dc27f71eb8208",
+      "sources": [
+        {
+          "path": "../../lib/Std.IO/src/io.buk",
+          "hash": "c682c1a4e19cd5c9da23435dc6b898b6608336becd30fe793e86127eeaed9734"
+        }
+      ],
+      "identity": "b62cbac19fe0cdbaafbe70bb523592bca91b1e62a63ebbff3450cc7db95f719a",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Kernel",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Kernel/buk.toml",
+      "manifestHash": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83",
+      "sourceHash": "abd230d360dc465d849f48532500e09edc4540b7e653c8fef809e3aa963fc544",
+      "sources": [
+        {
+          "path": "../../lib/Std.Kernel/src/kernel.buk",
+          "hash": "a575fb4aa6ef2783b5b0b01e209d4de2a111b745b73f343311c30209d15477b2"
+        }
+      ],
+      "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Platform",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Platform/buk.toml",
+      "manifestHash": "b813133d0094494ccbc8e28c035751e6908269b9641e07c2a31e2f457ff3a825",
+      "sourceHash": "f3fcd031345e8dc83351eca8c522eb7c70e7a0752b983f729423114cb56be861",
+      "sources": [
+        {
+          "path": "../../lib/Std.Platform/src/windows.buk",
+          "hash": "884d460abbfdb7eeda41ef70927447ad967ddc314bb3b32e4cf1a0ebc6ceb4f1"
+        }
+      ],
+      "identity": "0d5ec6c2208949d6f81a80abd003452b2f72a5b04f5521ddc64ae0d378e4c4cc",
+      "dependencies": [
+        {
+          "alias": "arguments",
+          "name": "Buk.Std.Sys.Arguments",
+          "version": "0.1.0",
+          "identity": "a7549072111c87c9cf6f23da021e3de51c11ce27213c2571d4d9ffbc81f0aee6"
+        },
+        {
+          "alias": "console",
+          "name": "Buk.Std.Sys.Console",
+          "version": "0.1.0",
+          "identity": "9e5a8969603ad0639b5a06ca5d2bdafb4456115373d7b780bab8559d89dcda5a"
+        },
+        {
+          "alias": "environment",
+          "name": "Buk.Std.Sys.Environment",
+          "version": "0.1.0",
+          "identity": "c4543fad85533499b5ac4a87a56e7ef1f2506a8ae5a9b1fa9d51a2a480fbd9de"
+        },
+        {
+          "alias": "files",
+          "name": "Buk.Std.Sys.Files",
+          "version": "0.1.0",
+          "identity": "854c31ebccdc1a1d72317ccb1eab5c74b3791932ca7f2bfc554268be027f98be"
+        },
+        {
+          "alias": "io",
+          "name": "Buk.Std.IO",
+          "version": "0.1.0",
+          "identity": "b62cbac19fe0cdbaafbe70bb523592bca91b1e62a63ebbff3450cc7db95f719a"
+        },
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        },
+        {
+          "alias": "process",
+          "name": "Buk.Std.Sys.Process",
+          "version": "0.1.0",
+          "identity": "a9a511bf18ea7959359f1f1466f65841a771694ea086209e4cc70fa201bfe012"
+        },
+        {
+          "alias": "time",
+          "name": "Buk.Std.Sys.Time",
+          "version": "0.1.0",
+          "identity": "50108e1f49f733c837c795a1a7e703d95f9b946b3cb052c190a45c1c18a2019c"
+        }
+      ],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Arguments",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Arguments/buk.toml",
+      "manifestHash": "b23cc38ed9d33ec956a6b0cfc64c01c4d556af52e2c2033043dc348125aae602",
+      "sourceHash": "9dcfa976520a66639227ded1a02610758e40a6203361d0c568dd5399a3a440cb",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Arguments/src/windows.buk",
+          "hash": "19b311e0ab3fc45c3e982fb5b5f62532ad04c3b85e5894bb9380a1dc05626e16"
+        }
+      ],
+      "identity": "a7549072111c87c9cf6f23da021e3de51c11ce27213c2571d4d9ffbc81f0aee6",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        }
+      ],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Console",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Console/buk.toml",
+      "manifestHash": "10dbd4bc920aaad0623f4bbafac2a09aab4535feb9efca4409cddc737cebe9e3",
+      "sourceHash": "500c09d424a2f1dfd0400467ad643162468c049a2029ba467121e54e70b85942",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Console/src/windows.buk",
+          "hash": "0548cadd42c4b94309ff07156bd64da163fc973431951f569586f3405b237ba1"
+        }
+      ],
+      "identity": "9e5a8969603ad0639b5a06ca5d2bdafb4456115373d7b780bab8559d89dcda5a",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        }
+      ],
+      "nativeInputs": [
+        {
+          "dependency": "Buk.Std.Sys.Console/system",
+          "id": "Buk.Std.Sys.Console/system/kernel32",
+          "kind": "system-library",
+          "name": "Kernel32.lib",
+          "identity": "ad60c85c0185ff1cacdcb33fb10efc9aa3f15ca5e1a6c9c87d1e40e0de144a0d"
+        }
+      ],
+      "nativeResources": [],
+      "nativeOrder": [
+        {
+          "kind": "input",
+          "id": "Buk.Std.Sys.Console/system/kernel32"
+        }
+      ],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Environment",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Environment/buk.toml",
+      "manifestHash": "994d976cc60e7a43ba1d77203537eb7a35404e3992a368c94ed12c43c24478f7",
+      "sourceHash": "0336b18b45beaa4c15caa452a8595a99130a1e7bc97cb4fddce46a64df25f379",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Environment/src/windows.buk",
+          "hash": "8e483578ab270a256609aef3ad9b776ebecccd7fb55cbcfa2f6346cf65d5b84e"
+        }
+      ],
+      "identity": "c4543fad85533499b5ac4a87a56e7ef1f2506a8ae5a9b1fa9d51a2a480fbd9de",
+      "dependencies": [],
+      "nativeInputs": [
+        {
+          "dependency": "Buk.Std.Sys.Environment/system",
+          "id": "Buk.Std.Sys.Environment/system/kernel32",
+          "kind": "system-library",
+          "name": "Kernel32.lib",
+          "identity": "ad60c85c0185ff1cacdcb33fb10efc9aa3f15ca5e1a6c9c87d1e40e0de144a0d"
+        }
+      ],
+      "nativeResources": [],
+      "nativeOrder": [
+        {
+          "kind": "input",
+          "id": "Buk.Std.Sys.Environment/system/kernel32"
+        }
+      ],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Files",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Files/buk.toml",
+      "manifestHash": "fd732c4939f1dc085120687de8ec195033ec98dd65d6ae087976a101f0def33a",
+      "sourceHash": "1779eda8c9be83aa84030082b302e0e653f9da3ff149589b22da0e20c06a0b48",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Files/src/windows.buk",
+          "hash": "ca4d0ee3bfc286511580e56a448665eeba86b64b5be38f1bdb4ff8461ad71a2c"
+        }
+      ],
+      "identity": "854c31ebccdc1a1d72317ccb1eab5c74b3791932ca7f2bfc554268be027f98be",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        }
+      ],
+      "nativeInputs": [
+        {
+          "dependency": "Buk.Std.Sys.Files/system",
+          "id": "Buk.Std.Sys.Files/system/kernel32",
+          "kind": "system-library",
+          "name": "Kernel32.lib",
+          "identity": "ad60c85c0185ff1cacdcb33fb10efc9aa3f15ca5e1a6c9c87d1e40e0de144a0d"
+        }
+      ],
+      "nativeResources": [],
+      "nativeOrder": [
+        {
+          "kind": "input",
+          "id": "Buk.Std.Sys.Files/system/kernel32"
+        }
+      ],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Process",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Process/buk.toml",
+      "manifestHash": "97a60ec5e3d14cb8fd56edc883e214fbce615554b3d4f8e1357fe1e0febb7c3d",
+      "sourceHash": "198ebdd4db167c7548e72702a9ebdd99fa45e39d472a76888d5e34d46179705d",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Process/src/windows.buk",
+          "hash": "fa97afd6f33a987576b33a5989ec54263569dbe1f354bb2433a3682b8045683a"
+        }
+      ],
+      "identity": "a9a511bf18ea7959359f1f1466f65841a771694ea086209e4cc70fa201bfe012",
+      "dependencies": [
+        {
+          "alias": "kernel",
+          "name": "Buk.Std.Kernel",
+          "version": "0.1.0",
+          "identity": "8ccd30d874ea4bae4de684542b6c26b65985f0daa0e9b24dcda83e4fb6a5a945"
+        }
+      ],
+      "nativeInputs": [
+        {
+          "dependency": "Buk.Std.Sys.Process/system",
+          "id": "Buk.Std.Sys.Process/system/kernel32",
+          "kind": "system-library",
+          "name": "Kernel32.lib",
+          "identity": "ad60c85c0185ff1cacdcb33fb10efc9aa3f15ca5e1a6c9c87d1e40e0de144a0d"
+        }
+      ],
+      "nativeResources": [],
+      "nativeOrder": [
+        {
+          "kind": "input",
+          "id": "Buk.Std.Sys.Process/system/kernel32"
+        }
+      ],
+      "runtime": []
+    },
+    {
+      "name": "Buk.Std.Sys.Time",
+      "version": "0.1.0",
+      "manifest": "../../lib/Std.Sys.Time/buk.toml",
+      "manifestHash": "c1c25113324a820a4978a04e8c7ed941de50715191ad57c3f51c7f38e7207eb1",
+      "sourceHash": "c20bd93bc9aa079ddac0b847f7c794bc77ffcb0467ae05500f35da79a9ac24a5",
+      "sources": [
+        {
+          "path": "../../lib/Std.Sys.Time/src/windows.buk",
+          "hash": "32268bb24c7f780beb0f1ae3b0e9f3420da55efcc80bcc90da31a92ac0cf63a0"
+        }
+      ],
+      "identity": "50108e1f49f733c837c795a1a7e703d95f9b946b3cb052c190a45c1c18a2019c",
+      "dependencies": [],
+      "nativeInputs": [
+        {
+          "dependency": "Buk.Std.Sys.Time/system",
+          "id": "Buk.Std.Sys.Time/system/kernel32",
+          "kind": "system-library",
+          "name": "Kernel32.lib",
+          "identity": "ad60c85c0185ff1cacdcb33fb10efc9aa3f15ca5e1a6c9c87d1e40e0de144a0d"
+        }
+      ],
+      "nativeResources": [],
+      "nativeOrder": [
+        {
+          "kind": "input",
+          "id": "Buk.Std.Sys.Time/system/kernel32"
+        }
+      ],
+      "runtime": []
+    }
+  ]
+}

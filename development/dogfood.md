@@ -10,6 +10,21 @@ it is a readability/ergonomics test as much as a capability test. Dogfood must
 not become a feature parade whose source is dominated by mechanisms an ordinary
 user should not need.
 
+## bsum, the Era-1 flagship
+
+[bsum](../dogfood/bsum/README.md) is the live flagship
+([FLAGSHIP-001](../roadmap/slices/FLAGSHIP-001.md)): a streaming CSV/TSV/log
+summary tool that grows with every Era-1 feature slice. Decision P3 makes each
+feature slice land a real use in it in the same publication. Its stage table and
+build-time log live in its README; every friction point met while writing it
+is indexed with its owning slice or decision in
+[PAIN-POINTS.md](../dogfood/bsum/PAIN-POINTS.md). A slice that fixes an entry
+migrates the bsum workaround and deletes the entry in the same publication.
+Its black-box test builds it from source and source-free and pins exact
+stdout, stderr and exit status.
+
+Rift and Weave below remain regression dogfood for the semantic core.
+
 ## Flagship sequence
 
 The ratified first product domain is native infrastructure/data processing.

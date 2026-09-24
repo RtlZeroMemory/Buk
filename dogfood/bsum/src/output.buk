@@ -1,0 +1,255 @@
+module Bsum.Output;
+
+import Std.Kernel.{DisplayFormat, TextWriter, TryFrom, WriteRune};
+import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, OsStringView, Output};
+import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
+import Bsum.Cli.{UsageProblem};
+
+const DecimalRadix: usize = 10;
+const FirstPrintable: u16 = 32;
+const AsciiDelete: u16 = 127;
+
+// One summarized input: the argument that named it and its counts.
+internal struct FileRow
+{
+    Argument: usize;
+    Counts: Summary;
+}
+
+// Widths of the numeric columns; each is at least as wide as its heading.
+struct Widths
+{
+    Lines: usize;
+    Bytes: usize;
+    Blank: usize;
+    MinFields: usize;
+    MaxFields: usize;
+}
+
+func DecimalWidth(value: usize): usize
+{
+    var width: usize = 1;
+    var rest = value / DecimalRadix;
+    while rest != 0
+    {
+        width += 1;
+        rest /= DecimalRadix;
+    }
+    return width;
+}
+
+func Widest(current: usize, value: usize): usize
+{
+    let width = DecimalWidth(value);
+    if width > current { return width; }
+    return current;
+}
+
+func Widen(widths: Widths, counts: Summary): Widths
+{
+    return Widths
+    {
+        Lines: Widest(widths.Lines, counts.Lines),
+        Bytes: Widest(widths.Bytes, counts.Bytes),
+        Blank: Widest(widths.Blank, counts.Blank),
+        MinFields: Widest(widths.MinFields, counts.MinFields),
+        MaxFields: Widest(widths.MaxFields, counts.MaxFields),
+    };
+}
+
+func HeadingWidths(): Widths
+{
+    return Widths
+    {
+        Lines: HeadingWidth(.Lines),
+        Bytes: HeadingWidth(.Bytes),
+        Blank: HeadingWidth(.Blank),
+        MinFields: HeadingWidth(.MinFields),
+        MaxFields: HeadingWidth(.MaxFields),
+    };
+}
+
+enum Column { Lines, Bytes, Blank, MinFields, MaxFields }
+
+// Text constants are not admitted, so the headings live in one function.
+func Heading(column: Column): StringView
+{
+    return match column
+    {
+        .Lines => "lines",
+        .Bytes => "bytes",
+        .Blank => "blank",
+        .MinFields => "min",
+        .MaxFields => "max",
+    };
+}
+
+// Headings are ASCII, so their byte length is their column width.
+func HeadingWidth(column: Column): usize
+{
+    let heading = Heading(column);
+    return heading.ByteLength();
+}
+
+func WriteSpaces(change output: Output, count: usize) fails ConsoleError
+{
+    var written: usize = 0;
+    while written < count
+    {
+        output.Write(" ");
+        written += 1;
+    }
+}
+
+// Numbers are right-aligned; two spaces separate columns.
+func WriteNumber(change output: Output, value: usize, width: usize) fails ConsoleError
+{
+    WriteSpaces(change output, width - DecimalWidth(value));
+    value.Display(change output);
+    output.Write("  ");
+}
+
+func WriteHeading(change output: Output, column: Column, width: usize) fails ConsoleError
+{
+    WriteSpaces(change output, width - HeadingWidth(column));
+    output.Write(Heading(column));
+    output.Write("  ");
+}
+
+func Nothing() {}
+
+func WriteCounts(change output: Output, counts: Summary, widths: Widths, mode: FieldMode) fails ConsoleError
+{
+    WriteNumber(change output, counts.Lines, widths.Lines);
+    WriteNumber(change output, counts.Bytes, widths.Bytes);
+    WriteNumber(change output, counts.Blank, widths.Blank);
+    if mode != FieldMode.Lines
+    {
+        WriteNumber(change output, counts.MinFields, widths.MinFields);
+        WriteNumber(change output, counts.MaxFields, widths.MaxFields);
+    }
+}
+
+// Native argument text is not yet convertible to StringView, so a name
+// prints its printable ASCII code units as themselves and every other unit
+// (control characters, non-ASCII) as '?'.
+func WriteName[W](change writer: W, name: OsStringView) fails W.Error requires W: TextWriter
+{
+    var index: usize = 0;
+    while index < name.CodeUnitCount()
+    {
+        let unit = name.CodeUnit(index);
+        if unit >= FirstPrintable and unit < AsciiDelete
+        {
+            // Binding the rune first: a catch expression passed straight to a
+            // generic call inside a generic body fails HIR025
+            // (GENERIC-CATCH-ARGUMENT-001).
+            let rune = Rune.TryFrom(u32.From(unit)) catch { _ => panic, };
+            WriteRune(change writer, rune);
+        }
+        else
+        {
+            W.Write(change writer, "?");
+        }
+        index += 1;
+    }
+}
+
+func WriteArgumentName[W](change writer: W, arguments: Args, index: usize) fails W.Error requires W: TextWriter
+{
+    match arguments.Get(index)
+    {
+        .None => Nothing(),
+        .Some(name) => WriteName(change writer, name),
+    };
+}
+
+internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) fails ConsoleError
+{
+    if rows.Count() == 0 { return; }
+    var output = Output.Standard;
+    var total = EmptySummary();
+    var widths = HeadingWidths();
+    for row in rows
+    {
+        // Copy the counts out of the row first: forwarding the loop item's
+        // field straight into Combine trips MIR061 (FOR-FIELD-FORWARD-001).
+        let counts = row.Counts;
+        total = Combine(total, counts);
+        widths = Widen(widths, counts);
+    }
+    widths = Widen(widths, total);
+
+    WriteHeading(change output, .Lines, widths.Lines);
+    WriteHeading(change output, .Bytes, widths.Bytes);
+    WriteHeading(change output, .Blank, widths.Blank);
+    if mode != FieldMode.Lines
+    {
+        WriteHeading(change output, .MinFields, widths.MinFields);
+        WriteHeading(change output, .MaxFields, widths.MaxFields);
+    }
+    output.WriteLine("file");
+
+    for row in rows
+    {
+        WriteCounts(change output, row.Counts, widths, mode);
+        WriteArgumentName(change output, arguments, row.Argument);
+        output.Write("\n");
+    }
+    if rows.Count() > 1
+    {
+        WriteCounts(change output, total, widths, mode);
+        output.WriteLine("total");
+    }
+}
+
+internal func WriteUsage[W](change writer: W) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, "usage: bsum [--csv | --tsv | --lines] <file>...\n");
+}
+
+func ReportArgument(change error: ErrorOutput, message: StringView, arguments: Args, index: usize) fails ConsoleError
+{
+    error.Write(message);
+    error.Write(" '");
+    WriteArgumentName(change error, arguments, index);
+    error.Write("'");
+}
+
+internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails ConsoleError
+{
+    var error = ErrorOutput.Standard;
+    error.Write("bsum: ");
+    match problem
+    {
+        .NoInput => error.Write("no input files"),
+        .StandardInput => error.Write("reading standard input is not supported yet"),
+        .UnknownOption(index) => ReportArgument(change error, "unknown option", arguments, index),
+        .ConflictingModes(index) => ReportArgument(change error, "conflicting mode", arguments, index),
+    };
+    error.Write("\n");
+    WriteUsage(change error);
+}
+
+// FileError carries the platform's native code; there is no portable
+// NotFound/PermissionDenied classification to print instead.
+internal func ReportInputFailure(arguments: Args, index: usize, failure: FileError) fails ConsoleError
+{
+    var error = ErrorOutput.Standard;
+    error.Write("bsum: cannot read '");
+    WriteArgumentName(change error, arguments, index);
+    error.Write("': ");
+    match failure
+    {
+        .Native(code) => WriteNativeCode(change error, code),
+        .Allocation(_) => error.Write("out of memory"),
+        .UnsupportedReparsePoint => error.Write("unsupported reparse point"),
+    };
+    error.Write("\n");
+}
+
+func WriteNativeCode(change error: ErrorOutput, code: i32) fails ConsoleError
+{
+    error.Write("native error ");
+    code.Display(change error);
+}

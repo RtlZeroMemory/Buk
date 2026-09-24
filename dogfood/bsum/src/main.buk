@@ -1,0 +1,99 @@
+module Main;
+
+import Std.Kernel.{From, Result};
+import Std.Platform.{Args, ConsoleError, ErrorOutput, Output};
+import Bsum.Aggregate.{FieldMode};
+import Bsum.Cli.{FirstArgument, IsFileArgument, Parse, UsageProblem};
+import Bsum.Input.{SummarizeFile};
+import Bsum.Output.{FileRow, ReportInputFailure, ReportUsageProblem, WriteTable, WriteUsage};
+
+// Exit status: 0 every input was summarized, 1 an input could not be read,
+// 2 the command line was invalid or bsum itself failed (console write or
+// allocation).
+const SuccessExit: i32 = 0;
+const InputFailureExit: i32 = 1;
+const UsageExit: i32 = 2;
+const OperationalExit: i32 = 2;
+
+union BsumError { Console(ConsoleError), Allocation(AllocError) }
+
+conform BsumError to From[ConsoleError]
+{
+    func From(take value: ConsoleError): BsumError { return .Console(value); }
+}
+
+conform BsumError to From[AllocError]
+{
+    func From(take value: AllocError): BsumError { return .Allocation(value); }
+}
+
+func Ignore() {}
+
+func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fails BsumError
+{
+    var rows = List[FileRow].Create(arguments.Count());
+    var failed = false;
+    var index = FirstArgument;
+    while index < arguments.Count()
+    {
+        if IsFileArgument(arguments, index)
+        {
+            let path = match arguments.GetPath(index)
+            {
+                .None => panic,
+                .Some(value) => value,
+            };
+            let outcome = attempt SummarizeFile(path, mode);
+            if outcome is .Ok(counts) { rows.AddReserved(FileRow { Argument: index, Counts: counts }); }
+            if outcome is .Err(error)
+            {
+                ReportInputFailure(arguments, index, error);
+                failed = true;
+            }
+        }
+        index += 1;
+    }
+    WriteTable(rows.AsSpan(), arguments, mode);
+    if failed { return InputFailureExit; }
+    return SuccessExit;
+}
+
+func Help(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    WriteUsage(change output);
+    return SuccessExit;
+}
+
+func Usage(problem: UsageProblem, arguments: Args): i32 fails ConsoleError
+{
+    ReportUsageProblem(problem, arguments);
+    return UsageExit;
+}
+
+func Run(in storage: Allocator): i32 fails BsumError
+{
+    let arguments = Args.Current();
+    return match Parse(arguments)
+    {
+        .Help => Help(),
+        .Usage(problem) => Usage(problem, arguments),
+        .Summarize(mode) => Summarize(arguments, mode),
+    };
+}
+
+func OperationalFailure(error: BsumError): i32
+{
+    let message = match error
+    {
+        .Console(_) => "bsum: cannot write output\n",
+        .Allocation(_) => "bsum: out of memory\n",
+    };
+    ErrorOutput.Standard.Write(message) catch { _ => Ignore(), };
+    return OperationalExit;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { error => OperationalFailure(error), };
+}

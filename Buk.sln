@@ -34,6 +34,16 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Weave", "Weave", "{A1000011
 		dogfood\Weave\src\main.buk = dogfood\Weave\src\main.buk
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bsum", "bsum", "{A1000012-0000-4000-8000-000000000012}"
+	ProjectSection(SolutionItems) = preProject
+		dogfood\bsum\buk.toml = dogfood\bsum\buk.toml
+		dogfood\bsum\src\aggregate.buk = dogfood\bsum\src\aggregate.buk
+		dogfood\bsum\src\cli.buk = dogfood\bsum\src\cli.buk
+		dogfood\bsum\src\input.buk = dogfood\bsum\src\input.buk
+		dogfood\bsum\src\main.buk = dogfood\bsum\src\main.buk
+		dogfood\bsum\src\output.buk = dogfood\bsum\src\output.buk
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

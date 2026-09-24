@@ -1,0 +1,110 @@
+module Bsum.Cli;
+
+import Std.Platform.{Args, OsStringView};
+import Bsum.Aggregate.{FieldMode};
+
+internal const FirstArgument: usize = 1;
+const StandardInputLength: usize = 1;
+const OptionMarker: u8 = b'-';
+
+internal union UsageProblem
+{
+    NoInput,
+    StandardInput,
+    UnknownOption(usize),
+    ConflictingModes(usize),
+}
+
+internal union Command
+{
+    Help,
+    Summarize(FieldMode),
+    Usage(UsageProblem),
+}
+
+// Options may appear anywhere; every other argument names an input file.
+func IsOption(argument: OsStringView): bool
+{
+    if argument.CodeUnitCount() == 0 { return false; }
+    return argument.CodeUnit(0) == u16.From(OptionMarker);
+}
+
+internal func IsFileArgument(arguments: Args, index: usize): bool
+{
+    return match arguments.Get(index)
+    {
+        .None => false,
+        .Some(argument) => not IsOption(argument),
+    };
+}
+
+union Flag { Help, Mode(FieldMode), StandardInput, Unknown }
+
+func ClassifyOption(argument: OsStringView): Flag
+{
+    if argument.EqualsAscii("--help") or argument.EqualsAscii("-h") { return .Help; }
+    if argument.EqualsAscii("--csv") { return .Mode(.Csv); }
+    if argument.EqualsAscii("--tsv") { return .Mode(.Tsv); }
+    if argument.EqualsAscii("--lines") { return .Mode(.Lines); }
+    if argument.CodeUnitCount() == StandardInputLength { return .StandardInput; }
+    return .Unknown;
+}
+
+// `--help` wins wherever it appears; otherwise the first problem in argument
+// order is reported.
+func AsksForHelp(arguments: Args): bool
+{
+    var index = FirstArgument;
+    while index < arguments.Count()
+    {
+        let help = match arguments.Get(index)
+        {
+            .None => false,
+            .Some(argument) => IsOption(argument) and ClassifyOption(argument) is .Help,
+        };
+        if help { return true; }
+        index += 1;
+    }
+    return false;
+}
+
+internal func Parse(arguments: Args): Command
+{
+    if AsksForHelp(arguments) { return .Help; }
+    var mode: Option[FieldMode] = .None;
+    var files: usize = 0;
+    var index = FirstArgument;
+    while index < arguments.Count()
+    {
+        let argument = match arguments.Get(index)
+        {
+            .None => panic,
+            .Some(value) => value,
+        };
+        if not IsOption(argument)
+        {
+            files += 1;
+        }
+        else
+        {
+            let flag = ClassifyOption(argument);
+            if flag is .StandardInput { return .Usage(.StandardInput); }
+            if flag is .Unknown { return .Usage(.UnknownOption(index)); }
+            if flag is .Mode(selected)
+            {
+                if mode is .Some(previous) and previous != selected
+                {
+                    return .Usage(.ConflictingModes(index));
+                }
+                mode = .Some(selected);
+            }
+        }
+        index += 1;
+    }
+    if files == 0 { return .Usage(.NoInput); }
+    return match mode
+    {
+        .None => .Summarize(.Csv),
+        .Some(selected) => .Summarize(selected),
+    };
+}

@@ -614,7 +614,7 @@ export func Main(): i32
             |> Array.map (Path.GetDirectoryName >> Path.GetFileName)
             |> Set.ofArray
 
-        Assert.Equal<Set<string>>(Set.ofList [ "Rift"; "Weave" ], discovered)
+        Assert.Equal<Set<string>>(Set.ofList [ "Rift"; "Weave"; "bsum" ], discovered)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``Phase 5 integer widths use the ordinary native pipeline``() =

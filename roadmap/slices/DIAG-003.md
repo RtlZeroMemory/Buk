@@ -145,6 +145,23 @@ from the coarse anchor to those spans.
     `tests/corpus/fail/text/hex-rejects-signed.buk` and
     `hex-rejects-non-integer.buk` to `@ line:col`.
 
+19. **Missing `Result` import under `attempt`** (found by FLAGSHIP-001, bsum
+    pain point 16). `attempt f()` in a module that does not import
+    `Std.Kernel.Result` reports `SEM132 attempt requires an ordinary
+    Result[success,failure] union application`. Say that `Result` is not in
+    scope and suggest the import (decision F4 proposes putting `Result` in the
+    prelude; the message is needed either way while it is not).
+
+20. **One report per cross-module name collision** (bsum pain point 18). Two
+    modules of one package declaring the same private constant report both
+    `SEM326 duplicate constant` and `SEM366 top-level name … is declared by
+    module … and module …` at the same span. Report SEM366 only.
+
+21. **Block arms in `match`** (bsum pain point 12). `.Help => { return .Help; },`
+    reports about six syntax diagnostics per arm (SYN019, SYN035, SYN038,
+    SYN037). Report one diagnostic at the `{` that says a match arm is an
+    expression, and resume at the next arm.
+
 ## Acceptance
 
 - A file with one syntax error still reports an unrelated type error elsewhere.

@@ -53,7 +53,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
 | G: generics and iterator foundation | [CAPSULE-PRIVATE-DISPATCH-001](roadmap/slices/CAPSULE-PRIVATE-DISPATCH-001.md) |
 | H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
-| F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |
+| F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
 COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).

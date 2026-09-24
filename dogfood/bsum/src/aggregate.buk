@@ -1,0 +1,168 @@
+module Bsum.Aggregate;
+
+// Aggregation is a byte-level state machine: input arrives in arbitrary
+// chunks, so every per-line fact survives a chunk boundary in Scanner.
+
+const LineFeed: u8 = b'\n';
+const CarriageReturn: u8 = b'\r';
+const Comma: u8 = b',';
+const Tab: u8 = b'\t';
+const Quote: u8 = b'"';
+
+// How a line splits into fields. Csv honors double quotes within one line;
+// Lines counts no fields at all.
+internal enum FieldMode { Csv, Tsv, Lines }
+
+internal struct Summary
+{
+    Lines: usize;
+    Bytes: usize;
+    Blank: usize;
+    MinFields: usize;
+    MaxFields: usize;
+}
+
+internal func EmptySummary(): Summary
+{
+    return Summary { Lines: 0, Bytes: 0, Blank: 0, MinFields: 0, MaxFields: 0 };
+}
+
+internal func DataLines(summary: Summary): usize
+{
+    return summary.Lines - summary.Blank;
+}
+
+// Totals across files: counts add up; the field range spans every file that
+// has at least one data line.
+internal func Combine(total: Summary, next: Summary): Summary
+{
+    var combined = Summary
+    {
+        Lines: total.Lines + next.Lines,
+        Bytes: total.Bytes + next.Bytes,
+        Blank: total.Blank + next.Blank,
+        MinFields: total.MinFields,
+        MaxFields: total.MaxFields,
+    };
+    if DataLines(next) == 0 { return combined; }
+    if DataLines(total) == 0
+    {
+        combined.MinFields = next.MinFields;
+        combined.MaxFields = next.MaxFields;
+        return combined;
+    }
+    if next.MinFields < combined.MinFields { combined.MinFields = next.MinFields; }
+    if next.MaxFields > combined.MaxFields { combined.MaxFields = next.MaxFields; }
+    return combined;
+}
+
+internal struct Scanner
+{
+    Mode: FieldMode;
+    Totals: Summary;
+    ContentBytes: usize;
+    PendingReturn: bool;
+    Delimiters: usize;
+    Quoted: bool;
+}
+
+internal func StartScan(mode: FieldMode): Scanner
+{
+    return Scanner
+    {
+        Mode: mode,
+        Totals: EmptySummary(),
+        ContentBytes: 0,
+        PendingReturn: false,
+        Delimiters: 0,
+        Quoted: false,
+    };
+}
+
+func IsDelimiter(mode: FieldMode, byte: u8): bool
+{
+    return match mode
+    {
+        .Csv => byte == Comma,
+        .Tsv => byte == Tab,
+        .Lines => false,
+    };
+}
+
+// A carriage return belongs to the line terminator only when a line feed
+// follows it; otherwise it is ordinary content.
+func AcceptPendingReturn(change scanner: Scanner)
+{
+    if scanner.PendingReturn
+    {
+        scanner.ContentBytes += 1;
+        scanner.PendingReturn = false;
+    }
+}
+
+func EndLine(change scanner: Scanner)
+{
+    scanner.Totals.Lines += 1;
+    if scanner.ContentBytes == 0
+    {
+        scanner.Totals.Blank += 1;
+    }
+    else
+    {
+        let fields: usize = match scanner.Mode
+        {
+            .Lines => 0,
+            .Csv => scanner.Delimiters + 1,
+            .Tsv => scanner.Delimiters + 1,
+        };
+        let first = DataLines(scanner.Totals) == 1;
+        if first or fields < scanner.Totals.MinFields { scanner.Totals.MinFields = fields; }
+        if first or fields > scanner.Totals.MaxFields { scanner.Totals.MaxFields = fields; }
+    }
+    scanner.ContentBytes = 0;
+    scanner.PendingReturn = false;
+    scanner.Delimiters = 0;
+    scanner.Quoted = false;
+}
+
+func Accept(change scanner: Scanner, byte: u8)
+{
+    if byte == LineFeed
+    {
+        EndLine(change scanner);
+        return;
+    }
+    AcceptPendingReturn(change scanner);
+    if byte == CarriageReturn
+    {
+        scanner.PendingReturn = true;
+        return;
+    }
+    scanner.ContentBytes += 1;
+    if byte == Quote and scanner.Mode == FieldMode.Csv
+    {
+        scanner.Quoted = not scanner.Quoted;
+        return;
+    }
+    if not scanner.Quoted and IsDelimiter(scanner.Mode, byte)
+    {
+        scanner.Delimiters += 1;
+    }
+}
+
+internal func Feed(change scanner: Scanner, bytes: Span[u8])
+{
+    scanner.Totals.Bytes += bytes.Count();
+    for byte in bytes
+    {
+        Accept(change scanner, byte);
+    }
+}
+
+// A final line without a terminator still counts.
+internal func Complete(change scanner: Scanner): Summary
+{
+    AcceptPendingReturn(change scanner);
+    if scanner.ContentBytes != 0 { EndLine(change scanner); }
+    return scanner.Totals;
+}

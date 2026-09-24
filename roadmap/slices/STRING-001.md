@@ -85,3 +85,10 @@ here by the slice that writes them.
 ## Flagship use
 
 Line and field splitting.
+
+Flagship feedback (FLAGSHIP-001, bsum pain point 17), for this slice and
+DECL-VIEWS-001, which declares the view methods: view members must work on any
+receiver expression. Today `"lines".ByteLength()` is rejected with
+`SEM105 type has no constrained interface method 'ByteLength'` (the intrinsic
+members bind only on a local). `StringView.FromBytes` (pain point 8) is owned
+by UNICODE-001.

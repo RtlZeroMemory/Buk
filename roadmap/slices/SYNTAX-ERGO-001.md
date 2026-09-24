@@ -159,3 +159,11 @@ the new shapes. Update `development/buk-code-standards.md` examples.
 ## Flagship use
 
 Use value `if`, `_ =` and fallible `Main` in the flagship and in Rift/Weave.
+
+Flagship feedback (FLAGSHIP-001, bsum pain point 12), for this slice's design
+gate: bsum needed statement-position block arms such as
+`.Err(error) => { Report(error); failed = true; },` and
+`.Help => { return .Help; },`. D3 admits value-position blocks and `{}` Unit
+arms; decide whether a statement-position arm may be a statement block (it
+would remove bsum's sequence of `is` tests in `Parse` and `Summarize`), and
+record the answer in the decision log.

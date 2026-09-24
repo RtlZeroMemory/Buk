@@ -1,7 +1,7 @@
 // What this file is:
 // Std and dogfood native tests. `NativeDogfoodTests` is one xUnit collection in that domain.
 // What it does:
-// Consumes public Std packages and Rift/Weave dogfood.
+// Consumes public Std packages and Rift/Weave/bsum dogfood.
 // Why and how:
 // Published package trees use unique roots under the current worktree. Class-level Slice traits select product filters without replacing Category traits.
 namespace Buk.Tests
@@ -503,6 +503,344 @@ path = "vendor/short{extension}"
         let solution = File.ReadAllText(Path.Combine(repository, "Buk.sln"))
 
         Directory.GetFiles(Path.Combine(repository, "dogfood", "Weave"), "*.buk", SearchOption.AllDirectories)
+        |> Array.iter (fun source ->
+            let relative = Path.GetRelativePath(repository, source).Replace('/', '\\')
+            Assert.Contains(relative, solution))
+
+    // bsum is the flagship (FLAGSHIP-001). Fixtures are written byte-exact here, so
+    // CRLF input and a CR/LF pair split across the 4096-byte read buffer survive
+    // checkout line-ending policy. Golden tables follow dogfood/bsum/README.md.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``bsum summarizes csv, tsv and log files with aligned golden tables``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let manifest = Path.Combine(repository, "dogfood", "bsum", "buk.toml")
+        let root = Helpers.testArtifactRoot "bsum"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+
+        let sourceFree = Path.Combine(root, "source-free")
+        Directory.CreateDirectory sourceFree |> ignore
+
+        let publishedPackages =
+            [ "Buk.Std.Kernel", [ "DisplayFormat"; "From"; "Result"; "TextWriter"; "TryFrom"; "WriteRune" ]
+              "Buk.Std.Platform",
+              [ "Args"
+                "ConsoleError"
+                "ErrorOutput"
+                "File"
+                "FileError"
+                "OsStringView"
+                "Output"
+                "PathView" ] ]
+            |> List.map (fun (name, declarations) ->
+                let bundle = Path.Combine(sourceFree, name + ".bki")
+                File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
+                StableKey.create name |> Helpers.get, bundle, declarations)
+
+        let bsumSources =
+            let source = Path.Combine(repository, "dogfood", "bsum")
+
+            Directory.GetFiles(Path.Combine(source, "src"), "*.buk")
+            |> Array.map (fun path ->
+                path, Path.GetRelativePath(source, path).Replace('\\', '/'), File.ReadAllBytes path)
+            |> Array.toList
+            |> PackageSources.create manifest (Some "src/main.buk")
+            |> Result.mapError (fun (path, problem) -> $"{path}: {problem}")
+            |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedPackageSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                bsumSources
+                publishedPackages
+            |> Helpers.get
+
+        let sourceFreeExecutable =
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
+
+        let inputs = Path.Combine(root, "inputs")
+        Directory.CreateDirectory inputs |> ignore
+
+        let write name (text: string) =
+            File.WriteAllBytes(Path.Combine(inputs, name), Encoding.UTF8.GetBytes text)
+
+        write "sales.csv" "region,item,units\nnorth,\"widget, large\",4\n\nsouth,gadget,7\neast,gizmo"
+        write "crlf.csv" "a,b\r\nc,d\r\n\r\ne\r\n"
+        write "data.tsv" "id\tname\tscore\n1\tann\t9\n2\tbob\n"
+        write "app.log" "boot ok\nwarn: disk, low\n\nshutdown\n"
+        write "empty.csv" ""
+        write "tail.csv" "x,y\r"
+        write "données.csv" "k\n"
+        // "p\n" then 1000 five-byte CRLF lines: the CR of line 819 is byte 4095 and its
+        // LF is byte 4096, the first byte of the second read.
+        write "chunked.csv" ("p\n" + String.replicate 1000 "a,b\r\n")
+        Assert.Equal(byte '\r', File.ReadAllBytes(Path.Combine(inputs, "chunked.csv"))[4095])
+        // Every per-line fact must survive the 4096-byte read boundary. Each file
+        // below changes its row if the scanner drops that fact at the boundary:
+        // a blank CRLF line whose CR is byte 4095; a line whose two delimiters are
+        // bytes 4093 and 4095; an open quote (byte 4094) whose quoted comma is byte 4096,
+        // on a two-field line that would count three fields if the quote were lost.
+        write "straddle-blank.csv" (String.replicate 819 "a,bc\n" + "\r\n" + String.replicate 10 "a,bc\n")
+        write "straddle-fields.csv" (String.replicate 700 "a,b,c\n")
+        write "straddle-quote.csv" (String.replicate 682 "a,b,c\n" + "x,\"y,z\"\n" + String.replicate 5 "a,b,c\n")
+        // Column widths follow the widest value: a total wider than every row, a row
+        // wider than its heading, and a field count wider than "max".
+        write "half.csv" (String.replicate 15000 "a,b\n")
+        write "wide.csv" (String.replicate 30000 "a,b\n")
+        write "many.csv" (String.replicate 1499 "f," + "f\na\n")
+        write "wide-min.csv" (String.replicate 1499 "f," + "f\n")
+
+        let bytesOf name =
+            File.ReadAllBytes(Path.Combine(inputs, name))
+
+        Assert.Equal<byte>("\n\r\n"B, (bytesOf "straddle-blank.csv")[4094..4096])
+        Assert.Equal<byte>(",b,c"B, (bytesOf "straddle-fields.csv")[4093..4096])
+        Assert.Equal<byte>("\"y,"B, (bytesOf "straddle-quote.csv")[4094..4096])
+        // CSV quote state ends with its line; TSV has no quoting; only a CR directly
+        // before LF is part of the terminator; blank-only files do not widen a total.
+        write "reset.csv" "a,\"b\nc,d\n"
+        write "quoted.tsv" "a\t\"b\tc\"\n"
+        write "crcr.csv" "x\r\r\n"
+        write "blanks.csv" "\n\n"
+        Directory.CreateDirectory(Path.Combine(inputs, "folder")) |> ignore
+
+        let runOne executable arguments =
+            let start =
+                ProcessStartInfo(
+                    executable,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = inputs,
+                    StandardOutputEncoding = UTF8Encoding(false),
+                    StandardErrorEncoding = UTF8Encoding(false)
+                )
+
+            arguments |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            let standardOutput = child.StandardOutput.ReadToEnd()
+            let standardError = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            child.ExitCode, standardOutput, standardError
+
+        let run arguments =
+            let expected = runOne artifact.ExecutablePath arguments
+            Assert.Equal<int * string * string>(expected, runOne sourceFreeExecutable arguments)
+            expected
+
+        let lines (rows: string list) =
+            String.concat "" (rows |> List.map (fun row -> row + "\n"))
+
+        let usage = "usage: bsum [--csv | --tsv | --lines] <file>...\n"
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    5     68      1    2    3  sales.csv" ],
+             ""),
+            run [ "sales.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    3     28      0    2    3  data.tsv" ],
+             ""),
+            run [ "--tsv"; "data.tsv" ]
+        )
+
+        // The same TSV read as CSV has one field per line: the mode decides the split.
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    3     28      0    1    1  data.tsv" ],
+             ""),
+            run [ "data.tsv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  file"
+                   "    4     34      1  app.log"
+                   "    4     15      1  crlf.csv"
+                   "    8     49      2  total" ],
+             ""),
+            run [ "app.log"; "--lines"; "crlf.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    5     68      1    2    3  sales.csv"
+                   "    4     15      1    1    2  crlf.csv"
+                   " 1001   5002      0    1    2  chunked.csv"
+                   "    0      0      0    0    0  empty.csv"
+                   " 1010   5085      2    1    3  total" ],
+             ""),
+            run [ "--csv"; "sales.csv"; "crlf.csv"; "chunked.csv"; "empty.csv" ]
+        )
+
+        // A carriage return with no line feed after it is content, not a terminator.
+        // Native names print ASCII units as themselves and other units as '?'.
+        let nonAscii =
+            if OperatingSystem.IsWindows() then
+                "donn?es.csv"
+            else
+                "donn??es.csv"
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    1      4      0    2    2  tail.csv"
+                   "    1      2      0    1    1  " + nonAscii
+                   "    2      6      0    1    2  total" ],
+             ""),
+            run [ "tail.csv"; "données.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "  830   4147      1    2    2  straddle-blank.csv"
+                   "  700   4200      0    3    3  straddle-fields.csv"
+                   "  688   4130      0    2    3  straddle-quote.csv"
+                   " 2218  12477      1    2    3  total" ],
+             ""),
+            run [ "straddle-blank.csv"; "straddle-fields.csv"; "straddle-quote.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines   bytes  blank  min  max  file"
+                   "15000   60000      0    2    2  half.csv"
+                   "15000   60000      0    2    2  half.csv"
+                   "30000  120000      0    2    2  total" ],
+             ""),
+            run [ "half.csv"; "half.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines   bytes  blank  min   max  file"
+                   "30000  120000      0    2     2  wide.csv"
+                   "    2    3002      0    1  1500  many.csv"
+                   "30002  123002      0    1  1500  total" ],
+             ""),
+            run [ "wide.csv"; "many.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank   min   max  file"
+                   "    1   3000      0  1500  1500  wide-min.csv" ],
+             ""),
+            run [ "wide-min.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    2      9      0    2    2  reset.csv"
+                   "    1      4      0    1    1  crcr.csv"
+                   "    2      2      2    0    0  blanks.csv"
+                   "    5     15      2    1    2  total" ],
+             ""),
+            run [ "reset.csv"; "crcr.csv"; "blanks.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    5     68      1    2    3  sales.csv"
+                   "    2      2      2    0    0  blanks.csv"
+                   "    7     70      3    2    3  total" ],
+             ""),
+            run [ "sales.csv"; "blanks.csv" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    1      8      0    3    3  quoted.tsv" ],
+             ""),
+            run [ "--tsv"; "quoted.tsv" ]
+        )
+
+        // A missing file is reported and skipped; the remaining inputs still print.
+        Assert.Equal(
+            (1,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    5     68      1    2    3  sales.csv" ],
+             "bsum: cannot read 'missing.csv': native error 2\n"),
+            run [ "missing.csv"; "sales.csv" ]
+        )
+
+        Assert.Equal((1, "", "bsum: cannot read 'missing.csv': native error 2\n"), run [ "missing.csv" ])
+
+        // A directory cannot be read as a file; the native code is the target's own.
+        let folderExit, folderOutput, folderError = run [ "folder"; "sales.csv" ]
+        Assert.Equal(1, folderExit)
+
+        Assert.Equal(
+            lines
+                [ "lines  bytes  blank  min  max  file"
+                  "    5     68      1    2    3  sales.csv" ],
+            folderOutput
+        )
+
+        Assert.StartsWith("bsum: cannot read 'folder': native error ", folderError)
+
+        if OperatingSystem.IsWindows() then
+            Assert.Equal("bsum: cannot read 'folder': native error 5\n", folderError)
+
+        // `--help` wins wherever it appears, over every usage problem.
+        Assert.Equal((0, usage, ""), run [ "--help" ])
+        Assert.Equal((0, usage, ""), run [ "sales.csv"; "-h" ])
+        Assert.Equal((0, usage, ""), run [ "--bogus"; "--help" ])
+        Assert.Equal((0, usage, ""), run [ "--csv"; "--tsv"; "--help"; "x" ])
+        Assert.Equal((0, usage, ""), run [ "-"; "-h" ])
+        Assert.Equal((2, "", "bsum: no input files\n" + usage), run [])
+        Assert.Equal((2, "", "bsum: no input files\n" + usage), run [ "--tsv" ])
+        Assert.Equal((2, "", "bsum: unknown option '--sum'\n" + usage), run [ "--sum"; "sales.csv" ])
+        // Control characters in a name print as '?', like non-ASCII units.
+        Assert.Equal((2, "", "bsum: unknown option '--a?b'\n" + usage), run [ "--a\tb"; "sales.csv" ])
+        // Without `--help`, the first problem in argument order is the one reported.
+        Assert.Equal((2, "", "bsum: unknown option '--x'\n" + usage), run [ "--x"; "-" ])
+
+        Assert.Equal((2, "", "bsum: reading standard input is not supported yet\n" + usage), run [ "sales.csv"; "-" ])
+
+        Assert.Equal((2, "", "bsum: conflicting mode '--lines'\n" + usage), run [ "--tsv"; "x"; "--lines" ])
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    3     28      0    2    3  data.tsv" ],
+             ""),
+            run [ "--tsv"; "--tsv"; "data.tsv" ]
+        )
+
+        let solution = File.ReadAllText(Path.Combine(repository, "Buk.sln"))
+
+        Directory.GetFiles(Path.Combine(repository, "dogfood", "bsum"), "*.buk", SearchOption.AllDirectories)
         |> Array.iter (fun source ->
             let relative = Path.GetRelativePath(repository, source).Replace('/', '\\')
             Assert.Contains(relative, solution))
