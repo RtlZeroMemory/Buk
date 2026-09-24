@@ -59,4 +59,3 @@ true for their original evidence; they are history, not the current queue.
 - Channel is not on its frozen Runtime[C] plus Discharge[T] plus tuple-return public surface and its production suspension/cancellation/ownership races are incomplete
 
 - Beacon concurrency dogfood is absent
-

@@ -1698,4 +1698,3 @@ function Test-HarnessState([switch] $WithCompiler) {
         Remove-GeneratedDirectory $remote 'buk-harness-remote-*'
     }
 }
-
