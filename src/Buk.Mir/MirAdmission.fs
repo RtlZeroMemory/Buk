@@ -7,7 +7,10 @@
 // The signature hides both representations from every later compilation unit.
 // Initial SemanticGeneric is trusted VerifiedHir lowering; instantiation performs
 // its first full MIR check. Each transition retains the original sealed authority
-// except for the exact metadata established by its existing phase producer.
+// except for the exact metadata established by its existing phase producer. A rejected
+// transition returns MirRejection: the borrow solver and the async planner classify their
+// own rejections as source violations with located witnesses; every other failure is an
+// invariant violation.
 namespace Buk.Mir
 
 open Buk.Base
@@ -21,6 +24,7 @@ module internal MirAdmission =
 
     let private verifyWithWork checkWork phase builtins authority body =
         MirAuthority.verifyEventEffectAuthority authority body
+        |> Result.mapError InvariantViolation
         |> Result.bind (
             MirVerification.verifyUncheckedWithWork
                 checkWork
@@ -45,10 +49,11 @@ module internal MirAdmission =
     let instantiateWithWork
         checkWork
         (MirBody(builtins, authority, body): MirBody<SemanticGenericState>)
-        : Result<MirBody<InstantiatedState>, string> =
+        : Result<MirBody<InstantiatedState>, MirRejection> =
         verifyWithWork checkWork SemanticGeneric builtins authority body
         |> Result.bind (fun _ ->
             MirTransforms.instantiateWithWork checkWork builtins body
+            |> Result.mapError InvariantViolation
             |> Result.bind (fun instantiated ->
                 let authority = MirAuthority.afterInstantiation authority instantiated
 
@@ -66,16 +71,21 @@ module internal MirAdmission =
         verifyWithWork checkWork Instantiated builtins authority body
         |> Result.bind (fun _ ->
             MirTransforms.prepareSpecializationWithWork checkWork builtins body
+            |> Result.mapError InvariantViolation
             |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts))
 
-    let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, string> =
+    let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
         prepareSpecializationWithWork checkWork body
         |> Result.bind (fun (builtins, authority, specialized, conflicts) ->
             let authority = MirAuthority.afterInstantiation authority specialized
 
+            // A value live across a suspension is the source program's error; the async
+            // planner's conflicts are the witnesses of that classification.
             (match conflicts with
-             | (_, problem) :: _ -> Error problem
-             | [] -> MirAuthority.verifyEventEffectAuthority authority specialized)
+             | (_, problem) :: _ -> Error(MirBorrow.rejection specialized problem ([], conflicts |> List.map fst))
+             | [] ->
+                 MirAuthority.verifyEventEffectAuthority authority specialized
+                 |> Result.mapError InvariantViolation)
             |> Result.bind (
                 MirVerification.verifyUncheckedWithWork
                     checkWork
@@ -99,12 +109,13 @@ module internal MirAdmission =
     let primitiveWithWork
         checkWork
         (MirBody(builtins, authority, body): MirBody<SpecializedState>)
-        : Result<MirBody<PrimitiveState>, string> =
+        : Result<MirBody<PrimitiveState>, MirRejection> =
         checkWork ()
 
         verifyWithWork checkWork Specialized builtins authority body
         |> Result.bind (fun _ ->
             MirTransforms.primitiveWithWork checkWork builtins body
+            |> Result.mapError InvariantViolation
             |> Result.bind (fun primitive ->
                 let authority =
                     { authority with
@@ -168,14 +179,10 @@ module internal MirAdmission =
 
     let borrowConflictsWithWork checkWork (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
         boundaryConflicts checkWork fst builtins body
-
-    let borrowConflicts body = borrowConflictsWithWork ignore body
+        |> List.map (MirBorrow.sourcedBorrowConflict body)
 
     let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
         MirBorrow.borrowRelationExplanations body
-
-    let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) conflict =
-        MirBorrow.borrowConflictOrigins body conflict
 
     let suspensionConflictsWithWork checkWork (MirBody(_, _, source) as body) =
         instantiateWithWork checkWork body
@@ -184,22 +191,21 @@ module internal MirAdmission =
             ((crossingProblems |> List.map fst)
              @ boundaryConflicts checkWork snd builtins prepared)
             |> List.distinct
-            |> List.map (fun conflict ->
-                let _, localOrigin, sourcePoint = MirBorrow.sourceOrigins source conflict.FunctionId
-                conflict, localOrigin conflict.Place.Root, sourcePoint true conflict.Location))
-
-    let suspensionConflicts body = suspensionConflictsWithWork ignore body
+            |> List.map (MirBorrow.sourcedSuspensionConflict source))
 
     let tryAdmitUnchecked builtins body =
         MirVerification.verifyUnchecked CodegenReady builtins Map.empty Map.empty body
+        |> Result.mapError MirRejection.message
         |> Result.bind (fun _ -> Error "MIR064 unchecked CodegenReady admission requires verified authority")
 
     let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
         verifyWithWork ignore SemanticGeneric builtins authority (forge body)
+        |> Result.mapError MirRejection.message
         |> Result.map ignore
 
     let tryAdmitInstantiatedUnchecked forge (MirBody(builtins, authority, body): MirBody<InstantiatedState>) =
         verifyWithWork ignore Instantiated builtins authority (forge body)
+        |> Result.mapError MirRejection.message
         |> Result.map ignore
 
     let tryAdmitCodegenReadyUnchecked
@@ -222,6 +228,7 @@ module internal MirAdmission =
                     authority.ConcurrencyPrimitives
                     authority.ConcurrencySignatures
                     authenticated
+                |> Result.mapError MirRejection.message
                 |> Result.bind (fun verified ->
                     if bodyFingerprint forged <> expectedFingerprint then
                         Error "MIR064 CodegenReady body differs from authenticated content"

@@ -105,7 +105,6 @@ module internal NativeBuild =
                             fun () ->
                                 compileSourceFreeModules
                                     work
-                                    (Some session.BorrowDiagnostics)
                                     session.Snapshot.Manifest.Name
                                     (FfiBindgen.authenticate session.Snapshot)
                                     (FfiBindgen.authenticateTrusted session.Snapshot)

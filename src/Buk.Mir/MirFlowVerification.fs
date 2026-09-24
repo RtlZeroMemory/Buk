@@ -5,7 +5,8 @@
 // Why and how:
 // CFG facts are immutable after construction; each function receives fresh mutable
 // flow state. Existing iteration/edge order is preserved so admission diagnostics
-// and queue scheduling retain the same precedence.
+// and queue scheduling retain the same precedence. The boundary borrow solver runs first;
+// its problem, with its witnesses, is the function's rejection whenever it reports one.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -873,9 +874,9 @@ module internal MirFlowVerification =
                 function'
 
         if not validAsyncPhase then
-            Error "MIR051 invalid async phase metadata"
+            Error(InvariantViolation "MIR051 invalid async phase metadata")
         elif rawProvenance |> Result.isError then
-            rawProvenance
+            rawProvenance |> Result.mapError InvariantViolation
         elif
             not validMustDropProvenance
             || parameterLocals.Count <> function'.Parameters.Length
@@ -891,12 +892,12 @@ module internal MirFlowVerification =
                             | MirBox _ -> parameter.Mode <> Take
                             | _ -> false))))
         then
-            Error "MIR025 invalid parameters"
+            Error(InvariantViolation "MIR025 invalid parameters")
         elif
             not (validTypes.Contains function'.ResultType)
             || function'.ResultType = builtins.Allocator
         then
-            Error "MIR010 invalid result type"
+            Error(InvariantViolation "MIR010 invalid result type")
         elif
             function'.IsCleanup
             && (function'.OwnerTypeId.IsNone
@@ -906,9 +907,9 @@ module internal MirFlowVerification =
                 || function'.ResultType <> builtins.Unit
                 || function'.FailureType.IsSome)
         then
-            Error "MIR053 invalid cleanup function"
+            Error(InvariantViolation "MIR053 invalid cleanup function")
         elif function'.IsCleanup && not (cleanupFunctionSafe Set.empty function'.FunctionId) then
-            Error "MIR054 effectful cleanup function"
+            Error(InvariantViolation "MIR054 effectful cleanup function")
         elif
             function'.FailureType
             |> Option.exists (fun typeId ->
@@ -921,9 +922,9 @@ module internal MirFlowVerification =
                         | MirList _ -> true
                         | _ -> false)))
         then
-            Error "MIR036 invalid failure type"
+            Error(InvariantViolation "MIR036 invalid failure type")
         elif function'.Blocks.IsEmpty then
-            Error "MIR011 function has no basic block"
+            Error(InvariantViolation "MIR011 function has no basic block")
         else
             let ids =
                 function'.Blocks |> List.map (fun block -> BlockId.value block.Id) |> Set.ofList
@@ -974,11 +975,12 @@ module internal MirFlowVerification =
                         not (validTypes.Contains type')
                         || (type' = builtins.Allocator && not (scratchLocals.Contains local))))
             then
-                Error
+                InvariantViolation
                     $"MIR012 invalid block/local identity blocks={ids.Count}/{function'.Blocks.Length}; locals={locals.Count}/{localEntries.Length}; invalidDeclarations={declarations
                                                                                                                                                                           |> List.filter (fun (local, _, type') ->
                                                                                                                                                                               not (validTypes.Contains type')
                                                                                                                                                                               || (type' = builtins.Allocator && not (scratchLocals.Contains local)))}"
+                |> Error
             else
                 let canonicalDisjointFunctionId =
                     if body.CanonicalDisjointFunctionIds.Contains function'.FunctionId then
@@ -986,7 +988,7 @@ module internal MirFlowVerification =
                     else
                         None
 
-                let boundaryProblem, _ =
+                let boundaryProblem, boundaryConflicts =
                     verifyBoundaryLoans
                         builtins
                         constructors
@@ -3435,6 +3437,9 @@ module internal MirFlowVerification =
                         if flowState.Problem.IsNone && not (reached.Contains block.Id) then
                             simulate false false block allAssigned allAssigned Set.empty
 
-                match flowState.Problem with
-                | Some value -> Error value
-                | None -> Ok()
+                // The boundary solver ran first and seeded the flow state, so its problem is
+                // the reported one; only the solver can classify it as a source violation.
+                match boundaryProblem, flowState.Problem with
+                | Some boundary, _ -> Error(rejection body boundary boundaryConflicts)
+                | None, Some value -> Error(InvariantViolation value)
+                | None, None -> Ok()

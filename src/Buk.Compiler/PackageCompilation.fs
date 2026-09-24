@@ -504,7 +504,7 @@ module internal PackageCompilation =
                             |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
-                            |> Result.mapError InfrastructureFailure
+                            |> Result.mapError (MirSourceDiagnostics.failure snapshot.EntrySource)
                     )
                     |> Result.bind (fun mir ->
                         work.Queries.Measure(
@@ -785,7 +785,6 @@ module internal PackageCompilation =
                     fun () ->
                         compileSourceFreeModules
                             work
-                            None
                             snapshot.Manifest.Name
                             (FfiBindgen.authenticateIn root snapshot)
                             (FfiBindgen.authenticateTrustedIn root snapshot)

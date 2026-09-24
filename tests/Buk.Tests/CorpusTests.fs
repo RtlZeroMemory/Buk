@@ -327,6 +327,13 @@ module internal Corpus =
             $"  {diagnostic.Id} @ {position}: {diagnostic.Message}")
         |> String.concat "\n"
 
+    /// The message, notes and related-span labels of a diagnostic that show an internal
+    /// identity such as `function#101` or `local #3`. User diagnostics name source entities.
+    let internalIdentities (diagnostic: Diagnostic) =
+        diagnostic.Message :: diagnostic.Notes
+        @ (diagnostic.Related |> List.map _.Label)
+        |> List.filter (fun text -> Regex.IsMatch(text, @"#\s*\d"))
+
     let position (source: SourceText) (diagnostic: Diagnostic) =
         diagnostic.Range
         |> Option.map (fun range -> Text.lineAndColumn range.Start source)
@@ -403,6 +410,10 @@ type CorpusTests() =
                         stdout
                         stderr
             | Corpus.Fail, Error(UserDiagnostics diagnostics) ->
+                match diagnostics |> List.collect Corpus.internalIdentities with
+                | [] -> ()
+                | texts -> failwithf "%s: diagnostics show internal identities:\n%s" path (String.concat "\n" texts)
+
                 let mismatches =
                     diagnostics
                     |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position source diagnostic)
@@ -503,3 +514,27 @@ type CorpusHeaderTests() =
         Assert.NotEmpty(Corpus.compareErrors [ at 3 1 ] [ ("SEM001", Some(1, 1)) ])
         // A diagnostic without a position cannot satisfy a positioned expectation.
         Assert.NotEmpty(Corpus.compareErrors [ at 1 1 ] [ ("SEM001", None) ])
+
+    [<Fact>]
+    member _.``internal identities in diagnostic text are detected``() =
+        let diagnostic message notes labels : Diagnostic =
+            { Id = "SEM230"
+              Category = Semantic
+              Stage = "execution"
+              FileId = None
+              Range = None
+              Message = message
+              Related =
+                labels
+                |> List.map (fun label ->
+                    { Span = TextRange.create 0 1
+                      Label = label })
+              Notes = notes }
+
+        Assert.Empty(Corpus.internalIdentities (diagnostic "call to 'Read' is Direct" [ "see 'value'" ] [ "here" ]))
+
+        for shown in
+            [ diagnostic "call to 'function#101' is Direct" [] []
+              diagnostic "ok" [ "local #3 is live" ] []
+              diagnostic "ok" [] [ "type#7 is declared here" ] ] do
+            Assert.NotEmpty(Corpus.internalIdentities shown)

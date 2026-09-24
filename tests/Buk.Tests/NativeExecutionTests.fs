@@ -906,7 +906,8 @@ export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error 
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(InfrastructureFailure message) -> Assert.Contains("MIR057 fallible Take owner escapes failure", message)
+        | Error(CompilerInvariantFailure message) ->
+            Assert.Contains("MIR057 fallible Take owner escapes failure", message)
         | result -> failwithf "expected unprotected pre-entry ownership rejection, got %A" result
 
     [<Theory;

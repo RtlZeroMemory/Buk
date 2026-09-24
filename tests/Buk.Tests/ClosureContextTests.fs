@@ -92,10 +92,10 @@ type ClosureContextTests() =
             |> Result.map Hir.lower
             |> Result.bind (Hir.verify builtins)
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error problem -> Assert.Contains(expected + " borrowed non-Copy parameter", problem)
@@ -152,10 +152,10 @@ type ClosureContextTests() =
             |> Result.map Hir.lower
             |> Result.bind (Hir.verify builtins)
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error problem ->
@@ -207,10 +207,10 @@ type ClosureContextTests() =
             |> Result.map Hir.lower
             |> Result.bind (Hir.verify (Helpers.builtins context))
             |> Result.map (Pipeline.lower (Helpers.builtins context))
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error problem ->
@@ -326,10 +326,10 @@ type ClosureContextTests() =
             let mir =
                 hir
                 |> Pipeline.lower builtins
-                |> Pipeline.instantiate
-                |> Result.bind Pipeline.specialize
-                |> Result.bind Pipeline.primitive
-                |> Result.bind Pipeline.codegenReady
+                |> MirText.instantiate
+                |> Result.bind MirText.specialize
+                |> Result.bind MirText.primitive
+                |> Result.bind MirText.codegenReady
                 |> Helpers.get
 
             Hir.dump hir, Pipeline.dump mir
@@ -419,10 +419,10 @@ type ClosureContextTests() =
             let mir =
                 hir
                 |> Pipeline.lower builtins
-                |> Pipeline.instantiate
-                |> Result.bind Pipeline.specialize
-                |> Result.bind Pipeline.primitive
-                |> Result.bind Pipeline.codegenReady
+                |> MirText.instantiate
+                |> Result.bind MirText.specialize
+                |> Result.bind MirText.primitive
+                |> Result.bind MirText.codegenReady
                 |> Helpers.get
 
             Hir.dump hir, Pipeline.dump mir

@@ -2,11 +2,11 @@
 // Diagnostic records and the Diagnostics presentation module.
 // What it does:
 // Renders diagnostics structurally (file id and offsets) or, when the admitted source text is
-// known, as path:line:column with the source line, a caret span and located related spans.
-// Orders diagnostics for presentation.
+// known, as path:line:column with the source line, a caret span and located, labelled
+// related spans. Orders diagnostics for presentation.
 // Why and how:
-// Stage owners supply meaning and source ranges; rendering preserves their messages while
-// ordering uses file/start/stage/id rather than traversal order. The structural `render` is
+// Stage owners supply meaning, source ranges and the label of each related span; rendering
+// preserves their text while ordering uses file/start/stage/id rather than traversal order. The structural `render` is
 // the identity form used by query fingerprints and tests. Source rendering is presentation
 // only: it maps UTF-16 offsets through SourceText line starts, and falls back to the
 // structural form whenever the file is unknown or a range does not fit the supplied text.
@@ -25,6 +25,10 @@ type DiagnosticCategory =
     | Infrastructure
     | Invariant
 
+/// A secondary span in the primary diagnostic's file, with the stage's statement of its role
+/// (for example "'items' is borrowed here").
+type RelatedSpan = { Span: TextRange; Label: string }
+
 type Diagnostic =
     { Id: string
       Category: DiagnosticCategory
@@ -32,7 +36,7 @@ type Diagnostic =
       FileId: SourceFileId option
       Range: TextRange option
       Message: string
-      Related: TextRange list
+      Related: RelatedSpan list
       Notes: string list }
 
 type CanonicalFixCandidate =
@@ -65,7 +69,7 @@ module Diagnostics =
 
         let details =
             (diagnostic.Related
-             |> List.map (fun range -> $"related: {range.Start}+{range.Length}"))
+             |> List.map (fun related -> $"related: {related.Span.Start}+{related.Span.Length}: {related.Label}"))
             @ (diagnostic.Notes |> List.map (fun note -> $"note: {note}"))
             |> List.map (fun detail -> $"\n  {detail}")
             |> String.concat ""
@@ -100,7 +104,7 @@ module Diagnostics =
         match diagnostic.FileId with
         | Some fileId ->
             match sources fileId with
-            | Some source -> diagnostic.Related |> List.map (locate source)
+            | Some source -> diagnostic.Related |> List.map (_.Span >> locate source)
             | None -> diagnostic.Related |> List.map (fun _ -> None)
         | None -> diagnostic.Related |> List.map (fun _ -> None)
 
@@ -142,10 +146,10 @@ module Diagnostics =
             let related =
                 relatedLocations sources diagnostic
                 |> List.zip diagnostic.Related
-                |> List.map (fun (range, located) ->
+                |> List.map (fun (related, located) ->
                     match located with
-                    | Some value -> $"\n  note: {value.File}:{value.Line}:{value.Column}: related span"
-                    | None -> $"\n  note: related span at offset {range.Start}+{range.Length}")
+                    | Some value -> $"\n  note: {value.File}:{value.Line}:{value.Column}: {related.Label}"
+                    | None -> $"\n  note: {related.Label} (offset {related.Span.Start}+{related.Span.Length})")
                 |> String.concat ""
 
             let notes =

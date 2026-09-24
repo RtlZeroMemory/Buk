@@ -17,32 +17,28 @@ module internal MirAdmission =
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
 
     val instantiateWithWork:
-        (unit -> unit) -> MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, string>
+        (unit -> unit) -> MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
 
-    val instantiate: MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, string>
-    val specializeWithWork: (unit -> unit) -> MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, string>
-    val specialize: MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, string>
-    val primitiveWithWork: (unit -> unit) -> MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, string>
-    val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, string>
-    val codegenReadyWithWork: (unit -> unit) -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, string>
-    val codegenReady: MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, string>
+    val instantiate: MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
+
+    val specializeWithWork:
+        (unit -> unit) -> MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
+
+    val specialize: MirBody<InstantiatedState> -> Result<MirBody<SpecializedState>, MirRejection>
+    val primitiveWithWork: (unit -> unit) -> MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
+    val primitive: MirBody<SpecializedState> -> Result<MirBody<PrimitiveState>, MirRejection>
+    val codegenReadyWithWork: (unit -> unit) -> MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
+    val codegenReady: MirBody<PrimitiveState> -> Result<VerifiedCodegenReady, MirRejection>
     val value: VerifiedCodegenReady -> UncheckedMir
     val builtins: VerifiedCodegenReady -> BuiltinTypes
     val nativeThreadTemplates: VerifiedCodegenReady -> NativeThreadTemplateAuthority
     val fingerprint: MirBody<'phase> -> ContentHash
     val verifiedFingerprint: VerifiedCodegenReady -> ContentHash
-    val borrowConflictsWithWork: (unit -> unit) -> MirBody<SemanticGenericState> -> BorrowConflict list
-    val borrowConflicts: MirBody<SemanticGenericState> -> BorrowConflict list
+    val borrowConflictsWithWork: (unit -> unit) -> MirBody<SemanticGenericState> -> SourcedBorrowConflict list
     val borrowRelationExplanations: MirBody<SemanticGenericState> -> string list
-    val borrowConflictOrigins: MirBody<SemanticGenericState> -> BorrowConflict -> BorrowConflictOrigins
 
     val suspensionConflictsWithWork:
-        (unit -> unit) ->
-        MirBody<SemanticGenericState> ->
-            Result<(SuspensionConflict * TextRange option * TextRange option) list, string>
-
-    val suspensionConflicts:
-        MirBody<SemanticGenericState> -> Result<(SuspensionConflict * TextRange option * TextRange option) list, string>
+        (unit -> unit) -> MirBody<SemanticGenericState> -> Result<SourcedSuspensionConflict list, MirRejection>
 
     val tryAdmitUnchecked: BuiltinTypes -> UncheckedMir -> Result<'value, string>
 

@@ -55,7 +55,7 @@ type PrimitiveMemoryTests() =
             |> Hir.verify (Helpers.builtins context)
             |> Helpers.get
             |> Pipeline.lower (Helpers.builtins context)
-            |> Pipeline.instantiate
+            |> MirText.instantiate
 
         instantiate
             "module Main; func Handoff(value: i32) [crossing_requirement(value, send)] { return; } export func Main(): i32 { let value = 42; Handoff(value); return 42; }"

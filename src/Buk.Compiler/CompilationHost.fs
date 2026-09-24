@@ -60,6 +60,7 @@ module internal CompilationHost =
         | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
+        | ConsumerInvariant problem -> CompilerInvariantFailure problem
         | problem -> InfrastructureFailure $"{problem}"
 
     let consumerFailure =
@@ -67,6 +68,7 @@ module internal CompilationHost =
         | UserDiagnostics diagnostics
         | PackageDiagnostics(_, diagnostics) -> ConsumerDiagnostics diagnostics
         | InfrastructureFailure message -> ConsumerVerification message
+        | CompilerInvariantFailure problem -> ConsumerInvariant problem
         | CompilationCancelled -> ConsumerCancelled
         | CompilationCapacity capacity -> ConsumerCapacity capacity
 
@@ -518,5 +520,6 @@ module internal CompilationHost =
             |> List.map Diagnostics.render
             |> String.concat Environment.NewLine
         | InfrastructureFailure message -> message
+        | CompilerInvariantFailure message -> $"internal compiler error: {message}"
         | CompilationCancelled -> "compilation cancelled"
         | CompilationCapacity capacity -> $"{capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}"

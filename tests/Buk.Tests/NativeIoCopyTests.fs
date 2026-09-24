@@ -550,9 +550,9 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(InfrastructureFailure problem) -> Assert.Contains("MIR061", problem)
+            | Error(CompilerInvariantFailure problem) -> Assert.Contains("MIR061", problem)
             | result -> failwithf "expected Writer source retention rejection, got %A" result
 
             match compile invalid with
-            | Error(ConsumerVerification problem) -> Assert.Contains("MIR061", problem)
+            | Error(ConsumerInvariant problem) -> Assert.Contains("MIR061", problem)
             | result -> failwithf "expected Writer published retention rejection, got %A" result

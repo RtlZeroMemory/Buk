@@ -3398,6 +3398,7 @@ module internal DeclarationCompletion =
                         FunctionApplications.constraintProblem
                             state.Tree
                             template
+                            state.InterfaceCompletions
                             constraint'.InterfaceId
                             defaultNoopMissing
                     )

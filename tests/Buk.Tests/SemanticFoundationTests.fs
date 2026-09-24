@@ -121,10 +121,10 @@ type SemanticFoundationTests() =
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error message -> Assert.StartsWith("MIR061 stable owner paths exceed the bounded work limit", message)

@@ -19,6 +19,9 @@ type CompilerFailure =
     | UserDiagnostics of Diagnostic list
     | PackageDiagnostics of DiagnosticSource * Diagnostic list
     | InfrastructureFailure of string
+    /// A compiler invariant failed. The source may be valid; the CLI reports an internal
+    /// compiler error with a bug-report hint.
+    | CompilerInvariantFailure of string
     | CompilationCancelled
     | CompilationCapacity of QueryCapacity
 
@@ -248,6 +251,7 @@ type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
     | ConsumerDiagnostics of Diagnostic list
     | ConsumerVerification of string
+    | ConsumerInvariant of string
     | ConsumerCancelled
     | ConsumerCapacity of QueryCapacity
 

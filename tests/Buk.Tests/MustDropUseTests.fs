@@ -294,10 +294,10 @@ type MustDropUseTests() =
         |> Hir.verify builtins
         |> Helpers.get
         |> Pipeline.lower builtins
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
         |> Helpers.get
         |> ignore
 
@@ -376,24 +376,24 @@ type MustDropUseTests() =
 
         let instantiated =
             generic
-            |> Pipeline.instantiate
+            |> MirText.instantiate
             |> Result.mapError ((+) "instantiate: ")
             |> Helpers.get
 
         let specialized =
             instantiated
-            |> Pipeline.specialize
+            |> MirText.specialize
             |> Result.mapError ((+) "specialize: ")
             |> Helpers.get
 
         let primitive =
             specialized
-            |> Pipeline.primitive
+            |> MirText.primitive
             |> Result.mapError ((+) "primitive: ")
             |> Helpers.get
 
         primitive
-        |> Pipeline.codegenReady
+        |> MirText.codegenReady
         |> Result.mapError ((+) "codegen: ")
         |> Helpers.get
         |> ignore
@@ -1092,10 +1092,10 @@ type MustDropUseTests() =
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Pipeline.value
 
@@ -1598,7 +1598,7 @@ type MustDropUseTests() =
             |> Helpers.get
 
         let generic = Pipeline.lower builtins hir
-        let instantiated = Pipeline.instantiate generic |> Helpers.get
+        let instantiated = MirText.instantiate generic |> Helpers.get
 
         Pipeline.tryAdmitInstantiatedUnchecked
             (fun program ->

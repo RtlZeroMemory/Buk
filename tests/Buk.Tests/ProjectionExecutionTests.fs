@@ -584,10 +584,6 @@ type ProjectionExecutionTests() =
                 with
                 | Error(ConsumerDiagnostics diagnostics) ->
                     Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
-                | Error(ConsumerVerification message) when index = 17 && expected = "SEM202" ->
-                    // SourceFreeCompilationHost has no source snapshot for the
-                    // CompilerSession SEM202 presentation fallback.
-                    Assert.Equal("MIR061 conflicting imported boundary relation", message)
                 | other -> failwithf "expected source-free %s at %d, found %A" expected index other
         finally
             if Directory.Exists root then
@@ -2007,7 +2003,12 @@ export func Snapshot[T](ignored: T): i32
                       sharedContract.DeclarationKey ]
                     primitiveDependency
             with
-            | Error(ConsumerVerification message) -> Assert.Contains("MIR061", message)
+            | Error(ConsumerDiagnostics [ diagnostic ]) ->
+                // The source-free consumer presents the MIR borrow witness itself.
+                Assert.Equal("SEM202", diagnostic.Id)
+                Assert.Contains("source place 'state'", diagnostic.Message)
+                Assert.Contains("yielded item 'borrowed'", diagnostic.Message)
+                Assert.True(diagnostic.Range.IsSome)
             | result -> failwithf "expected conservative primitive access rejection, got %A" result
 
             let compiled =
@@ -2396,7 +2397,7 @@ export func Snapshot[T](ignored: T): i32
                       exclusiveContract.DeclarationKey ]
                     dependency
             with
-            | Error(ConsumerVerification problem) when problem.StartsWith("MIR061") -> ()
+            | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
             | result -> failwithf "expected imported loan conflict, got %A" result
 
             match
@@ -2411,7 +2412,7 @@ export func Snapshot[T](ignored: T): i32
                       exclusiveContract.DeclarationKey ]
                     dependency
             with
-            | Error(ConsumerVerification problem) when problem.StartsWith("MIR061") -> ()
+            | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
             | result -> failwithf "expected imported invoke loan conflict, got %A" result
 
             let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get

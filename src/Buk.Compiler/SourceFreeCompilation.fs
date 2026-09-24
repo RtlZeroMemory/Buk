@@ -192,7 +192,6 @@ module internal SourceFreeCompilationHost =
 
     let compileSourceFreeModules
         work
-        borrowDiagnostics
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -269,8 +268,8 @@ module internal SourceFreeCompilationHost =
                 |> Result.bind (fun (prepared, types) ->
                     Text.admit fileId source
                     |> Result.mapError ConsumerVerification
-                    |> Result.map (Parser.parseWithCancellation work.Cancellation)
-                    |> Result.bind (fun tree ->
+                    |> Result.map (fun text -> text, Parser.parseWithCancellation work.Cancellation text)
+                    |> Result.bind (fun (text, tree) ->
                         Binding.bindModuleWithImportsWithWork
                             (checkInferenceWork work)
                             (ImportedGenericHir.imports prepared)
@@ -280,8 +279,9 @@ module internal SourceFreeCompilationHost =
                             canonicalStdAuthority
                             (ImportedGenericHir.context prepared)
                             tree
-                        |> Result.mapError ConsumerDiagnostics)
-                    |> Result.bind (fun bound ->
+                        |> Result.mapError ConsumerDiagnostics
+                        |> Result.map (fun bound -> text, bound))
+                    |> Result.bind (fun (text, bound) ->
                         let diagnostics =
                             (Concurrency.analyze bound).Findings
                             |> List.choose (fun finding ->
@@ -300,10 +300,10 @@ module internal SourceFreeCompilationHost =
                             |> List.distinct
 
                         if diagnostics.IsEmpty then
-                            Ok bound
+                            Ok(text, bound)
                         else
                             Error(ConsumerDiagnostics diagnostics))
-                    |> Result.bind (fun bound ->
+                    |> Result.bind (fun (text, bound) ->
                         (if requireExecutable then
                              EntryPoint.validateExecutable builtins bound
                          else
@@ -322,8 +322,11 @@ module internal SourceFreeCompilationHost =
                                  Hir.verifyLibrary builtins)
                             >> Result.mapError ConsumerVerification
                         )
-                        |> Result.map (fun hir -> bound, ImportedGenericHir.imports prepared, types, hir)))
-                |> Result.bind (fun (bound, imports, types, hir) ->
+                        |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir)))
+                |> Result.bind (fun (text, bound, imports, types, hir) ->
+                    // MIR admission classifies each rejection; the consumer only presents it.
+                    let mirFailure = MirSourceDiagnostics.failure text >> consumerFailure
+
                     let generic = Pipeline.lower builtins hir
 
                     let localTypeNames =
@@ -352,29 +355,11 @@ module internal SourceFreeCompilationHost =
                             ImportedFunctionTemplates =
                                 imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
 
-                    (match Pipeline.instantiateWithWork (checkMirWork work) generic with
-                     | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
-                         match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
-                         | Some(Ok(_ :: _ as diagnostics)) -> Error(ConsumerDiagnostics diagnostics)
-                         | Some(Error(UserDiagnostics diagnostics)) -> Error(ConsumerDiagnostics diagnostics)
-                         | Some(Error(CompilationCapacity capacity)) -> Error(ConsumerCapacity capacity)
-                         | Some(Error CompilationCancelled) -> Error ConsumerCancelled
-                         | Some(Error(InfrastructureFailure failure)) -> Error(ConsumerVerification failure)
-                         | _ -> Error(ConsumerVerification problem)
-                     | Error problem -> Error(ConsumerVerification problem)
-                     | Ok instantiated -> Ok instantiated)
-                    |> Result.bind (
-                        Pipeline.specializeWithWork (checkMirWork work)
-                        >> Result.mapError ConsumerVerification
-                    )
-                    |> Result.bind (
-                        Pipeline.primitiveWithWork (checkMirWork work)
-                        >> Result.mapError ConsumerVerification
-                    )
-                    |> Result.bind (
-                        Pipeline.codegenReadyWithWork (checkMirWork work)
-                        >> Result.mapError ConsumerVerification
-                    )
+                    Pipeline.instantiateWithWork (checkMirWork work) generic
+                    |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                    |> Result.mapError mirFailure
                     |> Result.bind (fun mir ->
                         work.Queries.Measure(
                             "source-free-abi-plan",
@@ -491,7 +476,6 @@ module internal SourceFreeCompilationHost =
             querySourceFree work (fun () ->
                 compileSourceFreeModules
                     work
-                    None
                     ""
                     None
                     None
@@ -586,20 +570,7 @@ module internal SourceFreeCompilationHost =
             querySourceFree work (fun () ->
                 load (SemanticContext.create ()) [] packages
                 |> Result.bind (
-                    compileSourceFreeModules
-                        work
-                        None
-                        ""
-                        None
-                        None
-                        None
-                        selected
-                        observation
-                        true
-                        None
-                        target
-                        fileId
-                        source
+                    compileSourceFreeModules work "" None None None selected observation true None target fileId source
                 ))
 
     let compilePublishedSourceFree target fileId source packages =

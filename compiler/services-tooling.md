@@ -242,19 +242,23 @@ native dependency is an infrastructure failure.
 Every command accepts `--diagnostics human|json`; other values are usage errors.
 Output on success goes to stdout; failures and usage errors go to stderr. Human
 mode renders each source diagnostic as `path:line:column: ID [stage] message`
-with the source line, a caret underline and located related spans; a diagnostic
-without a known file keeps the structural form. JSON mode writes exactly one
+with the source line, a caret underline and each related span as a located note
+with its label (`note: path:line:column: 'items' is borrowed here`); a
+diagnostic without a known file keeps the structural form. An internal compiler
+error prints `internal compiler error: <message>` and a note that the failure is
+a compiler bug to report. JSON mode writes exactly one
 `buk.cli-diagnostics.v1` object:
 
 - `schemaVersion`: `"buk.cli-diagnostics.v1"`.
-- `failure`: `diagnostics`, `infrastructure`, `cancelled`, `capacity` or `usage`.
+- `failure`: `diagnostics`, `infrastructure`, `internal`, `cancelled`,
+  `capacity` or `usage`.
 - `diagnostics`: an ordered array (for `diagnostics` only). Each item has `id`,
   `category`, `stage`, `path`, `line`, `column`, `endLine`, `endColumn`
   (one-based; the end is exclusive), `start` and `length` (UTF-16 source
   offsets), `message`, `related` (objects with the same location members) and
-  `notes` (strings). Location members are `null` when the file or range is
-  unknown.
-- `message`: the infrastructure or usage message.
+  `notes` (strings). Each `related` object also has `label`, the related span's
+  role. Location members are `null` when the file or range is unknown.
+- `message`: the infrastructure, internal-error or usage message.
 - `key`, `limit`, `maximum`, `observed`: the exceeded query key, limit name,
   configured maximum and observed amount (for `capacity` only).
 
@@ -263,7 +267,9 @@ error: classification stops at the first malformed flag, and an invalid format
 value is itself reported as human text.
 
 Exit codes: 0 success; 1 source diagnostics or a strict numeric-policy failure;
-2 infrastructure failure; 3 cancelled; 4 capacity exceeded; 64 usage error.
+2 infrastructure failure; 3 cancelled; 4 capacity exceeded; 5 internal compiler
+error (a compiler invariant failed, see [MIR rejection
+classification](diagnostics.md#mir-rejection-classification)); 64 usage error.
 
 ## Unified semantic explanation contract
 

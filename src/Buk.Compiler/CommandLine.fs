@@ -13,6 +13,8 @@
 // and names no compiler operation; Program owns dispatch and exit codes.
 namespace Buk.Compiler
 
+open Microsoft.FSharp.Reflection
+
 [<RequireQualifiedAccess>]
 module CommandLine =
     /// The accepted shape of one command. Positionals exclude the command path itself.
@@ -45,8 +47,9 @@ module CommandLine =
         | UsageError of message: string * format: DiagnosticFormat
 
     /// Every flag the CLI accepts. Callers name flags through this type, so no caller keys
-    /// behavior on a literal. `spelling` must agree with the flag spellings the parser tables
-    /// (`optionFlags`, `switchFlags`, `commands`) accept; CompilerCliTests pin that agreement.
+    /// behavior on a literal. The parser's arity tables (`optionFlags`, `switchFlags`) are
+    /// derived from this type; the command table still spells flags, and CompilerCliTests
+    /// pins that every spelling there is a Flag of the declared arity.
     [<RequireQualifiedAccess>]
     type Flag =
         | Out
@@ -97,19 +100,35 @@ module CommandLine =
     /// The presentation format a parsed invocation selected.
     let diagnosticFormat (invocation: Invocation) = formatOf invocation.Options
 
-    // One arity per flag spelling, shared by every command.
-    let private optionFlags =
-        set
-            [ "--out"
-              "--profile"
-              "--build-out"
-              "--module"
-              "--link"
-              "--target"
-              "--diagnostics" ]
+    /// Every Flag case, enumerated from the type so the arity tables cannot omit one.
+    let allFlags =
+        FSharpType.GetUnionCases(typeof<Flag>)
+        |> Array.map (fun case -> FSharpValue.MakeUnion(case, [||]) :?> Flag)
+        |> List.ofArray
 
-    let private switchFlags =
-        set [ "--locked"; "--strict"; "--raw"; "--json"; "--help" ]
+    // One arity per flag, shared by every command. The match is exhaustive, so a new Flag
+    // must state whether it takes the next token as its value.
+    let private takesValue flag =
+        match flag with
+        | Flag.Out
+        | Flag.Profile
+        | Flag.BuildOut
+        | Flag.Module
+        | Flag.Link
+        | Flag.Target
+        | Flag.Diagnostics -> true
+        | Flag.Locked
+        | Flag.Strict
+        | Flag.Raw
+        | Flag.Json
+        | Flag.Help -> false
+
+    /// Spellings of the flags that take a value.
+    let optionFlags = allFlags |> List.filter takesValue |> List.map spelling |> set
+
+    /// Spellings of the boolean switches.
+    let switchFlags =
+        allFlags |> List.filter (takesValue >> not) |> List.map spelling |> set
 
     /// Accepted by every command: `--diagnostics human|json` and `--help`.
     let private globalOptions = [ "--diagnostics" ]
@@ -172,7 +191,7 @@ module CommandLine =
               "Flags may appear in any order. Every command also accepts --diagnostics human|json"
               "(failures and usage errors on stderr; json writes one buk.cli-diagnostics.v1 object)."
               "Exit codes: 0 success, 1 source diagnostics or strict policy failure, 2 infrastructure,"
-              "3 cancelled, 4 capacity, 64 usage error." ]
+              "3 cancelled, 4 capacity, 5 internal compiler error, 64 usage error." ]
 
     // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
     // An error also returns the options read before it, which select the error's format.

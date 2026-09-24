@@ -1,0 +1,33 @@
+// corpus: fail
+// expect-error: SEM202 @ 31:5
+// Resetting `cell` invalidates `borrowed`, which is still used afterwards. The
+// primary span is the reset; the borrow and the later use are labelled notes.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Reset(change source: Cell) [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    let borrowed = Borrow(cell);
+    Reset(change cell);
+    return borrowed.Value;
+}

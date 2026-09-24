@@ -340,7 +340,7 @@ type AsyncExecutionTests() =
             |> Hir.verify hostBuiltins
             |> Helpers.get
             |> Pipeline.lower hostBuiltins
-            |> Pipeline.instantiate
+            |> MirText.instantiate
             |> Helpers.get
 
         for mutation in [ "slot"; "protocol"; "payload"; "representation" ] do
@@ -390,9 +390,9 @@ type AsyncExecutionTests() =
 
         let hostReady =
             hostInstantiated
-            |> Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
 
         let hostUnit = Abi.plan Helpers.target hostReady |> Helpers.get
@@ -521,10 +521,10 @@ type AsyncExecutionTests() =
             |> Hir.verify (SemanticContext.builtins context)
             |> Helpers.get
             |> Pipeline.lower (SemanticContext.builtins context)
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
 
         match Abi.plan Helpers.target ready with
@@ -926,7 +926,7 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+        match generic |> MirText.instantiate |> Result.bind MirText.specialize with
         | Error message -> Assert.StartsWith("MIR051 unresolved Selectable execution", message)
         | Ok _ -> failwith "function-address ingress fabricated an exact callable execution"
 
@@ -974,7 +974,7 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        let result = generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize
+        let result = generic |> MirText.instantiate |> Result.bind MirText.specialize
 
         match result with
         | Error message -> Assert.StartsWith("MIR052 local #", message)
@@ -1156,10 +1156,10 @@ type AsyncExecutionTests() =
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Pipeline.value
 
@@ -1199,7 +1199,7 @@ type AsyncExecutionTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
-        match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+        match generic |> MirText.instantiate |> Result.bind MirText.specialize with
         | Error message -> Assert.StartsWith("MIR052 local #", message)
         | Ok _ -> failwith "NoSuspend fixed-array payload crossed await"
 
@@ -1230,7 +1230,7 @@ type AsyncExecutionTests() =
                 |> Helpers.get
                 |> Pipeline.lower builtins
 
-            match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+            match generic |> MirText.instantiate |> Result.bind MirText.specialize with
             | Error message -> Assert.StartsWith("MIR052 local #", message)
             | Ok _ -> failwith "wrapped NoSuspend payload crossed await"
 

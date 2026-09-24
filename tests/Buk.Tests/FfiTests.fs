@@ -168,10 +168,10 @@ type FfiTests() =
 
         hir
         |> Pipeline.lower builtins
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
         |> Helpers.get
         |> ignore
 
@@ -221,10 +221,10 @@ type FfiTests() =
         let result =
             hir
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match escape, result with
         | false, Ok ready ->
@@ -318,10 +318,10 @@ type FfiTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match accepted, result with
         | true, Ok _ -> ()
@@ -343,10 +343,10 @@ type FfiTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match invalidate, result with
         | false, Ok _ -> ()
@@ -366,10 +366,10 @@ type FfiTests() =
         |> Hir.lower
         |> Hir.verify builtins
         |> Result.map (Pipeline.lower builtins)
-        |> Result.bind Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
+        |> Result.bind MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
         |> Helpers.get
         |> ignore
 
@@ -478,10 +478,10 @@ type FfiTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match expected, result with
         | "", Ok _ -> ()
@@ -572,10 +572,10 @@ type FfiTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match accepted, result with
         | true, Ok ready ->
@@ -730,10 +730,10 @@ type FfiTests() =
 
             let ready =
                 generic
-                |> Pipeline.instantiate
-                |> Result.bind Pipeline.specialize
-                |> Result.bind Pipeline.primitive
-                |> Result.bind Pipeline.codegenReady
+                |> MirText.instantiate
+                |> Result.bind MirText.specialize
+                |> Result.bind MirText.primitive
+                |> Result.bind MirText.codegenReady
                 |> Helpers.get
 
             let builtins = Helpers.builtins context
@@ -926,10 +926,10 @@ type FfiTests() =
 
         hir
         |> Pipeline.lower builtins
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
         |> Helpers.get
         |> ignore
 
@@ -1201,10 +1201,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -1339,10 +1339,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -1380,10 +1380,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -1562,10 +1562,10 @@ export func Main(): i32 {
                 |> Pipeline.lower builtins
 
             generic
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         "module Main; func Rebuild(values: Span[i32]): usize [noalloc, no_panic, no_trap] { unsafe \"the pointer and exact count come from this live span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
@@ -1631,10 +1631,10 @@ export func Main(): i32 {
                 |> Pipeline.lower builtins
 
             generic
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         "@link(test) module Main; export extern unsafe func identity(pointer: Ptr[i32], count: C.Size): Ptr[i32]; func Rebuild(values: Span[i32]): usize { unsafe \"the treaty preserves the proven buffer argument and its bounded extent\" { let pointer = identity(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compileTreaty
@@ -1748,10 +1748,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -1945,10 +1945,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -1980,10 +1980,10 @@ export func Main(): i32 {
             |> Hir.lower
             |> Hir.verify panicBuiltins
             |> Result.map (Pipeline.lower panicBuiltins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Result.bind (Abi.plan (Target.admittedHost () |> Helpers.get))
 
         match result with
@@ -3243,10 +3243,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3314,10 +3314,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3391,10 +3391,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3464,10 +3464,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3586,10 +3586,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3730,10 +3730,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
@@ -3805,10 +3805,10 @@ name = "{sdkName}"
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get

@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM095 @ 12:1
+// A type argument that does not conform to a required interface is rejected, and the
+// message names the interface by its source name.
+module Main;
+
+interface Shape
+{
+    func Area(self): i32;
+}
+
+func Measure[T](value: T): i32 requires T: Shape
+{
+    return value.Area();
+}
+
+export func Main(): i32
+{
+    return Measure[i32](42);
+}

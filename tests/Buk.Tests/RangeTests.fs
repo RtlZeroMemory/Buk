@@ -51,10 +51,10 @@ export struct RangeIter[T]
         |> Hir.verify builtins
         |> Helpers.get
         |> Pipeline.lower builtins
-        |> Pipeline.instantiate
-        |> Result.bind Pipeline.specialize
-        |> Result.bind Pipeline.primitive
-        |> Result.bind Pipeline.codegenReady
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
         |> Helpers.get
 
     let verified source =
@@ -476,10 +476,10 @@ export func Main(): i32 {
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Helpers.get
 
         let mutable changed = 0
@@ -664,7 +664,7 @@ export func Main(): i32 {
                 message
             )
         | Ok hir ->
-            match hir |> Pipeline.lower builtins |> Pipeline.instantiate with
+            match hir |> Pipeline.lower builtins |> MirText.instantiate with
             | Error message ->
                 Assert.True(
                     message.Contains("MIR", System.StringComparison.Ordinal)

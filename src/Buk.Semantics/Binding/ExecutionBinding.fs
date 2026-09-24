@@ -344,7 +344,17 @@ module internal ExecutionBinding =
                 |> Seq.collect _.Methods
                 |> Seq.tryFind (fun method' -> method'.FunctionId = target)
                 |> Option.map _.Name)
-            |> Option.defaultValue $"function#{FunctionId.value target}"
+            |> Option.orElseWith (fun () ->
+                inputs.Headers
+                |> Seq.tryFind (fun header -> header.FunctionId = target)
+                |> Option.map _.Name)
+            |> Option.orElseWith (fun () ->
+                inputs.Applications
+                |> Seq.tryFind (fun application -> application.FunctionId = target)
+                |> Option.map _.Template.Name)
+            // Diagnostics name source functions; a target without one is described.
+            |> Option.map (fun name -> $"'{name}'")
+            |> Option.defaultValue "a function without a source name"
 
         let publishedRuntimeHostEntries =
             Seq.concat
@@ -400,7 +410,7 @@ module internal ExecutionBinding =
                                 (Map.tryFind target inputs.FunctionsById
                                  |> Option.map _.Origin
                                  |> Option.defaultValue (TextRange.create 0 0))
-                                $"interface member '{method'.Name}' publishes RuntimeHost entry {method'.EntersRuntimeHost}, but implementation '{executionName target}' publishes {actualRuntimeHostEntry}"
+                                $"interface member '{method'.Name}' publishes RuntimeHost entry {method'.EntersRuntimeHost}, but implementation {executionName target} publishes {actualRuntimeHostEntry}"
                         )
                 | None -> ()
 
@@ -424,7 +434,7 @@ module internal ExecutionBinding =
                             "SEM230"
                             inputs.Tree
                             expression.Origin
-                            $"call to '{executionName target}' has {execution} execution and requires source await"
+                            $"call to {executionName target} has {execution} execution and requires source await"
                     )
                 elif execution = Direct && selectedAwait && not loopAwait then
                     inputs.Errors.Add(
@@ -432,7 +442,7 @@ module internal ExecutionBinding =
                             "SEM231"
                             inputs.Tree
                             expression.Origin
-                            $"call to '{executionName target}' is Direct and cannot suspend"
+                            $"call to {executionName target} is Direct and cannot suspend"
                     )
 
             match expression.Kind with

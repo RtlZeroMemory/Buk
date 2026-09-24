@@ -3,7 +3,7 @@
 // What it does:
 // Checks candidate phase, contracts, ownership and control flow before admission.
 // Why and how:
-// The coordinator prepares effective generic bodies and shared facts, then runs contract, cleanup and function checks in diagnostic order. It returns raw checked data; admission owns accepted wrappers.
+// The coordinator prepares effective generic bodies and shared facts, then runs contract, cleanup and function checks in diagnostic order. It returns raw checked data or a MirRejection; admission owns accepted wrappers.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -120,11 +120,11 @@ module internal MirVerification =
         let invalidSnapshots = MirContracts.invalidSnapshots expectedPhase body
 
         if invalidSnapshots then
-            Error "MIR015 invalid deferred Copy snapshot"
+            Error(InvariantViolation "MIR015 invalid deferred Copy snapshot")
         elif body.Phase <> expectedPhase then
-            Error $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}"
+            Error(InvariantViolation $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}")
         elif body.ModuleName = "" then
-            Error "MIR008 module has no name"
+            Error(InvariantViolation "MIR008 module has no name")
         else
             let materializedTypes, materializedApplications =
                 if expectedPhase = SemanticGeneric then
@@ -989,7 +989,7 @@ module internal MirVerification =
                     bodyIds.Count
                     localIds
             with
-            | Error problem -> Error problem
+            | Error problem -> Error(InvariantViolation problem)
             | Ok() ->
                 let cleanupFlowResults =
                     effectiveFunctions
@@ -1050,7 +1050,7 @@ module internal MirVerification =
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 
                 cleanupFlowProblem
-                |> Option.map Error
+                |> Option.map (InvariantViolation >> Error)
                 |> Option.defaultWith (fun () ->
                     effectiveFunctions
                     |> List.map verifyFunction
@@ -1060,11 +1060,11 @@ module internal MirVerification =
                     if constantFailures.Count = 0 then
                         Ok body
                     else
-                        Error(
-                            constantFailures
-                            |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
-                            |> String.concat "\n"
-                        ))
+                        constantFailures
+                        |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
+                        |> String.concat "\n"
+                        |> InvariantViolation
+                        |> Error)
 
     let internal verifyUnchecked phase builtins primitives signatures body =
         verifyUncheckedWithWork

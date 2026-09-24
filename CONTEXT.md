@@ -48,7 +48,7 @@ The semantic core is mature. The ordinary-program surface is not. Missing today:
 | L1: language surface and packages | [MODULES-001](roadmap/slices/MODULES-001.md) |
 | L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
 | S: standard library in Buk | [TEXT-001](roadmap/slices/TEXT-001.md) |
-| C: compiler core | [DIAG-002](roadmap/slices/DIAG-002.md) |
+| C: compiler core | CONFORM-DIAG-001, then [DIAG-003](roadmap/slices/DIAG-003.md) |
 | G: generics and iterator foundation | IFACE-GENERIC-001 |
 | H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |

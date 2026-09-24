@@ -37,6 +37,7 @@ module internal NumericPolicyService =
             |> List.map Diagnostics.render
             |> String.concat "\n"
         | InfrastructureFailure message -> $"infrastructure: {message}"
+        | CompilerInvariantFailure message -> $"internal compiler error: {message}"
         | CompilationCancelled -> "compilation cancelled"
         | CompilationCapacity capacity -> $"capacity: {capacity.Limit} exceeds {capacity.Maximum}: {capacity.Key}"
 
@@ -482,7 +483,8 @@ module internal NumericPolicyService =
                                                     | Ok _ -> None
                                                     | Error(UserDiagnostics _)
                                                     | Error(PackageDiagnostics _) -> Some "diagnostics"
-                                                    | Error(InfrastructureFailure _) -> Some "infrastructure"
+                                                    | Error(InfrastructureFailure _)
+                                                    | Error(CompilerInvariantFailure _) -> Some "infrastructure"
                                                     | Error CompilationCancelled -> Some "cancelled"
                                                     | Error(CompilationCapacity _) -> Some "capacity"
                                                 Diagnostics =

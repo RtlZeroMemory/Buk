@@ -30,9 +30,10 @@ module internal TypeDisplay =
 
     let render (facts: Facts) (typeId: TypeId) =
         // Type structure is acyclic, but a malformed or recursive projection must not
-        // loop a diagnostic: a revisited identity prints its fallback form.
+        // loop a diagnostic: a revisited identity prints its fallback form. The fallback
+        // never shows the internal type identity.
         let rec spell (visiting: Set<TypeId>) typeId =
-            let fallback () = $"type#{TypeId.value typeId}"
+            let fallback () = "<unnamed type>"
 
             if visiting.Contains typeId then
                 fallback ()

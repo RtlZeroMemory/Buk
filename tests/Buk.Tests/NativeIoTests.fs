@@ -450,7 +450,7 @@ export func Main(in storage: Allocator): i32
                 diagnostics,
                 fun diagnostic -> diagnostic.Id = "SEM151" || diagnostic.Id = "MIR061" || diagnostic.Id = "MIR062"
             )
-        | Error(ConsumerVerification problem) -> Assert.Contains("MIR062", problem)
+        | Error(ConsumerInvariant problem) -> Assert.Contains("MIR062", problem)
         | result -> failwithf "owner-backed PathView escaped local storage: %A" result
 
     [<Fact; Trait("Category", "SourceErgonomics"); Trait("Category", "Projection")>]

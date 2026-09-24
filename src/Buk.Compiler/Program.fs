@@ -4,8 +4,8 @@
 // Parses arguments through CommandLine, dispatches each command to Service or bindgen,
 // prints results and presents compiler failures as human text or one JSON object.
 // Why and how:
-// The CLI preserves diagnostic (1), infrastructure (2), cancellation (3) and capacity (4)
-// exit categories and reports usage errors as 64, in the requested format when
+// The CLI preserves diagnostic (1), infrastructure (2), cancellation (3), capacity (4) and
+// internal compiler error (5) exit categories and reports usage errors as 64, in the requested format when
 // `--diagnostics json` was read before the error; semantic decisions and artifact
 // construction stay with the invoked owners. Human diagnostics are located as
 // path:line:column with a source excerpt when the diagnostics' source is known: a
@@ -30,6 +30,12 @@ module Program =
     [<Literal>]
     let DiagnosticsSchema = "buk.cli-diagnostics.v1"
 
+    /// Printed after an internal compiler error. A compiler check failed without a source
+    /// diagnostic, so the program may or may not be valid; either way the report is a bug.
+    [<Literal>]
+    let InternalErrorHint =
+        "note: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
+
     // Human output names files relative to the working directory when they lie beneath it.
     let private displayPath (path: string) =
         let relative = Path.GetRelativePath(Environment.CurrentDirectory, path)
@@ -52,6 +58,7 @@ module Program =
         | InfrastructureFailure _ -> 2
         | CompilationCancelled -> 3
         | CompilationCapacity _ -> 4
+        | CompilerInvariantFailure _ -> 5
 
     // The object goes to a terminal or a JSON reader, never into HTML, so apostrophes and
     // non-ASCII message text stay literal instead of being escaped.
@@ -109,10 +116,11 @@ module Program =
                     writer.WriteString("message", diagnostic.Message)
                     writer.WriteStartArray "related"
 
-                    for range, location in
+                    for related, location in
                         List.zip diagnostic.Related (Diagnostics.relatedLocations sources diagnostic) do
                         writer.WriteStartObject()
-                        writeLocation writer location (Some range)
+                        writeLocation writer location (Some related.Span)
+                        writer.WriteString("label", related.Label)
                         writer.WriteEndObject()
 
                     writer.WriteEndArray()
@@ -127,6 +135,9 @@ module Program =
                 writer.WriteEndArray()
             | InfrastructureFailure message ->
                 writer.WriteString("failure", "infrastructure")
+                writer.WriteString("message", message)
+            | CompilerInvariantFailure message ->
+                writer.WriteString("failure", "internal")
                 writer.WriteString("message", message)
             | CompilationCancelled -> writer.WriteString("failure", "cancelled")
             | CompilationCapacity capacity ->
@@ -165,6 +176,9 @@ module Program =
             |> List.iter (Diagnostics.renderWithSource display >> Console.Error.WriteLine)
         | CommandLine.DiagnosticFormat.Human, InfrastructureFailure message ->
             Console.Error.WriteLine($"infrastructure: {message}")
+        | CommandLine.DiagnosticFormat.Human, CompilerInvariantFailure message ->
+            Console.Error.WriteLine($"internal compiler error: {message}")
+            Console.Error.WriteLine(InternalErrorHint)
         | CommandLine.DiagnosticFormat.Human, CompilationCancelled -> Console.Error.WriteLine("compilation cancelled")
         | CommandLine.DiagnosticFormat.Human, CompilationCapacity capacity ->
             Console.Error.WriteLine($"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}")

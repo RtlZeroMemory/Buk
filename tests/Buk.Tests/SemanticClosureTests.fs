@@ -60,10 +60,10 @@ type SemanticClosureTests() =
         let unit =
             hir
             |> Pipeline.lower (Helpers.builtins context)
-            |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
             |> Result.bind (Abi.plan Helpers.target)
             |> Helpers.get
 

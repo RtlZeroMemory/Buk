@@ -175,7 +175,8 @@ type MirVerifierTests() =
                     authority.OpaqueOwnedTypes
                     authority.SealedTypes
                     authority.SealedOwnedTypes
-                    candidate)
+                    candidate
+                |> Result.mapError MirRejection.message)
 
         let admit = admitWith authority
 
@@ -400,7 +401,8 @@ type MirVerifierTests() =
                     authority.OpaqueOwnedTypes
                     authority.SealedTypes
                     authority.SealedOwnedTypes
-                    candidate)
+                    candidate
+                |> Result.mapError MirRejection.message)
 
         admit imported |> Helpers.get |> ignore
 

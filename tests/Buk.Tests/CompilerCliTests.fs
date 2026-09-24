@@ -249,7 +249,8 @@ type CompilerCliTests() =
         let rendered =
             diagnostic
                 (Some(TextRange.create start 7))
-                [ TextRange.create related 4 ]
+                [ { Span = TextRange.create related 4
+                    Label = "'Main' is declared here" } ]
                 [ "values are resolved lexically" ]
             |> Diagnostics.renderWithSource sources
 
@@ -257,7 +258,7 @@ type CompilerCliTests() =
             "src/main.buk:3:10: SEM015 [binding] unknown value 'missing'\n"
             + " 3 | \t\treturn missing;\n"
             + "   | \t\t       ^^^^^^^\n"
-            + "  note: src/main.buk:2:14: related span\n"
+            + "  note: src/main.buk:2:14: 'Main' is declared here\n"
             + "  note: values are resolved lexically",
             rendered
         )
@@ -400,6 +401,77 @@ type CompilerCliTests() =
 
         Assert.Equal(1, exitCode)
         Assert.Contains($"{appSource}:4:12: SEM015 [binding] ", error)
+
+    // DIAG-002: a MIR borrow rejection is a source diagnostic (exit 1) whose related spans
+    // say what happened there, in human and JSON form alike.
+    [<Fact; Trait("Category", "NativeSpine"); Trait("Category", "BorrowCore")>]
+    member _.``a borrow conflict renders labelled related spans and exits 1``() =
+        let root = Helpers.testArtifactRoot "cli-borrow-labels"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main;\n"
+            + "view struct TestView { Value: i32; }\n"
+            + "struct Cell { Value: i32; }\n"
+            + "func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; }\n"
+            + "func Reset(change source: Cell) [invalidated_by(source, reset(source))] { source.Value = 42; }\n"
+            + "export func Main(): i32 {\n"
+            + "    var cell = Cell { Value: 0 };\n"
+            + "    let borrowed = Borrow(cell);\n"
+            + "    Reset(change cell);\n"
+            + "    return borrowed.Value;\n"
+            + "}\n"
+        )
+
+        let file = Path.Combine("src", "main.buk")
+
+        let exitCode, _, error =
+            runCompilerIn root [ "build"; manifest; "--out"; Path.Combine(root, "out") ]
+
+        let error = error.Replace("\r\n", "\n")
+        Assert.Equal(1, exitCode)
+
+        Assert.Contains(
+            $"{file}:9:5: SEM202 [borrow] conflicting reset on source place 'cell' while yielded item 'borrowed' remains live",
+            error
+        )
+
+        Assert.Contains($"  note: {file}:8:5: 'cell' is borrowed here", error)
+        Assert.Contains($"  note: {file}:10:5: 'borrowed' is used later here", error)
+        Assert.DoesNotContain("related span", error)
+        Assert.DoesNotContain("infrastructure", error)
+
+        let exitCode, _, error =
+            runCompilerIn
+                root
+                [ "--diagnostics"
+                  "json"
+                  "build"
+                  manifest
+                  "--out"
+                  Path.Combine(root, "out") ]
+
+        Assert.Equal(1, exitCode)
+        use document = JsonDocument.Parse(error)
+
+        let conflict =
+            document.RootElement.GetProperty("diagnostics").EnumerateArray()
+            |> Seq.exactlyOne
+
+        let labels =
+            conflict.GetProperty("related").EnumerateArray()
+            |> Seq.map (fun related -> related.GetProperty("line").GetInt32(), related.GetProperty("label").GetString())
+            |> Seq.toList
+
+        Assert.Contains((8, "'cell' is borrowed here"), labels)
+        Assert.Contains((10, "'borrowed' is used later here"), labels)
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``a package bound without its requested authority reports the grant command``() =
@@ -549,6 +621,39 @@ type CompilerCliTests() =
             | other -> failwithf "expected PRJ032 beside the syntax diagnostics, got %A" other
         | result -> failwithf "expected syntax diagnostics plus PRJ032, got %A" result
 
+    // D1 of the 2026-09-24 review: a Flag whose spelling the parser tables miss would be
+    // dropped silently. The arity tables derive from Flag; the command table spells flags,
+    // so each spelling there must be a Flag of the arity the parser gives it.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
+        let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
+        Assert.Equal(12, spellings.Count)
+        Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
+        Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
+
+        for command in CommandLine.commands do
+            for option in command.Options @ command.RequiredOptions do
+                Assert.Contains(option, CommandLine.optionFlags)
+
+            for switch in command.Switches do
+                Assert.Contains(switch, CommandLine.switchFlags)
+
+        // The parser recognizes every spelling: `help` accepts none but --diagnostics and
+        // --help, so any other flag is rejected as disallowed, never as unknown.
+        for flag in CommandLine.allFlags do
+            let spelling = CommandLine.spelling flag
+
+            let arguments =
+                if CommandLine.optionFlags.Contains spelling then
+                    [| "help"; spelling; "json" |]
+                else
+                    [| "help"; spelling |]
+
+            match CommandLine.parse arguments with
+            | CommandLine.UsageError(message, _) -> Assert.DoesNotContain("unknown flag", message)
+            | CommandLine.Help
+            | CommandLine.Run _ -> ()
+
     // Every non-diagnostic failure category has one exact JSON shape.
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``JSON failures carry their category fields``() =
@@ -572,6 +677,14 @@ type CompilerCliTests() =
               "failure", "infrastructure"
               "message", "TOOL001 native linker was not found" ],
             Program.failureJson noSources (InfrastructureFailure "TOOL001 native linker was not found")
+            |> parse
+        )
+
+        Assert.Equal<(string * string) list>(
+            [ schema
+              "failure", "internal"
+              "message", "MIR012 invalid block/local identity" ],
+            Program.failureJson noSources (CompilerInvariantFailure "MIR012 invalid block/local identity")
             |> parse
         )
 

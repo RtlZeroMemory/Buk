@@ -61,8 +61,10 @@ The header is the comment block before the first code line (normally
   With `@ line:col`, the expectation needs its own diagnostic with that ID
   starting at that 1-based line and column of this file (the file is copied
   verbatim, header included); two identical positioned lines need two such
-  diagnostics. Only source diagnostics count; an infrastructure failure fails
-  the case.
+  diagnostics. Only source diagnostics count; an infrastructure failure or an
+  internal compiler error fails the case. The message, notes and related-span
+  labels of every reported diagnostic must name source entities: text showing
+  an internal identity such as `function#101` or `local #3` fails the case.
 
 ## How a case runs
 

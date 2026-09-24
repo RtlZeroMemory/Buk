@@ -73,7 +73,7 @@ type ThreadCrossingTests() =
         |> ignore
 
         match RuntimeSupport.buildThread "block-before-entry" source with
-        | Error(Buk.Compiler.InfrastructureFailure message) ->
+        | Error(Buk.Compiler.CompilerInvariantFailure message) ->
             Assert.Contains("MIR057 fallible Take owner escapes failure", message)
         | result -> failwithf "expected pre-entry ownership rejection, got %A" result
 
@@ -117,5 +117,14 @@ type ThreadCrossingTests() =
                 "lock-guard-await"
                 "module Main; import Std.Runtime.{Operation}; import Std.Sync.{MutexGuard}; struct Cell { Value: i32; } func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32 { let marker = await operation.Await(); guard.Release(); return 42 + marker; } export func Main(): i32 { return 42; }"
         with
-        | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("MIR052", message)
+        | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
+            // The suspending statement is the primary span; the guard is named and its
+            // declaration labelled. No MIR identity reaches the message.
+            Assert.Equal("SEM349", diagnostic.Id)
+            Assert.Equal("borrow", diagnostic.Stage)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.StartsWith("'guard' cannot stay live across this await", diagnostic.Message)
+            Assert.Equal("'guard' is declared here", (Assert.Single diagnostic.Related).Label)
+            Assert.DoesNotContain("#", diagnostic.Message)
+            Assert.DoesNotContain("MIR", diagnostic.Message)
         | result -> failwithf "expected NoSuspend guard rejection, got %A" result

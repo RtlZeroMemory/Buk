@@ -7,7 +7,6 @@
 // context while QueryExecutor owns caching, dependency tracking, cancellation and query limits.
 namespace Buk.Compiler
 
-open System.Text.RegularExpressions
 open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
@@ -85,117 +84,13 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     let checkMirWork () =
         queries.CheckWork(cancellation, "mir-work", queries.Limits.MaxMirWork)
 
-    let conflictName =
-        function
-        | ResetInvalidationLoan
-        | ResetRetentionLoan -> "reset"
-        | RewindInvalidationLoan
-        | RewindRetentionLoan -> "rewind"
-        | ReleaseInvalidationLoan
-        | ReleaseRetentionLoan -> "release"
-        | _ -> "Next/Change"
-
-    // MIR supplies the conflict and origin evidence. Source token-like names only improve
-    // display; unavailable ranges retain ID fallbacks and never change borrow admission.
-    // Group one activation and choose its most specific loan before ordering diagnostics.
+    // MIR supplies the conflicts and their source ranges; MirSourceDiagnostics names them.
+    // Source names only improve display and never change borrow admission.
     let borrowDiagnostics checkWork body =
-        let source = Text.content snapshot.EntrySource
-        let keywords = Set.ofList [ "change"; "in"; "let"; "take"; "using"; "var" ]
+        Pipeline.borrowConflictsWithWork checkWork body
+        |> MirSourceDiagnostics.borrowDiagnostics snapshot.EntrySource
 
-        let names (range: TextRange) =
-            if range.Start < 0 || range.Start + range.Length > source.Length then
-                []
-            else
-                Regex.Matches(source.Substring(range.Start, range.Length), "[A-Za-z_][A-Za-z0-9_]*")
-                |> Seq.cast<Match>
-                |> Seq.map _.Value
-                |> Seq.filter (keywords.Contains >> not)
-                |> Seq.toList
-
-        // Name-first slots put the binding first (`change value: T`); taking the last
-        // token would display the type. Locals already start with their binding name.
-        let placeName fallback (origin: TextRange option) =
-            origin
-            |> Option.bind (fun range ->
-                match names range with
-                | [] -> None
-                | values -> Some(List.head values))
-            |> Option.defaultValue fallback
-
-        let loanName =
-            function
-            | SharedLoan -> "shared loan"
-            | ExclusiveLoan -> "exclusive lending loan"
-            | BackingLoan -> "authenticated backing"
-            | InvalidationLoan
-            | NextChangeRetentionLoan -> "next conflicting Change invalidator"
-            | ResetInvalidationLoan
-            | ResetRetentionLoan -> "reset invalidator"
-            | RewindInvalidationLoan
-            | RewindRetentionLoan -> "rewind invalidator"
-            | ReleaseInvalidationLoan
-            | ReleaseRetentionLoan -> "release invalidator"
-            | GenerationBoundLoan -> "generation bound"
-
-        let rank conflict =
-            match conflict.LoanKind with
-            | ExclusiveLoan -> 0
-            | InvalidationLoan
-            | ResetInvalidationLoan
-            | RewindInvalidationLoan
-            | ReleaseInvalidationLoan -> 1
-            | SharedLoan -> 2
-            | BackingLoan -> 3
-            | _ -> 4
-
-        let conflicts = Pipeline.borrowConflictsWithWork checkWork body
-
-        conflicts
-        |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Item, conflict.ConflictAt)
-        |> List.map (fun (_, grouped) ->
-            let conflict = grouped |> List.minBy rank
-            let origins = Pipeline.borrowConflictOrigins body conflict
-
-            let sourceName =
-                placeName $"local#{LocalId.value conflict.Source.Root}" origins.SourceOrigin
-
-            let itemName =
-                placeName $"local#{LocalId.value conflict.Item.Root}" origins.ItemOrigin
-
-            let backingNames =
-                List.zip conflict.Backings origins.BackingOrigins
-                |> List.map (fun ((backing, _), origin) -> placeName $"local#{LocalId.value backing.Root}" origin)
-
-            let conflictOrigin = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
-
-            let related =
-                [ origins.SourceOrigin; origins.IssuedOrigin; origins.WitnessUseOrigin ]
-                @ origins.BackingOrigins
-                |> List.choose id
-                |> List.distinct
-
-            { Id = "SEM202"
-              Category = Semantic
-              Stage = "borrow"
-              FileId = Some(Text.fileId snapshot.EntrySource)
-              Range = conflictOrigin
-              Message =
-                $"conflicting {conflictName conflict.LoanKind} on source place '{sourceName}' while yielded item '{itemName}' remains live"
-              Related = related
-              Notes =
-                [ $"yielded item: {itemName}"; $"authenticated relation source: {sourceName}" ]
-                @ (if backingNames.IsEmpty then
-                       [ "storage backing: none" ]
-                   else
-                       backingNames |> List.map (fun backing -> $"storage backing: {backing}"))
-                @ [ $"relation witness: {loanName conflict.LoanKind}"
-                    "loan issue: related source span"
-                    (if origins.WitnessUseOrigin.IsSome then
-                         "witness use: related source span reachable on the conflicting CFG path"
-                     else
-                         "witness use: none")
-                    "conflicting activation: primary source span" ] })
-        |> Diagnostics.order
+    let mirFailure = MirSourceDiagnostics.failure snapshot.EntrySource
 
     let query key compute fingerprint =
         queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
@@ -326,21 +221,14 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     member this.MirGeneric() =
         query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint
 
-    // Only MIR061 has a source-level borrow explanation fallback. If no concrete
-    // conflict is reconstructed, retain the original infrastructure failure.
+    // MIR admission classifies each rejection: a source violation becomes located user
+    // diagnostics and anything else a compiler invariant failure.
     member this.InstantiatedMir() =
         query
             "InstantiateMir:Main"
             (fun () ->
                 this.MirGeneric()
-                |> Result.bind (fun body ->
-                    match Pipeline.instantiateWithWork checkMirWork body with
-                    | Ok instantiated -> Ok instantiated
-                    | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
-                        match borrowDiagnostics checkMirWork body with
-                        | [] -> Error(InfrastructureFailure problem)
-                        | diagnostics -> Error(UserDiagnostics diagnostics)
-                    | Error problem -> Error(InfrastructureFailure problem)))
+                |> Result.bind (Pipeline.instantiateWithWork checkMirWork >> Result.mapError mirFailure))
             Pipeline.fingerprint
 
     member this.SpecializedMir() =
@@ -348,10 +236,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "SpecializeMir:Main"
             (fun () ->
                 this.InstantiatedMir()
-                |> Result.bind (
-                    Pipeline.specializeWithWork checkMirWork
-                    >> Result.mapError InfrastructureFailure
-                ))
+                |> Result.bind (Pipeline.specializeWithWork checkMirWork >> Result.mapError mirFailure))
             Pipeline.fingerprint
 
     member this.PrimitiveMir() =
@@ -359,7 +244,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "PrimitiveMir:Main"
             (fun () ->
                 this.SpecializedMir()
-                |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError InfrastructureFailure))
+                |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError mirFailure))
             Pipeline.fingerprint
 
     member this.Mir() =
@@ -367,10 +252,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "CodegenReadyMir:Main"
             (fun () ->
                 this.PrimitiveMir()
-                |> Result.bind (
-                    Pipeline.codegenReadyWithWork checkMirWork
-                    >> Result.mapError InfrastructureFailure
-                ))
+                |> Result.bind (Pipeline.codegenReadyWithWork checkMirWork >> Result.mapError mirFailure))
             Pipeline.verifiedFingerprint
 
     member this.CodegenUnit() =
@@ -489,13 +371,16 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             elif subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()
                                 |> Result.bind (
-                                    Pipeline.suspensionConflictsWithWork checkMirWork
-                                    >> Result.mapError InfrastructureFailure
+                                    Pipeline.suspensionConflictsWithWork checkMirWork >> Result.mapError mirFailure
                                 )
                                 |> Result.map (fun suspensionConflicts ->
                                     let conflicts =
                                         suspensionConflicts
-                                        |> List.map (fun (conflict, local, suspension) ->
+                                        |> List.map (fun sourced ->
+                                            let conflict = sourced.Suspension
+                                            let local = sourced.ValueOrigin
+                                            let suspension = sourced.SuspensionOrigin
+
                                             let witnesses =
                                                 [ "live-value", local; "suspension", suspension ]
                                                 |> List.choose (fun (role, range) ->
@@ -562,9 +447,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                     let conflicts =
                                         Pipeline.borrowConflictsWithWork checkMirWork body
                                         |> List.groupBy (fun value ->
-                                            value.FunctionId, value.Item, value.ConflictAt)
-                                        |> List.map (fun (_, conflicts) ->
-                                            let origins = Pipeline.borrowConflictOrigins body conflicts.Head
+                                            value.Borrow.FunctionId, value.Borrow.Item, value.Borrow.ConflictAt)
+                                        |> List.map (fun (_, sourced) ->
+                                            let origins = sourced.Head.BorrowOrigins
+                                            let conflicts = sourced |> List.map _.Borrow
 
                                             let witnesses: SemanticWitnessV1 list =
                                                 [ "activation", origins.ConflictOrigin
@@ -609,7 +495,8 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                               Cause =
                                                 "Conflicting "
                                                 + (conflicts
-                                                   |> List.map (fun value -> conflictName value.LoanKind)
+                                                   |> List.map (fun value ->
+                                                       MirSourceDiagnostics.conflictName value.LoanKind)
                                                    |> List.distinct
                                                    |> String.concat "/")
                                                 + " while the borrowed item remains live."

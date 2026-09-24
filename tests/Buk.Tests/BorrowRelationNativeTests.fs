@@ -379,12 +379,20 @@ type BorrowRelationNativeTests() =
 
             Assert.Equal("borrow", diagnostic.Stage)
             Assert.True(diagnostic.Range.IsSome)
-            Assert.NotEmpty(diagnostic.Related)
             Assert.Contains("yielded item 'first'", diagnostic.Message)
-            Assert.Contains(diagnostic.Notes, fun note -> note = "authenticated relation source: value")
-            Assert.Contains(diagnostic.Notes, fun note -> note = "storage backing: value")
-            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "witness use: related source span")
-            Assert.Contains(diagnostic.Notes, fun note -> note = "conflicting activation: primary source span")
+            // Each related span says what happened there; the primary span is the activation.
+            let labels = diagnostic.Related |> List.map _.Label
+            Assert.Contains("'value' is borrowed here", labels)
+            Assert.Contains("'first' is used later here", labels)
+            Assert.Contains("'value' is declared here", labels)
+            Assert.Equal(labels.Length, (diagnostic.Related |> List.distinctBy _.Span).Length)
+
+            Assert.Equal(
+                "'first' holds an exclusive lending loan on 'value'; the Next/Change here ends it while 'first' is still used",
+                Assert.Single diagnostic.Notes
+            )
+
+            Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("related source span"))
             Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("solver point"))
         | Error problem -> failwith $"borrow conflict was not source-linked: {problem}"
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
@@ -394,10 +402,9 @@ type BorrowRelationNativeTests() =
 
         Assert.Contains("source place 'value'", explanation)
         Assert.Contains("yielded item 'first'", explanation)
-        Assert.Contains("authenticated relation source: value", explanation)
-        Assert.Contains("storage backing: value", explanation)
-        Assert.Contains("witness use: related source span", explanation)
-        Assert.Contains("conflicting activation: primary source span", explanation)
+        Assert.Contains(": 'value' is borrowed here", explanation)
+        Assert.Contains(": 'first' is used later here", explanation)
+        Assert.DoesNotContain("related source span", explanation)
         Assert.DoesNotContain("solver point", explanation)
 
         let acceptedExplanation =

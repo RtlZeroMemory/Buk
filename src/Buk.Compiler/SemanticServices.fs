@@ -22,7 +22,7 @@ module internal SemanticServices =
           Stage = diagnostic.Stage
           Range = diagnostic.Range |> Option.map semanticRange
           Message = diagnostic.Message
-          Related = diagnostic.Related |> List.map semanticRange
+          Related = diagnostic.Related |> List.map (_.Span >> semanticRange)
           Notes = diagnostic.Notes }
 
     let semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =

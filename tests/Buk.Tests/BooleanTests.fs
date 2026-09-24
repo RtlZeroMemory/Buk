@@ -165,10 +165,10 @@ export func Main(): i32 {
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error problem -> Assert.Contains("MIR055", problem)
@@ -187,10 +187,10 @@ export func Main(): i32 {
             |> Hir.lower
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
-            |> Result.bind Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
-            |> Result.bind Pipeline.primitive
-            |> Result.bind Pipeline.codegenReady
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
 
         match result with
         | Error problem -> Assert.True(problem.StartsWith("MIR055") || problem.StartsWith("MIR016"), problem)

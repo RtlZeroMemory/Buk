@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM230 @ 14:12
+// A call that may suspend needs an explicit `await`. The diagnostic names the called
+// function by its source name, never by an internal identity.
+module Main;
+
+func Value(): i32 suspends
+{
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Value();
+}

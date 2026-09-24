@@ -43,6 +43,21 @@ type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testI
     member _.Dimension = dimension
     member _.TestId = testId
 
+/// MIR phase transitions whose error is the verifier's text, for tests that assert on that text.
+/// Tests of rejection classification call Pipeline directly and match MirRejection.
+module internal MirText =
+    let instantiate body =
+        Pipeline.instantiate body |> Result.mapError MirRejection.message
+
+    let specialize body =
+        Pipeline.specialize body |> Result.mapError MirRejection.message
+
+    let primitive body =
+        Pipeline.primitive body |> Result.mapError MirRejection.message
+
+    let codegenReady body =
+        Pipeline.codegenReady body |> Result.mapError MirRejection.message
+
 module internal Helpers =
     let get =
         function

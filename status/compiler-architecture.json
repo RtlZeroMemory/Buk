@@ -1006,6 +1006,7 @@
       "files": [
         "src/Buk.Compiler/ChildProcess.fs",
         "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Compiler/MirSourceDiagnostics.fs",
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",
         "src/Buk.Compiler/SemanticExplanations.fs",

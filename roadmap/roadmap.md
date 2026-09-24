@@ -45,8 +45,8 @@ tier C, validated with `stdlib-core` and published with `land`:
   [measurements](history/reconciliation-2026-09-24-measurements.md) are recorded
   separately).
 
-DIAG-001 (the first diagnostics step) is therefore complete; DIAG-002 carries
-the remaining diagnostics work.
+DIAG-001 (the first diagnostics step) is therefore complete; DIAG-002 and
+DIAG-003 carry the remaining diagnostics work.
 
 The exact delivered scope is recorded in the reconciliation commit messages.
 
@@ -61,7 +61,7 @@ ownership and the slice lifecycle.
 | **L1: language surface and packages** | [MODULES-001](slices/MODULES-001.md) → [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) → [TRY-MARKER-001](slices/TRY-MARKER-001.md) → [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |
 | **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ABI-INTEXT-001](slices/ABI-INTEXT-001.md) |
 | **S: standard library in Buk** | [TEXT-001](slices/TEXT-001.md) → [STRING-001](slices/STRING-001.md) → [TEST-001](slices/TEST-001.md) → [ITER-TERMINAL-001](slices/ITER-TERMINAL-001.md) → [PARSE-001](slices/PARSE-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) |
-| **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md) → DIAG-003 → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
+| **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md) → [DIAG-003](slices/DIAG-003.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | **G: generics and iterator foundation** | IFACE-GENERIC-001 → DEFAULT-SELF-REPR-001 → [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md) → IFACE-GENERIC-DEFAULT-001 → [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md) → [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md); then [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) as the first item of Era 2 |
 | **H: harness, tests, tooling** | [HARNESS-HARDEN-001](slices/HARNESS-HARDEN-001.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
 | **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |

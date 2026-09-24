@@ -34,6 +34,36 @@ failure, and compiler invariant failure.
 Malformed source never becomes an internal exception. An invariant failure
 names the broken compiler invariant and does not masquerade as user error.
 
+A diagnostic names source entities by their source names: a local, parameter,
+function, interface or type as written. Internal identities (`function#101`,
+`local #3`, `type#7`) never appear in a user diagnostic's message, notes or
+related-span labels; an entity without a recorded source name is described in
+words ("a function without a source name", "the borrowed place"). Each related
+span carries a label that states its role, such as "'items' is borrowed here"
+or "'first' is used later here"; the primary span is where the rule is broken.
+
+### MIR rejection classification
+
+MIR admission rejects a body with a `MirRejection`. The producer classifies it;
+no consumer classifies a rejection by its message text.
+
+| Producer | Condition | Classification | User diagnostic |
+| --- | --- | --- | --- |
+| Boundary borrow solver (`MirBorrow`) | The relation solver reports conflicting loans, accesses or invalidated backing, with witnesses | Source violation | `SEM202` at the conflicting activation; related spans label the borrow, the later use, the borrowed place, the borrowed item and any backing |
+| Boundary borrow solver | A value must cross a suspension without NoSuspend freedom, retained backing or the required resume context | Source violation | `SEM349` at the statement that suspends; the value's declaration is labelled |
+| Async frame planner (`MirAsync`) | A NoSuspend value is live across an await point | Source violation | `SEM349`, as above |
+| Boundary borrow solver | A problem with no conflict or suspension witness (for example an unproven crossing requirement, an escaping borrowed result, or a work-limit cutoff) | Invariant | none |
+| Every other verifier, transform and authority check | Any rejection | Invariant | none |
+
+A source violation carries the solver's structured conflicts with their source
+ranges, resolved against the body the verifier checked; the host renders them
+with names read from the declaration ranges. An invariant is reported as an
+internal compiler error: the CLI prints the verifier's text, says that the
+failure is a compiler bug whether or not the program is valid, and exits with
+code 5. A user-caused rule that reaches MIR without a witness is an invariant
+until its producer supplies one; such a rule belongs to an earlier stage's
+diagnostics.
+
 Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot
 reinterpret error as success. Unsupported input fails closed.

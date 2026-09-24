@@ -118,6 +118,12 @@ module internal InterfaceBinding =
     let definitions state = state.ById
     let headers state = state.Headers
 
+    /// The source name of a completed or declared interface, for diagnostics.
+    let tryName state interfaceId =
+        Map.tryFind interfaceId state.ById
+        |> Option.map _.Name
+        |> Option.orElseWith (fun () -> Map.tryFind interfaceId state.Headers |> Option.map _.Name)
+
     let drafts state =
         state.Drafts :> seq<SemanticInterface<AssociatedConstantDefault>>
 

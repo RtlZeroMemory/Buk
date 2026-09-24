@@ -661,6 +661,40 @@ type SuspensionConflict =
       Location: BlockId * int
       Requirement: SuspensionRequirement }
 
+/// A borrow conflict with the source ranges resolved against the MIR body that produced it.
+type SourcedBorrowConflict =
+    { Borrow: BorrowConflict
+      BorrowOrigins: BorrowConflictOrigins }
+
+/// A value that cannot stay live across a suspension, with the source ranges of the value's
+/// declaration, the suspension and the enclosing function, resolved against the producing body.
+type SourcedSuspensionConflict =
+    { Suspension: SuspensionConflict
+      ValueOrigin: TextRange option
+      SuspensionOrigin: TextRange option
+      EnclosingFunctionOrigin: TextRange option }
+
+/// A rejection the source program causes. The borrow solver and the suspension-crossing check
+/// produce it together with their structured conflicts; `VerifierProblem` keeps the verifier's text.
+type MirSourceViolation =
+    { VerifierProblem: string
+      Borrows: SourcedBorrowConflict list
+      Suspensions: SourcedSuspensionConflict list }
+
+/// Why MIR admission rejected a body. The producer classifies the rejection (the table in
+/// compiler/diagnostics.md); consumers never classify by message text.
+type MirRejection =
+    | SourceViolation of MirSourceViolation
+    | InvariantViolation of string
+
+[<RequireQualifiedAccess>]
+module MirRejection =
+    /// The verifier's text for dumps and verifier-probe tests.
+    let message =
+        function
+        | SourceViolation violation -> violation.VerifierProblem
+        | InvariantViolation problem -> problem
+
 type SourceMapProof =
     private | SourceMapProof of
         (FunctionId * BlockId * int) list *

@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime, Std.Sync
+// expect-error: SEM349 @ 18:5
+// A lock guard must not stay live across an `await`: the statement that suspends is the
+// primary span and the guard is named. This is a user diagnostic, not an internal failure.
+module Main;
+
+import Std.Runtime.{Operation};
+import Std.Sync.{MutexGuard};
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Cross(take guard: MutexGuard[Cell], take operation: Operation[i32]): i32
+{
+    let marker = await operation.Await();
+    guard.Release();
+    return 42 + marker;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

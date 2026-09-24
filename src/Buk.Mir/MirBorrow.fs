@@ -5462,3 +5462,31 @@ module internal MirBorrow =
           IssuedOrigin = sourcePoint false conflict.IssuedLocation
           WitnessUseOrigin = conflict.WitnessUseLocation |> Option.bind (sourcePoint true)
           ConflictOrigin = sourcePoint true conflict.ConflictLocation }
+
+    let sourcedBorrowConflict (body: UncheckedMir) (conflict: BorrowConflict) : SourcedBorrowConflict =
+        { Borrow = conflict
+          BorrowOrigins = borrowConflictOrigins body conflict }
+
+    let sourcedSuspensionConflict (body: UncheckedMir) (conflict: SuspensionConflict) : SourcedSuspensionConflict =
+        let sourceFunction, localOrigin, sourcePoint =
+            sourceOrigins body conflict.FunctionId
+
+        { Suspension = conflict
+          ValueOrigin = localOrigin conflict.Place.Root
+          SuspensionOrigin = sourcePoint true conflict.Location
+          EnclosingFunctionOrigin =
+            body.FunctionOrigins
+            |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
+            |> Option.map _.Origin }
+
+    // The borrow solver is the producer that classifies its own rejection: a problem that
+    // comes with borrow or suspension witnesses is caused by the source program, and one
+    // without witnesses is a compiler invariant (compiler/diagnostics.md).
+    let rejection (body: UncheckedMir) problem (borrows: BorrowConflict list, suspensions: SuspensionConflict list) =
+        if borrows.IsEmpty && suspensions.IsEmpty then
+            InvariantViolation problem
+        else
+            SourceViolation
+                { VerifierProblem = problem
+                  Borrows = borrows |> List.map (sourcedBorrowConflict body)
+                  Suspensions = suspensions |> List.distinct |> List.map (sourcedSuspensionConflict body) }
