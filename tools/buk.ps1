@@ -1,9 +1,9 @@
 #!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure', 'design-reference-integrity', 'stale-contracts')]
-    [string] $Command,
+    [Parameter(Position = 0)]
+    [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'land', 'clean', 'doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure', 'design-reference-integrity', 'stale-contracts')]
+    [string] $Command = 'help',
 
     [switch] $Check,
 
@@ -11,9 +11,35 @@ param(
 
     [string] $Filter,
 
+    # xUnit Slice trait filter for test/linux-test (not a roadmap slice ID; see -SliceId).
     [string] $Slice,
 
     [switch] $FullSuite,
+
+    # test: derive the filter from paths changed since merge-base(HEAD, origin/main).
+    [switch] $Affected,
+
+    # test -Affected: run the full suite when a changed code path has no affinity rule.
+    [switch] $AllowFullSuite,
+
+    # slice-start: roadmap slice identifier, e.g. S21.
+    [string] $SliceId,
+
+    # slice-pr: print the push/gh commands instead of executing them.
+    [switch] $DryRun,
+
+    # context: refresh origin/main before reporting.
+    [switch] $Fetch,
+
+    # clean: delete eligible directories (default is a dry run).
+    [switch] $Apply,
+
+    # clean: keep generated directories younger than this many hours.
+    [ValidateRange(1, 876000)]
+    [int] $RetentionHours = 72,
+
+    # clean: also compute the size of eligible directories (walks every file).
+    [switch] $Measure,
 
     [string] $Manifest,
 
@@ -566,6 +592,159 @@ function Remove-GeneratedDirectory([string] $Path, [string] $AllowedParent, [str
     throw $last
 }
 
+# Removes one generated directory tree without traversing reparse points: a
+# symlink/junction is deleted as a link and its target is never visited.
+function Remove-TreeWithoutFollowing([IO.FileSystemInfo] $Entry) {
+    if ($Entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        if ($IsWindows -and $Entry -is [IO.DirectoryInfo]) { [IO.Directory]::Delete($Entry.FullName, $false) }
+        else { [IO.File]::Delete($Entry.FullName) }
+        return
+    }
+    if ($Entry -is [IO.DirectoryInfo]) {
+        foreach ($child in @($Entry.EnumerateFileSystemInfos())) { Remove-TreeWithoutFollowing $child }
+        [IO.Directory]::Delete($Entry.FullName, $false)
+        return
+    }
+    if ($Entry.Attributes -band [IO.FileAttributes]::ReadOnly) { $Entry.Attributes = $Entry.Attributes -band -bnot [IO.FileAttributes]::ReadOnly }
+    [IO.File]::Delete($Entry.FullName)
+}
+
+# A clean target must be a direct, named child of its fixed generated parent, and
+# neither that parent nor any of its ancestors below the root may be a reparse
+# point (a linked parent would redirect deletion outside the checkout).
+function Assert-CleanTarget([string] $Path, [string] $AllowedParent, [string] $Root) {
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $resolved = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $parent = [IO.Path]::GetFullPath($AllowedParent).TrimEnd('\', '/')
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
+    $name = [IO.Path]::GetFileName($resolved)
+    if (-not $name -or $name -in @('.', '..') -or -not [string]::Equals([IO.Path]::GetDirectoryName($resolved), $parent, $comparison) -or
+        -not $parent.StartsWith($rootPath + [IO.Path]::DirectorySeparatorChar, $comparison)) {
+        throw "unsafe generated-directory cleanup target '$resolved'"
+    }
+    $cursor = $parent
+    while ($cursor.Length -gt $rootPath.Length) {
+        if (([IO.File]::GetAttributes($cursor) -band [IO.FileAttributes]::ReparsePoint)) { throw "unsafe generated-directory cleanup parent is a link '$cursor'" }
+        $cursor = [IO.Path]::GetDirectoryName($cursor)
+    }
+}
+
+# Names referenced by any validation receipt: every test-results path component
+# and every 32-hex token. Unreadable receipts abort cleanup (fail closed).
+function Get-ReceiptReferencedNames([string] $Root) {
+    $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $receipts = Join-Path $Root '.buk/receipts'
+    if (-not (Test-Path -LiteralPath $receipts -PathType Container)) { return , $names }
+    foreach ($file in Get-ChildItem -LiteralPath $receipts -Filter '*.json' -File -Recurse -ErrorAction Stop) {
+        $text = [IO.File]::ReadAllText($file.FullName)
+        foreach ($match in [regex]::Matches($text, 'test-results(?:\\\\|\\|/)+(?<name>[^\\/"\s]+)')) { [void] $names.Add($match.Groups['name'].Value) }
+        foreach ($match in [regex]::Matches($text, '(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])')) { [void] $names.Add($match.Value) }
+    }
+    return , $names
+}
+
+function Get-TreeSize([IO.DirectoryInfo] $Directory) {
+    $bytes = 0L
+    foreach ($entry in $Directory.EnumerateFileSystemInfos()) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($entry -is [IO.DirectoryInfo]) { $bytes += Get-TreeSize $entry } else { $bytes += $entry.Length }
+    }
+    return $bytes
+}
+
+# Garbage-collects generated test directories older than the retention window:
+# children of .buk/test-artifacts, artifacts/tests and .buk/test-results, except
+# test-results directories named by any receipt under .buk/receipts. Dry run by
+# default (counts; sizes only with -Measure); -Apply deletes without following links.
+function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $RetentionHours = 72, [switch] $Apply, [switch] $Measure, [DateTime] $NowUtc = [DateTime]::UtcNow) {
+    if ($RetentionHours -lt 1) { throw 'clean requires -RetentionHours of at least 1' }
+    $cutoff = $NowUtc.AddHours(-$RetentionHours)
+    $referenced = Get-ReceiptReferencedNames $Root
+    $verb = if ($Apply) { 'apply' } else { 'dry-run' }
+    Write-Host "CLEAN $verb (retention ${RetentionHours}h; cutoff $($cutoff.ToString('O')))"
+    $summary = [Collections.Generic.List[object]]::new()
+    $failures = [Collections.Generic.List[string]]::new()
+    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results')) {
+        $parent = Join-Path $Root $relative
+        $row = [ordered]@{ target = $relative; total = 0; eligible = [Collections.Generic.List[string]]::new(); protected = 0; bytes = $null; removed = 0 }
+        $summary.Add($row)
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) { Write-Host "  ${relative}: absent"; continue }
+        foreach ($directory in [IO.DirectoryInfo]::new($parent).EnumerateDirectories()) {
+            $row.total++
+            if ($directory.LastWriteTimeUtc -ge $cutoff) { continue }
+            if ($relative -eq '.buk/test-results' -and $referenced.Contains($directory.Name)) { $row.protected++; continue }
+            $row.eligible.Add($directory.FullName)
+        }
+        if ($Measure) { $row.bytes = [long]0; foreach ($path in $row.eligible) { $row.bytes += Get-TreeSize ([IO.DirectoryInfo]::new($path)) } }
+        $size = if ($Measure) { '{0:N1} MiB' -f ($row.bytes / 1MB) } else { 'size: pass -Measure' }
+        Write-Host ("  {0}: {1} directories, {2} older than retention, {3} receipt-protected; {4}" -f $relative, $row.total, ($row.eligible.Count + $row.protected), $row.protected, $size)
+        if (-not $Apply) { continue }
+        foreach ($path in $row.eligible) {
+            try {
+                Assert-CleanTarget $path $parent $Root
+                Remove-TreeWithoutFollowing ([IO.DirectoryInfo]::new($path))
+                $row.removed++
+            }
+            catch { $failures.Add("${path}: $($_.Exception.Message)") }
+        }
+        Write-Host "  ${relative}: removed $($row.removed)"
+    }
+    if (-not $Apply) { Write-Host 'CLEAN dry run only; re-run with -Apply to delete the eligible directories.' }
+    if ($failures.Count -gt 0) { throw ("clean could not remove $($failures.Count) directories:" + [Environment]::NewLine + ($failures -join [Environment]::NewLine)) }
+    return $summary
+}
+
+function Test-ArtifactClean {
+    $parent = Get-GeneratedTempParent
+    $root = Join-Path $parent ('buk-harness-clean-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $old = [DateTime]::UtcNow.AddDays(-10)
+        $referenced = [guid]::NewGuid().ToString('N'); $unreferenced = [guid]::NewGuid().ToString('N'); $fresh = [guid]::NewGuid().ToString('N')
+        $layout = @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/receipts/foundation', 'sentinel')
+        foreach ($relative in $layout) { New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $root 'sentinel/keep.txt'), 'outside the clean targets')
+        [IO.File]::WriteAllText((Join-Path $root '.buk/test-artifacts/old-a/src/main.buk'), 'module Old;')
+        $readOnly = Join-Path $root 'artifacts/tests/old-c/nested/readonly.txt'
+        [IO.File]::WriteAllText($readOnly, 'read-only generated output')
+        [IO.File]::SetAttributes($readOnly, [IO.FileAttributes]::ReadOnly)
+        $linked = $true
+        try {
+            $linkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+            New-Item -ItemType $linkType -Path (Join-Path $root 'artifacts/tests/old-c/link') -Target (Join-Path $root 'sentinel') -ErrorAction Stop | Out-Null
+        }
+        catch { $linked = $false; Write-Host "SKIP clean reparse-point case: $($_.Exception.Message)" }
+        Write-HarnessJson (Join-Path $root '.buk/receipts/foundation/receipt.json') ([ordered]@{ results = @([ordered]@{ tests = @([ordered]@{ reports = @([ordered]@{ path = ".buk/test-results/$referenced/run.trx" }) }) }) })
+        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced")) {
+            [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old)
+        }
+        $dry = Invoke-ArtifactClean -Root $root -Measure
+        $counts = @($dry | ForEach-Object { "$($_.target)=$($_.eligible.Count)/$($_.protected)" }) -join ','
+        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1') { throw "clean dry run selected the wrong targets: $counts" }
+        if (-not (Test-Path -LiteralPath (Join-Path $root '.buk/test-artifacts/old-a')) -or ($dry | Where-Object { $_.removed -ne 0 })) { throw 'clean dry run deleted a directory' }
+        if (($dry | Where-Object target -EQ '.buk/test-artifacts').bytes -le 0) { throw 'clean -Measure reported no size' }
+        $null = Invoke-ArtifactClean -Root $root -Apply
+        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced")) {
+            if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" }
+        }
+        foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $kept))) { throw "clean -Apply removed protected '$kept'" }
+        }
+        if ($linked -and [IO.File]::ReadAllText((Join-Path $root 'sentinel/keep.txt')) -cne 'outside the clean targets') { throw 'clean followed a reparse point' }
+        Assert-HarnessRejects 'clean target outside parent' 'unsafe generated-directory cleanup target' { Assert-CleanTarget (Join-Path $root 'sentinel') (Join-Path $root 'artifacts/tests') $root }
+        Assert-HarnessRejects 'clean nested target' 'unsafe generated-directory cleanup target' { Assert-CleanTarget (Join-Path $root '.buk/test-artifacts/new-b/x') (Join-Path $root '.buk/test-artifacts') $root }
+        Assert-HarnessRejects 'clean parent escaping root' 'unsafe generated-directory cleanup target' { Assert-CleanTarget (Join-Path $parent 'x/y') (Join-Path $parent 'x') $root }
+        if ($linked) {
+            $linkedParent = Join-Path $root '.buk/linked-parent'
+            New-Item -ItemType $linkType -Path $linkedParent -Target (Join-Path $root 'sentinel') | Out-Null
+            Assert-HarnessRejects 'clean through linked parent' 'parent is a link' { Assert-CleanTarget (Join-Path $linkedParent 'keep') $linkedParent $root }
+            Remove-TreeWithoutFollowing ([IO.DirectoryInfo]::new($linkedParent))
+            if (-not (Test-Path -LiteralPath (Join-Path $root 'sentinel/keep.txt'))) { throw 'link removal followed its target' }
+        }
+        Assert-HarnessRejects 'clean zero retention' 'at least 1' { Invoke-ArtifactClean -Root $root -RetentionHours 0 }
+    }
+    finally { Remove-GeneratedDirectory $root $parent 'buk-harness-clean-*' }
+}
+
 function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblock] $Mutation, [switch] $Doctor) {
     $root = New-SelfTestRoot
     try {
@@ -660,6 +839,7 @@ function Test-Harness([switch] $WithCompiler) {
     }
     finally { Remove-GeneratedDirectory $linkRoot (Get-GeneratedTempParent) 'buk-harness-links-*' }
     Test-RepositoryEnumeration
+    Test-ArtifactClean
 
     $documentRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-documents-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -1672,6 +1852,7 @@ try {
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'sync' { Invoke-ReviewedSync $ReviewReport }
         'truth' { Invoke-Truth }
+        'clean' { $null = Invoke-ArtifactClean -RetentionHours $RetentionHours -Apply:$Apply -Measure:$Measure }
         'design-reference-integrity' { Test-DocumentLinks }
         'stale-contracts' { Test-StaleContracts }
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
@@ -1801,6 +1982,7 @@ try {
             if (-not $Profile) { throw 'validate requires a named implemented profile' }
             Invoke-Profile $Profile -EmitReceipt
         }
+        default { throw "NOT IMPLEMENTED: command '$Command' has no route" }
     }
 }
 catch {
