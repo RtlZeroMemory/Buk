@@ -6,7 +6,7 @@
 | Minimum review tier | C (normative language documents) |
 | Depends on | FORMAT-001 (reuses its parser entry) |
 | Unblocks | trustworthy specification examples |
-| Decisions | D8 |
+| Decisions | D8, SB9 |
 | Profile | foundation |
 | Status | queued |
 
@@ -23,6 +23,8 @@ Normative documents contain semantics only.
   (future syntax) or `buk rejected` (an example of rejected source, which must
   fail to parse or bind). Run it in S3 for `language/`, `std/`, `compiler/`,
   `AI.md` and `development/buk-code-standards.md`.
+- Code blocks in `std/*.md` must also compile against `lib/` (bind with the
+  Std packages in scope), unless marked `buk designed` (SB9).
 - Mechanical cleanup:
   - move ticket IDs, dates, slice numbers and evidence prose out of `language/*.md`
     into `roadmap/history/` rationale notes, leaving a link at most;

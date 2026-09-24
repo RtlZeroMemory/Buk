@@ -6,7 +6,7 @@ or Std repair is implemented by this checkpoint. The roadmap owns live order.
 
 The original five-outcome scope below is historical acceptance, retained intact.
 The owner subsequently extended execution through the compiler/source work and
-entire Stdlib migration in [the modernization plan](../stdlib-modernization-plan.md).
+entire Stdlib migration in [the modernization plan](stdlib-modernization-plan.md).
 Use the live roadmap and saved goal for the current stop condition.
 
 ## Judgment and verified delivery

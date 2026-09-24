@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | S + C (paired review) |
 | Minimum review tier | C |
-| Depends on | RAWSTORAGE-001 proven by HASHMAP-001 and ARENA-001 |
+| Depends on | RAWSTORAGE-001 proven by HASHMAP-001 and ARENA-001; DECL-CONTAINERS-001 (declare first); RELATION-SOURCE-001 (the builtin relation facts in source); NIGHTLY-001 (performance infrastructure for the parity gates). The cross-lane items are in the roadmap table. |
 | Unblocks | a smaller compiler, fewer MIR intrinsics, later SmallList/Shared/Weak migration (MIGRATE-HEAP-002) |
-| Decisions | P5 |
+| Decisions | P5, SB11, SB13 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -30,8 +30,11 @@ For each type:
 - Use a parity harness: run the full suite on the old builtin and on the new Std
   type (differential), and compare LLVM IR/performance at baseline and O2 for the
   collection benchmarks in the S18/S19 corpus.
+- Express the relation contract through RELATION-SOURCE-001's source
+  presentations, including `GetDisjointMut` as a source relation.
 - Delete the builtin identity, its MIR operators, HIR and verifier cases and
-  backend lowering. Update `status/compiler-primitives.json`.
+  backend lowering. Update `status/compiler-primitives.json`: reclassify, then
+  remove, the migrated identities (SB13).
 
 ## Acceptance
 

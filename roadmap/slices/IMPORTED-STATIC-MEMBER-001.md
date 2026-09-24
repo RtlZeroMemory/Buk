@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | none across lanes; follows DEFAULT-WITNESS-IDENTITY-001 in lane G |
-| Unblocks | receiverless constructors and factories from interface conformances across packages |
+| Depends on | none across lanes; follows DECL-VIEWS-001 in lane G |
+| Unblocks | receiverless constructors and factories from interface conformances across packages; PARSE-001 (`<int>.Parse`) |
 | Decisions | none new (member resolution owner) |
 | Profile | stdlib-core |
 | Status | queued |

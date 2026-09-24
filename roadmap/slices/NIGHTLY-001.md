@@ -5,8 +5,8 @@
 | Lane | H |
 | Minimum review tier | B |
 | Depends on | none |
-| Unblocks | retiring "qualification" slices (P6); LEDGER-GEN-001 inputs |
-| Decisions | P6 |
+| Unblocks | retiring "qualification" slices (P6); LEDGER-GEN-001 inputs; MIGRATE-HEAP-001 (the parity gates use its performance infrastructure) |
+| Decisions | P6, SB9, SB15 |
 | Profile | foundation |
 | Status | queued |
 
@@ -24,6 +24,14 @@ latest `origin/main`, instead of as publication slices.
   - the Linux Docker lane (`linux-test`);
   - fuzzing (after FUZZ-001);
   - `clean -Apply`.
+- Scorecards (trends, not gates; SB9 and SB15):
+  - legacy patterns in `lib/` (free helpers standing in for methods, exported
+    externs outside the Sys ABI base, public fields on guard types, hand-written
+    scalar conformances);
+  - the compiler substrate budget: the number of compiler-owned identities in
+    `status/compiler-primitives.json` and of special-case references to them in
+    `src/`, expected to trend down;
+  - numeric-policy session imports against the limit.
 - Results go to `.buk/nightly/<date>/summary.json` plus a short Markdown
   summary. Regressions against the previous night are flagged: test failures,
   more than 10% compile-time regression on the corpus, more than 5% native

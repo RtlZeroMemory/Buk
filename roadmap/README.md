@@ -28,10 +28,13 @@ do not infer precedence from filename length or historical phase number.
 6. Focused plans such as
    [`advanced-concurrency-production-completion-plan.md`](advanced-concurrency-production-completion-plan.md),
    [`borrow-checker-finishing.md`](borrow-checker-finishing.md),
-   [`compiler-milestones.md`](compiler-milestones.md),
-   [`stdlib-milestones.md`](stdlib-milestones.md) and
+   [`compiler-milestones.md`](compiler-milestones.md) and
    [`tooling-optimization-milestones.md`](tooling-optimization-milestones.md) own
-   subsystem detail only within the dependencies above.
+   subsystem detail only within the dependencies above. The Std milestones and
+   the Std modernization plan predate decisions D5 and D9 and are historical
+   ([`history/stdlib-milestones.md`](history/stdlib-milestones.md),
+   [`history/stdlib-modernization-plan.md`](history/stdlib-modernization-plan.md));
+   the Std program is the SB decisions in the decision log and the slice specs.
 7. `status/*.json` outside this directory remains canonical machine evidence truth.
    Planning percentages never replace `implemented`, `validated`,
    `implementation-active` or `designed-implement-later` capability state.

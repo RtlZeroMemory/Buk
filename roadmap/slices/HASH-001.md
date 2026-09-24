@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | C (replaces a compiler-known semantic support type) |
-| Depends on | SCALAR-001 (`u64`), DERIVE-001 (`Hash` derive should target the new protocol) |
+| Depends on | SCALAR-001 (`u64`), DERIVE-001 (`Hash` derive should target the new protocol); CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15) (cross-lane, see the roadmap table) |
 | Unblocks | HASHMAP-001 |
 | Decisions | P5 |
 | Profile | stdlib-core |

@@ -63,11 +63,13 @@ export view struct MutableSpan[T]
     export func Mut(change self): opaque Iterator;
 }
 
+// Designed Kernel protocol (decision SB12). Today Allocator is a compiler
+// builtin interface; ALLOC-PROTOCOL-001 declares this shape in Std.Kernel.
 export interface Allocator
 {
     func Allocate(self, layout: Layout): Allocation fails AllocError;
     func Resize(self, change allocation: Allocation, layout: Layout) fails AllocError;
-    func Free(self, take allocation: Allocation);
+    func Reclaim(self, take allocation: Allocation);
 }
 
 @move_only
@@ -86,9 +88,9 @@ export struct Arena
 export view struct StringView
 {
     export func ByteLength(self): usize;
-    export func AsBytes(self): ByteSpan;
-    export func FromBytes(bytes: ByteSpan): StringView fails Utf8Error;
-    export unsafe func FromUtf8Unchecked(bytes: ByteSpan): StringView;
+    export func AsBytes(self): Span[u8];
+    export func FromBytes(bytes: Span[u8]): StringView fails Utf8Error;
+    export unsafe func FromTrustedUtf8(bytes: Span[u8]): StringView;
     export func SliceBytes(self, start: usize, end: usize): StringView fails TextBoundaryError;
     export func ToOwned(self, in storage: Allocator): String fails AllocError;
     export func Runes(self): opaque Iterator;
@@ -103,7 +105,7 @@ export struct String
 {
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
-    export func AsBytes(self): ByteSpan;
+    export func AsBytes(self): Span[u8];
     export func Clone(self, in storage: Allocator): String fails AllocError;
     export func Format(value: FormatExpr, in storage: Allocator): String fails AllocError;
     export func StartsWith(self, prefix: StringView): bool [pure, noalloc];
@@ -114,7 +116,7 @@ export view struct Grapheme { export func Text(self): StringView; }
 export struct OwnedBytes
 {
     export func Count(self): usize;
-    export func AsSpan(self): ByteSpan;
+    export func AsSpan(self): Span[u8];
 }
 export opaque AsciiFoldedString;
 export opaque UnicodeCaselessString;
@@ -134,8 +136,8 @@ export struct StringBuilder
 export struct ByteBuilder
 {
     export func Create(capacity: usize, in storage: Allocator): ByteBuilder fails AllocError;
-    export func AsSpan(self): ByteSpan;
-    export func Append(change self, bytes: ByteSpan) fails AllocError;
+    export func AsSpan(self): Span[u8];
+    export func Append(change self, bytes: Span[u8]) fails AllocError;
     export func Build(take self): OwnedBytes [noalloc];
     export func Abandon(take self);
 }
@@ -315,7 +317,7 @@ export struct IoBuffer
 {
     export func Register(capacity: usize, using io: IoAuthority,
         in storage: Allocator): IoBuffer fails AllocError;
-    export func AsMutableSpan(change self): MutableByteSpan;
+    export func AsMutableSpan(change self): MutableSpan[u8];
     @cleanup export func Unregister(take self);
 }
 
@@ -505,8 +507,8 @@ export struct SystemTimeZone
 ```
 
 ```buk
-export interface Reader { type Error; func Read(change self, change into: MutableByteSpan): usize fails Self.Error; }
-export interface Writer { type Error; func Write(change self, bytes: ByteSpan): usize fails Self.Error; }
+export interface Reader { type Error; func Read(change self, change into: MutableSpan[u8]): usize fails Self.Error; }
+export interface Writer { type Error; func Write(change self, bytes: Span[u8]): usize fails Self.Error; }
 
 export view struct Args
 {
@@ -551,16 +553,17 @@ export view struct PathView
     export func ToOwned(self, in storage: Allocator): Path fails AllocError;
 }
 
-export struct CString
+@move_only
+export opaque CString
 {
-    export func Copy(text: StringView, in storage: Allocator): CString fails CStringError;
+    export func ToOwned(value: StringView, in storage: Allocator): CString fails CStringError;
     export func AsCStr(self): CStr;
 }
 
 @move_only
-export struct NativePathArg
+export opaque NativePathArg
 {
-    export func Copy(path: PathView, in storage: Allocator): NativePathArg fails NativePathError;
+    export func Copy(value: PathView, in storage: Allocator): NativePathArg fails AllocError;
     export unsafe func AsPointer(self): Ptr[C.Void];
 }
 
@@ -572,7 +575,7 @@ export struct File
     export func OpenWrite(path: PathView): FileWriter fails OpenError;
     export func OpenAppend(path: PathView): FileWriter fails OpenError;
     export func ReadAll(path: PathView, in storage: Allocator): OwnedBytes fails ReadAllError;
-    export func Read(change self, change into: MutableByteSpan): usize fails ReadError;
+    export func Read(change self, change into: MutableSpan[u8]): usize fails ReadError;
     @cleanup export func Close(take self);
     export func DuplicateHandle(self): File fails DuplicateError;
 }
@@ -581,7 +584,7 @@ export struct File
 @must_drop
 export struct FileWriter
 {
-    export func Write(change self, bytes: ByteSpan): usize fails WriteError;
+    export func Write(change self, bytes: Span[u8]): usize fails WriteError;
     export func Finish(take self) fails FinishError;
     @cleanup export func Abandon(take self);
 }
@@ -860,48 +863,61 @@ export union ThreadStartError
     Allocation(AllocError),
     Platform(i32),
 }
+@move_only
+@must_drop
+export opaque ThreadHandle[T,E]
+{
+    export func Join(take self): ThreadOutcome[T,E] [noalloc, no_panic, no_trap];
+}
+@move_only
+@must_drop
+export struct ThreadStartFailure[T,E] { Work: scoped func take(): T fails E; Error: ThreadStartError; }
+@move_only
 @must_drop
 export union ThreadSpawn[T,E]
 {
     Started(ThreadHandle[T,E]),
-    NotStarted { func take(): T fails E Work, ThreadStartError Error },
+    NotStarted(ThreadStartFailure[T,E]),
 }
+
+// Spawn and Scope are functions of the module Std.Thread; there is no Thread type.
+export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E];
+export func Scope[E](
+    capacity: usize,
+    func take body(change ThreadScope[E]) fails E,
+    using bodyDischarge: Discharge[scoped func take(change ThreadScope[E]) fails E],
+    in storage: Allocator,
+): ThreadScopeOutcome[E] fails AllocError;
+
+@move_only
+@must_drop
+export struct ScopedStartFailure[E] { Work: scoped func take() fails E; Error: ThreadStartError; }
+@move_only
+@must_drop
+export struct ScopedCapacityFailure[E] { Work: scoped func take() fails E; }
+@move_only
 @must_drop
 export union ScopedSpawn[E]
 {
     Started,
-    NotStarted { scoped func take() fails E Work, ThreadStartError Error },
-    Capacity { scoped func take() fails E Work },
+    NotStarted(ScopedStartFailure[E]),
+    Capacity(ScopedCapacityFailure[E]),
 }
 export union ThreadScopeEvent[E]
 {
     Body(ThreadOutcome[Unit,E]),
-    Child { Index: usize, Outcome: ThreadOutcome[Unit,E] },
-    StartRejected { Index: usize, Error: ThreadStartError },
+    Child(ThreadScopeChildEvent[E]),
+    StartRejected(ThreadScopeStartRejected),
 }
 @move_only
 @must_drop
-export struct ThreadScopeOutcome[E]
-{
-    export func IntoEvents(take self): opaque Iterator;
-}
+export struct ThreadScopeChildEvent[E] { Index: usize; Outcome: ThreadOutcome[Unit,E]; }
+export struct ThreadScopeStartRejected { Index: usize; Error: ThreadStartError; }
 @move_only
 @must_drop
-export struct ThreadHandle[T,E]
+export opaque ThreadScopeOutcome[E]
 {
-    export func Join(take self): ThreadOutcome[T,E] [uses(Thread), Blocking];
-}
-export struct Thread
-{
-    export func Spawn[T,E](
-        func take work(): T fails E,
-        in storage: Allocator,
-    ): ThreadSpawn[T,E] [uses(Thread)];
-    export type ScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
-    export func Scope[E](capacity: usize,
-        take body: ScopeBody[E], using bodyDischarge: Discharge[ScopeBody[E]],
-        in storage: Allocator): ThreadScopeOutcome[E]
-        fails AllocError [uses(Thread), Blocking];
+    export func IntoEvents(take self): List[ThreadScopeEvent[E]];
 }
 export view struct ThreadScope[E]
 {
@@ -1164,6 +1180,33 @@ only with persistent source-free authority proof; reusable-buffer producers
 remain lending. [Clone backing](../language/borrowing.md#duplication-and-surviving-backing)
 retains external dependencies, including in owning containers. These requirements
 do not imply a new Iterator family, resource default or hidden allocation.
+
+## Spelling notes
+
+- **Bytes.** There is no `ByteSpan` type. Byte views are `Span[u8]` and
+  `MutableSpan[u8]`; "byte span" in prose means `Span[u8]`.
+- **ToOwned.** `ToOwned` is the Std.Memory protocol
+  `interface ToOwned { type Owned; func ToOwned(self, in storage: Allocator): Self.Owned fails AllocError; }`.
+  A view detaches through its conformance (`view.ToOwned(in: arena)`), and the
+  owner type is its `Owned`. Today's implementations are static owner functions
+  (`String.ToOwned(view)`, `Path.ToOwned(view)`, `OsString.ToOwned(view)`) because
+  a builtin view's methods cannot yet be declared in Std. They are stand-ins on
+  the adoption list of [DECL-VIEWS-001](../roadmap/slices/DECL-VIEWS-001.md) (String)
+  and [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) (Path and OsString).
+- **CString and NativePathArg.** `CString.ToOwned(value, in: storage)` is the
+  one text-to-C-string conversion. It is a static owner function, not the
+  `ToOwned` protocol, because it fails with `CStringError` (embedded NUL) as well
+  as allocation. `NativePathArg.Copy(value, in: storage)` is the separately named
+  target-native path adapter ([platform IO](platform-io.md)).
+- **Threads.** `Spawn` and `Scope` are functions of the module `Std.Thread`;
+  there is no `Thread` type. The `uses(Thread)` and `Blocking` annotations in the
+  synchronization declarations name the designed capability-scoped authority
+  (D9) and the blocking effect. They are not source syntax of the implemented
+  packages.
+- **Opaque owners.** Owners whose representation is private (`CString`,
+  `NativePathArg`, `ThreadHandle`, `ThreadScopeOutcome`) are `opaque`.
+  `ThreadScope` still exposes its fields in `lib/`; making guard and scope types
+  opaque is [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) work (SB6).
 
 ## Foundation convenience amendments
 

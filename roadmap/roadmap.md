@@ -58,12 +58,13 @@ ownership and the slice lifecycle.
 
 | Lane | Order (each item is one slice spec) |
 | --- | --- |
-| **L1: language surface and packages** | [MODULES-001](slices/MODULES-001.md) → [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) → [MODULES-002](slices/MODULES-002.md) → [MODULES-003](slices/MODULES-003.md) → [TRY-MARKER-001](slices/TRY-MARKER-001.md) → [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |
-| **L2: types and data** | [SCALAR-001](slices/SCALAR-001.md) → [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ABI-INTEXT-001](slices/ABI-INTEXT-001.md) |
-| **S: standard library in Buk** | [TEXT-001](slices/TEXT-001.md) → [TEXT-DEBUG-001](slices/TEXT-DEBUG-001.md) → [STRING-001](slices/STRING-001.md) → [TEST-001](slices/TEST-001.md) → [ITER-TERMINAL-001](slices/ITER-TERMINAL-001.md) → [PARSE-001](slices/PARSE-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) |
-| **C: compiler core** | [DIAG-002](slices/DIAG-002.md) → [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md) → [VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md) → [DIAG-003](slices/DIAG-003.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
-| **G: generics and iterator foundation** | [IFACE-GENERIC-001](slices/IFACE-GENERIC-001.md) → [IFACE-GENERIC-002](slices/IFACE-GENERIC-002.md) → [CAPSULE-PRIVATE-DISPATCH-001](slices/CAPSULE-PRIVATE-DISPATCH-001.md) → [DEFAULT-SELF-REPR-001](slices/DEFAULT-SELF-REPR-001.md) → [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md) → [IFACE-GENERIC-DEFAULT-001](slices/IFACE-GENERIC-DEFAULT-001.md) → [GENERIC-EFFECT-001](slices/GENERIC-EFFECT-001.md) → [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md) → [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md); then [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) as the first item of Era 2 |
-| **H: harness, tests, tooling** | [HARNESS-HARDEN-001](slices/HARNESS-HARDEN-001.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
+| **L1: language surface and packages** | [MODULES-002](slices/MODULES-002.md) → [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) → [MODULES-003](slices/MODULES-003.md) → [TRY-MARKER-001](slices/TRY-MARKER-001.md) → [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) (MODULES-001 landed) |
+| **L2: types and data** | [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ABI-INTEXT-001](slices/ABI-INTEXT-001.md) (SCALAR-001 landed) |
+| **S: standard library in Buk** | [STD-KERNEL-001](slices/STD-KERNEL-001.md) → [TEXT-DEBUG-001](slices/TEXT-DEBUG-001.md) → [STRING-001](slices/STRING-001.md) → [TEST-001](slices/TEST-001.md) → [ITER-TERMINAL-001](slices/ITER-TERMINAL-001.md) → [PARSE-001](slices/PARSE-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) → [MIGRATE-HEAP-002](slices/MIGRATE-HEAP-002.md) → [UNICODE-001](slices/UNICODE-001.md) → [BYTES-001](slices/BYTES-001.md) → [QUEUE-001](slices/QUEUE-001.md) → [CELL-001](slices/CELL-001.md) (TEXT-001 and STD-ARCH-001 landed) |
+| **M: Std system layer** | [STDIN-001](slices/STDIN-001.md) → [STD-SYS-001](slices/STD-SYS-001.md) → [STD-PLATFORM-001](slices/STD-PLATFORM-001.md) → [SYSTEM-ALLOC-001](slices/SYSTEM-ALLOC-001.md); then [STD-TIME-001](slices/STD-TIME-001.md) (Era 2) and [STD-RUNTIME-001](slices/STD-RUNTIME-001.md) (Era 3) |
+| **C: compiler core** | [VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [DIAG-003](slices/DIAG-003.md) → [RELATION-SOURCE-001](slices/RELATION-SOURCE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) (COMPILER-CACHE-001 lands its import-once part first); then [DEBUG-INFO-001](slices/DEBUG-INFO-001.md) in Era 2 (DIAG-002 and CONFORM-DIAG-001 landed) |
+| **G: generics and iterator foundation** | [CAPSULE-PRIVATE-DISPATCH-001](slices/CAPSULE-PRIVATE-DISPATCH-001.md) → [DECL-VIEWS-001](slices/DECL-VIEWS-001.md) → [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md) → [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md) → [DECL-CONTAINERS-001](slices/DECL-CONTAINERS-001.md) → [ALLOC-PROTOCOL-001](slices/ALLOC-PROTOCOL-001.md) → [DEFAULT-SELF-REPR-001](slices/DEFAULT-SELF-REPR-001.md) → [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md) → [IFACE-GENERIC-DEFAULT-001](slices/IFACE-GENERIC-DEFAULT-001.md) → [GENERIC-EFFECT-001](slices/GENERIC-EFFECT-001.md); then [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) as the first item of Era 2 (IFACE-GENERIC-001 and IFACE-GENERIC-002 landed) |
+| **H: harness, tests, tooling** | [HARNESS-HARDEN-001](slices/HARNESS-HARDEN-001.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [STD-LINT-001](slices/STD-LINT-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) |
 | **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |
 
 Cross-lane prerequisites (the rest of each lane is independent). This table is
@@ -73,29 +74,36 @@ the affected specs together.
 
 | Slice | Waits for |
 | --- | --- |
-| FLOAT-001 | SCALAR-001 |
-| TEXT-001 | IFACE-GENERIC-001 (generic interface methods for `DisplayFormat`); IFACE-GENERIC-002 (projection of generic-slot conformances through intermediate libraries) |
-| INTERP-001 | TEXT-001; CAPSULE-PRIVATE-DISPATCH-001 (`String.Format`/`ToString` are Std.Memory generics that format through a private StringBuilder) |
+| FLOAT-001 | SCALAR-001 (landed) |
+| INTERP-001 | TEXT-001 (landed); CAPSULE-PRIVATE-DISPATCH-001 (`String.Format` is a Std.Memory generic that formats through a private StringBuilder) |
 | Rift reporting through `DisplayFormat` (FLAGSHIP-001) | GENERIC-EFFECT-001 (`noalloc` through generic writers) |
-| STRING-001 | SCALAR-001 (`Rune`), SCALAR-PATTERN-001 (Rune patterns for iteration) |
-| ITER-TERMINAL-001 | ERROR-COMPOSE-001 |
+| Capacity rule (SB15): the Std slices that add generic code (STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001) | CAPSULE-PRIVATE-DISPATCH-001 (CP2 capsule sharing) and COMPILER-CACHE-001 part 1 (import once). TEXT-001 moved the numeric-policy session imports from 58.4% to 73.9% of the limit. |
+| STRING-001 | DECL-VIEWS-001 (SB10: StringView's methods are declared in Kernel, which reshapes STRING-001); SCALAR-PATTERN-001 (Rune patterns for iteration) |
+| ITER-TERMINAL-001 | ERROR-COMPOSE-001; DECL-VIEWS-001 (SB10: `Sort`, `SortBy` and `BinarySearch` are Span methods declared in Kernel) |
 | ITER-ADAPT-001 | ERROR-COMPOSE-001, OPAQUE-RESULT-001 (overrides: IFACE-GENERIC-DEFAULT-001) |
 | CORE-GENERATOR-001 | OPAQUE-RESULT-001, ITER-ADAPT-001 (adapter implementers to migrate) |
-| HASH-001 | SCALAR-001, DERIVE-001 |
-| RAWSTORAGE-001 | SCALAR-001 |
-| HASHMAP-001 | RAWSTORAGE-001, HASH-001, DERIVE-001 |
-| PARSE-001 | SCALAR-PATTERN-001 (byte and Rune literal patterns) |
+| HASH-001 | SCALAR-001 (landed), DERIVE-001 |
+| RAWSTORAGE-001 | SCALAR-001 (landed) |
+| HASHMAP-001 | HASH-001, DERIVE-001 (RAWSTORAGE-001 is earlier in lane S) |
+| PARSE-001 | SCALAR-PATTERN-001 (byte and Rune literal patterns); IMPORTED-STATIC-MEMBER-001 (`<int>.Parse` is a static member reached across packages) |
 | PARSE-001 float half | FLOAT-001 |
-| TRY-MARKER-001 | the diagnostics slices (DIAG-002, DIAG-003) are helpful, not required |
-| QUERY-DRIVER-001 | MODULES-001, VERIFY-CONSOLIDATE-001 |
+| ARENA-001 | ALLOC-PROTOCOL-001 (Arena is an ordinary conformance of the Kernel `Allocator` protocol) |
+| MIGRATE-HEAP-001 | DECL-CONTAINERS-001 (declare first); RELATION-SOURCE-001 (builtin relation facts in source); NIGHTLY-001 (performance infrastructure for the parity gates) |
+| MIGRATE-HEAP-002 | DECL-CONTAINERS-001; RELATION-SOURCE-001 (and MIGRATE-HEAP-001, earlier in lane S) |
+| UNICODE-001 | DECL-VIEWS-001 |
+| STD-SYS-001 | MODULES-002 (`extern` declarations and module attributes in multi-module packages) |
+| SYSTEM-ALLOC-001 | ALLOC-PROTOCOL-001 |
+| TRY-MARKER-001 | the diagnostics slices (DIAG-002 landed, DIAG-003) are helpful, not required |
+| QUERY-DRIVER-001 | MODULES-001 (landed), VERIFY-CONSOLIDATE-001 |
 | BINDER-SPLIT-001 | no L1/L2 slice in flight |
 | DOC-LINT-001 | FORMAT-001 |
 
 ### Eras
 
 - **Era 1 (about 6 weeks): ordinary programs.** Lanes L1, L2, S and F as above,
-  with C, G and H in parallel (lane G's OPAQUE-RESULT-001 is on the Era 1
-  critical path through ITER-ADAPT-001). Exit criterion: the flagship (at least
+  with C, G, H and M in parallel (lane G's OPAQUE-RESULT-001 is on the Era 1
+  critical path through ITER-ADAPT-001). The Std architecture and de-shimming
+  program (decisions SB1–SB15) runs through lanes S, M and G. Exit criterion: the flagship (at least
   5K lines, multi-file) reads files, parses numbers including floats, groups
   with a HashMap, prints formatted output, has Buk unit tests, builds in under
   5 s warm, and contains no hand-written `From` blocks, `Ignore()` helpers,
@@ -104,10 +112,12 @@ the affected specs together.
   ([CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md), lane G; Std adapters
   move their bodies to generators), then minimal LSP, `explain` service with
   failure sites, JSON parse/serialize, Process/Environment/Path completion,
-  Linux parity, then DIST-001 (source-free distribution, formerly "D10") before
+  one temporal owner ([STD-TIME-001](slices/STD-TIME-001.md)), debug information
+  ([DEBUG-INFO-001](slices/DEBUG-INFO-001.md)), Linux parity, then DIST-001 (source-free distribution, formerly "D10") before
   a first public preview.
 - **Era 3: runtime and concurrency.** Waiter queues, multi-worker runtime,
-  Operation/Select/Channel, retire trusted runtime bridges,
+  Operation/Select/Channel, retire trusted runtime bridges
+  ([STD-RUNTIME-001](slices/STD-RUNTIME-001.md)),
   [ATOMIC-SUB-001](slices/ATOMIC-SUB-001.md) (atomic `FetchSub`/`Decrement`),
   Beacon. Driven by flagship needs.
 - **Era 4: advanced power.** General Meta/CTFE (re-implement DERIVE-001 in user
@@ -164,7 +174,7 @@ The refactor [plan](compiler-modularization/plan.md), [module map](compiler-modu
 
 CONST/INDEX precede S02 local inference. A discovers whole-expression types without executing ownership effects; B reuses it for selected nominal construction and explicit match anchors. Keep existing literal commitments until S05. Consuming From in S04 settles conversion identity before delayed defaults and numeric breadth. IO can use explicit nominal conformance and side-specific failures; defaults/full From are not artificial prerequisites. Touched Std is modernized in every slice; only S08 closes the complete source/API inventory.
 
-[Composition amendments](abstraction-composition-plan.md), [local inference](history/expression-local-inference-plan.md), [original IO outcome acceptance](history/strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
+[Composition amendments](abstraction-composition-plan.md), [local inference](history/expression-local-inference-plan.md), [original IO outcome acceptance](history/strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](history/stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
 
 ### Earlier post-S08 continuation context
 
@@ -778,7 +788,7 @@ Native Spine begins on one host target. Other Tier targets then land as full
 vertical lanes; portability and release gates retain the final target matrix.
 
 Detailed owners are [compiler](compiler-milestones.md),
-[Std](stdlib-milestones.md),
+[Std (historical)](history/stdlib-milestones.md),
 [tooling/optimization](tooling-optimization-milestones.md), and
 [alpha](alpha-closure.md).
 

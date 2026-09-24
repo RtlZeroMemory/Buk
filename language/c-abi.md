@@ -122,7 +122,7 @@ export func Hash(data: Ptr[u8], length: C.Size): u64
 High-level APIs never acquire hidden representations:
 
 ```buk
-export func Parse(input: ByteSpan): Document fails ParseError;
+export func Parse(input: Span[u8]): Document fails ParseError;
 expand CApi.Export(Parse);
 ```
 

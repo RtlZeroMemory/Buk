@@ -5,7 +5,7 @@
 | Lane | L1 |
 | Minimum review tier | C |
 | Depends on | MODULES-001 |
-| Unblocks | FLAGSHIP-001 (private helpers with the same name in different modules), splitting FFI-bearing Std packages into several files |
+| Unblocks | FLAGSHIP-001 (private helpers with the same name in different modules), splitting FFI-bearing Std packages into several files, STD-SYS-001 |
 | Decisions | D10, M7, MD1, MD2 |
 | Profile | stdlib-core |
 | Status | queued |

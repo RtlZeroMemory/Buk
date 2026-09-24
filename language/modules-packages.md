@@ -362,7 +362,7 @@ supplied separately. Artifact trust follows
 [projection](../compiler/projection-interface.md), never an embedded key alone.
 
 The prelude is intentionally small: foundational identities such as Unit,
-Never, Option, Result, Span, ByteSpan, and StringView. It provides no ambient
+Never, Option, Result, Span, and StringView. It provides no ambient
 services and does not weaken exact module resolution.
 
 An executable selects one Main. Minimal programs need no allocator:

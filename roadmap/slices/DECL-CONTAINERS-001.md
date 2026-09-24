@@ -1,0 +1,68 @@
+# DECL-CONTAINERS-001: builtin containers are declared in Std
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C (builtin identity, projection identity, binder dispatch) |
+| Depends on | DECL-VIEWS-001 (the declaration mechanism and ledger class); DEFAULT-WITNESS-IDENTITY-001 (lane order) |
+| Unblocks | MIGRATE-HEAP-001, MIGRATE-HEAP-002 (the representation swap causes no API churn) |
+| Decisions | SB1, SB11, SB13, P5 |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+`List[T]`, `OwnedArray[T]`, `Box[T]`, `SmallList[T, N]`, `Shared[T]` and
+`Weak[T]` get Std declarations that own their API, marked
+`@builtin_representation(...)` (the DECL-VIEWS-001 mechanism). Their methods
+leave the binder's spelling dispatch. The representation stays compiler-owned
+until MIGRATE-HEAP-001 and MIGRATE-HEAP-002 replace it with Buk code.
+
+## Why now
+
+This is SB11 phase 1 for containers. Once the declarations and projected
+identities are Std's, the later migrations change only bodies and
+representation, never the public surface or `.bki` identities.
+
+## Scope
+
+- Std.Memory declarations for the six container families, with every method
+  the binder resolves by spelling today; machine-level members stay trusted
+  bodyless declarations.
+- Delete the binder's spelling dispatch for these types and its tests.
+- Projection identities become the Std declarations'.
+- Record in `status/compiler-primitives.json` that the declare-first step is
+  done for each identity. The reclassification itself belongs to the
+  migrating slices (SB13).
+
+## Out of scope
+
+Replacing any representation (MIGRATE-HEAP-001, MIGRATE-HEAP-002); new
+container APIs.
+
+## Acceptance
+
+- Name-hijack regressions as in DECL-VIEWS-001, for container receivers.
+- Every existing container operation keeps its behavior and native results.
+- A source-free consumer uses containers through the Std bundles.
+
+## Tests
+
+Corpus run and fail cases; source-free native cases; projection hostile cases.
+
+## Std use
+
+None beyond the declarations: Std code already calls these methods.
+
+## Adoption list
+
+None.
+
+## Documents and ledgers to update
+
+`std/collections.md`, `std/memory-storage.md`, `compiler/projection-interface.md`,
+`status/compiler-primitives.json`.
+
+## Flagship use
+
+None.

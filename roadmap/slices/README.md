@@ -3,7 +3,7 @@
 This directory holds one specification file per queued slice. A slice is one
 coherent, independently landable change. The [roadmap](../roadmap.md) owns lane
 order; each spec owns its slice's scope and acceptance. Decisions referenced as
-D*/P*/W* are in the [decision log](../../development/decision-log.md).
+D*/P*/W*/SB* and the other decision IDs are in the [decision log](../../development/decision-log.md).
 
 ## Lanes
 
@@ -13,12 +13,13 @@ point. Rebase onto `origin/main` before landing.
 
 | Lane | Owns (primary paths) | First slices |
 | --- | --- | --- |
-| **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-001 → SYNTAX-ERGO-001 → MODULES-002 → MODULES-003 → TRY-MARKER-001 → EXEC-ERGO-001 |
-| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → SCALAR-PATTERN-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
-| **S: standard library in Buk** | `lib/`, `std/*.md`, Std corpus tests | TEXT-001 → TEXT-DEBUG-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 |
-| **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | DIAG-002 → CONFORM-DIAG-001 → VIEW-SELF-COPY-001 → DIAG-003 → COMPILER-CACHE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 |
-| **G: generics and iterator foundation** | generic interface methods and defaults, static opaque results, default-witness projection identity, imported member resolution, generators, `language/generics-interfaces.md`, `language/generators.md` | IFACE-GENERIC-001 → IFACE-GENERIC-002 → CAPSULE-PRIVATE-DISPATCH-001 → DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 → IFACE-GENERIC-DEFAULT-001 → GENERIC-EFFECT-001 → DEFAULT-WITNESS-IDENTITY-001 → IMPORTED-STATIC-MEMBER-001; CORE-GENERATOR-001 first in Era 2 |
-| **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | HARNESS-HARDEN-001 → NIGHTLY-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
+| **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-002 → SYNTAX-ERGO-001 → MODULES-003 → TRY-MARKER-001 → EXEC-ERGO-001 |
+| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-PATTERN-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
+| **S: standard library in Buk** | `lib/` except lane M's packages, `std/*.md` except lane M's documents, Std corpus tests | STD-KERNEL-001 → TEXT-DEBUG-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 → MIGRATE-HEAP-002 → UNICODE-001 → BYTES-001 → QUEUE-001 → CELL-001 |
+| **M: Std system layer** | `lib/Std.Sys.*`, `lib/Std.Platform`, `lib/Std.IO`, `lib/Std.Sync`, `lib/Std.Thread`, `lib/Std.Runtime`, `std/platform-io.md`, `std/native-threading.md`, `std/synchronization.md`, `std/runtime-async.md`, `std/temporal.md` | STDIN-001 → STD-SYS-001 → STD-PLATFORM-001 → SYSTEM-ALLOC-001; STD-TIME-001 in Era 2; STD-RUNTIME-001 in Era 3 |
+| **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | VIEW-SELF-COPY-001 → COMPILER-CACHE-001 (import-once part first) → DIAG-003 → RELATION-SOURCE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001; DEBUG-INFO-001 in Era 2 |
+| **G: generics and iterator foundation** | generic interface methods and defaults, static opaque results, default-witness projection identity, imported member resolution, builtin declarations in Std (`@builtin_representation`), the Allocator protocol, generators, `language/generics-interfaces.md`, `language/generators.md` | CAPSULE-PRIVATE-DISPATCH-001 → DECL-VIEWS-001 → IMPORTED-STATIC-MEMBER-001 → DEFAULT-WITNESS-IDENTITY-001 → DECL-CONTAINERS-001 → ALLOC-PROTOCOL-001 → DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 → IFACE-GENERIC-DEFAULT-001 → GENERIC-EFFECT-001; CORE-GENERATOR-001 first in Era 2 |
+| **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | HARNESS-HARDEN-001 → NIGHTLY-001 → STD-LINT-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
 | **F: flagship application** | `dogfood/` | FLAGSHIP-001 (continuous) |
 
 Cross-lane prerequisites are owned by the table in the
@@ -61,7 +62,7 @@ Copy this block into `roadmap/slices/<ID>.md`.
 
 | Field | Value |
 | --- | --- |
-| Lane | L1 / L2 / S / C / G / H / F |
+| Lane | L1 / L2 / S / M / C / G / H / F |
 | Minimum review tier | A / B / C (the harness computes the floor from paths) |
 | Depends on | slice IDs that must land first |
 | Unblocks | slice IDs waiting on this one |
@@ -76,9 +77,19 @@ Copy this block into `roadmap/slices/<ID>.md`.
 ## Design notes and known code sites
 ## Acceptance
 ## Tests
+## Std use
+## Adoption list
 ## Documents and ledgers to update
 ## Flagship use
 ```
+
+"Std use" names the Std code that the feature simplifies; the slice lands that
+change (decision SB8). "Adoption list" collects the Std stand-ins written while
+a designed feature is still unimplemented: whoever writes a stand-in adds it to
+the adoption list of the slice that owns the feature, and that slice migrates
+it. Stand-ins carry no TODO comments. A slice that changes a source idiom also
+ships the canonical fix and migrates `lib/`, `dogfood/` and `tests/` (SB7; see
+[agent workflow](../../development/agent-workflow.md#std-migration-rule-and-idiom-gate)).
 
 Acceptance lists behavioral, negative and boundary cases derived from the
 canonical specification, not from the implementation. Every language or Std

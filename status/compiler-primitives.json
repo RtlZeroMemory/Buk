@@ -99,6 +99,17 @@
         }
       }],
       "projectionConsequences": "Projects canonical structural applications and the exact public storage, backing, cleanup, and crossing contract.",
+      "deShim": {
+        "note": "Decision SB13 target disposition, recorded without evidence. classification stays evidence-governed; each removal slice reclassifies its identities when it lands.",
+        "dispositions": [
+          {"identities": ["buk.builtin/StringView", "buk.builtin/Span", "buk.builtin/MutableSpan"], "target": "bootstrap-temporary", "removalSlice": "DECL-VIEWS-001", "plan": "Std.Kernel declares the type and every method; the compiler keeps only the representation"},
+          {"identities": ["buk.builtin/Box", "buk.builtin/OwnedArray", "buk.builtin/List"], "target": "bootstrap-temporary", "removalSlice": "MIGRATE-HEAP-001", "plan": "declared in Std by DECL-CONTAINERS-001, then implemented in Buk on RawStorage"},
+          {"identities": ["buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/Shared", "buk.builtin/Weak"], "target": "bootstrap-temporary", "removalSlice": "MIGRATE-HEAP-002", "plan": "declared in Std by DECL-CONTAINERS-001, then implemented in Buk (inline [Uninit[T]; N]; RawStorage plus Atomic)"},
+          {"identities": ["buk.builtin/AllocError"], "target": "bootstrap-temporary", "removalSlice": "ALLOC-PROTOCOL-001", "plan": "moves to Std.Kernel as an authenticated Std type"},
+          {"identities": ["buk.builtin/Allocator"], "target": "permanent", "removalSlice": null, "plan": "Allocator protocol identity and ABI stay compiler-known; ALLOC-PROTOCOL-001 declares the protocol in Std.Kernel"},
+          {"identities": ["buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Atomic"], "target": "permanent", "removalSlice": null, "plan": "permanent substrate"}
+        ]
+      },
       "removalMilestone": null,
       "removalTrigger": null
     },
@@ -195,6 +206,12 @@
         }
       }],
       "projectionConsequences": "Projects the normalized public contract selected by the owning language operation; source spelling is diagnostic-only after binding.",
+      "deShim": {
+        "note": "Decision SB13 target disposition, recorded without evidence. classification stays evidence-governed; each removal slice reclassifies its identities when it lands.",
+        "dispositions": [
+          {"identities": ["buk.protocol/Allocator"], "target": "permanent", "removalSlice": null, "plan": "Allocator protocol identity and ABI stay compiler-known; the witness-table capability is built from any Std conformance (ALLOC-PROTOCOL-001)"}
+        ]
+      },
       "removalMilestone": null,
       "removalTrigger": null
     },

@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001; SCALAR-PATTERN-001 for byte and Rune literal patterns; FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late) |
+| Depends on | TEXT-001; SCALAR-PATTERN-001 for byte and Rune literal patterns; IMPORTED-STATIC-MEMBER-001 (`<int>.Parse` is a static member reached across packages); CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15); FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late). The cross-lane items are in the roadmap table. |
 | Unblocks | argument/config parsing, JSON numbers, FLAGSHIP-001 input handling |
-| Decisions | P2, P5 |
+| Decisions | P2, P5, SB15 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -46,6 +46,15 @@ Decide the question here, with its own decision entry.
 ## Tests
 
 Table-driven native tests; corpus run cases.
+
+## Std use
+
+Std's own digit loops (for example argument and environment parsing in
+Std.Platform, and Json numbers) use the parsers.
+
+## Adoption list
+
+None yet.
 
 ## Documents and ledgers to update
 

@@ -33,8 +33,28 @@ and records actual negative/boundary/failure evidence, not only compilation.
 Apply/hash the required standards; missing review is never clearance. Historical
 exceptions and task schedules do not belong in this skill.
 
-For the final migration follow the exhaustive package/target inventory in
-[the modernization plan](../../../roadmap/stdlib-modernization-plan.md), including
-implemented Runtime code and all sources added during the goal. Use only
+Std follows the architecture and de-shimming program (decisions SB1–SB15 in the
+[decision log](../../../development/decision-log.md#2026-09-24-std-architecture-and-de-shimming-program-std-arch-001))
+and the package chain in [package architecture](../../../std/package-architecture.md):
+
+- **No lying API (SB6).** Never export a placeholder (a body that traps or
+  pretends to run work), a raw `extern` outside the Sys ABI base packages, or a
+  public field on a guard or resource type. Ledger rows claim only what tests
+  show.
+- **Std use and adoption list (SB8).** A feature slice lands the Std change its
+  "Std use" section names. When Std must use a stand-in for a designed but
+  unimplemented feature, add the stand-in to the adoption list of the slice
+  that owns the feature; do not write a TODO comment.
+- **Thin generic shells (SB15).** Where the generic part of a Std API is only
+  dispatch, write a non-generic core and a thin generic shell over it (as
+  TEXT-001's formatting does). Capsule size is a reviewed metric: record the
+  numeric-policy session imports before and after a slice that adds generic
+  code, and respect the capacity rule in the roadmap's cross-lane table.
+- **Language changes migrate Std (SB7).** An idiom change arrives with its
+  canonical fix already applied to `lib/`; keep `lib/` free of canonical-fix
+  findings.
+
+The pre-D5 [modernization plan](../../../roadmap/history/stdlib-modernization-plan.md)
+is historical. Use only
 `pwsh ./tools/buk.ps1` for repository operations. This skill grants no additional
 publication authority and does not launch an executor.

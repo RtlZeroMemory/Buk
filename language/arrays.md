@@ -357,7 +357,7 @@ likewise obey their capacity/allocation and partial-target discharge laws.
 
 ## Bytes, unsafe, and C ABI
 
-`[u8; N]` is ordinary byte value storage; `AsSpan()` gives `Span[u8]`/ByteSpan
+`[u8; N]` is ordinary byte value storage; `AsSpan()` gives `Span[u8]`
 semantics without reinterpretation. A general `[T; N]` does not acquire a safe
 `AsBytes` merely because its machine layout is contiguous. Byte reinterpretation
 requires the existing layout/initialization/padding/provenance proof and must

@@ -25,6 +25,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 - floats;
 - number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;
+- standard input;
 - a Buk test framework;
 - a formatter and an LSP.
 
@@ -45,11 +46,12 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 
 | Lane | Next slice |
 | --- | --- |
-| L1: language surface and packages | [SYNTAX-ERGO-001](roadmap/slices/SYNTAX-ERGO-001.md) |
+| L1: language surface and packages | [MODULES-002](roadmap/slices/MODULES-002.md) |
 | L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
-| S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
+| S: standard library in Buk | [STD-KERNEL-001](roadmap/slices/STD-KERNEL-001.md) |
+| M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [STDIN-001](roadmap/slices/STDIN-001.md) |
 | C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
-| G: generics and iterator foundation | IFACE-GENERIC-001 |
+| G: generics and iterator foundation | [CAPSULE-PRIVATE-DISPATCH-001](roadmap/slices/CAPSULE-PRIVATE-DISPATCH-001.md) |
 | H: harness, tests and tooling | [HARNESS-HARDEN-001](roadmap/slices/HARNESS-HARDEN-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md) |
 
@@ -105,6 +107,15 @@ pwsh ./tools/buk.ps1 land -Receipt <receipt.json> # fast-forward origin/main
   - One module per file; declarations are module-private unless `internal`
     (package-wide) or `export`; each module imports what it uses. Target-only
     files are listed with `[source.targets."<triple>"] paths = [...]`.
+- **Std program (SB1–SB15 in the decision log).**
+  - The compiler owns machine concepts and proofs; Std owns data structures and
+    policy. The package chain is in [package architecture](std/package-architecture.md).
+  - A language slice that changes an idiom migrates `lib/`, `dogfood/` and
+    `tests/` itself (SB7).
+  - A Std stand-in for an unimplemented feature goes on that feature slice's
+    adoption list, never in a TODO comment (SB8).
+  - Generic Std code is a thin shell over non-generic cores (SB15). Std slices
+    that add generic code wait for the capacity rule in the roadmap.
 - **Truth.** Capability `state` changes need passing evidence tests. Designed is
   not implemented. Never claim what did not run.
 - **Tests.**

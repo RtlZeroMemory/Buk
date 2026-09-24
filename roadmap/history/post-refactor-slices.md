@@ -21,7 +21,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** finish the frozen bounded constant surface needed by implemented Std and ordinary expression/place indexing end to end. Resolve the suspected HIR index ownership-state gap with a reproducer and root-cause repair if confirmed. Stop after this combined publication.
 
-**Read:** [const checkpoint](core-const-001.md), [published extents](core-const-type-extents.md), [index admission](core-index-admission.md), constant/index sections of [Std modernization](../stdlib-modernization-plan.md), [metaprogramming](../../language/metaprogramming.md), [arrays](../../language/arrays.md), grammar/types and ownership/cleanup owners. Existing repair evidence in [the reconciliation](strategic-reconciliation-64e8614.md) is reusable; do not replay it.
+**Read:** [const checkpoint](core-const-001.md), [published extents](core-const-type-extents.md), [index admission](core-index-admission.md), constant/index sections of [Std modernization](stdlib-modernization-plan.md), [metaprogramming](../../language/metaprogramming.md), [arrays](../../language/arrays.md), grammar/types and ownership/cleanup owners. Existing repair evidence in [the reconciliation](strategic-reconciliation-64e8614.md) is reusable; do not replay it.
 
 **Implementation order and owners:**
 
@@ -79,7 +79,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** complete CORE-CONFORMANCE-001 and CORE-NUMERIC-001 part A together, so the selected conversion protocol is stable before numeric/defaulting expansion.
 
-**Read:** [composition amendments](../abstraction-composition-plan.md), conformance/numeric sections of [modernization](../stdlib-modernization-plan.md), language generics/interfaces, failure, evolution and callables. Use Binding ConformanceBinding/ConformanceDeclarations/DeclarationCompletion/InterfaceBinding/MemberBinding and Specialization; HIR/MIR call/ownership/failure contracts; ProjectionConformanceVerify/Contracts/ApiDiff/GenericVerify/Bundle/Rehydration; Kernel, ABI/native consumers.
+**Read:** [composition amendments](../abstraction-composition-plan.md), conformance/numeric sections of [modernization](stdlib-modernization-plan.md), language generics/interfaces, failure, evolution and callables. Use Binding ConformanceBinding/ConformanceDeclarations/DeclarationCompletion/InterfaceBinding/MemberBinding and Specialization; HIR/MIR call/ownership/failure contracts; ProjectionConformanceVerify/Contracts/ApiDiff/GenericVerify/Bundle/Rehydration; Kernel, ABI/native consumers.
 
 **Order:** nominal fulfillment and bounded defaults → producer-selected identity/kind and API evolution → consume From parameter and all dependent boundaries atomically → migrate real scalar/error users. Current Look tests are old protocol constraints, not the final target.
 
@@ -96,7 +96,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** complete CORE-INFERENCE-002, then CORE-NUMERIC-001 B against the consuming protocol from S04.
 
-**Read:** delayed-defaulting section of [inference plan](expression-local-inference-plan.md), numeric section of [modernization](../stdlib-modernization-plan.md), language inference/types/metaprogramming/unsafe-ffi. Extend existing ExpressionInference/NumericBinding/Meta and builtin/conversion/ABI/native owners. Reuse S02's equations, never a separate literal solver.
+**Read:** delayed-defaulting section of [inference plan](expression-local-inference-plan.md), numeric section of [modernization](stdlib-modernization-plan.md), language inference/types/metaprogramming/unsafe-ffi. Extend existing ExpressionInference/NumericBinding/Meta and builtin/conversion/ABI/native owners. Reuse S02's equations, never a separate literal solver.
 
 **Binary acceptance:**
 
@@ -111,7 +111,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** complete CORE-CLOSURE-002 for admitted ordinary/Thread/implemented Runtime boundaries, using S02 context and S04 selected Discharge directly.
 
-**Read:** callable section of [modernization](../stdlib-modernization-plan.md), [callables](../../language/callables.md), closure freeze, composition/source-ergonomics owners and existing Thread/Runtime contracts. Use Binding Closure/Argument/Concurrency/Execution, HIR/MIR callable/ownership contracts, NativeThreadPlan and runtime physical plans, LlvmCallables/LlvmConcurrency, Std.Thread and affected implemented Runtime consumers.
+**Read:** callable section of [modernization](stdlib-modernization-plan.md), [callables](../../language/callables.md), closure freeze, composition/source-ergonomics owners and existing Thread/Runtime contracts. Use Binding Closure/Argument/Concurrency/Execution, HIR/MIR callable/ownership contracts, NativeThreadPlan and runtime physical plans, LlvmCallables/LlvmConcurrency, Std.Thread and affected implemented Runtime consumers.
 
 **Binary acceptance:**
 
@@ -127,7 +127,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** finish CORE-STORAGE-001 then CORE-SCRATCH-001 through existing allocation/storage owners; prepare the final Std sweep.
 
-**Read:** storage/Scratch sections of [modernization](../stdlib-modernization-plan.md), [memory/storage](../../std/memory-storage.md), language memory-allocation, effects-capabilities, arrays and unsafe-ffi. Use Binding Storage/effect/execution owners, MIR materialization/borrow/cleanup/admission, Codegen layout/ABI/runtime plans, LlvmStorage and existing compiler explanation/service paths.
+**Read:** storage/Scratch sections of [modernization](stdlib-modernization-plan.md), [memory/storage](../../std/memory-storage.md), language memory-allocation, effects-capabilities, arrays and unsafe-ffi. Use Binding Storage/effect/execution owners, MIR materialization/borrow/cleanup/admission, Codegen layout/ABI/runtime plans, LlvmStorage and existing compiler explanation/service paths.
 
 **Binary acceptance:**
 
@@ -142,7 +142,7 @@ All criteria below are required for the assigned slice, with honest target quali
 
 **Goal:** complete STD-MODERN-001 across every implemented package and source/target variant, then stop the authorized queue. Earlier touched-file migrations do not satisfy this slice.
 
-**Read:** full [modernization acceptance](../stdlib-modernization-plan.md), both source standards, Std skill, relevant Std/language owners and current capability ledgers. All S01–S07 required outcomes must be published first; a real compiler gap forcing forbidden ceremony is repaired at its owner within this acceptance, not excused.
+**Read:** full [modernization acceptance](stdlib-modernization-plan.md), both source standards, Std skill, relevant Std/language owners and current capability ledgers. All S01–S07 required outcomes must be published first; a real compiler gap forcing forbidden ceremony is repaired at its owner within this acceptance, not excused.
 
 **Order:** dynamically discover manifests/source roots/generated production sources → Kernel/Memory → all Sys variants → IO/Platform/Json → implemented Thread/Sync/Runtime → Testing/affected consumers → one whole-tree strict integration. These are internal coherent package stages with focused checks, not per-file/package publication gates.
 

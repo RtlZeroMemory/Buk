@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C |
 | Depends on | none |
-| Unblocks | the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
+| Unblocks | RELATION-SOURCE-001 (lane C); the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
 | Decisions | P1 (correctness bugs first); the receiver-passing rule is decided in this slice's design gate |
 | Profile | stdlib-core |
 | Status | queued (correctness first, P1) |
@@ -26,11 +26,13 @@ garbage (the first bytes of `i64.MIN` text came out corrupted).
 ## Problem and regressions
 
 1. **Wrong code (first regression).** Only Std.Kernel is needed (for
-   `Option`). The program must exit 42; today it exits 1. Taking
+   `Option`, and `Range` for the slice expression). The program must exit 42; today it exits 1. Taking
    `buffer.Bytes.AsSpan()[buffer.Start..]` directly in `Main` instead of
    calling `Tail` exits 42.
 
    ```buk
+   import Std.Kernel.{Range};
+
    struct Buffer
    {
        Bytes: [u8; 64];

@@ -113,7 +113,7 @@ collections, test framework, tooling) is the current focus (Era 1).
 [Project state](status/project-state.json) ·
 [Design freeze](roadmap/design-freeze.md) ·
 [Compiler milestones](roadmap/compiler-milestones.md) ·
-[Std milestones](roadmap/stdlib-milestones.md) ·
+[Std milestones](roadmap/history/stdlib-milestones.md) ·
 [Tooling/optimization](roadmap/tooling-optimization-milestones.md) ·
 [Alpha closure](roadmap/alpha-closure.md)
 

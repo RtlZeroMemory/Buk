@@ -146,7 +146,7 @@ interface ByteReader
     func Remaining(self): usize;
     func Peek(self): Option[u8];
     func ReadByte(change self): u8 fails EndOfInput;
-    func ReadSpan(change self, count: usize): ByteSpan fails EndOfInput;
+    func ReadSpan(change self, count: usize): Span[u8] fails EndOfInput;
 }
 
 interface ByteWriter
@@ -154,7 +154,7 @@ interface ByteWriter
     type Error;
     func Position(self): usize;
     func WriteByte(change self, value: u8) fails Self.Error;
-    func Write(change self, value: ByteSpan) fails Self.Error;
+    func Write(change self, value: Span[u8]) fails Self.Error;
 }
 ```
 

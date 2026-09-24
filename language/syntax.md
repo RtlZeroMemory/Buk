@@ -131,7 +131,7 @@ user metadata resolves to a declared `@attribute` compile-time value. Attributes
 may precede fields and variants as well as declarations and functions.
 Exceptional explicit contracts use one trailing fact list:
 
-    func Write(change self, bytes: ByteSpan) fails WriteError
+    func Write(change self, bytes: Span[u8]) fails WriteError
         [uses(Io), noalloc];
 
 The structural attribute vocabulary is `attribute`, `derive`, `repr`, `cleanup`,
@@ -255,7 +255,7 @@ func InputArgument(): Option[OsStringView]
 
 export opaque Config
 {
-    export func Parse(input: ByteSpan, in storage: Allocator): Config
+    export func Parse(input: Span[u8], in storage: Allocator): Config
         fails ConfigParseError;
 }
 

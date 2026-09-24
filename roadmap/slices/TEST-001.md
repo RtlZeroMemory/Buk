@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S (with a small compiler part) |
 | Minimum review tier | C (attribute vocabulary change) |
-| Depends on | TEXT-001 (messages) |
+| Depends on | TEXT-001 (messages), TEXT-DEBUG-001 (`Debug` for failure values; lane order) |
 | Unblocks | tests written in Buk for Std and the flagship; less F# test scaffolding |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |
@@ -30,9 +30,15 @@ lines (`ExpectEqual(i32, i32)`, `Expect(bool)`).
 
 ## Scope
 
-- Std.Testing:
-  - `Expect(condition, message)`, `ExpectEqual[T](actual, expected)` (requires
-    `Eq` + `DisplayFormat`), and `Fail(message)`;
+- Std.Testing, with the surface of [testing](../../std/testing.md):
+  - `Expect.Equal(expected, actual)` and `Expect.NotEqual(expected, actual)`
+    (require `Eq` and `Debug`, TEXT-DEBUG-001), `Expect.True(condition)`,
+    `Expect.False(condition)`, `Expect.Some(option)`, `Expect.None(option)` and
+    `Expect.Fail(message)`. Whether `Expect` is a type with static functions or
+    a module is decided in the design gate; the call spelling `Expect.Equal`
+    is fixed;
+  - the existing `ExpectEqual(i32, i32)` and `Expect(bool)` are deleted and
+    their users migrated (greenfield);
   - failure is typed failure (`TestFailure`) carrying file:line of the call
     through a compiler-provided call-site location, if the gate admits it.
 - `bukc test <buk.toml> [--filter <substring>] [--json]` prints pass/fail per
@@ -52,6 +58,16 @@ lines (`ExpectEqual(i32, i32)`, `Expect(bool)`).
 ## Tests
 
 Corpus `test` cases; F# tests for discovery and for the runner.
+
+## Std use
+
+Std's own behavior tests (Kernel conversions, text output, collections) can be
+written as `@test` functions in Buk; this slice converts at least the Std.Testing
+self-tests.
+
+## Adoption list
+
+None yet.
 
 ## Documents and ledgers to update
 

@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | C (allocator protocol and relation generations) |
-| Depends on | RAWSTORAGE-001 |
+| Depends on | RAWSTORAGE-001; ALLOC-PROTOCOL-001 (Arena is an ordinary conformance of the Kernel `Allocator` protocol; cross-lane, see the roadmap table) |
 | Unblocks | idiomatic `in: arena` programs, parser/compiler-style workloads |
-| Decisions | P5 |
+| Decisions | P5, SB11, SB12 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -18,7 +18,8 @@ implemented today; `src/` mentions it only in the relation model
 
 ## Scope
 
-- `Arena` implementing the `Allocator` protocol: chunked bump allocation from a
+- `Arena` implementing the Kernel `Allocator` protocol (ALLOC-PROTOCOL-001), in
+  `Std.Memory.Allocators`: chunked bump allocation from a
   parent allocator, `Reset(change self)` that invalidates every view derived from
   arena allocations (generation relation atoms), and child regions if the gate
   admits them.

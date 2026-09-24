@@ -7,7 +7,7 @@ acceptance matrix. This lane is entered after explanation acceptance publication
 ## Current frontier — 2026-09-07
 
 The saved goal now also schedules CORE-CLOSURE-002 in
-[the modernization plan](../stdlib-modernization-plan.md): direct Discharge policy
+[the modernization plan](stdlib-modernization-plan.md): direct Discharge policy
 forwarding, explicit outer callable authority and removal of adapter/namespace
 ceremony through their compiler owners. That new acceptance does not mark this
 lane's broader freeze matrix complete. The entire implemented Stdlib receives a

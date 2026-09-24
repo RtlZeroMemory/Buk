@@ -1,6 +1,12 @@
 # Standard Library Milestones
 
-This document owns Std delivery order under [the charter](../std/charter.md).
+> **Historical.** This document predates decisions D5 (Std numeric literals)
+> and D9 (explicit platform IO) and is superseded by the Std architecture and
+> de-shimming program (decisions SB1–SB15 in the
+> [decision log](../../development/decision-log.md)) and the slice specs in
+> [slices/](../slices/README.md). It is kept for its acceptance history only.
+
+This document owns Std delivery order under [the charter](../../std/charter.md).
 
 Kernel: Unit/Never/Option/Result, numeric/bits, Eq/Hash/Ord/conversions,
 compiler-known native `[T; N]` fixed arrays, spans/views, pure algorithms,
@@ -51,7 +57,7 @@ intrinsics or compatibility routes.
 ## Post-Phase-5 Std reconciliation
 
 Before Async Core, the mandatory Phase 5R gate migrates the finished Std/Rift
-surface to [Normal-Source Ergonomics](../language/source-ergonomics.md).
+surface to [Normal-Source Ergonomics](../../language/source-ergonomics.md).
 
 Std-specific acceptance includes:
 
@@ -114,16 +120,16 @@ separate lexical-capability mechanism.
 
 ## September 2026 gap reconciliation
 
-The [proposal disposition matrix](history/fable-design-reassessment-2026-09-14.md)
+The [proposal disposition matrix](fable-design-reassessment-2026-09-14.md)
 adds bits/ranges, callable lending contracts, narrow structural source policy,
-validated aggregate and Foundation consumer work. [The live roadmap](roadmap.md)
+validated aggregate and Foundation consumer work. [The live roadmap](../roadmap.md)
 alone sequences them. Complete explicit platform authority before new OS/Runtime
 IO breadth, and bounded N-way selection only after operation containment.
 Do not add automatic resource destruction, resource Discharge defaults,
 Operation.Map or constructor aliases. Temporal operator contracts accompany
 their first real consumer. No milestone label advances capability evidence.
 
-The [N1–N12 follow-up](history/claude-follow-up-reassessment-2026-09-14.md) adds
+The [N1–N12 follow-up](claude-follow-up-reassessment-2026-09-14.md) adds
 CORE-ENUM-001/strict flags to the numeric lane; retained contiguous mutation and
 STD-DISJOINT-001 to S13; STD-POOL-001 to the first graph/list consumer. Sealed
 readable aggregates and hidden inline opaque representations precede expanded
@@ -133,6 +139,6 @@ proved internal views or reject. Compiler/Meta proof, not a new storage or
 Iterator family, owns these prerequisites. Current consuming-name author checks
 retain meaningful Abandon/Discharge/adapter actions.
 
-The owner's [throughput priority](history/development-throughput-plan.md) now precedes
+The owner's [throughput priority](development-throughput-plan.md) now precedes
 all this new feature work: finish S11, merge/validate the test refactor, improve
 measured compiler feedback, then resume S12/S13 and the Std consumer gates.

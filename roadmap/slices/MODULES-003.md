@@ -44,6 +44,12 @@ diagnostic without any location note.
   for every package.
 - **Source-free MIR localization.** Pin a MIR rejection in a non-primary member
   of a source-free package consumer (`compilePublishedPackageSourceFree`).
+- **Generic interface methods in a non-primary module.** Pin a regression: an
+  interface with a generic method (and a conformance that implements it) is
+  declared in a non-primary member module, and a caller in another module of
+  the same package, and a consumer package, dispatch through it on the source
+  and source-free paths. It works by probe after MODULES-001 but no test
+  pins it.
 - **Architecture guard.** Extend the synthetic-origin scanner in
   `CompilerPrimitiveInventoryTests` to multi-line `TextRange.create` calls and
   suffixed literals.
@@ -63,6 +69,7 @@ Match-coverage cascades (DIAG-003 item 17); per-module namespaces (MODULES-002).
   spans.
 - A package-level diagnostic of a single-module package renders with the
   manifest note.
+- The generic-interface-method regression builds and runs on both paths.
 
 ## Documents and ledgers to update
 

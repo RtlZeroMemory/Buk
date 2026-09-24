@@ -11,7 +11,7 @@ Safe code is the default. An unsafe block states why otherwise-forbidden
 operations are valid; the compiler records what occurred:
 
 ```buk
-unsafe "buffer pointer and length originate from the same live MutableByteSpan"
+unsafe "buffer pointer and length originate from the same live MutableSpan[u8]"
 {
     Raw.write(fd, buffer.AsPtr(), buffer.Count());
 }
@@ -189,7 +189,7 @@ reason, compiler categories, enclosing declaration, trusted authority, and
 expansion provenance. Diagnostics, LSP, explain, and review tooling consume the
 same typed unsafe facts; none rescans source to rediscover operations.
 
-StringView.FromUtf8Unchecked is `uninit_assume`-like invariant admission and
+StringView.FromTrustedUtf8 is `uninit_assume`-like invariant admission and
 AssumeAligned[A] asserts a positive power-of-two byte alignment for the span's
 base address: both operations require a reason and preserve bounds, backing,
 provenance, initialization, alias, loans, and ownership. Unchecked SIMD

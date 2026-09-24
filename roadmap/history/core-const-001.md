@@ -36,7 +36,7 @@ those checkpoints, not the current publication state.
 Base: published `1a895abf` releases Windows child handles; startup argument
 ownership remains unfinished under [CORE-PROCESS-001](core-process-001.md).
 New Std counts/status values require named constants, so this prerequisite is
-pulled forward under the [modernization plan](../stdlib-modernization-plan.md).
+pulled forward under the [modernization plan](stdlib-modernization-plan.md).
 It does not complete CORE-CONST-001 or the numeric-policy gate.
 
 Mission: module `const Name [: Type] = expression;` declarations, including

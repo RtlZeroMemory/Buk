@@ -8,7 +8,7 @@ owners; [platform IO](platform-io.md) owns Path/OsString/C strings.
 ## Text domains and invariants
 
 ```text
-ByteSpan / MutableByteSpan   arbitrary bytes
+Span[u8] / MutableSpan[u8]   arbitrary bytes
 StringView                   borrowed valid UTF-8
 String                       owned immutable valid UTF-8
 StringBuilder                mutable valid-UTF-8 construction
@@ -30,7 +30,7 @@ U+10FFFF. Later StringView operations trust valid UTF-8 and do not revalidate.
 let text = StringView.FromBytes(bytes);
 let trusted = unsafe "decoder already validated this complete byte range as UTF-8"
 {
-    StringView.FromUtf8Unchecked(bytes)
+    StringView.FromTrustedUtf8(bytes)
 };
 ```
 

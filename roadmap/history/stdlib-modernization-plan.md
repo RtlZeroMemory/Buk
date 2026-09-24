@@ -1,23 +1,29 @@
 # Final-source compiler and Stdlib modernization plan
 
+> **Historical.** This document predates decisions D5 (Std numeric literals)
+> and D9 (explicit platform IO) and is superseded by the Std architecture and
+> de-shimming program (decisions SB1–SB15 in the
+> [decision log](../../development/decision-log.md)) and the slice specs in
+> [slices/](../slices/README.md). It is kept for its acceptance history only.
+
 **Accepted product scope:** owner instructions of 2026-09-07 extend the original
 feature program beyond its former five-outcome stop. The 2026-09-08
-[refactor-first handoff](compiler-modularization/reconciliation.md) deferred its
+[refactor-first handoff](../compiler-modularization/reconciliation.md) deferred its
 remaining implementation until after CORE-ARCH-001, now published. The current
-[eight-slice queue](history/post-refactor-slices.md) resumes these outcomes with one fresh
+[eight-slice queue](post-refactor-slices.md) resumes these outcomes with one fresh
 worker per substantial publication. This plan gives finite acceptance;
-[the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
+[the roadmap](../roadmap.md) alone owns scheduling. Nothing here promotes an
 implementation or executable evidence state.
 
-The 2026-09-08 [composition amendments](abstraction-composition-plan.md) add
+The 2026-09-08 [composition amendments](../abstraction-composition-plan.md) add
 CORE-CONFORMANCE-001, make consuming From/implicit eligibility the first
 CORE-NUMERIC-001 stage, and extend admitted callable context acceptance.
 They precede final modernization. The prior const slice has now published;
-[the 52634454 reconciliation](history/strategic-reconciliation-52634454.md) adds confirmed
+[the 52634454 reconciliation](strategic-reconciliation-52634454.md) adds confirmed
 handle, report-output, associated-scope and index-admission repairs before further
 expansion. Its urgency does not change the accepted composition dependencies.
 Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
-The accepted [local inference amendment](history/expression-local-inference-plan.md)
+The accepted [local inference amendment](expression-local-inference-plan.md)
 adds CORE-INFERENCE-001 after INDEX and before IO, then CORE-INFERENCE-002 after
 consuming From and before the finite numeric matrix. Both precede final Std
 clearance. The native repairs are published; the five strategic groups remain.
@@ -27,8 +33,8 @@ clearance. The native repairs are published; the five strategic groups remain.
 Finish the existing correctness and streaming-IO outcomes, complete the bounded
 constant/index/conversion/callable/storage improvements below, then modernize
 the entire implemented Stdlib into final clean Buk. Use
-[Buk Stdlib code standards](../development/buk-stdlib-code-standards.md) and
-[the general source standard](../development/buk-code-standards.md).
+[Buk Stdlib code standards](../../development/buk-stdlib-code-standards.md) and
+[the general source standard](../../development/buk-code-standards.md).
 
 The owner authorizes these concrete design directions and their necessary
 compiler-owner changes. Before an implementation slice, reconcile its precise
@@ -37,7 +43,7 @@ contract, and implement it. Resolve ordinary details autonomously within these
 bounds; a reviewed contract sub-publication does not complete an implementation
 outcome. Preserve unrelated freezes and the restricted-if human gate (the
 latter superseded by decision D3 in the
-[decision log](../development/decision-log.md)).
+[decision log](../../development/decision-log.md)).
 
 Do not add a universal cast, new stack collection, implicit allocator, generic
 TryFrom framework without a consumer, standalone lambda inference, bound method
@@ -47,7 +53,7 @@ in this goal. Full future Runtime/Channel/Beacon breadth remains separate;
 already implemented Runtime source and its existing API mismatches are included.
 
 The earlier five outcomes retain their acceptance in
-[the reconciliation](history/strategic-reconciliation-6bf09679.md). New package probes
+[the reconciliation](strategic-reconciliation-6bf09679.md). New package probes
 at the same base reproduced index-expression rejection and primitive From
 protocol inconsistency; shorter inline Thread discharge source compiled/linked.
 These observations are compilation evidence only, not native verification.
@@ -121,7 +127,7 @@ native order/cleanup cases. No new index protocol or release-only unchecked mode
 
 ## CORE-INFERENCE-001/002: expression-local completion
 
-The [inference plan](history/expression-local-inference-plan.md) owns paired acceptance:
+The [inference plan](expression-local-inference-plan.md) owns paired acceptance:
 all-argument expected flow, expression/block callback outputs and chains,
 selected nominal constructors and explicit nominal match anchors use one bounded
 local mechanism. Preserve source-order ownership and native error identity.
@@ -133,7 +139,7 @@ intermediate widths. No new solver, later-statement search or implicit policy.
 
 Complete explicit > one fully compatible inherent > default selection, mismatch
 diagnostics, bounded default bodies and producer-resolved dispatch identity/API
-diff under [the composition plan](abstraction-composition-plan.md). Use the
+diff under [the composition plan](../abstraction-composition-plan.md). Use the
 existing nominal/specialization/projection owners and semantic-generics-interfaces
 with triggered native/source-free lanes. This precedes conversion/callable
 migration; it does not add structural conformance, general associated inference,
@@ -147,7 +153,7 @@ conversion owners; Kernel From and affected native wrappers.
 **Profile:** semantic-generics-interfaces with triggered native/FFI evidence.
 
 First deliver the complete consuming From protocol and checked implicit
-eligibility stage specified in [the composition plan](abstraction-composition-plan.md), published with CONFORMANCE in S04.
+eligibility stage specified in [the composition plan](../abstraction-composition-plan.md), published with CONFORMANCE in S04.
 This includes owned/resource error payloads, Kernel and primitive identities,
 all conversion producer/consumer/verifier routes, source-free contracts and the
 changed implicit Panic/Trap expectation. Complete CORE-INFERENCE-002 next; then
@@ -216,7 +222,7 @@ return positions and ordinary generic substitution at these callable boundaries;
 avoid compiler-only typed intermediate locals. Include missing/conflicting
 context, repeatable versus one-shot captures and source-free native cases.
 Owned CallableBox and advanced/Suspending interface erasure remain explicitly
-scheduled in CORE-ERASURE-001 under [the composition plan](abstraction-composition-plan.md),
+scheduled in CORE-ERASURE-001 under [the composition plan](../abstraction-composition-plan.md),
 before their first dependent consumer. Do not turn their absence into a blocker
 for modernizing already implemented source or silently claim them from this
 bounded closure outcome.
@@ -343,7 +349,7 @@ Interim `semantic-generics-interfaces` and `stdlib-core` profiles record report
 mode. Final integration settles both `numericPolicyMode` fields to `strict`
 before the selected S3. A published strict profile cannot later be removed or
 downgraded through another selected profile. Current debt and failed target
-qualifications remain in [the const checkpoint](history/core-const-001.md).
+qualifications remain in [the const checkpoint](core-const-001.md).
 
 Every reviewer applies both source standards; the independent ergonomics report
 checks actual semantic simplifications rather than regex counts. Remove redundant
@@ -403,10 +409,10 @@ The strict report inventory identity is `c2efe30cbb12182a262c83cf5e2dae336cf3f3a
 
 ## Future generator-based Iterator modernization
 
-The owner accepted [CORE-GENERATOR-001](generator-iterators-plan.md) on
+The owner accepted [CORE-GENERATOR-001](../generator-iterators-plan.md) on
 2026-09-16. After ordinary generic/static opaque results and the complete
 generator ownership/import lane qualify, replace eligible handwritten adapter
-state/conformance boilerplate with the [prospective source](generator-iterators-plan.md#prospective-source-after-modernization).
+state/conformance boilerplate with the [prospective source](../generator-iterators-plan.md#prospective-source-after-modernization).
 Preserve exact callback modes, local Error selection, retryable failure and
 nonfused None, capture cleanup, resource/lending/partition relations and native
 behavior. Copy examples are not evidence for resource items. Collect remains

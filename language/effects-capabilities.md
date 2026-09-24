@@ -19,7 +19,7 @@ Bodyless and audited boundaries publish ceilings:
 
     interface Writer
     {
-        func Write(change self, bytes: ByteSpan) fails WriteError
+        func Write(change self, bytes: Span[u8]) fails WriteError
             [uses(Io), noalloc];
     }
 

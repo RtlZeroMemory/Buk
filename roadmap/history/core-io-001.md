@@ -16,7 +16,7 @@ native process ownership gaps and an implied-interface-prerequisite rejection.
 The live roadmap schedules those repairs and CORE-IO-002/003 next.
 The extended goal also completes named-constant prerequisites before new numeric
 Std uses and the final whole-Std migration in
-[the modernization plan](../stdlib-modernization-plan.md). IO need not await full
+[the modernization plan](stdlib-modernization-plan.md). IO need not await full
 Scratch/runtime completion; existing caller-owned buffers remain the boundary.
 
 Next product increments: CORE-IO-002 Writer/WriteAll and CORE-IO-003 Copy over

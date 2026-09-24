@@ -5,8 +5,8 @@
 | Lane | G |
 | Minimum review tier | C (source-free instantiation, projection closure, MIR dispatch) |
 | Depends on | IFACE-GENERIC-002 |
-| Unblocks | INTERP-001 (`String.Format`/`ToString` format through a private StringBuilder); Std generics built on private helpers (internal adapters behind opaque iterator results); removal of the workaround imports in IFACE-GENERIC-002's tests |
-| Decisions | CP1, CP2 |
+| Unblocks | INTERP-001 (`String.Format` formats through a private StringBuilder); the Std slices that add generic code under the capacity rule (SB15: STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001); Std generics built on private helpers (internal adapters behind opaque iterator results); removal of the workaround imports in IFACE-GENERIC-002's tests |
+| Decisions | CP1, CP2, SB15 |
 | Profile | stdlib-core |
 | Status | queued |
 

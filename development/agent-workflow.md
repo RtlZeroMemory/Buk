@@ -110,6 +110,32 @@ counterexamples, then name the repaired owner and justify any new/retained
 special handling. Incorrect assumptions and ad-hoc fixes are defects even when
 tests pass. Rejection of a finding needs evidence, not writer intent.
 
+## Std migration rule and idiom gate
+
+Std is the reference Buk that users and agents copy, so it never lags the
+language (decision SB7 in the [decision log](decision-log.md)).
+
+- A language slice that changes an idiom (a new canonical spelling, a removed
+  form, a new inference that makes written ceremony redundant) ships a
+  machine-applicable canonical fix for the old form.
+- The same slice applies the fix over `lib/`, `dogfood/` and `tests/` with
+  `bukc fix`, reviews and lands the result, and deletes the old route
+  (greenfield). `bukc fix` is added by
+  [STD-LINT-001](../roadmap/slices/STD-LINT-001.md); until then the slice
+  applies the machine-applicable fixes that `bukc facts` reports. A test that
+  pins the old form as rejected stays; a test that exercised the old form as
+  valid source is migrated.
+- Idiom gate: S3 requires zero canonical-fix findings in `lib/` and `dogfood/`.
+  [STD-LINT-001](../roadmap/slices/STD-LINT-001.md) adds this gate to the
+  harness. Until then, reviewers of an idiom-changing slice check that
+  `bukc facts` reports no canonical fix in `lib/` and `dogfood/`.
+- A Std slice queued behind a language slice that would substantially reshape
+  it waits for that slice, and the roadmap's cross-lane table records why
+  (SB10). Otherwise the Std slice proceeds and the later language slice
+  migrates it under this rule.
+- A Std stand-in for a designed but unimplemented feature is listed in that
+  feature slice's "Adoption list", and the feature slice migrates it (SB8).
+
 ## Implementation and review
 
 Design review applies the evolution deletion test before scheduling machinery.
