@@ -2153,3 +2153,48 @@ type ProjectionHostileTests() =
             | other, _ -> failwithf "unexpected ownership outcome for %s: %A" conformanceKey other
         finally
             Directory.Delete(root, true)
+
+    // Loading applies the ownership rule independently of the producer: a
+    // correctly signed bundle whose conformance section names another package's
+    // conformance is refused by verification (BKI242).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a signed bundle that republishes a foreign conformance is refused on load``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            // Keys are stored verbatim; every key under the owned conformance is
+            // re-rooted consistently and the section keeps its length.
+            let owned = "model/core/cell.iterator"
+            let foreign = "other/core/cell.iterator"
+            Assert.Equal(owned.Length, foreign.Length)
+
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection bundlePath "conformances" (fun bytes ->
+                    let text = Encoding.ASCII.GetString bytes
+                    Assert.Contains(owned, text)
+                    Encoding.ASCII.GetBytes(text.Replace(owned, foreign)))
+
+            ProjectionFixture.rewriteSection bundlePath "manifest" (fun bytes ->
+                let text = (Encoding.UTF8.GetString bytes).Replace(oldHash, newHash)
+                let marker = "signature\t"
+                let unsigned = text[.. text.IndexOf(marker, StringComparison.Ordinal) - 1]
+
+                let signed =
+                    unsigned
+                    + marker
+                    + ProjectionCodec.signature ProjectionFixture.trust unsigned
+                    + "\n"
+
+                Encoding.UTF8.GetBytes signed)
+            |> ignore
+
+            match
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI242", message)
+            | result -> failwithf "a signed republished conformance was admitted: %A" result)

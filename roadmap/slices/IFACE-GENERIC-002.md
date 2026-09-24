@@ -104,7 +104,8 @@ landed:
   count).
 - Hostile: a bundle that republishes the producer's builtin-target conformance
   and capsule under another package is refused with BKI242 before it is signed;
-  loading applies the same rule. Unit boundaries: a sibling package name, the
+  a correctly signed bundle whose conformance section names another package's
+  conformance is refused on load. Unit boundaries: a sibling package name, the
   dotted legacy form, a bare package key and a foreign package are refused.
 
 ## Tests
@@ -115,6 +116,7 @@ landed:
 
 `ProjectionHostileTests`:
 - ``conformances are published only by their declaring package`` (5 cases)
+- ``a signed bundle that republishes a foreign conformance is refused on load``
 
 ## Documents and ledgers to update
 
