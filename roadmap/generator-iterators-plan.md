@@ -5,6 +5,21 @@ semantics: [generator iterators](../language/generators.md). No parser, compiler
 Std or native evidence is claimed by these documents. The owner explicitly
 requested generator/yield after reviewing the adapter boilerplate.
 
+Amended by decisions IT6, IT8, IT9 and IT10 (ratified by the owner on
+24 September 2026, see the [decision log](../development/decision-log.md)).
+Std adapters first return `opaque Iterator[...]` results (ITER-ADAPT-001, after
+[OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md)) and migrate their bodies to
+generators in [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md), the first item
+of Era 2. Iteration is fused (IT9), so `yield next`, the nonterminal-failure
+boundary, parked-candidate abandonment for forwarded failures and the matrix
+cells below that test recovery after failure ("source/predicate failures then
+recovery") or treat fused None as a defect ("Accidental fused None") are
+superseded: adapter bodies are ordinary `for`/`yield` loops with `try`.
+Adapter errors compose as failure sets (IT1–IT5), which supersedes the
+constraint-pair signatures in the prospective source below; private generators
+may write bare `fails` (IT4); transforming callbacks take the item (IT10).
+CORE-GENERATOR-001 rewrites this plan accordingly.
+
 ## Placement and scope
 
 Preserve S13 closure, S14 early exits, finite scalars/bits/flags, ranges and the

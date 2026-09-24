@@ -14,9 +14,10 @@ point. Rebase onto `origin/main` before landing.
 | Lane | Owns (primary paths) | First slices |
 | --- | --- | --- |
 | **L1: language surface and packages** | `src/Buk.SourceSyntax`, `src/Buk.Project`, binder statement/control paths, `language/grammar.md`, `language/control-patterns.md`, `language/failure.md`, `language/async-execution.md` | MODULES-001 → SYNTAX-ERGO-001 → TRY-MARKER-001 → EXEC-ERGO-001 |
-| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → SCALAR-PATTERN-001 → DERIVE-001 → FLOAT-001 → INTERP-001 → ERROR-COMPOSE-001 → ABI-INTEXT-001 |
-| **S: standard library in Buk** | `lib/`, `std/*.md`, Std corpus tests | TEXT-001 → STRING-001 → ITER-ADAPT-001 → TEST-001 → PARSE-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 |
-| **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | DIAG-002 → COMPILER-CACHE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 |
+| **L2: types and data** | scalar/type identities, conversions, derive, ABI/LLVM scalar lowering, `language/types.md`, `language/derivation.md` | SCALAR-001 → SCALAR-PATTERN-001 → DERIVE-001 → ERROR-COMPOSE-001 → FLOAT-001 → INTERP-001 → ABI-INTEXT-001 |
+| **S: standard library in Buk** | `lib/`, `std/*.md`, Std corpus tests | TEXT-001 → STRING-001 → TEST-001 → ITER-TERMINAL-001 → PARSE-001 → ITER-ADAPT-001 → HASH-001 → RAWSTORAGE-001 → HASHMAP-001 → ARENA-001 → MIGRATE-HEAP-001 |
+| **C: compiler core** | query/driver, verifiers, projection trust, diagnostics infrastructure, `compiler/*.md` | DIAG-002 → CONFORM-DIAG-001 → DIAG-003 → COMPILER-CACHE-001 → VERIFY-CONSOLIDATE-001 → QUERY-DRIVER-001 → HIR-COLLAPSE-001 → BINDER-SPLIT-001 |
+| **G: generics and iterator foundation** | generic interface methods and defaults, static opaque results, default-witness projection identity, imported member resolution, generators, `language/generics-interfaces.md`, `language/generators.md` | IFACE-GENERIC-001 → DEFAULT-SELF-REPR-001 → OPAQUE-RESULT-001 → IFACE-GENERIC-DEFAULT-001 → DEFAULT-WITNESS-IDENTITY-001 → IMPORTED-STATIC-MEMBER-001; CORE-GENERATOR-001 first in Era 2 |
 | **H: harness, tests and tooling** | `tools/`, `tests/` infrastructure, `development/*.json`, CI | HARNESS-HARDEN-001 → NIGHTLY-001 → LEDGER-GEN-001 → TEST-PROJECT-SPLIT-001 → REF-ASSEMBLY-001 → FUZZ-001 → LINUX-LANE-001 → FORMAT-001 → DOC-LINT-001 |
 | **F: flagship application** | `dogfood/` | FLAGSHIP-001 (continuous) |
 
@@ -60,7 +61,7 @@ Copy this block into `roadmap/slices/<ID>.md`.
 
 | Field | Value |
 | --- | --- |
-| Lane | L1 / L2 / S / C / H / F |
+| Lane | L1 / L2 / S / C / G / H / F |
 | Minimum review tier | A / B / C (the harness computes the floor from paths) |
 | Depends on | slice IDs that must land first |
 | Unblocks | slice IDs waiting on this one |

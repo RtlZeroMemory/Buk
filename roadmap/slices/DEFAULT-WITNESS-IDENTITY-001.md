@@ -1,0 +1,73 @@
+# DEFAULT-WITNESS-IDENTITY-001: default witnesses owned by the interface's package
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C |
+| Depends on | none across lanes; follows IFACE-GENERIC-DEFAULT-001 in lane G |
+| Unblocks | Std default methods on shared interfaces (for example `TextWriter` convenience methods) |
+| Decisions | none new (projection identity owner, greenfield rules) |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+Adding a default method to a widely conformed interface no longer breaks
+programs that depend on several conforming packages. The default body's
+projected identity belongs to the interface's package, not to each conforming
+package.
+
+## Why now
+
+Found by the IFACE-GENERIC-001 reviewers; it reproduces on 51a7c14. Adding any
+default method to a widely conformed Kernel interface (repro: a default on
+`TextWriter`) makes every application that depends on both Std.Memory and
+Std.Platform fail with BKI217 "dependencies disagree on a shared semantic
+identity". Std cannot add convenience defaults to shared interfaces until this
+is fixed.
+
+## Scope
+
+- Projection identity of default witnesses: when a conformance uses an
+  interface default, the witness identity is the interface package's default
+  body (applied to the conforming type), so two dependencies that both conform
+  a type through the same default agree on it.
+- Source-free consumers and generic capsules use the same identity.
+- Repair the owner in projection identity, not the BKI217 check in
+  `src/Buk.Compiler/SourceFreeDependencies.fs`; the check stays strict.
+
+## Out of scope
+
+- Overrides of generic defaults (IFACE-GENERIC-DEFAULT-001).
+- New Std default methods (their own Std slices once this lands).
+
+## Design notes and known code sites
+
+- BKI217 is raised in `src/Buk.Compiler/SourceFreeDependencies.fs` when two
+  dependencies project different identities for one shared semantic identity.
+- The repro is a default method on `TextWriter` with an application depending
+  on Std.Memory and Std.Platform.
+
+## Acceptance
+
+- The `TextWriter` repro builds and runs natively, from source and source-free.
+- A conformance that overrides the default still projects the override's own
+  identity; two packages that disagree on a real override still get BKI217.
+- A default added to an interface does not change the projected identity of
+  conformances that do not use it.
+
+## Tests
+
+Corpus and projection/source-free tests with a three-package graph (interface
+package, two conforming packages, one application).
+
+## Documents and ledgers to update
+
+`compiler/` projection documentation if identity rules are stated there,
+`status/language-capabilities.json` (projection row evidence),
+`status/compiler-architecture.json` for new files.
+
+## Flagship use
+
+None required (infrastructure); the first Std default on a shared interface
+that the flagship calls is the use.
