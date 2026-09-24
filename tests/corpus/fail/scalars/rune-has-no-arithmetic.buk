@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM013 @ 8:16
+// A Rune is a scalar value, not an integer: it has no arithmetic.
+module Main;
+
+export func Main(): i32
+{
+    let next = 'a' + 'b';
+    return 42;
+}

@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// u64 admits its full range in decimal, hexadecimal and binary spellings, checked
+// arithmetic stays within range, and the named wrapping, saturating, checked and bit
+// operations work at the width boundary.
+module Main;
+
+func Maximum(): u64
+{
+    return 18446744073709551615;
+}
+
+export func Main(): i32
+{
+    let maximum = Maximum();
+    let hex: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+    let binary: u64 = 0b1000000000000000000000000000000000000000000000000000000000000000;
+    let minimum: u64 = 0;
+    if hex != maximum { return 1; }
+    if binary != 9223372036854775808 { return 2; }
+    if maximum - 1 != 18446744073709551614 { return 3; }
+    if minimum + 1 != 1 { return 4; }
+    if maximum.WrappingAdd(1) != 0 { return 5; }
+    if minimum.WrappingSub(1) != maximum { return 6; }
+    if maximum.SaturatingAdd(7) != maximum { return 7; }
+    if minimum.SaturatingSub(7) != 0 { return 8; }
+    if maximum.CheckedMul(2) is .Some(_) { return 9; }
+    if (binary >> 63) != 1 { return 10; }
+    if (1 << 63) != binary { return 11; }
+    if maximum.LeadingZeros() != 0 { return 12; }
+    if minimum.LeadingZeros() != 64 { return 13; }
+    if binary.TrailingZeros() != 63 { return 14; }
+    if maximum.PopCount() != 64 { return 15; }
+    if (maximum ^ binary) != 9223372036854775807 { return 16; }
+    if ~maximum != 0 { return 17; }
+    if maximum / 3 != 6148914691236517205 { return 18; }
+    if maximum % 10 != 5 { return 19; }
+    if not (binary > 9223372036854775807) { return 20; }
+    return 42;
+}

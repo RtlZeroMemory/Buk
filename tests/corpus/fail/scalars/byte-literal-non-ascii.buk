@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:21
+// A byte literal holds one ASCII character; e-acute is not ASCII.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = b'é';
+    return 42;
+}

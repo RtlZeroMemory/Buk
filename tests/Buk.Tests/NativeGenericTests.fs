@@ -1273,7 +1273,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Ffi"); Trait("Category", "NumericConversion")>]
     member _.``native integer bridges execute in both directions``() =
         let source =
-            "module Main; import Std.Kernel.{From}; func Exact[T,S](take value: S): T requires T: From[S] { return T.From(take value); } export func Main(): i32 { let count: usize = 42; let size: C.Size = Exact(count); let round: usize = Exact(size); let signed: i64 = -1; let nativeSigned: C.SSize = Exact(signed); let roundSigned: i64 = Exact(nativeSigned); if round == 42 { if roundSigned == -1 { return 42; } } return 0; }"
+            "module Main; import Std.Kernel.{From}; func Exact[T,S](take value: S): T requires T: From[S] { return T.From(take value); } export func Main(): i32 { let count: usize = 42; let size: C.Size = Exact(count); let round: usize = Exact(size); let signed: isize = -1; let nativeSigned: C.SSize = Exact(signed); let roundSigned: isize = Exact(nativeSigned); if round == 42 { if roundSigned == -1 { return 42; } } return 0; }"
 
         let root = Helpers.tempKernelSourcePackage source
 

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM257 @ 8:16
+// Rune.FromTrustedScalar trusts its caller, so it needs an unsafe block with a reason.
+module Main;
+
+export func Main(): i32
+{
+    let rune = Rune.FromTrustedScalar(65);
+    return 42;
+}

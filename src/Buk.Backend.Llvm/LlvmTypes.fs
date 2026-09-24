@@ -43,18 +43,12 @@ module internal LlvmTypes =
         let userTypes = types.UserTypes
         let cIntegerType = cIntegerType moduleState
 
-        if type' = unit.Builtins.I32 then
+        match Buk.Semantics.IntegerConversion.admitted unit.Builtins type' with
+        | Some(bits, _) -> context.GetIntType(uint32 bits)
+        | None ->
+
+        if type' = unit.Builtins.Rune then
             context.Int32Type
-        elif type' = unit.Builtins.I64 then
-            context.Int64Type
-        elif type' = unit.Builtins.U8 then
-            context.Int8Type
-        elif type' = unit.Builtins.U16 then
-            context.Int16Type
-        elif type' = unit.Builtins.U32 then
-            context.Int32Type
-        elif type' = unit.Builtins.USize then
-            context.Int64Type
         elif type' = unit.Builtins.Bool then
             context.Int1Type
         elif type' = unit.Builtins.Unit then
@@ -383,18 +377,12 @@ module internal LlvmTypes =
             |> snd
             |> fun layout -> uint64 layout.CSize
 
-        if typeId = unit.Builtins.I32 || typeId = unit.Builtins.AllocError then
+        match Buk.Semantics.IntegerConversion.admitted unit.Builtins typeId with
+        | Some(bits, _) -> uint64 (bits / 8)
+        | None ->
+
+        if typeId = unit.Builtins.AllocError || typeId = unit.Builtins.Rune then
             4UL
-        elif typeId = unit.Builtins.I64 then
-            8UL
-        elif typeId = unit.Builtins.U8 then
-            1UL
-        elif typeId = unit.Builtins.U16 then
-            2UL
-        elif typeId = unit.Builtins.U32 then
-            4UL
-        elif typeId = unit.Builtins.USize then
-            8UL
         elif typeId = unit.Builtins.Bool then
             1UL
         elif typeId = unit.Builtins.Unit then

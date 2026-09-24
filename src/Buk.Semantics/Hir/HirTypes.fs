@@ -1207,12 +1207,7 @@ module internal HirTypes =
 
 
     let validTypeWithFacts (builtins: BuiltinTypes, userTypes: Set<TypeId>) type' =
-        type' = builtins.I32
-        || type' = builtins.I64
-        || type' = builtins.U8
-        || type' = builtins.U16
-        || type' = builtins.U32
-        || type' = builtins.USize
+        IntegerConversion.isPrimitiveScalar builtins type'
         || type' = builtins.Bool
         || type' = builtins.Unit
         || type' = builtins.StringView
@@ -1285,12 +1280,7 @@ module internal HirTypes =
         =
         (OwnershipObligations.isDispositionCopy
             (fun typeId ->
-                typeId = builtins.I32
-                || typeId = builtins.I64
-                || typeId = builtins.U8
-                || typeId = builtins.U16
-                || typeId = builtins.U32
-                || typeId = builtins.USize
+                IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView

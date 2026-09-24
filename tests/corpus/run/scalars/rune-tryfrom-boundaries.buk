@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Rune.TryFrom(u32) admits exactly the Unicode scalar values: it fails with OutOfRange
+// on both ends of the surrogate block and just past U+10FFFF, and succeeds next to them.
+module Main;
+
+import Std.Kernel.{NumericConversionError, TryFrom};
+
+func Admits(bits: u32): bool
+{
+    let rune = Rune.TryFrom(bits) catch
+    {
+        .OutOfRange => '\0',
+        _ => '\0',
+    };
+    return u32.From(rune) == bits;
+}
+
+export func Main(): i32
+{
+    if not Admits(0x1) { return 1; }
+    if not Admits(0xD7FF) { return 2; }
+    if Admits(0xD800) { return 3; }
+    if Admits(0xDC00) { return 4; }
+    if Admits(0xDFFF) { return 5; }
+    if not Admits(0xE000) { return 6; }
+    if not Admits(0x10FFFF) { return 7; }
+    if Admits(0x110000) { return 8; }
+    if Admits(0xFFFF_FFFF) { return 9; }
+    return 42;
+}

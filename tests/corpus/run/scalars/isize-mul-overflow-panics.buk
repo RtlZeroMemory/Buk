@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Doubling the isize maximum panics instead of wrapping.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = 9223372036854775807;
+    let ignored = value * 2;
+    return 0;
+}

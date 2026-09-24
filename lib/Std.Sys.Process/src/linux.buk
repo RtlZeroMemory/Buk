@@ -8,9 +8,9 @@ const PipeDescriptorCount: usize = 2;
 const EmptyDescriptor: i32 = 0;
 const CloseOnExecPipe: i32 = 524288;
 const NativeFailureBoundary: i32 = 0;
-const NativeIoFailureBoundary: i64 = 0;
-const NoBytesWritten: i64 = 0;
-const EndOfFile: i64 = 0;
+const NativeIoFailureBoundary: isize = 0;
+const NoBytesWritten: isize = 0;
+const EndOfFile: isize = 0;
 const InvalidProcessHandle: i32 = 0;
 const ForkedChildProcessId: i32 = 0;
 const WriteDescriptorIndex: usize = 1;
@@ -98,7 +98,7 @@ export func SpawnProcess(path: Ptr[C.Char], argv: Ptr[NullablePtr[C.Char]]): Nat
                 }
                 else
                 {
-                    let written = i64.From(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(ErrorPayloadBytes - sent)));
+                    let written = isize.From(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(ErrorPayloadBytes - sent)));
                     if written < NativeIoFailureBoundary
                     {
                         if __errno_location().Read() != InterruptedError { writing = false; }
@@ -131,7 +131,7 @@ export func SpawnProcess(path: Ptr[C.Char], argv: Ptr[NullablePtr[C.Char]]): Nat
             }
             else
             {
-                let count = i64.From(read(readDescriptor, errorBytes.Offset(received), C.Size.From(ErrorPayloadBytes - received)));
+                let count = isize.From(read(readDescriptor, errorBytes.Offset(received), C.Size.From(ErrorPayloadBytes - received)));
                 if count < NativeIoFailureBoundary
                 {
                     let current = __errno_location().Read();

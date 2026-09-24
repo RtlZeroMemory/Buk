@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:21
+// 128 is one past the i8 maximum and is rejected, naming i8 and its range.
+module Main;
+
+export func Main(): i32
+{
+    let value: i8 = 128;
+    return 42;
+}

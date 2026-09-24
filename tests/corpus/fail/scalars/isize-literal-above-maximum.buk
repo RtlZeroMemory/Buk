@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:24
+// 9223372036854775808 is one past the isize maximum on the admitted 64-bit targets.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = 9223372036854775808;
+    return 42;
+}

@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// The i16 minimum divided by minus one overflows and panics.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = -32768;
+    let divisor: i16 = -1;
+    let ignored = value / divisor;
+    return 0;
+}

@@ -175,14 +175,18 @@ module internal BodyBinding =
                     None
 
             let tryOrdinaryInteger name =
-                match tryBuiltinQualifier name with
-                | Some BuiltinTypeIdentity.I32 -> Some builtins.I32
-                | Some BuiltinTypeIdentity.I64 -> Some builtins.I64
-                | Some BuiltinTypeIdentity.U8 -> Some builtins.U8
-                | Some BuiltinTypeIdentity.U16 -> Some builtins.U16
-                | Some BuiltinTypeIdentity.U32 -> Some builtins.U32
-                | Some BuiltinTypeIdentity.USize -> Some builtins.USize
-                | _ -> None
+                tryBuiltinQualifier name
+                |> Option.map (BuiltinTypes.id builtins)
+                |> Option.filter (NumericBinding.isInteger builtins)
+
+            // From/TryFrom static calls also name Rune, whose conversions are nominal
+            // conformances like the integers' (u32.From(Rune), Rune.TryFrom(u32)).
+            let tryConversionScalar name =
+                tryOrdinaryInteger name
+                |> Option.orElseWith (fun () ->
+                    match tryBuiltinQualifier name with
+                    | Some BuiltinTypeIdentity.Rune -> Some builtins.Rune
+                    | _ -> None)
 
             // Shape, ownership and inference queries can allocate on failure.
             // Merge body identities before demand and adopt the shared context in
@@ -3755,7 +3759,8 @@ module internal BodyBinding =
                     let integerNamed () =
                         match FiniteScalarBinding.integerNamed methodName.Text with
                         | Some operation when NumericBinding.isInteger builtins receiver.Type ->
-                            let signed = receiver.Type = builtins.I32 || receiver.Type = builtins.I64
+                            let signed =
+                                IntegerConversion.admitted builtins receiver.Type |> Option.exists snd
 
                             let bytesType =
                                 NumericBinding.integerWidth builtins receiver.Type
@@ -4179,6 +4184,7 @@ module internal BodyBinding =
                 | IntegerExpression token ->
                     let typeId = bodyState.ExpectedType |> Option.defaultValue builtins.I32
                     NumericBinding.integerLiteral builtins bodyTree typeId token
+                | CharacterExpression token -> NumericBinding.characterLiteral builtins bodyTree token
                 | StringExpression token -> NumericBinding.stringLiteral builtins bodyTree bodyState.ExpectedType token
                 | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
                 | RangeExpression(startSyntax, finishSyntax, inclusive, range) ->
@@ -4980,6 +4986,18 @@ module internal BodyBinding =
                                   Type = builtins.StringView
                                   Origin = range })))
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    tryBuiltinQualifier typeName = Some BuiltinTypeIdentity.Rune
+                    && methodName.Text = "FromTrustedScalar"
+                    ->
+                    // The caller vouches that the u32 is a Unicode scalar value; the
+                    // checked route is the Kernel's Rune.TryFrom(u32).
+                    bindExpected builtins.U32 bindExpression argument
+                    |> Result.bind (fun value ->
+                        bindUnsafeOperation range TrustedIntrinsic (fun () ->
+                            { Kind = BoundUnary(BoundIntegerConvert TruncatingIntegerConversion, value)
+                              Type = builtins.Rune
+                              Origin = range }))
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                     tryOrdinaryInteger typeName |> Option.isSome && methodName.Text = "Truncate"
                     ->
                     bindExpression argument
@@ -5018,10 +5036,10 @@ module internal BodyBinding =
                               Type = target
                               Origin = range })
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    tryOrdinaryInteger typeName |> Option.isSome
+                    tryConversionScalar typeName |> Option.isSome
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
-                    let targetType = tryOrdinaryInteger typeName |> Option.get
+                    let targetType = tryConversionScalar typeName |> Option.get
                     let queries = discoveryQueries ()
                     let locals = discoveryLocals ()
 
@@ -5118,9 +5136,9 @@ module internal BodyBinding =
                                 else
                                     Error(diagnostic "SEM083" bodyTree range "From requires a concrete source type")))
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    tryOrdinaryInteger typeName |> Option.isSome && methodName.Text = "TryFrom"
+                    tryConversionScalar typeName |> Option.isSome && methodName.Text = "TryFrom"
                     ->
-                    let targetType = tryOrdinaryInteger typeName |> Option.get
+                    let targetType = tryConversionScalar typeName |> Option.get
                     let queries = discoveryQueries ()
                     let locals = discoveryLocals ()
 
@@ -5146,31 +5164,47 @@ module internal BodyBinding =
                                  [ argument ],
                                  _) when
                     (match tryBuiltinQualifiedName namespaceName typeName with
-                     | Some(BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize) -> true
-                     | _ -> false)
+                     | Some identity -> IntegerConversion.isBridgedCScalar builtins (BuiltinTypes.id builtins identity)
+                     | None -> false)
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
-                    let source, target =
-                        if tryBuiltinQualifiedName namespaceName typeName = Some BuiltinTypeIdentity.CSize then
-                            builtins.USize, builtins.CSize
-                        else
-                            builtins.I64, builtins.CSSize
+                    let target =
+                        tryBuiltinQualifiedName namespaceName typeName
+                        |> Option.get
+                        |> BuiltinTypes.id builtins
 
-                    if not (authenticatedProtocols.ContainsKey FromProtocol) then
-                        bindExpected source bindExpression argument
-                        |> Result.bind (NumericBinding.convert builtins bodyTree range ExactIntegerConversion target)
-                    else
-                        bodyResolveNumericConversion FromProtocol source target range
-                        |> Result.bind (fun conversion ->
-                            // The selected conformance body spells public From; lower its
-                            // self-call once as the primitive instead of recursively dispatching.
-                            if conversion.FunctionId = header.FunctionId then
-                                bindExpected source bindExpression argument
-                                |> Result.bind (
-                                    NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
-                                )
-                            else
-                                bindCall None methodName conversion [ argument ])
+                    // The argument's own type selects the bridge; an unanchored integer
+                    // literal takes the ordinary i32 default.
+                    let source =
+                        ExpressionInference.discoverExpression (discoveryQueries ()) (discoveryLocals ()) None argument
+                        |> Result.map (
+                            Option.orElseWith (fun () ->
+                                if NumericBinding.isIntegerSyntax argument then
+                                    Some builtins.I32
+                                else
+                                    None)
+                        )
+
+                    source
+                    |> Result.bind (function
+                        | None -> Error(diagnostic "SEM083" bodyTree range "From requires a concrete source type")
+                        | Some source when not (authenticatedProtocols.ContainsKey FromProtocol) ->
+                            bindExpected source bindExpression argument
+                            |> Result.bind (
+                                NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
+                            )
+                        | Some source ->
+                            bodyResolveNumericConversion FromProtocol source target range
+                            |> Result.bind (fun conversion ->
+                                // The selected conformance body spells public From; lower its
+                                // self-call once as the primitive instead of recursively dispatching.
+                                if conversion.FunctionId = header.FunctionId then
+                                    bindExpected source bindExpression argument
+                                    |> Result.bind (
+                                        NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
+                                    )
+                                else
+                                    bindCall None methodName conversion [ argument ]))
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
                                  _) when bodyState.Locals.ContainsKey receiverName.Text ->

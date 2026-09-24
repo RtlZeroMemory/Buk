@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM022 @ 8:5
+// A byte literal is always u8 and is not target-typed.
+module Main;
+
+export func Main(): i32
+{
+    let value: i32 = b'A';
+    return 42;
+}

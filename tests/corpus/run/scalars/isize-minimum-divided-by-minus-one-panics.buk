@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// The isize minimum divided by minus one overflows and panics.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = -9223372036854775808;
+    let divisor: isize = -1;
+    let ignored = value / divisor;
+    return 0;
+}

@@ -179,15 +179,7 @@ module internal AtomicBinding =
           Origin = range }
 
     let staticPayload (builtins: BuiltinTypes) tree range payload =
-        if
-            payload <> builtins.Bool
-            && payload <> builtins.I32
-            && payload <> builtins.I64
-            && payload <> builtins.U8
-            && payload <> builtins.U16
-            && payload <> builtins.U32
-            && payload <> builtins.USize
-        then
+        if payload <> builtins.Bool && (IntegerConversion.admitted builtins payload).IsNone then
             Error(diagnostic "SEM301" tree range "Atomic payload is outside the sealed AtomicValue domain")
         else
             Ok()

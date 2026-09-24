@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:22
+// -129 is one below the i8 minimum; its magnitude is outside i8.
+module Main;
+
+export func Main(): i32
+{
+    let value: i8 = -129;
+    return 42;
+}

@@ -155,16 +155,39 @@ and IntegerConversionMode =
 
 [<RequireQualifiedAccess>]
 module IntegerConversion =
-    let private ordinary (builtins: BuiltinTypes) typeId =
-        if typeId = builtins.I32 then Some(32, true)
-        elif typeId = builtins.I64 then Some(64, true)
-        elif typeId = builtins.U8 then Some(8, false)
-        elif typeId = builtins.U16 then Some(16, false)
-        elif typeId = builtins.U32 then Some(32, false)
-        elif typeId = builtins.USize then Some(64, false)
+    /// The admitted targets are 64-bit; isize/usize take this width for layout and lowering.
+    let targetPointerBits = 64
+
+    // Exact conversion admission treats the target-width integers as any width in
+    // [MinimumTargetBits, targetPointerBits], so a From stays exact on every target.
+    let private minimumTargetBits = 32
+
+    let private identity (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.I32 then Some BuiltinTypeIdentity.I32
+        elif typeId = builtins.I64 then Some BuiltinTypeIdentity.I64
+        elif typeId = builtins.U8 then Some BuiltinTypeIdentity.U8
+        elif typeId = builtins.USize then Some BuiltinTypeIdentity.USize
+        elif typeId = builtins.U32 then Some BuiltinTypeIdentity.U32
+        elif typeId = builtins.U16 then Some BuiltinTypeIdentity.U16
+        elif typeId = builtins.U64 then Some BuiltinTypeIdentity.U64
+        elif typeId = builtins.I8 then Some BuiltinTypeIdentity.I8
+        elif typeId = builtins.I16 then Some BuiltinTypeIdentity.I16
+        elif typeId = builtins.ISize then Some BuiltinTypeIdentity.ISize
         else None
 
+    let private ordinary builtins typeId =
+        identity builtins typeId
+        |> Option.bind (BuiltinTypeIdentity.integerShape targetPointerBits)
+
+    /// Width and signedness of an ordinary integer (i8..i64, isize, u8..u64, usize).
     let admitted builtins typeId = ordinary builtins typeId
+
+    /// An ordinary integer or a Rune: the copyable builtin scalars besides bool.
+    let isPrimitiveScalar (builtins: BuiltinTypes) typeId =
+        (ordinary builtins typeId).IsSome || typeId = builtins.Rune
+
+    let private isTargetWidth (builtins: BuiltinTypes) typeId =
+        typeId = builtins.ISize || typeId = builtins.USize
 
     let private exactRange (sourceBits, sourceSigned) (targetBits, targetSigned) =
         if sourceSigned then
@@ -172,23 +195,91 @@ module IntegerConversion =
         else
             targetBits > sourceBits || (not targetSigned && targetBits >= sourceBits)
 
+    // The exact native bridges between a Buk integer and the C scalar of the same
+    // width and signedness on every admitted target. C.Char, C.Long, C.ULong and
+    // C.WChar vary by target and have no bridge.
+    let private cBridges (builtins: BuiltinTypes) =
+        [ builtins.I8, builtins.CSChar
+          builtins.U8, builtins.CUChar
+          builtins.I16, builtins.CShort
+          builtins.U16, builtins.CUShort
+          builtins.I32, builtins.CInt
+          builtins.U32, builtins.CUInt
+          builtins.I64, builtins.CLongLong
+          builtins.U64, builtins.CULongLong
+          builtins.USize, builtins.CSize
+          builtins.ISize, builtins.CSSize ]
+
+    let isBridgedCScalar builtins typeId =
+        cBridges builtins |> List.exists (snd >> (=) typeId)
+
+    let private cShape (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.CSChar then Some(8, true)
+        elif typeId = builtins.CUChar then Some(8, false)
+        elif typeId = builtins.CShort then Some(16, true)
+        elif typeId = builtins.CUShort then Some(16, false)
+        elif typeId = builtins.CInt then Some(32, true)
+        elif typeId = builtins.CUInt then Some(32, false)
+        elif typeId = builtins.CLongLong then Some(64, true)
+        elif typeId = builtins.CULongLong then Some(64, false)
+        elif typeId = builtins.CSize then Some(targetPointerBits, false)
+        elif typeId = builtins.CSSize then Some(targetPointerBits, true)
+        else None
+
     let admits builtins mode source target =
         match mode, ordinary builtins source, ordinary builtins target with
         | TruncatingIntegerConversion, Some _, Some _ -> source <> target
-        | ExactIntegerConversion, Some source, Some target -> source <> target && exactRange source target
+        // Only the unsafe trusted Rune.FromTrustedScalar(u32) produces this form; the
+        // checked conversion is the Kernel's Rune.TryFrom(u32).
+        | TruncatingIntegerConversion, Some _, None -> source = builtins.U32 && target = builtins.Rune
+        | ExactIntegerConversion, Some(sourceBits, sourceSigned), Some(targetBits, targetSigned) ->
+            let sourceBits =
+                if isTargetWidth builtins source then
+                    targetPointerBits
+                else
+                    sourceBits
+
+            let targetBits =
+                if isTargetWidth builtins target then
+                    minimumTargetBits
+                else
+                    targetBits
+
+            source <> target
+            && exactRange (sourceBits, sourceSigned) (targetBits, targetSigned)
         | ExactIntegerConversion, _, _ ->
-            (source = builtins.USize && target = builtins.CSize)
-            || (source = builtins.CSize && target = builtins.USize)
-            || (source = builtins.I64 && target = builtins.CSSize)
-            || (source = builtins.CSSize && target = builtins.I64)
+            // A Rune is one Unicode scalar value; its u32 bits are exact.
+            (source = builtins.Rune && target = builtins.U32)
+            || cBridges builtins
+               |> List.exists (fun (integer, scalar) ->
+                   (source = integer && target = scalar) || (source = scalar && target = integer))
         | _ -> false
 
+    /// Width and signedness for lowering: ordinary integers, the bridged C scalars and
+    /// the u32 bits of Rune.
     let shape builtins typeId =
         ordinary builtins typeId
-        |> Option.orElseWith (fun () ->
-            if typeId = builtins.CSize then Some(64, false)
-            elif typeId = builtins.CSSize then Some(64, true)
-            else None)
+        |> Option.orElseWith (fun () -> cShape builtins typeId)
+        |> Option.orElseWith (fun () -> if typeId = builtins.Rune then Some(32, false) else None)
+
+    let isRuneScalar = BuiltinTypeIdentity.isRuneScalar
+
+    let private scalarIdentity (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.Rune then
+            Some BuiltinTypeIdentity.Rune
+        else
+            identity builtins typeId
+
+    let signedConstantFits builtins typeId value =
+        scalarIdentity builtins typeId
+        |> Option.exists (fun identity -> BuiltinTypeIdentity.signedConstantFits identity value)
+
+    let unsignedConstantFits builtins typeId value =
+        scalarIdentity builtins typeId
+        |> Option.exists (fun identity -> BuiltinTypeIdentity.unsignedConstantFits identity value)
+
+    let name builtins typeId =
+        identity builtins typeId |> Option.map BuiltinTypeIdentity.name
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -733,14 +824,7 @@ module FiniteScalarAdmission =
           HasFields: bool }
 
     let builtinShape =
-        function
-        | BuiltinTypeIdentity.I32 -> Some(32, true)
-        | BuiltinTypeIdentity.I64 -> Some(64, true)
-        | BuiltinTypeIdentity.U8 -> Some(8, false)
-        | BuiltinTypeIdentity.U16 -> Some(16, false)
-        | BuiltinTypeIdentity.U32 -> Some(32, false)
-        | BuiltinTypeIdentity.USize -> Some(64, false)
-        | _ -> None
+        BuiltinTypeIdentity.integerShape IntegerConversion.targetPointerBits
 
     let private unsignedLimit width =
         if width = 64 then

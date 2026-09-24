@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// A i16 shift count equal to the 16-bit width panics before any native shift.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = 1;
+    let count: u32 = 16;
+    let ignored = value << count;
+    return 0;
+}

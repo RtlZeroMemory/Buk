@@ -1011,12 +1011,7 @@ module internal MirFlowVerification =
                     function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
                 let rec validCleanupValue (value: MirValue) =
-                    (value.Type = builtins.I32
-                     || value.Type = builtins.I64
-                     || value.Type = builtins.U8
-                     || value.Type = builtins.U16
-                     || value.Type = builtins.U32
-                     || value.Type = builtins.USize
+                    (IntegerConversion.isPrimitiveScalar builtins value.Type
                      || value.Type = builtins.Bool)
                     && (match value.Kind with
                         | MirInt32Constant _

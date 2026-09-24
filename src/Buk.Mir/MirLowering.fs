@@ -46,12 +46,7 @@ module internal MirLowering =
         let isCopy _ typeId =
             OwnershipObligations.isDispositionCopy
                 (fun typeId ->
-                    typeId = builtins.I32
-                    || typeId = builtins.I64
-                    || typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
+                    IntegerConversion.isPrimitiveScalar builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.StringView
@@ -1895,10 +1890,10 @@ module internal MirLowering =
 
                     let zero =
                         { Kind =
-                            if expression.Type = builtins.I64 then
-                                MirInt64Constant 0L
-                            else
+                            if expression.Type = builtins.I32 then
                                 MirInt32Constant 0
+                            else
+                                MirInt64Constant 0L
                           Type = expression.Type }
 
                     block.Terminator <-
@@ -3433,12 +3428,7 @@ module internal MirLowering =
         let viewTypeIds = Seq.append typeDefinitions.Keys fixedArrays.Keys |> Set.ofSeq
 
         let viewSafeLeaf typeId =
-            typeId = builtins.I32
-            || typeId = builtins.I64
-            || typeId = builtins.U8
-            || typeId = builtins.U16
-            || typeId = builtins.U32
-            || typeId = builtins.USize
+            IntegerConversion.isPrimitiveScalar builtins typeId
             || typeId = builtins.Bool
             || typeId = builtins.Unit
             || typeId = builtins.Allocator

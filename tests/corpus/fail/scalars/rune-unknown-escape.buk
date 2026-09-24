@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:23
+// Escapes outside the shared escape set are rejected.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '\q';
+    return 42;
+}

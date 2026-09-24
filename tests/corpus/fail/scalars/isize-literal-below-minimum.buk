@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:25
+// -9223372036854775809 is one below the isize minimum.
+module Main;
+
+export func Main(): i32
+{
+    let value: isize = -9223372036854775809;
+    return 42;
+}

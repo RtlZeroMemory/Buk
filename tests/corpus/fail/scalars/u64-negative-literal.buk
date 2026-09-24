@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM016 @ 8:22
+// An unsigned integer has no negation, so -1 is not a u64.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = -1;
+    return 42;
+}

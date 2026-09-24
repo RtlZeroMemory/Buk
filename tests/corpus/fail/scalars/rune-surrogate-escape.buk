@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:23
+// A u-escape must name a Unicode scalar value; U+D800 is a surrogate.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '\u{D800}';
+    return 42;
+}

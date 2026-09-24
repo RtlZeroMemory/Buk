@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Rune literal is one Unicode scalar value, spelled directly or with an escape from
+// the shared escape set; its u32 bits are exact and Runes order by scalar value. A byte
+// literal is the u8 of one ASCII character.
+module Main;
+
+const Letter: Rune = 'A';
+
+func Bits(value: Rune): u32
+{
+    return u32.From(value);
+}
+
+export func Main(): i32
+{
+    if Bits(Letter) != 65 { return 1; }
+    if Bits('\n') != 10 { return 2; }
+    if Bits('\r') != 13 { return 3; }
+    if Bits('\t') != 9 { return 4; }
+    if Bits('\0') != 0 { return 5; }
+    if Bits('\\') != 92 { return 6; }
+    if Bits('\'') != 39 { return 7; }
+    if Bits('\"') != 34 { return 8; }
+    if Bits('"') != 34 { return 9; }
+    if Bits('\u{1F600}') != 0x1F600 { return 10; }
+    if Bits('\u{10FFFF}') != 0x10FFFF { return 11; }
+    if Bits('é') != 0xE9 { return 12; }
+    if Bits('😀') != 0x1F600 { return 13; }
+    if not ('a' < 'b') { return 14; }
+    if 'z' <= 'a' { return 15; }
+    if '\u{41}' != Letter { return 16; }
+    let byte: u8 = b'A';
+    if byte != 65 { return 17; }
+    if b'\n' != 10 { return 18; }
+    if b'\\' != 92 { return 19; }
+    if b'~' != 126 { return 20; }
+    return 42;
+}

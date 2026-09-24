@@ -11,13 +11,18 @@ namespace Buk.Semantics
 open Buk.Base
 
 type BuiltinTypeIdentity =
+    | I8
+    | I16
     | I32
     | I64
+    | ISize
     | U8
     | U16
     | U32
+    | U64
     | USize
     | Bool
+    | Rune
     | Unit
     | StringView
     | Allocator
@@ -65,13 +70,18 @@ type BuiltinTypeIdentity =
 [<RequireQualifiedAccess>]
 module BuiltinTypeIdentity =
     let all =
-        [ I32, "i32"
+        [ I8, "i8"
+          I16, "i16"
+          I32, "i32"
           I64, "i64"
+          ISize, "isize"
           U8, "u8"
           U16, "u16"
           U32, "u32"
+          U64, "u64"
           USize, "usize"
           Bool, "bool"
+          Rune, "Rune"
           Unit, "Unit"
           StringView, "StringView"
           Allocator, "Allocator"
@@ -163,15 +173,63 @@ module BuiltinTypeIdentity =
         | SmallList -> 2
         | _ -> 0
 
+    /// The ordinary integer set with its width in bits and signedness. `isize` and `usize`
+    /// have the target pointer width; the admitted targets are 64-bit.
+    let integerShape pointerBits =
+        function
+        | I8 -> Some(8, true)
+        | I16 -> Some(16, true)
+        | I32 -> Some(32, true)
+        | I64 -> Some(64, true)
+        | ISize -> Some(pointerBits, true)
+        | U8 -> Some(8, false)
+        | U16 -> Some(16, false)
+        | U32 -> Some(32, false)
+        | U64 -> Some(64, false)
+        | USize -> Some(pointerBits, false)
+        | _ -> None
+
+    /// A Rune is one Unicode scalar value: at most U+10FFFF and outside the surrogates.
+    let maximumRuneScalar = 0x10FFFFUL
+    let firstSurrogate = 0xD800UL
+    let lastSurrogate = 0xDFFFUL
+
+    let isRuneScalar (value: uint64) =
+        value <= maximumRuneScalar && (value < firstSurrogate || value > lastSurrogate)
+
+    // Constant forms on the admitted 64-bit targets: an i32 constant is only i32; every
+    // other signed width carries an in-range i64 constant; unsigned widths and Rune carry
+    // an in-range u64 constant.
+    let private constantPointerBits = 64
+
+    let signedConstantFits identity (value: int64) =
+        identity <> I32
+        && match integerShape constantPointerBits identity with
+           | Some(64, true) -> true
+           | Some(bits, true) -> value >= -(1L <<< (bits - 1)) && value < (1L <<< (bits - 1))
+           | _ -> false
+
+    let unsignedConstantFits identity (value: uint64) =
+        match integerShape constantPointerBits identity with
+        | Some(64, false) -> true
+        | Some(bits, false) -> value < (1UL <<< bits)
+        | Some _ -> false
+        | None -> identity = Rune && isRuneScalar value
+
     let primitiveLayout pointerBits =
         function
         | I32
         | U32
+        | Rune
         | AllocError -> Some(4UL, 4)
-        | I64 -> Some(8UL, 8)
+        | I64
+        | U64 -> Some(8UL, 8)
+        | I8
         | U8
         | Bool -> Some(1UL, 1)
+        | I16
         | U16 -> Some(2UL, 2)
+        | ISize
         | USize -> Some(uint64 (pointerBits / 8), pointerBits / 8)
         | Unit -> Some(0UL, 1)
         | StringView

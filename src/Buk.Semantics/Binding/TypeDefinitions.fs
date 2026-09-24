@@ -395,7 +395,7 @@ module internal TypeDefinitions =
         match value.Kind, IntegerConversion.admitted builtins value.Type with
         | BoundInt32Constant number, Some(width, true) when value.Type = builtins.I32 ->
             Some(FiniteScalarAdmission.canonicalBits true width (uint64 (int64 number)))
-        | BoundInt64Constant number, Some(width, true) when value.Type = builtins.I64 ->
+        | BoundInt64Constant number, Some(width, true) when value.Type <> builtins.I32 ->
             Some(FiniteScalarAdmission.canonicalBits true width (uint64 number))
         | BoundUnsignedConstant number, Some(width, false) ->
             Some(FiniteScalarAdmission.canonicalBits false width number)
@@ -1205,12 +1205,7 @@ module internal TypeDefinitions =
     // snapshot and consult the live fixed-array sequence only on a definition miss.
     // OwnershipObligations still owns traversal, cycle handling and work bounds.
     let dispositionCopyBuiltin (builtins: BuiltinTypes) typeId =
-        typeId = builtins.I32
-        || typeId = builtins.I64
-        || typeId = builtins.U8
-        || typeId = builtins.U16
-        || typeId = builtins.U32
-        || typeId = builtins.USize
+        IntegerConversion.isPrimitiveScalar builtins typeId
         || typeId = builtins.Bool
         || typeId = builtins.Unit
         || typeId = builtins.StringView
@@ -1297,12 +1292,7 @@ module internal TypeDefinitions =
     // preserve the exact builtin set and fixed-array precedence after a successful
     // definition demand, including empty arrays and unknown nominal definitions.
     let crossingBuiltin (builtins: BuiltinTypes) typeId =
-        typeId = builtins.I32
-        || typeId = builtins.I64
-        || typeId = builtins.U8
-        || typeId = builtins.U16
-        || typeId = builtins.U32
-        || typeId = builtins.USize
+        IntegerConversion.isPrimitiveScalar builtins typeId
         || typeId = builtins.Bool
         || typeId = builtins.Unit
         || typeId = builtins.AllocError

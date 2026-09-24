@@ -13,11 +13,14 @@ open Buk.Base
 [<RequireQualifiedAccess>]
 module FfiBinding =
     let tryScalar (builtins: BuiltinTypes) typeId =
-        [ builtins.U8, CUChar
+        [ builtins.I8, CSChar
+          builtins.U8, CUChar
+          builtins.I16, CShort
           builtins.U16, CUShort
           builtins.I32, CInt
           builtins.U32, CUInt
           builtins.I64, CLongLong
+          builtins.U64, CULongLong
           builtins.Unit, CVoid
           builtins.CVoid, CVoid
           builtins.CChar, CChar

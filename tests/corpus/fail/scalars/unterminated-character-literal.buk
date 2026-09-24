@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: LEX005 @ 8:23
+// A character literal must close on its own line.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = 'A;
+    return 42;
+}

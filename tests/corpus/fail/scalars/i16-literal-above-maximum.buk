@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:22
+// 32768 is one past the i16 maximum.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = 32768;
+    return 42;
+}

@@ -180,10 +180,9 @@ module internal ProjectionIdentity =
             BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
 
         let integer key =
-            match primitive key with
-            | Some(BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.USize) ->
-                true
-            | _ -> false
+            primitive key
+            |> Option.bind (BuiltinTypeIdentity.integerShape 64)
+            |> Option.isSome
 
         let boolean key =
             primitive key = Some BuiltinTypeIdentity.Bool
@@ -205,15 +204,11 @@ module internal ProjectionIdentity =
                     let valid =
                         match primitive term.ValueTypeKey, value with
                         | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
-                        | Some BuiltinTypeIdentity.I64, Int64ConstantContract _
-                        | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
                         | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
-                        | Some BuiltinTypeIdentity.U8, UnsignedConstantContract value ->
-                            value <= uint64 System.Byte.MaxValue
-                        | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value ->
-                            value <= uint64 System.UInt16.MaxValue
-                        | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value ->
-                            value <= uint64 System.UInt32.MaxValue
+                        | Some identity, Int64ConstantContract value ->
+                            BuiltinTypeIdentity.signedConstantFits identity value
+                        | Some identity, UnsignedConstantContract value ->
+                            BuiltinTypeIdentity.unsignedConstantFits identity value
                         | _ -> false
 
                     valid, false

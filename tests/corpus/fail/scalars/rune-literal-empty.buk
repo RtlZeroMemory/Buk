@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:23
+// An empty character literal is rejected.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '';
+    return 42;
+}

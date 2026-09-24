@@ -1583,12 +1583,7 @@ module internal DeclarationCompletion =
                               Range = origin }
 
                         let integerName =
-                            if facts.IntegerType = state.Builtins.I32 then "i32"
-                            elif facts.IntegerType = state.Builtins.I64 then "i64"
-                            elif facts.IntegerType = state.Builtins.U8 then "u8"
-                            elif facts.IntegerType = state.Builtins.U16 then "u16"
-                            elif facts.IntegerType = state.Builtins.U32 then "u32"
-                            else "usize"
+                            IntegerConversion.name state.Builtins facts.IntegerType |> Option.get
 
                         let fromDraft =
                             { ConformanceId = fromConformanceId
@@ -1732,12 +1727,7 @@ module internal DeclarationCompletion =
                                   Range = origin }
 
                             let integerName =
-                                if facts.IntegerType = state.Builtins.I32 then "i32"
-                                elif facts.IntegerType = state.Builtins.I64 then "i64"
-                                elif facts.IntegerType = state.Builtins.U8 then "u8"
-                                elif facts.IntegerType = state.Builtins.U16 then "u16"
-                                elif facts.IntegerType = state.Builtins.U32 then "u32"
-                                else "usize"
+                                IntegerConversion.name state.Builtins facts.IntegerType |> Option.get
 
                             let tryFromDraft =
                                 { ConformanceId = tryFromConformanceId

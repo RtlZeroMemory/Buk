@@ -183,12 +183,7 @@ module internal MirFacts =
         =
         OwnershipObligations.isDispositionCopy
             (fun typeId ->
-                typeId = builtins.I32
-                || typeId = builtins.I64
-                || typeId = builtins.U8
-                || typeId = builtins.U16
-                || typeId = builtins.U32
-                || typeId = builtins.USize
+                IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
@@ -621,12 +616,7 @@ module internal MirFacts =
         Concurrency.queryCrossingFacts
             facts.State
             (fun typeId ->
-                typeId = builtins.I32
-                || typeId = builtins.I64
-                || typeId = builtins.U8
-                || typeId = builtins.U16
-                || typeId = builtins.U32
-                || typeId = builtins.USize
+                IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.AllocError
@@ -954,12 +944,7 @@ module internal MirFacts =
         =
         OwnershipObligations.isDispositionCopy
             (fun typeId ->
-                typeId = builtins.I32
-                || typeId = builtins.I64
-                || typeId = builtins.U8
-                || typeId = builtins.U16
-                || typeId = builtins.U32
-                || typeId = builtins.USize
+                IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
@@ -1364,12 +1349,12 @@ module internal MirFacts =
         let validTypes =
             (effectiveTypes |> List.map _.TypeId) @ (body.FixedArrays |> List.map _.TypeId)
             |> Set.ofList
-            |> Set.add builtins.I32
-            |> Set.add builtins.I64
-            |> Set.add builtins.U8
-            |> Set.add builtins.U16
-            |> Set.add builtins.U32
-            |> Set.add builtins.USize
+            |> Set.union (
+                BuiltinTypeIdentity.all
+                |> List.map (fst >> BuiltinTypes.id builtins)
+                |> List.filter (IntegerConversion.isPrimitiveScalar builtins)
+                |> Set.ofList
+            )
             |> Set.add builtins.Bool
             |> Set.add builtins.Unit
             |> Set.add builtins.StringView

@@ -39,41 +39,30 @@ module ValueLayout =
 
     let tryBuiltin target (builtins: BuiltinTypes) typeId =
         let fixedLayout =
-            if typeId = builtins.I32 || typeId = builtins.U32 || typeId = builtins.AllocError then
-                Some(4, 4)
-            elif typeId = builtins.I64 || typeId = builtins.USize then
-                Some(8, 8)
-            elif typeId = builtins.U16 then
-                Some(2, 2)
-            elif typeId = builtins.U8 || typeId = builtins.Bool then
-                Some(1, 1)
-            elif typeId = builtins.Unit then
-                Some(0, 1)
-            elif typeId = builtins.StringView || typeId = builtins.Allocator then
-                Some(16, 8)
-            elif
+            match IntegerConversion.admitted builtins typeId with
+            | Some(bits, _) -> Some(bits / 8, bits / 8)
+            | None when typeId = builtins.Rune || typeId = builtins.AllocError -> Some(4, 4)
+            | None when typeId = builtins.Bool -> Some(1, 1)
+            | None when typeId = builtins.Unit || typeId = builtins.CVoid -> Some(0, 1)
+            | None when typeId = builtins.StringView || typeId = builtins.Allocator -> Some(16, 8)
+            | None when
                 typeId = builtins.CChar
                 || typeId = builtins.CSChar
                 || typeId = builtins.CUChar
                 || typeId = builtins.CBool
-            then
+                ->
                 Some(1, 1)
-            elif typeId = builtins.CShort || typeId = builtins.CUShort then
-                Some(2, 2)
-            elif typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat then
-                Some(4, 4)
-            elif
+            | None when typeId = builtins.CShort || typeId = builtins.CUShort -> Some(2, 2)
+            | None when typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat -> Some(4, 4)
+            | None when
                 typeId = builtins.CLongLong
                 || typeId = builtins.CULongLong
                 || typeId = builtins.CSize
                 || typeId = builtins.CSSize
                 || typeId = builtins.CDouble
-            then
+                ->
                 Some(8, 8)
-            elif typeId = builtins.CVoid then
-                Some(0, 1)
-            else
-                None
+            | None -> None
 
         match fixedLayout with
         | Some layout -> Ok(Some layout)

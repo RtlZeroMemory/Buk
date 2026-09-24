@@ -439,12 +439,7 @@ module internal HirExpressionVerification =
             Concurrency.queryCrossingFacts
                 crossingState
                 (fun typeId ->
-                    typeId = builtins.I32
-                    || typeId = builtins.I64
-                    || typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
+                    IntegerConversion.isPrimitiveScalar builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.AllocError
@@ -1169,12 +1164,10 @@ module internal HirExpressionVerification =
                 ->
                 Ok()
             | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
-            | HirInt64Constant _ when expression.Type = builtins.I64 -> Ok()
+            | HirInt64Constant number when IntegerConversion.signedConstantFits builtins expression.Type number ->
+                Ok()
             | HirUnsignedConstant number when
-                (expression.Type = builtins.U8 && number <= uint64 System.Byte.MaxValue)
-                || (expression.Type = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
-                || (expression.Type = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
-                || expression.Type = builtins.USize
+                IntegerConversion.unsignedConstantFits builtins expression.Type number
                 ->
                 Ok()
             | HirStringConstant _ when expression.Type = builtins.StringView -> Ok()
@@ -1791,7 +1784,7 @@ module internal HirExpressionVerification =
                         |> Option.defaultValue (Ok())
                 | _ -> Error "HIR024 invalid interface call signature"
             | HirUnary(HirNegate, operand) when
-                (expression.Type = builtins.I32 || expression.Type = builtins.I64)
+                IntegerConversion.admitted builtins expression.Type |> Option.exists snd
                 && operand.Type = expression.Type
                 ->
                 verifyExpression locals operand
@@ -2777,7 +2770,7 @@ module internal HirExpressionVerification =
                     || (arithmetic && (not (integer left.Type) || expression.Type <> left.Type))
                     || (not arithmetic
                         && (expression.Type <> builtins.Bool
-                            || (not (integer left.Type) && left.Type <> builtins.Bool)))
+                            || (not (integer left.Type) && left.Type <> builtins.Bool && left.Type <> builtins.Rune)))
                 then
                     Error "HIR007 invalid binary operation"
                 else

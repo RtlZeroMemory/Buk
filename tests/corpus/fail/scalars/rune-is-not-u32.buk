@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM022 @ 8:5
+// A Rune never converts implicitly; u32.From(Rune) is the explicit route.
+module Main;
+
+export func Main(): i32
+{
+    let value: u32 = 'A';
+    return 42;
+}

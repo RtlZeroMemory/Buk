@@ -265,8 +265,8 @@ module internal LlvmValues =
                         unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
                         "scratch_allocator_context"
                     )
-            | MirInt32Constant number -> LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
-            | MirInt64Constant number -> LLVMValueRef.CreateConstInt(context.Int64Type, uint64 number, true)
+            | MirInt32Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 (int64 number), true)
+            | MirInt64Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 number, true)
             | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
             | MirStringConstant bytes -> stringLiteral bytes
             | MirBooleanConstant boolean ->

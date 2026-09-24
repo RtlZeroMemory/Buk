@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// i8 admits exactly its range in decimal and hexadecimal spellings; negation, checked
+// arithmetic inside the range, the named wrapping, saturating and checked operations,
+// and shifts at the width boundary all stay in i8.
+module Main;
+
+export func Main(): i32
+{
+    let maximum: i8 = 127;
+    let minimum: i8 = -128;
+    let hexMaximum: i8 = 0x7F;
+    let one: i8 = 1;
+    if hexMaximum != maximum { return 1; }
+    if minimum + maximum != -1 { return 2; }
+    if -maximum != minimum + 1 { return 3; }
+    if maximum.WrappingAdd(1) != minimum { return 4; }
+    if minimum.WrappingSub(1) != maximum { return 5; }
+    if minimum.WrappingNeg() != minimum { return 6; }
+    if maximum.SaturatingAdd(1) != maximum { return 7; }
+    if minimum.SaturatingSub(1) != minimum { return 8; }
+    if maximum.CheckedAdd(1) is .Some(_) { return 9; }
+    if minimum.CheckedDiv(-1) is .Some(_) { return 10; }
+    if (one << 7) != minimum { return 11; }
+    if (minimum >> 7) != -1 { return 12; }
+    if (maximum >> 6) != 1 { return 13; }
+    if maximum.LeadingZeros() != 1 { return 14; }
+    if minimum.TrailingZeros() != 7 { return 15; }
+    if ~maximum != minimum { return 16; }
+    if maximum / 2 * 2 + 1 != maximum { return 17; }
+    if minimum % 7 > 0 { return 18; }
+    if not (minimum < maximum) { return 19; }
+    return 42;
+}

@@ -11,13 +11,18 @@ namespace Buk.Semantics
 open Buk.Base
 
 type BuiltinTypes =
-    { I32: TypeId
+    { I8: TypeId
+      I16: TypeId
+      I32: TypeId
       I64: TypeId
+      ISize: TypeId
       U8: TypeId
       U16: TypeId
       U32: TypeId
+      U64: TypeId
       USize: TypeId
       Bool: TypeId
+      Rune: TypeId
       Unit: TypeId
       Allocator: TypeId
       Box: TypeId
@@ -66,13 +71,18 @@ type BuiltinTypes =
 module BuiltinTypes =
     let id builtins =
         function
+        | BuiltinTypeIdentity.I8 -> builtins.I8
+        | BuiltinTypeIdentity.I16 -> builtins.I16
         | BuiltinTypeIdentity.I32 -> builtins.I32
         | BuiltinTypeIdentity.I64 -> builtins.I64
+        | BuiltinTypeIdentity.ISize -> builtins.ISize
         | BuiltinTypeIdentity.U8 -> builtins.U8
         | BuiltinTypeIdentity.U16 -> builtins.U16
         | BuiltinTypeIdentity.U32 -> builtins.U32
+        | BuiltinTypeIdentity.U64 -> builtins.U64
         | BuiltinTypeIdentity.USize -> builtins.USize
         | BuiltinTypeIdentity.Bool -> builtins.Bool
+        | BuiltinTypeIdentity.Rune -> builtins.Rune
         | BuiltinTypeIdentity.Unit -> builtins.Unit
         | BuiltinTypeIdentity.StringView -> builtins.StringView
         | BuiltinTypeIdentity.Allocator -> builtins.Allocator
@@ -147,7 +157,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 49
+          NextType = 54
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -200,7 +210,12 @@ module SemanticContext =
               Uninit = TypeId.create 45
               Shared = TypeId.create 46
               Weak = TypeId.create 47
-              Atomic = TypeId.create 48 } }
+              Atomic = TypeId.create 48
+              I8 = TypeId.create 49
+              I16 = TypeId.create 50
+              ISize = TypeId.create 51
+              U64 = TypeId.create 52
+              Rune = TypeId.create 53 } }
 
     let builtins context = context.Builtins
 

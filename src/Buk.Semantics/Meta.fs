@@ -29,14 +29,7 @@ module Meta =
             true
 
     let isScalarConstantType (builtins: BuiltinTypes) typeId =
-        [ builtins.I32
-          builtins.I64
-          builtins.U8
-          builtins.U16
-          builtins.U32
-          builtins.USize
-          builtins.Bool ]
-        |> List.contains typeId
+        IntegerConversion.isPrimitiveScalar builtins typeId || typeId = builtins.Bool
 
     let private evaluateConstantCore
         (budget: ConstantEvaluationBudget)
@@ -61,12 +54,11 @@ module Meta =
         let integer (value: BoundExpression) =
             match value.Kind with
             | BoundInt32Constant number when value.Type = builtins.I32 -> Some(bigint number)
-            | BoundInt64Constant number when value.Type = builtins.I64 -> Some(bigint number)
+            | BoundInt64Constant number when IntegerConversion.signedConstantFits builtins value.Type number ->
+                Some(bigint number)
             | BoundUnsignedConstant number when
-                value.Type = builtins.U8
-                || value.Type = builtins.U16
-                || value.Type = builtins.U32
-                || value.Type = builtins.USize
+                value.Type <> builtins.Rune
+                && IntegerConversion.unsignedConstantFits builtins value.Type number
                 ->
                 Some(bigint number)
             | _ -> None
@@ -90,12 +82,9 @@ module Meta =
                 problem "SEM323" source.Origin "constant arithmetic overflows its declared integer width"
             else
                 let kind =
-                    if source.Type = builtins.I32 then
-                        BoundInt32Constant(int32 number)
-                    elif source.Type = builtins.I64 then
-                        BoundInt64Constant(int64 number)
-                    else
-                        BoundUnsignedConstant(uint64 number)
+                    if source.Type = builtins.I32 then BoundInt32Constant(int32 number)
+                    elif signed then BoundInt64Constant(int64 number)
+                    else BoundUnsignedConstant(uint64 number)
 
                 Ok { source with Kind = kind }
 
@@ -141,6 +130,10 @@ module Meta =
                 | BoundConstantParameter _
                 | BoundAssociatedConstant _ ->
                     problem "SEM322" source.Origin "constant parameter requires exact substitution"
+                | BoundUnsignedConstant number when
+                    source.Type = builtins.Rune && IntegerConversion.isRuneScalar number
+                    ->
+                    Ok source
                 | BoundInt32Constant _
                 | BoundInt64Constant _
                 | BoundUnsignedConstant _ ->

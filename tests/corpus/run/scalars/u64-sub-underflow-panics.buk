@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Subtracting one from u64 zero panics instead of wrapping.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 0;
+    let ignored = value - 1;
+    return 0;
+}

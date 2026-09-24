@@ -110,12 +110,7 @@ module internal HirAuthority =
 
             OwnershipObligations.isDispositionCopy
                 (fun typeId ->
-                    typeId = builtins.I32
-                    || typeId = builtins.I64
-                    || typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
+                    IntegerConversion.isPrimitiveScalar builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.StringView

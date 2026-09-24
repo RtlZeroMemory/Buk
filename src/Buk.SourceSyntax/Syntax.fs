@@ -81,6 +81,8 @@ type TokenKind =
     | Identifier
     | Integer
     | String
+    | Character
+    | ByteCharacter
     | Semicolon
     | Colon
     | Comma
@@ -264,6 +266,8 @@ and ClosureParameterSyntax =
 
 and ExpressionSyntax =
     | IntegerExpression of Token
+    /// A Rune literal (`'A'`, token kind Character) or a u8 byte literal (`b'A'`, ByteCharacter).
+    | CharacterExpression of Token
     | StringExpression of Token
     | BooleanExpression of Token * bool
     | NameExpression of Token
@@ -469,6 +473,60 @@ type SyntaxTree =
       Missing: MissingToken list
       Diagnostics: SyntaxDiagnostic list }
 
+// IntegerLiteral owns the spelling of integer tokens: decimal digits, `0x` hexadecimal or
+// `0b` binary, with `_` separators between digits. It yields the unsigned magnitude; the
+// binder checks it against the selected type's range, so neither the prefix nor separators
+// change a literal's value or the types that admit it.
+[<RequireQualifiedAccess>]
+module IntegerLiteral =
+    let private split (text: string) =
+        if text.StartsWith("0x", StringComparison.Ordinal) then
+            16, text.Substring 2
+        elif text.StartsWith("0b", StringComparison.Ordinal) then
+            2, text.Substring 2
+        else
+            10, text
+
+    let private digitValue character =
+        if character >= '0' && character <= '9' then int character - int '0'
+        elif character >= 'a' && character <= 'f' then int character - int 'a' + 10
+        elif character >= 'A' && character <= 'F' then int character - int 'A' + 10
+        else Int32.MaxValue
+
+    /// A well-formed spelling: at least one digit of its radix, `_` only between or before
+    /// digits and never last. Its value may still exceed every integer type.
+    let isWellFormed (text: string) =
+        let radix, body = split text
+
+        body.Length > 0
+        && not (body.EndsWith '_')
+        && (radix <> 10 || body[0] <> '_')
+        && body |> Seq.exists (fun character -> character <> '_')
+        && body
+           |> Seq.forall (fun character -> character = '_' || digitValue character < radix)
+
+    /// The value of a well-formed spelling, or None when it exceeds 64 bits.
+    let tryValue (text: string) : uint64 option =
+        if not (isWellFormed text) then
+            None
+        else
+            let radix, body = split text
+            let radix64 = uint64 radix
+
+            body
+            |> Seq.filter (fun character -> character <> '_')
+            |> Seq.fold
+                (fun state character ->
+                    state
+                    |> Option.bind (fun (value: uint64) ->
+                        let digit = uint64 (digitValue character)
+
+                        if value > (UInt64.MaxValue - digit) / radix64 then
+                            None
+                        else
+                            Some(value * radix64 + digit)))
+                (Some 0UL)
+
 // Lexer partitions admitted text into tokens and trivia, then appends a zero-width EOF.
 // Keeping every spelling permits reconstruction; scanning and cancellation use the
 // same decoded-text offsets as syntax ranges, without re-encoding individual tokens.
@@ -552,6 +610,42 @@ module Lexer =
 
         let addSingle kind start = addToken kind start (start + 1)
 
+        // A character literal runs from `'` to the next unescaped `'` on the same line;
+        // the binder decodes its escapes, as it does for string literals. An unterminated
+        // literal recovers as the quote plus one character, so the rest of the line lexes.
+        let lexCharacter kind start =
+            index <- index + 1
+            let body = index
+            let mutable cursor = index
+            let mutable terminated = false
+            let mutable stopped = false
+
+            while cursor < text.Length && not terminated && not stopped do
+                cancellation.ThrowIfCancellationRequested()
+
+                match text[cursor] with
+                | '\'' ->
+                    cursor <- cursor + 1
+                    terminated <- true
+                | '\r'
+                | '\n' -> stopped <- true
+                | '\\' when cursor + 1 < text.Length -> cursor <- cursor + 2
+                | _ -> cursor <- cursor + 1
+
+            index <-
+                if terminated then cursor
+                elif body < text.Length && text[body] <> '\r' && text[body] <> '\n' then body + 1
+                else body
+
+            addToken kind start index
+
+            if not terminated then
+                diagnostics.Add(
+                    { Id = "LEX005"
+                      Range = TextRange.create start (index - start)
+                      Message = "unterminated character literal" }
+                )
+
         while index < text.Length do
             cancellation.ThrowIfCancellationRequested()
             let start = index
@@ -596,6 +690,11 @@ module Lexer =
                 items.Add(
                     Trivia(BlockComment, text.Substring(start, index - start), TextRange.create start (index - start))
                 )
+            elif current = 'b' && index + 1 < text.Length && text[index + 1] = '\'' then
+                index <- index + 1
+                lexCharacter ByteCharacter start
+            elif current = '\'' then
+                lexCharacter Character start
             elif Char.IsLetter current || current = '_' then
                 index <- index + 1
 
@@ -607,16 +706,11 @@ module Lexer =
             elif Char.IsDigit current then
                 index <- index + 1
 
-                while index < text.Length && Char.IsLetterOrDigit text[index] do
+                while index < text.Length && (Char.IsLetterOrDigit text[index] || text[index] = '_') do
                     cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
-                if
-                    text.Substring(start, index - start)
-                    |> Seq.forall (fun value ->
-                        cancellation.ThrowIfCancellationRequested()
-                        Char.IsDigit value)
-                then
+                if IntegerLiteral.isWellFormed (text.Substring(start, index - start)) then
                     addToken Integer start index
                 else
                     addToken Invalid start index
@@ -782,6 +876,7 @@ module Parser =
     let private expressionStart expression =
         match expression with
         | IntegerExpression token
+        | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
@@ -2099,6 +2194,10 @@ module Parser =
             | Integer ->
                 advance () |> ignore
                 IntegerExpression token
+            | Character
+            | ByteCharacter ->
+                advance () |> ignore
+                CharacterExpression token
             | String ->
                 advance () |> ignore
                 StringExpression token

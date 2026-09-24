@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// Dividing a i16 by zero panics.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = 1;
+    let zero: i16 = 0;
+    let ignored = value / zero;
+    return 0;
+}

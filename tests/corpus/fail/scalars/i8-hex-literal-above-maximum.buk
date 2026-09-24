@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:21
+// A hexadecimal literal is range-checked by value: 0x80 is 128, not the i8 bit pattern -128.
+module Main;
+
+export func Main(): i32
+{
+    let value: i8 = 0x80;
+    return 42;
+}

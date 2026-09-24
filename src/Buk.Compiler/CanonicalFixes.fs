@@ -19,6 +19,7 @@ module internal CanonicalFixes =
         let expressionRange =
             function
             | IntegerExpression token
+            | CharacterExpression token
             | StringExpression token
             | BooleanExpression(token, _)
             | NameExpression token -> token.Range

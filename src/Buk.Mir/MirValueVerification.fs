@@ -468,18 +468,13 @@ module internal MirValueVerification =
             else
                 match value.Kind with
                 | MirInt32Constant _ when value.Type = builtins.I32 -> Ok()
-                | MirInt64Constant _ when value.Type = builtins.I64 -> Ok()
+                | MirInt64Constant number when IntegerConversion.signedConstantFits builtins value.Type number -> Ok()
                 | MirScalarConstantRecipe term when
                     typeFacts.ExpectedPhase = SemanticGeneric && term.ValueType = value.Type
                     ->
                     Ok()
                 | MirConstantParameter identity when Map.tryFind identity constantParameters = Some value.Type -> Ok()
-                | MirUnsignedConstant number when
-                    (value.Type = builtins.U8 && number <= uint64 System.Byte.MaxValue)
-                    || (value.Type = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
-                    || (value.Type = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
-                    || value.Type = builtins.USize
-                    ->
+                | MirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins value.Type number ->
                     Ok()
                 | MirStringConstant _ when value.Type = builtins.StringView -> Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
@@ -905,7 +900,7 @@ module internal MirValueVerification =
                     ->
                     verify nested
                 | MirUnary(MirNegate, operand) when
-                    (value.Type = builtins.I32 || value.Type = builtins.I64)
+                    IntegerConversion.admitted builtins value.Type |> Option.exists snd
                     && operand.Type = value.Type
                     ->
                     verify operand
@@ -2157,7 +2152,7 @@ module internal MirValueVerification =
                     elif
                         comparison
                         && (value.Type <> builtins.Bool
-                            || (not (isInteger left.Type) && left.Type <> builtins.Bool))
+                            || (not (isInteger left.Type) && left.Type <> builtins.Bool && left.Type <> builtins.Rune))
                     then
                         Error "MIR005 invalid comparison"
                     else

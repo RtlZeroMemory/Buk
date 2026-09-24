@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// Dividing a u64 by zero panics.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 1;
+    let zero: u64 = 0;
+    let ignored = value / zero;
+    return 0;
+}

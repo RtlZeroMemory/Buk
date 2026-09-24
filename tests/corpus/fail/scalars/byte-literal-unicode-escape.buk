@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:21
+// A byte literal takes no u-escape, even for an ASCII value.
+module Main;
+
+export func Main(): i32
+{
+    let value: u8 = b'\u{41}';
+    return 42;
+}

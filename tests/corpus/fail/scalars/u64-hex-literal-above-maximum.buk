@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:22
+// A 65-bit hexadecimal literal exceeds u64.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 0x1_0000_0000_0000_0000;
+    return 42;
+}

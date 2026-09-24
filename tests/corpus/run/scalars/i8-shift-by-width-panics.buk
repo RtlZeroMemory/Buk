@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 101
+// A i8 shift count equal to the 8-bit width panics before any native shift.
+module Main;
+
+export func Main(): i32
+{
+    let value: i8 = 1;
+    let count: u32 = 8;
+    let ignored = value << count;
+    return 0;
+}

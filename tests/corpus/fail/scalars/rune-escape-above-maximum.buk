@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:23
+// U+110000 is past the last Unicode scalar value.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = '\u{110000}';
+    return 42;
+}

@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Multiplying past the u64 maximum panics.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 4294967296;
+    let ignored = value * value;
+    return 0;
+}

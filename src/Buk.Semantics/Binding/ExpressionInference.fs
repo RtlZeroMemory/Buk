@@ -408,6 +408,8 @@ module internal ExpressionInference =
                     else
                         None)
             | BooleanExpression _ -> Some queries.Builtins.Bool
+            | CharacterExpression token when token.Kind = ByteCharacter -> Some queries.Builtins.U8
+            | CharacterExpression _ -> Some queries.Builtins.Rune
             | StringExpression _ -> Some queries.Builtins.StringView
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)

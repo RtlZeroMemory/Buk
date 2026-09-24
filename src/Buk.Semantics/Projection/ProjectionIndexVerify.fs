@@ -1709,12 +1709,9 @@ module internal ProjectionIndexVerify =
                         term
                 | _ -> false
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
-            | Some BuiltinTypeIdentity.I64, Int64ConstantContract _
-            | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
             | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
-            | Some BuiltinTypeIdentity.U8, UnsignedConstantContract value -> value <= uint64 Byte.MaxValue
-            | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
-            | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
+            | Some identity, Int64ConstantContract value -> BuiltinTypeIdentity.signedConstantFits identity value
+            | Some identity, UnsignedConstantContract value -> BuiltinTypeIdentity.unsignedConstantFits identity value
             | None, UnsignedConstantContract bits ->
                 match Map.tryFind typeKey byKey with
                 | Some { Shape = TypeDeclaration { Kind = FlagsEnumContract
@@ -1730,10 +1727,8 @@ module internal ProjectionIndexVerify =
 
                     let inWidth =
                         match BuiltinTypeIdentity.tryParseStableKey (StableKey.value integerKey) with
-                        | Some BuiltinTypeIdentity.U8 -> bits <= uint64 Byte.MaxValue
-                        | Some BuiltinTypeIdentity.U16 -> bits <= uint64 UInt16.MaxValue
-                        | Some BuiltinTypeIdentity.U32 -> bits <= uint64 UInt32.MaxValue
-                        | Some BuiltinTypeIdentity.USize -> true
+                        | Some identity when identity <> BuiltinTypeIdentity.Rune ->
+                            BuiltinTypeIdentity.unsignedConstantFits identity bits
                         | _ -> false
 
                     inWidth && (bits &&& ~~~allBits) = 0UL

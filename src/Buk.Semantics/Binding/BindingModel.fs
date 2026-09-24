@@ -274,6 +274,7 @@ module internal BindingModel =
     let expressionRange (expression: ExpressionSyntax) =
         match expression with
         | IntegerExpression token
+        | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range
@@ -348,6 +349,7 @@ module internal BindingModel =
         | CallExpression _
         | AwaitExpression _ -> true
         | IntegerExpression _
+        | CharacterExpression _
         | StringExpression _
         | BooleanExpression _
         | NameExpression _

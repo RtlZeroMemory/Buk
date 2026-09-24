@@ -5,7 +5,7 @@ import Std.Kernel.{From};
 
 const EmptyByteCount: usize = 0;
 const InitialByteOffset: usize = 0;
-const NoNativeProgress: i64 = 0;
+const NoNativeProgress: isize = 0;
 const InterruptedSystemCall: i32 = 4;
 const StandardErrorDescriptor: i32 = 2;
 const StandardOutputDescriptor: i32 = 1;
@@ -26,7 +26,7 @@ func WriteDescriptor(descriptor: i32, bytes: Span[u8]): bool
         {
             let remaining = bytes.Count() - offset;
             let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(remaining));
-            let count = i64.From(written);
+            let count = isize.From(written);
             if count < NoNativeProgress
             {
                 if __errno_location().Read() == InterruptedSystemCall { continue; }

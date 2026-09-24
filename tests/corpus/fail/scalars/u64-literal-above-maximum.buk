@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:22
+// 18446744073709551616 is one past the u64 maximum.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 18446744073709551616;
+    return 42;
+}

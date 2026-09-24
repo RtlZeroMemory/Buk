@@ -22,89 +22,141 @@ type internal NumericBinaryBinding =
     | SameTypeOperation of BoundBinaryOperator * BoundExpression * BoundExpression
 
 module internal NumericBinding =
-    let private decodeString tree (token: Token) =
-        let value = StringBuilder()
-        let mutable index = 1
+    // The one escape set shared by string, Rune and byte literals: \" \' \\ \n \r \t \0
+    // and \u{hex} naming one Unicode scalar value. `text[index]` is the backslash; the
+    // result is the scalar value and the escape's length.
+    let private decodeEscape (text: string) index (limit: int) =
+        if index + 1 >= limit then
+            Error "incomplete escape"
+        else
+            match text[index + 1] with
+            | '"' -> Ok(uint64 '"', 2)
+            | '\'' -> Ok(uint64 '\'', 2)
+            | '\\' -> Ok(uint64 '\\', 2)
+            | 'n' -> Ok(uint64 '\n', 2)
+            | 'r' -> Ok(uint64 '\r', 2)
+            | 't' -> Ok(uint64 '\t', 2)
+            | '0' -> Ok(0UL, 2)
+            | 'u' when index + 2 < limit && text[index + 2] = '{' ->
+                let close = text.IndexOf('}', index + 3)
+
+                if close < 0 || close >= limit then
+                    Error "malformed Unicode escape"
+                else
+                    let digits = text.Substring(index + 3, close - index - 3)
+
+                    if digits.Length = 0 || digits.Length > 6 || not (Seq.forall Uri.IsHexDigit digits) then
+                        Error $"malformed Unicode escape '\\u{{{digits}}}'"
+                    else
+                        let value =
+                            UInt64.Parse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+
+                        if IntegerConversion.isRuneScalar value then
+                            Ok(value, close - index + 1)
+                        else
+                            Error $"'\\u{{{digits}}}' is not a Unicode scalar value"
+            | escape -> Error $"unsupported escape '\\{escape}'"
+
+    // Decodes the literal body text[start..limit) into scalar values.
+    let private decodeScalars (text: string) start limit =
+        let values = ResizeArray<uint64>()
+        let mutable index = start
         let mutable problem = None
 
-        while index < token.Text.Length - 1 && problem.IsNone do
-            if token.Text[index] <> '\\' then
-                value.Append token.Text[index] |> ignore
-                index <- index + 1
-            elif index + 1 >= token.Text.Length - 1 then
-                problem <- Some "incomplete string escape"
+        while index < limit && problem.IsNone do
+            if text[index] = '\\' then
+                match decodeEscape text index limit with
+                | Ok(value, length) ->
+                    values.Add value
+                    index <- index + length
+                | Error message -> problem <- Some message
             else
-                match token.Text[index + 1] with
-                | '"' -> value.Append '"' |> ignore
-                | '\\' -> value.Append '\\' |> ignore
-                | 'n' -> value.Append '\n' |> ignore
-                | 'r' -> value.Append '\r' |> ignore
-                | 't' -> value.Append '\t' |> ignore
-                | '0' -> value.Append '\u0000' |> ignore
-                | escape -> problem <- Some $"unsupported string escape '\\{escape}'"
-
-                index <- index + 2
+                match System.Text.Rune.DecodeFromUtf16(text.AsSpan(index, limit - index)) with
+                | System.Buffers.OperationStatus.Done, rune, consumed ->
+                    values.Add(uint64 rune.Value)
+                    index <- index + consumed
+                | _ -> problem <- Some "text is not valid Unicode"
 
         match problem with
-        | Some message -> Error(diagnostic "SEM209" tree token.Range message)
-        | None -> Ok(Encoding.UTF8.GetBytes(value.ToString()))
+        | Some message -> Error message
+        | None -> Ok(List.ofSeq values)
+
+    let private decodeString tree (token: Token) =
+        decodeScalars token.Text 1 (token.Text.Length - 1)
+        |> Result.map (fun values ->
+            let text = StringBuilder()
+
+            for value in values do
+                text.Append(System.Text.Rune(int value).ToString()) |> ignore
+
+            Encoding.UTF8.GetBytes(text.ToString()))
+        |> Result.mapError (fun message -> diagnostic "SEM209" tree token.Range $"string literal: {message}")
 
     // The driver supplies its selected type. Discovery keeps an unanchored
     // literal unresolved; only value binding applies the final I32 fallback.
     let integerLiteralType (builtins: BuiltinTypes) expected =
         expected
-        |> Option.filter (fun typeId ->
-            typeId = builtins.U8
-            || typeId = builtins.U16
-            || typeId = builtins.U32
-            || typeId = builtins.USize
-            || typeId = builtins.I64)
+        |> Option.filter (fun typeId -> (IntegerConversion.admitted builtins typeId).IsSome)
         |> Option.defaultValue builtins.I32
+
+    // i32 values keep their own constant form; every other signed width carries its
+    // value in an i64 constant and every unsigned width in a u64 constant. The type
+    // selects the width, and phase verifiers check the value against its range.
+    let signedConstant (builtins: BuiltinTypes) typeId (value: int64) =
+        if typeId = builtins.I32 then
+            BoundInt32Constant(int32 value)
+        else
+            BoundInt64Constant value
+
+    // The message names the expected type with its range and the literal as written.
+    let private outOfRange tree (token: Token) builtins typeId =
+        let expected =
+            match IntegerConversion.name builtins typeId, IntegerConversion.admitted builtins typeId with
+            | Some name, Some(bits, true) ->
+                $"{name} (-{bigint.Pow(2I, bits - 1)}..={bigint.Pow(2I, bits - 1) - 1I})"
+            | Some name, Some(bits, false) -> $"{name} (0..={bigint.Pow(2I, bits) - 1I})"
+            | _ -> "integer"
+
+        diagnostic "SEM006" tree token.Range $"integer literal {token.Text} is outside {expected}"
 
     let integerLiteral (builtins: BuiltinTypes) tree typeId (token: Token) =
         let typeId = integerLiteralType builtins (Some typeId)
 
-        if
-            typeId = builtins.U8
-            || typeId = builtins.U16
-            || typeId = builtins.U32
-            || typeId = builtins.USize
-        then
-            match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-            | true, value when
-                typeId = builtins.USize
-                || (typeId = builtins.U32 && value <= uint64 UInt32.MaxValue)
-                || (typeId = builtins.U16 && value <= uint64 UInt16.MaxValue)
-                || (typeId = builtins.U8 && value <= uint64 Byte.MaxValue)
-                ->
-                Ok
-                    { Kind = BoundUnsignedConstant value
-                      Type = typeId
-                      Origin = token.Range }
-            | _ ->
-                let name =
-                    if typeId = builtins.U8 then "u8"
-                    elif typeId = builtins.U16 then "u16"
-                    elif typeId = builtins.U32 then "u32"
-                    else "usize"
+        match IntegerLiteral.tryValue token.Text, IntegerConversion.admitted builtins typeId with
+        | Some value, Some(bits, false) when bits = 64 || value < (1UL <<< bits) ->
+            Ok
+                { Kind = BoundUnsignedConstant value
+                  Type = typeId
+                  Origin = token.Range }
+        | Some value, Some(bits, true) when value < (1UL <<< (bits - 1)) ->
+            Ok
+                { Kind = signedConstant builtins typeId (int64 value)
+                  Type = typeId
+                  Origin = token.Range }
+        | _ -> Error(outOfRange tree token builtins typeId)
 
-                Error(diagnostic "SEM006" tree token.Range $"integer literal is outside {name} range")
-        elif typeId = builtins.I64 then
-            match Int64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-            | true, value ->
-                Ok
-                    { Kind = BoundInt64Constant value
-                      Type = builtins.I64
-                      Origin = token.Range }
-            | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i64 range")
-        else
-            match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-            | true, value ->
-                Ok
-                    { Kind = BoundInt32Constant value
-                      Type = builtins.I32
-                      Origin = token.Range }
-            | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+    // A Rune literal `'A'` is one Unicode scalar value; a byte literal `b'A'` is one
+    // ASCII u8 and takes no \u escape.
+    let characterLiteral (builtins: BuiltinTypes) tree (token: Token) =
+        let isByte = token.Kind = ByteCharacter
+        let start = if isByte then 2 else 1
+        let problem message = Error(diagnostic "SEM209" tree token.Range message)
+
+        match decodeScalars token.Text start (token.Text.Length - 1) with
+        | Error message -> problem $"character literal: {message}"
+        | Ok [] -> problem "character literal is empty"
+        | Ok [ value ] when not isByte ->
+            Ok
+                { Kind = BoundUnsignedConstant value
+                  Type = builtins.Rune
+                  Origin = token.Range }
+        | Ok [ value ] when value <= 0x7FUL && not (token.Text.Contains @"\u") ->
+            Ok
+                { Kind = BoundUnsignedConstant value
+                  Type = builtins.U8
+                  Origin = token.Range }
+        | Ok [ _ ] -> problem "byte literal must be one ASCII character without a Unicode escape"
+        | Ok _ -> problem "character literal must contain exactly one Unicode scalar value"
 
     let stringLiteral (builtins: BuiltinTypes) tree expectedType (token: Token) =
         if expectedType |> Option.exists (fun typeId -> typeId <> builtins.StringView) then
@@ -122,23 +174,25 @@ module internal NumericBinding =
               Type = builtins.Bool
               Origin = token.Range }
 
+    // `-N` binds N at its magnitude, so the one magnitude past the signed maximum (the
+    // type's minimum) is decoded here instead of by integerLiteral.
     let minimumLiteral (builtins: BuiltinTypes) typeId operand =
-        match operand with
-        | IntegerExpression token ->
-            match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-            | true, 2147483648UL when typeId = builtins.I32 -> Some(BoundInt32Constant Int32.MinValue)
-            | true, 9223372036854775808UL when typeId = builtins.I64 -> Some(BoundInt64Constant Int64.MinValue)
+        match operand, IntegerConversion.admitted builtins typeId with
+        | IntegerExpression token, Some(bits, true) ->
+            match IntegerLiteral.tryValue token.Text with
+            | Some value when value = (1UL <<< (bits - 1)) ->
+                Some(signedConstant builtins typeId (if bits = 64 then Int64.MinValue else -(int64 value)))
             | _ -> None
         | _ -> None
 
     let negate (builtins: BuiltinTypes) tree range (operand: BoundExpression) =
-        if operand.Type = builtins.I32 || operand.Type = builtins.I64 then
+        match IntegerConversion.admitted builtins operand.Type with
+        | Some(_, true) ->
             Ok
                 { Kind = BoundUnary(BoundNegate, operand)
                   Type = operand.Type
                   Origin = range }
-        else
-            Error(diagnostic "SEM016" tree range "negation requires a signed integer")
+        | _ -> Error(diagnostic "SEM016" tree range "negation requires a signed integer")
 
     let isInteger (builtins: BuiltinTypes) typeId =
         (IntegerConversion.admitted builtins typeId).IsSome
@@ -245,7 +299,11 @@ module internal NumericBinding =
                 )
             | Some(BoundBitAnd | BoundBitOr | BoundBitXor as operation), _ ->
                 Ok(SameTypeOperation(operation, left, right))
-            | _, Some operation when isInteger builtins left.Type || left.Type = builtins.Bool ->
+            | _, Some operation when
+                isInteger builtins left.Type
+                || left.Type = builtins.Bool
+                || left.Type = builtins.Rune
+                ->
                 Ok(
                     CompletedBinary
                         { Kind = BoundBinary(left, operation, right)

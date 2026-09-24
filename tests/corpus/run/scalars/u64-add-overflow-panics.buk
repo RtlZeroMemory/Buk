@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 101
+// Adding one to the u64 maximum panics instead of wrapping.
+module Main;
+
+export func Main(): i32
+{
+    let value: u64 = 18446744073709551615;
+    let ignored = value + 1;
+    return 0;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @ 8:23
+// -32769 is one below the i16 minimum.
+module Main;
+
+export func Main(): i32
+{
+    let value: i16 = -32769;
+    return 42;
+}

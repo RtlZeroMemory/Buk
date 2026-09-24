@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM209 @ 8:23
+// A Rune literal holds exactly one scalar value.
+module Main;
+
+export func Main(): i32
+{
+    let value: Rune = 'ab';
+    return 42;
+}
