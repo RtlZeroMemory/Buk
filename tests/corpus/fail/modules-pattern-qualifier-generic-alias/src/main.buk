@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM052 @ 20:17
+// expect-error: SEM052 @ 21:17
+// expect-error: SEM070 @ 22:22
+// Main's own generic `Maybe`, its alias `Mine` of `Maybe[i32]` and its own `Pair[i32]` alias
+// `Local` are not Parts.Shapes's types, although they are spelled alike: a qualifier compares
+// the matched value's type identity, through generic templates and aliases.
+module Main;
+
+import Parts.Shapes.{MakeMaybe, MakePair};
+
+union Maybe[T] { Nothing, Just(T) }
+type Mine = Maybe[i32];
+struct Pair[T] { a: T; b: T; }
+type Local = Pair[i32];
+
+export func Main(): i32
+{
+    let maybe = MakeMaybe();
+    if maybe is Maybe.Just(value) { return value; }
+    if maybe is Mine.Just(again) { return again; }
+    if MakePair() is Local { a: 3, b: _ } { return 3; }
+    return 42;
+}

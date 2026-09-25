@@ -38,6 +38,16 @@ is actually used.
 - A retained session (used by a future daemon/LSP) calls `Invalidate` on file
   change. Tests show that a one-function edit recomputes only dependent queries.
 - Delete the duplicated drivers and the duplicated `MIR061` string handling.
+- One binding route for every service. `bukc build` and `bukc facts` resolve
+  imports through `DependencyImports` for every package (MODULES-NAMESPACE-001,
+  decision MN6). The other session services of a package without dependencies
+  (`emit`, `explain`, `unsafe-map`, the codegen-unit and MIR queries, semantic
+  documents) still bind through the session's route without an import provider
+  (`CompilerSession`'s `None` branch), so an unknown import path is SEM017 there
+  instead of the build's SEM211. Give every session the prepared-imports route,
+  delete that branch, and migrate the `ModulePackageTests` case "a dependency
+  import never makes another module's private declaration visible" to expect
+  SEM211.
 
 ## Acceptance
 

@@ -604,15 +604,16 @@ type BindingHirTests() =
         Assert.True(Helpers.bind text |> Result.isError)
 
     [<Fact; Trait("Category", "HIR")>]
-    member _.``duplicate Main is rejected at entry policy``() =
+    member _.``duplicate Main is one name bound twice before entry policy``() =
         let result =
             let context = Helpers.semanticContext ()
 
             Helpers.parse "module Main; export func Main(): i32 { return 1; } export func Main(): i32 { return 2; }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
 
-        Assert.True(Result.isError result)
+        match result with
+        | Error diagnostics -> Assert.Equal<string list>([ "SEM370" ], diagnostics |> List.map _.Id |> List.distinct)
+        | Ok _ -> failwith "two Main functions in one module must not bind"
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``HIR verifier rejects invalid types and calls``() =

@@ -7,8 +7,9 @@
 // binds the declaration it names by identity, a loaded but unimported declaration is not nameable
 // (SEM373) while its identity stays usable, pattern qualifiers compare type identity, same-named
 // declarations of two modules keep their own layouts, keys and conformances through source and
-// source-free consumers, the published host resolves imports exactly as a build does, and the
-// projected module list is verified.
+// source-free consumers, the published host resolves imports exactly as a build does, canonical
+// fixes pair same-named interfaces by module and candidate repairs bind through the imports, and
+// the projected module list is verified and part of the public contract.
 // Why and how:
 // Corpus package cases cover one package with lib/ dependencies only; these cases write their own
 // libraries under a fresh artifact root, build them through Service.build and run the executables,
@@ -75,6 +76,10 @@ type ModuleNamespaceTests() =
             diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = id),
             $"expected {id}, got %A{diagnostics |> List.map (fun diagnostic -> diagnostic.Id, diagnostic.Message)}"
         )
+
+    // The diagnostics are exactly `expected` (as a multiset of IDs).
+    static let onlyIds (expected: string list) (diagnostics: Diagnostic list) =
+        Assert.Equal<string list>(List.sort expected, diagnostics |> List.map _.Id |> List.sort)
 
     static let published (root: string) (name: string) (packages: (string * bool) list) (source: string) =
         Service.compilePublishedSourceFree
@@ -216,7 +221,7 @@ type ModuleNamespaceTests() =
             "lib"
             (library "lib" [])
             [ "lib.buk",
-              "module Lib;\n\nfunc Hidden(): i32\n{\n    return 7;\n}\n\nexport func UseHidden[T](value: T): i32\n{\n    return Hidden();\n}\n" ]
+              "module Lib;\n\nfunc Hidden(): i32\n{\n    return 7;\n}\n\nstruct Crate\n{\n    v: i32;\n}\n\nenum Tag\n{\n    One,\n    Two\n}\n\ninterface Hi\n{\n    func Get(self): i32;\n}\n\nconform Crate to Hi\n{\n    func Get(self): i32 { return self.v; }\n}\n\nfunc Read[W](item: W): i32 requires W: Hi\n{\n    return W.Get(item);\n}\n\nexport func UseHidden[T](value: T): i32\n{\n    let tag = Tag.One;\n    if tag is Tag.Two { return 0; }\n    return Hidden() + Read(Crate { v: 0 });\n}\n" ]
 
         let app name (body: string) (declarations: string) =
             package
@@ -239,6 +244,25 @@ type ModuleNamespaceTests() =
                 diagnostic.Id = "SEM373"
                 && diagnostic.Message.Contains "private or internal to package 'lib'"
         )
+
+        // Every kind the capsule reaches stays nameless: a private type, an enum case, an
+        // interface used as a bound, and a function used as a value. Each use reports SEM373
+        // once and nothing else.
+        let privateUse name (body: string) (declarations: string) =
+            let found = app name body declarations |> diagnostics
+            onlyIds [ "SEM373" ] found
+
+            Assert.Contains(found, fun diagnostic -> diagnostic.Message.Contains "private or internal to package 'lib'")
+
+        privateUse "leak-type" "    let crate = Crate { v: 15 };\n    return UseHidden[i32](1) + 35;" ""
+        privateUse "leak-enum" "    let tag = Tag.One;\n    return UseHidden[i32](1) + 35;" ""
+
+        privateUse
+            "leak-interface"
+            "    return UseHidden[i32](1) + 35;"
+            "\nfunc Bound[T](value: T): i32 requires T: Hi\n{\n    return 0;\n}\n"
+
+        privateUse "leak-value" "    let f = Hidden;\n    return UseHidden[i32](1) + 35;" ""
 
         // The identity stays usable: UseHidden[i32] runs Hidden, 7 + 35, and a local Hidden of the
         // same name is no conflict.
@@ -347,7 +371,7 @@ type ModuleNamespaceTests() =
             "mem"
             (library "mem" [])
             [ "mem.buk",
-              "module Mem;\n\nexport enum Kind\n{\n    First,\n    Second\n}\n\nexport func Classify(value: i32): Kind\n{\n    if value == 1 { return Kind.First; }\n    return Kind.Second;\n}\n\nexport struct Builder\n{\n    Total: i32;\n}\n\nexport func MakeBuilder(): Builder\n{\n    return Builder { Total: 1 };\n}\n" ]
+              "module Mem;\n\nexport enum Kind\n{\n    First,\n    Second\n}\n\nexport func Classify(value: i32): Kind\n{\n    if value == 1 { return Kind.First; }\n    return Kind.Second;\n}\n\nexport struct Builder\n{\n    Total: i32;\n}\n\nexport func MakeBuilder(): Builder\n{\n    return Builder { Total: 1 };\n}\n\nexport union Maybe[T] { Nothing, Just(T) }\n\nexport type IntMaybe = Maybe[i32];\n\nexport func MakeMaybe(): Maybe[i32]\n{\n    return .Just(20);\n}\n" ]
 
         let app name (source: string) =
             package root name (executable name [ "mem" ]) [ "main.buk", source ]
@@ -358,13 +382,20 @@ type ModuleNamespaceTests() =
             "own-kind"
             "module Main;\n\nimport Mem.{Classify};\n\nenum Kind\n{\n    Second,\n    First\n}\n\nexport func Main(): i32\n{\n    if Classify(1) is Kind.First { return 42; }\n    return 0;\n}\n"
         |> diagnostics
-        |> hasId "SEM052"
+        |> onlyIds [ "SEM052" ]
 
         app
             "own-builder"
             "module Main;\n\nimport Mem.{MakeBuilder};\n\nstruct Builder\n{\n    Total: i32;\n}\n\nexport func Main(): i32\n{\n    if MakeBuilder() is Builder { Total: 1 } { return 42; }\n    return 0;\n}\n"
         |> diagnostics
-        |> hasId "SEM070"
+        |> onlyIds [ "SEM070" ]
+
+        // Main's own generic Maybe and its alias of Maybe[i32] are not Mem's, although spelled alike.
+        app
+            "own-generic"
+            "module Main;\n\nimport Mem.{MakeMaybe};\n\nunion Maybe[T] { Nothing, Just(T) }\n\ntype Mine = Maybe[i32];\n\nexport func Main(): i32\n{\n    let maybe = MakeMaybe();\n    if maybe is Maybe.Just(value) { return value; }\n    if maybe is Mine.Just(again) { return again; }\n    return 42;\n}\n"
+        |> diagnostics
+        |> onlyIds [ "SEM052"; "SEM052" ]
 
         // A qualifier the module never imports is an unimported dependency name.
         app
@@ -377,6 +408,13 @@ type ModuleNamespaceTests() =
         app
             "imported-kind"
             "module Main;\n\nimport Mem.{Classify, Kind, MakeBuilder, Builder};\n\nexport func Main(): i32\n{\n    if Classify(1) is Kind.First and MakeBuilder() is Builder { Total: 1 } { return 42; }\n    return 0;\n}\n"
+        |> succeeds 42
+
+        // An imported generic type qualifies a value of its application, and an imported or local
+        // alias qualifies a value of its target: 20 + 2 + 20 through `is` and match arms.
+        app
+            "imported-generic"
+            "module Main;\n\nimport Mem.{Maybe, IntMaybe, MakeMaybe, Classify, Kind};\n\ntype K = Kind;\n\nexport func Main(): i32\n{\n    let maybe = MakeMaybe();\n    var total = 0;\n    if maybe is Maybe.Just(value) { total = total + value; }\n    if Classify(2) is K.Second { total = total + 2; }\n    let inner = match maybe\n    {\n        IntMaybe.Just(x) => x,\n        IntMaybe.Nothing => 0,\n    };\n    return total + inner;\n}\n"
         |> succeeds 42
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
@@ -496,7 +534,7 @@ type ModuleNamespaceTests() =
             (library "model" [])
             [ "a.buk", "module Model.A;\n\nexport func Seed(): i32\n{\n    return 40;\n}\n"
               "p.buk",
-              "module Model.P;\n\nfunc Hidden(): i32\n{\n    return 1;\n}\n\nexport func Seen(): i32\n{\n    return Hidden();\n}\n"
+              "module Model.P;\n\nfunc Hidden(): i32\n{\n    return 1;\n}\n\nexport func Seen(): i32\n{\n    return Hidden();\n}\n\nexport func Twice[T](value: T): i32\n{\n    return Hidden() * 2;\n}\n"
               // A module that exports nothing: its path still resolves (decision MN9).
               "q.buk", "module Model.Q;\n\ninternal func Quiet(): i32\n{\n    return 2;\n}\n" ]
 
@@ -564,6 +602,20 @@ type ModuleNamespaceTests() =
               "module Main;\n\nimport Model.Q.{Quiet};\n\nexport func Main(): i32\n{\n    return Quiet();\n}\n" ]
         |> hasId "SEM212"
 
+        // An import path no module has: SEM211 on both routes.
+        both
+            "unknown"
+            [ "main.buk",
+              "module Main;\n\nimport Model.Z.{Seed};\n\nexport func Main(): i32\n{\n    return Seed();\n}\n" ]
+        |> hasId "SEM211"
+
+        // A private declaration loaded only through Twice's capsule: SEM373 on both routes.
+        both
+            "loaded"
+            [ "main.buk",
+              "module Main;\n\nimport Model.P.{Twice};\n\nexport func Main(): i32\n{\n    return Twice[i32](1) + Hidden();\n}\n" ]
+        |> hasId "SEM373"
+
         // One name imported twice into one module, naming the member file.
         let twice =
             both
@@ -579,6 +631,60 @@ type ModuleNamespaceTests() =
                 && diagnostic.Message.Contains "src/main.buk"
                 && diagnostic.Message.Contains "src/other.buk"
         )
+
+    // Canonical fixes pair an interface's syntax with its bound declaration by module: two modules
+    // each declare `LegacyLens`, and each gets the relation fix for its own method.
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``canonical fixes pair same-named interfaces by module``() =
+        let root = Helpers.testArtifactRoot "namespace-canonical-fixes"
+
+        package
+            root
+            "app"
+            (executable "app" [])
+            [ "a.buk",
+              "module Parts.A;\n\ninterface LegacyLens\n{\n    func Shared(self): Self [borrows(result, self), backed_by(result, self)];\n}\n\ninternal func One(): i32\n{\n    return 1;\n}\n"
+              "main.buk",
+              "module Main;\n\nimport Parts.A.{One};\n\ninterface LegacyLens\n{\n    func Other(self): Self [borrows(result, self), backed_by(result, self)];\n}\n\nexport func Main(): i32\n{\n    return 41 + One();\n}\n" ]
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "app", "buk.toml"))
+            |> Helpers.get
+
+        let files =
+            report.Fixes
+            |> List.filter (fun fix -> fix.Id = "CAN007")
+            |> List.map (fun fix -> fix.File |> Option.map (fun file -> file.Replace('\\', '/')))
+            |> List.sort
+
+        Assert.Equal<string option list>([ Some "src/a.buk"; Some "src/main.buk" ], files)
+
+    // A candidate repair of a package with dependencies binds through the same import route as
+    // the package itself: the body-relation fix is proven only when the candidate still resolves
+    // `Seed` from its dependency.
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``candidate repairs of a package with dependencies bind through its imports``() =
+        let root = Helpers.testArtifactRoot "namespace-candidate"
+
+        package
+            root
+            "seedlib"
+            (library "seedlib" [])
+            [ "seed.buk", "module Seed;\n\nexport func Seed(): i32\n{\n    return 41;\n}\n" ]
+
+        package
+            root
+            "app"
+            (executable "app" [ "seedlib" ])
+            [ "main.buk",
+              "module Main;\n\nimport Seed.{Seed};\n\nfunc Lend(values: Span[i32]): Span[i32] [borrows(result, values), backed_by(result, values)]\n{\n    return values.Prefix(1);\n}\n\nexport func Main(): i32\n{\n    return Seed() + 1;\n}\n" ]
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "app", "buk.toml"))
+            |> Helpers.get
+
+        Assert.Empty(report.Diagnostics)
+        Assert.Contains(report.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN006")
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``an unimported name suggests the importable declaration among same-named ones``() =
@@ -668,3 +774,18 @@ type ModuleNamespaceTests() =
         match forged "foreign" [ ProjectionFixture.moduleKey; StableKey.create "other/core" |> Helpers.get ] with
         | Error(VerificationFailed message) -> Assert.StartsWith("BKI245", message)
         | other -> failwithf "a module list naming another package's module was admitted: %A" other
+
+        // A signed list that repeats a module is not canonical.
+        match forged "repeated" [ ProjectionFixture.moduleKey; ProjectionFixture.moduleKey ] with
+        | Error problem -> Assert.Contains("BKI161", $"%A{problem}")
+        | Ok _ -> failwith "a noncanonical module list was admitted"
+
+        // The list is part of the public contract: a module without exports added beside the same
+        // declarations changes the contract hash, because it changes which import paths resolve.
+        let contract name modules =
+            forged name modules |> Helpers.get |> Projection.publicContract
+
+        let extra = StableKey.create "model/extra" |> Helpers.get
+        let before = contract "contract-before" [ ProjectionFixture.moduleKey ]
+        Assert.Equal(before, contract "contract-same" [ ProjectionFixture.moduleKey ])
+        Assert.NotEqual(before, contract "contract-after" [ ProjectionFixture.moduleKey; extra ])

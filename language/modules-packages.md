@@ -69,7 +69,10 @@ package that must be added as a dependency; a declaration its package does not
 export can never be named. Pattern qualifiers (`value is Kind.Case`,
 `value is Point { ... }`) are source names like any other: the qualifier
 resolves in the pattern's module and must name the matched value's type by
-identity, never a same-spelled declaration of another module or package.
+identity, never a same-spelled declaration of another module or package. A
+generic type's name qualifies a value of any of its applications
+(`value is Maybe.Just(x)` for a `Maybe[i32]`), and a type alias qualifies a
+value of its target type (`value is K.Second` with `type K = Kind`).
 Values the compiler produces for a construct, such as the `Option` of a range
 iteration, have the canonical identity of that type, whatever the construct's
 module declares under the same name.

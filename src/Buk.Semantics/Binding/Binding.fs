@@ -883,7 +883,7 @@ module Binding =
 
                     // C symbols share one namespace, whichever modules declare them. A symbol is
                     // defined by at most one C export (two in one module are one name declared twice,
-                    // SEM003; in two modules, SEM372), and every extern or export naming it agrees on
+                    // SEM370 from ModuleScope; in two modules, SEM372), and every extern or export naming it agrees on
                     // its signature, calling convention and (between externs) native key.
                     let externHeaders =
                         headers
@@ -923,7 +923,7 @@ module Binding =
                            (firstModes, firstTypes, firstResult, firstConvention),
                            firstDependency) :: rest ->
                             // Two C exports of one symbol in one module are one name declared twice
-                            // (SEM003); in two modules they are two definitions of one symbol.
+                            // (SEM370); in two modules they are two definitions of one symbol.
                             let firstDefinition =
                                 declarations
                                 |> List.sortBy (fun (_, range: TextRange, _, _, _) -> range.Start)

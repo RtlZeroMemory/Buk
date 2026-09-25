@@ -1090,10 +1090,6 @@ module internal PackageCompilation =
                 prepareConsumerImports snapshot.Target imports
                 |> Result.map _.Prepared
                 |> Result.mapError sourceFreeFailure)
-            |> Result.mapError (function
-                | UserDiagnostics diagnostics ->
-                    UserDiagnostics(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics)
-                | failure -> failure)
         finally
             try
                 Directory.Delete(staging, true)

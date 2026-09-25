@@ -882,7 +882,8 @@ type ModulePackageTests() =
 
         let manifest = Path.Combine(root, "buk.toml")
 
-        // The session path (emit) binds without the build's import-stage checks. In Main the name
+        // The session path (emit) binds without the build's import-stage checks until
+        // QUERY-DRIVER-001 gives every session the build's import route (then SEM211). In Main the name
         // is its dependency import, which supplies nothing here: the use is unknown in Main's own
         // file, and never resolves to Parts.Local's private Max.
         match Service.emitHir manifest with
@@ -1012,6 +1013,43 @@ name = "{sdkName}"
     static member SiblingExternCases: obj array seq =
         [ [| box "Lib.Native"; box "SEM236" |]
           [| box "Lib.Native\", \"Main"; box "" |] ]
+
+    // An import problem is found before binding, so no missing authority explains it: `facts` and
+    // `build` report exactly the import diagnostic for a package whose requested RawFfi authority
+    // has no grant (decision MN6).
+    [<Fact; Trait("Category", "Native")>]
+    member _.``facts and build agree on an import problem of a package without its grant``() =
+        let target = Target.admittedHost () |> Helpers.get
+
+        let symbol, resultType, sdkName =
+            if OperatingSystem.IsWindows() then
+                "GetCurrentProcessId", "C.UInt", "Kernel32.lib"
+            else
+                "getpid", "i32", "c"
+
+        let root =
+            writePackage
+                "modules-ungranted-import"
+                (executable
+                 + $"[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n\n[native.system]\n\n[native.system.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.system.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n")
+                [ "src/main.buk",
+                  $"@link(system)\nmodule Main;\n\nimport Nope.{{X}};\n\nexport extern unsafe func {symbol}(): {resultType};\n\nexport func Main(): i32\n{{\n    return 42;\n}}\n" ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let built =
+            match Service.build manifest (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics diagnostics) -> diagnostics |> List.map _.Id
+            | other -> failwithf "expected the import diagnostic, got %A" other
+
+        let facts =
+            Service.semanticReport "check" manifest
+            |> Helpers.get
+            |> _.Diagnostics
+            |> List.map _.Id
+
+        Assert.Equal<string list>([ "SEM211" ], built)
+        Assert.Equal<string list>(built, facts)
 
     [<Theory; MemberData(nameof ModulePackageTests.SiblingExternCases); Trait("Category", "Native")>]
     member _.``a module importing another module's extern needs its own RawFfi authority``

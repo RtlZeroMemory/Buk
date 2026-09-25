@@ -4706,7 +4706,13 @@ module internal BodyBinding =
                                     token.Range
                                     $"no visible capture-free C export '{token.Text}' matches the callback type"
                             )
-                        | _ -> Error(diagnostic "SEM015" bodyTree token.Range $"unknown value '{token.Text}'")
+                        // A function name its module cannot see was rejected by the scope at this
+                        // position (SEM373, SEM364, ...); the use reports that problem once.
+                        | _ ->
+                            ModuleScope.reportedAt declarationState.Scope token.Range.Start
+                            |> Option.defaultWith (fun () ->
+                                diagnostic "SEM015" bodyTree token.Range $"unknown value '{token.Text}'")
+                            |> Error
                 | UnsafeExpression(reason, value, _) ->
                     match reason with
                     | None -> Error(diagnostic "SEM241" bodyTree range "unsafe requires a reason")

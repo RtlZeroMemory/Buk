@@ -470,10 +470,6 @@ module internal ModuleScope =
           Reported = Dictionary() },
         problems |> Seq.toList
 
-    /// True when member module `index` binds `name` through a dependency import.
-    let importsFromDependencyIn scope index (name: string) =
-        scope.DependencyImports[index].ContainsKey name
-
     // Why a loaded dependency declaration is not nameable in `current`, with what would make it so.
     let private notImported scope (current: ModuleSyntax) (name: string) =
         let loaded = Map.tryFind name scope.Imported.Loaded |> Option.defaultValue []

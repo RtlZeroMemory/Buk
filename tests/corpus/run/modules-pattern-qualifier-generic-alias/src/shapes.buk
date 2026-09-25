@@ -1,0 +1,32 @@
+module Parts.Shapes;
+
+internal union Maybe[T] { Nothing, Just(T) }
+
+internal enum Kind
+{
+    First,
+    Second
+}
+
+internal struct Pair[T]
+{
+    a: T;
+    b: T;
+}
+
+internal type IntMaybe = Maybe[i32];
+
+internal func MakeMaybe(): Maybe[i32]
+{
+    return .Just(5);
+}
+
+internal func MakeKind(): Kind
+{
+    return Kind.Second;
+}
+
+internal func MakePair(): Pair[i32]
+{
+    return Pair[i32] { a: 3, b: 4 };
+}

@@ -2,6 +2,10 @@
 // SemanticDocument and CompilerSession own editor snapshots and snapshot-scoped compiler queries.
 // What it does:
 // Version-checks document updates and coordinates binding, verified IR, emission and explanations.
+// ConsumerBinding binds and lowers one package against prepared dependency imports; both this
+// session and the source-free host compile through it. A session built with a dependency-import
+// provider resolves imports through DependencyImports (MD6), and Candidate sessions for canonical
+// fixes keep that provider.
 // Why and how:
 // Document mutation is locked; each session holds one immutable workspace snapshot and semantic
 // context while QueryExecutor owns caching, dependency tracking, cancellation and query limits.
@@ -206,45 +210,45 @@ type internal CompilerSession
                     let checkWork () =
                         queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
 
-                    let bound =
-                        match preparedImports.Force() with
-                        | None ->
-                            Binding.bindPackageModuleWithWork
-                                checkWork
-                                snapshot.Manifest.Name
-                                (FfiBindgen.authenticate snapshot)
-                                (FfiBindgen.authenticateTrusted snapshot)
-                                (FfiBindgen.authenticateCanonicalStd snapshot)
-                                semantics
-                                tree
-                            |> Ok
-                        | Some(Ok prepared) ->
-                            ConsumerBinding.bind
-                                checkWork
-                                prepared
-                                snapshot.Manifest.Name
-                                (FfiBindgen.authenticate snapshot)
-                                (FfiBindgen.authenticateTrusted snapshot)
-                                (FfiBindgen.authenticateCanonicalStd snapshot)
-                                tree
-                            |> Ok
-                        // Import resolution problems (SEM211, SEM212, ...) are this package's
-                        // source diagnostics, exactly as a build reports them.
-                        | Some(Error(UserDiagnostics diagnostics)) -> Ok(Error diagnostics)
-                        | Some(Error failure) -> Error failure
-
-                    match bound with
-                    | Error failure -> Error failure
                     // A package bound without authority it requested reports that gap instead.
-                    | Ok(Error diagnostics) ->
-                        Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
-                    | Ok(Ok module') ->
-                        TreatyVerifier.authenticateModule snapshot module'
-                        |> Result.map (fst >> Ok)
-                        |> Result.mapError (
-                            String.concat "; "
-                            >> fun message -> InfrastructureFailure("FFI treaty verification failed: " + message)
-                        )))
+                    let explained bound =
+                        match bound with
+                        | Error diagnostics ->
+                            Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
+                        | Ok module' ->
+                            TreatyVerifier.authenticateModule snapshot module'
+                            |> Result.map (fst >> Ok)
+                            |> Result.mapError (
+                                String.concat "; "
+                                >> fun message -> InfrastructureFailure("FFI treaty verification failed: " + message)
+                            )
+
+                    match preparedImports.Force() with
+                    | None ->
+                        Binding.bindPackageModuleWithWork
+                            checkWork
+                            snapshot.Manifest.Name
+                            (FfiBindgen.authenticate snapshot)
+                            (FfiBindgen.authenticateTrusted snapshot)
+                            (FfiBindgen.authenticateCanonicalStd snapshot)
+                            semantics
+                            tree
+                        |> explained
+                    | Some(Ok prepared) ->
+                        ConsumerBinding.bind
+                            checkWork
+                            prepared
+                            snapshot.Manifest.Name
+                            (FfiBindgen.authenticate snapshot)
+                            (FfiBindgen.authenticateTrusted snapshot)
+                            (FfiBindgen.authenticateCanonicalStd snapshot)
+                            tree
+                        |> explained
+                    // Import resolution problems (SEM211, SEM212, ...) are this package's source
+                    // diagnostics, reported exactly as a build reports them: no binding ran, so
+                    // no missing authority explains them.
+                    | Some(Error(UserDiagnostics diagnostics)) -> Ok(Error diagnostics)
+                    | Some(Error failure) -> Error failure))
             (function
              | Ok program -> ContentHash.ofString ("ok|" + ContentHash.value (StructuralFingerprint.ofValue program))
              | Error diagnostics ->

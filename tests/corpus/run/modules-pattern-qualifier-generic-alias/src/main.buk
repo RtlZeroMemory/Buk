@@ -1,0 +1,33 @@
+// corpus: run
+// Pattern qualifiers match by type identity, so a generic type's name qualifies a value of any
+// of its applications, and an alias qualifies a value of its target: Parts.Shapes's `Maybe`
+// qualifies its `Maybe[i32]`, as does its alias `IntMaybe`; Main's alias `K` qualifies
+// Parts.Shapes's `Kind`, and Main's alias `IntPair` qualifies `Pair[i32]`.
+module Main;
+
+import Parts.Shapes.{Maybe, Kind, Pair, IntMaybe, MakeMaybe, MakeKind, MakePair};
+
+type K = Kind;
+type IntPair = Pair[i32];
+
+export func Main(): i32
+{
+    var total = 0;
+    let maybe = MakeMaybe();
+    if maybe is Maybe.Just(value) { total = total + value; }
+    if maybe is IntMaybe.Just(again) { total = total + again; }
+    if MakeKind() is K.Second { total = total + 10; }
+    if MakePair() is Pair { a: 3, b: _ } { total = total + 10; }
+    if MakePair() is IntPair { a: _, b: 4 } { total = total + 2; }
+    let kind = match MakeKind()
+    {
+        Kind.First => 0,
+        Kind.Second => 5,
+    };
+    let inner = match maybe
+    {
+        Maybe.Just(x) => x,
+        Maybe.Nothing => 0,
+    };
+    return total + kind + inner;
+}

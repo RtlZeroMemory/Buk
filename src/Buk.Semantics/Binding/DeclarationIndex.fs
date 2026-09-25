@@ -6,8 +6,8 @@
 // Also admits module/inherent constant syntax in source order for later evaluation
 // and owns source application/template registration and completed function names.
 // Builds the per-member-module views of the type, alias, interface and function name tables
-// (ModuleScope), checks duplicates per (module, name) and narrows dependency-import conflicts
-// to the importing module.
+// through ModuleScope, which owns every top-level duplicate and import conflict (SEM370); this
+// file reports only member-level duplicates.
 // Why and how:
 // Identity-admitting operations advance SemanticContext at their original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
