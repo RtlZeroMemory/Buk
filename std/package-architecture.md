@@ -47,7 +47,16 @@ its declaration and API (SB1). Kernel never allocates and has no host
 capability: a materializing operation such as `Iterator.Collect` requires
 `C: FromIterator[Self.Item]`, and the destination type, declared in a later
 tier, owns the construction (SB2). Scalar conformance families are generated
-into the module `Std.Kernel.Scalars` from a checked-in generator (SB5).
+into the module `Std.Kernel.Scalars` from a checked-in generator (SB5). The
+module layout groups the package by concern:
+
+| Module | Owns |
+| --- | --- |
+| `Std.Kernel` | Declarations that the compiler authenticates by their canonical identity (see [compiler primitives](../status/compiler-primitives.json)), and the Iterator protocol together with the adapters its default bodies construct; they never move out of the root module |
+| `Std.Kernel.Scalars` | The generated Eq, Ord, From, TryFrom and C-bridge conformance families (`pwsh ./tools/buk.ps1 scalars -Apply` regenerates it from `tools/generate-scalars.ps1`) |
+| `Std.Kernel.Text` | Text-view comparison and the Unicode scalar values a Rune holds |
+| `Std.Kernel.Format` | Text output: `TextWriter`, `DisplayFormat`, `WriteRune`, the scalar Display conformances and the radix presentations |
+| `Std.Kernel.Functions` | Small generic and scalar helper functions |
 
 **Sys ABI base** (`Std.Sys.Win32`, `Std.Sys.Posix`) declares each foreign
 function once, with exact C types, together with the constants and layouts it
@@ -155,7 +164,7 @@ match it yet; each difference has an owning slice:
 | --- | --- |
 | No `Std.Sys.Win32`/`Std.Sys.Posix`; each `Std.Sys.*` package except Arguments declares its own externs, and all of them are exported | [STD-SYS-001](../roadmap/slices/STD-SYS-001.md) |
 | Platform, Sync, Thread and Runtime do not declare Memory; Platform's OsString and Path store `List[u16]` or `List[u8]` directly | [STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md) |
-| Kernel and Memory are single modules; scalar conformances are hand-written; Kernel's `Collect` names `List` | [STD-KERNEL-001](../roadmap/slices/STD-KERNEL-001.md) |
+| Kernel's `Collect` names `List`; `FromIterator` does not exist yet (it needs generic interfaces) | [STD-COLLECT-001](../roadmap/slices/STD-COLLECT-001.md), after [GENERIC-IFACE-001](../roadmap/slices/GENERIC-IFACE-001.md) |
 | StringView, Span and MutableSpan methods come from the compiler, and free text helpers stand in for methods | [DECL-VIEWS-001](../roadmap/slices/DECL-VIEWS-001.md) |
 | System, Arena and the allocator protocol are compiler-owned or absent | [ALLOC-PROTOCOL-001](../roadmap/slices/ALLOC-PROTOCOL-001.md), [SYSTEM-ALLOC-001](../roadmap/slices/SYSTEM-ALLOC-001.md), [ARENA-001](../roadmap/slices/ARENA-001.md) |
 | Container builtins (List, OwnedArray, Box, SmallList, Shared, Weak) | [DECL-CONTAINERS-001](../roadmap/slices/DECL-CONTAINERS-001.md), [MIGRATE-HEAP-001](../roadmap/slices/MIGRATE-HEAP-001.md), [MIGRATE-HEAP-002](../roadmap/slices/MIGRATE-HEAP-002.md) |

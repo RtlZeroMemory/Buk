@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (builtin identity, projection identity, binder dispatch) |
-| Depends on | DECL-VIEWS-001 (the declaration mechanism and ledger class); DEFAULT-WITNESS-IDENTITY-001 (lane order); STD-KERNEL-001 (SB2: Kernel's `Collect` must stop naming `List` before List is declared in Std.Memory; cross-lane, see the roadmap table) |
+| Depends on | DECL-VIEWS-001 (the declaration mechanism and ledger class); DEFAULT-WITNESS-IDENTITY-001 (lane order); STD-COLLECT-001 (SB2: Kernel's `Collect` must stop naming `List` before List is declared in Std.Memory; cross-lane, see the roadmap table) |
 | Unblocks | MIGRATE-HEAP-001, MIGRATE-HEAP-002 (the representation swap causes no API churn) |
 | Decisions | SB1, SB11, SB13, P5 |
 | Profile | stdlib-core |

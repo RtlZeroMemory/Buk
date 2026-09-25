@@ -548,11 +548,12 @@ type CompilerCliTests() =
     member _.``a package bound without its requested authority reports the grant command``() =
         let root, manifest = kernelApplication kernelMain
         let output = Path.Combine(Path.GetDirectoryName manifest, "out")
-        let kernelSource = Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
+        let kernelSources = Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel"))
 
         match Service.build manifest output with
-        | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
-            Assert.Equal(kernelSource, source.SourceFile)
+        | Error(PackageDiagnostics(sources, [ diagnostic ])) ->
+            // The package-level diagnostic carries every member source of the multi-module package.
+            Assert.Equal<string list>(kernelSources, sources |> List.map _.SourceFile |> List.sort)
             Assert.Equal("PRJ032", diagnostic.Id)
             Assert.Equal(Project, diagnostic.Category)
             Assert.Equal(None, diagnostic.Range)

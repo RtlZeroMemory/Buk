@@ -13,7 +13,7 @@
 ## Goal
 
 A real hash map written entirely in Buk on `RawStorage`. It replaces
-`StringMap` in `lib/Std.Memory/src/memory.buk`, which is a linear scan.
+`StringMap` in `lib/Std.Memory/src/collections.buk`, which is a linear scan.
 
 ## Scope
 
@@ -67,7 +67,7 @@ Native tests and corpus run cases.
 
 ## Adoption list
 
-- `StringMap` in `lib/Std.Memory/src/memory.buk` (linear scan): deleted here.
+- `StringMap` in `lib/Std.Memory/src/collections.buk` (linear scan): deleted here.
 
 ## Documents and ledgers to update
 

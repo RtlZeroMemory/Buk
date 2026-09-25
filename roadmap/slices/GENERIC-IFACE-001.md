@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (binding, HIR identity, MIR dispatch, projection) |
-| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (lane order; capsules reference conformances by owner); GENERIC-CATCH-ARGUMENT-001 (lane order: correctness first) |
+| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed; capsules reference conformances by owner); the correctness items before it in lane G (GENERIC-CATCH-ARGUMENT-001, GENERIC-CONFORMANCE-DEFAULT-001, UNSAFE-CAPSULE-CALL-001) and BKI-ENCODING-001 (lane order) |
 | Unblocks | STD-COLLECT-001 (`FromIterator[T]`, SB2), and through it DECL-CONTAINERS-001; any Std protocol parameterized by a type (`Formatter[T]`, `Hasher[T]`) |
 | Decisions | SB2, SK1, IG1–IG6, CP1, CP2, P5 |
 | Profile | stdlib-core |
