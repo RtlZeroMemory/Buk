@@ -216,7 +216,7 @@ type ClosureContextTests() =
         | Error problem ->
             Assert.Contains(
                 (if captures = "[resource]" then
-                     "HIR027 borrowed non-Copy parameter"
+                     "Look parameter ownership cannot be transferred"
                  else
                      "HIR046 MustDrop owner escapes a Panic edge"),
                 problem
