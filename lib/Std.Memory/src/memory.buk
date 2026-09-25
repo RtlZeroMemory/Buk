@@ -1,6 +1,6 @@
 module Std.Memory;
 
-import Std.Kernel.{Option, Rejected, TextContains, TextEquals, TextStartsWith, TextWriter};
+import Std.Kernel.{DisplayFormat, Option, Rejected, TextContains, TextEquals, TextStartsWith, TextWriter};
 
 const SingleAppendedByte: usize = 1;
 const SingleMapEntry: usize = 1;
@@ -122,6 +122,15 @@ conform StringBuilder to TextWriter
     func Write(change self, text: StringView) fails AllocError
     {
         self.Append(text);
+    }
+}
+
+// An owned String displays as its text: the generic shell hands its view to the writer.
+conform String to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        W.Write(change writer, self.AsView());
     }
 }
 

@@ -6,9 +6,9 @@
 | Minimum review tier | C (source-free instantiation, projection closure, MIR dispatch) |
 | Depends on | IFACE-GENERIC-002 |
 | Unblocks | INTERP-001 (`String.Format` formats through a private StringBuilder); the Std slices that add generic code under the capacity rule (SB15: STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001); Std generics built on private helpers (internal adapters behind opaque iterator results); removal of the workaround imports in IFACE-GENERIC-002's tests |
-| Decisions | CP1, CP2, SB15 |
+| Decisions | CP1, CP2, CP3 (split to BKI-ENCODING-001), CP4, CP5, CP6, SB15 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -156,6 +156,47 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
   normative sentence)
 - `compiler/projection-interface.md` (capsule sharing by owner)
 - `status/language-capabilities.json`
+
+## Outcome
+
+- **CP1 (consumer resolution).** Source-free selection is one route for source
+  and source-free consumers. It closes over every identity that the selected
+  contracts, conformances and capsules reach, across all dependencies, until a
+  round reaches nothing new (CP5). Each dependency contributes the conformances
+  whose interface and target are reached, or whose member is reached, and the
+  capsules of the reached generics it owns.
+- **CP2 (sharing by owner).**
+  - A bundle carries only its own package's capsules. An application of
+    another package's generic stays a row in the referencing capsule, and a
+    republished declaration of another package names no capsule.
+  - BKI243 refuses a foreign capsule claim at signing and at load (CP6).
+  - An inherited default of another package is reconstructed from the
+    conformance instead of being copied.
+  - Consumers load their whole dependency closure; transitive dependencies
+    serve no import path (CP4).
+- **Closure precision.**
+  - A capsule no longer admits imported conformances.
+  - It carries a private conformance only when it reaches both the interface
+    and the target, or when the interface is a sealed bound of its own
+    signature.
+  - Per-member type applications follow, because sibling conformances no
+    longer enter the closure.
+- **Encoding (CP3).** One canonical raw encoding with interned identities,
+  decided and split to [BKI-ENCODING-001](BKI-ENCODING-001.md) (W4).
+- **Found along the way.** Dependency declarations that no module imports are
+  still nameable when the selected closure loads them. This predates the slice
+  and is specified in [IMPORT-VISIBILITY-001](IMPORT-VISIBILITY-001.md).
+- **Adoption.**
+  - Std.Memory declares `conform String to DisplayFormat`.
+  - IFACE-GENERIC-002's test no longer imports `Show` or `Builder`.
+  - A generic that formats through a private StringBuilder is instantiated
+    without importing it.
+- **Measurements.**
+  - `Buk.Std.Platform.bki` shrinks from 468,201 to 116,793 bytes (it no longer
+    copies Kernel capsules).
+  - Strict numeric-policy session imports: 99,128,198 bytes (73.86% of the
+    134,217,728 limit) at 5cb0635, and CAPACITY_AFTER after this slice, with
+    String Display.
 
 ## Flagship use
 

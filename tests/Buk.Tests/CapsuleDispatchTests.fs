@@ -8,6 +8,8 @@
 // source path and the source-free path with the same imports.
 namespace Buk.Tests
 
+open System
+open System.Buffers.Binary
 open System.IO
 open System.Text
 open Buk.Base
@@ -112,6 +114,85 @@ module internal CapsuleChains =
 
     let assertBothPaths libraries consumer consumerDependencies bundles =
         assertBothPathsWith libraries consumer consumerDependencies [] bundles
+
+    let load output (package: string) =
+        Projection.openBundle (Path.Combine(output, package + ".bki"))
+        |> Result.bind (
+            Projection.authenticate
+                CompilationHost.localProjectionTrust
+                (StableKey.create package |> Helpers.get)
+                CompilationHost.projectionCohort
+        )
+        |> Result.bind Projection.verify
+
+    let capsules bundle =
+        Projection.declarations bundle
+        |> List.choose _.GenericCapsule
+        |> List.distinct
+        |> List.map (fun hash ->
+            Projection.loadGeneric hash CompilationHost.projectionCohort bundle
+            |> Helpers.get
+            |> Projection.capsuleFacts)
+
+    // Byte length of every section of a bundle, by section name.
+    let sectionLengths (path: string) =
+        let bytes = File.ReadAllBytes path
+        let count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8, 4))
+        let mutable cursor = 12
+
+        [ for _ in 1..count do
+              let nameLength =
+                  int (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor, 2)))
+
+              let name = Encoding.UTF8.GetString(bytes, cursor + 2, nameLength)
+              cursor <- cursor + 2 + nameLength + 8
+              let length = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(cursor, 4))
+              cursor <- cursor + 4 + 64
+              yield name, length ]
+        |> Map.ofList
+
+    // The encoded size of the capsule a declaration names.
+    let capsuleLength output package (declarationKey: StableKey) =
+        let bundle = load output package |> Helpers.get
+
+        let declaration =
+            Projection.declarations bundle
+            |> List.find (fun declaration -> declaration.DeclarationKey = declarationKey)
+
+        sectionLengths (Path.Combine(output, package + ".bki"))
+        |> Map.find ("generics/" + ContentHash.value declaration.GenericCapsule.Value)
+
+    // Rewrites one section with a same-length edit and re-signs the manifest,
+    // so only the semantic verifier can refuse the result.
+    let rewriteSigned (path: string) (section: string) (edit: string -> string) =
+        let oldHash, newHash =
+            ProjectionFixture.rewriteSection path section (fun bytes ->
+                let text = Encoding.UTF8.GetString bytes
+                let changed = edit text
+                Assert.NotEqual<string>(text, changed)
+                Encoding.UTF8.GetBytes changed)
+
+        ProjectionFixture.rewriteSection path "manifest" (fun bytes ->
+            let text = (Encoding.UTF8.GetString bytes).Replace(oldHash, newHash)
+            let marker = "signature\t"
+            let unsigned = text[.. text.IndexOf(marker, System.StringComparison.Ordinal) - 1]
+
+            unsigned
+            + marker
+            + ProjectionCodec.signature CompilationHost.localProjectionSigner unsigned
+            + "\n"
+            |> Encoding.UTF8.GetBytes)
+        |> ignore
+
+    let verifyCopy path package =
+        Projection.openBundle path
+        |> Result.bind (
+            Projection.authenticate
+                CompilationHost.localProjectionTrust
+                (StableKey.create package |> Helpers.get)
+                CompilationHost.projectionCohort
+        )
+        |> Result.bind Projection.verify
 
 [<Trait("Slice", "native")>]
 type CapsuleDispatchTests() =
@@ -255,4 +336,351 @@ type CapsuleDispatchTests() =
             [ "cpd-cflib"; "Std.Kernel" ]
             [ "Buk.Std.Kernel" ]
             [ "Buk.Std.Kernel", []; "cpd-cflib", [ "Name" ] ]
+        |> ignore
+
+    // Loading a transitive dependency confers no import path (CP4): a consumer
+    // that depends only on Mem instantiates Mem's generic, whose capsule
+    // references Kern's, but cannot import from Kern. Unqualified names of
+    // unimported dependency declarations are IMPORT-VISIBILITY-001's.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``transitive dependencies serve no import path``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-nkern"
+                  []
+                  "module Kern; export interface Sink { func Put(change self, value: i32); } export func Poke[W](change sink: W) requires W: Sink { W.Put(change sink, 5); }"
+              CapsuleChains.library
+                  "cpd-nmem"
+                  [ "cpd-nkern" ]
+                  "module Mem; import Kern.{Sink, Poke}; export struct Builder { Total: i32; } conform Builder to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export func Render2[T](value: T): i32 { var b = Builder { Total: 0 }; Poke(change b); return b.Total; }" ]
+
+        let rejected consumer (expected: string) =
+            let _, _, built = CapsuleChains.build libraries consumer [ "cpd-nmem" ] []
+
+            match built with
+            | Ok _ -> failwith $"a consumer without the import built: {consumer}"
+            | Error failure -> Assert.Contains(expected, sprintf "%A" failure)
+
+        rejected
+            "module Main; import Kern.{Poke}; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
+            "SEM211"
+
+        CapsuleChains.assertBothPaths
+            libraries
+            "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
+            [ "cpd-nmem" ]
+            [ "cpd-nkern", []; "cpd-nmem", [ "Render2" ] ]
+        |> ignore
+
+    // An exported generic bounded by a private interface is a sealed bound:
+    // the consumer instantiates it with a public type whose conformance is
+    // private, and that conformance travels with the capsule (CP5).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``sealed bounds instantiate with private conformances on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-sealed"
+                  []
+                  "module Sealed; interface Marker { func Mark(self): i32; } export struct Cell { V: i32; } conform Cell to Marker { func Mark(self): i32 { return self.V; } } export func Map[T](value: T): i32 requires T: Marker { return value.Mark() + 2; }" ]
+
+        let consumer =
+            "module Main; import Sealed.{Map, Cell}; export func Main(): i32 { return Map(Cell { V: 40 }); }"
+
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-sealed" ] [ "cpd-sealed", [ "Map"; "Cell" ] ]
+        |> ignore
+
+    // A dependent's bundle does not grow with its dependencies' capsule
+    // bodies (CP2): neither with a called generic's body nor with an inherited
+    // default's body.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``dependent bundles do not grow with their dependencies capsule bodies``() =
+        let sizes (padding: int) =
+            let statements = String.replicate padding "W.Put(change sink, 1); "
+            let totals = String.replicate padding "total = total + Tag { V: 1 }.V; "
+
+            let libraries =
+                [ CapsuleChains.library
+                      "cpd-gkern"
+                      []
+                      ("module Kern; export interface Sink { func Put(change self, value: i32); } export func Poke[W](change sink: W) requires W: Sink { "
+                       + statements
+                       + "W.Put(change sink, 5); } export struct Tag { V: i32; } export interface Score { func Base(self): i32; func Total(self): i32 { var total = 0; "
+                       + totals
+                       + "return total + self.Base(); } }")
+                  CapsuleChains.library
+                      "cpd-gmem"
+                      [ "cpd-gkern" ]
+                      "module Mem; import Kern.{Sink, Poke, Score}; export struct Builder { Total: i32; } conform Builder to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export struct Item { B: i32; } conform Item to Score { func Base(self): i32 { return self.B; } } export func Render2[T](value: T): i32 { var b = Builder { Total: 0 }; Poke(change b); return b.Total; } export func Run(): i32 { let i = Item { B: 1 }; return i.Total(); }" ]
+
+            // Render2 = padding + 5 and Run = padding + 1.
+            let consumer =
+                $"module Main; import Mem.{{Render2, Run}}; export func Main(): i32 {{ return Render2(4) + Run() - {2 * padding} + 36; }}"
+
+            let _, output =
+                CapsuleChains.assertBothPaths
+                    libraries
+                    consumer
+                    [ "cpd-gmem" ]
+                    [ "cpd-gkern", []; "cpd-gmem", [ "Render2"; "Run" ] ]
+
+            let mem = CapsuleChains.load output "cpd-gmem" |> Helpers.get
+
+            Assert.DoesNotContain(
+                CapsuleChains.capsules mem,
+                fun capsule ->
+                    capsule.Definitions
+                    |> List.exists (fun definition ->
+                        (StableKey.value definition.DefinitionKey).StartsWith("cpd-gkern/"))
+            )
+
+            FileInfo(Path.Combine(output, "cpd-gkern.bki")).Length,
+            FileInfo(Path.Combine(output, "cpd-gmem.bki")).Length
+
+        let smallKern, smallMem = sizes 1
+        let largeKern, largeMem = sizes 40
+        Assert.True(largeKern > smallKern + 2000L, $"producer {smallKern} -> {largeKern}")
+        Assert.Equal(smallMem, largeMem)
+
+    // With N public and N private conformances of one generic-method
+    // interface, a member capsule and a public generic's capsule keep their
+    // size whatever N is: the interface-and-target rule removes the N*K
+    // private-conformance growth (CP5).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``member capsules do not grow with sibling conformances``() =
+        let lengths count =
+            let siblings =
+                [ for index in 1..count ->
+                      $"export struct T{index} {{ V: i32; }} conform T{index} to Show {{ func Show[W](self, change sink: W) requires W: Sink {{ W.Put(change sink, self.V + {index}); }} }} struct P{index} {{ V: i32; }} conform P{index} to Show {{ func Show[W](self, change sink: W) requires W: Sink {{ W.Put(change sink, self.V * {index}); }} }} export func Use{index}(): i32 {{ var t = Tally {{ Total: 0 }}; P{index} {{ V: 1 }}.Show(change t); return t.Total; }}" ]
+                |> String.concat " "
+
+            let producer =
+                "module Wide; export interface Sink { func Put(change self, value: i32); } export interface Show { func Show[W](self, change sink: W) requires W: Sink; } export struct Tally { Total: i32; } conform Tally to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export struct Fixed { V: i32; } conform Fixed to Show { func Show[W](self, change sink: W) requires W: Sink { W.Put(change sink, self.V); } } export func Format[T, W](value: T, change sink: W) requires T: Show, W: Sink { value.Show(change sink); } "
+                + siblings
+
+            let consumer =
+                "module Main; import Wide.{Format, Fixed, Tally, Use1}; export func Main(): i32 { var tally = Tally { Total: 0 }; Format(Fixed { V: 40 }, change tally); return tally.Total + Use1() + 1; }"
+
+            let _, output =
+                CapsuleChains.assertBothPaths
+                    [ CapsuleChains.library "cpd-wide" [] producer ]
+                    consumer
+                    [ "cpd-wide" ]
+                    [ "cpd-wide", [ "Format"; "Fixed"; "Tally"; "Use1" ] ]
+
+            let bundle = CapsuleChains.load output "cpd-wide" |> Helpers.get
+
+            // A capsule carries only the private conformances whose target it reaches.
+            for capsule in CapsuleChains.capsules bundle do
+                Assert.True(capsule.PrivateConformances.Length <= 1, StableKey.value capsule.DefinitionKey)
+
+            let key suffix =
+                Projection.declarations bundle
+                |> List.find (fun declaration -> (StableKey.value declaration.DeclarationKey).EndsWith(suffix: string))
+                |> _.DeclarationKey
+
+            let fixedMember =
+                Projection.conformances bundle
+                |> List.find (fun conformance -> (StableKey.value conformance.TargetTypeKey).EndsWith("/type/Fixed"))
+                |> _.MemberBindings.Head.Target
+
+            CapsuleChains.capsuleLength output "cpd-wide" fixedMember,
+            CapsuleChains.capsuleLength output "cpd-wide" (key "/function/Format")
+
+        let smallMember, smallFormat = lengths 2
+        let largeMember, largeFormat = lengths 8
+        Assert.Equal(smallMember, largeMember)
+        Assert.Equal(smallFormat, largeFormat)
+
+    // A bundle whose declaration names another package's capsule is refused
+    // when it is signed and when it is loaded (BKI243).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``bundles refuse capsule claims for another package's declarations``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-hkern"
+                  []
+                  "module Kern; export interface Sink { func Put(change self, value: i32); } export func Poke[W](change sink: W) requires W: Sink { W.Put(change sink, 5); }"
+              CapsuleChains.library
+                  "cpd-hmem"
+                  [ "cpd-hkern" ]
+                  "module Mem; import Kern.{Sink, Poke}; export struct Builder { Total: i32; } conform Builder to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export func Render2[T](value: T): i32 { var b = Builder { Total: 0 }; Poke(change b); return b.Total; }" ]
+
+        let consumer =
+            "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
+
+        let root, output, built = CapsuleChains.build libraries consumer [ "cpd-hmem" ] []
+        built |> Helpers.get |> ignore
+        let kern = CapsuleChains.load output "cpd-hkern" |> Helpers.get
+
+        let poke =
+            Projection.declarations kern
+            |> List.find (fun declaration -> declaration.Name = "Poke")
+
+        let pokeCapsule =
+            Projection.loadGeneric poke.GenericCapsule.Value CompilationHost.projectionCohort kern
+            |> Helpers.get
+            |> Projection.capsuleFacts
+
+        // Signing: a forged Mem input that republishes Kern's Poke with its capsule.
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module Mem; export func Forty(): i32 { return 40; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let hir =
+            Hir.lower { Module = bound; Main = None }
+            |> Hir.verifyLibrary builtins
+            |> Helpers.get
+
+        let baseline =
+            Projection.projectModule
+                (StableKey.create "cpd-hmem" |> Helpers.get)
+                CompilationHost.projectionCohort
+                builtins
+                bound
+                hir
+                []
+                None
+                None
+            |> Helpers.get
+
+        let forged =
+            Projection.emit
+                CompilationHost.localProjectionSigner
+                (Path.Combine(root, "forged-capsule-claim.bki"))
+                { baseline with
+                    Declarations =
+                        baseline.Declarations
+                        @ (Projection.declarations kern
+                           |> List.filter (fun declaration -> declaration.Name = "Poke" || declaration.Name = "Sink"))
+                    Generics = baseline.Generics @ [ pokeCapsule ]
+                    Targets = [ Projection.targetOverlay (Target.admittedHost () |> Helpers.get).Triple 64 [] ] }
+
+        match forged with
+        | Error(VerificationFailed message) -> Assert.Contains("BKI243", message)
+        | other -> failwithf "a bundle claiming another package's capsule was signed: %A" other
+
+        // Loading: Kern's own bundle, re-signed after Poke's declaration is
+        // re-rooted into another package while it still names its capsule.
+        let claimed = Path.Combine(root, "claimed.bki")
+        File.Copy(Path.Combine(output, "cpd-hkern.bki"), claimed)
+
+        CapsuleChains.rewriteSigned claimed "declarations" (fun text -> text.Replace("cpd-hkern/", "cpd-hkerx/"))
+
+        match CapsuleChains.verifyCopy claimed "cpd-hkern" with
+        | Error(VerificationFailed message) -> Assert.Contains("BKI243", message)
+        | other -> failwithf "a signed foreign capsule claim was admitted: %A" other
+
+    // An inherited default of another package binds to an application whose
+    // key names [Self; interface arguments; associated types]. A signed bundle
+    // whose binding key names other arguments is refused on load (CP6).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``forged inherited default application keys are refused``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-fshape"
+                  []
+                  "module Shape; export interface Score { func Base(self): i32; func Total(self): i32 { return self.Base() + 15; } }"
+              CapsuleChains.library
+                  "cpd-fmid"
+                  [ "cpd-fshape" ]
+                  "module Mid; import Shape.{Score}; export struct Item { B: i32; } conform Item to Score { func Base(self): i32 { return self.B; } } export func Run(): i32 { let i = Item { B: 27 }; return i.Total(); }" ]
+
+        let root, output =
+            CapsuleChains.assertBothPaths
+                libraries
+                "module Main; import Mid.{Run}; export func Main(): i32 { return Run(); }"
+                [ "cpd-fmid" ]
+                [ "cpd-fshape", []; "cpd-fmid", [ "Run" ] ]
+
+        let mid = CapsuleChains.load output "cpd-fmid" |> Helpers.get
+
+        let target =
+            Projection.conformances mid
+            |> List.collect _.MemberBindings
+            |> List.map (_.Target >> StableKey.value)
+            |> List.find (fun target -> target.Contains("/application/"))
+
+        let applicationHash = target.Substring(target.LastIndexOf('/') + 1)
+        let forgedHash = String.replicate applicationHash.Length "0"
+        let forged = Path.Combine(root, "forged-default.bki")
+        File.Copy(Path.Combine(output, "cpd-fmid.bki"), forged)
+        CapsuleChains.rewriteSigned forged "conformances" (fun text -> text.Replace(applicationHash, forgedHash))
+
+        match CapsuleChains.verifyCopy forged "cpd-fmid" with
+        | Error(VerificationFailed message) -> Assert.Contains("invalid conformance member bindings", message)
+        | other -> failwithf "a forged inherited default application was admitted: %A" other
+
+    // A generic that formats through a private StringBuilder over Std.Memory:
+    // its consumer displays an owned String and a Kernel value through it
+    // without importing StringBuilder, DisplayFormat or TextWriter.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generics that format through a private StringBuilder need no consumer imports``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-describe"
+                  [ "Std.Kernel"; "Std.Memory" ]
+                  "module Describe; import Std.Kernel.{DisplayFormat}; import Std.Memory.{String, StringBuilder}; export func Describe[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat { var builder = StringBuilder.Create(0); value.Display(change builder); return builder.Build(); }" ]
+
+        let consumer =
+            "module Main; import Std.Memory.{String}; import Describe.{Describe}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); let text = Describe(owned); let number = Describe(37); if text.ByteLength() != 5 { return 2; } if number.ByteLength() != 2 { return 3; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+
+        CapsuleChains.assertBothPathsWith
+            libraries
+            consumer
+            [ "cpd-describe"; "Std.Kernel"; "Std.Memory" ]
+            [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+            [ "Buk.Std.Kernel", []
+              "Buk.Std.Memory", [ "String" ]
+              "cpd-describe", [ "Describe" ] ]
+        |> ignore
+
+    // A library republishes an imported generic-method interface whose method
+    // bound names another interface (`requires W: Sink`, `fails W.Error`). The
+    // republished interface carries the bound's interface (BKI201 before).
+    // The body-free intermediate's generic calls the slot with a writer of a
+    // third package; its slot application goes with the wiped template
+    // (MIR030 before).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``republished generic method bounds and body free intermediates instantiate on both paths``() =
+        let kern =
+            CapsuleChains.library
+                "cpd-bkern"
+                []
+                "module Kern; export enum Full { Overflow } export interface Sink { type Error; func Put(change self, value: i32) fails Self.Error; } export interface Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink; } conform i32 to Show { func Show[W](self, change sink: W) fails W.Error requires W: Sink { W.Put(change sink, self); } }"
+
+        let privateWriter =
+            [ kern
+              CapsuleChains.library
+                  "cpd-blib"
+                  [ "cpd-bkern" ]
+                  "module Lib; import Kern.{Full, Sink, Show}; struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } } export func Describe[T](value: T): i32 fails Full requires T: Show { var b = Builder { Total: 0 }; value.Show(change b); return b.Total; }" ]
+
+        CapsuleChains.assertBothPaths
+            privateWriter
+            "module Main; import Lib.{Describe}; export func Main(): i32 { let v = Describe(37) catch { _ => 1, }; return v + 5; }"
+            [ "cpd-bkern"; "cpd-blib" ]
+            [ "cpd-bkern", []; "cpd-blib", [ "Describe" ] ]
+        |> ignore
+
+        let thirdPackageWriter =
+            [ kern
+              CapsuleChains.library
+                  "cpd-bmem"
+                  [ "cpd-bkern" ]
+                  "module Mem; import Kern.{Full, Sink}; export struct Builder { Total: i32; } conform Builder to Sink { type Error = Full; func Put(change self, value: i32) fails Full { self.Total = self.Total + value; } }"
+              CapsuleChains.library
+                  "cpd-bfree"
+                  [ "cpd-bkern"; "cpd-bmem" ]
+                  "module Free; import Kern.{Full, Show}; import Mem.{Builder}; export func Describe[T](value: T, change b: Builder) fails Full requires T: Show { value.Show(change b); }" ]
+
+        CapsuleChains.assertBothPaths
+            thirdPackageWriter
+            "module Main; import Mem.{Builder}; import Free.{Describe}; export func Main(): i32 { var b = Builder { Total: 5 }; Describe(37, change b) catch { _ => panic, }; return b.Total; }"
+            [ "cpd-bkern"; "cpd-bmem"; "cpd-bfree" ]
+            [ "cpd-bkern", []; "cpd-bmem", [ "Builder" ]; "cpd-bfree", [ "Describe" ] ]
         |> ignore

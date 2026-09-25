@@ -69,10 +69,39 @@ package's bundle and is never republished, and a bundle whose public
 conformances belong to another package is refused both when it is signed and
 when it is loaded. Conformances that a package declares to public interfaces on
 compiler-owned primitive types remain public despite those types having no
-exported source declaration. A capsule's private closure does not copy the
-bundle's own public conformances when it merely reaches their interface; they
-are resolved through the bundle's conformance table. Exact member-owner and
-native-symbol verification still applies.
+exported source declaration.
+
+A capsule is shared by owner reference and never copied. A bundle carries only
+the capsules of generics its package declares. The owner of a member of a
+structural type application is the owner of the application's nominal
+template. An application of another package's generic stays an application row
+in the referencing capsule, and a republished declaration of another package
+names neither a capsule nor a native symbol. A bundle whose declaration names a
+capsule of another package is refused both when it is signed and when it is
+loaded (BKI243). A conformance that inherits another package's interface default
+binds the member to the default's application
+`[Self; interface arguments; associated types]`. That application key names its
+arguments exactly, so consumers and verifiers reconstruct the row from the
+conformance and the interface; a binding whose key does not match is refused. A
+consumer therefore loads its whole dependency closure. Loading a transitive
+dependency's bundle confers no names: an import path still resolves only among
+the package's own modules and its direct dependencies' exports (SEM211 is
+unchanged). The transitive bundle exists only to resolve owner-referenced
+capsules and conformances, and it is admitted with its own authority facts from
+the resolved graph.
+
+A capsule's private closure carries no public conformance of its bundle and no
+conformance of another package: consumers resolve those through the owning
+bundle's conformance table. A private conformance is carried when the closure
+reaches both its interface and its target, or when its interface bounds the
+capsule's own signature (the consumer may then instantiate the generic with any
+conformance of that interface). A member capsule therefore does not grow with
+the number of sibling conformances. Consumer selection closes over every
+identity the selected closures reach, across all dependencies, and admits each
+dependency conformance whose interface and target are reached or whose member is
+reached. Dispatch inside an imported generic never depends on the consumer's
+imports. Exact member-owner and native-symbol verification still applies to
+the package's own declarations.
 
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the

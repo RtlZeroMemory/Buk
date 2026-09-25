@@ -52,7 +52,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | S: standard library in Buk | [STD-KERNEL-001](roadmap/slices/STD-KERNEL-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [LOOP-LOAN-KILL-001](roadmap/slices/LOOP-LOAN-KILL-001.md) |
-| G: generics and iterator foundation | [CAPSULE-PRIVATE-DISPATCH-001](roadmap/slices/CAPSULE-PRIVATE-DISPATCH-001.md) |
+| G: generics and iterator foundation | [GENERIC-CATCH-ARGUMENT-001](roadmap/slices/GENERIC-CATCH-ARGUMENT-001.md) |
 | H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 

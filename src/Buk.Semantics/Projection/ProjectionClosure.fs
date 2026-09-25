@@ -1221,7 +1221,15 @@ module internal ProjectionClosure =
                                                    :: (method'.FailureType |> Option.toList)
                                                    @ (method'.DefaultImplementation |> Option.toList)
                                                    @ (method'.GenericParameters |> List.map snd)
-                                                   @ (method'.Parameters |> List.map _.TypeKey)))
+                                                   @ (method'.Parameters |> List.map _.TypeKey)
+                                                   // A method bound names its interface: a
+                                                   // republished interface carries the interfaces
+                                                   // its members' bounds name.
+                                                   @ (method'.Constraints
+                                                      |> List.collect (fun constraint' ->
+                                                          constraint'.SubjectTypeKey
+                                                          :: constraint'.InterfaceKey
+                                                          :: constraint'.ArgumentTypeKeys))))
 
                                     let publicTypeReferences = HashSet<StableKey>()
                                     let pendingPublicTypes = Queue<StableKey>()
@@ -1636,6 +1644,7 @@ module internal ProjectionClosure =
                                                 definition.DefinitionKey = capsule.DefinitionKey)
                                             |> List.collect _.Constraints
                                             |> List.map _.InterfaceKey
+                                            |> List.filter (publicKeys.Contains >> not)
                                             |> Set.ofList
 
                                         let admissibleConformancesByKey =
@@ -1730,10 +1739,11 @@ module internal ProjectionClosure =
 
                                             // A private conformance is carried when the closure reaches
                                             // both its interface and its target: only then can an
-                                            // instantiation inside the closure dispatch on it. A bound of
-                                            // the capsule's own signature lets the consumer instantiate
-                                            // it with any conformance of that interface, so those are
-                                            // carried when the interface is reached. A public
+                                            // instantiation inside the closure dispatch on it. A sealed
+                                            // bound (a private interface bounding the capsule's own
+                                            // signature) lets the consumer instantiate it with any
+                                            // conformance of that interface, so those are carried when
+                                            // the interface is reached. A public
                                             // conformance of this bundle is resolved through the
                                             // bundle's conformance table and another package's
                                             // conformance through its owner's (decision CP1), so

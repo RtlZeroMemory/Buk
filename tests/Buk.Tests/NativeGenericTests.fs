@@ -1413,7 +1413,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         // Sum = 3 + 1 + 1; Two = 8; Three = 3; 10; Text = 2 + 7; total 35.
         let consumer =
-            "module Main; import Kern.{Show, Two, Three}; import Mem.{Render, Sum, Text, Builder}; export func Main(): i32 { return Sum() + Render(Two { V: 4 }) + Render(Three { V: 1 }) + Render(10) + Render(Text { V: 2 }) + 7; }"
+            "module Main; import Kern.{Two, Three}; import Mem.{Render, Sum, Text}; export func Main(): i32 { return Sum() + Render(Two { V: 4 }) + Render(Three { V: 1 }) + Render(10) + Render(Text { V: 2 }) + 7; }"
 
         let root = Helpers.tempSourcePackage consumer
         let producerRoot = Path.Combine(root, "kern")
@@ -1571,10 +1571,10 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "iface-kern" |> Helpers.get,
                   Path.Combine(output, "iface-kern.bki"),
-                  [ "Show"; "Two"; "Three" ]
+                  [ "Two"; "Three" ]
                   StableKey.create "iface-mem" |> Helpers.get,
                   Path.Combine(output, "iface-mem.bki"),
-                  [ "Render"; "Sum"; "Text"; "Builder" ] ]
+                  [ "Render"; "Sum"; "Text" ] ]
             |> Helpers.get
 
         let executable =

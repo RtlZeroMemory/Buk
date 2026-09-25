@@ -954,6 +954,12 @@ module internal MirTransforms =
                              |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))) ]
                 |> Set.ofList
 
+            let interfaceSlots =
+                generic.Interfaces
+                |> List.collect _.Methods
+                |> List.map _.FunctionId
+                |> Set.ofList
+
             let dispatchApplicationTemplates =
                 (generic.Interfaces |> List.collect _.Methods |> List.map _.FunctionId)
                 @ (generic.Conformances
@@ -1619,11 +1625,15 @@ module internal MirTransforms =
                                 || retainedMetadataTypes.Contains application.TypeId
                                 || liveTypeIds.Contains application.TypeId)
                     FunctionTemplates = []
+                    // A body-free package keeps no interfaces, so an interface slot's
+                    // application requested only inside a wiped template has no slot left
+                    // to dispatch through and is dropped with it.
                     FunctionApplications =
                         generic.FunctionApplications
                         |> List.filter (fun application ->
                             (application.Concrete
-                             && dispatchApplicationTemplates.Contains application.TemplateFunctionId)
+                             && dispatchApplicationTemplates.Contains application.TemplateFunctionId
+                             && not (noCode && interfaceSlots.Contains application.TemplateFunctionId))
                             || (conformances
                                 |> List.exists (fun conformance ->
                                     conformance.MethodBindings

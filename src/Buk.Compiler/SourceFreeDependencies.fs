@@ -809,6 +809,9 @@ module internal SourceFreeDependencies =
                                        method'.ResultType :: (method'.FailureType |> Option.toList)
                                        @ (method'.DefaultImplementation |> Option.toList)
                                        @ (method'.Parameters |> List.map _.TypeKey)
+                                       @ (method'.Constraints
+                                          |> List.collect (fun constraint' ->
+                                              constraint'.InterfaceKey :: constraint'.ArgumentTypeKeys))
                                        @ (method'.TakeFailureDispositions
                                           |> List.collect (fun (_, dispositions) ->
                                               dispositions
@@ -840,10 +843,17 @@ module internal SourceFreeDependencies =
                     let targetKeys =
                         conformance.TargetTypeKey :: declarationKeys conformance.TargetTypeKey
 
+                    // A builtin head is in every consumer's scope, so any reached
+                    // interface may be instantiated with it.
+                    let targetReached =
+                        targetKeys |> List.exists reached.Contains
+                        || BuiltinTypeIdentity.tryParseStableKey (StableKey.value conformance.TargetTypeKey)
+                           |> Option.isSome
+
                     (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
-                    || (reached.Contains conformance.InterfaceKey
-                        && targetKeys |> List.exists reached.Contains)
+                    || (reached.Contains conformance.InterfaceKey && targetReached)
+                    || conformance.MemberBindings |> List.exists (_.Target >> reached.Contains)
                     || conformance.MemberBindings
                        |> List.exists (fun { Slot = contract; Target = bound } ->
                            required.Contains contract || required.Contains bound))
@@ -1279,7 +1289,12 @@ module internal SourceFreeDependencies =
                                                   :: ((method'.FailureType |> Option.toList)
                                                       @ (method'.DefaultImplementation |> Option.toList)
                                                       @ (method'.GenericParameters |> List.map snd)
-                                                      @ (method'.Parameters |> List.map _.TypeKey))) ]
+                                                      @ (method'.Parameters |> List.map _.TypeKey)
+                                                      @ (method'.Constraints
+                                                         |> List.collect (fun constraint' ->
+                                                             constraint'.SubjectTypeKey
+                                                             :: constraint'.InterfaceKey
+                                                             :: constraint'.ArgumentTypeKeys)))) ]
 
                                 let applicationsByType =
                                     allTypeApplications

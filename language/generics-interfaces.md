@@ -329,6 +329,18 @@ within one package. No negative/open-ended constraint search proves separation.
 A conformance is published only in its declaring package's interface artifact;
 a package that imports it reaches it through that dependency and never
 republishes it, including conformances whose head is a builtin type.
+Instantiating an imported generic never requires the consumer to import types,
+interfaces or conformances that appear only in the generic's private closure.
+Every interface dispatch in the generic's body resolves to a conformance that
+the generic's executable closure carries or references through its owner
+package; the consumer's import scope plays no part. Visibility governs source
+names, not instantiation: a closure-only type stays unnameable in the
+consumer's source. An exported generic bounded by a module-private interface
+is a sealed bound: consumers cannot name the interface, yet they instantiate the
+generic with any type that conforms to it, because those conformances travel
+with the generic's executable closure. A generic body is published once, by the
+package that declares it; dependents reference it through that package and
+never copy it.
 Source-free imports authenticate package/head/interface identities, closed
 dependencies and specialization records, and reject conflicting artifacts
 without rediscovering implementations. This consolidates existing law; broader

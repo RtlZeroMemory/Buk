@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-exit: 42
+// expect-stdout: owned é|owned é|[owned é]
+// expect-stdout:
+// An owned String is a DisplayFormat: it displays its text through the same generic
+// route as the Kernel text values, to the console and into a StringBuilder that is
+// then written out.
+module Main;
+
+import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Memory.{String, StringBuilder};
+import Std.Platform.{ConsoleError, Output};
+
+func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat
+{
+    value.Display(change output);
+    WriteRune(change output, separator);
+}
+
+func Bracketed[T, W](change writer: W, value: T) fails W.Error requires T: DisplayFormat, W: TextWriter
+{
+    W.Write(change writer, "[");
+    value.Display(change writer);
+    W.Write(change writer, "]");
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let text = String.ToOwned("owned é");
+    var output = Output.Standard;
+    Item(change output, text.AsView(), '|') catch { _ => panic, };
+    Item(change output, text, '|') catch { _ => panic, };
+    var builder = StringBuilder.Create(0);
+    Bracketed(change builder, text);
+    let built = builder.Build();
+    Item(change output, built, '\n') catch { _ => panic, };
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 1, };
+}
