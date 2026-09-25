@@ -204,7 +204,7 @@ the affected specs together.
 | HASH-001 | SCALAR-001 (landed), DERIVE-001 |
 | RAWSTORAGE-001 | SCALAR-001 (landed) |
 | HASHMAP-001 | HASH-001, DERIVE-001 (RAWSTORAGE-001 is earlier in lane S) |
-| PARSE-001 | SCALAR-PATTERN-001 (landed; byte and Rune literal patterns); IMPORTED-STATIC-MEMBER-001 (`<int>.Parse` is a static member reached across packages) |
+| PARSE-001 | SCALAR-PATTERN-001 (landed; byte and Rune literal patterns); IMPORTED-STATIC-MEMBER-001 (landed in lane L1 by MEMBER-RESOLUTION-001); MEMBER-RESOLUTION-002 (`<int>.Parse` is a builtin-head conformance member, reached across packages without importing its interface only with on-demand admission, MR5) |
 | PARSE-001 float half | FLOAT-001 |
 | ARENA-001 | ALLOC-PROTOCOL-001 (Arena is an ordinary conformance of the Kernel `Allocator` protocol) |
 | MIGRATE-HEAP-001 | DECL-CONTAINERS-001 (declare first); RELATION-SOURCE-001 (builtin relation facts in source); NIGHTLY-001 (performance infrastructure for the parity gates) |
