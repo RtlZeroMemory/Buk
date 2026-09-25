@@ -168,6 +168,23 @@ type CompilerCliTests() =
     member _.``every accepted command form parses independent of flag order``(arguments: string, expected: string) =
         Assert.Equal(expected, describe (arguments.Split '|'))
 
+    // A reaped Linux child has no readable processor time: ChildProcess reports None there
+    // instead of throwing (every `bukc authority grant` in the Linux lane crashed with exit
+    // 139 before), and Windows still observes it through the open handle.
+    [<Fact>]
+    member _.``a tool run returns its exit code and optional processor time on every host``() =
+        let start =
+            if OperatingSystem.IsWindows() then
+                ProcessStartInfo("cmd.exe", "/c exit 3")
+            else
+                ProcessStartInfo("/bin/sh", "-c \"exit 3\"")
+
+        let captured = ChildProcess.run start
+        Assert.Equal(3, captured.ExitCode)
+
+        if OperatingSystem.IsWindows() then
+            Assert.True(captured.ProcessorTime.IsSome)
+
     [<Theory; Trait("Category", "NativeSpine")>]
     [<InlineData("", "usage: missing command")>]
     [<InlineData("frob|m", "usage: unknown command 'frob'")>]

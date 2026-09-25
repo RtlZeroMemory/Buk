@@ -79,6 +79,10 @@ The flagship reads its input from standard input when no file is given.
 - bsum reads standard input for `-` and when no input is named (decision SI4).
 - Structural tuples project under one package-independent identity (decision
   SI6); without it a consumer of Std.IO and Std.IO.Buffered failed BKI217.
+- Pre-existing defect fixed in-slice: the Linux lane was broken on main, since
+  every `bukc authority grant` in the container crashed with exit 139 reading
+  an exited child's processor time (`ChildProcess.run`). The processor time is
+  now optional and absent where the platform cannot report it after exit.
 - Bugs found and filed: [SPLIT-RELATION-001](SPLIT-RELATION-001.md),
   [OWNER-REPLACE-001](OWNER-REPLACE-001.md), [VIEW-WRITE-001](VIEW-WRITE-001.md),
   [LOOP-CATCH-LOAN-001](LOOP-CATCH-LOAN-001.md) (lane C) and
