@@ -2,8 +2,9 @@
 // NativeSupport owns published-consumer linking, Windows native probe compilation and
 // launching a native executable without a standard-input handle.
 // What it does:
-// Links a Buk object with extra native objects, compiles clang/llvm-lib probes, and
-// starts a child whose standard input is closed (POSIX `<&-`, Windows a NULL handle).
+// Links a Buk object with extra native objects, compiles clang/llvm-lib probes, starts a
+// child whose standard input is closed (POSIX `<&-`, Windows a NULL handle), and runs one
+// through the host shell with a single redirection (write-only or directory stdin).
 // Why and how:
 // Native execution tests share this host-side machinery; keeping it out of any one
 // test class lets those classes run as separate xUnit collections without copying
@@ -97,7 +98,11 @@ module internal NativeSupport =
                 start
 
         use child = Process.Start start
-        child.WaitForExit()
+
+        if not (child.WaitForExit(TimeSpan.FromMinutes 2.0)) then
+            child.Kill true
+            failwith $"{executable} did not exit within two minutes with {redirection}"
+
         child.ExitCode
 
     // Runs an argument-free executable with its standard input closed and returns
