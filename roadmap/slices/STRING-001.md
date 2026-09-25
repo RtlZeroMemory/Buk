@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | STD-KERNEL-001 (lane order); DECL-VIEWS-001 (StringView methods are declared in Kernel); SCALAR-PATTERN-001 (Rune patterns for iteration); CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15). The cross-lane items are in the roadmap table. |
+| Depends on | STD-KERNEL-001 (lane order); DECL-VIEWS-001 (StringView methods are declared in Kernel); SCALAR-PATTERN-001 (Rune patterns for iteration); CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15). The cross-lane items are in the roadmap table. |
 | Unblocks | FLAGSHIP-001 text processing, JSON, PARSE-001 inputs |
 | Decisions | P2, P5, SB1, SB15 |
 | Profile | stdlib-core |

@@ -23,7 +23,11 @@ Qualification reuses the actual dependency compiler, authenticated imports and
 normal binding/Meta/HIR/MIR/projection/codegen owners. It emits temporary objects
 and library contracts, stopping before executable-entry selection, linking or
 execution. MIR work and imported BKI bytes accumulate across the entire request,
-including all package/target checks. Capacity and cancellation retain typed
+including all package/target checks. Imported bytes count each distinct bundle
+admission once per request, because the session admits a bundle once and every
+later consumer or replayed library trace reuses that admission. `MaxImportedBytes`
+therefore bounds the distinct bundle bytes the session decodes, verifies and
+retains, not the number of qualifications that import them. Capacity and cancellation retain typed
 failures. Native byte/entry/depth limits remain per loader invocation; the
 reported counters do not measure total compiler work, memory or general binder
 recursion. Cross-target compilation is not target execution evidence.
@@ -127,7 +131,9 @@ or decoding through `QueryExecutor.ChargeWork`. `MaxImportedBytes` defaults to
 134,217,728; `RequestWork["imported-bytes"]` records charged encoded relation bytes,
 including refused work. Retained hits perform no load and incur no charge.
 `BeginRequest` and `Release` reset these work counters with the other request state.
-Other import sections and initial artifact loading are outside this policy route.
+Other import sections are outside this policy route. Initial artifact admission
+is charged separately, once per distinct admission, by aggregate sessions such as
+the numeric policy.
 
 `entryTypecheckRequest` accepts `QueryLimits.MaxSyntaxCharacters` (default
 4,194,304 UTF-16 code units per entry source). The parse query checks this policy

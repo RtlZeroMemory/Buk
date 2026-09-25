@@ -63,8 +63,7 @@ Corpus run cases with `expect-stdout` under `tests/corpus/run/text/`.
 
 Record numeric-policy session imports before and after. If the slice would take
 the session above 85% of the import limit, it stops and waits for the capacity
-rule's prerequisites (CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of
-COMPILER-CACHE-001). Debug conformances follow SB15's thin-shell structure.
+rule's prerequisites (CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001, landed). Debug conformances follow SB15's thin-shell structure.
 
 ## Documents and ledgers to update
 

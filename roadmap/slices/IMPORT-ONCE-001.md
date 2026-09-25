@@ -47,13 +47,20 @@ wait on this part under the capacity rule (SB15).
   verification observed.
 - **Admission identity (CC1).** `Projection.admissionIdentity` hashes exactly
   what admission reads: the image bytes, the trust key (authority and
-  public-key hash), the expected package and the cohort. The compiler build is
+  public-key hash), the expected package and the cohort. This is structural:
+  `admit` and `admissionIdentity` both take one opaque `AdmissionInputs` value
+  and read nothing else, so a later input to admission has to become a field
+  of that value and therefore of the key. The compiler build is
   fixed within the process, and the table never outlives its session.
   Authority, target and profile are consumer-side facts. Each consumer applies
   them to its own handle: authenticated canonical type keys, raw FFI, trusted
   and canonical-Std checks in its compilation, and the memo key's authority
   scope for the library it compiles. They therefore never enter the shared
-  value.
+  value. Target has a consumer-side check: `loadTarget` rejects an overlay
+  whose triple differs from the consumer's (BKI501), and it runs on the
+  consumer's own handle. No consumer-side check reads a dependency bundle's
+  profile: the bundle records none, and the library memo key separates
+  profiles (`profile` and `root-profile`).
 - **Session owner.** `ImportAdmission` (new, `src/Buk.Compiler/ImportAdmission.fs`)
   holds one table per `CompilationWork`. `SourceFreeDependencies.loadLibraryDependency`
   is the single library-import route: producer verification, dependency
@@ -111,16 +118,19 @@ OS file cache and JIT warmth.
   served from the shared admission, and nothing is retained.
 - Concurrent consumers of one session share one admission and keep separate
   handles and observation sets.
+- A consumer for another target that reuses a shared admission is still
+  refused the other target's overlay (BKI501), exactly as without sharing.
 - An ungranted root in the same session as a granted one still gets PRJ032.
 - Replayed and recomputed distinct charges agree from any starting request,
   and a latched capacity crossing is still reported.
 
 ## Tests
 
-- `tests/Buk.Tests/ImportAdmissionTests.fs` (7): sharing and per-consumer
+- `tests/Buk.Tests/ImportAdmissionTests.fs` (8): sharing and per-consumer
   handles, bytes changed after admission, trust/package/cohort separation and
-  forged bundles, concurrent consumers, distinct charging, the numeric-policy
-  session end to end, authority isolation in a shared session.
+  forged bundles, target isolation on a shared admission, concurrent
+  consumers, distinct charging, the numeric-policy session end to end, and
+  authority isolation in a shared session.
 - `tests/Buk.Tests/QueryTests.fs` (1 new): distinct request work under charge,
   replay, per-limit identity, new requests, capacity latching and negative
   amounts.

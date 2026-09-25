@@ -4,9 +4,9 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (projection trust) |
-| Depends on | the in-process library memo from the 2026-09-24 reconciliation |
-| Unblocks | part 1: the Std slices that add generic code (capacity rule, SB15); fast CLI builds, a warm compiler daemon later, DIST-001 (source-free distribution, formerly "D10"; reuses the trust model) |
-| Decisions | P2, SB15 |
+| Depends on | IMPORT-ONCE-001 (lane C, landed); the in-process library memo from the 2026-09-24 reconciliation |
+| Unblocks | fast CLI builds, a warm compiler daemon later, DIST-001 (source-free distribution, formerly "D10"; reuses the trust model) |
+| Decisions | P2; CC1–CC3 (from IMPORT-ONCE-001) |
 | Profile | stdlib-core |
 | Status | queued (design gate on trust) |
 
@@ -23,20 +23,20 @@ from `ProjectionAuthority.createEphemeral` in `src/Buk.Compiler/CompilationHost.
 no `.bki` can be reused across processes. Every build recompiles, signs, decodes
 and re-verifies all of Std.
 
-## Parts and order
+## Relation to IMPORT-ONCE-001
 
-This slice lands in two parts; part 1 may land alone under W4.
+Part 1 of this slice ("Import once") landed separately as
+[IMPORT-ONCE-001](IMPORT-ONCE-001.md). A session now admits each imported
+bundle once (CC1–CC3), which moved the numeric-policy session imports from
+73.86% to 9.76% of the limit. What remains here is the persistent cache. It
+reuses the admission identity (image bytes, trust key, package, cohort) for its
+load-time admission. It does not change the session accounting: a cache hit
+still charges each distinct admission once.
 
-1. **Import once (first).** The numeric-policy qualification session, and any
-   other session that compiles several packages against the same dependencies,
-   decodes and admits each imported bundle once and shares it. Today every KB of
-   Kernel.bki costs about 80–90 KB of session imports across 38 qualifications
-   (TEXT-001 measurements). The Std slices that add generic code wait for this
-   part (capacity rule, SB15; see the roadmap's cross-lane table). Acceptance:
-   the session's imported bytes grow with the number of distinct bundles, not
-   with the number of qualifications, and the numbers before and after are
-   recorded.
-2. **Persistent cache** (the rest of this spec).
+Measured at IMPORT-ONCE-001 on this machine under load: `bukc build
+dogfood/bsum/buk.toml` takes 22–26 s, with `compile-dependencies` at 19–21 s.
+That dependency compilation is what this slice removes; the target is under
+5 s warm.
 
 ## Design gate (48-hour default)
 
