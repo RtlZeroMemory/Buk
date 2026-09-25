@@ -41,6 +41,11 @@ protocol.
   native Thread start/join/rollback on supported Windows/Linux targets before
   ASYNC-WAITABLES-001/ASYNC-WORKERS-001 consume it. Reuse existing evidence
   where contracts are unchanged; missing behavior is repaired at these owners.
+- POSIX process startup reopens closed standard descriptors 0, 1 and 2 (for
+  example on `/dev/null`), so a file opened later cannot become standard input or
+  output by reuse (found by STDIN-001's review); a closed standard input still
+  reads as `InputError.Unavailable`, so the reopened descriptor for 0 must keep
+  that answer (for example by recording the closed state at startup).
 - D5 sweep and dead-code removal.
 - Declare the Memory dependency in Platform, Sync, Thread and Runtime (SB3).
 
