@@ -99,6 +99,9 @@ Read them from your slice worktree once it exists.
      `-WaitMinutes` (default 240), and `pwsh ./tools/buk.ps1 slot` shows the
      holder.
    - To abandon a validation, stop its whole process tree.
+   - A docs-only slice (every changed path docs-eligible under the
+     `buk-docs-paths` list in `development/validation-policy.md`) uses
+     `validate -Profile docs`: only truth and diff-check, no S3 slot.
 2. On success: `pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>`.
    - If `origin/main` advanced, `land -Rebase` rebases the branch and
      carries the reviews over by patch identity when upstream touched no

@@ -87,6 +87,11 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   inert documents
   ([validation policy](development/validation-policy.md#rebase-carry-over)).
   Otherwise it reruns the full profile inside `land`.
+- **Docs-only slices** use `validate -Profile docs`: only truth (ledgers,
+  links, anchors) and diff-check, no build, tests or S3 slot. Every changed
+  path must be docs-eligible
+  ([docs profile](development/validation-policy.md#docs-profile)); `validate`,
+  `land` and `publish` refuse it otherwise. The review tier is unchanged.
 
 - Review tiers (the harness computes the floor from changed paths):
   - A: docs, tests, roadmap; one reviewer.

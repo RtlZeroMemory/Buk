@@ -75,9 +75,10 @@ Std-dependent graphs need:
   passes the text to a shell.
 - Granting is an explicit act. `validate` never grants.
 
-Profiles live in `development/agent-workflow-profiles.json`: `foundation` for
-documentation, roadmap, status and harness work that changes no compiler
-behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
+Profiles live in `development/agent-workflow-profiles.json`: `docs` for a
+candidate whose every changed path is docs-eligible ([docs profile](#docs-profile));
+`foundation` for documentation, roadmap, status and harness work that changes
+no compiler behavior; `stdlib-core` and `semantic-generics-interfaces` (both strict numeric
 policy) and `advanced-concurrency` (adds the Linux lane) for compiler and Std
 work. Select the profile whose steps cover the change; do not weaken a profile
 to hide a failing step. `validate`, `publish` and `land` refuse a profile
@@ -87,8 +88,52 @@ non-Markdown file under `src/`, `tests/`, `lib/` or `dogfood/`, or any
 root `global.json`, `Buk.sln` or `NuGet.Config`, or
 `status/compiler-primitives.json` (a test reads it). Compiler refactors therefore
 use a profile that builds and tests; code-standard prose with no executable
-change uses `foundation`. Do not rerun the compiler suite merely to
-re-establish the published baseline.
+change uses `foundation`. A profile that neither builds and tests nor runs the
+harness self-test (`docs`) is refused unless every changed path is
+docs-eligible. Do not rerun the compiler suite merely to re-establish the
+published baseline.
+
+### Docs profile
+
+A documentation-only candidate validates with `validate -Profile docs`. The
+profile runs exactly `truth` (ledgers, lane tables, agent guides, links and
+anchors) and `diff-check`: no doctor, build, tests, harness self-test or
+numeric policy, and it takes no S3 slot. Its receipt is an ordinary receipt of
+profile `docs`, which `land`, `land -Rebase` and `publish` accept. Reviews are
+unchanged: the computed tier still applies, so documents under `language/` and
+`std/` stay tier C and the rest is tier A.
+
+`validate`, `land` and `publish` refuse the `docs` profile unless every changed
+path against the candidate base is **docs-eligible**: Markdown that no build,
+test or gate reads except `truth`. A rename or deletion counts at both of its
+paths. Eligibility is re-checked against the base each time a receipt is
+admitted, so `land -Rebase` re-checks it against the rebased base and the list
+then published there, and reruns `truth` and `diff-check` on the rebased tree.
+
+The eligible paths are the block below, in the same format as the inert-path
+list and read the same way: from the candidate base on `origin/main`, so a
+candidate's own edit takes effect only after it lands, and `truth` rejects a
+missing, duplicated or malformed block. The harness adds a floor that the list
+cannot lift: only `.md` paths, never this file, and nothing under `status/`,
+`tools/`, `src/`, `tests/`, `lib/`, `dogfood/`, `.claude/` or `.agents/`
+(compared ignoring case). The list excludes the three code standards, which
+review attestations hash; `roadmap/roadmap.md` and `CONTEXT.md` are eligible
+because `truth` is the gate that parses them. No test or compiler code reads a
+listed document; a change that makes one a test or harness input must exclude
+it here in the same slice.
+
+```buk-docs-paths
++ ^roadmap/.+\.md$
++ ^development/[^/]+\.md$
+- ^development/(buk-code-standards|buk-stdlib-code-standards|fsharp-code-standards|validation-policy)\.md$
++ ^language/.+\.md$
++ ^std/.+\.md$
++ ^compiler/.+\.md$
++ ^CONTEXT\.md$
++ ^README\.md$
++ ^AI\.md$
++ ^AGENTS\.md$
+```
 
 The Linux lane runs over a committed copy of the candidate under
 `.buk/linux-lane/`, never the host checkout. It moves its TRX evidence into
@@ -414,6 +459,7 @@ The parser-backed admitted/rejected/future example corpus is a separate
 delivery obligation of
 [formatter/source services](../roadmap/tooling-product-plan.md#documentation-example-qualification).
 Until implemented and qualified, it is planned work, not an implied S3 check.
-Documentation-only reconciliation uses the `foundation` profile; include the
-harness self-tests when the checker itself changes. Do not rerun an unchanged
+Documentation-only reconciliation uses the `docs` profile when every changed
+path is docs-eligible and `foundation` otherwise; `foundation` includes the
+harness self-tests that a change to the checker itself needs. Do not rerun an unchanged
 compiler tower solely for prose restoration.

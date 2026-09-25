@@ -1060,15 +1060,25 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
 
 # ---- Receipts and publication ----
 
-# A profile validating compiler, test, Std or dogfood source, a build/restore
-# definition, or the primitive inventory (a test input), must build and run the
-# suite (release-build and tests); Markdown there, and every other path, may use a
-# profile without them (foundation).
-function Assert-ProfileCoversChanges([string] $ProfileName, $ProfileData, [string[]] $Changed) {
+# What a profile may validate follows from its steps:
+# - with release-build and tests: every path;
+# - with harness-self-test but no build and tests (foundation): every path except
+#   compiler, test, Std or dogfood source, a build/restore definition and the
+#   primitive inventory (a test input); Markdown there is allowed;
+# - with neither (docs): only docs-eligible paths (Test-DocsPath) under the
+#   buk-docs-paths list published at $RulesCommit (the candidate base, which is
+#   origin/main when landing), so the candidate's own edit of the list never
+#   widens its eligibility. Renames count at both paths (Get-ChangedPaths).
+function Assert-ProfileCoversChanges([string] $ProfileName, $ProfileData, [string[]] $Changed, [string] $RulesCommit) {
     $steps = New-OrdinalSet $ProfileData.rootSteps
     if ($steps.Contains('release-build') -and $steps.Contains('tests')) { return }
     $build = @($Changed | Where-Object { ($_ -match '^(src|tests|lib|dogfood)/' -and $_ -notmatch '\.md$') -or $_ -match '(^|/)(Directory\.Build\.[^/]+|Directory\.Packages\.props|packages\.lock\.json)$|^(global\.json|Buk\.sln|NuGet\.Config|status/compiler-primitives\.json)$' })
     if ($build.Count) { throw "profile '$ProfileName' lacks the release-build and tests steps its changed build inputs require: $(@($build | Select-Object -First 5) -join ', ')" }
+    if ($steps.Contains('harness-self-test')) { return }
+    if (-not $RulesCommit) { throw "profile '$ProfileName' needs the published buk-docs-paths list, but no base commit was given" }
+    $rules = Get-PublishedPathRules $RulesCommit 'buk-docs-paths'
+    $ineligible = @($Changed | Where-Object { -not (Test-DocsPath $_ $rules) })
+    if ($ineligible.Count) { throw "profile '$ProfileName' runs no build, test or harness self-test, so every changed path must be docs-eligible under the buk-docs-paths list at ${RulesCommit}; not eligible: $(@($ineligible | Select-Object -First 5) -join ', ')" }
 }
 
 # Receipt verification shared by publish and land: exact successful steps of the
@@ -1083,7 +1093,7 @@ function Assert-PublishableReceipt($Receipt) {
         throw 'receipt does not contain the exact successful profile steps'
     }
     if ($Receipt.toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
-    Assert-ProfileCoversChanges $Receipt.profile $profileData @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity)
+    Assert-ProfileCoversChanges $Receipt.profile $profileData @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity) $Receipt.baseIdentity
     Assert-ReceiptTestEvidence $Receipt.results
     Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity
     $explanation = Assert-ReceiptCarryOver $Receipt
@@ -1107,41 +1117,61 @@ function Get-PatchIdentity([string] $Base, [string] $Tree) {
     return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($raw))).ToLowerInvariant()
 }
 
-# The inert-path rules of the one fenced buk-inert-paths block: lines "+ <regex>"
-# include and "- <regex>" exclude; patterns are anchored and case-sensitive.
-function ConvertFrom-InertPathBlock([string] $Text, [string] $Source) {
-    $blocks = [regex]::Matches($Text, '(?m)^```buk-inert-paths[ \t]*\r?\n(?<body>(?:(?!```).*\r?\n)*?)```[ \t]*\r?$')
-    if ($blocks.Count -ne 1) { throw "$Source must contain exactly one buk-inert-paths block" }
+# The path lists that development/validation-policy.md owns, each one fenced
+# block: buk-inert-paths (evidence carry-over) and buk-docs-paths (the docs
+# profile's eligible paths).
+$script:PolicyPathBlocks = @('buk-inert-paths', 'buk-docs-paths')
+
+# The rules of the one fenced $Block block: lines "+ <regex>" include and
+# "- <regex>" exclude; patterns are anchored and case-sensitive.
+function ConvertFrom-PathRuleBlock([string] $Text, [string] $Block, [string] $Source) {
+    if ($Block -cnotin $script:PolicyPathBlocks) { throw "unknown policy path block '$Block'" }
+    $blocks = [regex]::Matches($Text, '(?m)^```' + [regex]::Escape($Block) + '[ \t]*\r?\n(?<body>(?:(?!```).*\r?\n)*?)```[ \t]*\r?$')
+    if ($blocks.Count -ne 1) { throw "$Source must contain exactly one $Block block" }
     $include = [Collections.Generic.List[string]]::new(); $exclude = [Collections.Generic.List[string]]::new()
     foreach ($line in ($blocks[0].Groups['body'].Value -split '\r?\n')) {
         $text = $line.Trim()
         if (-not $text -or $text.StartsWith('#')) { continue }
-        if ($text -cnotmatch '\A(?<sign>[+-]) (?<pattern>\^\S*\$?)\z') { throw "$Source buk-inert-paths line is not '+ ^regex' or '- ^regex': $text" }
-        try { $null = [regex]::new($Matches.pattern) } catch { throw "$Source buk-inert-paths pattern is invalid: $($Matches.pattern)" }
+        if ($text -cnotmatch '\A(?<sign>[+-]) (?<pattern>\^\S*\$?)\z') { throw "$Source $Block line is not '+ ^regex' or '- ^regex': $text" }
+        try { $null = [regex]::new($Matches.pattern) } catch { throw "$Source $Block pattern is invalid: $($Matches.pattern)" }
         if ($Matches.sign -ceq '+') { $include.Add($Matches.pattern) } else { $exclude.Add($Matches.pattern) }
     }
-    if ($include.Count -eq 0) { throw "$Source buk-inert-paths block includes no path" }
+    if ($include.Count -eq 0) { throw "$Source $Block block includes no path" }
     return [pscustomobject]@{ include = @($include); exclude = @($exclude) }
 }
 
-# The published rules: development/validation-policy.md at $Commit (origin/main),
-# never the candidate's own edit of the list.
-function Get-InertPathRules([string] $Commit) {
+# The published rules: development/validation-policy.md at $Commit (origin/main,
+# or a base on it), never the candidate's own edit of the list.
+function Get-PublishedPathRules([string] $Commit, [string] $Block) {
     $relative = 'development/validation-policy.md'
-    try { $text = Invoke-HarnessGit @('show', "${Commit}:$relative") } catch { throw "the inert-path list is unreadable at ${Commit}: $relative" }
-    return ConvertFrom-InertPathBlock $text "$relative at $Commit"
+    try { $text = Invoke-HarnessGit @('show', "${Commit}:$relative") } catch { throw "the $Block list is unreadable at ${Commit}: $relative" }
+    return ConvertFrom-PathRuleBlock $text $Block "$relative at $Commit"
+}
+
+# Rule match shared by both lists: an include matches and no exclude does.
+function Test-PathRules([string] $Path, $Rules) {
+    if (@($Rules.exclude | Where-Object { $Path -cmatch $_ }).Count) { return $false }
+    return @($Rules.include | Where-Object { $Path -cmatch $_ }).Count -gt 0
 }
 
 # Inert: a Markdown path the rules include and do not exclude. The floor holds
 # whatever the list says: only .md paths, and never the list's own owner.
 function Test-InertPath([string] $Path, $Rules) {
     if ($Path -cnotmatch '\.md\z' -or $Path -ceq 'development/validation-policy.md') { return $false }
-    if (@($Rules.exclude | Where-Object { $Path -cmatch $_ }).Count) { return $false }
-    return @($Rules.include | Where-Object { $Path -cmatch $_ }).Count -gt 0
+    return Test-PathRules $Path $Rules
+}
+
+# Docs-eligible: a Markdown path the buk-docs-paths rules include and do not
+# exclude. The floor holds whatever the list says: only .md paths, never the
+# policy file, and nothing under a directory that builds, tests, gates or agent
+# configuration read (compared ignoring case, so a case variant cannot pass).
+function Test-DocsPath([string] $Path, $Rules) {
+    if ($Path -cnotmatch '\.md\z' -or $Path -imatch '\A(development/validation-policy\.md\z|(status|tools|src|tests|lib|dogfood|\.claude|\.agents)/)') { return $false }
+    return Test-PathRules $Path $Rules
 }
 
 function Get-NonInertPaths([string] $From, [string] $To, [string] $RulesCommit) {
-    $rules = Get-InertPathRules $RulesCommit
+    $rules = Get-PublishedPathRules $RulesCommit 'buk-inert-paths'
     return @(Get-ChangedPaths $From $To | Where-Object { -not (Test-InertPath $_ $rules) })
 }
 
@@ -2320,7 +2350,7 @@ function Test-S3SlotFixture {
 # carried review, and after a failed rerun land -Rebase resumes from the
 # rebased branch and replaces the earlier branch copy by lease.
 function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
-    $rules = ConvertFrom-InertPathBlock ([IO.File]::ReadAllText((Join-Path $Root 'development/validation-policy.md'))) 'live list'
+    $rules = ConvertFrom-PathRuleBlock ([IO.File]::ReadAllText((Join-Path $Root 'development/validation-policy.md'))) 'buk-inert-paths' 'live list'
     foreach ($path in @('roadmap/plan.md', 'roadmap/slices/X-001.md', 'development/agent-workflow.md', 'CONTEXT.md', 'README.md')) { if (-not (Test-InertPath $path $rules)) { throw "inert path not admitted: $path" } }
     foreach ($path in @('ROADMAP/plan.md', 'roadmap/plan.MD', 'roadmap/data.json', 'roadmap/compiler-modularization/source-inventory.json', 'development/buk-code-standards.md', 'development/fsharp-code-standards.md',
         'development/validation-policy.md', 'development/agent-workflow-profiles.json', 'status/compiler-primitives.json', 'language/types.md', 'src/Buk.Mir/README.md', 'SRC/Buk.Mir/README.md',
@@ -2334,7 +2364,7 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         @('no block', 'text only', 'exactly one buk-inert-paths block'), @('two blocks', "$block`n$block", 'exactly one buk-inert-paths block'),
         @('unanchored', "``````buk-inert-paths`n+ roadmap/.+\.md$`n``````", "is not '+ ^regex'"), @('invalid regex', "``````buk-inert-paths`n+ ^(roadmap`n``````", 'pattern is invalid'),
         @('only excludes', "``````buk-inert-paths`n- ^src/`n``````", 'includes no path')
-    )) { Assert-HarnessRejects "inert block $($case[0])" $case[2] { ConvertFrom-InertPathBlock $case[1] 'fixture' } }
+    )) { Assert-HarnessRejects "inert block $($case[0])" $case[2] { ConvertFrom-PathRuleBlock $case[1] 'buk-inert-paths' 'fixture' } }
 
     $carryLog = [Collections.Generic.List[string]]::new()
     $carryFail = ''
@@ -2529,6 +2559,188 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
     }
 }
 
+# The docs profile: exactly truth and diff-check without the S3 slot; the
+# published buk-docs-paths list, its floor and its block format; then, on the
+# fixture repository, validate, land and publish refuse code, ledger, standard,
+# floor and renamed paths (a code path committed under a docs receipt too); the
+# candidate's own edit of the list does not widen its eligibility; a docs
+# receipt validates without the slot, a stale one is refused, land -Rebase
+# reruns truth and diff-check on the rebased tree and lands, and an upstream
+# list change that drops a slice path refuses the rebased landing.
+function Test-DocsProfileFixture([string] $Root) {
+    $docs = (Read-Profiles).profiles.docs
+    if ($null -eq $docs -or (@($docs.rootSteps) -join ',') -cne 'truth,diff-check' -or $docs.numericPolicyMode -or (Test-ProfileNeedsS3Slot $docs)) { throw 'the docs profile is not exactly truth and diff-check without the S3 slot' }
+    $policyPath = Join-Path $Root 'development/validation-policy.md'
+    $rules = ConvertFrom-PathRuleBlock ([IO.File]::ReadAllText($policyPath)) 'buk-docs-paths' 'live list'
+    foreach ($path in @('roadmap/roadmap.md', 'roadmap/slices/X-001.md', 'development/agent-workflow.md', 'development/slice-review-policy.md', 'development/decision-log.md',
+        'language/ownership.md', 'language/types.md', 'language/borrowing.md', 'std/charter.md', 'compiler/diagnostics.md', 'compiler/services-tooling.md', 'CONTEXT.md', 'README.md', 'AI.md', 'AGENTS.md')) {
+        if (-not (Test-DocsPath $path $rules)) { throw "docs path not admitted: $path" }
+    }
+    foreach ($path in @('development/validation-policy.md', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'development/fsharp-code-standards.md',
+        'development/agent-workflow-profiles.json', 'development/test-affinity.json', 'development/sub/notes.md', 'status/project-state.json', 'status/notes.md', 'tools/README.md',
+        'src/Buk.Mir/README.md', 'tests/corpus/README.md', 'lib/Std.IO/README.md', 'dogfood/bsum/README.md', '.claude/agents/buk-reviewer.md', '.claude/skills/buk-slice/SKILL.md',
+        '.agents/skills/buk-stdlib/SKILL.md', 'CLAUDE.md', 'optimization/simd.md', 'roadmap/data.json', 'ROADMAP/plan.md', 'roadmap/plan.MD', 'Language/types.md')) {
+        if (Test-DocsPath $path $rules) { throw "path admitted as docs-eligible: $path" }
+    }
+    $everything = [pscustomobject]@{ include = @('^.*$'); exclude = @() }
+    foreach ($path in @('development/validation-policy.md', 'Development/Validation-Policy.md', 'status/x.md', 'Status/x.md', 'tools/x.md', 'SRC/x.md', 'tests/x.md', 'lib/x.md', 'Dogfood/x.md', '.claude/x.md', '.Agents/x.md', 'notes.txt', 'notes.MD')) {
+        if (Test-DocsPath $path $everything) { throw "the docs floor admitted $path" }
+    }
+    if (-not (Test-DocsPath 'elsewhere/notes.md' $everything)) { throw 'the docs floor refused a path the list admits' }
+    $block = "``````buk-docs-paths`n+ ^roadmap/.+\.md$`n``````"
+    foreach ($case in @(
+        @('missing', "``````buk-inert-paths`n+ ^roadmap/.+\.md$`n``````", 'exactly one buk-docs-paths block'), @('duplicated', "$block`n$block", 'exactly one buk-docs-paths block'),
+        @('unanchored', "``````buk-docs-paths`n+ roadmap/.+\.md$`n``````", "is not '+ ^regex'"), @('invalid regex', "``````buk-docs-paths`n+ ^(roadmap`n``````", 'pattern is invalid'),
+        @('only excludes', "``````buk-docs-paths`n- ^src/`n``````", 'includes no path')
+    )) { Assert-HarnessRejects "docs block $($case[0])" $case[2] { ConvertFrom-PathRuleBlock $case[1] 'buk-docs-paths' 'fixture' } }
+    Assert-HarnessRejects 'unknown policy block' 'unknown policy path block' { ConvertFrom-PathRuleBlock $block 'buk-other-paths' 'fixture' }
+
+    # Coverage against the published list at a base commit; renames count at both paths.
+    $base = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', 'language/types.md', 'CONTEXT.md', 'AGENTS.md') $base
+    Assert-HarnessRejects 'docs coverage without a base' 'no base commit was given' { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md') '' }
+    foreach ($path in @('tools/buk.ps1', 'status/project-state.json', 'development/validation-policy.md', 'development/buk-code-standards.md', '.claude/agents/buk-reviewer.md', 'lib/Std.IO/README.md', 'CLAUDE.md')) {
+        Assert-HarnessRejects "docs coverage of $path" "not eligible: $path" { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', $path) $base }
+    }
+    Assert-HarnessRejects 'docs coverage of compiler source' 'lacks the release-build and tests' { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', 'src/Buk.Mir/Mir.fs') $base }
+    $withTool = New-FixtureCommit (New-FixtureTree "$base^{tree}" @{ 'tools/notes.md' = '# Notes' }) $base 'Tool notes'
+    $renamed = New-FixtureTree "$withTool^{tree}" @{ 'roadmap/notes.md' = '# Notes' } @('tools/notes.md')
+    if ((@(Get-ChangedPaths $withTool $renamed) -join ',') -cne 'roadmap/notes.md,tools/notes.md') { throw 'the rename fixture does not change both paths' }
+    Assert-HarnessRejects 'docs rename out of tools/' 'not eligible: tools/notes.md' { Assert-ProfileCoversChanges 'docs' $docs @(Get-ChangedPaths $withTool $renamed) $withTool }
+
+    $docsLog = [Collections.Generic.List[string]]::new()
+    $productionRunner = $script:ProfileRunner
+    $productionContinuation = $script:LandContinuation
+    $script:ProfileRunner = @{
+        run = {
+            param($step, $profileName, $mode)
+            $probe = Open-S3SlotHandle (Get-S3SlotDirectory)
+            if ($null -eq $probe) { throw "docs step $step ran under the S3 slot" }
+            $probe.Dispose()
+            $docsLog.Add($step)
+            [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() }
+        }
+        start = { throw 'the docs profile has no concurrent steps' }; complete = { throw 'unexpected' }; stop = { }
+    }
+    function Enable-ProcessTreeKillOnExit { $docsLog.Add('bind') }
+    $script:LandContinuation = { param($ReceiptPath, $PreRebaseHead) Invoke-SliceLand $ReceiptPath -Rebase }
+    $docsReview = {
+        param($identity, [string] $name = 'docs')
+        $review = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview -Name $name
+        Edit-FixtureJson $review { param($r) $r.profile = 'docs' }
+        return $review
+    }
+    # A docs receipt written without validate, as a harness without this gate would.
+    $handReceipt = {
+        param($identity)
+        $receiptPath = Join-Path $script:RepositoryRoot '.buk/docs-hand-receipt.json'
+        Write-HarnessJson $receiptPath ([ordered]@{
+            schemaVersion = $script:ReceiptSchema; result = 'passed'; profile = 'docs'; profileIdentity = Get-JsonIdentity $docs
+            baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
+            review = Read-ReviewEvidence (& $docsReview $identity 'docs-hand') 'docs' $identity; toolchainIdentity = Get-JsonIdentity (Get-ToolchainReceipt)
+            results = @($docs.rootSteps | ForEach-Object { [ordered]@{ step = $_; result = 'passed' } })
+        })
+        return $receiptPath
+    }
+    $restoreMain = { $null = Invoke-HarnessGit @('checkout', '--force', '--quiet', 'main'); $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', 'refs/remotes/origin/main'); $null = Invoke-HarnessGit @('clean', '-fdq') }
+    $advance = {
+        param([hashtable] $Files)
+        $tip = Update-OriginMain
+        $commit = New-FixtureCommit (New-FixtureTree "$tip^{tree}" $Files) $tip 'Upstream docs fixture'
+        $null = Invoke-HarnessGit @('push', 'origin', "${commit}:refs/heads/main")
+        return Update-OriginMain
+    }
+    try {
+        & $restoreMain
+        # validate refuses ineligible worktree candidates before reading any review.
+        foreach ($case in @(
+            @{ name = 'compiler source'; files = @{ 'src/Fixture.fs' = 'module Fixture' }; expected = 'lacks the release-build and tests' },
+            @{ name = 'harness script'; files = @{ 'tools/sneak.ps1' = 'exit 0' }; expected = 'not eligible: tools/sneak.ps1' },
+            @{ name = 'status ledger'; files = @{ 'status/project-state.json' = '{}' }; expected = 'not eligible: status/project-state.json' },
+            @{ name = 'hashed standard'; files = @{ 'development/buk-code-standards.md' = 'edited standard' }; expected = 'not eligible: development/buk-code-standards.md' },
+            @{ name = 'agent configuration'; files = @{ '.claude/agents/extra.md' = 'agent' }; expected = 'not eligible: .claude/agents/extra.md' }
+        )) {
+            foreach ($entry in $case.files.GetEnumerator()) { $null = Set-FixtureFile $entry.Key $entry.Value }
+            $null = Set-FixtureFile 'roadmap/docs-fixture.md' '# Docs fixture'
+            Assert-HarnessRejects "validate docs over $($case.name)" $case.expected { Invoke-Profile 'docs' '' }
+            & $restoreMain
+        }
+        # The candidate's own list edit admits extra/ in its tree, never at its base.
+        $policy = [IO.File]::ReadAllText($policyPath)
+        [IO.File]::WriteAllText($policyPath, $policy.Replace("``````buk-docs-paths`n", "``````buk-docs-paths`n+ ^extra/.+\.md$`n"))
+        if (-not (Test-DocsPath 'extra/notes.md' (ConvertFrom-PathRuleBlock ([IO.File]::ReadAllText($policyPath)) 'buk-docs-paths' 'edited list'))) { throw 'the edited fixture list does not admit extra/' }
+        $null = Set-FixtureFile 'extra/notes.md' '# Extra'
+        Assert-HarnessRejects 'docs coverage under the candidate''s own list' 'not eligible: extra/notes.md' { Assert-ProfileCoversChanges 'docs' $docs @('extra/notes.md') $base }
+        Assert-HarnessRejects 'validate docs with a self-widened list' 'not eligible: development/validation-policy.md, extra/notes.md' { Invoke-Profile 'docs' '' }
+        & $restoreMain
+        # publish refuses a hand-made docs receipt over a ledger change.
+        $null = Set-FixtureFile 'status/project-state.json' '{}'
+        $null = Set-FixtureFile 'roadmap/docs-fixture.md' '# Docs fixture'
+        $ledgerReceipt = & $handReceipt (Get-CandidateIdentity)
+        Assert-HarnessRejects 'publish docs receipt over a ledger' 'not eligible: status/project-state.json' { Invoke-ReviewedPublish $ledgerReceipt 'Must not publish' }
+        & $restoreMain
+
+        # A docs slice validates without the slot and records exactly its steps.
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '-b', 'slice/docs')
+        $null = Set-FixtureFile 'language/docs-fixture.md' '# Language fixture'
+        $null = Set-FixtureFile 'roadmap/docs-fixture.md' '# Docs fixture'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', 'Docs fixture')
+        $docsHead = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $identity = Get-CandidateIdentity -Fetch
+        $receiptPath = Invoke-Profile 'docs' (& $docsReview $identity)
+        $receipt = Read-Json $receiptPath
+        if (($docsLog -join ',') -cne 'truth,diff-check' -or $receipt.profile -cne 'docs' -or (@($receipt.results.step) -join ',') -cne 'truth,diff-check' -or
+            -not $receiptPath.Replace('\', '/').Contains('/.buk/receipts/docs/', [StringComparison]::Ordinal)) { throw "the docs validation ran the wrong steps or wrote the wrong receipt: $($docsLog -join ',')" }
+        Assert-PublishableReceipt $receipt
+        # Code or ledger paths forged into the docs receipt are refused.
+        $forged = Join-Path $Root '.buk/docs-forged.json'
+        foreach ($path in @('tools/sneak.ps1', 'status/language-capabilities.json')) {
+            Copy-Item -LiteralPath $receiptPath -Destination $forged -Force
+            Edit-FixtureJson $forged { param($r) $r.treeIdentity = New-FixtureTree $r.treeIdentity @{ $path = 'sneaked' } }
+            Assert-HarnessRejects "docs receipt forged over $path" "not eligible: $path" { Assert-PublishableReceipt (Read-Json $forged) }
+        }
+        # land refuses a committed code path under a hand-made docs receipt.
+        $null = Set-FixtureFile 'tools/sneak.ps1' 'exit 0'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', 'Sneaked harness change')
+        $sneakReceipt = & $handReceipt (Get-CandidateIdentity -Fetch)
+        Assert-HarnessRejects 'land docs receipt over a harness script' 'not eligible: tools/sneak.ps1' { Invoke-SliceLand $sneakReceipt }
+        if ((Get-RemoteTip 'refs/heads/main') -cne (Update-OriginMain) -or (Get-RemoteTip 'refs/heads/slice/docs')) { throw 'a refused docs landing pushed something' }
+        $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', $docsHead)
+
+        # A stale docs receipt is refused; land -Rebase reruns truth and diff-check on the rebased tree.
+        $tip = & $advance @{ 'roadmap/upstream-one.md' = '# One' }
+        Assert-HarnessRejects 'land stale docs receipt' 'run land -Rebase' { Invoke-SliceLand $receiptPath }
+        $docsLog.Clear()
+        Invoke-SliceLand $receiptPath -Rebase
+        $landed = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $carried = Read-Json (Join-Path $Root ".buk/receipts/docs/$tip-$(Get-TrackedContentDigest).json")
+        if (($docsLog -join ',') -cne 'bind,truth,diff-check' -or (Get-RemoteTip 'refs/heads/main') -cne $landed -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or
+            $carried.carryOver.evidence.rule -cne 'inert-upstream' -or (@($carried.results | ForEach-Object { "$($_.step)=$($_.execution)" }) -join ',') -cne 'truth=carry-over-rerun,diff-check=carry-over-rerun') {
+            throw "the rebased docs landing did not rerun truth and diff-check: $($docsLog -join ',')"
+        }
+
+        # Eligibility is re-checked against the list published at the rebased base.
+        & $restoreMain
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '-b', 'slice/docs-recheck')
+        $null = Set-FixtureFile 'language/recheck.md' '# Recheck'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', 'Docs recheck fixture')
+        $recheckHead = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        $recheckReceipt = Invoke-Profile 'docs' (& $docsReview (Get-CandidateIdentity -Fetch))
+        $narrowed = [IO.File]::ReadAllText($policyPath).Replace("``````buk-docs-paths`n", "``````buk-docs-paths`n- ^language/recheck\.md$`n")
+        $tip = & $advance @{ 'development/validation-policy.md' = $narrowed }
+        $docsLog.Clear()
+        Assert-HarnessRejects 'land -Rebase after the list dropped a slice path' 'not eligible: language/recheck.md' { Invoke-SliceLand $recheckReceipt -Rebase }
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ceq $recheckHead -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or (Get-RemoteTip 'refs/heads/main') -cne $tip -or
+            @($docsLog | Where-Object { $_ -cne 'bind' }).Count) { throw "a docs landing whose path the published list dropped was not refused on the rebased branch: $($docsLog -join ',')" }
+    }
+    finally {
+        $script:ProfileRunner = $productionRunner
+        $script:LandContinuation = $productionContinuation
+        try { $null = Invoke-HarnessGit @('rebase', '--abort') } catch { }
+        & $restoreMain
+    }
+}
+
 # validate of a profile with a building step holds the clone's S3 slot around
 # every step and releases it after success and failure, with the step's own
 # failure surfacing.
@@ -2563,25 +2775,26 @@ function Test-ProfileSlotFixture([string] $Root) {
         $probe.Dispose()
     }
     try {
-        Edit-FixtureJson $profilesPath { param($p) $p.profiles | Add-Member -NotePropertyName 'slot-fixture' -NotePropertyValue ([pscustomobject]@{ rootSteps = @('doctor', 'release-build') }) }
+        Edit-FixtureJson $profilesPath { param($p) $p.profiles | Add-Member -NotePropertyName 'slot-fixture' -NotePropertyValue ([pscustomobject]@{ rootSteps = @('doctor', 'release-build', 'harness-self-test') }) }
         $identity = Get-CandidateIdentity
         $review = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview
         Edit-FixtureJson $review { param($r) $r.profile = 'slot-fixture' }
         $null = Invoke-Profile 'slot-fixture' $review
-        if (($slotLog -join ',') -cne 'bound:True,doctor:main,release-build:main') { throw "the building profile's steps did not run under the slot: $($slotLog -join ',')" }
+        if (($slotLog -join ',') -cne 'bound:True,doctor:main,release-build:main,harness-self-test:main') { throw "the building profile's steps did not run under the slot: $($slotLog -join ',')" }
         & $assertFree 'a passing validate'
         $slotFail = 'release-build'
         Assert-HarnessRejects 'failing step under the slot' 'fixture release-build failed' { Invoke-Profile 'slot-fixture' $review }
         & $assertFree 'a failing validate'
         # A profile without building steps takes no slot and binds nothing.
         $slotLog.Clear(); $slotFail = ''
-        Edit-FixtureJson $profilesPath { param($p) $p.profiles.'slot-fixture'.rootSteps = @('doctor', 'truth') }
+        # (harness-self-test lets the profile validate its own profiles edit; see Assert-ProfileCoversChanges.)
+        Edit-FixtureJson $profilesPath { param($p) $p.profiles.'slot-fixture'.rootSteps = @('doctor', 'truth', 'harness-self-test') }
         $script:ProfileRunner.run = { param($step, $profileName, $mode) $slotLog.Add("run:$step"); [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() } }
         $identity = Get-CandidateIdentity
         $review = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview
         Edit-FixtureJson $review { param($r) $r.profile = 'slot-fixture' }
         $null = Invoke-Profile 'slot-fixture' $review
-        if (($slotLog -join ',') -cne 'run:doctor,run:truth') { throw "a profile without building steps took the slot or bound its tree: $($slotLog -join ',')" }
+        if (($slotLog -join ',') -cne 'run:doctor,run:truth,run:harness-self-test') { throw "a profile without building steps took the slot or bound its tree: $($slotLog -join ',')" }
     }
     finally {
         $script:ProfileRunner = $productionRunner
@@ -2612,14 +2825,16 @@ function Test-CompilerFixture([string] $Root, [string] $OriginalRoot) {
         try { $script:RepositoryRoot = $OriginalRoot; & $productionCompiler $Arguments -RequireCurrentBuild }
         finally { $script:RepositoryRoot = $fixtureRoot }
     }
-    # The Std fixture is published first: a profile without release-build and tests
-    # may not validate lib/ changes, only the profile change that adds numeric-policy.
+    # The Std fixture and the numeric-policy-only profile are published first: a
+    # profile without release-build and tests may not validate lib/ changes, and one
+    # without harness-self-test only docs-eligible paths, so the candidate is a document.
     $null = Set-FixtureFile 'lib/fixture/buk.toml' "[package]`nname = `"fixture`"`nkind = `"library`"`nroot = `"src`"`n"
     $null = Set-FixtureFile 'lib/fixture/src/main.buk' 'module NumericFixture; export func Read(): i32 { return 42; }'
-    $null = Invoke-HarnessGit @('add', '--', 'lib/fixture')
-    $null = Invoke-HarnessGit @('commit', '-m', 'Numeric-policy fixture package')
-    $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
     Edit-FixtureJson (Join-Path $Root 'development/agent-workflow-profiles.json') { param($p) $p.profiles.foundation.rootSteps = @('numeric-policy'); $p.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'report' -Force }
+    $null = Invoke-HarnessGit @('add', '--', 'lib/fixture', 'development/agent-workflow-profiles.json')
+    $null = Invoke-HarnessGit @('commit', '-m', 'Numeric-policy fixture package and profile')
+    $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+    $null = Set-FixtureFile 'roadmap/numeric-fixture.md' '# Numeric-policy fixture'
     $identity = Get-CandidateIdentity
     $reviewPath = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview
     Invoke-Profile 'foundation' $reviewPath
@@ -2677,9 +2892,10 @@ function Test-HarnessState([switch] $WithCompiler) {
         Test-PublishFixture $root $remote $makeReceipt
         Test-SliceFlowFixture $root $makeReceipt
         Test-CarryOverFixture $root $makeReceipt
+        Test-DocsProfileFixture $root
         Test-ProfileSlotFixture $root
         if ($WithCompiler) { Test-CompilerFixture $root $originalRoot }
-        Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow and rebase carry-over'
+        Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow, rebase carry-over and the docs profile'
     }
     finally {
         $script:HarnessFixture = $false

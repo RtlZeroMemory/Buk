@@ -92,6 +92,14 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>
 
 - Run `validate` in the background; the `stdlib-core` profile takes about 20
   minutes.
+- **Docs-only slices** use `validate -Profile docs`: it runs only `truth` and
+  `diff-check`, takes no S3 slot and finishes in seconds. It is admitted only
+  when every changed path is docs-eligible (the `buk-docs-paths` list in
+  `development/validation-policy.md`, as published on `origin/main`: Markdown
+  under `roadmap/`, `language/`, `std/`, `compiler/`, most of `development/`,
+  plus `CONTEXT.md`, `README.md`, `AI.md`, `AGENTS.md`). `validate`, `land` and
+  `publish` refuse it otherwise; use `foundation` or a building profile then.
+  The review tier is unchanged (tier C under `language/` and `std/`).
 - `validate` waits for the clone's S3 slot (one full suite at a time across all
   worktrees; `pwsh ./tools/buk.ps1 slot` shows the holder). The slot frees when
   its holder process exits. There is nothing to release by hand.

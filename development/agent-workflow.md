@@ -272,8 +272,9 @@ pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete
 
 Profile/filter above are examples, not defaults for compiler changes. Select
 the profile whose required lanes cover the slice; verify filters against actual
-test declarations. `foundation` covers docs/harness structure, not native compiler
-semantics. Do not weaken a profile to conceal a failing required lane.
+test declarations. `docs` covers a candidate whose every path is docs-eligible
+([docs profile](validation-policy.md#docs-profile)); `foundation` covers
+docs/harness structure, not native compiler semantics. Do not weaken a profile to conceal a failing required lane.
 
 Ordinary tests require `-Affected`, an explicit filter/slice or `-FullSuite`.
 Group coherent edits, run the smallest discriminating regression, then the

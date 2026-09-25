@@ -269,7 +269,10 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
     }
     $policy = Join-Path $Root 'development/validation-policy.md'
     if (-not (Test-Path -LiteralPath $policy -PathType Leaf)) { $errors.Add('missing truth file: development/validation-policy.md') }
-    else { try { $null = ConvertFrom-InertPathBlock ([IO.File]::ReadAllText($policy)) 'development/validation-policy.md' } catch { $errors.Add($_.Exception.Message) } }
+    else {
+        $text = [IO.File]::ReadAllText($policy)
+        foreach ($block in $script:PolicyPathBlocks) { try { $null = ConvertFrom-PathRuleBlock $text $block 'development/validation-policy.md' } catch { $errors.Add($_.Exception.Message) } }
+    }
     return $errors
 }
 
@@ -362,10 +365,13 @@ function Get-DocumentLinkErrors([string] $Root = $script:RepositoryRoot) {
     return $errors
 }
 
+# Truth is the one gate the docs profile runs, so it owns every check that reads
+# docs-eligible Markdown: the roadmap and CONTEXT.md lane tables, links and
+# anchors, and the agent guides' machine-path check (Get-AgentDefinitionErrors).
 function Invoke-Truth {
-    $errors = @(Get-TruthErrors) + @(Get-DocumentLinkErrors)
+    $errors = @(Get-TruthErrors) + @(Get-DocumentLinkErrors) + @(Get-AgentDefinitionErrors | ForEach-Object { "agent definitions: $_" })
     if ($errors.Count -gt 0) { throw ($errors -join [Environment]::NewLine) }
-    Write-Host 'PASS truth: status ledgers, profiles and Markdown links (structure only; review and executed evidence establish sufficiency)'
+    Write-Host 'PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)'
 }
 
 # ---- Workspace: build, tests, format and tools ----
@@ -875,6 +881,16 @@ function Invoke-Context([switch] $Fetch) {
         foreach ($path in @($changes.paths | Select-Object -First 40)) { Write-Output "            $path" }
         if ($changes.paths.Count -gt 40) { Write-Output "            ... $($changes.paths.Count - 40) more" }
         Write-Output "review tier $(if ($changes.paths.Count) { "$(Get-EffectiveReviewTier $changes.base $changes.paths) (reviewers: A=1, B=1+preReview, C=3)" } else { 'none (no changes)' })"
+        if ($changes.paths.Count) {
+            # Advisory only: validate, land and publish enforce it (Assert-ProfileCoversChanges).
+            $docsText = try {
+                $rules = Get-PublishedPathRules $changes.base 'buk-docs-paths'
+                $ineligible = @($changes.paths | Where-Object { -not (Test-DocsPath $_ $rules) })
+                if ($ineligible.Count) { "not eligible ($(@($ineligible | Select-Object -First 3) -join ', '))" } else { 'eligible: validate -Profile docs' }
+            }
+            catch { "unknown ($($_.Exception.Message))" }
+            Write-Output "docs profile $docsText"
+        }
         $selection = Get-AffectedTestSelection $changes.paths (Read-TestAffinity)
         $wide = @($selection.fullSuite) + @($selection.unmapped | ForEach-Object { "$_ (unmapped)" })
         Write-Output "affected    $(if ($wide.Count) { "full suite required (-AllowFullSuite): $($wide -join '; ')" } elseif ($selection.filter) { $selection.filter } else { 'no affected tests' })"
@@ -1301,7 +1317,7 @@ function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $Carri
     $profileData = (Read-Profiles).profiles.$Name
     if ($null -eq $profileData) { throw "unknown validation profile '$Name' (see development/agent-workflow-profiles.json)" }
     $identity = Get-CandidateIdentity -Fetch
-    Assert-ProfileCoversChanges $Name $profileData @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
+    Assert-ProfileCoversChanges $Name $profileData @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity) $identity.baseIdentity
     if ($null -ne $CarryOver) {
         $reviewed = $CarryOver.review.reviewedIdentity
         $null = Assert-ReviewCarryOver $reviewed $identity.baseIdentity $identity.treeIdentity
@@ -1429,6 +1445,9 @@ function Test-TruthDetection {
         @('CONTEXT.md lane table', 'CONTEXT.md', $null, { param($p) $t = [IO.File]::ReadAllText($p); [IO.File]::WriteAllText($p, [regex]::Replace($t, '(?m)^(\| H: [^|]+ \| \[)[A-Z0-9-]+(\]\(roadmap/slices/)[A-Z0-9-]+', '${1}STALE-001${2}STALE-001')) }),
         @('exactly one buk-inert-paths block', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('```buk-inert-paths', '```text')) }),
         @('is not ''+ ^regex''', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("``````buk-inert-paths`n", "``````buk-inert-paths`n+ roadmap/unanchored.md`n")) }),
+        @('exactly one buk-docs-paths block', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('```buk-docs-paths', '```text')) }),
+        @('exactly one buk-docs-paths block', 'development/validation-policy.md', $null, { param($p) $t = [IO.File]::ReadAllText($p); [IO.File]::WriteAllText($p, $t + "`n``````buk-docs-paths`n+ ^roadmap/.+\.md$`n```````n") }),
+        @('buk-docs-paths pattern is invalid', 'development/validation-policy.md', $null, { param($p) [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace("``````buk-docs-paths`n", "``````buk-docs-paths`n+ ^(roadmap`n")) }),
         @('unknown step', $profiles, { param($j) $j.profiles.foundation.rootSteps = @($j.profiles.foundation.rootSteps) + @('unknown-step') }),
         @('exactly one numeric-policy step', $profiles, { param($j) $j.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'strict' }),
         @('missing global.json', 'doctor', $null, { param($p, $r) Remove-Item -LiteralPath (Join-Path $r 'global.json') }),
@@ -1774,9 +1793,8 @@ function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
     return $errors
 }
 
+# The live repository check runs in truth (Invoke-Truth); these are its fixtures.
 function Test-AgentDefinitions {
-    $errors = @(Get-AgentDefinitionErrors)
-    if ($errors.Count) { throw "agent definitions: $($errors -join '; ')" }
     $root = New-GeneratedDirectory 'buk-harness-agents-'
     try {
         foreach ($case in @(

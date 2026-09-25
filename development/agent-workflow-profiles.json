@@ -1,6 +1,9 @@
 {
   "schemaVersion": "buk.workflow-profiles.v2",
   "profiles": {
+    "docs": {
+      "rootSteps": ["truth", "diff-check"]
+    },
     "foundation": {
       "rootSteps": ["doctor", "truth", "harness-self-test", "diff-check"]
     },
