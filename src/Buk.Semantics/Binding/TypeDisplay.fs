@@ -1,8 +1,8 @@
 // What this file is:
 // TypeDisplay owns the source-like spelling of semantic TypeIds in binder diagnostics.
 // What it does:
-// Renders builtin, nominal, generic-parameter, applied, tuple, fixed-array and callable
-// types as Buk type syntax such as `Option[i32]`, `[u8; 4]` or `func(i32): bool`, and
+// Renders builtin, nominal, generic-parameter, applied, tuple, fixed-array, callable and
+// constant-argument types as Buk type syntax such as `Option[i32]`, `[u8; 4]` or `func(i32): bool`, and
 // formats the shared `expected '...', found '...'` clause of type-mismatch diagnostics.
 // Why and how:
 // Rendering only reads facts the binder has already interned. It never demands a
@@ -104,6 +104,15 @@ module internal TypeDisplay =
                     |> Option.map (fun array -> $"[{spell visiting array.ElementTypeId}; {extent array.Length}]"))
                 |> Option.orElseWith (fun () ->
                     SemanticTypeCatalog.tryCallable facts.Catalog typeId |> Option.map callable)
+                |> Option.orElseWith (fun () ->
+                    match SemanticTypeCatalog.tryConstantArgument facts.Catalog typeId with
+                    | Some { Term = { Expression = ScalarValue value } } ->
+                        match value with
+                        | ScalarInt32 value -> Some(string value)
+                        | ScalarInt64 value -> Some(string value)
+                        | ScalarUnsigned value -> Some(string value)
+                        | ScalarBoolean value -> Some(if value then "true" else "false")
+                    | _ -> None)
                 |> Option.orElseWith (fun () -> facts.NominalName typeId)
                 |> Option.defaultWith fallback
 

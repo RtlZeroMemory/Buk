@@ -63,10 +63,17 @@ was rejected before.
 
 ## Out of scope
 
-A Look parameter of an unproven generic type is exempt from the Look-parameter
-borrow check today, so a generic body can still copy or move it out; an
-instantiation with a `@move_only` type then fails with MIR032. The design is
-decided (GC4) and owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
+A borrowed value of an unproven generic type (a Look parameter, a field
+reached through one, a Change place) is exempt from the borrow check today, so
+a generic body can still copy or move it out: a generic read of a Look
+parameter's field silently duplicates a `@move_only` value, and a move fails
+with MIR032 at a `@move_only` instantiation. The design is decided (GC4) and
+owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
+
+A move followed by a call that returns `Never` (not `panic` or `return`)
+inside a loop now reaches MIR as MIR032 where it was a false SEM123 before;
+the cause is that MIR does not end a block at a `Never` call, which the binder
+and HIR do. It is owned by MATCH-LITERAL-JOIN-001's Never statement fix.
 
 ## Acceptance
 
@@ -75,7 +82,10 @@ decided (GC4) and owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
   `move-into-two-literals`, `move-into-two-fields`, `move-into-array-literal`,
   `move-take-argument-then-use`, `move-conditionally-then-use`,
   `move-into-tuple-then-use`, `move-only-tuple-twice` (SEM117 each),
-  `move-in-loop-body` and `move-then-continue` (SEM123),
+  `move-in-loop-body`, `move-then-continue` and
+  `move-then-continue-nested` (SEM123), `move-then-break` (SEM123, the
+  conservative case: a move followed by `break` still counts for the loop
+  rule, although it reaches only the code after the loop),
   `move-only-into-two-literals` (a concrete `@move_only` value) and
   `move-look-parameter-take-argument` (SEM207).
 - `tests/corpus/run/generics/move-return-from-loop`: returning, wrapping and

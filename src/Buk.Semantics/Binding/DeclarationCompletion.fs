@@ -5184,20 +5184,8 @@ module internal DeclarationCompletion =
             | Some(earlier, _) ->
                 let describe = typeDisplay state
 
-                // A constant argument prints its value; a symbolic recipe has no source spelling here.
-                let describeArgument typeId =
-                    match SemanticTypeCatalog.tryConstantArgument state.TypeCatalog typeId with
-                    | Some { Term = { Expression = ScalarValue value } } ->
-                        match value with
-                        | ScalarInt32 value -> string value
-                        | ScalarInt64 value -> string value
-                        | ScalarUnsigned value -> string value
-                        | ScalarBoolean value -> if value then "true" else "false"
-                    | Some _ -> "a constant expression"
-                    | None -> describe typeId
-
                 let render values =
-                    values |> List.map describeArgument |> String.concat ", "
+                    values |> List.map describe |> String.concat ", "
 
                 Error(
                     diagnostic

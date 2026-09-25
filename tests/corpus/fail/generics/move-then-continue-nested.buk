@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM123 @ 13:5
+// A branch that returns on one inner path and continues on another still
+// reaches the loop's backedge after the move.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+struct Crate[T] { B: i32; V: T; }
+
+func Repeat(take token: Token, n: i32): i32
+{   var count = 0;
+    while count < n
+    {
+        count += 1;
+        if count == 2 { let crate = Crate { B: 1, V: token }; if n > 9 { return 0; } else { continue; } }
+    }
+    return 42;
+}
+
+export func Main(): i32 { return Repeat(Token { V: 1 }, 5); }

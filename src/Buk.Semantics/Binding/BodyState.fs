@@ -211,8 +211,8 @@ module internal BodyState =
         |> Seq.map (fun name -> name, bodyState.Locals[name].Retirements)
         |> Map.ofSeq
 
-    // A branch that leaves without reaching the join (return, fail, panic, break) does not
-    // carry its retirements to the join or to a loop backedge; `counts` are the joined totals.
+    // A branch that leaves the function (return, fail, panic) does not carry its retirements
+    // to the join or to a loop backedge or exit; `counts` are the joined totals.
     let restoreRetirements (bodyState: BodyBindingState) (counts: Map<string, int>) =
         counts
         |> Map.iter (fun name count -> bodyState.Locals[name].Retirements <- count)

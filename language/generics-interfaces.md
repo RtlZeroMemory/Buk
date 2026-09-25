@@ -38,7 +38,8 @@ arguments reuses the instantiation. A generic type whose fields instantiate
 the type itself with growing arguments has no finite layout and is rejected
 the same way. There is no numeric depth limit. The rule is structural and
 deliberately conservative: a chain that would end only because a more
-specific conformance is selected at a larger type is rejected too.
+specific conformance is selected at a larger type, or a constant argument that
+grows before it cycles, is rejected too.
 
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.

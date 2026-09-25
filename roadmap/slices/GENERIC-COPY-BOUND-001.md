@@ -185,6 +185,9 @@ builds.
 ## Documents and ledgers to update
 
 `language/types.md` (the structural Copy predicate as a bound),
+`language/modules-packages.md` and decision M10 (the prelude now also supplies
+`Copy` in bound position), the builtin key parser (`Builtins.stableKey` and
+`tryParseStableKey` admit the namespaced key `buk.builtin/predicate/Copy`),
 `language/generics-interfaces.md` (bounds, borrowed generic values),
 `language/ownership.md` (remove the "not yet applied to generic Look
 parameters" note), `compiler/projection-interface.md` (the projected bound and

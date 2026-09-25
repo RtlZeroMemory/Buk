@@ -194,6 +194,18 @@ from the coarse anchor to those spans.
     the same visibility diagnostic across packages: name the member, its type
     and its package, and say that it is not exported.
 
+25. **Unlocated cyclic constant substitution** (found by the
+    GENERIC-CATCH-ARGUMENT-001 reviewers). SEM325 "cyclic constant parameter
+    substitution" and the SEM323 that can precede it come from constant
+    substitution in `Meta.fs` with no source range, so they are package-level
+    diagnostics. After `func Count[const N: usize](n: i32): i32 { … return
+    Count[N + 1](next); }` the located SEM385 at the recursive call is
+    followed by an unlocated SEM325 (pinned as a cascade in
+    `tests/corpus/fail/generics/recursion-growing-const-argument.buk`). Carry
+    the use-site range of the constant application into the substitution, or
+    suppress SEM325 once SEM385 rejected the chain, and update that corpus
+    header.
+
 ## Acceptance
 
 - A file with one syntax error still reports an unrelated type error elsewhere.
