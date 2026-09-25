@@ -8,7 +8,7 @@
 | Unblocks | helper functions that never return (`Stop(): Never`) used as statements after moves and at the end of functions |
 | Decisions | P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1); the MATCH-LITERAL-JOIN-001 bundle implements it as its final-round item (5) and marks it landed if that item clears |
+| Status | queued (correctness first, P1); implemented in the MATCH-LITERAL-JOIN-001 bundle and dropped with its Never items (MJ4, MJ5) |
 
 ## Goal
 
@@ -82,3 +82,14 @@ export func Main(): i32 { return Once(Token { V: 20 }, 1) + Loop(Token { V: 22 }
 ## Flagship use
 
 Compiler-only.
+
+## Carried from the MATCH-LITERAL-JOIN-001 bundle
+
+The bundle's final round implemented this as a MIR rule (a statement or `let`
+whose type is the authenticated `Never` ends its block with an unreachable
+terminator), and its Never reviewer found the MIR014 and MIR032 forms above
+resolved, including the loop form, where the general SEM123 loop-retirement
+rule applies. It was dropped together with NEVER-VALUE-001 and
+NEVER-COERCE-001 because the Never reviewer blocked on those two, so nothing
+of it is on main. The same rule can land alone here; NEVER-COERCE-001 builds
+on it.

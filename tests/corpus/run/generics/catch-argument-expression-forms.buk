@@ -30,9 +30,7 @@ func Wrap(value: u32): Box1 fails Bad
 func Forms[M](measure: M, value: u32): u32 requires M: Measure
 {
     let pair = Pair { Left: Check(value) catch { _ => 1, }, Right: 2 };
-    let three: u32 = 3;
-    let four: u32 = 4;
-    let values = [Check(value) catch { _ => three, }, four];
+    let values = [Check(value) catch { _ => 3, }, 4];
     let field = (Wrap(value) catch { _ => Box1 { V: 5 }, }).V;
     let isOne = (Check(value) catch { _ => 1, }) is 1;
     let sized = measure.Size(Check(value) catch { _ => 6, });

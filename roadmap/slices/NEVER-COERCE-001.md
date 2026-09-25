@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C (type semantics, HIR/MIR typing, projection) |
-| Depends on | none |
+| Depends on | NEVER-STATEMENT-001, DIVERGING-CATCH-001 |
 | Unblocks | `let x: T = Diverge();`, `return Diverge();` and `Diverge()` as an argument |
 | Decisions | MJ4 |
 | Profile | stdlib-core |
@@ -46,9 +46,8 @@ Both must build, and taking the path must panic (exit 101).
   missing type argument is reported at the call, not at the callee.
 - `match value {}` in source follows the same rule, and a case whose payload is
   uninhabited needs no arm.
-- A statement or `let` of type Never ends its block in MIR (today such a block
-  can reach `MIR014 block has no terminator`); lane G is filing this as
-  NEVER-STATEMENT-001, which joins this pair if it is still open then.
+- A `let` of type Never ends its block in MIR, as a Never statement does after
+  [NEVER-STATEMENT-001](NEVER-STATEMENT-001.md), which comes first.
 
 ## Acceptance
 
