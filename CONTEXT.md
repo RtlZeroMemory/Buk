@@ -95,7 +95,7 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   `land` and `publish` refuse it otherwise. The review tier is unchanged.
 - **Merge train** (when the coordinator runs one): `train-enqueue -Profile <p>`
   `-ReviewReport <review.json>` queues a reviewed slice; `train` lands the queue
-  with one full S3 on the combined tree; a red S3 moves neither main nor the queue. Slices that
+  with one full S3 on the combined tree; a red S3 moves neither main nor the queue (apart from members already ejected). Slices that
   touch `tools/`, the profiles, the validation policy, the code standards or shared
   build definitions land solo ([merge train](development/validation-policy.md#merge-train)).
 

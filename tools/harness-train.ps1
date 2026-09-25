@@ -4,8 +4,9 @@
 # What it does: queues reviewed slice candidates, stacks them in queue order on
 # origin/main in a dedicated train worktree with a per-position review carry-over
 # proof, runs one full S3 on the combined tree under the S3 slot, writes a train
-# receipt bound to the exact stack and lands it (member branch copies by lease,
-# then a fast-forward of main). A red train never moves main.
+# receipt bound to the exact stack and lands it in one atomic push (every member
+# branch copy by a pinned lease, and main as a fast-forward). A red train never
+# moves main.
 # Why and how: code slices landing in parallel each paid a full S3 after every
 # other code landing. The train batches them without weakening a gate: every
 # member's review carries over by patch identity to its stack position, the
@@ -258,7 +259,12 @@ function Add-TrainMember($Item, [string] $Top, [int] $Position, [string] $Remote
 function Invoke-Train {
     Assert-PushPreconditions 'train'
     $trainRoot = Get-TrainWorktreePath
-    if ([string]::Equals([IO.Path]::GetFullPath($script:RepositoryRoot).TrimEnd('\', '/'), $trainRoot.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) { Assert-TrainOwnedByParent; return Invoke-TrainRun }
+    if ([string]::Equals([IO.Path]::GetFullPath($script:RepositoryRoot).TrimEnd('\', '/'), $trainRoot.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) {
+        Assert-TrainOwnedByParent
+        # Single use: no process this train starts inherits the token.
+        Remove-Item Env:BUK_TRAIN_TOKEN -ErrorAction SilentlyContinue
+        return Invoke-TrainRun
+    }
     $lock = Enter-TrainLock
     $owner = Join-Path (Get-TrainDirectory) 'train.owner'
     try {
@@ -420,10 +426,11 @@ function Assert-PublishableTrainReceipt($Receipt) {
 }
 
 # Lands a train receipt from the train worktree: HEAD is exactly the stack top on
-# the receipt base, which is origin/main; the receipt verifies; each member's
-# branch copy moves to its stack commit (by lease when the remote copy is its
-# reviewed version), then main fast-forwards. A retry after an unconfirmed push
-# goes through land -Receipt with the same receipt. Landed entries leave the queue.
+# the receipt base, which is origin/main; the receipt verifies; one atomic push
+# moves every member's branch copy to its stack commit (a lease pinned to the copy
+# the train checked) and fast-forwards main, all or nothing. A retry after an
+# unconfirmed push goes through land -Receipt with the same receipt. Landed
+# entries leave the queue.
 function Invoke-TrainLand([string] $ReceiptPath) {
     $receipt = Read-Json $ReceiptPath
     if ((Get-CurrentBranch) -cne $script:TrainBranch -or (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $receipt.stackTop -or -not (Test-CleanWorktree)) { throw "a train receipt lands from the clean train worktree on $($script:TrainBranch) at its stack top $($receipt.stackTop)" }
@@ -441,14 +448,21 @@ function Invoke-TrainLand([string] $ReceiptPath) {
         $leases = [Collections.Generic.List[string]]::new()
         $refspecs = [Collections.Generic.List[string]]::new()
         foreach ($member in @($receipt.members)) {
+            # Explicit intent for a retry (git would also report such a ref up to date).
             if ((Get-RemoteTip "refs/heads/$($member.branch)") -ceq $member.stackCommit) { continue }
             $leases.Add("--force-with-lease=refs/heads/$($member.branch):$(if ($member.remoteCopy) { $member.remoteCopy } else { '' })")
             $refspecs.Add("$($member.stackCommit):refs/heads/$($member.branch)")
         }
         $refspecs.Add("$($receipt.stackTop):refs/heads/main")
         try { $null = Invoke-HarnessGit (@('push', '--atomic') + @($leases) + @('origin') + @($refspecs)) }
-        catch { throw "the atomic landing push was rejected, so nothing moved (a branch copy changed, or main advanced); reconcile and retry land -Receipt $ReceiptPath, or run train again. $($_.Exception.Message)" }
-        if ((Get-RemoteTip 'refs/heads/main') -cne $receipt.stackTop -or @($receipt.members | Where-Object { (Get-RemoteTip "refs/heads/$($_.branch)") -cne $_.stackCommit }).Count) {
+        catch {
+            $reason = $_.Exception.Message
+            $now = try { Get-RemoteTip 'refs/heads/main' } catch { $null }
+            if ($now -ceq $receipt.baseIdentity) { throw "the atomic landing push was rejected and main is still at the receipt base, so nothing moved (a branch copy changed, or main advanced); reconcile and retry land -Receipt $ReceiptPath, or run train again. $reason" }
+            throw "landing of train stack $($receipt.stackTop) is unconfirmed (main is at $(if ($now) { $now } else { 'an unknown commit' })). Retry land -Receipt $ReceiptPath from the train worktree; do not run train again before it reports LANDED or a rejection. $reason"
+        }
+        # The atomic push succeeded, so every branch copy moved with main; main confirms it.
+        if ((Get-RemoteTip 'refs/heads/main') -cne $receipt.stackTop) {
             throw "landing of train stack $($receipt.stackTop) is unconfirmed. Retry land -Receipt $ReceiptPath from the train worktree after resolving the transport/remote condition."
         }
         Write-Host "LANDED train stack $($receipt.stackTop) on origin/main: $(@($receipt.members | ForEach-Object { $_.id }) -join ', ')"
@@ -621,6 +635,16 @@ function Test-TrainFixture([string] $Root, $TestStep) {
         finally { $held.Dispose() }
         Remove-Item -LiteralPath $marker
         Assert-HarnessRejects 'train typed inside the train worktree' 'runs only the train its outer process started' { & $inTrain { Invoke-Train } }
+        # With a live outer train (lock and owner token held), an inner train needs the token.
+        $held = Enter-TrainLock
+        $ownerPath = Join-Path (Get-TrainDirectory) 'train.owner'
+        try {
+            [IO.File]::WriteAllText($ownerPath, 'live-outer-token')
+            Assert-HarnessRejects 'inner train without the token' 'runs only the train its outer process started' { & $inTrain { Invoke-Train } }
+            $env:BUK_TRAIN_TOKEN = 'another-token'
+            Assert-HarnessRejects 'inner train with another token' 'runs only the train its outer process started' { & $inTrain { Invoke-Train } }
+        }
+        finally { Remove-Item Env:BUK_TRAIN_TOKEN -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $ownerPath -Force -ErrorAction SilentlyContinue; $held.Dispose() }
         $log.Clear()
 
         # End to end: the docs member and two code members ride one combined S3.
@@ -637,6 +661,7 @@ function Test-TrainFixture([string] $Root, $TestStep) {
         $landed = Update-OriginMain
         $subjects = @((Invoke-HarnessGit @('log', '--format=%s', '--reverse', "$base..$landed")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
         if (($log -join ',') -cne 'bind,continue,bind,grants,release-build,tests') { throw "the train did not bind first and run exactly one combined S3 after the grants: $($log -join ',')" }
+        if ((Test-Path -LiteralPath (Join-Path (Get-TrainDirectory) 'train.owner')) -or $env:BUK_TRAIN_TOKEN) { throw 'the finished train left its owner token behind' }
         if (($subjects -join '|') -cne 'td commit 1|ta commit 1|ta commit 2|tb commit 1') { throw "the train did not preserve every member commit in queue order: $($subjects -join '|')" }
         $receiptPath = & $latestReceipt
         $receipt = Read-Json $receiptPath

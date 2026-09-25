@@ -130,7 +130,15 @@ Hostile self-tests in `harness-test` (`Test-TrainFixture`):
   foreign remote copy and a docs path the published list no longer admits,
   while the valid members land and a member of another profile waits;
 - `origin/main` advancing before the run or during the S3 refuses the landing
-  and keeps the queue.
+  and keeps the queue;
+- a branch copy moved during the S3 refuses the atomic landing with nothing moved;
+  a reconciled retry holding the train lock lands with a copy already moved, and
+  a retry under a held lock is refused;
+- an inner train is refused without its outer process's token, with a held lock
+  and no or another token; enqueue refuses a foreign remote copy; a forged base
+  that is not an ancestor is ejected; a receipt whose queued head is not the
+  reviewed tree is refused; the grants follow the profile's numeric-policy step;
+  `train-leave` warns during a run; a finished train leaves no owner token.
 
 An end-to-end fixture train (a docs member and two code members, one with two
 commits, each code member promoting a capability, one with an earlier remote
