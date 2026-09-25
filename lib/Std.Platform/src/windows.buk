@@ -29,6 +29,8 @@ const CStringTerminator: u8 = 0;
 const NoNativeError: i32 = 0;
 // Win32 ERROR_INVALID_HANDLE: the process has no usable standard-input handle.
 const UnavailableInputError: i32 = 6;
+// Win32 ERROR_ACCESS_DENIED: the standard-input handle is not open for reading.
+const UnreadableInputError: i32 = 5;
 const SuccessfulProcessExitCode: i32 = 0;
 const DirectoryNameCapacity: usize = 260;
 const DotNameLength: usize = 1;
@@ -930,7 +932,7 @@ export enum Input
     export func Read(change self, change buffer: MutableSpan[u8]): usize fails InputError
     {
         let read = ReadStandardInput(change buffer);
-        if read.Error == UnavailableInputError { fail InputError.Unavailable; }
+        if read.Error == UnavailableInputError or read.Error == UnreadableInputError { fail InputError.Unavailable; }
         if read.Error != NoNativeError { fail InputError.Native(read.Error); }
         return read.Count;
     }

@@ -151,12 +151,14 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
 // The buffered remainder belongs to the input it was read from, so every
 // ReadLine call on one reader passes the same input. Lines are raw bytes with
 // no encoding check. LineReader is not an Iterator: a call after None or after
-// a failure reads the input again.
+// Reader(error) reads the input again, and a call after TooLong continues after
+// the discarded line.
 @move_only export opaque LineReader: LineState
 {
     export func Create(capacity: usize, in storage: Allocator): LineReader fails AllocError
     {
-        let count = capacity + EndProbeBytes;
+        // A capacity at the top of usize saturates, and its allocation fails.
+        let count = capacity.SaturatingAdd(EndProbeBytes);
         var bytes = List[u8].Create(count);
         while bytes.Count() < count { bytes.AddReserved(ClearedByte); }
         return LineReader
@@ -197,8 +199,10 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
             }
             if self.Value.Ended
             {
-                // Not fused: the next call asks the input again.
+                // Not fused: the next call asks the input again. End of input also
+                // ends an overlong line, so bytes read later start a new line.
                 self.Value.Ended = false;
+                self.Value.Skipping = false;
                 return .None;
             }
             if not PrepareSpace(change self.Value)

@@ -1427,7 +1427,11 @@ type ProjectionHostileTests() =
     // Decision SI6: a structural tuple has one package-independent identity. A bundle
     // that projects it under a package module, or that keeps a genuine tuple key over
     // a different element shape, is rejected; so two bundles sharing a tuple key agree.
-    [<Theory; InlineData("package-module"); InlineData("different-shape"); Trait("Category", "Projection")>]
+    [<Theory;
+      InlineData("package-module");
+      InlineData("legacy-primary-module");
+      InlineData("different-shape");
+      Trait("Category", "Projection")>]
     member _.``projection rejects a structural tuple with a forged module or shape``(scenario: string) =
         let context = SemanticContext.create ()
 
@@ -1466,6 +1470,10 @@ type ProjectionHostileTests() =
             | "package-module", _ ->
                 { tuple with
                     ModuleKey = ProjectionFixture.key "Tuple.Api/Tuple.Api" }
+            // The identity the producer emitted before SI6: the package's primary module.
+            | "legacy-primary-module", _ ->
+                { tuple with
+                    ModuleKey = ProjectionFixture.key "model/Tuple.Api" }
             | _, TypeDeclaration({ Kind = TupleContract elements } as shape) ->
                 { tuple with
                     Shape =

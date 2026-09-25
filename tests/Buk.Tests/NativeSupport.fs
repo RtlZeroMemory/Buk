@@ -76,6 +76,30 @@ module internal NativeProcessApi =
     extern bool CloseHandle(nativeint handle)
 
 module internal NativeSupport =
+    // Runs an argument-free executable through the host shell with one redirection
+    // (cmd.exe on Windows, /bin/sh elsewhere) in `directory`; returns its exit code.
+    let runWithShellRedirection (executable: string) (redirection: string) (directory: string) =
+        let start =
+            if OperatingSystem.IsWindows() then
+                ProcessStartInfo(
+                    "cmd.exe",
+                    $"/d /c \"\"{executable}\" {redirection}\"",
+                    UseShellExecute = false,
+                    WorkingDirectory = directory
+                )
+            else
+                let start =
+                    ProcessStartInfo("/bin/sh", UseShellExecute = false, WorkingDirectory = directory)
+
+                [ "-c"; $"exec \"$0\" {redirection}"; executable ]
+                |> List.iter start.ArgumentList.Add
+
+                start
+
+        use child = Process.Start start
+        child.WaitForExit()
+        child.ExitCode
+
     // Runs an argument-free executable with its standard input closed and returns
     // its exit code; its output handles are closed too.
     let runWithClosedStandardInput (executable: string) =

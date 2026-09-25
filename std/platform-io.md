@@ -92,7 +92,11 @@ input handle, POSIX `read` on descriptor 0 retried on `EINTR`. Zero on a
 nonempty buffer is end of input; the writer closing a Windows pipe
 (`ERROR_BROKEN_PIPE`) is end of input too. `Unavailable` reports that the process
 has no readable standard input (Windows `ERROR_INVALID_HANDLE`, including an
-absent handle; POSIX `EBADF`); any other failure carries its native code. A read
+absent handle, or `ERROR_ACCESS_DENIED` for a handle not open for reading;
+POSIX `EBADF`); any other failure carries its native code. On POSIX a closed
+descriptor 0 is reused by the next file the process opens, which then reads as
+standard input; reopening closed standard descriptors at startup belongs to
+[STD-PLATFORM-001](../roadmap/slices/STD-PLATFORM-001.md). A read
 after end of input reads the handle again. Windows console input arrives in the
 console's input code page, since the byte route performs no conversion.
 Terminal modes and raw keyboard input are Terminal concerns.
@@ -115,9 +119,14 @@ The capacity is the longest line including its terminator, so a CR LF line needs
 one byte more than the same line ending in LF, and a final unterminated line fits
 when its content fits. An overlong line fails `TooLong`, its bytes are discarded
 and the next call resumes after its line feed. `Reader(error)` keeps the buffered
-bytes; the next call reads the input again. The buffered remainder belongs to
-one input, so every call on a reader passes the same input. LineReader is not an
-Iterator: a call after `None` or after a failure reads the input again.
+bytes; the next call reads the input again. End of input also ends an overlong
+line, so bytes read after `None` start a new line. The buffered remainder
+belongs to one input, so every call on a reader passes the same input.
+LineReader is not an Iterator: a call after `None` or `Reader(error)` reads the
+input again, and a call after `TooLong` continues after the discarded line.
+Today a loop that recovers from a failure with a value `catch` keeps the line's
+loan across the next iteration ([LOOP-CATCH-LOAN-001](../roadmap/slices/LOOP-CATCH-LOAN-001.md));
+read each line in a helper function until that lands.
 
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());

@@ -755,7 +755,6 @@ const Success: i32 = 42;
 const Unavailable: i32 = 90;
 const NativeFailure: i32 = 91;
 const OutputFailure: i32 = 92;
-const CopyFailure: i32 = 93;
 const CopyMode: usize = 2;
 
 func Show(change output: Output, line: Span[u8]) fails ConsoleError
@@ -940,6 +939,18 @@ export func Main(in storage: Allocator): i32
             Assert.Equal<byte>(large, copied)
 
             Assert.Equal(90, NativeSupport.runWithClosedStandardInput executable)
+            // Standard input open only for writing is unreadable on both targets.
+            let writeOnly =
+                if OperatingSystem.IsWindows() then
+                    "0>write-only.txt"
+                else
+                    "0>/dev/null"
+
+            Assert.Equal(90, NativeSupport.runWithShellRedirection executable writeOnly root)
+
+            // A directory on standard input is a native failure with its code (POSIX EISDIR).
+            if OperatingSystem.IsLinux() then
+                Assert.Equal(91, NativeSupport.runWithShellRedirection executable "</" root)
 
         verify artifact.ExecutablePath
 

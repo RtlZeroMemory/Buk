@@ -19,10 +19,12 @@ const RejectInvalidUtf8: u32 = 8;
 const NativeWideBufferUnits: i32 = 4096;
 const InitialWrittenUnits: u32 = 0;
 const NoWideProgress: u32 = 0;
-// Win32 STD_ERROR_HANDLE and STD_OUTPUT_HANDLE are unsigned DWORD selectors.
+// Win32 STD_ERROR_HANDLE, STD_OUTPUT_HANDLE and STD_INPUT_HANDLE are unsigned
+// DWORD selectors.
 const StandardErrorHandle: u32 = 4294967284;
 const StandardOutputHandle: u32 = 4294967285;
 const StandardInputHandle: u32 = 4294967286;
+// ReadFile takes a DWORD count, so one read offers at most this many bytes.
 const MaximumFileReadBytes: usize = 4294967295;
 const NoNativeError: i32 = 0;
 // Win32 ERROR_BROKEN_PIPE: the writing end of an anonymous pipe has closed,
@@ -163,7 +165,7 @@ export struct StandardInputRead
 export func ReadStandardInput(change buffer: MutableSpan[u8]): StandardInputRead
 {
     if buffer.Count() == EmptyByteCount { return StandardInputRead { Count: EmptyByteCount, Error: NoNativeError }; }
-    unsafe "the mutable span is exclusively borrowed for one synchronous read of the borrowed standard-input handle, and the error is captured before another native call"
+    unsafe "the mutable span is exclusively borrowed for one blocking ReadFile of the borrowed standard-input handle without an OVERLAPPED record, which waits for a pending read on an inherited overlapped handle; the error is captured before another native call"
     {
         var amount = buffer.Count();
         if amount > MaximumFileReadBytes { amount = MaximumFileReadBytes; }

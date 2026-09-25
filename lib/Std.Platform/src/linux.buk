@@ -394,6 +394,7 @@ export union ConsoleError { WriteFailed }
 // Unavailable: the process has no readable standard input. Native carries any
 // other failure's target code.
 export union InputError { Unavailable, Native(i32) }
+
 export union FileError { Native(i32), Allocation(AllocError), UnsupportedReparsePoint }
 export union FileFinishError { Flush(i32), Close(i32), FlushAndClose(i32, i32) }
 
