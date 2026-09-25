@@ -83,10 +83,64 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
                                 version <- System.Guid.NewGuid().ToString("N")
                                 Ok(read ())))
 
+/// The one route that binds a package against its prepared dependency imports. Builds
+/// (compileSourceFreeModules) and the semantic services (a CompilerSession given the same prepared
+/// imports) both bind here, so `bukc facts` and `bukc build` resolve every name alike.
+module internal ConsumerBinding =
+    /// Binds the package tree and rejects a definite recursive lock acquisition (SEM305).
+    let bind checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
+        Binding.bindModuleWithImportsWithWork
+            checkWork
+            (ImportedGenericHir.imports prepared)
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            (ImportedGenericHir.context prepared)
+            tree
+        |> Result.bind (fun bound ->
+            let diagnostics =
+                (Concurrency.analyze bound).Findings
+                |> List.choose (fun finding ->
+                    if finding.Classification = DefiniteRecursion then
+                        Some
+                            { Id = "SEM305"
+                              Category = Semantic
+                              Stage = "concurrency"
+                              FileId = Some bound.FileId
+                              Range = Some finding.Origin
+                              Message = "definite recursive acquisition of the same non-reentrant lock"
+                              Related = []
+                              Notes = [] }
+                    else
+                        None)
+                |> List.distinct
+
+            if diagnostics.IsEmpty then Ok bound else Error diagnostics)
+
+    /// Lowers a bound program to HIR, completed with the imported generic templates it uses.
+    let lowerHir prepared (program: ExecutableProgram) =
+        ImportedGenericHir.complete prepared program (Hir.lower program)
+        |> Result.map _.Hir
+
 // A session never follows document edits. The host captures a versioned snapshot and
 // constructs a session for that value; stage queries below share its context and executor.
-type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor, ?cancellation: CancellationToken) =
+// `dependencyImports` prepares the package's dependency imports through the build's route
+// (PackageCompilation.consumerImports); a session of a package with dependencies binds and lowers
+// through ConsumerBinding with them. Without it a package binds with no imports.
+type internal CompilerSession
+    (
+        snapshot: WorkspaceSnapshot,
+        queries: QueryExecutor,
+        ?cancellation: CancellationToken,
+        ?dependencyImports: unit -> Result<PreparedImportedDeclarations, CompilerFailure>
+    ) =
     let cancellation = defaultArg cancellation CancellationToken.None
+
+    // Prepared once per session: the dependency closure is compiled and loaded only once.
+    let preparedImports =
+        lazy (dependencyImports |> Option.map (fun prepare -> prepare ()))
+
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
 
@@ -161,20 +215,42 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.ModuleHeader()
                 |> Result.bind (fun tree ->
-                    match
-                        Binding.bindPackageModuleWithWork
-                            (fun () ->
-                                queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork))
-                            snapshot.Manifest.Name
-                            (FfiBindgen.authenticate snapshot)
-                            (FfiBindgen.authenticateTrusted snapshot)
-                            (FfiBindgen.authenticateCanonicalStd snapshot)
-                            semantics
-                            tree
-                    with
+                    let checkWork () =
+                        queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
+
+                    let bound =
+                        match preparedImports.Force() with
+                        | None ->
+                            Binding.bindPackageModuleWithWork
+                                checkWork
+                                snapshot.Manifest.Name
+                                (FfiBindgen.authenticate snapshot)
+                                (FfiBindgen.authenticateTrusted snapshot)
+                                (FfiBindgen.authenticateCanonicalStd snapshot)
+                                semantics
+                                tree
+                            |> Ok
+                        | Some(Ok prepared) ->
+                            ConsumerBinding.bind
+                                checkWork
+                                prepared
+                                snapshot.Manifest.Name
+                                (FfiBindgen.authenticate snapshot)
+                                (FfiBindgen.authenticateTrusted snapshot)
+                                (FfiBindgen.authenticateCanonicalStd snapshot)
+                                tree
+                            |> Ok
+                        // Import resolution problems (SEM211, SEM212, ...) are this package's
+                        // source diagnostics, exactly as a build reports them.
+                        | Some(Error(UserDiagnostics diagnostics)) -> Ok(Error diagnostics)
+                        | Some(Error failure) -> Error failure
+
+                    match bound with
+                    | Error failure -> Error failure
                     // A package bound without authority it requested reports that gap instead.
-                    | Error diagnostics -> Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
-                    | Ok module' ->
+                    | Ok(Error diagnostics) ->
+                        Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
+                    | Ok(Ok module') ->
                         TreatyVerifier.authenticateModule snapshot module'
                         |> Result.map (fst >> Ok)
                         |> Result.mapError (
@@ -241,7 +317,19 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 |> Error)
 
     member this.HirBody() =
-        query "HirBody:Main" (fun () -> this.Bind() |> Result.map Hir.lower) Hir.fingerprint
+        query
+            "HirBody:Main"
+            (fun () ->
+                this.Bind()
+                |> Result.bind (fun program ->
+                    match preparedImports.Force() with
+                    | None -> Ok(Hir.lower program)
+                    | Some prepared ->
+                        prepared
+                        |> Result.bind (fun prepared ->
+                            ConsumerBinding.lowerHir prepared program
+                            |> Result.mapError InfrastructureFailure)))
+            Hir.fingerprint
 
     member this.Hir() =
         query

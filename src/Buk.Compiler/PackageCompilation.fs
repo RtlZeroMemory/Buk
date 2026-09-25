@@ -1209,3 +1209,51 @@ module internal PackageCompilation =
             |> CompilerFailure.ofQueryResult
 
         compiled, load, compile
+
+    /// Prepares a package's dependency imports through the build's own route: its dependency
+    /// libraries compile (or replay from `libraries`), load with their closure, the package's
+    /// imports select their declarations, and the result is prepared for binding. A session given
+    /// this provider (the semantic services) binds exactly as a build does.
+    let consumerImports libraries (session: CompilerSession) () =
+        let snapshot = session.Snapshot
+        let work = compilationWork session.Cancellation session.Queries.Limits
+
+        let staging =
+            Path.Combine(Path.GetTempPath(), "buk-imports-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory staging |> ignore
+
+        try
+            let _, loadDependencyClosure, compileDependency =
+                libraryCompiler libraries work snapshot staging
+
+            snapshot.Dependencies
+            |> List.fold
+                (fun state (_, dependency) ->
+                    state
+                    |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                (Ok())
+            |> Result.bind (fun () -> loadDependencyClosure snapshot.Dependencies)
+            |> Result.bind (sourceFreeImports work snapshot snapshot)
+            |> Result.bind (fun imports ->
+                prepareConsumerImports snapshot.Target imports
+                |> Result.map _.Prepared
+                |> Result.mapError sourceFreeFailure)
+            |> Result.mapError (function
+                | UserDiagnostics diagnostics ->
+                    UserDiagnostics(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics)
+                | failure -> failure)
+        finally
+            try
+                Directory.Delete(staging, true)
+            with _ ->
+                ()
+
+    /// The session of `resolved` binding its dependencies through consumerImports; a package
+    /// without dependencies keeps its session.
+    let withDependencyImports libraries ((session: CompilerSession), linker) =
+        if session.Snapshot.Dependencies.IsEmpty then
+            session, linker
+        else
+            CompilerSession(session.Snapshot, session.Queries, session.Cancellation, consumerImports libraries session),
+            linker

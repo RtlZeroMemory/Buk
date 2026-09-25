@@ -55,6 +55,7 @@ module internal SemanticOperations =
             Error CompilationCancelled
         else
             createSessionWithPolicy cancellation limits manifestPath
+            |> Result.map (withDependencyImports LibraryCompilationMemo.shared)
             |> Result.bind (fun (session, _) -> session.Diagnostics())
 
     let entryTypecheckLatest
@@ -509,6 +510,7 @@ module internal SemanticOperations =
             Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
         else
             createSession manifestPath
+            |> Result.map (withDependencyImports LibraryCompilationMemo.shared)
             |> Result.bind (fun (session, _) ->
                 let sources = session.Snapshot.Sources
 

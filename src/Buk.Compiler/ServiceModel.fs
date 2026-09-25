@@ -259,6 +259,14 @@ type SourceFreeCompilation =
       GenericAuthorities: VerifiedGenericCapsule list
       PublicContract: ContentHash }
 
+// The dependency facts a consumer package binds against, prepared once from its loaded bundles.
+type SourceFreeConsumerImports =
+    { TargetOverlay: TargetOverlay
+      Compilation: SourceFreeCompilation
+      Prepared: PreparedImportedDeclarations
+      Types: Map<StableKey, TypeId>
+      Builtins: BuiltinTypes }
+
 type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
     | ConsumerDiagnostics of Diagnostic list

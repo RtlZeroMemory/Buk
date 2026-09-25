@@ -369,10 +369,21 @@ module Program =
             Service.semanticReport "concurrency" manifest
             |> Result.map Service.renderSemanticReport
             |> printText (Some manifest)
+        // The report is printed either way; an error-severity diagnostic in it is a source
+        // diagnostic, so the command exits 1.
         | [ "facts" ], [ operation; manifest ] ->
-            Service.semanticReport operation manifest
-            |> Result.map Service.renderSemanticReport
-            |> printText (Some manifest)
+            match Service.semanticReport operation manifest with
+            | Ok report ->
+                let status = printText (Some manifest) (Ok(Service.renderSemanticReport report))
+
+                if
+                    report.Diagnostics
+                    |> List.exists (fun diagnostic -> diagnostic.Severity = "error")
+                then
+                    1
+                else
+                    status
+            | Error failure -> printText (Some manifest) (Error failure)
         | path, _ ->
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"

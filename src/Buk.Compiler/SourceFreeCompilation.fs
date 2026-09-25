@@ -190,22 +190,11 @@ module internal SourceFreeCompilationHost =
                                 asyncAbiAnchors
                         ))
 
-    let compileSourceFreeModules
-        work
-        rawFfiPackage
-        rawFfiAuthority
-        trustedAuthority
-        canonicalStdAuthority
-        loaderProfile
-        toolchainObservation
-        requireExecutable
-        package
-        target
-        (sources: PackageSources)
-        dependencies
-        =
-
-
+    /// The dependency facts a consumer package binds against: every loaded bundle's selected
+    /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
+    /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
+    /// package's names through one route.
+    let prepareConsumerImports target dependencies =
         combinedOverlay target dependencies
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
@@ -288,191 +277,190 @@ module internal SourceFreeCompilationHost =
 
                 ImportedDeclarations.prepare catalog contracts targetOverlay.AsyncAbis
                 |> Result.map (fun prepared ->
-                    ImportedGenericHir.prepare prepared, ImportedTypeCatalog.typeIndex catalog)
-                |> Result.mapError ConsumerVerification
-                |> Result.bind (fun (prepared, types) ->
-                    Ok(PackageSources.text sources, Parser.parsePackageWithCancellation work.Cancellation sources)
-                    |> Result.bind (fun (text, tree) ->
-                        Binding.bindModuleWithImportsWithWork
-                            (checkInferenceWork work)
-                            (ImportedGenericHir.imports prepared)
-                            rawFfiPackage
-                            rawFfiAuthority
-                            trustedAuthority
-                            canonicalStdAuthority
-                            (ImportedGenericHir.context prepared)
-                            tree
-                        |> Result.mapError ConsumerDiagnostics
-                        |> Result.map (fun bound -> text, bound))
-                    |> Result.bind (fun (text, bound) ->
-                        let diagnostics =
-                            (Concurrency.analyze bound).Findings
-                            |> List.choose (fun finding ->
-                                if finding.Classification = DefiniteRecursion then
-                                    Some
-                                        { Id = "SEM305"
-                                          Category = Semantic
-                                          Stage = "concurrency"
-                                          FileId = Some bound.FileId
-                                          Range = Some finding.Origin
-                                          Message = "definite recursive acquisition of the same non-reentrant lock"
-                                          Related = []
-                                          Notes = [] }
+                    { TargetOverlay = targetOverlay
+                      Compilation = compilation
+                      Prepared = ImportedGenericHir.prepare prepared
+                      Types = ImportedTypeCatalog.typeIndex catalog
+                      Builtins = builtins })
+                |> Result.mapError ConsumerVerification))
+
+    let compileSourceFreeModules
+        work
+        rawFfiPackage
+        rawFfiAuthority
+        trustedAuthority
+        canonicalStdAuthority
+        loaderProfile
+        toolchainObservation
+        requireExecutable
+        package
+        target
+        (sources: PackageSources)
+        dependencies
+        =
+        prepareConsumerImports target dependencies
+        |> Result.bind (fun consumer ->
+            let targetOverlay = consumer.TargetOverlay
+            let compilation = consumer.Compilation
+            let builtins = consumer.Builtins
+            let prepared = consumer.Prepared
+            let types = consumer.Types
+
+            let text = PackageSources.text sources
+
+            Parser.parsePackageWithCancellation work.Cancellation sources
+            |> ConsumerBinding.bind
+                (checkInferenceWork work)
+                prepared
+                rawFfiPackage
+                rawFfiAuthority
+                trustedAuthority
+                canonicalStdAuthority
+            |> Result.mapError ConsumerDiagnostics
+            |> Result.map (fun bound -> text, bound)
+            |> Result.bind (fun (text, bound) ->
+                (if requireExecutable then
+                     EntryPoint.validateExecutable builtins bound
+                 else
+                     match package with
+                     | None -> Error []
+                     | Some _ -> Ok { Module = bound; Main = None })
+                |> Result.mapError ConsumerDiagnostics
+                |> Result.bind (fun program ->
+                    ConsumerBinding.lowerHir prepared program
+                    |> Result.mapError ConsumerVerification)
+                |> Result.bind (
+                    (if requireExecutable then
+                         Hir.verify builtins
+                     else
+                         Hir.verifyLibrary builtins)
+                    >> Result.mapError ConsumerVerification
+                )
+                |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
+            |> Result.bind (fun (text, bound, imports, types, hir) ->
+                let generic = Pipeline.lower builtins hir
+
+                // MIR admission classifies each rejection; the consumer only presents it.
+                let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
+
+                let localTypeNames =
+                    (bound.Types |> List.map _.Name)
+                    @ (bound.TypeTemplates |> List.map _.Definition.Name)
+                    |> Set.ofList
+
+                let projectionBound =
+                    { bound with
+                        TypeTemplates =
+                            ((imports.TypeTemplates
+                              |> List.filter (fun template -> not (localTypeNames.Contains template.Definition.Name))
+                              |> List.map (fun template ->
+                                  { template with
+                                      Definition =
+                                          { template.Definition with
+                                              Exported = false } }))
+                             @ bound.TypeTemplates)
+                            |> List.distinctBy _.Definition.TypeId
+                        TypeApplications =
+                            ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
+                            |> List.distinctBy _.TypeId
+                        FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
+                        ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
+                        ImportedFunctionTemplates =
+                            imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
+
+                Pipeline.instantiateWithWork (checkMirWork work) generic
+                |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
+                |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
+                |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                |> Result.mapError mirFailure
+                |> Result.bind (fun mir ->
+                    work.Queries.Measure(
+                        "source-free-abi-plan",
+                        fun () -> Abi.planForLoaderProfile loaderProfile target toolchainObservation mir
+                    )
+                    |> Result.bind (fun unit ->
+                        let planned =
+                            unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                        let mismatch =
+                            targetOverlay.Layouts
+                            |> List.tryPick (fun (key, contract) ->
+                                if contract.Size = 0 && contract.Alignment = 1 then
+                                    None
                                 else
-                                    None)
-                            |> List.distinct
+                                    match Map.tryFind key types with
+                                    | None -> None
+                                    | Some typeId ->
+                                        match Map.tryFind typeId planned with
+                                        | Some layout when
+                                            layout.Size = contract.Size && layout.Alignment = contract.Alignment
+                                            ->
+                                            None
+                                        | Some _ -> Some(StableKey.value key)
+                                        | None -> None)
 
-                        if diagnostics.IsEmpty then
-                            Ok(text, bound)
-                        else
-                            Error(ConsumerDiagnostics diagnostics))
-                    |> Result.bind (fun (text, bound) ->
-                        (if requireExecutable then
-                             EntryPoint.validateExecutable builtins bound
-                         else
-                             match package with
-                             | None -> Error []
-                             | Some _ -> Ok { Module = bound; Main = None })
-                        |> Result.mapError ConsumerDiagnostics
-                        |> Result.bind (fun program ->
-                            ImportedGenericHir.complete prepared program (Hir.lower program)
-                            |> Result.map _.Hir
-                            |> Result.mapError ConsumerVerification)
-                        |> Result.bind (
-                            (if requireExecutable then
-                                 Hir.verify builtins
-                             else
-                                 Hir.verifyLibrary builtins)
-                            >> Result.mapError ConsumerVerification
-                        )
-                        |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir)))
-                |> Result.bind (fun (text, bound, imports, types, hir) ->
-                    let generic = Pipeline.lower builtins hir
+                        match mismatch with
+                        | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
+                        | None when requireExecutable ->
+                            work.Queries.Measure(
+                                "llvm-emit",
+                                fun () -> Backend.emitObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors unit
+                            )
+                            |> Result.map (fun artifact -> artifact, Map.empty, unit)
+                        | None ->
+                            let provided =
+                                package
+                                |> Option.map (fun package ->
+                                    Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
+                                |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
 
-                    // MIR admission classifies each rejection; the consumer only presents it.
-                    let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
-
-                    let localTypeNames =
-                        (bound.Types |> List.map _.Name)
-                        @ (bound.TypeTemplates |> List.map _.Definition.Name)
-                        |> Set.ofList
-
-                    let projectionBound =
-                        { bound with
-                            TypeTemplates =
-                                ((imports.TypeTemplates
-                                  |> List.filter (fun template ->
-                                      not (localTypeNames.Contains template.Definition.Name))
-                                  |> List.map (fun template ->
-                                      { template with
-                                          Definition =
-                                              { template.Definition with
-                                                  Exported = false } }))
-                                 @ bound.TypeTemplates)
-                                |> List.distinctBy _.Definition.TypeId
-                            TypeApplications =
-                                ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
-                                |> List.distinctBy _.TypeId
-                            FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
-                            ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
-                            ImportedFunctionTemplates =
-                                imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
-
-                    Pipeline.instantiateWithWork (checkMirWork work) generic
-                    |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
-                    |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
-                    |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
-                    |> Result.mapError mirFailure
-                    |> Result.bind (fun mir ->
-                        work.Queries.Measure(
-                            "source-free-abi-plan",
-                            fun () -> Abi.planForLoaderProfile loaderProfile target toolchainObservation mir
-                        )
-                        |> Result.bind (fun unit ->
-                            let planned =
-                                unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
-
-                            let mismatch =
-                                targetOverlay.Layouts
-                                |> List.tryPick (fun (key, contract) ->
-                                    if contract.Size = 0 && contract.Alignment = 1 then
-                                        None
-                                    else
-                                        match Map.tryFind key types with
-                                        | None -> None
-                                        | Some typeId ->
-                                            match Map.tryFind typeId planned with
-                                            | Some layout when
-                                                layout.Size = contract.Size
-                                                && layout.Alignment = contract.Alignment
-                                                ->
-                                                None
-                                            | Some _ -> Some(StableKey.value key)
-                                            | None -> None)
-
-                            match mismatch with
-                            | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
-                            | None when requireExecutable ->
-                                work.Queries.Measure(
-                                    "llvm-emit",
-                                    fun () ->
-                                        Backend.emitObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors unit
-                                )
-                                |> Result.map (fun artifact -> artifact, Map.empty, unit)
-                            | None ->
-                                let provided =
+                            match package with
+                            | None -> Error "library emission requires a package identity"
+                            | Some package ->
+                                Projection.projectModuleWithClosureAndSymbols
+                                    compilation.Contracts
+                                    compilation.Generics
+                                    compilation.Relations
+                                    (compilation.TypeApplications
+                                     @ (dependencies
+                                        |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
+                                     |> List.distinctBy _.TypeKey)
                                     package
-                                    |> Option.map (fun package ->
-                                        Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
-                                    |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
-
-                                match package with
-                                | None -> Error "library emission requires a package identity"
-                                | Some package ->
-                                    Projection.projectModuleWithClosureAndSymbols
-                                        compilation.Contracts
-                                        compilation.Generics
-                                        compilation.Relations
-                                        (compilation.TypeApplications
-                                         @ (dependencies
-                                            |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
-                                         |> List.distinctBy _.TypeKey)
-                                        package
-                                        projectionCohort
-                                        builtins
-                                        projectionBound
-                                        hir
-                                        []
-                                        None
-                                        None
-                                    |> Result.mapError (sprintf "%A")
-                                    |> Result.bind (fun (_, symbols) ->
-                                        work.Queries.Measure(
-                                            "llvm-emit",
-                                            fun () ->
-                                                Backend.emitLibraryObjectWithAsyncAbiAnchors
-                                                    symbols
-                                                    provided
-                                                    targetOverlay.AsyncAbiAnchors
-                                                    unit
-                                        )
-                                        |> Result.map (fun artifact -> artifact, symbols, unit)))
-                        |> Result.mapError ConsumerVerification
-                        |> Result.map (fun (artifact, symbols, codegenUnit) ->
-                            { Bound = bound
-                              FunctionSymbols = symbols
-                              ProjectionBound = projectionBound
-                              ProjectionDeclarations = compilation.Contracts
-                              ProjectionGenerics = compilation.Generics
-                              ProjectionRelations = compilation.Relations
-                              ProjectionTypeApplications =
-                                compilation.TypeApplications
-                                @ (dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
-                                |> List.distinctBy _.TypeKey
-                              Hir = hir
-                              Mir = mir
-                              Abi = codegenUnit
-                              Artifact = artifact })))))
+                                    projectionCohort
+                                    builtins
+                                    projectionBound
+                                    hir
+                                    []
+                                    None
+                                    None
+                                |> Result.mapError (sprintf "%A")
+                                |> Result.bind (fun (_, symbols) ->
+                                    work.Queries.Measure(
+                                        "llvm-emit",
+                                        fun () ->
+                                            Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                                symbols
+                                                provided
+                                                targetOverlay.AsyncAbiAnchors
+                                                unit
+                                    )
+                                    |> Result.map (fun artifact -> artifact, symbols, unit)))
+                    |> Result.mapError ConsumerVerification
+                    |> Result.map (fun (artifact, symbols, codegenUnit) ->
+                        { Bound = bound
+                          FunctionSymbols = symbols
+                          ProjectionBound = projectionBound
+                          ProjectionDeclarations = compilation.Contracts
+                          ProjectionGenerics = compilation.Generics
+                          ProjectionRelations = compilation.Relations
+                          ProjectionTypeApplications =
+                            compilation.TypeApplications
+                            @ (dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
+                            |> List.distinctBy _.TypeKey
+                          Hir = hir
+                          Mir = mir
+                          Abi = codegenUnit
+                          Artifact = artifact }))))
 
     let querySourceFree work compute =
         work.Queries.Evaluate(
