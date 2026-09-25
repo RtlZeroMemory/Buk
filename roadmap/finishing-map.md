@@ -16,9 +16,9 @@ updates this page in the same change; a deviation needs only that record.
 
 - Wave 1 landed scalars, multi-file packages, text formatting, generic
   interface methods, diagnostics, the harness flow and the bsum flagship.
-- Wave 2 landed its ten slices plus IMPORT-ONCE-001 and the close-out, then
-  the owner's rulings: literal patterns, view soundness, capsule dispatch,
-  import-once, standard input, the merge train, the Kernel module split.
+- Wave 2 landed ten slices and the close-out (literal patterns, view
+  soundness, capsule dispatch, import-once, standard input, the merge train,
+  the Kernel module split), then the owner's rulings.
 - Now: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), eleven borrow and ownership fixes, runs alone.
 - Then the roadmap's Delivery order, one slice at a time, towards the Era 1
   finish line.
