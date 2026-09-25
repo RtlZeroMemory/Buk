@@ -94,8 +94,8 @@ request check.
 on Windows) and carries a new schema version (the old `buk.resolved-authority.v4`
 records are rejected, not migrated). It records the authority scope identity,
 the build environment facts of item 1, the requesting rows (as today), and for
-each package whether it is bound by source (item 4) or by manifest and
-position only (item 5). The PRJ032 explanation names the fact that changed.
+each package whether it is bound by source (item 4) or by manifest, position
+and native facts without Buk source (item 5). The PRJ032 explanation names the fact that changed.
 
 ## Out of scope
 

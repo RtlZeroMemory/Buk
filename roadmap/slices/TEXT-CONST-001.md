@@ -81,8 +81,6 @@ recurring workaround before the Era 1 flagship grows.
 
 ## Out of scope
 
-- Byte-string initializers (`b"..."`). They are rejected, because the declared
-  type is `StringView`.
 - Local text constants (`const` in a statement block). They stay rejected, and
   the diagnostic says that text constants are admitted at module and inherent
   scope. This can be relaxed later without changing accepted programs.
@@ -125,7 +123,8 @@ recurring workaround before the Era 1 flagship grows.
   a user diagnostic (exit 1) at the initializer, and the message says what is
   admitted.
 - A local `const X: StringView = "a";` is rejected with the scope message.
-- A `b"a"` initializer is rejected. An interface associated requirement
+- A byte-character initializer (`const X: StringView = b'a';`, a `u8`
+  literal) is rejected as the wrong type. An interface associated requirement
   `const Name: StringView;` and a conformance member that supplies one stay
   rejected with a user diagnostic (guard for the out-of-scope case).
 - A generic owner `struct Box[T] { const Label: StringView = "x"; }` is
@@ -145,7 +144,7 @@ recurring workaround before the Era 1 flagship grows.
   generic-owner constant (applied and through an alias), escapes and
   non-ASCII, return/store/pass, use inside a generic body.
 - Corpus fail cases (`tests/corpus/fail/`): each negative initializer
-  (including `b"..."`), wrong declared type, missing annotation, local text
+  (including the byte character `b'a'`), wrong declared type, missing annotation, local text
   constant, associated `StringView` requirement and conformance member, private and internal
   visibility violations, exported member on a private owner.
 - F# tests: the source-free consumer and cross-package generic instantiation
