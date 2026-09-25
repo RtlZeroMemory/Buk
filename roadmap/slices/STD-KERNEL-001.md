@@ -106,7 +106,7 @@ bytes):
 | Tree | Session imports |
 | --- | --- |
 | Base 5cb0635 | 99,128,198 (73.86%) |
-| Candidate (SK2 layout) | recorded at the final review |
+| Candidate (SK2 layout) | 100,042,794 (74.54%) |
 
 ## Std use
 
