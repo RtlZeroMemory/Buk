@@ -251,7 +251,7 @@ type PackageTests() =
         Assert.Equal("Main", (Parser.parsePackage snapshot.Sources).ModulePath |> List.exactlyOne |> _.Text)
 
     [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``single-source Std Kernel library loads through the package owner``() =
+    member _.``multi-module Std Kernel library loads through the package owner``() =
         let manifest =
             Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "buk.toml")
 
@@ -262,11 +262,16 @@ type PackageTests() =
         Assert.Equal("library", snapshot.Manifest.Kind)
         Assert.True(snapshot.Manifest.Entry.IsNone)
 
-        Assert.Equal(
-            "Std.Kernel",
-            (Parser.parsePackage snapshot.Sources).ModulePath
-            |> List.map _.Text
-            |> String.concat "."
+        // Kernel is split by concern (SB5, SB14); every member module loads with the package.
+        Assert.Equal<string list>(
+            [ "Std.Kernel"
+              "Std.Kernel.Format"
+              "Std.Kernel.Functions"
+              "Std.Kernel.Scalars"
+              "Std.Kernel.Text" ],
+            (Parser.parsePackage snapshot.Sources).Modules
+            |> List.map PackageModules.name
+            |> List.sort
         )
 
     [<Fact; Trait("Category", "NativeSpine")>]
@@ -311,7 +316,7 @@ paths = [\"src/linux.buk\"]
         Assert.NotEqual(windows.Identity, linux.Identity)
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``single-source Std Memory library loads through the package owner``() =
+    member _.``multi-module Std Memory library loads through the package owner``() =
         let manifest =
             Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Memory", "buk.toml")
 
@@ -322,11 +327,11 @@ paths = [\"src/linux.buk\"]
         Assert.Equal("library", snapshot.Manifest.Kind)
         Assert.True(snapshot.Manifest.Entry.IsNone)
 
-        Assert.Equal(
-            "Std.Memory",
-            (Parser.parsePackage snapshot.Sources).ModulePath
-            |> List.map _.Text
-            |> String.concat "."
+        Assert.Equal<string list>(
+            [ "Std.Memory"; "Std.Memory.Collections"; "Std.Memory.Text" ],
+            (Parser.parsePackage snapshot.Sources).Modules
+            |> List.map PackageModules.name
+            |> List.sort
         )
 
     [<Fact; Trait("Category", "SemanticCore")>]
