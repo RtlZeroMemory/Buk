@@ -98,6 +98,7 @@ the affected specs together.
 | TRY-MARKER-001 | the diagnostics slices (DIAG-002 landed, DIAG-003) are helpful, not required |
 | QUERY-DRIVER-001 | MODULES-001 (landed), VERIFY-CONSOLIDATE-001 |
 | BINDER-SPLIT-001 | no L1/L2 slice in flight |
+| LINUX-LANE-001 | FACTS-MODULES-001 (lane L1; `facts check` on multi-module packages, needed by the `grants` route the container adopts) |
 | DOC-LINT-001 | FORMAT-001 |
 
 ### Eras

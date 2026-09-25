@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | B |
-| Depends on | none |
+| Depends on | HARNESS-GRANTS-001 (lane H, earlier in this lane); FACTS-MODULES-001 (lane L1) |
 | Unblocks | portability claims, future epoll/io_uring runtime work |
 | Decisions | P2 |
 | Profile | foundation |
@@ -23,6 +23,14 @@ failures.
   it surfaces (Std.Sys linux sources, ABI differences) in follow-up slices filed
   by this one.
 - Add the Linux results to NIGHTLY-001 and to the S3 profile once green.
+- Derive the container's authority grants from the compiler through the same
+  `grants` route as the host (the PRJ032 commands it prints), and delete the
+  hard-coded package list in `Invoke-LinuxLane`. That list is a second owner of
+  what the compiler decides and went stale: it named `Buk.Std.Memory`, which
+  Std.Runtime's graph no longer requests, so every `linux-test` failed at its
+  grant step until STDIN-001 removed the entry. The `grants` route is sound only
+  after HARNESS-GRANTS-001 (grants fails open) and FACTS-MODULES-001
+  (`facts check` reports SEM010 on multi-module packages) land.
 
 ## Acceptance
 
