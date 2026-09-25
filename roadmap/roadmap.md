@@ -142,7 +142,7 @@ mutable-subview methods, implemented in VIEW-WRITE-001) and CP6 with the
 wording OC14. The affected specs and owner documents were updated before any
 dependent implementation. For the
 next wave (OD9, amendment 11) the rulings set this course, which SQ2 later
-amended as the fourth bullet says:
+amended as the SQ2 bullet says:
 
 - MEMORY-SAFETY-001 was to run first and alone. It now has eleven items: the
   coordinator placed the work that the owner's amendment 7 requires (OC3) in
