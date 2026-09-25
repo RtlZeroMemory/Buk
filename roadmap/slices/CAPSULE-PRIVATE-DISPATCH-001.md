@@ -193,13 +193,14 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
     (BKI201 before).
   - A body-free package drops interface-slot applications together with its
     wiped templates (MIR030 before). This blocked a generic that formats
-    through a private StringBuilder.
+    through a StringBuilder its consumer never imports.
   - A builtin head counts as reached when conformances are selected.
 - **Adoption.**
   - Std.Memory declares `conform String to DisplayFormat`.
   - IFACE-GENERIC-002's test no longer imports `Show` or `Builder`.
-  - A generic that formats through a private StringBuilder is instantiated
-    without importing it.
+  - A generic that formats through a StringBuilder the consumer never
+    imports, or through a writer private to its own package, is instantiated
+    without importing either.
 - **Measurements.**
   - `Buk.Std.Platform.bki` shrinks from 468,201 to 116,793 bytes (it no longer
     copies Kernel capsules).
@@ -208,7 +209,8 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
       (73.86% of the 134,217,728 limit) before, 98,534,089 bytes (73.41%) after;
     - after IMPORT-ONCE-001 charges each bundle once (base 260fe06):
       13,093,440 bytes (9.76%) before, 12,418,930 bytes (9.25%) after.
-    - MIR work is 6,449,255 before and 6,479,743 after (+0.5%).
+  - MIR work is 6,449,255 before and 6,479,743 after (+0.5%), on either base;
+    import-once does not change it.
   - `Buk.Std.Memory.bki` grows from 185,501 to 199,654 bytes with String Display;
     before CP2 the same conformance carried private copies of Kernel's Display
     capsules (0.77 MB).
