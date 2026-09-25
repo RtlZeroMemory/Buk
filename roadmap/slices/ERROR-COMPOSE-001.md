@@ -138,6 +138,11 @@ Std:
 Corpus run, compile-fail and check cases for every acceptance bullet; existing
 `IteratorTests` and projection/source-free tests extended for sets.
 
+## Adoption list
+
+- `Std.IO.Buffered.LineError[E] { Reader(E), TooLong }` is a stand-in for the
+  failure set `R.Error | LineTooLong` of `LineReader.ReadLine` (decision SI3b).
+
 ## Documents and ledgers to update
 
 - `language/grammar.md` (the `A | B` failure type form and the type-ascribed

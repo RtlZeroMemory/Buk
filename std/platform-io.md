@@ -83,6 +83,42 @@ inventing a partial count. Windows text conversion stays separate from binary
 output. The bounded implementation and evidence are recorded in
 [S03 streaming IO acceptance](../roadmap/history/s03-streaming-io-acceptance.md).
 
+`Std.Platform.Input.Standard` is the explicit standard-input value (decisions
+SI1 and SI2): a stateless selector over the process's borrowed input handle,
+named at each use rather than reached as an ambient global. It conforms to
+Reader with `InputError { Unavailable, Native(i32) }`. `Read` returns raw bytes
+through `Std.Sys.Console.ReadStandardInput`: Windows `ReadFile` on the standard
+input handle, POSIX `read` on descriptor 0 retried on `EINTR`. Zero on a
+nonempty buffer is end of input; the writer closing a Windows pipe
+(`ERROR_BROKEN_PIPE`) is end of input too. `Unavailable` reports that the process
+has no readable standard input (Windows `ERROR_INVALID_HANDLE`, including an
+absent handle; POSIX `EBADF`); any other failure carries its native code. A read
+after end of input reads the handle again. Windows console input arrives in the
+console's input code page, since the byte route performs no conversion.
+Terminal modes and raw keyboard input are Terminal concerns.
+
+`Std.IO.Buffered` holds buffered readers and writers that own allocated
+storage; `Std.IO` itself depends on nothing (decision SI5). Its `LineReader`
+yields byte lines from any Reader (decision SI3b):
+
+    var lines = LineReader.Create(4096, in: storage);
+    let line = lines.ReadLine(change input);
+
+`Create(capacity, in storage)` allocates the buffer once; `ReadLine(change
+self, change input: R): Option[Span[u8]] fails LineError[R.Error]` never
+allocates. A line ends at a line feed; a carriage return directly before it
+belongs to the terminator, any other carriage return is content, and a final
+unterminated line is a line. The yielded span excludes the terminator, borrows
+the reader until the next call and is raw bytes with no UTF-8 claim; text lines
+wait for checked UTF-8 admission ([UNICODE-001](../roadmap/slices/UNICODE-001.md)).
+The capacity is the longest line including its terminator, so a CR LF line needs
+one byte more than the same line ending in LF, and a final unterminated line fits
+when its content fits. An overlong line fails `TooLong`, its bytes are discarded
+and the next call resumes after its line feed. `Reader(error)` keeps the buffered
+bytes; the next call reads the input again. The buffered remainder belongs to
+one input, so every call on a reader passes the same input. LineReader is not an
+Iterator: a call after `None` or after a failure reads the input again.
+
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());
     let count = file.Read(change buffer);

@@ -17,7 +17,6 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 
 | # | Pain point | Workaround in bsum | Owner |
 | --- | --- | --- | --- |
-| 4 | No standard input. `bsum -` cannot read a pipe. | `-` is a usage error with its own message. | [STDIN-001](../../roadmap/slices/STDIN-001.md) (lane M) |
 | 5 | `OsStringView`/`PathView` have no `ToText` and no lossy display, although `std/platform-io.md` designs both. A file name cannot be printed. | `WriteName` walks code units, writes printable ASCII as runes and `?` otherwise; output differs per target for non-ASCII names. | [NATIVE-TEXT-001](../../roadmap/slices/NATIVE-TEXT-001.md) (new) |
 | 6 | `Args` is not iterable; every loop is an index loop with `match arguments.Get(index) { .None => panic, … }`. | Index loops in `Parse` and `Summarize`. | [NATIVE-TEXT-001](../../roadmap/slices/NATIVE-TEXT-001.md) (new) |
 | 7 | `FileError` carries only a native code; there is no portable "not found". | Messages say `native error 2`. | [FILE-ERROR-KIND-001](../../roadmap/slices/FILE-ERROR-KIND-001.md) (new) |

@@ -86,6 +86,14 @@ actually needs target-bound layout/ABI facts. Public relation summaries preserve
 inline array element/place backing so source-free consumers can enforce live-view
 relocation restrictions.
 
+Tuples, callable types, C function pointers and scalar constant arguments are
+structural: their declaration key is derived from their shape, and their module
+key is the package-independent `buk.structural` (decision SI6). Every bundle that
+projects the same structural type therefore projects one identical contract, so
+a consumer of several such bundles sees one declaration. Verification rejects a
+structural declaration whose key does not match its shape or whose module key
+names a package module.
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next, callable kind/capture ceilings and erased-environment cleanup
 contract, error merges, using-parameter markers/labels/types/constraints/

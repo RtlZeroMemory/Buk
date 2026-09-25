@@ -32,6 +32,11 @@ representation, never the public surface or `.bki` identities.
   bodyless declarations.
 - Delete the binder's spelling dispatch for these types and its tests.
 - Projection identities become the Std declarations'.
+- List API completeness (found by STDIN-001): `List` has no element write
+  (`Set`/`GetMutChecked`), no `Clear`/`Remove`/truncation, and no
+  `AsMutableSpan` on a field receiver (only on locals and parameters). The Std
+  declaration of `List` states the complete member set; the missing members
+  are added or explicitly deferred with an owner.
 - Record in `status/compiler-primitives.json` that the declare-first step is
   done for each identity. The reclassification itself belongs to the
   migrating slices (SB13).

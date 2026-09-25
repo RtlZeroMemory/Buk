@@ -8,7 +8,7 @@
 | Unblocks | FLAGSHIP-001 reading from a pipe; interactive tools |
 | Decisions | D9, SB3, SB4 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -59,8 +59,28 @@ None.
 
 ## Documents and ledgers to update
 
-`std/platform-io.md`, `status/stdlib-capabilities.json`.
+`std/platform-io.md`, `std/package-architecture.md`, `compiler/projection-interface.md`, `status/stdlib-capabilities.json`.
 
 ## Flagship use
 
 The flagship reads its input from standard input when no file is given.
+
+## As landed
+
+- `Std.Sys.Console.ReadStandardInput` (Windows `ReadFile` on the standard input
+  handle, broken pipe as end of input; POSIX `read` on descriptor 0 with `EINTR`
+  retry).
+- `Std.Platform.Input.Standard` conforms to `Std.IO.Reader` with
+  `InputError { Unavailable, Native(i32) }` (decisions SI1, SI2).
+- The line reader is `Std.IO.Buffered.LineReader`, a fixed-capacity byte line
+  reader over any Reader, in a new package so that `Std.IO` stays
+  dependency-free (decisions SI3, SI3b, SI5). Growth to the longest line waits
+  for [OWNER-REPLACE-001](OWNER-REPLACE-001.md).
+- bsum reads standard input for `-` and when no input is named (decision SI4).
+- Structural tuples project under one package-independent identity (decision
+  SI6); without it a consumer of Std.IO and Std.IO.Buffered failed BKI217.
+- Bugs found and filed: [SPLIT-RELATION-001](SPLIT-RELATION-001.md),
+  [OWNER-REPLACE-001](OWNER-REPLACE-001.md), [VIEW-WRITE-001](VIEW-WRITE-001.md),
+  [LOOP-CATCH-LOAN-001](LOOP-CATCH-LOAN-001.md) (lane C) and
+  [NESTED-EXHAUSTIVE-001](NESTED-EXHAUSTIVE-001.md) (lane L2); List API gaps
+  are noted in [DECL-CONTAINERS-001](DECL-CONTAINERS-001.md).

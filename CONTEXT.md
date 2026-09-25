@@ -27,7 +27,6 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 - floats;
 - number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;
-- standard input;
 - a Buk test framework;
 - a formatter and an LSP.
 
@@ -51,7 +50,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | L1: language surface and packages | [MODULES-002](roadmap/slices/MODULES-002.md) |
 | L2: types and data | [MATCH-LITERAL-JOIN-001](roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | S: standard library in Buk | [STD-KERNEL-001](roadmap/slices/STD-KERNEL-001.md) |
-| M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [STDIN-001](roadmap/slices/STDIN-001.md) |
+| M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
 | G: generics and iterator foundation | [CAPSULE-PRIVATE-DISPATCH-001](roadmap/slices/CAPSULE-PRIVATE-DISPATCH-001.md) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-001](roadmap/slices/HARNESS-TRAIN-001.md) |

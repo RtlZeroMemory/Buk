@@ -8,7 +8,7 @@ against the public Std packages. It grows with every Era-1 feature slice
 ## Usage
 
 ```text
-bsum [--csv | --tsv | --lines] <file>...
+bsum [--csv | --tsv | --lines] [<file> | -]...
 bsum --help
 ```
 
@@ -23,12 +23,16 @@ lines  bytes  blank  min  max  file
 - `lines`: physical lines. LF ends a line; a CR directly before the LF belongs
   to the terminator, any other CR is content; a final line without a
   terminator counts.
-- `bytes`: file size in bytes.
+- `bytes`: input size in bytes.
 - `blank`: lines with no content.
 - `min`, `max`: the fewest and most fields on a non-blank line. `--csv` (the
   default) splits on commas outside double quotes, with the quote state reset
   at each line end; `--tsv` splits on tabs; `--lines` counts no fields and
   omits both columns. A file without non-blank lines shows 0 and 0.
+- `-` names standard input, and without any input argument bsum reads
+  standard input alone; its row is named `-`. Each `-` reads from where the
+  previous one stopped, so a second `-` after a pipe has drained counts
+  nothing (decision SI4).
 - `total` appears for more than one summarized file; its field range spans
   every file that has a non-blank line.
 - Options may appear anywhere. The same mode twice is accepted; two different
@@ -44,8 +48,8 @@ code unit (control characters, non-ASCII) as `?` until native names can be displ
 | Status | Meaning | Example stderr |
 | --- | --- | --- |
 | 0 | every input was summarized | |
-| 1 | an input could not be read; it is reported and skipped, the other inputs still print | `bsum: cannot read 'missing.csv': native error 2` |
-| 2 | usage error (usage follows on stderr), or bsum itself failed: a console write (`bsum: cannot write output`) or an allocation (`bsum: out of memory`) | `bsum: unknown option '--sum'`, `bsum: no input files`, `bsum: conflicting mode '--lines'`, `bsum: reading standard input is not supported yet` |
+| 1 | an input could not be read; it is reported and skipped, the other inputs still print | `bsum: cannot read 'missing.csv': native error 2`, `bsum: cannot read standard input: standard input is unavailable` |
+| 2 | usage error (usage follows on stderr), or bsum itself failed: a console write (`bsum: cannot write output`) or an allocation (`bsum: out of memory`) | `bsum: unknown option '--sum'`, `bsum: conflicting mode '--lines'` |
 
 `--help` and `-h` print the usage line on stdout and exit 0.
 
@@ -64,7 +68,9 @@ The black-box test is
 (`pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~bsum"`); it builds bsum
 from source and source-free and checks exact stdout, stderr and exit status,
 including lines, delimiters and open quotes that straddle the 4096-byte read
-boundary. The console-write and allocation failure paths are not exercised.
+boundary, and standard input piped to `-` or read without input arguments
+(a closed standard input is checked on Linux). The console-write and
+allocation failure paths are not exercised.
 
 ## Layout
 
@@ -72,7 +78,7 @@ boundary. The console-write and allocation failure paths are not exercised.
 | --- | --- | --- |
 | `Main` | `src/main.buk` | exit statuses, the per-file loop, the application error |
 | `Bsum.Cli` | `src/cli.buk` | option parsing into a `Command` |
-| `Bsum.Input` | `src/input.buk` | streaming a file through a 4096-byte buffer |
+| `Bsum.Input` | `src/input.buk` | streaming a file or standard input (any `Std.IO.Reader`) through a 4096-byte buffer |
 | `Bsum.Aggregate` | `src/aggregate.buk` | the line/field scanner and summary arithmetic |
 | `Bsum.Output` | `src/output.buk` | the aligned table and every message text |
 
