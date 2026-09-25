@@ -1,6 +1,7 @@
 module Bsum.Output;
 
-import Std.Kernel.{DisplayFormat, TextWriter, TryFrom, WriteRune};
+import Std.Kernel.{TryFrom};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, InputError, OsStringView, Output};
 import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
 import Bsum.Cli.{UsageProblem};

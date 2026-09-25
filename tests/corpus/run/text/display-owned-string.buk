@@ -8,8 +8,8 @@
 // then written out.
 module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
-import Std.Memory.{String, StringBuilder};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
+import Std.Memory.Text.{String, StringBuilder};
 import Std.Platform.{ConsoleError, Output};
 
 func Item[T](change output: Output, value: T, separator: Rune) fails ConsoleError requires T: DisplayFormat

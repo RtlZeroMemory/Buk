@@ -48,7 +48,8 @@ MIR has a matching gate (`MirContracts`). The ledger lists
 "generic interfaces (SEM108) remain outside the admitted subset" as a blocker
 of `lang.generics-static-interfaces`, and no slice owned it. Generic interfaces
 are foundational for Std protocols parameterized by a type, so this slice runs
-early in lane G, directly after the correctness items.
+early in lane G, directly after the correctness items and the `.bki` encoding
+work.
 
 ## Scope
 

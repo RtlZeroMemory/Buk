@@ -750,7 +750,8 @@ path = "vendor/probe.lib"
 
 import Std.IO.{Copy, CopyError};
 import Std.IO.Buffered.{LineError, LineReader};
-import Std.Kernel.{DisplayFormat, Hex, Option};
+import Std.Kernel.{Option};
+import Std.Kernel.Format.{DisplayFormat, Hex};
 import Std.Platform.{Args, ConsoleError, Input, InputError, Output};
 
 const LineCapacity: usize = 64;

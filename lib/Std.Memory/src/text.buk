@@ -1,7 +1,7 @@
 // Owned text and bytes: String and OwnedBytes with their builders.
 module Std.Memory.Text;
 
-import Std.Kernel.Format.{TextWriter};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
 import Std.Kernel.Text.{TextContains, TextStartsWith};
 
 func TrustedUtf8View(bytes: Span[u8]): StringView
@@ -105,6 +105,15 @@ conform StringBuilder to TextWriter
     func Write(change self, text: StringView) fails AllocError
     {
         self.Append(text);
+    }
+}
+
+// An owned String displays as its text: the generic shell hands its view to the writer.
+conform String to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        W.Write(change writer, self.AsView());
     }
 }
 

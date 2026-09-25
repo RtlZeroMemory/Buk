@@ -5,7 +5,7 @@
 // declaration, not a collision.
 module Main;
 
-import Std.Kernel.{Max};
+import Std.Kernel.Functions.{Max};
 import Parts.Local.{Twenty};
 
 export func Main(): i32
