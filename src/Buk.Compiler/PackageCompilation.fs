@@ -1080,8 +1080,7 @@ module internal PackageCompilation =
                 for alias, dependency in current.Dependencies do
                     if seen.Add dependency.ManifestPath then
                         closure.Add((alias, dependency))
-
-                    pending.Enqueue dependency
+                        pending.Enqueue dependency
 
             let dependencies = closure |> Seq.toList
 

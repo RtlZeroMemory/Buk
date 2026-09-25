@@ -2541,7 +2541,18 @@ module internal ProjectionIndexVerify =
                         && BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
                             BuiltinTypeIdentity.Bool
 
-                if
+                // A capsule belongs to the package that declares it (decision CP2): a
+                // republished generic of another package names neither a capsule nor a
+                // native symbol. Ownership is checked before the contract itself.
+                if declaration.GenericCapsule.IsSome && not (owned declaration.DeclarationKey) then
+                    Some "BKI243 generic capsule is not declared by this package"
+                elif
+                    not function'.GenericParameters.IsEmpty
+                    && declaration.CodeSymbol.IsSome
+                    && not (owned declaration.DeclarationKey)
+                then
+                    Some "BKI243 a republished generic of another package names a native symbol"
+                elif
                     not (validType declaration function'.ResultType)
                     || (function'.FailureType |> Option.exists (validType declaration >> not))
                     || not (validParameterRoles function'.Parameters)
@@ -2583,11 +2594,8 @@ module internal ProjectionIndexVerify =
                     Some "invalid callable contract"
                 elif declaration.GenericCapsule.IsSome && declaration.CodeSymbol.IsSome then
                     Some "generic callable has a native symbol"
-                // A capsule belongs to the package that declares it (decision CP2). A
-                // republished generic of another package names neither a capsule nor a
-                // symbol; its owner's bundle publishes the capsule.
-                elif declaration.GenericCapsule.IsSome && not (owned declaration.DeclarationKey) then
-                    Some "BKI243 generic capsule is not declared by this package"
+                // A republished generic of another package: its owner's bundle publishes
+                // the capsule.
                 elif
                     declaration.GenericCapsule.IsNone
                     && declaration.CodeSymbol.IsNone

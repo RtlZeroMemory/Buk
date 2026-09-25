@@ -104,9 +104,13 @@ interface). A member capsule therefore does not grow with
 the number of sibling conformances. Consumer selection closes over every
 identity the selected closures reach, across all dependencies, and admits each
 dependency conformance whose interface and target are reached (a builtin head
-always counts as reached) or whose member is reached. Dispatch inside an imported generic never depends on the consumer's
-imports. Exact member-owner and native-symbol verification still applies to
-the package's own declarations.
+always counts as reached) or whose member is reached. Dispatch inside an
+imported generic never depends on the consumer's imports. A capsule definition
+or private conformance of another package, and a republished generic of another
+package that names a native symbol, are refused (BKI243). A consumer whose
+dependencies lack the bundle that owns a reached generic is refused with the
+owner named (BKI244). Exact member-owner and native-symbol verification still
+applies to the package's own declarations.
 
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the

@@ -371,7 +371,7 @@ type CapsuleDispatchTests() =
 
         rejected
             "module Main; import Mem.{Render2}; func Accept[T](value: T): i32 requires T: Sink { return 0; } export func Main(): i32 { return Render2(4) + 37; }"
-            "SEM"
+            "SEM086"
 
         CapsuleChains.assertBothPaths
             libraries
@@ -631,11 +631,11 @@ type CapsuleDispatchTests() =
         | Error(VerificationFailed message) -> Assert.Contains("invalid conformance member bindings", message)
         | other -> failwithf "a forged inherited default application was admitted: %A" other
 
-    // A generic that formats through a private StringBuilder over Std.Memory:
+    // A generic that formats through a StringBuilder over Std.Memory:
     // its consumer displays an owned String and a Kernel value through it
     // without importing StringBuilder, DisplayFormat or TextWriter.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``generics that format through a private StringBuilder need no consumer imports``() =
+    member _.``generics that format through a StringBuilder the consumer never imports``() =
         let libraries =
             [ CapsuleChains.library
                   "cpd-describe"
@@ -700,3 +700,245 @@ type CapsuleDispatchTests() =
             [ "cpd-bkern"; "cpd-bmem"; "cpd-bfree" ]
             [ "cpd-bkern", []; "cpd-bmem", [ "Builder" ]; "cpd-bfree", [ "Describe" ] ]
         |> ignore
+
+    // A transitive package's generic type template and generic conformance stay
+    // registered for instantiation although they confer no source names (CP4):
+    // the consumer depends only on Mid and uses Wrap[T] through Mid's generics.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``hidden transitive templates and generic conformances still instantiate``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-tkern"
+                  []
+                  "module Kern; export interface Show { func Show(self): i32; } export struct Wrap[T] { V: T; N: i32; } conform[T] Wrap[T] to Show { func Show(self): i32 { return self.N; } }"
+              CapsuleChains.library
+                  "cpd-tmid"
+                  [ "cpd-tkern" ]
+                  "module Mid; import Kern.{Show, Wrap}; func Use[U](value: U): i32 requires U: Show { return value.Show(); } export func GetG[T](value: T): Wrap[T] { return Wrap { V: value, N: 20 }; } export func Inner[T](value: T): T { let w = Wrap { V: value, N: 0 }; return w.V; } export func Render[T](value: T): i32 { let w = Wrap { V: value, N: 12 }; return Use(w); }" ]
+
+        let consumer =
+            "module Main; import Mid.{GetG, Inner, Render}; export func Main(): i32 { let w = GetG(1); return w.N + w.V + Inner(9) + Render(true); }"
+
+        CapsuleChains.assertBothPaths
+            libraries
+            consumer
+            [ "cpd-tmid" ]
+            [ "cpd-tkern", []; "cpd-tmid", [ "GetG"; "Inner"; "Render" ] ]
+        |> ignore
+
+    // A hidden transitive function never masks a direct import of the same
+    // name, whichever package name sorts last (CP4).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``hidden transitive names never mask direct imports``() =
+        for hidden in [ "cpd-zeta"; "cpd-able" ] do
+            let libraries =
+                [ CapsuleChains.library
+                      hidden
+                      []
+                      "module Hidden; export func Helper(): i32 { return 1; } export func Z[T](value: T): i32 { return Helper(); }"
+                  CapsuleChains.library
+                      "cpd-alpha"
+                      [ hidden ]
+                      "module Alpha; import Hidden.{Z}; export func G[T](value: T): i32 { return Z(value); }"
+                  CapsuleChains.library "cpd-beta" [] "module Beta; export func Helper(): i32 { return 40; }" ]
+
+            CapsuleChains.assertBothPaths
+                libraries
+                "module Main; import Alpha.{G}; import Beta.{Helper}; export func Main(): i32 { return Helper() + G(1) + 1; }"
+                [ "cpd-alpha"; "cpd-beta" ]
+                [ hidden, []; "cpd-alpha", [ "G" ]; "cpd-beta", [ "Helper" ] ]
+            |> ignore
+
+    // A source-free consumer that omits the bundle owning a generic its
+    // dependency's capsule references is refused with the owner named (BKI244).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source free consumers without the owner bundle are refused``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-okern"
+                  []
+                  "module Kern; export interface Sink { func Put(change self, value: i32); } export func Poke[W](change sink: W) requires W: Sink { W.Put(change sink, 5); }"
+              CapsuleChains.library
+                  "cpd-omem"
+                  [ "cpd-okern" ]
+                  "module Mem; import Kern.{Sink, Poke}; export struct Builder { Total: i32; } conform Builder to Sink { func Put(change self, value: i32) { self.Total = self.Total + value; } } export func Render2[T](value: T): i32 { var b = Builder { Total: 0 }; Poke(change b); return b.Total; }" ]
+
+        let consumer =
+            "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
+
+        let root, output, built = CapsuleChains.build libraries consumer [ "cpd-omem" ] []
+        built |> Helpers.get |> ignore
+        CapsuleChains.deleteSources root libraries
+
+        match CapsuleChains.sourceFree output [ "cpd-omem", [ "Render2" ] ] consumer with
+        | Error failure -> Assert.Contains("BKI244", sprintf "%A" failure)
+        | Ok _ -> failwith "a consumer without the owner bundle compiled"
+
+        // A transitive bundle the consumer imports nothing from confers no names.
+        match
+            CapsuleChains.sourceFree
+                output
+                [ "cpd-okern", []; "cpd-omem", [ "Render2" ] ]
+                "module Main; import Mem.{Render2, Builder}; export func Main(): i32 { var b = Builder { Total: 0 }; Poke(change b); return Render2(4) + 37 + b.Total; }"
+        with
+        | Error failure -> Assert.Contains("SEM017", sprintf "%A" failure)
+        | Ok _ -> failwith "a source-free consumer named a transitive declaration"
+
+    // A generic formats through a TextWriter private to its own package over
+    // Std values; the consumer imports neither DisplayFormat nor the writer.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generics that format through a package private writer need no consumer imports``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-measure"
+                  [ "Std.Kernel"; "Std.Memory" ]
+                  "module Measure; import Std.Kernel.{DisplayFormat, TextWriter}; enum Never2 { Unused } struct Counter { Bytes: usize; } conform Counter to TextWriter { type Error = Never2; func Write(change self, text: StringView) fails Never2 { self.Bytes = self.Bytes + text.ByteLength(); } } export func Measure[T](value: T): usize requires T: DisplayFormat { var counter = Counter { Bytes: 0 }; value.Display(change counter) catch { _ => panic, }; return counter.Bytes; }" ]
+
+        let consumer =
+            "module Main; import Std.Memory.{String}; import Measure.{Measure}; func Run(in storage: Allocator): i32 fails AllocError { let owned = String.ToOwned(\"forty\"); if Measure(owned) != 5 { return 2; } if Measure(37) != 2 { return 3; } if Measure(true) != 4 { return 4; } return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
+
+        CapsuleChains.assertBothPathsWith
+            libraries
+            consumer
+            [ "cpd-measure"; "Std.Kernel"; "Std.Memory" ]
+            [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+            [ "Buk.Std.Kernel", []
+              "Buk.Std.Memory", [ "String" ]
+              "cpd-measure", [ "Measure" ] ]
+        |> ignore
+
+    // Capsule ownership and private-conformance forgeries are refused when a
+    // bundle is signed or loaded: a capsule definition or private conformance of
+    // another package (BKI243), a private conformance retargeted to another
+    // type, a private member that does not satisfy its slot, and a republished
+    // generic of another package that names a native symbol.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``forged capsule ownership and private conformances are refused``() =
+        let package = StableKey.create "cpd-forge" |> Helpers.get
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module Forge; interface Marker { func Mark(self): i32; } export struct Cell { V: i32; } export struct Other { V: i32; } conform Cell to Marker { func Mark(self): i32 { return self.V; } } export func Wrong(value: i32, extra: i32): i32 { return value; } export func Map[T](value: T): i32 requires T: Marker { let o = Other { V: 1 }; return value.Mark() + o.V; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let preliminary =
+            Service.projectPackageInterface package CompilationHost.projectionCohort builtins bound [] None None
+            |> Helpers.get
+
+        // Layouts are not under test; the overlay only has to cover the public ABI types.
+        let input =
+            { preliminary with
+                Targets =
+                    [ Projection.targetOverlay
+                          (Target.admittedHost () |> Helpers.get).Triple
+                          64
+                          (Projection.publicAbiTypeKeys
+                              preliminary.Declarations
+                              preliminary.TypeApplications
+                              preliminary.FixedArrays
+                           |> Set.toList
+                           |> List.map (fun key -> key, { Size = 4; Alignment = 4 })) ] }
+
+        let root = Helpers.testArtifactRoot "cpd-forge"
+        Directory.CreateDirectory root |> ignore
+
+        let mapDeclaration =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Map")
+
+        let mapCapsule =
+            input.Generics
+            |> List.find (fun capsule -> Some capsule.Hash = mapDeclaration.GenericCapsule)
+
+        let key name =
+            input.Declarations
+            |> List.find (fun declaration -> declaration.Name = name)
+            |> _.DeclarationKey
+
+        let privateConformance = Assert.Single(mapCapsule.PrivateConformances)
+
+        // Emits the input with Map's capsule replaced, then loads what was signed.
+        let refused (label: string) (expected: string) (forge: GenericCapsule -> GenericCapsule) =
+            let forged = Projection.rehashGenericCapsule (forge mapCapsule)
+            let path = Path.Combine(root, label + ".bki")
+
+            let outcome =
+                Projection.emit
+                    CompilationHost.localProjectionSigner
+                    path
+                    { input with
+                        Generics =
+                            input.Generics
+                            |> List.map (fun capsule -> if capsule.Hash = mapCapsule.Hash then forged else capsule)
+                        Declarations =
+                            input.Declarations
+                            |> List.map (fun declaration ->
+                                if declaration.DeclarationKey = mapDeclaration.DeclarationKey then
+                                    { declaration with
+                                        GenericCapsule = Some forged.Hash }
+                                else
+                                    declaration) }
+                |> Result.bind (fun _ ->
+                    CapsuleChains.verifyCopy path "cpd-forge"
+                    |> Result.bind (fun bundle ->
+                        Projection.loadGeneric forged.Hash CompilationHost.projectionCohort bundle
+                        |> Result.map ignore))
+
+            match outcome with
+            | Error problem -> Assert.Contains(expected, sprintf "%A" problem)
+            | Ok() -> failwith $"forged capsule admitted: {label}"
+
+        let foreign = StableKey.create "cpd-other/Other/function/Fake" |> Helpers.get
+
+        refused "foreign-definition" "BKI243" (fun capsule ->
+            let copy =
+                capsule.Definitions
+                |> List.find (fun definition -> definition.DefinitionKey = capsule.DefinitionKey)
+
+            { capsule with
+                Definitions =
+                    capsule.Definitions
+                    @ [ { copy with
+                            DefinitionKey = foreign
+                            GenericParameters = []
+                            UnsafeCallerObligation = true } ] })
+
+        refused "foreign-private-conformance" "BKI243" (fun capsule ->
+            { capsule with
+                PrivateConformances =
+                    [ { privateConformance with
+                          ConformanceKey = StableKey.create "cpd-other/Other/conformance/fake" |> Helpers.get } ] })
+
+        refused "retargeted-private-conformance" "BKI202" (fun capsule ->
+            { capsule with
+                PrivateConformances =
+                    [ { privateConformance with
+                          TargetTypeKey = key "Other" } ] })
+
+        refused "unsatisfying-private-member" "BKI202" (fun capsule ->
+            { capsule with
+                PrivateConformances =
+                    [ { privateConformance with
+                          MemberBindings =
+                              privateConformance.MemberBindings
+                              |> List.map (fun binding -> { binding with Target = key "Wrong" }) } ] })
+
+        // A republished generic of another package names neither a capsule nor a symbol.
+        let foreignGeneric =
+            { mapDeclaration with
+                DeclarationKey = StableKey.create "cpd-other/Other/function/Map" |> Helpers.get
+                ModuleKey = StableKey.create "cpd-other/Other" |> Helpers.get
+                GenericCapsule = None
+                CodeSymbol = Some "cpd_other_Map" }
+
+        match
+            Projection.emit
+                CompilationHost.localProjectionSigner
+                (Path.Combine(root, "foreign-generic-symbol.bki"))
+                { input with
+                    Declarations = input.Declarations @ [ foreignGeneric ] }
+        with
+        | Error problem -> Assert.Contains("BKI243", sprintf "%A" problem)
+        | Ok _ -> failwith "a republished foreign generic with a native symbol was signed"

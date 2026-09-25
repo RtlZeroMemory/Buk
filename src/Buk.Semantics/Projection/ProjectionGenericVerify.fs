@@ -741,27 +741,35 @@ module internal ProjectionGenericVerify =
                 | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _, _, _) -> true
                 | _ -> false)
 
-        let ownedKey = ProjectionIdentity.ownedByPackage package
+        // A capsule is shared by its owner and never copied (decision CP2): every
+        // definition and private conformance it carries belongs to this package.
+        let ownedKey =
+            let templates =
+                allTypeApplications
+                |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+                |> Map.ofList
 
-        // Capsules re-emitted into a consumer bundle keep producing-package
-        // definition keys. The consumer's interned function row is not that
-        // contract; Kernel already authenticated it. Owned keys still have to
-        // agree with a public declaration, including nested concurrency roles.
+            ProjectionIdentity.declarationOwnedByPackage (fun key -> Map.tryFind key templates) package
+
+        let foreignCapsuleIdentity =
+            (capsule.Definitions |> List.map _.DefinitionKey)
+            @ (capsule.PrivateConformances |> List.map _.ConformanceKey)
+            |> List.tryFind (ownedKey >> not)
+
+        // Owned definitions have to agree with a public declaration, including
+        // nested concurrency roles.
         let invalidDefinitionContract (definition: GenericDefinition) =
-            if not (ownedKey definition.DefinitionKey) then
-                false
-            else
-                match Map.tryFind definition.DefinitionKey declarationsByKey with
-                | Some declaration ->
-                    genericDefinitionMatchesDeclaration hash capsule.DefinitionKey definition declaration
-                    |> not
-                | None ->
-                    definition.DefinitionKey = capsule.DefinitionKey
-                    || definition.CompilerPrimitive.IsSome
-                    || definition.ConcurrencyPrimitive.IsSome
-                    || definition.RuntimeLinkRole.IsSome
-                    || definition.EntersRuntimeHost
-                    || definition.UnsafeCallerObligation
+            match Map.tryFind definition.DefinitionKey declarationsByKey with
+            | Some declaration ->
+                genericDefinitionMatchesDeclaration hash capsule.DefinitionKey definition declaration
+                |> not
+            | None ->
+                definition.DefinitionKey = capsule.DefinitionKey
+                || definition.CompilerPrimitive.IsSome
+                || definition.ConcurrencyPrimitive.IsSome
+                || definition.RuntimeLinkRole.IsSome
+                || definition.EntersRuntimeHost
+                || definition.UnsafeCallerObligation
 
         let invalidDefinitionContractKey =
             capsule.Definitions
@@ -1540,6 +1548,11 @@ module internal ProjectionGenericVerify =
 
         if capsule.Cohort <> expectedCohort || capsule.Cohort <> bundleCohort then
             Error(WrongCohort "BKI405 generic capsule cohort mismatch")
+        elif foreignCapsuleIdentity.IsSome then
+            Error(
+                VerificationFailed
+                    $"BKI243 generic capsule carries an identity another package declares: {StableKey.value foreignCapsuleIdentity.Value}"
+            )
         elif
             capsule.PrivateClosure |> List.distinct |> List.length
             <> capsule.PrivateClosure.Length

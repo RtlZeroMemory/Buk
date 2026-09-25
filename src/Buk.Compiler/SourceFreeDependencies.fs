@@ -846,10 +846,15 @@ module internal SourceFreeDependencies =
 
                     // A builtin head is in every consumer's scope, so any reached
                     // interface may be instantiated with it.
-                    let targetReached =
-                        targetKeys |> List.exists reached.Contains
-                        || BuiltinTypeIdentity.tryParseStableKey (StableKey.value conformance.TargetTypeKey)
-                           |> Option.isSome
+                    let builtinHead =
+                        let head =
+                            Map.tryFind conformance.TargetTypeKey applicationsByKey
+                            |> Option.map _.TemplateKey
+                            |> Option.defaultValue conformance.TargetTypeKey
+
+                        BuiltinTypeIdentity.tryParseStableKey (StableKey.value head) |> Option.isSome
+
+                    let targetReached = builtinHead || targetKeys |> List.exists reached.Contains
 
                     (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
@@ -1531,7 +1536,45 @@ module internal SourceFreeDependencies =
                 else
                     closeReach next)
 
-        closeReach Set.empty
+        // A reached generic of another package names no capsule here; its owner's bundle must
+        // be loaded to supply it (decisions CP2 and CP4).
+        let requireOwners (compilations: SourceFreeCompilation list) =
+            let packages = dependencies |> List.map (snd >> _.Bundle >> Projection.package)
+
+            let templates =
+                compilations
+                |> List.collect (fun compilation ->
+                    compilation.TypeApplications
+                    @ (compilation.Generics |> List.collect _.PrivateTypeApplications))
+                |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+                |> Map.ofList
+
+            let owned key =
+                packages
+                |> List.exists (fun package ->
+                    Projection.declarationOwnedByPackage (fun key -> Map.tryFind key templates) package key)
+
+            compilations
+            |> List.collect (fun compilation ->
+                compilation.Contracts
+                @ (compilation.Generics |> List.collect _.PrivateDeclarations))
+            |> List.tryFind (fun declaration ->
+                match declaration.Shape with
+                | FunctionDeclaration function' ->
+                    not function'.GenericParameters.IsEmpty
+                    && declaration.GenericCapsule.IsNone
+                    && declaration.CodeSymbol.IsNone
+                    && not (owned declaration.DeclarationKey)
+                | _ -> false)
+            |> function
+                | Some declaration ->
+                    Error(
+                        MissingSection
+                            $"BKI244 the bundle of the package that owns generic '{StableKey.value declaration.DeclarationKey}' is not among the dependencies"
+                    )
+                | None -> Ok compilations
+
+        closeReach Set.empty |> Result.bind requireOwners
 
     let compileSourceFree requiredDeclarations dependency =
         compileSourceFreeClosure [ requiredDeclarations, dependency ]

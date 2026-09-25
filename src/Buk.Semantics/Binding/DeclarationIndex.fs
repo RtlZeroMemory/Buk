@@ -473,7 +473,6 @@ module internal DeclarationIndex =
 
         let importedTypeHeaders =
             imports.TypeTemplates
-            |> List.filter (fun template -> not (imports.SourceHidden.Types.Contains template.Definition.TypeId))
             |> List.map (fun template ->
                 let definition = template.Definition
 
@@ -502,8 +501,11 @@ module internal DeclarationIndex =
                   Name = definition.Name
                   Parameters = template.Parameters })
 
+        // A hidden template stays registered for instantiation but has no source name.
         let headersByName =
-            (importedTypeHeaders @ uniqueHeaders)
+            (importedTypeHeaders
+             |> List.filter (fun header -> not (imports.SourceHidden.Types.Contains header.TypeId)))
+            @ uniqueHeaders
             |> List.map (fun header -> header.Name, header)
             |> Map.ofList
 
@@ -533,7 +535,12 @@ module internal DeclarationIndex =
             | None -> ()
 
         for header in importedTypeHeaders do
-            match uniqueHeaders |> List.tryFind (fun local -> local.Name = header.Name) with
+            match
+                uniqueHeaders
+                |> List.tryFind (fun local ->
+                    local.Name = header.Name
+                    && not (imports.SourceHidden.Types.Contains header.TypeId))
+            with
             | Some local ->
                 errors.Add(
                     importDiagnostic

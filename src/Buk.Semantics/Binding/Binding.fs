@@ -346,9 +346,15 @@ module Binding =
                 let importedTemplateHeaders =
                     FunctionSignatures.importedTemplateHeaders importedTemplates
 
+                // Hidden headers leave the name map before it is built, so they never mask a
+                // nameable function of the same name.
                 let importedFunctionHeadersByName =
-                    DeclarationIndex.importedFunctionHeadersByName importedHeaders importedTemplateHeaders
-                    |> Map.filter (fun _ header -> not (imports.SourceHidden.Functions.Contains header.FunctionId))
+                    let nameable (header: FunctionHeader) =
+                        not (imports.SourceHidden.Functions.Contains header.FunctionId)
+
+                    DeclarationIndex.importedFunctionHeadersByName
+                        (importedHeaders |> List.filter nameable)
+                        (importedTemplateHeaders |> List.filter nameable)
 
                 let conformanceDeclarations = ConformanceDeclarations.create ()
 
