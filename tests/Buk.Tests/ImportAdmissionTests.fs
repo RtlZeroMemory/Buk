@@ -189,7 +189,7 @@ type ImportAdmissionTests() =
             | Error(InfrastructureFailure message) -> Assert.Contains("BKI302", message)
             | result -> failwithf "a rewritten section was served from the shared admission: %A" result
 
-            // Failures are never retained; the genuine bytes still hit their own admission.
+            // Rejections never count as admissions; the genuine bytes still hit their own admission.
             File.WriteAllBytes(bundlePath, genuine)
             ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get |> ignore
             Assert.Equal(1, ImportAdmission.count session)
@@ -197,7 +197,7 @@ type ImportAdmissionTests() =
             Assert.Equal(1L, ImportAdmissionFixture.hits queries))
 
     [<Fact; Trait("Category", "Projection")>]
-    member _.``trust package and cohort each separate admissions and forged bundles are never retained``() =
+    member _.``trust package and cohort each separate admissions and forged bundles are never admitted``() =
         ProjectionFixture.withBundle (fun root bundlePath ->
             let session = ImportAdmission.create ()
             let queries = ImportAdmissionFixture.queries ()

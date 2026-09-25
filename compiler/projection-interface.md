@@ -313,10 +313,11 @@ handle with its own record of observed sections. An admission is a function of
 exactly one `AdmissionInputs` value: the image, the trust key, the expected
 package and the cohort. Its content identity (`admissionIdentity`) hashes all of
 these, so a compilation session may serve one admission, or one rejection, to
-every consumer with an identical identity. Authority, target and profile are not admission inputs.
-Each consumer applies them to its own handle (grant-scoped authenticated keys
-and FFI/trusted checks, `loadTarget`'s overlay-triple check), so a shared
-admission never lends one consumer's facts to another.
+every consumer with an identical identity. Authority, target and profile are
+not admission inputs. Each consumer applies them to its own handle
+(grant-scoped authenticated keys and FFI/trusted checks, `loadTarget`'s
+overlay-triple check), so a shared admission never lends one consumer's facts
+to another.
 
 The ratified distribution target replaces ephemeral-only producer signing
 with persisted explicit public-key pins at this same ProjectionTrust boundary.

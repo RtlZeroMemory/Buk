@@ -88,11 +88,11 @@ In the numeric-policy session, an aggregate session that is a single request,
 `MaxImportedBytes` (128 MiB) now bounds the distinct bundle image bytes the
 session admits. That is the decode and verify work the session actually
 performs, and it bounds proportionally the admissions its table retains.
-Ordinary builds charge no imported bytes, as before. It still bounds real work, now
-per distinct bundle rather than per consumer. It no longer counts a consumer's
-rehydration of an already admitted bundle into its own semantic context. That
-work stays proportional to the per-bundle limits (16 MiB archive, 4 MiB
-section) and to the package graph. `mirWork` is unaffected.
+Ordinary builds charge no imported bytes, as before. It still bounds real
+work, now per distinct bundle rather than per consumer. It no longer counts a
+consumer's rehydration of an already admitted bundle into its own semantic
+context. That work stays proportional to the per-bundle limits (16 MiB
+archive, 4 MiB section) and to the package graph. `mirWork` is unaffected.
 
 ## Measurements (this machine, lib at the candidate)
 
