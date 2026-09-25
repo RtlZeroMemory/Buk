@@ -8,7 +8,7 @@
 | Unblocks | agent tooling that trusts `facts check` on dogfood programs; a clean `grants -Manifest dogfood/bsum/buk.toml` after HARNESS-GRANTS-001; LINUX-LANE-001 (lane H; cross-lane, see the roadmap table) |
 | Decisions | none yet |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (bundled with MODULES-NAMESPACE-001; decision MN6: `bukc facts` binds through the build's import route and exits 1 on an error diagnostic) |
 
 ## Goal
 

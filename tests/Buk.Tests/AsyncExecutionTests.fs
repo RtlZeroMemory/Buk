@@ -1177,7 +1177,9 @@ type AsyncExecutionTests() =
         let source =
             "module Main; union Option[T] { None, Some(T) } func Next(): i32 { return 7; } export func Main(): i32 { let values: [i32; 1] = [42]; var answer = 0; await for value in values { answer = await Next(); } return answer; }"
 
-        match Helpers.bind source with
+        // The Option a span iteration produces is the canonical one (MN8), so the fixture binds
+        // as the kernel whose Option is authenticated.
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
         | Ok _ -> failwith "await-for authorized an unrelated Direct function by name"
 

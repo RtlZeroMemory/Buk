@@ -49,7 +49,7 @@ Missing today:
 
 | Lane | Next slice |
 | --- | --- |
-| L1: language surface and packages | [FACTS-MODULES-001](roadmap/slices/FACTS-MODULES-001.md) |
+| L1: language surface and packages | [TEXT-CONST-001](roadmap/slices/TEXT-CONST-001.md) |
 | L2: types and data | [MATCH-LITERAL-JOIN-001](roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |

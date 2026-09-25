@@ -81,7 +81,7 @@ type ThreadCrossingTests() =
         match
             RuntimeSupport.buildThread
                 "thread-recursive-box-crossing"
-                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Spawn(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Next: Box[Node]; } func Launch(take node: Node, in storage: Allocator): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")

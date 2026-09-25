@@ -8,7 +8,7 @@
 | Unblocks | FLAGSHIP-001 (module-private helpers with the same name in different modules, bsum pain point 18); packages whose modules import different dependency declarations under one name |
 | Decisions | OC7 and OC5 (owner rulings, 2026-09-25, amendment 8), OG1, M7 (part 1), M8, M9, M10, MD6, M11, CP4 |
 | Profile | stdlib-core |
-| Status | queued (correctness first: it closes a visibility leak) |
+| Status | landed (bundled with FACTS-MODULES-001; decisions MN1-MN9: per-module namespaces, strict import visibility by identity, the one import owner, the published host without names and projected module lists) |
 
 ## Goal
 

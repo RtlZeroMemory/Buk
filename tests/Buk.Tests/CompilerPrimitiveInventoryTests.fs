@@ -739,7 +739,7 @@ type CompilerPrimitiveInventoryTests() =
                   "src/Buk.Semantics/Binding/FunctionSignatures.fs", 2
                   "src/Buk.Semantics/Binding/TypeDefinitions.fs", 2
                   "src/Buk.Semantics/Imports/ImportedDeclarations.fs", 4
-                  "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs", 9
+                  "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs", 10
                   "src/Buk.Semantics/Meta.fs", 1
                   "src/Buk.Semantics/Projection/ProjectionRehydration.fs", 1
                   "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs", 2
