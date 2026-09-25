@@ -1,0 +1,104 @@
+# HARNESS-BUILD-ISOLATION-001: build reuse and test execution stay inside the invoking worktree
+
+| Field | Value |
+| --- | --- |
+| Lane | H |
+| Minimum review tier | C (all of `tools/`) |
+| Depends on | HARNESS-TRAIN-001 (landed) |
+| Unblocks | trustworthy parallel reviews and trains across worktrees of one clone |
+| Decisions | W1, HF1, HH2 |
+| Profile | foundation |
+| Status | queued |
+
+## Goal
+
+Every build decision, test run and piece of test evidence of a harness
+invocation refers only to binaries inside the worktree the command was run in,
+or to a content-addressed store verified byte for byte against that worktree's
+build stamp. Another worktree's output directory is never used.
+
+## Why now
+
+During the IMPORT-ONCE-001 review, a reviewer ran `build` (a full rebuild) and
+then `test` in their own worktree. `test` printed `BUILD reuse` and executed
+`F:\Buk-worktrees\rev-import-once-001-5\tests\Buk.Tests\bin\Release\...\Buk.Tests.dll`,
+the binaries of another reviewer's worktree at the same commit. The report is
+`r1-admission-round2.md` of IMPORT-ONCE-001, lines 36 and 74. The evidence
+happened to be valid because both trees were identical. With different trees it
+would have certified a candidate with another candidate's binaries. If the other
+worktree had been deleted or modified during the run, the run would have failed
+or used changing bytes. Lanes, reviewers and the merge train's `.train` worktree
+all build the same commits side by side, so this must be structurally
+impossible, not merely unlikely.
+
+## Owners and the likely mechanism
+
+- **Root resolution.** `tools/buk.ps1` sets `$script:RepositoryRoot` from the
+  location of the invoked script (`Split-Path -Parent $PSScriptRoot`), not from
+  the current directory. Every path the build and test gates use derives from
+  it:
+  - `Get-BuildStampPath` and `Get-ReleaseBuildFacts` (`.buk/build/release.json`
+    and the `bin/Release` outputs);
+  - `Get-ProjectOutputDirectory`;
+  - `Get-Workspace` (the solution given to `dotnet test --no-build` in
+    `Invoke-Tests`).
+
+  Running another worktree's `tools/buk.ps1` from inside one's own worktree
+  therefore builds, reuses and tests the other worktree completely. That matches
+  the observation exactly: this worktree's rebuild, then `BUILD reuse`, then the
+  other worktree's DLL. It is the prime suspect. Reproduce it first.
+- **Test execution.** `Invoke-Tests` runs `dotnet test <solution> --no-build`
+  and trusts MSBuild's evaluation to pick the outputs. `Read-TestEvidence` and
+  `Assert-ReceiptTestEvidence` verify TRX counts and hashes, but never where the
+  test assembly was loaded from.
+- **Secondary suspects,** to rule out with evidence: MSBuild node reuse or the
+  build server carrying evaluation state between worktrees (HH4 disables reuse
+  only for a bound validation), and a stale `obj/` or `project.assets.json`
+  pointing across worktrees.
+
+## Scope
+
+1. **Reproduce the observation** with two worktrees at one commit. Record which
+   mechanism produced it.
+2. **One root per invocation.**
+   - `buk.ps1` refuses to run when the current directory lies inside a different
+     Git worktree of the clone than its own root, and names the right command
+     (the worktree's own `tools/buk.ps1`).
+   - Harness-internal hand-offs set the child's working directory to the target
+     root. These are the `land -Rebase` continuation, the train continuation and
+     `profile-step`.
+3. **Test assembly provenance.**
+   - `Read-TestEvidence` verifies that every `UnitTest` `storage` path in the TRX
+     is the current root's Release test assembly (full path, compared ignoring
+     case on Windows).
+   - `Assert-ReceiptTestEvidence` re-verifies the same fact.
+   - A TRX that names another directory fails the run.
+4. **Build reuse provenance.**
+   - `Get-BuildDecision` returns `reuse` only when every stamped output lies
+     under the current root. That already holds for relative stamp paths, so make
+     it explicit and tested.
+   - A future shared cache must be content-addressed and verified byte for byte
+     against the current stamp before use.
+5. **Fix the secondary mechanism** if the reproduction shows one. For example:
+   disable MSBuild node reuse for every harness `dotnet` invocation, or pass an
+   explicit, root-qualified test assembly.
+
+## Acceptance
+
+Hostile harness self-tests:
+- two worktrees at one commit, both built: `test` in the first executes only the
+  first worktree's assembly (TRX storage verified);
+- the first worktree running the second worktree's `tools/buk.ps1` from its own
+  directory is refused;
+- a TRX whose storage path points at another worktree is refused by
+  `Read-TestEvidence` and by receipt verification;
+- the other worktree deleted, or its outputs modified, during a run of the first
+  does not change the first run's result or evidence;
+- the land and train continuations still run in their target worktree.
+
+## Documents and ledgers to update
+
+- `development/validation-policy.md`: build and test evidence (one root per
+  invocation; TRX provenance).
+- `CONTEXT.md` and the `buk-slice` skill: run a worktree's own `tools/buk.ps1`
+  from inside it.

@@ -394,7 +394,9 @@ after the combined tree passed.
   common directory (`buk-train/`), shared by every worktree of the clone. An
   entry binds the branch, its head, the candidate identity, the patch identity,
   the declared profile and a snapshot of the admitted attestation, reports and
-  pre-review. Enqueue requires:
+  pre-review (files under `.buk/reviews/`). The train re-admits that snapshot,
+  not the live files: to withdraw a queued slice, run `train-leave`. Enqueue
+  requires:
   - an admitted tiered review for the declared profile;
   - a declared profile that builds and tests (a code member) or `docs` (a
     docs member, whose every path must be docs-eligible);
@@ -402,57 +404,84 @@ after the combined tree passed.
   - the entry gate: `check` for a code member, `truth` and `diff-check` for a
     docs member.
 
-  `train-leave` removes an entry and `train-status` lists the queue.
+  Keep the branch where it is until the slice lands; a moved branch is ejected.
+  Its remote copy may be absent or any earlier version of the queued head.
+  `train-leave` removes an entry (it warns when a running train has already read
+  the queue), and `train-status` lists the queue and the recent ejections.
 - **Solo paths.** A slice that changes `tools/`, the profiles, this file, the
-  three code standards that review attestations hash, a `Directory.Build.*`,
-  `Directory.Packages.props` or `packages.lock.json`, or the root `global.json`,
-  `Buk.sln` or `NuGet.Config` lands solo with `validate` and `land`. The harness
-  refuses such a member at entry, in the train and in the receipt (matched
-  ignoring case). A train therefore always runs the harness of `origin/main`.
+  three code standards that review attestations hash, or a shared build or
+  restore definition lands solo with `validate` and `land`. The build and
+  restore paths are a path-based superset of the inputs the build stamp hashes:
+  any `Directory.Build.*`, `Directory.Packages.*`, `Directory.Solution.*`,
+  `NuGet.Config` or `packages.lock.json` at any depth, and the root `*.props`,
+  `*.targets`, `global.json`, `Buk.sln` and `.config/dotnet-tools.json`. The
+  harness refuses a solo member at entry, in the train and in the receipt
+  (matched ignoring case). A train therefore always runs the harness of
+  `origin/main`.
 - **Composition.** The train's profile is the declared profile of the oldest
-  queued code member; a code member that declares another profile waits for a
-  later train. Docs members ride a train with at least one code member. The
+  queued code member; a code member that declares another full profile waits
+  for a later train, and an entry declaring neither `docs` nor a full profile is
+  ejected. Docs members ride a train with at least one code member. The
   train refuses a queue with only docs members: a docs-only slice lands alone
   with `validate -Profile docs`.
-- **Run.** `train` prepares the train worktree (`Buk-worktrees/buk-train`,
-  detached at the freshly fetched `origin/main`) and hands the run to a fresh
-  harness process there. That process holds the S3 slot for the whole run:
-  1. It checks out `train/stack` at `origin/main` and takes the queue in order.
-  2. For each member it checks that the branch is still at the queued head, that
-     the recorded identity and patch identity match Git, that the review
-     snapshot is unchanged and re-admits the review for the reviewed identity.
-     Then it cherry-picks the member's commits, preserving them, and proves the
-     review carry-over at that position: no path changed between the member's
-     reviewed base and the stack below it collides with the member's paths,
-     and the member's patch identity holds relative to the stack below it.
-  3. A member that fails any check is **ejected**: it leaves the queue, the
-     reason is recorded under `buk-train/ejected/` and in the receipt, and it
-     needs a manual rebase and new reviews.
-  4. It runs the full profile once on the combined tree.
-  5. On success it writes the train receipt under `.buk/receipts/train/` and
-     lands: every member's branch copy moves to its stack commit (by a lease
-     pinned to the remote copy when that copy is the member's reviewed version),
-     then `main` fast-forwards to the stack top. Landed entries leave the queue.
-- **Red.** A failing S3 moves neither `main`, nor a branch copy, nor the queue.
-  The train stays blocked until the operator reads the combined evidence and a
-  member leaves (`train-leave`) or is fixed and enqueued again. There is no
-  automatic attribution, ejection on red or flake quarantine yet;
+- **Run.** One train runs at a time per clone. `train` holds the train lock
+  (`buk-train/train.lock`, an exclusive operating-system handle) for its whole
+  life, so a second `train` refuses before it touches anything. It binds its
+  process tree first, so stopping `train` stops the whole run. It prepares the
+  train worktree (`Buk-worktrees/.train`, a name no slice can take; detached at
+  the freshly fetched `origin/main`, leftover cherry-pick state cleared) and
+  hands the run to a fresh harness process there, which holds the S3 slot for
+  the rest of the run:
+  1. It checks that `origin/main` did not move since the preparation, checks out
+     `train/stack` at `origin/main` and takes the queue in order.
+  2. For each member it checks that the branch is still at the queued head and
+     its remote copy is absent or an earlier version of it, that the recorded
+     identity and patch identity match Git, and that the review snapshot is
+     unchanged; it re-admits the review for the reviewed identity. Then it
+     cherry-picks the member's commits, preserving them, and proves the review
+     carry-over at that position: no path changed between the member's reviewed
+     base and the stack below it (upstream or an earlier member) collides with
+     the member's paths, and the member's patch identity holds relative to the
+     stack below it.
+  3. A member that fails any check is **ejected** at once: it leaves the queue,
+     and the reason is recorded under `buk-train/ejected/` (and in the receipt
+     when the train lands). It needs the cause fixed (a rebase and new reviews
+     when its tree changes) and a new `train-enqueue`.
+  4. It issues the combined tree's Std authority grants for a profile with a
+     `numeric-policy` step (decision HT5; running `train` is the explicit act of
+     granting that `validate` never performs) and records them in the receipt.
+  5. It runs the full profile once on the combined tree, then checks every
+     member's truth claims at its own stack position against that run.
+  6. On success it writes the train receipt under `.buk/receipts/train/` and
+     lands: every member's branch copy moves to its stack commit by a lease
+     pinned to the remote copy checked in step 2 (or is created when there was
+     none), then `main` fast-forwards to the stack top. Landed entries leave
+     the queue.
+- **Red.** A failing S3 (or an unexecuted truth claim) moves neither `main`,
+  nor a branch copy, nor the queue; only the members already ejected in step 3
+  stay ejected. The train stays blocked until the operator reads the combined
+  evidence and a member leaves (`train-leave`) or is fixed and enqueued again.
+  There is no automatic attribution, ejection on red or flake quarantine yet;
   [HARNESS-TRAIN-002](../roadmap/slices/HARNESS-TRAIN-002.md) owns them.
 - **Train receipts** (`buk.train-receipt.v1`) record the profile and its steps,
   the base, the combined tree and stack top, every member (position, branch,
-  queued head, reviewed identity, patch identity, stack base, commits, stack
-  commit and tree, admitted review), the ejections, the S3 evidence, the
-  toolchain and basic metrics (members, full runs, ejections, queue time).
+  queued head, checked remote copy, reviewed identity, patch identity, stack
+  base, commits, stack commit and tree, admitted review), the ejections, the
+  grants, the S3 evidence, the toolchain and basic metrics (members, full runs,
+  ejections, queue time).
 - **Landing a train receipt** re-verifies the exact stack from Git objects: the
-  steps and toolchain; each member at its position, its commits exactly the
-  range above the member below it (so no commit is unlisted and no listed member
-  is empty), its recorded tree the tree of its stack commit, its review carry-over
-  proof, path coverage, no solo path, its unchanged review and its truth claims;
-  the last member's commit is the stack top, whose tree is the combined tree;
-  the test and numeric-policy evidence. It requires `origin/main` at the receipt
-  base; if `main` advanced during the run, nothing lands and the queue is kept.
-  `land -Receipt <train receipt>` from the train worktree retries an unconfirmed
-  push of the same stack; a train receipt is never rebased.
+  steps and toolchain; each member at its position with a distinct slice branch
+  (never `main`), its commits exactly the range above the member below it (so no
+  commit is unlisted and no listed member is empty), its recorded tree the tree
+  of its stack commit, its remote copy an earlier version of its queued head,
+  its review carry-over proof, path coverage, no solo path, its unchanged review
+  and its truth claims; the last member's commit is the stack top, whose tree is
+  the combined tree; the test and numeric-policy evidence. It requires
+  `origin/main` at the receipt base; if `main` advanced during the run, nothing
+  lands and the queue is kept. `land -Receipt <train receipt>` from the train
+  worktree, holding the train lock and the S3 slot, retries an unconfirmed push
+  of the same stack (a copy already moved is skipped); a train receipt is never
+  rebased.
 
 ## Conditional lanes
 

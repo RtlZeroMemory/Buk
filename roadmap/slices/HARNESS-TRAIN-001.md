@@ -6,7 +6,7 @@
 | Minimum review tier | C (all of `tools/`) |
 | Depends on | HARNESS-FLOW-001 (patch identity, carry-over, S3 slot), HARNESS-HARDEN-001, HARNESS-DOCS-001 |
 | Unblocks | more parallel lanes without one full suite per landing; HARNESS-TRAIN-002 |
-| Decisions | HT1–HT4; W1, W3, W4, HF1–HF5, HD1; the owner-approved lane H design (2026-09-24) |
+| Decisions | HT1–HT5; W1, W3, W4, HF1–HF5, HD1; the owner-approved lane H design (2026-09-24) |
 | Profile | foundation |
 | Status | landed |
 
@@ -51,12 +51,17 @@ the flake quarantine, the richer entry gate and the metrics summary.
    - the member's patch identity holds relative to the stack below it.
 
    A member failing any check is ejected with a recorded reason.
-3. **One full S3** on the combined tree, holding the S3 slot for the whole run.
-   If it is green, the train writes the train receipt and lands: each member's
-   branch copy moves to its stack commit by lease, then `main` fast-forwards to
+3. **One full S3** on the combined tree. One train runs at a time: `train` holds
+   the train lock for its whole life and binds its process tree, and the train
+   process holds the S3 slot from stacking to landing. Before the S3 the train
+   issues the combined tree's Std grants when its profile has a numeric-policy
+   step (HT5). If the S3 is green and every member's truth claims executed, the
+   train writes the train receipt and lands: each member's branch copy (absent
+   or an earlier version of its queued head, checked before the S3) moves to
+   its stack commit by a lease pinned to that copy, then `main` fast-forwards to
    the stack top, with every commit preserved. If it is red, nothing moves and
-   the queue is unchanged; the train stays blocked until a member leaves or is
-   fixed.
+   the queue is unchanged apart from members already ejected before the S3; the
+   train stays blocked until a member leaves or is fixed.
 4. **Composition (HT2).**
    - The train runs the declared profile of the oldest code member.
    - Code members declaring another profile wait for a later train.
@@ -94,7 +99,7 @@ the flake quarantine, the richer entry gate and the metrics summary.
   `validate` and the train. `Invoke-Check` is `check`, shared with the entry
   gate. `Get-TruthClaims` reads both sides from Git objects, so the train checks
   each member's claims at its own stack position.
-- The train worktree is `<parent of the main checkout>/Buk-worktrees/buk-train`.
+- The train worktree is `<parent of the main checkout>/Buk-worktrees/.train`.
   `train` run elsewhere prepares that worktree and hands the run to a fresh
   harness process there (HT4), so the combined tree runs the gates of the
   `origin/main` it lands on. Solo paths guarantee that no member changes those
@@ -106,19 +111,31 @@ Hostile self-tests in `harness-test` (`Test-TrainFixture`):
 - enqueue refuses a solo path, a forged attestation, a profile without build and
   tests, an ineligible docs member and a duplicate entry; the refused members
   never reach the entry gate;
-- a docs-only queue is refused with main and the queue unchanged;
+- a docs-only queue is refused with main and the queue unchanged; a held train
+  lock refuses a second train before it binds or prepares anything;
 - forged train receipts are refused: a member tree that is not its stack
   position, a member skipped in the stack but listed, an unlisted member,
   swapped members, a forged patch identity, a foreign reviewed tree, a profile
-  mix, a wrong combined tree and a changed review report;
-- a red S3 moves neither `main`, nor a branch copy, nor the queue;
-- a moved branch, a forged queue entry and an upstream collision are ejected,
-  while a valid member lands and a member of another profile waits;
-- `origin/main` advancing during the S3 refuses the landing and keeps the queue.
+  mix, a code member declared docs, a wrong combined tree, a `main` or
+  duplicated member branch, a foreign remote copy, an unexecuted truth claim, a
+  solo member and a changed review report; `land` refuses to rebase a train
+  receipt or to land it outside the train worktree, and retries it there;
+- an unmapped truth claim of a member and a red S3 each move neither `main`,
+  nor a branch copy, nor the queue;
+- one train ejects a moved branch, a forged patch identity, an upstream and an
+  earlier-member collision, two solo spellings, a changed snapshot, a foreign
+  tree, a merge commit, a profile without build and tests, a review-file
+  collision, an attestation outside the snapshot, an escaping snapshot path, a
+  foreign remote copy and a docs path the published list no longer admits,
+  while the valid members land and a member of another profile waits;
+- `origin/main` advancing before the run or during the S3 refuses the landing
+  and keeps the queue.
 
 An end-to-end fixture train (a docs member and two code members, one with two
-commits, on a fixture origin) runs exactly one combined fixture S3 under the
-slot and lands every commit in queue order, with the branch copies moved. The
+commits, each code member promoting a capability, one with an earlier remote
+branch copy, on a fixture origin) binds first, grants, runs exactly one combined
+fixture S3 under the slot and lands every commit in queue order, with the branch
+copies moved by lease. The
 train itself lands solo. The first real train of two or more slices is for a
 later wave.
 
@@ -126,6 +143,6 @@ later wave.
 
 - `development/validation-policy.md`: the merge train and solo landing.
 - `development/slice-review-policy.md`: carry-over across the stack.
-- `development/decision-log.md`: HT1–HT4.
+- `development/decision-log.md`: HT1–HT5.
 - `CONTEXT.md`, the `buk-slice` skill and `.claude/agents/buk-lane-writer.md`.
 - The roadmap lane H row and the slices README.

@@ -1083,18 +1083,25 @@ function Assert-ProfileCoversChanges([string] $ProfileName, $ProfileData, [strin
     if ($ineligible.Count) { throw "profile '$ProfileName' runs no build, test or harness self-test, so every changed path must be docs-eligible under the buk-docs-paths list at ${RulesCommit}; not eligible: $(@($ineligible | Select-Object -First 5) -join ', ')" }
 }
 
-# Receipt verification shared by publish and land: exact successful steps of the
-# unchanged profile, unchanged toolchain, intact TRX and numeric-policy evidence,
-# an unchanged review re-admitted against the receipt identity, and executed
-# evidence for every new truth claim.
-function Assert-PublishableReceipt($Receipt) {
-    if ($Receipt.schemaVersion -cne $script:ReceiptSchema -or $Receipt.result -cne 'passed') { throw "publication requires a passing $($script:ReceiptSchema) receipt" }
+# The profile run a receipt (slice or train) records: its profile is known and
+# unchanged, its results are exactly that profile's steps and all passed, and
+# the toolchain is unchanged. Returns the profile definition.
+function Assert-ReceiptProfileRun($Receipt) {
     $profileData = (Read-Profiles).profiles.($Receipt.profile)
     if ($null -eq $profileData -or $Receipt.profileIdentity -cne (Get-JsonIdentity $profileData)) { throw 'receipt profile is unknown or changed' }
     if ((Get-JsonIdentity @($Receipt.results.step)) -cne (Get-JsonIdentity @($profileData.rootSteps)) -or @($Receipt.results | Where-Object result -CNE 'passed').Count -gt 0) {
         throw 'receipt does not contain the exact successful profile steps'
     }
     if ($Receipt.toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
+    return $profileData
+}
+# Receipt verification shared by publish and land: exact successful steps of the
+# unchanged profile, unchanged toolchain, intact TRX and numeric-policy evidence,
+# an unchanged review re-admitted against the receipt identity, and executed
+# evidence for every new truth claim.
+function Assert-PublishableReceipt($Receipt) {
+    if ($Receipt.schemaVersion -cne $script:ReceiptSchema -or $Receipt.result -cne 'passed') { throw "publication requires a passing $($script:ReceiptSchema) receipt" }
+    $profileData = Assert-ReceiptProfileRun $Receipt
     Assert-ProfileCoversChanges $Receipt.profile $profileData @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity) $Receipt.baseIdentity
     Assert-ReceiptTestEvidence $Receipt.results
     Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity

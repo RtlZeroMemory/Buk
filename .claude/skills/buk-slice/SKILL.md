@@ -103,8 +103,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>
 - **Merge train.** When the coordinator runs a train instead of per-slice S3s,
   queue the reviewed slice with `train-enqueue -Profile <profile> -ReviewReport`
   `.buk/reviews/<id>/review.json` (it runs `check`, or truth and diff-check for
-  a docs member) and do not move the branch until it lands; `train-leave` takes
-  it out. `train` stacks the queue with per-position patch-identity proofs, runs
+  a docs member) and do not move the branch until it lands (its remote copy may
+  be absent or any earlier version); the train uses the review snapshot taken at
+  enqueue, and `train-leave` takes it out. `train` stacks the queue with per-position patch-identity proofs, runs
   one full S3 and lands it; a red train moves nothing and stays blocked until a
   member leaves or is fixed. Slices touching `tools/`, the profiles, the
   validation policy, the code standards or shared build definitions land solo.

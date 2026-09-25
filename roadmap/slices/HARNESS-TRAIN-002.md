@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C (all of `tools/`) |
-| Depends on | HARNESS-TRAIN-001 (landed), HARNESS-GRANTS-001 |
+| Depends on | HARNESS-TRAIN-001 (landed), HARNESS-GRANTS-001, HARNESS-BUILD-ISOLATION-001 |
 | Unblocks | unattended trains with more than a few members |
 | Decisions | HT1–HT4; W1, W3, HF1–HF5 |
 | Profile | foundation |

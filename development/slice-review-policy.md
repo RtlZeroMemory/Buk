@@ -160,8 +160,8 @@ The [merge train](validation-policy.md#merge-train) applies the same rule at
 each stack position: a member's attestation carries over when no path changed
 between its reviewed base and the stack below it (upstream or an earlier
 member) collides with its paths, and the stack with the member has the member's
-patch identity relative to the stack below it. Otherwise the train ejects the
-member, which then needs a manual rebase and new reports. Truth claims are
+patch identity relative to the stack below it. The train re-admits the review
+snapshot taken at enqueue. Otherwise the train ejects the member, which then needs a manual rebase and new reports. Truth claims are
 checked per member: each member's attestation maps the claims its own position
 adds, to tests that passed in the train's one S3.
 

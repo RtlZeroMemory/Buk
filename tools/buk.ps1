@@ -378,6 +378,16 @@ function Get-RepositoryTruthErrors([string] $Root = $script:RepositoryRoot) {
     return @(Get-TruthErrors $Root) + @(Get-DocumentLinkErrors $Root) + @(Get-AgentDefinitionErrors $Root | ForEach-Object { "agent definitions: $_" })
 }
 
+# `land`: a train receipt lands only its exact stack, from the train worktree
+# (a retry; never rebased); every other receipt is a slice landing.
+function Invoke-Land([string] $ReceiptPath, [switch] $Rebase) {
+    if ($ReceiptPath -and (Test-Path -LiteralPath $ReceiptPath -PathType Leaf) -and (Test-Ordinal (Read-Json $ReceiptPath).schemaVersion $script:TrainReceiptSchema)) {
+        if ($Rebase) { throw 'a train receipt cannot be rebased; run train again' }
+        Invoke-TrainLandRetry $ReceiptPath
+    }
+    else { Invoke-SliceLand $ReceiptPath -Rebase:$Rebase }
+}
+
 # Edit-loop checkpoint, not publication evidence: the S3 checks except tests, on
 # the incremental build (run test -Affected for tests). It is also the train's
 # entry gate for a code member.
@@ -2219,14 +2229,8 @@ try {
             if (-not $Profile) { throw 'validate requires -Profile <name> -ReviewReport <review.json>' }
             $null = Invoke-Profile $Profile $ReviewReport
         }
-        'land' {
-            # A train receipt lands only its exact stack, from the train worktree.
-            if ($Receipt -and (Test-Path -LiteralPath $Receipt -PathType Leaf) -and (Test-Ordinal (Read-Json $Receipt).schemaVersion $script:TrainReceiptSchema)) {
-                if ($Rebase) { throw 'a train receipt cannot be rebased; run train again' }
-                Invoke-TrainLandRetry $Receipt
-            }
-            else { Invoke-SliceLand $Receipt -Rebase:$Rebase }
-        }
+        'land' { Invoke-Land $Receipt -Rebase:$Rebase }
+
         'train-enqueue' { $null = Invoke-TrainEnqueue $ReviewReport $Profile }
         'train-leave' { Invoke-TrainLeave $SliceId }
         'train-status' { Show-TrainStatus }
