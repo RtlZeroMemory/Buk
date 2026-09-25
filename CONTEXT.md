@@ -22,6 +22,8 @@ Its core semantics:
 The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Missing today:
 - literal patterns beyond i32 (SCALAR-PATTERN-001);
+- text constants (TEXT-CONST-001) and `Result` in the prelude
+  (PRELUDE-RESULT-001), both ratified on 25 September 2026;
 - floats;
 - number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;
@@ -142,7 +144,8 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   needs (the numeric-policy step of `validate` fails without them), and
   `grants -Manifest <buk.toml>` does the same for one program. By hand:
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
-  compiler names the command.
+  compiler names the command. Today every edit of an application's own source
+  invalidates its grant; GRANT-SCOPE-001 (decision F3) removes that.
 - **Disk.** Test artifacts accumulate under `.buk/test-artifacts`. Run
   `pwsh ./tools/buk.ps1 clean` (dry run) and `clean -Apply` when needed.
 - **Parallel lanes share one CPU.** Keep heavy runs focused. `validate` serializes

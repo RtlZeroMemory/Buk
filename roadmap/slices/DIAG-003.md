@@ -149,8 +149,14 @@ from the coarse anchor to those spans.
     pain point 16). `attempt f()` in a module that does not import
     `Std.Kernel.Result` reports `SEM132 attempt requires an ordinary
     Result[success,failure] union application`. Say that `Result` is not in
-    scope and suggest the import (decision F4 proposes putting `Result` in the
-    prelude; the message is needed either way while it is not).
+    scope and suggest the import. Narrowed by decisions F4 and PR1 (ratified and
+    decided on 25 September 2026, implemented by
+    [PRELUDE-RESULT-001](PRELUDE-RESULT-001.md)): once `Result` is in the
+    prelude and `attempt` materializes the canonical Std.Kernel `Result` by
+    identity, a missing import or a user `Result` no longer causes SEM132. The
+    remaining wording covers only a graph in which the canonical `Result` is
+    unavailable: name that cause. If this slice lands first, the message says
+    what is missing today and PRELUDE-RESULT-001 narrows it.
 
 20. **One report per cross-module name collision** (bsum pain point 18). Two
     modules of one package declaring the same private constant report both
