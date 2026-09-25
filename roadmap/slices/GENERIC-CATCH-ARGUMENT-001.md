@@ -28,7 +28,7 @@ Only Std.Kernel and Std.Platform are needed. The program must exit 42 and print
 `x`; today `bukc build` reports
 `infrastructure: ConsumerVerification "HIR025 invalid generic function application metadata"`.
 The same failure happens with `catch { _ => 7, }` instead of `panic`, and with
-`Std.Kernel.WriteRune` as the generic callee. Binding the argument first
+`Std.Kernel.Format.WriteRune` as the generic callee. Binding the argument first
 (`let checked = Check(value) catch { _ => panic, }; Take(change writer, checked);`)
 builds and runs, and so does the same call inside a non-generic body.
 
