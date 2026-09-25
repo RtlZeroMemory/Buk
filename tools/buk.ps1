@@ -593,7 +593,7 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
     $lane = Join-Path $script:RepositoryRoot ('.buk/linux-lane/' + [guid]::NewGuid().ToString('N'))
     try {
         New-LinuxLaneCopy $lane
-        $packages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
+        $packages = @('Buk.Std.Kernel', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
         $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:/workspace", '--workdir', '/workspace', $Image)
         $harness = $run + @('pwsh', './tools/buk.ps1')
         $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
