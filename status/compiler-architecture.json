@@ -1015,6 +1015,7 @@
         "src/Buk.Compiler/CompilerSession.fs",
         "src/Buk.Compiler/CanonicalFixes.fs",
         "src/Buk.Compiler/NumericPolicy.fs",
+        "src/Buk.Compiler/ImportAdmission.fs",
         "src/Buk.Compiler/CompilationHost.fs",
         "src/Buk.Compiler/SourceFreeDependencies.fs",
         "src/Buk.Compiler/SourceFreeCompilation.fs",
@@ -1040,7 +1041,7 @@
         "codegen",
         "llvm"
       ],
-      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
+      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. ImportAdmission retains immutable admitted .bki images for one CompilationWork, keyed by admission identity, and hands each consumer its own handle. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
       "constructs": []
     }
   ],

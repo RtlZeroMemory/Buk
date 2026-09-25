@@ -26,14 +26,19 @@ open Buk.SourceSyntax
 module internal CompilationHost =
 
     type CompilationWork =
-        { Cancellation: System.Threading.CancellationToken
-          Queries: QueryExecutor
-          BoundAggregateWork: bool }
+        {
+            Cancellation: System.Threading.CancellationToken
+            Queries: QueryExecutor
+            BoundAggregateWork: bool
+            /// Bundles admitted in this session; each is admitted once and shared by its consumers.
+            Imports: ImportAdmission.Session
+        }
 
     let compilationWorkMeasured cancellation limits measure =
         { Cancellation = cancellation
           Queries = QueryExecutor(limits, measure = measure)
-          BoundAggregateWork = false }
+          BoundAggregateWork = false
+          Imports = ImportAdmission.create () }
 
     let compilationWork cancellation limits =
         compilationWorkMeasured cancellation limits false
