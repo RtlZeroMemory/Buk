@@ -40,13 +40,24 @@ module and interface default methods to their interface's module. Projected
 identities, module authority and resolved-authority requests use that module.
 Raw FFI authority is requested and granted for the exact modules that
 `unsafe.raw_ffi_modules` lists, whichever module holds the entry; a module that
-imports a raw FFI function needs it. A package-level problem without a source
-location is reported against the package manifest.
+declares an `extern` function, or imports a raw FFI function from a dependency
+or from another module of its package, needs it. A package-level problem
+without a source location is reported against the package manifest.
 
 A package is one top-level declaration namespace: two modules of one package
-cannot declare the same top-level name. Module attributes and `extern`
-declarations are admitted only in a package with one module. Both restrictions
-may be relaxed later without changing the meaning of accepted programs.
+cannot declare the same top-level name. Names imported from dependencies share
+that namespace: a package imports a given name from at most one dependency
+module, although any number of its modules may import that same declaration;
+importing the same name from two different dependency modules is an error that
+names both imports. Both restrictions may be relaxed later without changing the
+meaning of accepted programs.
+
+Module attributes apply to their own module, and any module may declare
+`extern` functions. `@link(name)` associates that module's `extern`
+declarations with the manifest's native key; an `extern` function's identity
+and RawFfi authority use its declaring module. C symbols are one namespace:
+two modules cannot both export a function to C under the same name, and every
+`extern` declaration or C export of one symbol agrees on its signature.
 
 Resolution is exact. Wildcard lookup and suffix matching are not supported.
 Local scope, current module, explicit imports, qualified paths, and the small

@@ -1,4 +1,4 @@
-# UNSAFE-CAPSULE-CALL-001: calling an imported `unsafe` generic function
+# UNSAFE-CAPSULE-CALL-001: calling an `unsafe` generic function
 
 | Field | Value |
 | --- | --- |
@@ -12,14 +12,15 @@
 
 ## Goal
 
-A consumer can call an exported `unsafe` generic function of a dependency from
-inside a reasoned `unsafe` block.
+A caller can call an `unsafe` generic function from inside a reasoned `unsafe`
+block, whether the function is local or exported by a dependency.
 
 ## Why now
 
 Found by MODULES-002 while writing an unsafe-site regression. It fails the same
-way for a single-module library, so it is independent of multi-module
-packages.
+way for a single-module library, and a MODULES-002 reviewer reproduced it with a
+local `unsafe` generic function called in a single-module executable, so it is
+independent of multi-module packages and of capsules.
 
 ## Problem and regression
 
@@ -68,8 +69,9 @@ export func Main(in storage: Allocator): i32
 
 `bukc build` fails with
 `infrastructure: ConsumerVerification "HIR080 unsafe call evidence does not match its target"`.
-The call must build and run (exit 42), from source and source-free consumers,
-and a call outside an `unsafe` block must keep its existing source diagnostic.
+The call must build and run (exit 42), from source and source-free consumers
+and with the generic function declared locally, and a call outside an `unsafe`
+block must keep its existing source diagnostic.
 
 ## Scope
 
