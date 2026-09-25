@@ -43,9 +43,23 @@ now transfers the owner exactly as an explicit `take` does
 borrowed pattern binding, SEM155 for a binding an active defer needs. MustDrop
 values still need an explicit `take`.
 
+An unannotated tuple element has no expected type; it is bound first and then
+transferred at its own type through the same rule.
+
 The Take-argument rule (`ArgumentBinding`) now rejects `take` of a Look
 parameter with SEM207 at the argument; a concrete one was an infrastructure
 HIR027 before.
+
+Review found that the loop rule counted every retirement in a loop body,
+including one on a path that returns, so `if c { return value; }` inside a
+loop became SEM123 once `return value` retires. The loop rule now follows the
+control flow (`language/borrowing.md`): at an `if` join, the retirements of a
+branch that leaves without reaching the join or the loop's backedge (return,
+failure, panic, break, but not `continue`) are not counted, and a loop body
+that always leaves never reaches its backedge. HIR's loop check
+(`HirOwnershipVerification`, HIR027) skips a body that always leaves in the
+same way. This also admits the explicit `return take value` in a loop, which
+was rejected before.
 
 ## Out of scope
 
@@ -59,9 +73,14 @@ decided (GC4) and owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
 - `tests/corpus/fail/generics/`: `move-parameter-into-literal-then-use` (the
   repro, SEM117 at the later use), `move-into-literal-then-use`,
   `move-into-two-literals`, `move-into-two-fields`, `move-into-array-literal`,
-  `move-take-argument-then-use`, `move-conditionally-then-use` (SEM117 each),
-  `move-in-loop-body` (SEM123), `move-only-into-two-literals` (a concrete
-  `@move_only` value) and `move-look-parameter-take-argument` (SEM207).
+  `move-take-argument-then-use`, `move-conditionally-then-use`,
+  `move-into-tuple-then-use`, `move-only-tuple-twice` (SEM117 each),
+  `move-in-loop-body` and `move-then-continue` (SEM123),
+  `move-only-into-two-literals` (a concrete `@move_only` value) and
+  `move-look-parameter-take-argument` (SEM207).
+- `tests/corpus/run/generics/move-return-from-loop`: returning, wrapping and
+  storing an outer owned value on a path that leaves a `while` or `loop`,
+  with implicit and explicit `take`.
 - `tests/corpus/run/generics/move-into-literal`: a generic stores its `take`
   parameter in a literal for two instantiations, and a concrete Copy value is
   reused after a literal copies it.

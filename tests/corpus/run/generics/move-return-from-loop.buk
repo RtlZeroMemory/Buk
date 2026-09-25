@@ -1,0 +1,57 @@
+// corpus: run
+// expect-exit: 42
+// A value moved on a path that leaves the loop by return never reaches the
+// loop's next iteration: returning, wrapping or storing an outer owned value
+// inside a loop is not a loop-body retirement.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+union Maybe { Some(Token), None }
+
+struct Crate[T] { B: i32; V: T; }
+
+func Find[T](take value: T, n: i32): T
+{
+    var count = 0;
+    while count < n
+    {
+        if count == 3 { return value; }
+        count += 1;
+    }
+    return value;
+}
+
+func Wrap(take token: Token, n: i32): Maybe
+{
+    var count = 0;
+    while count < n { if count == 3 { return .Some(token); } count += 1; }
+    return .None;
+}
+
+func Store(take token: Token, n: i32): i32
+{
+    var count = 0;
+    loop
+    {
+        if count == 2 { let crate = Crate { B: 30, V: token }; return crate.B; }
+        count += 1;
+    }
+}
+
+func Direct(take token: Token): i32 { loop { let crate = Crate { B: 2, V: token }; return crate.B; } }
+
+func Explicit(take token: Token, n: i32): i32
+{
+    var count = 0;
+    while count < n { if count == 1 { let crate = Crate { B: 4, V: take token }; return crate.B; } count += 1; }
+    return 0;
+}
+
+export func Main(): i32
+{
+    let wrapped = Wrap(Token { V: 1 }, 5);
+    let found = match wrapped { .Some(_) => 0, .None => 100, };
+    // 4 + 2 + 30 + 2 + 4 = 42.
+    return Find(4, 10) + Find(2, 1) + Store(Token { V: 1 }, 5) + Direct(Token { V: 1 }) + Explicit(Token { V: 1 }, 3) + found;
+}

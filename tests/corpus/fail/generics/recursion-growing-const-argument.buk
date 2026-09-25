@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM385 @ 12:12
+// expect-error: SEM325
+// A constant argument that grows on every recursive instantiation diverges
+// like a growing type argument.
+module Main;
+
+func Count[const N: usize](n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Count[N + 1](next);
+}
+
+export func Main(): i32 { return Count[0](3) + 42; }

@@ -1319,6 +1319,19 @@ module internal HirOwnershipVerification =
         let ownershipSequenceStops = sequenceDivergesWithFacts isNever
         let ownershipStops = statementDivergesWithFacts isNever
 
+        // A loop body that always leaves (return, fail, panic, break) never reaches its
+        // backedge, so what it retires does not bind the next iteration. A `continue`
+        // of this loop does reach it; nested loops keep their own continues.
+        let leavesLoop body =
+            let rec continues statement =
+                match statement with
+                | HirContinue _ -> true
+                | HirIf(_, whenTrue, whenFalse, _) -> List.exists continues whenTrue || List.exists continues whenFalse
+                | HirBlock(statements, _) -> List.exists continues statements
+                | _ -> false
+
+            ownershipSequenceStops body && not (List.exists continues body)
+
         let borrowedOwnershipLocals =
             Set.union
                 borrowedNonCopyParameters
@@ -1582,7 +1595,7 @@ module internal HirOwnershipVerification =
                                     )
                                 then
                                     Error "HIR046 MustDrop loop payload escapes an iteration"
-                                elif not (Set.isSubset afterCondition afterBody) then
+                                elif not (leavesLoop body) && not (Set.isSubset afterCondition afterBody) then
                                     Error "HIR027 loop body retires outer local"
                                 else
                                     Ok(locals, Set.intersect available afterBody)))
@@ -1605,7 +1618,7 @@ module internal HirOwnershipVerification =
                             && not (Set.intersect bodyOwners afterBody |> Set.isEmpty)
                         then
                             Error "HIR046 MustDrop loop payload escapes an iteration"
-                        elif not (Set.isSubset available afterBody) then
+                        elif not (leavesLoop body) && not (Set.isSubset available afterBody) then
                             Error "HIR027 loop body retires outer local"
                         else
                             Ok(locals, Set.intersect available afterBody))

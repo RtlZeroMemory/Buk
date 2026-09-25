@@ -69,15 +69,19 @@ Compiler-only; SPLIT-RELATION-001's program is the first consumer.
   handler that stops yields no second owner, so the creation keeps its
   provenance. HIR verification rejected every Box-valued `catch` and `match`
   (the Box result type guard of `HirCatch` and `HirMatch`), so the binder's
-  admitted shape failed with HIR003. HIR now admits exactly the binder's shape
-  (`boxJoinAdmitted`: the result is not a storage owner, or every other arm
-  stops); nothing is special to List.
+  admitted shape failed with HIR003. HIR now admits a Box-valued join whose
+  other arms all stop (`boxJoinAdmitted`), which contains the binder's shape
+  (the binder additionally requires a match arm to be a `fail`, `panic` or
+  `trap` root) and is sound for any stopping arm, since no second owner reaches
+  the join; nothing is special to List.
 - **Corpus.** `tests/corpus/run/failure/catch-storage-create` (List and Box
   creations under `catch`, and the handler path through an allocation the
   allocator refuses, failing outward); `attempt-storage-create` and
   `attempt-storage-result` (`attempt` over a creation and over a call that
   returns a List); `catch-std-container-create` (a Std container with an
-  `in storage:` destination); `fail/failure/catch-storage-create-value-handler`
+  `in storage:` destination); `catch-storage-create-scratch` (List and Box
+  creations in a scratch allocator with `in: temp`);
+  `fail/failure/catch-storage-create-value-handler`
   (SEM152 for a handler that yields a second owner).
 - **Not covered here.** A scratch allocator that runs out of capacity panics
   (`language/failure.md`), so the handler path uses an oversized request on

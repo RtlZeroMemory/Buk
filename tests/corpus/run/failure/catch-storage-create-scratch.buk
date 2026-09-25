@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// A catch over a creation in a scratch allocator keeps the one owner.
+module Main;
+
+const ScratchBytes: usize = 256;
+
+func Measure(): i32
+{
+    scratch ScratchBytes as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        let boxed = Box[u32].Create(2, in: temp) catch { _ => panic, };
+        if values.Capacity() < 4 { return 1; }
+        return 42;
+    }
+}
+
+export func Main(): i32 { return Measure(); }

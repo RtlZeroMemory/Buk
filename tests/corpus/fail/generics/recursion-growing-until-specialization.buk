@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM385 @ 21:12
+// The growth rule is structural and deliberately conservative: a chain that
+// would end only because a more specific conformance is selected at a larger
+// type is still rejected.
+module Main;
+
+interface Hop { func Hop(self, n: i32): i32; }
+
+struct Leaf { V: i32; }
+
+struct W[T] { V: i32; }
+
+conform[T] W[T] to Hop { func Hop(self, n: i32): i32 { return Run(W[W[T]] { V: 0 }, n); } }
+
+conform[T] W[W[W[T]]] to Hop { func Hop(self, n: i32): i32 { return 42; } }
+
+func Run[S](value: S, n: i32): i32 requires S: Hop
+{
+    let next = n;
+    return value.Hop(next);
+}
+
+export func Main(): i32 { return Run(W[Leaf] { V: 0 }, 0); }

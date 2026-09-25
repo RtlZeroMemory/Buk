@@ -31,11 +31,14 @@ diagnostics state expected/provided hole counts in ordinary language.
 
 Every generic is monomorphized, so instantiation must terminate. A generic
 use site that re-enters itself through its own instantiations with strictly
-larger type arguments (polymorphic recursion, directly, mutually, through an
-interface bound or through a conformance member) is rejected at that use
-site; re-entering with the same arguments reuses the instantiation. A generic
-type whose fields instantiate the type itself with growing arguments has no
-finite layout and is rejected the same way. There is no numeric depth limit.
+larger arguments (polymorphic recursion, directly, mutually, through an
+interface bound or through a conformance member; a constant argument counts
+its magnitude) is rejected at that use site; re-entering with the same
+arguments reuses the instantiation. A generic type whose fields instantiate
+the type itself with growing arguments has no finite layout and is rejected
+the same way. There is no numeric depth limit. The rule is structural and
+deliberately conservative: a chain that would end only because a more
+specific conformance is selected at a larger type is rejected too.
 
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.

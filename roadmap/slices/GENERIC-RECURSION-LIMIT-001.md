@@ -48,14 +48,16 @@ The design gate was decided by the wave-3 orchestrator as static rejection,
 with no numeric depth limit: when one generic use site (a syntactic generic
 application of a function, a conformance member or an interface slot on a
 subject, identified by its enclosing definition and target) re-enters itself
-on the instantiation chain with type arguments strictly larger than at its
-earlier occurrence, the program is rejected with SEM385. The rejection is
-sound (the site's arguments are a fixed expression over its definition's
-parameters, so a larger repetition is a non-trivial context and diverges) and
-complete (an infinite chain repeats some site with unbounded arguments). A
-repetition with equal arguments is memoized. Generic types whose fields
-instantiate themselves with growing arguments were already rejected (SEM080,
-expanding value layout).
+on the instantiation chain with arguments strictly larger than at its earlier
+occurrence (distinct type identities, a constant argument also weighing its
+magnitude), the program is rejected with SEM385. The rule is complete (an
+infinite chain repeats some site with unbounded arguments) and, without
+specialization, sound (a larger repetition of a fixed argument expression is
+a non-trivial context that diverges). It is deliberately conservative: a
+chain that would end only because a more specific conformance is selected at
+a larger type is rejected too. A repetition with equal arguments is memoized.
+Generic types whose fields instantiate themselves with growing arguments were
+already rejected (SEM080, expanding value layout).
 
 ## Acceptance
 
@@ -88,13 +90,19 @@ Compiler-only.
   error.
 - **Corpus.** `tests/corpus/fail/generics/recursion-growing-argument` (the
   program above), `recursion-mutual-growing-argument`,
-  `recursion-growing-through-bound`, `recursion-growing-conformance-member`
-  (SEM385 each), `recursion-growing-type-field` (SEM080 and SEM044);
+  `recursion-growing-through-bound`, `recursion-growing-conformance-member`,
+  `recursion-growing-until-specialization` (the conservative case) (SEM385
+  each), `recursion-growing-const-argument` (SEM385, with the package-level
+  SEM325 cascade of the cyclic constant substitution),
+  `recursion-growing-type-field` (SEM080 and SEM044);
   `run/generics/recursion-bounded-argument` (a fixed argument and a
   non-growing cycle build and run).
 - **Source-free.** `CapsuleDispatchTests.growing instantiation through a
   library generic is a located diagnostic on both paths`: a consumer
   conformance member calls a library generic that dispatches back on a larger
   type; SEM385 on the bundle-based build and through the published
-  source-free host (it was an infrastructure BND001 budget error), and the
-  non-growing variant runs natively on both paths.
+  source-free host (it was an infrastructure BND001 budget error), anchored at
+  the consumer's call and naming the growing arguments, and the non-growing
+  variant runs natively on both paths. `memoized capsule instantiations are
+  not growth on both paths` pins that a memoized implementation on the capsule
+  route never enters the ledger.

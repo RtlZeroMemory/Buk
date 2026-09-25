@@ -1180,6 +1180,7 @@ module internal BodyBinding =
 
             let availability = BodyState.availability bodyState
             let retirements = BodyState.retirements bodyState
+            let restoreRetirements = BodyState.restoreRetirements bodyState
             let restoreAvailability = BodyState.restoreAvailability bodyState
             let restoreLocals = BodyState.restoreLocals bodyState
 
@@ -7292,7 +7293,12 @@ module internal BodyBinding =
                             expectedElements
                             |> Option.bind (List.tryItem index)
                             |> Option.map (fun expected -> bindTransfer expected value)
-                            |> Option.defaultWith (fun () -> bindWithoutExpected bindExpression value))
+                            |> Option.defaultWith (fun () ->
+                                // Without an expected element type the element's own type is the
+                                // transfer type, so a named non-Copy element still moves and retires.
+                                ArgumentBinding.storageTransferOperand bodyTree value
+                                |> Result.bind (fun (_, operand) -> bindWithoutExpected bindExpression operand)
+                                |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)))
 
                     ConstructionBinding.collectValues bound
                     |> Result.bind (fun values ->
@@ -8064,6 +8070,14 @@ module internal BodyBinding =
                                         None)
                             | _ -> None
 
+                        let storedOwner =
+                            match operand with
+                            | NameExpression token ->
+                                match bodyState.Locals.TryGetValue token.Text with
+                                | true, local -> Some(token, local)
+                                | _ -> None
+                            | _ -> None
+
                         if externalFieldAuthority.IsSome && explicitTake then
                             let diagnosticId, message = externalFieldAuthority.Value
                             Error(diagnostic diagnosticId bodyTree (expressionRange operand) message)
@@ -8119,23 +8133,14 @@ module internal BodyBinding =
                             not explicitTake
                             && not (isCopy Set.empty expectedTransferType)
                             && not (isMustDrop Set.empty expectedTransferType)
-                            && (match operand with
-                                | NameExpression token -> bodyState.Locals.ContainsKey token.Text
-                                | _ -> false)
+                            && storedOwner.IsSome
                         then
                             // Storing a named non-Copy value, including one of an unproven
                             // generic type, moves it: the binding retires here, so a later use
                             // is SEM117 at that use, as for an explicit `take`.
-                            match operand with
-                            | NameExpression token ->
-                                StorageBinding.transferOwner
-                                    bodyTree
-                                    bodyState
-                                    token
-                                    (expressionRange syntax)
-                                    value
-                                    bodyState.Locals[token.Text]
-                            | _ -> Ok value
+                            let token, local = storedOwner.Value
+
+                            StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local
                         elif not explicitTake && not (isMustDrop Set.empty expectedTransferType) then
                             Ok value
                         elif isCopy Set.empty expectedTransferType then
@@ -9077,6 +9082,7 @@ module internal BodyBinding =
 
                             let initial = availability before
                             let initialUses = bodyState.ArmedUses
+                            let initialRetirements = retirements before
 
                             let boundTrue =
                                 bindPatternStatements
@@ -9089,16 +9095,40 @@ module internal BodyBinding =
 
                             let afterTrue = availability before
                             let afterTrueUses = bodyState.ArmedUses
+                            let afterTrueRetirements = retirements before
                             restoreLocals before
                             restoreAvailability initial
                             bodyState.ArmedUses <- initialUses
                             let boundFalse = bindNestedStatements loopDepth whenFalse
                             let afterFalse = availability before
                             let afterFalseUses = bodyState.ArmedUses
+                            let afterFalseRetirements = retirements before
                             restoreLocals before
 
                             let trueDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundTrue
                             let falseDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundFalse
+
+                            // Retirements on a branch that leaves without reaching the join
+                            // or the current loop's backedge do not count for the loop rule.
+                            let leaves diverges statements =
+                                diverges && not (List.exists BoundFlow.continuesCurrentLoop statements)
+
+                            initialRetirements
+                            |> Map.map (fun name initialCount ->
+                                let trueCount =
+                                    if leaves trueDiverges boundTrue then
+                                        0
+                                    else
+                                        afterTrueRetirements[name] - initialCount
+
+                                let falseCount =
+                                    if leaves falseDiverges boundFalse then
+                                        0
+                                    else
+                                        afterFalseRetirements[name] - afterTrueRetirements[name]
+
+                                initialCount + trueCount + falseCount)
+                            |> restoreRetirements
 
                             if negativeBindings && trueDiverges then
                                 restoreNegatedBindings ()
@@ -9267,7 +9297,16 @@ module internal BodyBinding =
                                     range
 
                             let afterBody = availability before
-                            let afterBodyRetirements = retirements before
+
+                            // A body that always leaves the loop never reaches the backedge.
+                            let afterBodyRetirements =
+                                if
+                                    BoundFlow.sequenceDivergesWithFacts isNeverType boundBody
+                                    && not (List.exists BoundFlow.continuesCurrentLoop boundBody)
+                                then
+                                    afterConditionRetirements
+                                else
+                                    retirements before
 
                             BodyState.finishLoop
                                 bodyTree
@@ -9296,7 +9335,15 @@ module internal BodyBinding =
                     let beforeUses = bodyState.ArmedUses
                     let bound = bindPatternStatements (loopDepth + 1) true true before body range
                     let afterBody = availability before
-                    let afterRetirements = retirements before
+
+                    let afterRetirements =
+                        if
+                            BoundFlow.sequenceDivergesWithFacts isNeverType bound
+                            && not (List.exists BoundFlow.continuesCurrentLoop bound)
+                        then
+                            beforeRetirements
+                        else
+                            retirements before
 
                     BodyState.finishLoop
                         bodyTree

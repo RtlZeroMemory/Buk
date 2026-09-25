@@ -663,9 +663,7 @@ type CapsuleDispatchTests() =
                 libraries
                 consumer
                 [ "cpd-gdshape"; "cpd-gdmid"; "cpd-gdbin" ]
-                [ "cpd-gdshape", true
-                  "cpd-gdmid", true
-                  "cpd-gdbin", true ]
+                [ "cpd-gdshape", true; "cpd-gdmid", true; "cpd-gdbin", true ]
 
         let shape = CapsuleChains.load output "cpd-gdshape" |> Helpers.get
 
@@ -735,8 +733,15 @@ type CapsuleDispatchTests() =
         let growing =
             "module Main; import Climb.{Climb, Grow}; struct Holder[T] { V: T; } struct Crate[T] { B: i32; } conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.B; } let next = n - 1; return Climb(Crate[Holder[T]] { B: self.B }, next); } } export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }"
 
+        // The rejection is a user diagnostic at the consumer's call that starts the chain
+        // (`Climb(...)` in `Up`), naming the re-entered definition and the growing arguments;
+        // never the capsule's work-budget failure.
+        let callStart = growing.IndexOf("Climb(Crate[Holder[T]]", StringComparison.Ordinal)
+
         let located (failure: string) =
             Assert.Contains("SEM385", failure)
+            Assert.Contains("Holder[Holder[", failure)
+            Assert.Contains($"Start = {callStart}", failure)
             Assert.DoesNotContain("BND001", failure)
 
         let _, _, built = CapsuleChains.build libraries growing [ "cpd-grow" ] []
@@ -750,6 +755,23 @@ type CapsuleDispatchTests() =
         | Error failure -> located (sprintf "%A" failure)
 
         ignore root
+
+    // A memoized instantiation is not growth: the consumer calls a library conformance
+    // member directly and also reaches it through a library generic that dispatches onward
+    // to another conformance. Both paths build and run.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``memoized capsule instantiations are not growth on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-memo"
+                  []
+                  "module Memo; export interface Show { func Show(self): i32; } export struct Leaf { V: i32; } conform Leaf to Show { func Show(self): i32 { return 1; } } export struct Pair[T] { V: i32; } conform[T] Pair[T] to Show { func Show(self): i32 { return 2; } } export struct Bag[T] { V: i32; } conform[T] Bag[T] to Show { func Show(self): i32 { return Visit(Pair[T] { V: 0 }); } } export func Visit[T](value: T): i32 requires T: Show { return value.Show(); }" ]
+
+        let consumer =
+            "module Main; import Memo.{Bag, Leaf, Visit, Show}; export func Main(): i32 { let b = Bag[Leaf] { V: 0 }; return b.Show() + Visit(Bag[Leaf] { V: 0 }) + 38; }"
+
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-memo" ] [ "cpd-memo", true ]
+        |> ignore
 
     // A generic that formats through a StringBuilder over Std.Memory:
     // its consumer displays an owned String and a Kernel value through it

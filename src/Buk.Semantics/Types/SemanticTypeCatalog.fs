@@ -487,6 +487,49 @@ module SemanticTypeCatalog =
         | true, value -> Some value
         | _ -> None
 
+    // The component identities of a catalogued type for the instantiation-growth measure
+    // (GR1): application arguments, tuple elements, fixed-array elements, callable members
+    // and the parameters and selections a constant recipe names.
+    let growthComponents catalog typeId =
+        match catalog.ApplicationsById.TryGetValue typeId with
+        | true, application -> application.Arguments
+        | _ ->
+            match tryTuple catalog typeId, tryFixedArray catalog typeId, tryCallable catalog typeId with
+            | Some elements, _, _ -> elements
+            | _, Some array, _ -> [ array.ElementTypeId ]
+            | _, _, Some contract ->
+                contract.ResultType :: contract.ParameterTypes
+                @ Option.toList contract.FailureType
+            | _ ->
+                match tryConstantArgument catalog typeId with
+                | Some argument ->
+                    let rec terms (term: ScalarConstantTerm) =
+                        match term.Expression with
+                        | ScalarValue _ -> []
+                        | ScalarParameter parameter -> [ parameter ]
+                        | ScalarAssociatedConstant selection -> selection.Subject :: selection.Arguments
+                        | ScalarUnary(_, value) -> terms value
+                        | ScalarBinary(left, _, right) -> terms left @ terms right
+
+                    terms argument.Term
+                | None -> []
+
+    // An identity weighs 1, and a constant value also weighs its magnitude, so a chain of
+    // growing constant arguments (`N + 1`) grows the measure as nested types do.
+    let growthWeight catalog typeId =
+        let magnitude =
+            match tryConstantArgument catalog typeId with
+            | Some { Term = { Expression = ScalarValue value } } ->
+                match value with
+                | ScalarInt32 value -> abs (int64 value)
+                | ScalarInt64 value when value = System.Int64.MinValue -> System.Int64.MaxValue / 2L
+                | ScalarInt64 value -> min (abs value) (System.Int64.MaxValue / 2L)
+                | ScalarUnsigned value -> int64 (min value (uint64 (System.Int64.MaxValue / 2L)))
+                | ScalarBoolean _ -> 0L
+            | _ -> 0L
+
+        1L + magnitude
+
     // Interface registration authenticates member spelling, arity and scalar type.
     // Values remain with conformance normalization; the catalog stores no resolver.
     let registerAssociatedConstantSignature catalog interfaceId name arity valueType =

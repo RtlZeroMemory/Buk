@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM117 @ 11:18
+// An unannotated tuple element moves a generic value like any other store.
+module Main;
+
+func Count[T](value: T, n: i32): i32 { return n; }
+
+func Two[T](take value: T): i32
+{
+    let pair = (1, value);
+    return Count(value, 42);
+}
+
+export func Main(): i32 { return Two(1); }

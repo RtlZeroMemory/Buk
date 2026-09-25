@@ -86,7 +86,9 @@ module internal TypeDisplay =
                 BuiltinTypes.tryIdentity facts.Builtins typeId
                 |> Option.map BuiltinTypeIdentity.name
                 |> Option.orElseWith (fun () ->
-                    SemanticTypeCatalog.tryParameter facts.Catalog typeId |> Option.map _.Name)
+                    SemanticTypeCatalog.tryParameter facts.Catalog typeId
+                    |> Option.map _.Name
+                    |> Option.filter (System.String.IsNullOrEmpty >> not))
                 |> Option.orElseWith (fun () ->
                     facts.SourceApplication typeId
                     |> Option.map (fun (template, arguments) ->

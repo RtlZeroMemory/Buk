@@ -5153,21 +5153,7 @@ module internal DeclarationCompletion =
     let private growthChildren (state: State) typeId =
         match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
         | true, application -> application.Arguments
-        | _ ->
-            match SemanticTypeCatalog.tryApplicationById state.TypeCatalog typeId with
-            | Some application -> application.Arguments
-            | None ->
-                match SemanticTypeCatalog.tryTuple state.TypeCatalog typeId with
-                | Some elements -> elements
-                | None ->
-                    match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
-                    | Some array -> [ array.ElementTypeId ]
-                    | None ->
-                        match SemanticTypeCatalog.tryCallable state.TypeCatalog typeId with
-                        | Some contract ->
-                            contract.ResultType :: contract.ParameterTypes
-                            @ Option.toList contract.FailureType
-                        | None -> []
+        | _ -> SemanticTypeCatalog.growthComponents state.TypeCatalog typeId
 
     // Request an application demanded at `site` by `caller` (None for a concrete body),
     // unless the demand chain already instantiated that site with strictly smaller
@@ -5186,15 +5172,32 @@ module internal DeclarationCompletion =
         | true, header -> Ok(Some header)
         | _ ->
             let growth = FunctionApplications.growth state.FunctionApplications
-            let size = InstantiationGrowth.size (growthChildren state) arguments
+
+            let size =
+                InstantiationGrowth.size
+                    (growthChildren state)
+                    (SemanticTypeCatalog.growthWeight state.TypeCatalog)
+                    arguments
 
             match InstantiationGrowth.tryGrowingAncestor growth caller site size with
             | Some(_, cycle) when not (InstantiationGrowth.claimReport growth cycle) -> Ok None
             | Some(earlier, _) ->
                 let describe = typeDisplay state
 
+                // A constant argument prints its value; a symbolic recipe has no source spelling here.
+                let describeArgument typeId =
+                    match SemanticTypeCatalog.tryConstantArgument state.TypeCatalog typeId with
+                    | Some { Term = { Expression = ScalarValue value } } ->
+                        match value with
+                        | ScalarInt32 value -> string value
+                        | ScalarInt64 value -> string value
+                        | ScalarUnsigned value -> string value
+                        | ScalarBoolean value -> if value then "true" else "false"
+                    | Some _ -> "a constant expression"
+                    | None -> describe typeId
+
                 let render values =
-                    values |> List.map describe |> String.concat ", "
+                    values |> List.map describeArgument |> String.concat ", "
 
                 Error(
                     diagnostic

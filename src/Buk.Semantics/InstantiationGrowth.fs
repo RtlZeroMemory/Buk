@@ -7,8 +7,9 @@
 // Why and how:
 // Buk monomorphizes every generic, so a use site that re-enters itself with a strictly larger
 // argument repeats a non-trivial substitution and never terminates; one that re-enters with an
-// equal argument is memoized by the application index. Size is the number of distinct type
-// identities reachable from the arguments, computed with caller-supplied children. The binder's
+// equal argument is memoized by the application index. Size is the weighted number of distinct
+// type identities reachable from the arguments (a constant also weighs its magnitude), computed
+// with caller-supplied components. The binder's
 // application closure and the source-free capsule closure both consult this ledger, so the
 // source and source-free routes apply the same rule. The ledger never allocates identities.
 namespace Buk.Semantics
@@ -18,12 +19,10 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module internal InstantiationGrowth =
-    let private maxSize = 1_000_000
-
     type Entry<'Instance, 'Site> =
         { Parent: 'Instance option
           Site: 'Site
-          Size: int
+          Size: int64
           Arguments: TypeId list }
 
     type Ledger<'Instance, 'Site when 'Instance: equality> =
@@ -35,20 +34,24 @@ module internal InstantiationGrowth =
         { Entries = Dictionary()
           Reported = HashSet() }
 
-    // Distinct identities reachable from the arguments. A growing chain adds a new identity
-    // at each step, so the count grows strictly; the ceiling only bounds a runaway walk.
-    let size (children: TypeId -> TypeId list) (arguments: TypeId list) =
+    // The weighted count of distinct identities reachable from the arguments. A growing
+    // chain adds a new identity (or a larger constant) at each step, so the measure grows
+    // strictly; type graphs are finite, so the walk ends without a ceiling.
+    let size (children: TypeId -> TypeId list) (weight: TypeId -> int64) (arguments: TypeId list) =
         let seen = HashSet<TypeId>()
         let pending = Stack<TypeId>(arguments)
+        let mutable total = 0L
 
-        while pending.Count > 0 && seen.Count < maxSize do
+        while pending.Count > 0 do
             let current = pending.Pop()
 
             if seen.Add current then
+                total <- min (total + weight current) (System.Int64.MaxValue / 2L)
+
                 for child in children current do
                     pending.Push child
 
-        seen.Count
+        total
 
     let record (ledger: Ledger<'Instance, 'Site>) instance parent site size arguments =
         ledger.Entries.TryAdd(

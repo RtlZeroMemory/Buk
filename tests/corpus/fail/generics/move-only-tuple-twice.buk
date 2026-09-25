@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM117 @ 10:24
+// One unannotated tuple cannot hold the same move-only value twice.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Both(take token: Token): i32
+{
+    let pair = (token, token);
+    return 42;
+}
+
+export func Main(): i32 { return Both(Token { V: 1 }); }
