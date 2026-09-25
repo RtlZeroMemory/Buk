@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// A span borrowed from a by-reference Copy parameter keeps the caller's value
+// under a loan, so reassigning it while the span is live is rejected.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+
+func TailOf(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan()[buffer.Start..]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let tail = TailOf(buffer);
+    buffer = Buffer { Bytes: [1; 64], Start: 0 };
+    if tail.Count() != 24 { return 1; }
+    return 42;
+}

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 22:17
+// The conflict holds for a nested receiver: lending outer.Inner while changing
+// outer.Inner.Start in the same call is rejected.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func BytesWith(self, change start: usize): Span[u8] { start = 50; return self.Bytes.AsSpan()[self.Start..]; }
+}
+
+struct Outer { Inner: Buffer; Other: Buffer; }
+
+export func Main(): i32
+{
+    var outer = Outer { Inner: Buffer { Bytes: [7; 64], Start: 40 }, Other: Buffer { Bytes: [8; 64], Start: 40 } };
+    let inner = outer.Inner.BytesWith(change outer.Inner.Start);
+    if inner.Count() == 24 { return 42; }
+    return 1;
+}

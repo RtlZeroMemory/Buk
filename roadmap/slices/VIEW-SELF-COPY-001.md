@@ -6,9 +6,9 @@
 | Minimum review tier | C |
 | Depends on | none |
 | Unblocks | RELATION-SOURCE-001 (lane C); the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
-| Decisions | P1 (correctness bugs first); the receiver-passing rule is decided in this slice's design gate |
+| Decisions | P1 (correctness bugs first); VS1 (ratified by the owner), VS2, VS3, VS4, VS5 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 ## Goal
 
@@ -142,3 +142,37 @@ TEXT-001's formatting cores take the caller's stack buffer
 (`SignedText(value, change buffer)`) to avoid this bug. Once it is fixed they
 may move to the natural shape (a small `FormattedText` value with a
 `Text(self): StringView` method).
+
+The move is on the adoption list of [TEXT-DEBUG-001](TEXT-DEBUG-001.md) (lane
+S owns `lib/Std.Kernel`).
+
+## Outcome
+
+- VS1 (ratified by the owner): the relation facts decide passing, for a
+  parameter whose own storage can back a view (handles stay by value). One
+  owner, `MirParameterPassing`, maps a signature to by-value or by-address
+  passing; the ABI plan records it and every declaration, call, adapter, thunk
+  and async entry reads it.
+- VS2: callable values and erased interface slots lend every borrow-capable
+  Look argument by reference; adapters load for a by-value target.
+- VS3: a caller treats a callable result without ownership or borrow facts as
+  borrowing the callable and its borrow-source arguments (HIR and MIR inference
+  and the borrow solver share `CallableContract.callerRelations`).
+- VS4: a computed argument lent to a synchronous call is a caller-frame
+  temporary; a string literal argument has static backing and takes no loan.
+  Materializing computed arguments into a tracked local was withdrawn.
+- VS5: a call whose result borrows a Look argument that it also receives as
+  `change` is rejected (`SEM125`).
+- Relation inference follows a transparent view (`FromTrustedUtf8`,
+  `AsSpan`, `AsBytes`, …) over a computed operand such as a checked slice, so
+  regressions 2 and 3 infer their relation.
+- Found and specified, not fixed here: [LOOP-LOAN-KILL-001](LOOP-LOAN-KILL-001.md)
+  (a loan killed on a loop backedge while still live; wrong code on the base
+  compiler) and [LOCAL-ESCAPE-001](LOCAL-ESCAPE-001.md) (a returned view of the
+  function's own local; wrong code on the base compiler), and, as this slice's
+  own residual under W4, [SEQUENCED-LEND-001](SEQUENCED-LEND-001.md) (a lent
+  argument followed by other arguments is snapshotted by Copy sequencing, so
+  a view forwarded out of the caller dangles). Remaining
+  computed-argument shapes moved to [LENT-TEMPORARY-001](LENT-TEMPORARY-001.md);
+  interface methods returning a borrow without relation facts to
+  [DIAG-003](DIAG-003.md) item 22, the duplicate SEM202 to item 23.

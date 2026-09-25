@@ -185,8 +185,7 @@ module internal RuntimePrograms =
         allocErrorType
         panicReportType
         (roles: RuntimeHostSemanticRoles)
-        parameterModes
-        parameterTypes
+        (argumentTypes: RuntimePhysicalType list)
         =
         let mutable nextValue = 0
 
@@ -194,14 +193,6 @@ module internal RuntimePrograms =
             let value = valueId nextValue
             nextValue <- nextValue + 1
             value
-
-        let argumentTypes =
-            List.zip parameterModes parameterTypes
-            |> List.map (fun (mode, typeId) ->
-                if mode = Change then
-                    RuntimePointer
-                else
-                    RuntimeValue typeId)
 
         let inputs =
             [ yield ConfigInput, RuntimeValue configType

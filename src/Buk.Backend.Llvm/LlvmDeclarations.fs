@@ -80,13 +80,12 @@ module internal LlvmDeclarations =
         + "_"
         + asyncAbiDigest
 
-    let asyncEntryAbi modes types =
-        List.zip modes types
-        |> List.map (fun (mode, typeId) ->
-            if mode = Change then
-                RuntimePointer
-            else
-                RuntimeValue typeId)
+    let asyncEntryAbi passing types =
+        List.zip passing types
+        |> List.map (fun (passing, typeId) ->
+            match passing with
+            | PassByAddress -> RuntimePointer
+            | PassByValue -> RuntimeValue typeId)
         |> RuntimePlan.entryAbi
 
     let asyncInitializerTypeFromPlan (runtimePhysicalType: RuntimePhysicalType -> LLVMTypeRef) entryAbi =
@@ -96,8 +95,8 @@ module internal LlvmDeclarations =
             false
         )
 
-    let asyncInitializerType asyncEntryAbi asyncInitializerTypeFromPlan modes types =
-        asyncEntryAbi modes types |> asyncInitializerTypeFromPlan
+    let asyncInitializerType asyncEntryAbi asyncInitializerTypeFromPlan passing types =
+        asyncEntryAbi passing types |> asyncInitializerTypeFromPlan
 
     let declareAsyncInitializer
         (llvmModule: LLVMModuleRef)
@@ -217,6 +216,8 @@ module internal LlvmDeclarations =
                 Map.tryFind function'.FunctionId foreignAbi
                 |> Option.filter (fun value -> value.NativeDependency.IsNone)
 
+            let passing = unit.Abi.ParameterPassing[function'.FunctionId]
+
             let functionType =
                 if function'.Execution = Buk.Semantics.Suspending then
                     let entryAbi = unit.Runtime.AsyncFunctions[function'.FunctionId].EntryAbi
@@ -254,17 +255,17 @@ module internal LlvmDeclarations =
                           yield!
                               match exportedPlan with
                               | Some plan ->
-                                  List.zip function'.Parameters plan.Parameters
-                                  |> List.map (fun (parameter, classification) ->
-                                      if parameter.Mode = Change then
-                                          pointerType
-                                      else
-                                          foreignType parameter.Type classification)
+                                  List.zip3 function'.Parameters passing plan.Parameters
+                                  |> List.map (fun (parameter, passing, classification) ->
+                                      match passing with
+                                      | PassByAddress -> pointerType
+                                      | PassByValue -> foreignType parameter.Type classification)
                               | None ->
-                                  function'.Parameters
-                                  |> List.map (fun parameter ->
-                                      let type' = llvmType parameter.Type
-                                      if parameter.Mode = Change then pointerType else type') ]
+                                  List.zip function'.Parameters passing
+                                  |> List.map (fun (parameter, passing) ->
+                                      match passing with
+                                      | PassByAddress -> pointerType
+                                      | PassByValue -> llvmType parameter.Type) ]
                         |> List.toArray,
                         false
                     )
@@ -304,17 +305,11 @@ module internal LlvmDeclarations =
             | _ -> invalidOp $"ABI012 foreign ABI plan mismatch for '{imported.LinkName}'"
 
             let planned = Map.tryFind imported.FunctionId foreignAbi
+            let passing = unit.Abi.ParameterPassing[imported.FunctionId]
 
             let functionType =
                 if imported.Execution = Buk.Semantics.Suspending then
-                    let entryAbi =
-                        List.zip imported.ParameterModes imported.ParameterTypes
-                        |> List.map (fun (mode, typeId) ->
-                            if mode = Change then
-                                RuntimePointer
-                            else
-                                RuntimeValue typeId)
-                        |> RuntimePlan.entryAbi
+                    let entryAbi = asyncEntryAbi passing imported.ParameterTypes
 
                     LLVMTypeRef.CreateFunction(
                         runtimePhysicalType entryAbi.ResumeResult,
@@ -350,17 +345,17 @@ module internal LlvmDeclarations =
                           yield!
                               match planned with
                               | Some plan ->
-                                  List.zip3 imported.ParameterModes imported.ParameterTypes plan.Parameters
-                                  |> List.map (fun (mode, typeId, classification) ->
-                                      if mode = Change then
-                                          pointerType
-                                      else
-                                          foreignType typeId classification)
+                                  List.zip3 passing imported.ParameterTypes plan.Parameters
+                                  |> List.map (fun (passing, typeId, classification) ->
+                                      match passing with
+                                      | PassByAddress -> pointerType
+                                      | PassByValue -> foreignType typeId classification)
                               | None ->
-                                  List.zip imported.ParameterModes imported.ParameterTypes
-                                  |> List.map (fun (mode, typeId) ->
-                                      let type' = llvmType typeId
-                                      if mode = Change then pointerType else type') ]
+                                  List.zip passing imported.ParameterTypes
+                                  |> List.map (fun (passing, typeId) ->
+                                      match passing with
+                                      | PassByAddress -> pointerType
+                                      | PassByValue -> llvmType typeId) ]
                         |> List.toArray,
                         false
                     )
@@ -465,7 +460,7 @@ module internal LlvmDeclarations =
                     (imported.AsyncAbiDigest
                      |> Option.defaultWith (fun () ->
                          invalidOp $"missing projected async ABI digest for '{imported.LinkName}'"))
-                    (asyncEntryAbi imported.ParameterModes imported.ParameterTypes)
+                    (asyncEntryAbi unit.Abi.ParameterPassing[imported.FunctionId] imported.ParameterTypes)
                     false
 
         asyncInitializerType

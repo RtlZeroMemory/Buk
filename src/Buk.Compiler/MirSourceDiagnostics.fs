@@ -259,6 +259,10 @@ module internal MirSourceDiagnostics =
                     "SEM353",
                     $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
                     $"pin the invalidation with `invalidated_by(...)` on {functionName}"
+                | LentArgumentChanged ->
+                    "SEM125",
+                    $"conflicting call authority in {functionName}: the call's result borrows an argument that the same call also changes",
+                    "pass a separate value to one of the two parameters, or call a function whose result does not borrow the looked-at argument"
 
             { Id = id
               Category =

@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:5
+// A span borrowed from a by-reference Copy receiver keeps the caller's value
+// under a loan, so writing it while the span is live is rejected.
+// The second SEM202 at the same write is a known duplicate report (DIAG-003
+// item 23); the header pins today's multiset until that item lands.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan()[self.Start..]; }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let tail = buffer.Tail();
+    buffer.Bytes[41] = 1;
+    if tail.Count() != 24 { return 1; }
+    return 42;
+}

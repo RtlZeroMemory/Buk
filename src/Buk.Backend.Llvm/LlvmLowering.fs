@@ -327,6 +327,7 @@ module internal LlvmLowering =
             LlvmCallables.emitErasedThunks
                 context
                 llvmModule
+                unit
                 mir
                 llvmType
                 functions
@@ -381,7 +382,7 @@ module internal LlvmLowering =
         let dischargeCallableEnvironment =
             LlvmCleanup.dischargeCallableEnvironment context pointerType
 
-        let addressOf, emitValue =
+        let addressOf, emitValue, passArgument, passChildArgument =
             LlvmValues.operations
                 context
                 llvmModule
@@ -537,6 +538,8 @@ module internal LlvmLowering =
             asyncRelease
             addressOf
             emitValue
+            passArgument
+            passChildArgument
 
         let startup =
             LlvmStartup.emit

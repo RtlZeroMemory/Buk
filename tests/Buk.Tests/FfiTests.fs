@@ -1988,6 +1988,41 @@ export func Main(): i32 {
         | Error message -> Assert.Contains("ABI015", message)
         | Ok _ -> Assert.Fail("expected panicking C export rejection")
 
+        // A C export copies by-value arguments, so it cannot lend a Look parameter to its
+        // result; source rejects such signatures earlier, and the ABI plan fails closed.
+        let lendingContext = Helpers.semanticContext ()
+        let lendingBuiltins = SemanticContext.builtins lendingContext
+
+        let lending =
+            "module Main; @export(.C) export func Identity(value: i32): i32 [noalloc, no_panic, no_trap] { return value; } struct Pair { Left: i32; Right: i32; } func First(pair: Pair): View[i32] { return pair.Left; } export func Main(): i32 { let pair = Pair { Left: 0, Right: 1 }; return First(pair); }"
+            |> Helpers.parse
+            |> Binding.bindModule lendingContext
+            |> Result.bind (EntryPoint.validateExecutable lendingBuiltins)
+            |> Helpers.get
+
+        let first =
+            lending.Module.Functions
+            |> List.find (fun function' -> function'.Name = "First")
+            |> _.FunctionId
+
+        let lendingResult =
+            { lending with
+                Module =
+                    { lending.Module with
+                        CExports = [ first, "First" ] } }
+            |> Hir.lower
+            |> Hir.verify lendingBuiltins
+            |> Result.map (Pipeline.lower lendingBuiltins)
+            |> Result.bind MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
+            |> Result.bind (Abi.plan (Target.admittedHost () |> Helpers.get))
+
+        match lendingResult with
+        | Error message -> Assert.Contains("ABI017", message)
+        | Ok _ -> Assert.Fail("expected lending C export rejection")
+
     [<Fact>]
     member _.``Treaty parser verifies raw shape target authority and evidence``() =
         let treaty =

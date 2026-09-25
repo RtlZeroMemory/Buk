@@ -849,6 +849,7 @@ module RuntimePlan =
                   BodyDischargeTarget = dischargeTarget
                   BodyCallableType = bodyParameter.Type
                   BodyParameterModes = bodyContract.ParameterModes
+                  BodyParameterPassing = abi.CallablePassing[bodyParameter.Type]
                   BodyParameterTypes = bodyContract.ParameterTypes
                   BodyInvokeBlock = bodyInvokeBlock
                   BodySuccessBlock = bodySuccessBlock
@@ -878,8 +879,11 @@ module RuntimePlan =
                         builtins.AllocError
                         (runErrorCases |> List.find (_.Role >> (=) PanicError) |> _.PayloadType)
                         semanticRoles
-                        bodyContract.ParameterModes
-                        bodyContract.ParameterTypes })
+                        (List.zip (abi.CallablePassing[bodyParameter.Type]) bodyContract.ParameterTypes
+                         |> List.map (fun (passing, typeId) ->
+                             match passing with
+                             | PassByAddress -> RuntimePointer
+                             | PassByValue -> RuntimeValue typeId)) })
             |> Map.ofList
 
         let executablePrograms =
@@ -1079,13 +1083,12 @@ module RuntimePlan =
 
             let localTypes =
                 [ yield!
-                      function'.Parameters
-                      |> List.map (fun parameter ->
+                      List.zip function'.Parameters abi.ParameterPassing[function'.FunctionId]
+                      |> List.map (fun (parameter, passing) ->
                           parameter.LocalId,
-                          if parameter.Mode = Change then
-                              RuntimePointer
-                          else
-                              RuntimeValue parameter.Type)
+                          match passing with
+                          | PassByAddress -> RuntimePointer
+                          | PassByValue -> RuntimeValue parameter.Type)
                   yield!
                       function'.Blocks
                       |> List.collect _.Instructions
@@ -1197,12 +1200,11 @@ module RuntimePlan =
                                 Encoding = int32 (index + 1) } ]
 
                 let entryAbi =
-                    function'.Parameters
-                    |> List.map (fun parameter ->
-                        if parameter.Mode = Change then
-                            RuntimePointer
-                        else
-                            RuntimeValue parameter.Type)
+                    List.zip function'.Parameters abi.ParameterPassing[function'.FunctionId]
+                    |> List.map (fun (parameter, passing) ->
+                        match passing with
+                        | PassByAddress -> RuntimePointer
+                        | PassByValue -> RuntimeValue parameter.Type)
                     |> entryAbi
 
                 let rec physicalIdentity physicalType =
@@ -1490,6 +1492,7 @@ module RuntimePlan =
                   |> List.map (fun case' -> $"{case'.Role}:{caseOrdinal host.CapacityErrorType case'.CaseId}")
                   |> String.concat ","
                   host.BodyParameterModes |> List.map string |> String.concat ","
+                  host.BodyParameterPassing |> List.map string |> String.concat ","
                   host.BodyParameterTypes |> List.map stableType |> String.concat ","
                   string program ]
                 |> String.concat "|"

@@ -302,6 +302,14 @@ no unconditional SharedFrom(all Look parameters) default. An ambiguous bodyless
 boundary states its finite contract; existing refinement checks include backing,
 invalidation, retention and exclusive authority, not only input-name subsets.
 
+A caller cannot read missing facts as independence either. When it invokes a
+callable value whose contract states no ownership or borrow fact about the
+result, and the result can carry a borrow, the caller treats the result as
+borrowing the callable's environment (unless the invocation is `take`) and
+every Look or Change argument that can be a borrow source. This is how the
+caller reads an incomplete contract, not a default added to it: the callable's
+identity gains no facts, and a bodyless declaration still states its contract.
+
 A borrowed result from a callable environment must be backed by the surviving
 environment and its invocation loan. A func take invocation cannot return a view
 into an environment that it destroys; SharedFrom(self) is not an escape waiver.

@@ -46,6 +46,8 @@ module internal LlvmState =
 
     type AddressOf = FunctionState -> MirValue -> LLVMValueRef
     type EmitValue = FunctionState -> MirValue -> LLVMValueRef
+    // Emits one MirPass argument with the callee's planned physical passing.
+    type PassArgument = FunctionState -> MirParameterPassing -> MirValue -> LLVMValueRef
 
     type HelperCaches =
         { mutable NativeThreadThunkIndex: int

@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A suspending function whose span borrows its Look parameter reads the
+// caller's place, which the caller's async frame retains across the call.
+module Main;
+
+import Std.Kernel.{Range};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func TailLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8]
+{
+    await runtime.Yield();
+    return buffer.Bytes.AsSpan()[buffer.Start..];
+}
+
+func Sum(bytes: Span[u8]): usize
+{
+    var total: usize = 0;
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+        total = total + value;
+        index = index + 1;
+    }
+    return total;
+}
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    let buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let tail = await TailLater(runtime, buffer);
+    if Sum(tail) != 168 { return 1; }
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

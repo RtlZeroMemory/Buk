@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 21:16
+// A call whose result borrows a Copy Look argument cannot also receive the
+// same place as change: the result would borrow the place the call writes.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func TailWith(self, change other: Buffer): Span[u8] { other.Bytes[41] = 1; return self.Bytes.AsSpan()[self.Start..]; }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let copy = buffer;
+    let tail = buffer.TailWith(change buffer);
+    if tail.Count() == 24 and copy.Start == 40 { return 42; }
+    return 1;
+}

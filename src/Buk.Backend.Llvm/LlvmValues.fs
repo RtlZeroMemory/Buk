@@ -1,7 +1,9 @@
 // What this file is:
 // The mutually recursive MIR value and address lowering boundary.
 // What it does:
-// Dispatches value families and interns module string data without pre-evaluating family operands.
+// Dispatches value families, emits call arguments with their planned passing (a lent place,
+// or an entry-block temporary for a computed value; an async child requires a place), and
+// interns module string data without pre-evaluating family operands.
 // Why and how:
 // Each recursive operation receives FunctionState, so nested emission follows the active builder. Family owners choose evaluation order and give generated helper bodies separate builders.
 namespace Buk.Backend.Llvm
@@ -113,7 +115,7 @@ module internal LlvmValues =
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
         (importedByFunction: Map<FunctionId, MirImportedFunction>)
         (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         (erasedThunks: Dictionary<TypeId * InterfaceId, LLVMValueRef>)
         (structuredScopePlan: TypeId -> TypeId -> StructuredScopePlan)
         (structuredChildPlan: TypeId -> TypeId -> TypeId -> StructuredChildPlan)
@@ -130,7 +132,24 @@ module internal LlvmValues =
         (structuredEventDischarges: Dictionary<TypeId, LLVMValueRef>)
         stringLiteral
         dischargeCallableEnvironment
-        : AddressOf * EmitValue =
+        : AddressOf * EmitValue * PassArgument * PassArgument =
+        // The values whose addressOf is the storage that holds them. A field typed as a
+        // view is a view of that field: its value is the field's address, held nowhere.
+        let rec isPlace (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal _
+            | MirUnary(MirViewRead, _) -> true
+            | MirTransfer(_, _, nested) -> isPlace nested
+            | MirField(receiver, _) ->
+                match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                | Some(MirView _)
+                | Some(MirMutView _) -> false
+                | _ ->
+                    match layoutsByType[receiver.Type].Representation with
+                    | PlannedAddress _ -> true
+                    | _ -> isPlace receiver
+            | _ -> false
+
         let rec addressOf (functionState: FunctionState) (value: MirValue) =
             let builder = functionState.Builder
             let locals = functionState.Locals
@@ -313,6 +332,7 @@ module internal LlvmValues =
                     structuredEventDischarges
                     addressOf
                     emitValue
+                    passArgument
                     functionState
                     value
             | MirAtomicOperation _ ->
@@ -364,6 +384,7 @@ module internal LlvmValues =
                     emitClosureCleanup
                     addressOf
                     emitValue
+                    passArgument
                     functionState
                     value
             | MirUnary _
@@ -401,6 +422,7 @@ module internal LlvmValues =
                     releaseWeak
                     addressOf
                     emitValue
+                    passArgument
                     functionState
                     value
             | MirTransfer(_, None, transferred) -> emitValue functionState transferred
@@ -559,4 +581,35 @@ module internal LlvmValues =
             | MirInvokeFailure predecessor ->
                 builder.BuildLoad2(llvmType value.Type, snd functionState.InvokeSlots[predecessor], "invoke_failure")
 
-        addressOf, emitValue
+        // A by-address Look argument lends the caller's place. A computed value has no
+        // place, so it lends a temporary that lives until the caller returns.
+        and passArgument (functionState: FunctionState) passing (argument: MirValue) =
+            match argument.Kind, passing with
+            | MirPass(_, Change, _, _, passed), PassByAddress -> addressOf functionState passed
+            | MirPass(_, Look, _, _, passed), PassByAddress when isPlace passed -> addressOf functionState passed
+            | MirPass(_, Look, _, _, passed), PassByAddress ->
+                let builder = functionState.Builder
+                let entry = builder.InsertBlock.Parent.EntryBasicBlock
+                use entryBuilder = context.CreateBuilder()
+
+                match entry.FirstInstruction with
+                | first when first.Handle <> IntPtr.Zero -> entryBuilder.PositionBefore first
+                | _ -> entryBuilder.PositionAtEnd entry
+
+                let storage = entryBuilder.BuildAlloca(llvmType passed.Type, "look_argument")
+                builder.BuildStore(emitValue functionState passed, storage) |> ignore
+                storage
+            | MirPass(_, (Look | Take), _, _, passed), PassByValue -> emitValue functionState passed
+            | _ -> invalidOp "verified call argument does not match its planned passing"
+
+        // An async child outlives the caller's native frame, so it can borrow only a
+        // place the caller's async frame retains. MIR lowering's sequencing snapshot
+        // gives a computed Copy argument such a local; a computed non-Copy argument
+        // fails closed here (LENT-TEMPORARY-001).
+        and passChildArgument (functionState: FunctionState) passing (argument: MirValue) =
+            match argument.Kind, passing with
+            | MirPass(_, Look, _, _, passed), PassByAddress when not (isPlace passed) ->
+                invalidOp "an async child's by-address argument is not a retained place"
+            | _ -> passArgument functionState passing argument
+
+        addressOf, emitValue, passArgument, passChildArgument

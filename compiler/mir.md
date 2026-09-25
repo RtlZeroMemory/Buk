@@ -212,6 +212,38 @@ valid element stride/layout, address computations, and any remaining checked
 bounds branch; a proven bound may erase the check. N=0/ZST lowering may elide
 physical storage while preserving typed logical place/ownership truth.
 
+Parameter passing is a function of a verified signature, owned by
+`MirParameterPassing`. Change is passed by address and Take by value. A Look
+receiver or parameter is passed by address exactly when a shared-borrow or
+backing relation of its signature names it as a source and its own storage
+can back a view (an aggregate with fields, cases or elements), so a view the
+callee derives from it addresses the caller's place rather than a copy in the
+callee's frame; a handle (view, span, pointer, heap owner, callable) lends only
+what it points to and stays by value. A dynamic boundary cannot rely on
+relation facts, because an empty callable contract is no independence proof
+and one callable type accepts many targets: callable values and erased
+interface slots pass every Look parameter whose own storage can back a view by
+address, and an erased slot's receiver is its data pointer. Foreign functions
+keep the C convention, and a C export that would need a by-address Look
+parameter is rejected (`ABI017`). The ABI plan records the passing of every
+local and imported function, interface slot and callable type; declarations,
+calls, callable adapters, closure and erased thunks, async entry ABIs and
+runtime-host programs read that record, and an adapter loads the value for a
+by-value target instead of lending a copy in its own frame. A computed
+argument lent by address to a synchronous call is a caller-frame temporary; an
+async child may borrow only a place its caller's async frame retains, and the
+backend fails closed otherwise.
+
+A caller applies `CallableContract.callerRelations` to a callable call: a
+contract that states no ownership or borrow fact about its result, whose
+result can carry a borrow, shares a borrow of the callable's environment
+(unless the invocation is `take`) and of every Look or Change argument that
+can be a borrow source. HIR relation
+inference, MIR relation inference and the borrow solver use this one rule. The
+borrow solver rejects a call whose result borrows a lent Look argument when
+the same call receives any part of that argument's place as Change (`SEM125`), and issues no loan for a result that
+borrows a string literal argument, whose backing is static.
+
 No phase contains meta execution, derive, quotation, splice, or unresolved
 expand. Generated code has already become ordinary verified HIR.
 

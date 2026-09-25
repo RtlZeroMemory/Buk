@@ -9,6 +9,7 @@
     <Compile Include="MirDisjointness.fs" />
     <Compile Include="Relations.fs" />
     <Compile Include="MirModel.fs" />
+    <Compile Include="MirParameterPassing.fs" />
     <Compile Include="MirFacts.fs" />
     <Compile Include="Provenance.fs" />
     <Compile Include="MirAsync.fs" />

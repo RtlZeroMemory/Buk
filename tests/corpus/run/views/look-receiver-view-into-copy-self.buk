@@ -1,0 +1,53 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Look receiver of a Copy aggregate whose result borrows from it is passed
+// by reference: the returned span reads the caller's buffer, not a copy in the
+// callee's frame that later calls overwrite.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan()[self.Start..]; }
+}
+
+func Fill(): Buffer
+{
+    var buffer = Buffer { Bytes: [0; 64], Start: 40 };
+    var index: usize = 40;
+    while index < 64 { buffer.Bytes[index] = 7; index = index + 1; }
+    return buffer;
+}
+
+func Noise(depth: usize): usize
+{
+    var filler: [u8; 64] = [9; 64];
+    if depth == 0 { return usize.From(filler[3]); }
+    return Noise(depth - 1) + usize.From(filler[5]);
+}
+
+func Sum(bytes: Span[u8]): usize
+{
+    let noise = Noise(3);
+    var total: usize = 0;
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+        total = total + value;
+        index = index + 1;
+    }
+    return total + noise - noise;
+}
+
+export func Main(): i32
+{
+    let buffer = Fill();
+    let total = Sum(buffer.Tail());
+    if total != 168 { return 1; }
+    return 42;
+}

@@ -1,0 +1,51 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 43:5
+// Reassigning an argument lent to a callable while its span result is live is
+// rejected.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+}
+
+func TailOf(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan()[buffer.Start..]; }
+
+func Churn(depth: usize): usize
+{
+    var filler: [u8; 128] = [9; 128];
+    if depth == 0 { return usize.From(filler[3]); }
+    return Churn(depth - 1) + usize.From(filler[5]);
+}
+func Sum(bytes: Span[u8]): usize
+{
+    let noise = Churn(4);
+    var total: usize = 0;
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+        total = total + value;
+        index = index + 1;
+    }
+    return total + noise - noise;
+}
+
+
+func Probe(func project(buffer: Buffer): Span[u8]): usize
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let tail = project(buffer);
+    buffer = Buffer { Bytes: [1; 64], Start: 0 };
+    return Sum(tail);
+}
+
+export func Main(): i32
+{
+    if Probe(TailOf) != 168 { return 1; }
+    return 42;
+}

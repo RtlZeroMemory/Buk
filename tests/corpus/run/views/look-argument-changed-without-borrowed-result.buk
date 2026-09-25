@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// A call whose result does not borrow its Look argument keeps Copy sequencing:
+// the Look argument is a snapshot taken before the Change argument is written.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func SizeWith(self, change other: Buffer): usize { other.Start = 0; return self.Start; }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 42 };
+    let size = buffer.SizeWith(change buffer);
+    if size == 42 and buffer.Start == 0 { return 42; }
+    return 1;
+}

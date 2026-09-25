@@ -248,12 +248,12 @@ module internal LlvmAsyncFunctions =
         (asyncFrame: (LLVMTypeRef * LLVMValueRef) option)
         (function': MirFunction)
         (functionState: FunctionState)
-        (addressOf: AddressOf)
-        (emitValue: EmitValue)
+        (passArgument: PassArgument)
         (blockId: BlockId)
         (targetInitializer: LLVMValueRef)
         (targetInitializerType: LLVMTypeRef)
         (environment: LLVMValueRef)
+        (passing: MirParameterPassing list)
         (arguments: MirValue list)
         (success: BlockId)
         (failure: BlockId option)
@@ -314,11 +314,10 @@ module internal LlvmAsyncFunctions =
                yield! [ 1..2 ] |> List.map (fun _ -> LLVMValueRef.CreateConstNull(pointerType))
                yield!
                    orderedArguments
-                   |> List.map (fun (_, argument) ->
-                       match argument.Kind with
-                       | MirPass(_, Change, _, _, _) -> pointerType.Undef
-                       | MirPass _ -> (llvmType argument.Type).Undef
-                       | _ -> invalidOp "verified invoke argument has no passing mode") |]
+                   |> List.map (fun (index, argument) ->
+                       match List.item index passing with
+                       | PassByAddress -> pointerType.Undef
+                       | PassByValue -> (llvmType argument.Type).Undef) |]
 
         let requiredBytes =
             builder.BuildCall2(targetInitializerType, targetInitializer, queryArguments, "async_child_required_bytes")
@@ -420,11 +419,7 @@ module internal LlvmAsyncFunctions =
                    |> Option.defaultValue (LLVMValueRef.CreateConstNull(pointerType))
                yield!
                    orderedArguments
-                   |> List.map (fun (_, argument) ->
-                       match argument.Kind with
-                       | MirPass(_, Change, _, _, passed) -> addressOf functionState passed
-                       | MirPass(_, _, _, _, passed) -> emitValue functionState passed
-                       | _ -> invalidOp "verified invoke argument has no passing mode") |]
+                   |> List.map (fun (index, argument) -> passArgument functionState (List.item index passing) argument) |]
 
         builder.BuildCall2(targetInitializerType, targetInitializer, initializeArguments, "async_child_initialized")
         |> ignore
@@ -465,6 +460,7 @@ module internal LlvmAsyncFunctions =
         builder.BuildRetVoid() |> ignore
 
     let startAsyncInvoke
+        (unit: CodegenUnit)
         (pointerType: LLVMTypeRef)
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
@@ -483,6 +479,7 @@ module internal LlvmAsyncFunctions =
             asyncInitializers[target]
             asyncInitializerTypes[target]
             (LLVMValueRef.CreateConstNull(pointerType))
+            unit.Abi.ParameterPassing[target]
             arguments
             success
             failure
@@ -491,10 +488,11 @@ module internal LlvmAsyncFunctions =
             failureDestination
 
     let startAsyncInterfaceInvoke
+        (unit: CodegenUnit)
         (pointerType: LLVMTypeRef)
         (interfaces: Map<InterfaceId, MirInterface>)
         (erasedInterfaces: Map<TypeId, MirErasedInterface>)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         startAsyncChild
         (functionState: FunctionState)
         (emitValue: EmitValue)
@@ -538,12 +536,15 @@ module internal LlvmAsyncFunctions =
             builder.BuildExtractValue(receiver, 1u, "async_dispatch_initializer")
 
         let successSlot, failureSlot = functionState.InvokeSlots[blockId]
+        // The erased receiver is the data pointer; the slot's tail keeps its own plan.
+        let passing = unit.Abi.ParameterPassing[method'.FunctionId].Tail
 
         startAsyncChild
             blockId
             (builder.BuildPointerCast(initializer, pointerType, "async_dispatch_target"))
-            (asyncInitializerType method'.ParameterModes.Tail method'.ParameterTypes.Tail)
+            (asyncInitializerType passing method'.ParameterTypes.Tail)
             data
+            (PassByValue :: passing)
             (ordered.Tail |> List.map snd)
             success
             failure
@@ -616,8 +617,8 @@ module internal LlvmAsyncFunctions =
                       ClosureEnvironment = None
                       CheckedRefCountPanic = None }
 
-                function'.Parameters
-                |> List.iter (fun parameter ->
+                List.zip function'.Parameters unit.Abi.ParameterPassing[function'.FunctionId]
+                |> List.iter (fun (parameter, passing) ->
                     let field =
                         builder.BuildStructGEP2(
                             frameType,
@@ -628,10 +629,9 @@ module internal LlvmAsyncFunctions =
 
                     locals.Add(
                         parameter.LocalId,
-                        if parameter.Mode = Change then
-                            builder.BuildLoad2(pointerType, field, "cancel_change_parameter")
-                        else
-                            field
+                        match passing with
+                        | PassByAddress -> builder.BuildLoad2(pointerType, field, "cancel_address_parameter")
+                        | PassByValue -> field
                     ))
 
                 function'.Blocks
@@ -742,12 +742,11 @@ module internal LlvmAsyncFunctions =
                         let targetValue, targetType = functions[target]
 
                         let arguments =
-                            captures
-                            |> List.map (fun (local, mode, typeId, _) ->
-                                if mode = Change then
-                                    locals[local]
-                                else
-                                    loadLocal local typeId "cancel_capture")
+                            List.zip captures unit.Abi.ParameterPassing[target]
+                            |> List.map (fun ((local, _, typeId, _), passing) ->
+                                match passing with
+                                | PassByAddress -> locals[local]
+                                | PassByValue -> loadLocal local typeId "cancel_capture")
 
                         builder.BuildCall2(targetType, targetValue, arguments |> List.toArray, "")
                         |> ignore

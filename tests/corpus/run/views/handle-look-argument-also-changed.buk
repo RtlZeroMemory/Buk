@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Span is a handle: passing it as Look and as change in the same call copies
+// the handle, and a result that borrows the Look copy still reads the array.
+module Main;
+
+import Std.Kernel.{Range};
+
+func PickSpan(first: Span[u8], change second: Span[u8]): Span[u8] { second = second[1..]; return first; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 8] = [7; 8];
+    var span = bytes.AsSpan();
+    let seen = PickSpan(span, change span);
+    let head: usize = match seen.GetChecked(0) { .None => 0, .Some(item) => usize.From(item), };
+    if seen.Count() == 8 and span.Count() == 7 and head == 7 { return 42; }
+    return 1;
+}

@@ -51,6 +51,21 @@ module internal MirRelationInference =
             && relationTypes.Contains value.Type
             && not (viewTypes.Contains value.Type)
 
+        // Wrappers and compiler views whose result borrows exactly what their operand
+        // borrows. A place looks through them; an origin follows their operand even
+        // when the operand is a computed value, such as a checked slice.
+        let (|TransparentBorrow|_|) (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested)
+            | MirUnary(MirViewRead, nested)
+            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+                       nested)
+            | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
+            | _ -> None
+
         let rec place projections (value: MirValue) =
             checkWork ()
 
@@ -67,15 +82,10 @@ module internal MirRelationInference =
                 | _ -> place (FieldProjection field :: projections) receiver
             | MirCasePayload(receiver, caseId, field, _) ->
                 place (CaseFieldProjection(caseId, field) :: projections) receiver
-            | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirUnary(MirViewRead, nested)
-            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
-                       nested) -> place projections nested
-            | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place projections nested
-            | _ -> None
+            | _ ->
+                match value with
+                | TransparentBorrow nested -> place projections nested
+                | _ -> None
 
         let fieldNames =
             seq {
@@ -161,6 +171,16 @@ module internal MirRelationInference =
 
         let snapshots = snapshotSources checkWork function'
 
+        let originMode (value: MirValue) mode =
+            match value.Kind, Map.tryFind value.Type typeDefinitions with
+            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
+                       _),
+              _
+            | _, Some { Kind = MirView _ }
+            | _, Some { Kind = MirSpan _ } -> AccessOrigin Look
+            | _ when mode <> AccessOrigin Take && copiedRawDescriptor value -> BackingOrigin
+            | _ -> mode
+
         let rec origin value =
             checkWork ()
             let value = snapshotSource checkWork snapshots Set.empty value
@@ -171,19 +191,9 @@ module internal MirRelationInference =
                 |> Option.bind (fun (boundary, mode) ->
                     projectionNames source.Projections
                     |> Option.map (fun path ->
-                        let mode =
-                            match value.Kind, Map.tryFind value.Type typeDefinitions with
-                            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
-                                       _),
-                              _
-                            | _, Some { Kind = MirView _ }
-                            | _, Some { Kind = MirSpan _ } -> AccessOrigin Look
-                            | _ when mode <> AccessOrigin Take && copiedRawDescriptor value -> BackingOrigin
-                            | _ -> mode
-
                         { boundary with
                             Path = boundary.Path @ path },
-                        mode))
+                        originMode value mode))
             | None ->
                 match checkedPredecessorValue blocks value with
                 | Some checkedValue -> origin checkedValue
@@ -195,8 +205,11 @@ module internal MirRelationInference =
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> origin source
                     | _ ->
-                        match Map.tryFind value.Type typeDefinitions with
-                        | Some definition when definition.Kind = MirViewStruct ->
+                        match value, Map.tryFind value.Type typeDefinitions with
+                        | TransparentBorrow nested, _ ->
+                            origin nested
+                            |> Option.map (fun (boundary, mode) -> boundary, originMode value mode)
+                        | _, Some definition when definition.Kind = MirViewStruct ->
                             resolveCall value |> Option.bind callOrigin
                         | _ -> None
 
@@ -318,8 +331,15 @@ module internal MirRelationInference =
         let mutable joinedChanged = true
         let mutable inferenceDiverged = false
 
-        let rec joinedOrigin value =
+        let rec joinedOrigin (value: MirValue) =
             checkWork ()
+
+            let joinedMode mode =
+                match Map.tryFind value.Type typeDefinitions with
+                | Some { Kind = MirView _ }
+                | Some { Kind = MirSpan _ } -> AccessOrigin Look
+                | _ when mode <> AccessOrigin Take && copiedRawDescriptor value -> BackingOrigin
+                | _ -> mode
 
             match place [] value with
             | Some source ->
@@ -329,16 +349,9 @@ module internal MirRelationInference =
                     |> Option.map (fun path ->
                         values
                         |> List.map (fun (boundary, mode) ->
-                            let mode =
-                                match Map.tryFind value.Type typeDefinitions with
-                                | Some { Kind = MirView _ }
-                                | Some { Kind = MirSpan _ } -> AccessOrigin Look
-                                | _ when mode <> AccessOrigin Take && copiedRawDescriptor value -> BackingOrigin
-                                | _ -> mode
-
                             { boundary with
                                 Path = boundary.Path @ path },
-                            mode)))
+                            joinedMode mode)))
             | None ->
                 match checkedPredecessorValue blocks value with
                 | Some checkedValue -> joinedOrigin checkedValue
@@ -351,7 +364,12 @@ module internal MirRelationInference =
                                 (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> joinedOrigin source
-                    | _ -> resolveCall value |> Option.bind joinedCallOrigins
+                    | _ ->
+                        match value with
+                        | TransparentBorrow nested ->
+                            joinedOrigin nested
+                            |> Option.map (List.map (fun (boundary, mode) -> boundary, joinedMode mode))
+                        | _ -> resolveCall value |> Option.bind joinedCallOrigins
 
         and joinedCallOrigins (hasReceiver, _, relations, arguments, _) =
             checkWork ()
@@ -1301,6 +1319,9 @@ module internal MirRelationInference =
                 let fixedArrays =
                     body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
+                let callableRelations =
+                    MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+
                 let inferOne (function': MirFunction) =
                     let blocks =
                         function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
@@ -1348,7 +1369,13 @@ module internal MirRelationInference =
                             |> Option.bind (fun (definition: MirTypeDefinition) ->
                                 match definition.Kind with
                                 | MirCallable contract ->
-                                    Some(true, contract.ResultType, contract.Relations, callable :: arguments, false)
+                                    Some(
+                                        true,
+                                        contract.ResultType,
+                                        callableRelations contract,
+                                        callable :: arguments,
+                                        false
+                                    )
                                 | _ -> None)
                         | MirCall(target, arguments) -> call target arguments
                         | MirInterfaceCall(_, interfaceId, target, arguments, _) ->

@@ -1,0 +1,46 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A callable value passes a Copy aggregate Look argument by reference, so a
+// function whose span borrows it reads the caller's place, not an adapter copy.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+}
+
+func TailOf(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan()[buffer.Start..]; }
+
+func Churn(depth: usize): usize
+{
+    var filler: [u8; 128] = [9; 128];
+    if depth == 0 { return usize.From(filler[3]); }
+    return Churn(depth - 1) + usize.From(filler[5]);
+}
+
+func Sum(bytes: Span[u8]): usize
+{
+    let noise = Churn(4);
+    var total: usize = 0;
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+        total = total + value;
+        index = index + 1;
+    }
+    return total + noise - noise;
+}
+
+func Apply(func project(buffer: Buffer): Span[u8], buffer: Buffer): usize { return Sum(project(buffer)); }
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    if Apply(TailOf, buffer) != 168 { return 1; }
+    return 42;
+}

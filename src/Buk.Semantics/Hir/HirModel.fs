@@ -396,6 +396,21 @@ type HirFixedArray =
       ElementTypeId: TypeId
       Length: ConstantExtent }
 
+[<RequireQualifiedAccess>]
+module HirTypeDefinition =
+    /// Whether a value's own storage can back a view: an aggregate with fields, cases
+    /// or elements. Scalars, enums and handle types lend only what they point to.
+    let borrowCapable
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (fixedArrays: Map<TypeId, HirFixedArray>)
+        typeId
+        =
+        fixedArrays.ContainsKey typeId
+        || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(HirStruct | HirViewStruct | HirUnion | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
+                true
+            | _ -> false)
+
 type HirFunctionTemplate =
     { Body: HirBody
       Parameters: HirGenericParameter list

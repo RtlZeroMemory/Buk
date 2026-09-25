@@ -1,7 +1,9 @@
 // What this file is:
 // AbiPlanning owns raw target ABI and storage plan construction from admitted MIR.
 // What it does:
-// Computes Panic exits, foreign classifications, storage paths and shared control layouts.
+// Computes Panic exits, foreign classifications, parameter and callable passing plans,
+// storage paths and shared control layouts; rejects a C export that would lend a Look
+// parameter (ABI017).
 // Why and how:
 // LayoutPlanning and NativeThreadPlan supply earlier concrete facts. Ordered result
 // selection preserves existing diagnostics; runtime construction and admission stay outside.
@@ -213,6 +215,11 @@ module internal AbiPlanning =
                 let classify typeId convention =
                     ffiValue Set.empty typeId |> Result.bind (Ffi.classify target convention)
 
+                let borrowCapable =
+                    MirParameterPassing.borrowCapable
+                        (body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                        (body.FixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+
                 let indirectByValueParameters modes parameters =
                     List.zip modes parameters
                     |> List.indexed
@@ -267,6 +274,17 @@ module internal AbiPlanning =
                                         ->
                                         Error
                                             $"ABI015 C export '{symbol}' must not expose failure, Panic, or suspension"
+                                    | Some function' when
+                                        MirParameterPassing.ofFunction borrowCapable function'
+                                        |> List.exists2
+                                            (fun (parameter: MirParameter) passing ->
+                                                parameter.Mode = Look && passing = PassByAddress)
+                                            function'.Parameters
+                                        ->
+                                        // The C convention copies by-value arguments, so it cannot
+                                        // carry a borrow of a Look parameter's place to the result.
+                                        Error
+                                            $"ABI017 C export '{symbol}' must not lend a by-value parameter to its result"
                                     | Some function' ->
                                         function'.Parameters
                                         |> List.map (fun parameter -> classify parameter.Type C)
@@ -503,6 +521,28 @@ module internal AbiPlanning =
                                     WindowsCommandLine("GetCommandLineW", "CommandLineToArgvW", "LocalFree")
                                 | LinuxX64Llvm -> NativeEntryArguments }
                           NativeThread = nativeThread
+                          CallablePassing =
+                            body.Types
+                            |> List.choose (fun definition ->
+                                match definition.Kind with
+                                | MirCallable contract ->
+                                    Some(definition.TypeId, MirParameterPassing.ofCallable borrowCapable contract)
+                                | _ -> None)
+                            |> Map.ofList
+                          // A C export needing a by-address Look parameter was rejected (ABI017),
+                          // so its relation-driven passing is the C convention.
+                          ParameterPassing =
+                            (body.Functions
+                             |> List.map (fun function' ->
+                                 function'.FunctionId, MirParameterPassing.ofFunction borrowCapable function'))
+                            @ (body.ImportedFunctions
+                               |> List.map (fun function' ->
+                                   function'.FunctionId, MirParameterPassing.ofImported borrowCapable function'))
+                            @ (body.Interfaces
+                               |> List.collect _.Methods
+                               |> List.map (fun method' ->
+                                   method'.FunctionId, MirParameterPassing.ofErasedSlot borrowCapable method'))
+                            |> Map.ofList
                           ForeignFunctions = foreignFunctions
                           ForeignTypes = foreignTypes
                           FunctionExits =

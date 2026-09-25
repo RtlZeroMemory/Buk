@@ -49,6 +49,7 @@ module internal LlvmPrimitives =
         releaseWeak
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (passArgument: PassArgument)
         (functionState: FunctionState)
         (value: MirValue)
         =
@@ -1766,16 +1767,17 @@ module internal LlvmPrimitives =
 
             let consumer, consumerType = functions[target]
 
-            let captureArgument (capture: MirValue) =
+            let captureArgument passing (capture: MirValue) =
                 match capture.Kind with
-                | MirPass(_, Change, _, _, passed) -> addressOf functionState passed
-                | MirPass(_, _, _, _, passed) -> emitValue functionState passed
+                | MirPass _ -> passArgument functionState passing capture
                 | _ -> invalidOp "verified SmallList.Drain capture has no passing mode"
+
+            let capturePassing = unit.Abi.ParameterPassing[target] |> List.take captures.Length
 
             builder.BuildCall2(
                 consumerType,
                 consumer,
-                [| yield! captures |> List.map captureArgument
+                [| yield! List.map2 captureArgument capturePassing captures
                    yield builder.BuildLoad2(llvmType payload, elementAddress, "small_list_drain_element") |],
                 "small_list_drain_consume"
             )

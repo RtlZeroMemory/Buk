@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// An erased interface slot lends a Copy aggregate Look argument by reference;
+// the dispatch thunk loads it for a by-value implementation.
+module Main;
+
+interface Measure
+{
+    func Measure(self, pair: Pair): i32 [pure, noalloc, no_panic, no_trap];
+}
+
+struct Pair { Left: i32; Right: i32; }
+
+struct Base { Value: i32; }
+
+conform Base to Measure
+{
+    func Measure(self, pair: Pair): i32 [pure, noalloc, no_panic, no_trap] { if pair.Left == self.Value { return pair.Right; } return 0; }
+}
+
+func Apply(measure: erased Measure, pair: Pair): i32 { return measure.Measure(pair); }
+
+export func Main(): i32
+{
+    let base = Base { Value: 40 };
+    return Apply(base, Pair { Left: 40, Right: 42 });
+}

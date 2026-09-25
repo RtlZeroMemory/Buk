@@ -13,6 +13,7 @@ open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
 open Buk.Mir
+open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
@@ -2113,3 +2114,57 @@ export func Main(): i32 {
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    // A Look receiver or parameter that a result relation names is lent by address. The
+    // source-free consumer plans that passing from the projected relations, so it must
+    // agree with the library object's own definition across the package boundary; a
+    // generic capsule instantiated by the consumer and a callable adapter the consumer
+    // builds for the library's callable parameter use the same plan.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumer lends by-value Look receivers and parameters by address``() =
+        let consumer =
+            "module Main; import Views.Buffer.{Apply, Buffer, Fill, Holder, MarkOf}; func Churn(depth: i32): i32 { var filler: [i32; 256] = [9; 256]; if depth == 0 { return filler[3]; } return Churn(depth - 1) + filler[5] - filler[7]; } func Twice(buffer: Buffer): i32 { return buffer.Value + buffer.Value; } export func Main(): i32 { let first = Fill(20); let second = Fill(22); let holder = Holder[i32] { Items: [5; 8], Value: 3 }; let own = first.Mark(); let other = MarkOf(second); let held = holder.Get(); let noise = Churn(8); if noise != 9 { return 1; } if held != 3 { return 2; } if Apply(Twice, first) != 40 { return 3; } return own + other; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "views")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "buffer.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Views.Buffer; export struct Buffer { Bytes: [i32; 64]; Value: i32; export func Mark(self): View[i32] { return self.Value; } } export func MarkOf(buffer: Buffer): View[i32] { return buffer.Value; } export func Fill(seed: i32): Buffer { return Buffer { Bytes: [seed; 64], Value: seed }; } export struct Holder[T] { Items: [T; 8]; Value: T; export func Get(self): View[T] { return self.Value; } } export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { return project(buffer); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"viewsbuffer\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nviews = { path = \"views\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "viewsbuffer" |> Helpers.get,
+                  Path.Combine(output, "viewsbuffer.bki"),
+                  [ "Apply"; "Buffer"; "Fill"; "Holder"; "MarkOf" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)

@@ -462,6 +462,67 @@ type BackendTests() =
                 planned.Layout.SystemAllocator.CallShape
             )
 
+    // The ABI plan owns parameter passing: a Look receiver that a result relation names
+    // is an address, one that no relation names is a value, a relation-named handle is
+    // a value, and a callable type lends a borrow-capable Look argument by address but
+    // keeps a scalar by value.
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``ABI plan lends relation-named Look parameters by address``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Buffer { Bytes: [u8; 8]; Start: usize; func Whole(self): Span[u8] { return self.Bytes.AsSpan(); } func Size(self): usize { return self.Start; } } type Project = func(Buffer): usize; type Scale = func(usize): usize; func Count(buffer: Buffer): usize { return buffer.Start; } func Twice(value: usize): usize { return value; } func Same(bytes: Span[u8]): Span[u8] { return bytes; } export func Main(): i32 { let buffer = Buffer { Bytes: [7; 8], Start: 2 }; let whole = Same(buffer.Whole()); let project: Project = Count; let scale: Scale = Twice; if whole.Count() + buffer.Size() + project(buffer) + scale(0) == 12 { return 42; } return 0; }"
+
+        let unit = Abi.plan Helpers.target ready |> Helpers.get
+        let mir = Pipeline.value unit.Mir
+
+        let span typeId =
+            mir.Types
+            |> List.exists (fun definition ->
+                definition.TypeId = typeId
+                && (match definition.Kind with
+                    | MirSpan _ -> true
+                    | _ -> false))
+
+        let receivers =
+            mir.Functions |> List.filter (fun function' -> function'.HasReceiver)
+
+        let whole = receivers |> List.find (fun function' -> span function'.ResultType)
+
+        let size = receivers |> List.find (fun function' -> not (span function'.ResultType))
+
+        Assert.Equal<MirParameterPassing list>([ PassByAddress ], unit.Abi.ParameterPassing[whole.FunctionId])
+        Assert.Equal<MirParameterPassing list>([ PassByValue ], unit.Abi.ParameterPassing[size.FunctionId])
+
+        // A relation-named Span handle stays by value: a copy lends the same storage.
+        let same =
+            mir.Functions
+            |> List.find (fun function' ->
+                not function'.HasReceiver
+                && span function'.ResultType
+                && function'.Parameters |> List.exists (fun parameter -> span parameter.Type))
+
+        Assert.NotEmpty(RelationDescriptor.relations same.Relations)
+        Assert.Equal<MirParameterPassing list>([ PassByValue ], unit.Abi.ParameterPassing[same.FunctionId])
+
+        let callablePassing =
+            unit.Abi.CallablePassing |> Map.toList |> List.map snd |> List.sort
+
+        Assert.Equal<MirParameterPassing list list>([ [ PassByValue ]; [ PassByAddress ] ], callablePassing)
+        Assert.True(Abi.verify unit)
+        Backend.render unit |> Helpers.get |> ignore
+
+        let forged =
+            { unit with
+                Abi =
+                    { unit.Abi with
+                        ParameterPassing = Map.add whole.FunctionId [ PassByValue ] unit.Abi.ParameterPassing } }
+
+        Assert.False(Abi.verify forged)
+
+        match Backend.render forged with
+        | Error message -> Assert.StartsWith("LLVM001", message)
+        | Ok _ -> failwith "a forged parameter passing plan reached LLVM emission"
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``atomic Bool byte representation is authenticated before LLVM``() =
         let ready =

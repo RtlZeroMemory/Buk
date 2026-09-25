@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// Suspending callables lend a Copy aggregate Look argument by reference, and the
+// runtime body closure's forwarding initializer loads only when it initializes.
+module Main;
+
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct Pair { Left: i32; Right: i32; }
+
+type Work = scoped func(Pair): i32 suspends;
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func Add(pair: Pair): i32 suspends { return pair.Left + pair.Right; }
+
+func Apply(work: Work, pair: Pair): i32 { return await work(pair); }
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    await runtime.Yield();
+    let work: Work = Add;
+    let first = await Apply(Add, Pair { Left: 20, Right: 1 });
+    let second = await work(Pair { Left: 20, Right: 1 });
+    return first + second;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

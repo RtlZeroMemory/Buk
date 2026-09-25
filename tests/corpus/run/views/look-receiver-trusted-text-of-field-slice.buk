@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A trusted UTF-8 view of a slice of a by-value receiver's field infers its
+// relation and reads the caller's bytes.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Text
+{
+    Bytes: [u8; 16];
+    Start: usize;
+    End: usize;
+    func View(self): StringView
+    {
+        unsafe "ASCII only" { return StringView.FromTrustedUtf8(self.Bytes.AsSpan()[self.Start..self.End]); }
+    }
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 16] = [b'x'; 16];
+    bytes[2] = b'o';
+    bytes[3] = b'k';
+    let text = Text { Bytes: bytes, Start: 2, End: 4 };
+    let seen = text.View();
+    if seen.AsBytes().Count() != 2 { return 1; }
+    return 42;
+}

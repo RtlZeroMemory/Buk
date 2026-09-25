@@ -692,6 +692,9 @@ type MirSourceRule =
     /// but invalidation events are not inferred yet, so this is an unsupported shape the
     /// user can pin rather than a broken language rule.
     | UninferredBoundaryEvent
+    /// A call's result borrows a Look argument that the same call also receives as
+    /// Change. The lent place would be written while the result borrows it.
+    | LentArgumentChanged
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =

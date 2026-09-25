@@ -1,0 +1,62 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Views into several by-value receivers stay valid across deep calls whose
+// large frames reuse the stack between creating and reading the views.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 256];
+    Start: usize;
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan()[self.Start..]; }
+}
+
+func Fill(seed: u8): Buffer
+{
+    var buffer = Buffer { Bytes: [0; 256], Start: 200 };
+    var index: usize = 200;
+    while index < 256 { buffer.Bytes[index] = seed; index = index + 1; }
+    return buffer;
+}
+
+func Churn(depth: usize, seed: u8): usize
+{
+    var filler: [u8; 512] = [0; 512];
+    var index: usize = 0;
+    while index < 512 { filler[index] = seed; index = index + 1; }
+    if depth == 0 { return usize.From(filler[511]); }
+    return Churn(depth - 1, seed) + usize.From(filler[7]) - usize.From(filler[9]);
+}
+
+func Sum(bytes: Span[u8]): usize
+{
+    var total: usize = 0;
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        let value: usize = match bytes.GetChecked(index) { .None => panic, .Some(item) => usize.From(item), };
+        total = total + value;
+        index = index + 1;
+    }
+    return total;
+}
+
+export func Main(): i32
+{
+    let first = Fill(3);
+    let second = Fill(5);
+    let tail = first.Tail();
+    let other = second.Tail();
+    let noise = Churn(8, 99) + Churn(4, 11);
+    let again = Fill(9);
+    let more = Churn(6, 250);
+    if tail.Count() != 56 { return 1; }
+    if Sum(tail) != 168 { return 2; }
+    if Sum(other) != 280 { return 3; }
+    if noise + more == 0 { return 4; }
+    if Sum(again.Tail()) != 504 { return 5; }
+    return 42;
+}

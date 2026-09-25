@@ -381,12 +381,11 @@ module internal LlvmRuntimePrograms =
                         |> Option.defaultWith (fun () -> invalidOp "continuation start outside host program")
 
                     let initializerType =
-                        List.zip hostPlan.BodyParameterModes hostPlan.BodyParameterTypes
-                        |> List.map (fun (mode, typeId) ->
-                            if mode = Change then
-                                RuntimePointer
-                            else
-                                RuntimeValue typeId)
+                        List.zip hostPlan.BodyParameterPassing hostPlan.BodyParameterTypes
+                        |> List.map (fun (passing, typeId) ->
+                            match passing with
+                            | PassByAddress -> RuntimePointer
+                            | PassByValue -> RuntimeValue typeId)
                         |> RuntimePlan.entryAbi
                         |> fun entryAbi ->
                             LLVMTypeRef.CreateFunction(

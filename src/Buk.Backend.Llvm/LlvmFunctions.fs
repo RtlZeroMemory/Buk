@@ -75,12 +75,14 @@ module internal LlvmFunctions =
         (asyncRequestCancelType: LLVMTypeRef)
         (asyncRequestCancel: LLVMValueRef)
         (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         (asyncEnqueue: LLVMValueRef)
         (asyncAllocate: LLVMValueRef)
         (asyncRelease: LLVMValueRef)
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (passArgument: PassArgument)
+        (passChildArgument: PassArgument)
         =
         for function' in mir.Functions do
             use builder = context.CreateBuilder()
@@ -130,8 +132,8 @@ module internal LlvmFunctions =
                             "async_frame"
                         )
 
-                    function'.Parameters
-                    |> List.iter (fun parameter ->
+                    List.zip function'.Parameters unit.Abi.ParameterPassing[function'.FunctionId]
+                    |> List.iter (fun (parameter, passing) ->
                         let field =
                             builder.BuildStructGEP2(
                                 frameType,
@@ -142,10 +144,9 @@ module internal LlvmFunctions =
 
                         locals.Add(
                             parameter.LocalId,
-                            if parameter.Mode = Change then
-                                builder.BuildLoad2(pointerType, field, "change_parameter")
-                            else
-                                field
+                            match passing with
+                            | PassByAddress -> builder.BuildLoad2(pointerType, field, "address_parameter")
+                            | PassByValue -> field
                         ))
 
                     for block in function'.Blocks do
@@ -352,14 +353,14 @@ module internal LlvmFunctions =
                 else
                     0
 
-            function'.Parameters
-            |> List.iteri (fun index parameter ->
+            List.zip function'.Parameters unit.Abi.ParameterPassing[function'.FunctionId]
+            |> List.iteri (fun index (parameter, passing) ->
                 if suspending then
                     ()
                 else
                     let physical = functionValue.GetParam(uint32 (index + parameterOffset))
 
-                    if parameter.Mode = Change then
+                    if passing = PassByAddress then
                         locals.Add(parameter.LocalId, physical)
                     else
                         locals.Add(
@@ -531,11 +532,11 @@ module internal LlvmFunctions =
                         asyncFrame
                         function'
                         functionState
-                        addressOf
-                        emitValue
+                        passChildArgument
 
                 let startAsyncInvoke =
                     LlvmAsyncFunctions.startAsyncInvoke
+                        unit
                         pointerType
                         asyncInitializerTypes
                         asyncInitializers
@@ -543,6 +544,7 @@ module internal LlvmFunctions =
 
                 let startAsyncInterfaceInvoke =
                     LlvmAsyncFunctions.startAsyncInterfaceInvoke
+                        unit
                         pointerType
                         interfaces
                         erasedInterfaces
@@ -596,3 +598,4 @@ module internal LlvmFunctions =
                     functionState
                     addressOf
                     emitValue
+                    passArgument

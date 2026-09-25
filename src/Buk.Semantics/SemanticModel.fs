@@ -872,6 +872,52 @@ type CallableContract =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
 
+[<RequireQualifiedAccess>]
+module CallableContract =
+    /// The relations a caller applies to a call through a callable value. A contract
+    /// with no fact about its result is no independence proof, so a result that can
+    /// carry a borrow borrows the environment and every Look or Change parameter that
+    /// can be a borrow source. The facts keep the callable's own coordinates.
+    let callerRelations (carriesBorrow: TypeId -> bool) (borrowSource: TypeId -> bool) (contract: CallableContract) =
+        // Only an ownership or borrow fact about the result states where it comes from;
+        // Disjoint or a crossing requirement alone says nothing about its backing.
+        let describesResult =
+            RelationDescriptor.relations contract.Relations
+            |> List.exists (function
+                | Owned { Root = ResultRoot }
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        if describesResult || not (carriesBorrow contract.ResultType) then
+            contract.Relations
+        else
+            let environment =
+                if contract.Invocation = Take then
+                    []
+                else
+                    [ { Root = EnvironmentRoot; Path = [] } ]
+
+            let parameters =
+                List.zip contract.ParameterModes contract.ParameterTypes
+                |> List.indexed
+                |> List.choose (fun (index, (mode, typeId)) ->
+                    if mode <> Take && borrowSource typeId then
+                        Some
+                            { Root = ParameterRoot index
+                              Path = [] }
+                    else
+                        None)
+
+            match environment @ parameters with
+            | [] -> contract.Relations
+            | sources ->
+                RelationDescriptor.relations contract.Relations
+                @ [ SharedBorrow({ Root = ResultRoot; Path = [] }, sources) ]
+                |> RelationDescriptor.create
+                |> Result.defaultWith (fun _ -> invalidOp "conservative callable relations are not canonical")
+
 type SemanticTypeKind =
     | StructType
     | ViewStructType

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 18:16
+// A callable without result relations is treated as borrowing its Look
+// argument, so the same call cannot also receive that place as change.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+
+func TailWith(buffer: Buffer, change other: Buffer): Span[u8] { other.Start = 0; return buffer.Bytes.AsSpan()[buffer.Start..]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Start: 40 };
+    let project: func(Buffer, change Buffer): Span[u8] = TailWith;
+    let tail = project(buffer, change buffer);
+    if tail.Count() == 24 { return 42; }
+    return 1;
+}

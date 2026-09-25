@@ -74,3 +74,11 @@ landed). Debug conformances follow SB15's thin-shell structure.
 ## Flagship use
 
 Flagship diagnostics that echo user input.
+
+## Adoption
+
+- TEXT-001's formatting cores take the caller's stack buffer
+  (`SignedText(value, change buffer)`) to avoid the by-value receiver bug that
+  VIEW-SELF-COPY-001 fixed (VS1: a Look receiver whose result borrows it is
+  lent by reference). Move them to the natural shape: a small `FormattedText`
+  value with a `Text(self): StringView` method.

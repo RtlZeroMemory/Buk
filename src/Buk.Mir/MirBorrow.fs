@@ -15,7 +15,9 @@ type private BorrowCallFacts =
     { Functions: Map<FunctionId, MirFunction>
       Imports: Map<FunctionId, MirImportedFunction>
       InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
-      Definitions: Map<TypeId, MirTypeDefinition> }
+      Definitions: Map<TypeId, MirTypeDefinition>
+      // The caller's relations for a callable contract (MirFacts.callableCallRelations).
+      CallableRelations: CallableContract -> RelationDescriptor }
 
 // Boundary resolution consumes concrete tables; imported fallback rules stay here.
 type private BorrowBoundaryFacts =
@@ -314,13 +316,15 @@ module internal MirBorrow =
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (callableRelations: CallableContract -> RelationDescriptor)
         (function': MirFunction)
         =
         let callFacts =
             { Functions = functions
               Imports = importedFunctions
               InterfaceMethods = interfaceMethods
-              Definitions = typeDefinitions }
+              Definitions = typeDefinitions
+              CallableRelations = callableRelations }
 
         let changedCallRootsInValue = changedCallRootsInValue callFacts
         let changedRootsAfterTerminator = changedRootsAfterTerminator callFacts
@@ -733,7 +737,7 @@ module internal MirBorrow =
             match definition.Kind with
             | MirCallable contract ->
                 let relations =
-                    RelationDescriptor.environmentAsFirstParameter contract.Relations
+                    RelationDescriptor.environmentAsFirstParameter (context.CallableRelations contract)
                     |> Result.defaultWith (fun _ -> invalidOp "invalid callable environment relation")
 
                 let accessSummary = AccessSummary.environmentAsFirstParameter contract.AccessSummary
@@ -2155,6 +2159,29 @@ module internal MirBorrow =
         |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
 
+    // A string literal's bytes are static data: a result that borrows such an argument
+    // is backed by storage that outlives every local, so the call issues no loan for it.
+    let private staticBoundary (context: BorrowOriginFacts) hasReceiver (arguments: MirValue list) boundary =
+        let index =
+            match boundary.Root with
+            | ReceiverRoot when hasReceiver -> Some 0
+            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+            | _ -> None
+
+        let rec literal (value: MirValue) =
+            match value.Kind with
+            | MirStringConstant _ -> true
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested) -> literal nested
+            | _ ->
+                let source = snapshotSource ignore context.Snapshots Set.empty value
+                source <> value && literal source
+
+        index
+        |> Option.bind (fun index -> List.tryItem index arguments)
+        |> Option.exists literal
+
+
     let private invokedCall (context: BorrowOriginFacts) predecessor =
         let blocks = context.Blocks
         let terminatorCall = terminatorCall context.Boundary
@@ -2324,6 +2351,7 @@ module internal MirBorrow =
                     Projections = projections })
 
         let boundaryPlace = boundaryPlace origins
+        let staticBoundary = staticBoundary origins
         let compilerKnownLoan = compilerKnownLoan typeDefinitions
         let resolvedCall = resolvedCall origins
         let nestedBorrowedCalls = nestedBorrowedCalls origins
@@ -2909,6 +2937,7 @@ module internal MirBorrow =
                                 )
 
                                 loanKills.Add(guard, pointId)
+                        | None, _ when staticBoundary hasReceiver arguments sourceBoundary -> ()
                         | _ ->
                             RecoveryProblem.set recoveryProblem
                             <| Some "MIR061 invalid imported boundary place"
@@ -2986,6 +3015,7 @@ module internal MirBorrow =
                                     )
 
                                     loanKills.Add(guard, pointId)
+                            | None, _ when staticBoundary hasReceiver arguments sourceBoundary -> ()
                             | _ ->
                                 RecoveryProblem.set recoveryProblem
                                 <| Some "MIR061 invalid imported boundary place"
@@ -3242,17 +3272,64 @@ module internal MirBorrow =
                                 "MIR064 boundary event effect was not exported")
                 | _ -> ())
 
+        // A result that borrows a lent Look argument keeps that argument's place borrowed, so
+        // the same call cannot also receive any part of the place as Change. A Copy
+        // argument is snapshotted before a later Change operand, and the result would then
+        // borrow a hidden temporary; the call is rejected instead (VS5). A handle argument
+        // (view, span) is a copy that lends what it points to, so it is not lent here.
+        let lentBorrowCapable =
+            MirParameterPassing.borrowCapable typeDefinitions fixedArrays
+
+        let rejectLentChange pointId (hasReceiver, _, relations, _, arguments: MirValue list) =
+            let changed =
+                arguments
+                |> List.choose (fun argument ->
+                    match argument.Kind with
+                    | MirPass(_, Change, _, _, passed) -> place [] passed
+                    | _ -> None)
+
+            if not changed.IsEmpty then
+                RelationDescriptor.relations relations
+                |> List.collect (function
+                    | SharedBorrow({ Root = ResultRoot }, sources)
+                    | BackedBy({ Root = ResultRoot }, sources) -> sources
+                    | _ -> [])
+                |> List.map (fun source -> { source with Path = [] })
+                |> List.distinct
+                |> List.iter (fun root ->
+                    let index =
+                        match root.Root with
+                        | ReceiverRoot when hasReceiver -> Some 0
+                        | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                        | _ -> None
+
+                    match index |> Option.bind (fun index -> List.tryItem index arguments) with
+                    | Some({ Kind = MirPass(_, Look, _, _, passed) }) when lentBorrowCapable passed.Type ->
+                        // The whole argument place, through any sequencing snapshot.
+                        boundaryPlace hasReceiver arguments root
+                        |> Option.filter (fun lent -> changed |> List.exists (Relations.placeOverlaps lent))
+                        |> Option.iter (fun _ ->
+                            RecoveryProblem.setRule
+                                recoveryProblem
+                                (violation LentArgumentChanged (locationOf pointId))
+                                "MIR066 a lent argument is also changed by the same call")
+                    | _ -> ())
+
+        let checkCall pointId call =
+            authenticateCallEvents pointId call
+            rejectLentChange pointId call
+
         for pointId, _, instruction, roots in entries do
             roots
             |> List.collect values
-            |> List.iter (fun value -> directCall value |> Option.iter (authenticateCallEvents pointId))
+            |> List.iter (fun value -> directCall value |> Option.iter (checkCall pointId))
 
             if instruction.IsNone then
                 blocks
                 |> Map.values
                 |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
                 |> Option.bind (fun block -> terminatorCall block.Terminator)
-                |> Option.iter (authenticateCallEvents pointId)
+                |> Option.iter (checkCall pointId)
 
         let returned =
             function'.Blocks
@@ -5149,11 +5226,15 @@ module internal MirBorrow =
 
         let pointIds = pointsFor function'
 
+        let callableRelations =
+            MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+
         let callFacts =
             { Functions = functions
               Imports = importedFunctions
               InterfaceMethods = interfaceMethods
-              Definitions = typeDefinitions }
+              Definitions = typeDefinitions
+              CallableRelations = callableRelations }
 
         let point block index = pointIds[(block, index)]
 
@@ -5177,6 +5258,7 @@ module internal MirBorrow =
                 importedFunctions
                 interfaceMethods
                 typeDefinitions
+                callableRelations
                 function'
 
         let boundaryFacts: BorrowBoundaryFacts =

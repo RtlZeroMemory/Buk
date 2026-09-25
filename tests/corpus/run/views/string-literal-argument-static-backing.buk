@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// A string literal's bytes are static: a view a call returns from a literal
+// argument, directly or through a callable value, outlives the call.
+module Main;
+
+func Name(text: StringView): StringView { return text; }
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 128] = [9; 128];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+export func Main(): i32
+{
+    let f: func(StringView): StringView = Name;
+    let seen = f("abc");
+    let direct = Name("hello");
+    let noise = Churn(6);
+    if seen.AsBytes().Count() != 3 { return 1; }
+    let second: u8 = match seen.AsBytes().GetChecked(1) { .None => 0, .Some(item) => item, };
+    if second != b'b' { return 4; }
+    if direct.AsBytes().Count() != 5 { return 2; }
+    if noise != 9 { return 3; }
+    return 42;
+}

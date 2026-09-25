@@ -14,6 +14,24 @@ exclusive mutable loan without transfer. Take gives ownership to the callee.
     Update(change value);
     Consume(take value);
 
+A Look receiver or parameter that the callee's relations name as a borrow or
+backing source is lent by reference when its own storage can back a view (an
+aggregate with fields, cases or elements); a view, span or other handle is
+passed as a copy, which lends the same storage. A view the callee derives from
+a lent argument borrows the caller's place, and that loan lasts as long as the
+view, for a Copy value as well: its Look is then a loan, not a copy. The same
+call therefore cannot also receive that place as `change`; such a call is
+rejected, while a call whose result does not borrow the Look argument, or
+whose Look argument is a handle, keeps ordinary Copy sequencing. A call through a callable value or an erased
+interface lends every Look argument whose own storage can back a view by
+reference. When a callable's contract states no ownership or borrow fact about
+its result, the caller treats a result that can carry a borrow as borrowing
+the callable (unless it is invoked with `take`) and every Look or Change
+argument that can be a borrow source. A string literal argument is backed by
+static data, so a view of it outlives the call. A computed argument that is
+lent is held in a caller-frame temporary, and a view of it may be used within
+the statement that makes the call.
+
 A bare proven-Copy value can satisfy Take and remain live. A named non-Copy or
 unproven generic requires `take` and retires. Explicit `take` always retires,
 including Copy. Temporaries enter Take directly. Consuming receivers use

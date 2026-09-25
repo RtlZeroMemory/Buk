@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A trusted UTF-8 view of a slice expression written inside the unsafe call
+// infers its relation to the Span parameter.
+module Main;
+
+import Std.Kernel.{Range};
+
+func TrustedText(bytes: Span[u8], start: usize, end: usize): StringView
+{
+    unsafe "ASCII only" { return StringView.FromTrustedUtf8(bytes[start..end]); }
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 8] = [b'a'; 8];
+    let seen = TrustedText(bytes.AsSpan(), 1, 4);
+    if seen.AsBytes().Count() != 3 { return 1; }
+    return 42;
+}

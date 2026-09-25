@@ -176,6 +176,21 @@ module internal HirRelations =
         let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
         let mayCarryRelation = HirTypes.mayCarryRelationWithFacts (relationTypes)
 
+        let borrowSource typeId =
+            mayCarryRelation Set.empty typeId
+            || HirTypeDefinition.borrowCapable typeDefinitions fixedArrays typeId
+
+        // The relations a caller applies to a callable call; None when the contract
+        // states none and its result cannot carry a borrow.
+        let callableCallRelations contract =
+            let relations =
+                CallableContract.callerRelations (mayCarryRelation Set.empty) borrowSource contract
+
+            if RelationDescriptor.isUnspecified relations then
+                None
+            else
+                Some relations
+
         let inferRelations final pinned directMethods (body: HirBody) =
             if not (mayCarryRelation Set.empty body.ResultType) then
                 body
@@ -341,8 +356,10 @@ module internal HirRelations =
                             Map.tryFind callable.Type typeDefinitions
                             |> Option.bind (fun definition ->
                                 match definition.Kind with
-                                | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
-                                    callOrigin (Some callable) false contract.Relations arguments
+                                | HirCallable contract ->
+                                    callableCallRelations contract
+                                    |> Option.bind (fun relations ->
+                                        callOrigin (Some callable) false relations arguments)
                                 | _ -> None)
                         else
                             None
@@ -758,11 +775,13 @@ module internal HirRelations =
                         Map.tryFind callable.Type typeDefinitions
                         |> Option.bind (fun definition ->
                             match definition.Kind with
-                            | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
-                                match callFacts (Some callable) target false contract.Relations arguments with
-                                | Some facts -> Some facts
-                                | None when RelationDescriptor.relations contract.Relations |> List.isEmpty -> Some []
-                                | None -> None
+                            | HirCallable contract ->
+                                callableCallRelations contract
+                                |> Option.bind (fun relations ->
+                                    match callFacts (Some callable) target false relations arguments with
+                                    | Some facts -> Some facts
+                                    | None when RelationDescriptor.relations relations |> List.isEmpty -> Some []
+                                    | None -> None)
                             | _ -> None)
                     | HirMutableSpanGetDisjointMutChecked(left, _, _, _, _, _)
                     | HirBinary(left, HirMutableSpanGetDisjointMut, _) -> facts target left
@@ -1613,8 +1632,9 @@ module internal HirRelations =
                         Map.tryFind callable.Type typeDefinitions
                         |> Option.bind (fun definition ->
                             match definition.Kind with
-                            | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
-                                call (false, contract.ResultType) contract.Relations arguments
+                            | HirCallable contract ->
+                                callableCallRelations contract
+                                |> Option.bind (fun relations -> call (false, contract.ResultType) relations arguments)
                             | _ -> None)
                     | _ -> None
 

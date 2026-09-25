@@ -310,6 +310,11 @@ type AbiPlan =
       ProcessArguments: ProcessArgumentsPlan
       NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
+      // Physical passing of every local and imported function's parameters, in mode
+      // order. MirParameterPassing owns the rule; C boundaries keep the C convention.
+      ParameterPassing: Map<FunctionId, MirParameterPassing list>
+      // Physical passing of every callable type's parameters (a dynamic boundary).
+      CallablePassing: Map<TypeId, MirParameterPassing list>
       ForeignFunctions: PlannedForeignFunction list
       ForeignTypes: PlannedForeignType list
       Target: TargetIdentity }

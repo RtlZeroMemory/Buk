@@ -894,6 +894,7 @@
         "src/Buk.Mir/MirDisjointness.fs",
         "src/Buk.Mir/Relations.fs",
         "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/MirParameterPassing.fs",
         "src/Buk.Mir/MirFacts.fs",
         "src/Buk.Mir/Provenance.fs",
         "src/Buk.Mir/MirAsync.fs",

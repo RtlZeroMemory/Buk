@@ -305,6 +305,7 @@ type RuntimeHostFunctionPlan =
       BodyDischargeTarget: FunctionId
       BodyCallableType: TypeId
       BodyParameterModes: PassingMode list
+      BodyParameterPassing: MirParameterPassing list
       BodyParameterTypes: TypeId list
       BodyInvokeBlock: BlockId
       BodySuccessBlock: BlockId

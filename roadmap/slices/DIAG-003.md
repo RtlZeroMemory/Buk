@@ -106,7 +106,8 @@ from the coarse anchor to those spans.
     report a user diagnostic that says what to change, and keep the rest as
     invariants. The `StringView.FromTrustedUtf8(<slice expression>)` variant
     (a view built from a sliced span or from a field of `self` inside the
-    unsafe call) belongs to [VIEW-SELF-COPY-001](VIEW-SELF-COPY-001.md).
+    unsafe call) is fixed by [VIEW-SELF-COPY-001](VIEW-SELF-COPY-001.md):
+    inference follows a transparent view over a computed operand.
 15. **Remaining MIR061 recovery problems.** Classify each `RecoveryProblem.set`
     site in `MirBorrow` as user-caused or invariant, with the reason recorded in the
     `compiler/diagnostics.md` table: for example "callback store origin is not
@@ -167,6 +168,27 @@ from the coarse anchor to those spans.
     reports about six syntax diagnostics per arm (SYN019, SYN035, SYN038,
     SYN037). Report one diagnostic at the `{` that says a match arm is an
     expression, and resume at the next arm.
+
+22. **Interface methods returning a borrow without relation facts** (found by
+    VIEW-SELF-COPY-001). An interface method whose result can carry a borrow,
+    declared without relation facts, reaches `infrastructure: ConsumerVerification
+    "HIR022 invalid interface or conformance identity: unclassified interface
+    metadata"` once a conformance and a caller exist, for example
+    `interface Tailed { func Tail(self): Span[u8]; }` conformed by a struct with
+    an inline `[u8; 64]` and called through a bound or an `erased Tailed`.
+    Bodyless and interface declarations must provide sufficient facts
+    ([borrowing](../../language/borrowing.md#boundary-relation-algebra)), so this is
+    a user error: report a user diagnostic at the method that names the missing
+    relation, never an infrastructure failure.
+
+23. **Duplicate SEM202 for one write** (found by VIEW-SELF-COPY-001). A write
+    to an indexed element of a place while a span borrowed from it is live
+    (`let tail = buffer.Tail(); buffer.Bytes[41] = 1; Use(tail);`, and the same
+    shape with a direct `buffer.Bytes.AsSpan()`) reports SEM202 twice at the
+    write; the second report's "borrowed here" note points at the write itself.
+    Report one SEM202 whose notes name the borrow and the later use. The corpus
+    cases `tests/corpus/fail/views/look-receiver-view-blocks-mutation.buk` and
+    `callable-result-borrow-blocks-mutation.buk` then list SEM202 once.
 
 ## Acceptance
 

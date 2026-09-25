@@ -57,6 +57,85 @@ module internal LlvmCallables =
             builder.BuildStore(physical, storage) |> ignore
             builder.BuildLoad2(llvmType typeId, storage, "ffi_result_bits")
 
+    // The physical type of one parameter under its planned passing.
+    let physicalParameter (llvmType: TypeId -> LLVMTypeRef) (pointerType: LLVMTypeRef) passing typeId =
+        match passing with
+        | PassByAddress -> pointerType
+        | PassByValue -> llvmType typeId
+
+    // Adapters forward each parameter from the dynamic boundary's plan to the target's
+    // plan. A dynamic boundary passes every Look parameter by address, so a by-value
+    // target receives a load; an adapter never lends a copy in its own frame.
+    let bridgeParameter (builder: LLVMBuilderRef) (llvmType: TypeId -> LLVMTypeRef) typeId source target value =
+        match source, target with
+        | PassByAddress, PassByValue -> builder.BuildLoad2(llvmType typeId, value, "bridged_argument")
+        | PassByValue, PassByAddress -> invalidOp "a dynamic boundary passes a by-address parameter by value"
+        | _ -> value
+
+    // Forwards an async initializer to its target's initializer. A size query (null
+    // frame) carries no argument values, so only an initializing call bridges them.
+    let forwardAsyncInitializer
+        (context: LLVMContextRef)
+        (builder: LLVMBuilderRef)
+        (llvmType: TypeId -> LLVMTypeRef)
+        (pointerType: LLVMTypeRef)
+        (initializer: LLVMValueRef)
+        (targetInitializerType: LLVMTypeRef)
+        (targetInitializer: LLVMValueRef)
+        (leading: LLVMValueRef list)
+        (arguments: (TypeId * MirParameterPassing * MirParameterPassing * LLVMValueRef) list)
+        (name: string)
+        =
+        let protocol =
+            [ yield! [ 0u .. 2u ] |> List.map initializer.GetParam
+              yield LLVMValueRef.CreateConstNull(pointerType)
+              yield! [ 4u .. 8u ] |> List.map initializer.GetParam ]
+
+        let forward values =
+            builder.BuildCall2(
+                targetInitializerType,
+                targetInitializer,
+                [| yield! protocol; yield! leading; yield! values |],
+                name
+            )
+            |> builder.BuildRet
+            |> ignore
+
+        if arguments |> List.forall (fun (_, source, target, _) -> source = target) then
+            forward (arguments |> List.map (fun (_, _, _, value) -> value))
+        else
+            let query = context.AppendBasicBlock(initializer, name + "_query")
+            let initialize = context.AppendBasicBlock(initializer, name + "_initialize")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    initializer.GetParam(1u),
+                    LLVMValueRef.CreateConstNull(pointerType),
+                    name + "_is_query"
+                ),
+                query,
+                initialize
+            )
+            |> ignore
+
+            builder.PositionAtEnd query
+
+            arguments
+            |> List.map (fun (typeId, source, target, value) ->
+                if source = target then
+                    value
+                else
+                    (physicalParameter llvmType pointerType target typeId).Undef)
+            |> forward
+
+            builder.PositionAtEnd initialize
+
+            arguments
+            |> List.map (fun (typeId, source, target, value) ->
+                bridgeParameter builder llvmType typeId source target value)
+            |> forward
+
     let emitClosureCleanup
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
@@ -119,12 +198,11 @@ module internal LlvmCallables =
                     let targetValue, targetType = functions[target]
 
                     let arguments =
-                        captured
-                        |> List.map (fun (field, mode, typeId) ->
-                            if mode = Change then
-                                address field "callable_cleanup_change"
-                            else
-                                load field typeId "callable_cleanup_capture")
+                        List.zip captured unit.Abi.ParameterPassing[target]
+                        |> List.map (fun ((field, _, typeId), passing) ->
+                            match passing with
+                            | PassByAddress -> address field "callable_cleanup_address"
+                            | PassByValue -> load field typeId "callable_cleanup_capture")
 
                     builder.BuildCall2(targetType, targetValue, arguments |> List.toArray, "")
                     |> ignore
@@ -223,7 +301,7 @@ module internal LlvmCallables =
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
         (importedByFunction: Map<FunctionId, MirImportedFunction>)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         (erasedThunks: Dictionary<TypeId * InterfaceId, LLVMValueRef>)
         (caches: HelperCaches)
         (callableAdapters: Dictionary<FunctionId * TypeId, LLVMValueRef>)
@@ -232,11 +310,22 @@ module internal LlvmCallables =
         emitClosureCleanup
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (passArgument: PassArgument)
         (functionState: FunctionState)
         (value: MirValue)
         =
         let builder = functionState.Builder
         let locals = functionState.Locals
+        let physicalParameter = physicalParameter llvmType pointerType
+
+        let passArguments passing (arguments: MirValue list) =
+            arguments
+            |> List.map (fun argument ->
+                match argument.Kind with
+                | MirPass(index, _, _, _, _) -> index, passArgument functionState (List.item index passing) argument
+                | _ -> invalidOp "verified call argument has no passing mode")
+            |> List.sortBy fst
+            |> List.map snd
 
         match value.Kind with
         | MirFunctionAddress target when
@@ -247,10 +336,53 @@ module internal LlvmCallables =
             if execution target <> Buk.Semantics.Suspending then
                 invalidOp "suspending callable address target is not suspending"
 
+            let contract =
+                match mirTypes[value.Type].Kind with
+                | MirCallable contract -> contract
+                | _ -> invalidOp "verified callable address lacks callable type"
+
+            let callablePassing = unit.Abi.CallablePassing[value.Type]
+            let targetPassing = unit.Abi.ParameterPassing[target]
+
+            // A target whose own plan differs gets a forwarding initializer.
+            let initializer =
+                if callablePassing = targetPassing then
+                    asyncInitializers[target]
+                else
+                    match callableAdapters.TryGetValue((target, value.Type)) with
+                    | true, adapter -> adapter
+                    | _ ->
+                        let mutable adapter =
+                            llvmModule.AddFunction(
+                                $"buk_async_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
+                                asyncInitializerType callablePassing contract.ParameterTypes
+                            )
+
+                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                        use builder = context.CreateBuilder()
+                        builder.PositionAtEnd(context.AppendBasicBlock(adapter, "entry"))
+
+                        forwardAsyncInitializer
+                            context
+                            builder
+                            llvmType
+                            pointerType
+                            adapter
+                            asyncInitializerTypes[target]
+                            asyncInitializers[target]
+                            []
+                            (List.zip3 contract.ParameterTypes callablePassing targetPassing
+                             |> List.mapi (fun index (typeId, source, target) ->
+                                 typeId, source, target, adapter.GetParam(uint32 (9 + index))))
+                            "async_callable_adapter_forward"
+
+                        callableAdapters.Add((target, value.Type), adapter)
+                        adapter
+
             let callable =
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    builder.BuildPointerCast(asyncInitializers[target], pointerType, "async_callable_initializer"),
+                    builder.BuildPointerCast(initializer, pointerType, "async_callable_initializer"),
                     0u,
                     "async_callable_with_initializer"
                 )
@@ -286,14 +418,13 @@ module internal LlvmCallables =
                     | _ ->
                         let returnType = callableExitTypes[value.Type]
 
+                        let callablePassing = unit.Abi.CallablePassing[value.Type]
+
                         let adapterType =
                             LLVMTypeRef.CreateFunction(
                                 returnType,
                                 [| yield pointerType
-                                   yield!
-                                       List.zip contract.ParameterModes contract.ParameterTypes
-                                       |> List.map (fun (mode, typeId) ->
-                                           if mode = Change then pointerType else llvmType typeId) |],
+                                   yield! List.map2 physicalParameter callablePassing contract.ParameterTypes |],
                                 false
                             )
 
@@ -309,12 +440,21 @@ module internal LlvmCallables =
                         builder.PositionAtEnd entry
                         let targetFunction, targetType = functions[target]
 
+                        let targetPassing = unit.Abi.ParameterPassing[target]
+
                         let called =
                             builder.BuildCall2(
                                 targetType,
                                 targetFunction,
                                 [| for index in 0 .. contract.ParameterTypes.Length - 1 do
-                                       yield adapter.GetParam(uint32 (index + 1)) |],
+                                       yield
+                                           bridgeParameter
+                                               builder
+                                               llvmType
+                                               contract.ParameterTypes[index]
+                                               callablePassing[index]
+                                               targetPassing[index]
+                                               (adapter.GetParam(uint32 (index + 1))) |],
                                 "callable_target"
                             )
 
@@ -405,8 +545,10 @@ module internal LlvmCallables =
 
                 caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
 
-                let initializerType =
-                    asyncInitializerType contract.ParameterModes contract.ParameterTypes
+                let callablePassing = unit.Abi.CallablePassing[value.Type]
+                let targetPassing = unit.Abi.ParameterPassing[target]
+
+                let initializerType = asyncInitializerType callablePassing contract.ParameterTypes
 
                 let initializer =
                     llvmModule.AddFunction($"buk_async_callable_{caches.NativeThreadThunkIndex}", initializerType)
@@ -432,26 +574,28 @@ module internal LlvmCallables =
                                 "async_callable_capture_value"
                             )
 
-                        match source.Kind with
-                        | MirPass(_, Look, _, _, passed) ->
+                        // A Look capture holds the captured place's address.
+                        match source.Kind, targetPassing[index] with
+                        | MirPass(_, Look, _, _, passed), PassByValue ->
                             builder.BuildLoad2(llvmType passed.Type, value, "async_callable_look_capture")
                         | _ -> value)
 
-                let targetInitializer = asyncInitializers[target]
-                let targetInitializerType = asyncInitializerTypes[target]
-
-                let forwarded =
-                    [| yield! [ 0u .. 2u ] |> List.map initializer.GetParam
-                       yield LLVMValueRef.CreateConstNull(pointerType)
-                       yield! [ 4u .. 8u ] |> List.map initializer.GetParam
-                       yield! capturedValues
-                       for index in 0 .. contract.ParameterTypes.Length - 1 do
-                           yield initializer.GetParam(uint32 (9 + index)) |]
-
-                builder.BuildRet(
-                    builder.BuildCall2(targetInitializerType, targetInitializer, forwarded, "async_callable_forward")
-                )
-                |> ignore
+                forwardAsyncInitializer
+                    context
+                    builder
+                    llvmType
+                    pointerType
+                    initializer
+                    asyncInitializerTypes[target]
+                    asyncInitializers[target]
+                    capturedValues
+                    (List.zip contract.ParameterTypes callablePassing
+                     |> List.mapi (fun index (typeId, source) ->
+                         typeId,
+                         source,
+                         targetPassing[captures.Length + index],
+                         initializer.GetParam(uint32 (9 + index))))
+                    "async_callable_forward"
 
                 let builder = callerBuilder
                 let cleanupPointer = emitClosureCleanup environmentType captures cleanup
@@ -503,14 +647,14 @@ module internal LlvmCallables =
 
                 caches.NativeThreadThunkIndex <- caches.NativeThreadThunkIndex + 1
 
+                let callablePassing = unit.Abi.CallablePassing[value.Type]
+                let targetPassing = unit.Abi.ParameterPassing[target]
+
                 let adapterType =
                     LLVMTypeRef.CreateFunction(
                         callableExitTypes[value.Type],
                         [| yield pointerType
-                           yield!
-                               List.zip contract.ParameterModes contract.ParameterTypes
-                               |> List.map (fun (mode, typeId) ->
-                                   if mode = Change then pointerType else llvmType typeId) |],
+                           yield! List.map2 physicalParameter callablePassing contract.ParameterTypes |],
                         false
                     )
 
@@ -539,8 +683,9 @@ module internal LlvmCallables =
                                 "callable_capture_value"
                             )
 
-                        match source.Kind with
-                        | MirPass(_, Look, _, _, passed) ->
+                        // A Look capture holds the captured place's address.
+                        match source.Kind, targetPassing[index] with
+                        | MirPass(_, Look, _, _, passed), PassByValue ->
                             builder.BuildLoad2(llvmType passed.Type, value, "callable_look_capture")
                         | _ -> value)
 
@@ -550,7 +695,14 @@ module internal LlvmCallables =
                         targetFunction,
                         [| yield! captureValues
                            for index in 0 .. contract.ParameterTypes.Length - 1 do
-                               yield adapter.GetParam(uint32 (index + 1)) |],
+                               yield
+                                   bridgeParameter
+                                       builder
+                                       llvmType
+                                       contract.ParameterTypes[index]
+                                       callablePassing[index]
+                                       targetPassing[captures.Length + index]
+                                       (adapter.GetParam(uint32 (index + 1))) |],
                         "callable_body"
                     )
 
@@ -628,23 +780,17 @@ module internal LlvmCallables =
             let functionPointer = builder.BuildExtractValue(callable, 0u, "callable_function")
             let environment = builder.BuildExtractValue(callable, 1u, "callable_environment")
 
+            let callablePassing = unit.Abi.CallablePassing[callableTypeId]
+
             let callableType =
                 LLVMTypeRef.CreateFunction(
                     callableExitTypes[callableTypeId],
                     [| yield pointerType
-                       yield!
-                           List.zip contract.ParameterModes contract.ParameterTypes
-                           |> List.map (fun (mode, typeId) -> if mode = Change then pointerType else llvmType typeId) |],
+                       yield! List.map2 physicalParameter callablePassing contract.ParameterTypes |],
                     false
                 )
 
-            let argument (argument: MirValue) =
-                match argument.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified callable argument has no passing mode"
-
-            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+            let ordered = passArguments callablePassing arguments
 
             let outcome =
                 builder.BuildCall2(
@@ -657,14 +803,8 @@ module internal LlvmCallables =
             builder.BuildExtractValue(outcome, 1u, "callable_success")
         | MirCall(target, arguments) ->
             let functionValue, functionType = functions[target]
-
-            let argument (value: MirValue) =
-                match value.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified call argument has no passing mode"
-
-            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+            let passing = unit.Abi.ParameterPassing[target]
+            let ordered = passArguments passing arguments
 
             match Map.tryFind target foreignAbi, Map.tryFind target importedByFunction with
             | Some plan, Some imported ->
@@ -675,13 +815,12 @@ module internal LlvmCallables =
                     | _ -> None
 
                 let physicalArguments =
-                    List.zip3 imported.ParameterModes imported.ParameterTypes plan.Parameters
+                    List.zip3 passing imported.ParameterTypes plan.Parameters
                     |> List.zip ordered
-                    |> List.map (fun (logical, (mode, typeId, classification)) ->
-                        if mode = Change then
-                            logical
-                        else
-                            toForeign typeId classification logical)
+                    |> List.map (fun (logical, (passing, typeId, classification)) ->
+                        match passing with
+                        | PassByAddress -> logical
+                        | PassByValue -> toForeign typeId classification logical)
 
                 let physicalArguments =
                     match returnStorage with
@@ -729,15 +868,11 @@ module internal LlvmCallables =
             let data = builder.BuildExtractValue(receiver, 0u, "dispatch_data")
             let table = builder.BuildExtractValue(receiver, 1u, "dispatch_table")
 
-            let tailTypes =
-                List.zip method'.ParameterModes.Tail method'.ParameterTypes.Tail
-                |> List.map (fun (mode, typeId) ->
-                    let type' = llvmType typeId
+            // The erased receiver is the data pointer; the slot's tail keeps its own plan.
+            let slotPassing = unit.Abi.ParameterPassing[method'.FunctionId]
 
-                    if mode = Change then
-                        LLVMTypeRef.CreatePointer(type', 0u)
-                    else
-                        type')
+            let tailTypes =
+                List.map2 physicalParameter slotPassing.Tail method'.ParameterTypes.Tail
 
             let thunkType =
                 LLVMTypeRef.CreateFunction(llvmType value.Type, pointerType :: tailTypes |> List.toArray, false)
@@ -746,8 +881,7 @@ module internal LlvmCallables =
                 ordered.Tail
                 |> List.map (fun argument ->
                     match argument.Kind with
-                    | MirPass(_, Change, _, _, passed) -> addressOf functionState passed
-                    | MirPass(_, _, _, _, passed) -> emitValue functionState passed
+                    | MirPass(index, _, _, _, _) -> passArgument functionState slotPassing[index] argument
                     | _ -> invalidOp "verified erased argument has no passing mode")
 
             builder.BuildCall2(thunkType, table, data :: tailArguments |> List.toArray, "dispatch")
@@ -776,6 +910,7 @@ module internal LlvmCallables =
     let emitErasedThunks
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
+        (unit: CodegenUnit)
         (mir: UncheckedMir)
         (llvmType: TypeId -> LLVMTypeRef)
         (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
@@ -785,7 +920,7 @@ module internal LlvmCallables =
         (execution: FunctionId -> Buk.Semantics.ExecutionKind)
         (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
         (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         =
         use builder = context.CreateBuilder()
         let erasedThunks = Dictionary<TypeId * InterfaceId, LLVMValueRef>()
@@ -801,15 +936,11 @@ module internal LlvmCallables =
                         |> List.find (_.Slot >> (=) method'.FunctionId)
                         |> _.Target
 
-                    let tailTypes =
-                        List.zip method'.ParameterModes.Tail method'.ParameterTypes.Tail
-                        |> List.map (fun (mode, typeId) ->
-                            let type' = llvmType typeId
+                    let slotPassing = (unit.Abi.ParameterPassing[method'.FunctionId]).Tail
+                    let targetPassing = unit.Abi.ParameterPassing[target]
 
-                            if mode = Change then
-                                LLVMTypeRef.CreatePointer(type', 0u)
-                            else
-                                type')
+                    let tailTypes =
+                        List.map2 (physicalParameter llvmType pointerType) slotPassing method'.ParameterTypes.Tail
 
                     let thunkType =
                         match method'.Execution with
@@ -826,7 +957,7 @@ module internal LlvmCallables =
                             if execution target <> Buk.Semantics.Suspending then
                                 invalidOp "erased suspending interface thunk target is not suspending"
 
-                            asyncInitializerType method'.ParameterModes.Tail method'.ParameterTypes.Tail
+                            asyncInitializerType slotPassing method'.ParameterTypes.Tail
                         | Buk.Semantics.Selectable ->
                             invalidOp "unresolved Selectable erased interface reached LLVM emission"
 
@@ -852,8 +983,12 @@ module internal LlvmCallables =
                             "self_pointer"
                         )
 
+                    // The data pointer is the receiver's place; a by-address target borrows it.
                     let self =
-                        builder.BuildLoad2(llvmType conformance.TargetTypeId, selfPointer, "self")
+                        match targetPassing.Head with
+                        | PassByAddress -> selfPointer
+                        | PassByValue -> builder.BuildLoad2(llvmType conformance.TargetTypeId, selfPointer, "self")
+
 
                     let targetValue, targetType = functions[target]
 
@@ -861,32 +996,33 @@ module internal LlvmCallables =
                     | Buk.Semantics.Direct ->
                         let arguments =
                             [| yield self
-                               for index in 1 .. tailTypes.Length do
-                                   yield thunk.GetParam(uint32 index) |]
+                               yield!
+                                   List.zip3 method'.ParameterTypes.Tail slotPassing targetPassing.Tail
+                                   |> List.mapi (fun index (typeId, source, target) ->
+                                       bridgeParameter
+                                           builder
+                                           llvmType
+                                           typeId
+                                           source
+                                           target
+                                           (thunk.GetParam(uint32 (1 + index)))) |]
 
                         let result = builder.BuildCall2(targetType, targetValue, arguments, "dispatch")
                         builder.BuildRet result |> ignore
                     | Buk.Semantics.Suspending ->
-                        let targetInitializer = asyncInitializers[target]
-                        let targetInitializerType = asyncInitializerTypes[target]
-
-                        let forwarded =
-                            [| yield! [ 0u .. 2u ] |> List.map thunk.GetParam
-                               yield LLVMValueRef.CreateConstNull(pointerType)
-                               yield! [ 4u .. 8u ] |> List.map thunk.GetParam
-                               yield self
-                               for index in 0 .. tailTypes.Length - 1 do
-                                   yield thunk.GetParam(uint32 (9 + index)) |]
-
-                        builder.BuildRet(
-                            builder.BuildCall2(
-                                targetInitializerType,
-                                targetInitializer,
-                                forwarded,
-                                "async_erased_dispatch"
-                            )
-                        )
-                        |> ignore
+                        forwardAsyncInitializer
+                            context
+                            builder
+                            llvmType
+                            pointerType
+                            thunk
+                            asyncInitializerTypes[target]
+                            asyncInitializers[target]
+                            [ self ]
+                            (List.zip3 method'.ParameterTypes.Tail slotPassing targetPassing.Tail
+                             |> List.mapi (fun index (typeId, source, target) ->
+                                 typeId, source, target, thunk.GetParam(uint32 (9 + index))))
+                            "async_erased_dispatch"
                     | Buk.Semantics.Selectable ->
                         invalidOp "unresolved Selectable erased interface reached LLVM emission"
 

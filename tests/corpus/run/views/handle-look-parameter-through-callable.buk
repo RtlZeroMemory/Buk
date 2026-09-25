@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Span parameter whose result borrows its target stays by value: a copy of
+// the handle lends the same storage. Through a callable value and as a
+// function name it keeps working, and the sub-span reads the caller's array.
+module Main;
+
+import Std.Kernel.{Range};
+
+func Drop1(bytes: Span[u8]): Span[u8] { return bytes[1..]; }
+
+func Apply(func project(bytes: Span[u8]): Span[u8], bytes: Span[u8]): usize { return project(bytes).Count(); }
+
+export func Main(): i32
+{
+    var storage: [u8; 8] = [3; 8];
+    storage[1] = 9;
+    let f: func(Span[u8]): Span[u8] = Drop1;
+    let direct = f(storage.AsSpan());
+    if direct.Count() != 7 { return 1; }
+    let first: u8 = match direct.GetChecked(0) { .None => 0, .Some(item) => item, };
+    if first != 9 { return 3; }
+    if Apply(Drop1, storage.AsSpan()[2..]) != 5 { return 2; }
+    return 42;
+}

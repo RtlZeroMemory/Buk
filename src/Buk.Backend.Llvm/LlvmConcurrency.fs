@@ -210,6 +210,7 @@ module internal LlvmConcurrency =
         (structuredEventDischarges: Dictionary<TypeId, LLVMValueRef>)
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (passArgument: PassArgument)
         (functionState: FunctionState)
         (value: MirValue)
         =
@@ -1539,17 +1540,17 @@ module internal LlvmConcurrency =
 
             let targetValue, targetType = functions[target]
 
-            let captureArgument (_, capture: MirValue) =
+            let captureArgument passing (_, capture: MirValue) =
                 match capture.Kind with
-                | MirPass(_, Change, _, _, passed) -> addressOf functionState passed
-                | MirPass(_, _, _, _, passed) -> emitValue functionState passed
+                | MirPass _ -> passArgument functionState passing capture
                 | _ -> emitValue functionState capture
 
             let called =
                 builder.BuildCall2(
                     targetType,
                     targetValue,
-                    captures |> List.map captureArgument |> List.toArray,
+                    List.map2 captureArgument unit.Abi.ParameterPassing[target] captures
+                    |> List.toArray,
                     "scope_work"
                 )
 

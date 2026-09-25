@@ -184,7 +184,7 @@ module internal LlvmTerminators =
         (execution: FunctionId -> Buk.Semantics.ExecutionKind)
         (plannedHosts: Map<FunctionId, LLVMTypeRef * LLVMValueRef>)
         (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
-        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncInitializerType: MirParameterPassing list -> TypeId list -> LLVMTypeRef)
         (suspending: bool)
         (asyncCompletion: AsyncCompletionPlan)
         (exportedPlan: PlannedForeignFunction option)
@@ -198,11 +198,25 @@ module internal LlvmTerminators =
         (functionState: FunctionState)
         (addressOf: AddressOf)
         (emitValue: EmitValue)
+        (passArgument: PassArgument)
         =
         let builder = functionState.Builder
         let locals = functionState.Locals
         let blocks = functionState.Blocks
         let terminator = block.Terminator
+
+        let passArgumentsWith passing (arguments: MirValue list) =
+            arguments
+            |> List.map (fun argument ->
+                match argument.Kind with
+                | MirPass(index, _, _, _, _) -> index, passArgument functionState (List.item index passing) argument
+                | _ -> invalidOp "verified invoke argument has no passing mode")
+            |> List.sortBy fst
+            |> List.map snd
+            |> List.toArray
+
+        let passArguments target arguments =
+            passArgumentsWith unit.Abi.ParameterPassing[target] arguments
 
         match terminator with
         | Some(MirReturn value) ->
@@ -318,23 +332,8 @@ module internal LlvmTerminators =
         | Some(MirInvoke(target, arguments, success, failure)) ->
             let functionValue, functionType = functions[target]
 
-            let argument (value: MirValue) =
-                match value.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified invoke argument has no passing mode"
-
             let outcome =
-                builder.BuildCall2(
-                    functionType,
-                    functionValue,
-                    arguments
-                    |> List.map argument
-                    |> List.sortBy fst
-                    |> List.map snd
-                    |> List.toArray,
-                    "invoke"
-                )
+                builder.BuildCall2(functionType, functionValue, passArguments target arguments, "invoke")
 
             let targetExit = exits[target]
             let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
@@ -363,23 +362,8 @@ module internal LlvmTerminators =
             let targetFunction, functionType = functions[target]
             let targetExit = exits[target]
 
-            let argument (value: MirValue) =
-                match value.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified invoke argument has no passing mode"
-
             let outcome =
-                builder.BuildCall2(
-                    functionType,
-                    targetFunction,
-                    arguments
-                    |> List.map argument
-                    |> List.sortBy fst
-                    |> List.map snd
-                    |> List.toArray,
-                    "invoke_panic"
-                )
+                builder.BuildCall2(functionType, targetFunction, passArguments target arguments, "invoke_panic")
 
             let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
             let successSlot, _ = functionState.InvokeSlots[block.Id]
@@ -403,23 +387,8 @@ module internal LlvmTerminators =
             else
                 let targetFunction, functionType = functions[target]
 
-                let argument (value: MirValue) =
-                    match value.Kind with
-                    | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                    | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                    | _ -> invalidOp "verified invoke argument has no passing mode"
-
                 let outcome =
-                    builder.BuildCall2(
-                        functionType,
-                        targetFunction,
-                        arguments
-                        |> List.map argument
-                        |> List.sortBy fst
-                        |> List.map snd
-                        |> List.toArray,
-                        "invoke_no_panic"
-                    )
+                    builder.BuildCall2(functionType, targetFunction, passArguments target arguments, "invoke_no_panic")
 
                 let successSlot, _ = functionState.InvokeSlots[block.Id]
                 builder.BuildStore(outcome, successSlot) |> ignore
@@ -442,23 +411,8 @@ module internal LlvmTerminators =
             let targetFunction, functionType = functions[target]
             let targetExit = exits[target]
 
-            let argument (value: MirValue) =
-                match value.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified invoke argument has no passing mode"
-
             let outcome =
-                builder.BuildCall2(
-                    functionType,
-                    targetFunction,
-                    arguments
-                    |> List.map argument
-                    |> List.sortBy fst
-                    |> List.map snd
-                    |> List.toArray,
-                    "invoke_failure_panic"
-                )
+                builder.BuildCall2(functionType, targetFunction, passArguments target arguments, "invoke_failure_panic")
 
             let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
             let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
@@ -533,14 +487,7 @@ module internal LlvmTerminators =
                 )
 
             let orderedArguments =
-                arguments
-                |> List.map (fun argument ->
-                    match argument.Kind with
-                    | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                    | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                    | _ -> invalidOp "verified runtime body argument has no passing mode")
-                |> List.sortBy fst
-                |> List.map snd
+                passArgumentsWith runtimeHostPlan.BodyParameterPassing arguments |> Array.toList
 
             let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
             let hostType, hostProgram = plannedHosts[function'.FunctionId]
@@ -585,8 +532,9 @@ module internal LlvmTerminators =
             startAsyncChild
                 block.Id
                 (builder.BuildPointerCast(initializer, pointerType, "async_callable_start"))
-                (asyncInitializerType contract.ParameterModes contract.ParameterTypes)
+                (asyncInitializerType unit.Abi.CallablePassing[callable.Type] contract.ParameterTypes)
                 environment
+                unit.Abi.CallablePassing[callable.Type]
                 arguments
                 success
                 failure
@@ -610,23 +558,21 @@ module internal LlvmTerminators =
             let environment =
                 builder.BuildExtractValue(callableValue, 1u, "callable_environment")
 
+            let callablePassing = unit.Abi.CallablePassing[callable.Type]
+
             let callableType =
                 LLVMTypeRef.CreateFunction(
                     callableExitTypes[callable.Type],
                     [| yield pointerType
                        yield!
-                           List.zip contract.ParameterModes contract.ParameterTypes
-                           |> List.map (fun (mode, typeId) -> if mode = Change then pointerType else llvmType typeId) |],
+                           List.map2
+                               (LlvmCallables.physicalParameter llvmType pointerType)
+                               callablePassing
+                               contract.ParameterTypes |],
                     false
                 )
 
-            let argument (value: MirValue) =
-                match value.Kind with
-                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
-                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
-                | _ -> invalidOp "verified callable invoke argument has no passing mode"
-
-            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+            let ordered = passArgumentsWith callablePassing arguments
 
             let outcome =
                 builder.BuildCall2(
@@ -859,17 +805,18 @@ module internal LlvmTerminators =
                 let index = builder.BuildPhi(context.Int64Type, "owned_array_initialize_index")
                 index.AddIncoming([| zero64 |], [| allocated |], 1u)
 
-                let captureArgument (capture: MirValue) =
+                let captureArgument passing (capture: MirValue) =
                     match capture.Kind with
-                    | MirPass(_, Change, _, _, captured) -> addressOf functionState captured
-                    | MirPass(_, _, _, _, captured) -> emitValue functionState captured
+                    | MirPass _ -> passArgument functionState passing capture
                     | _ -> invalidOp "verified OwnedArray.Create capture has no passing mode"
+
+                let capturePassing = unit.Abi.ParameterPassing[target] |> List.take captures.Length
 
                 let outcome =
                     builder.BuildCall2(
                         targetType,
                         targetFunction,
-                        [| yield! captures |> List.map captureArgument; yield index |],
+                        [| yield! List.map2 captureArgument capturePassing captures; yield index |],
                         "owned_array_initialize_value"
                     )
 

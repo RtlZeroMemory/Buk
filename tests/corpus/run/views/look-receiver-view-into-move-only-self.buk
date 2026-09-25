@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A move-only receiver lent by reference: its span reads the caller's bytes
+// after deep calls reuse the stack.
+module Main;
+
+import Std.Kernel.{Range};
+
+@move_only
+struct Owner
+{
+    Bytes: [u8; 64];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan()[0..4]; }
+}
+
+func Make(seed: u8): Owner { return Owner { Bytes: [seed; 64] }; }
+
+func Churn(depth: usize): usize
+{
+    var filler: [u8; 128] = [9; 128];
+    if depth == 0 { return usize.From(filler[3]); }
+    return Churn(depth - 1) + usize.From(filler[5]);
+}
+
+export func Main(): i32
+{
+    let owner = Make(7);
+    let head = owner.Head();
+    let noise = Churn(6);
+    let first: usize = match head.GetChecked(0) { .None => 0, .Some(item) => usize.From(item), };
+    if first != 7 { return 1; }
+    if noise == 0 { return 2; }
+    return 42;
+}
