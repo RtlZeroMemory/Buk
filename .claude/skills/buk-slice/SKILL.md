@@ -100,6 +100,14 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>
   plus `CONTEXT.md`, `README.md`, `AI.md`, `AGENTS.md`). `validate`, `land` and
   `publish` refuse it otherwise; use `foundation` or a building profile then.
   The review tier is unchanged (tier C under `language/` and `std/`).
+- **Merge train.** When the coordinator runs a train instead of per-slice S3s,
+  queue the reviewed slice with `train-enqueue -Profile <profile> -ReviewReport`
+  `.buk/reviews/<id>/review.json` (it runs `check`, or truth and diff-check for
+  a docs member) and do not move the branch until it lands; `train-leave` takes
+  it out. `train` stacks the queue with per-position patch-identity proofs, runs
+  one full S3 and lands it; a red train moves nothing and stays blocked until a
+  member leaves or is fixed. Slices touching `tools/`, the profiles, the
+  validation policy, the code standards or shared build definitions land solo.
 - `validate` waits for the clone's S3 slot (one full suite at a time across all
   worktrees; `pwsh ./tools/buk.ps1 slot` shows the holder). The slot frees when
   its holder process exits. There is nothing to release by hand.

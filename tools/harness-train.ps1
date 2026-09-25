@@ -1,0 +1,541 @@
+# What this file is: the merge train of the Buk repository harness (commands
+# train-enqueue, train-leave, train-status and train; buk.ps1 dot-sources it after
+# harness-state.ps1).
+# What it does: queues reviewed slice candidates, stacks them in queue order on
+# origin/main in a dedicated train worktree with a per-position review carry-over
+# proof, runs one full S3 on the combined tree under the S3 slot, writes a train
+# receipt bound to the exact stack and lands it (member branch copies by lease,
+# then a fast-forward of main). A red train never moves main.
+# Why and how: code slices landing in parallel each paid a full S3 after every
+# other code landing. The train batches them without weakening a gate: every
+# member's review carries over by patch identity to its stack position, the
+# combined tree runs the members' full profile with the harness of origin/main
+# (members that touch the harness or other wide-blast-radius paths land solo),
+# and land re-verifies the whole stack from Git objects. Attribution on red, the
+# flake quarantine, the richer entry gate and the metrics summary belong to
+# HARNESS-TRAIN-002.
+
+$script:TrainEntrySchema = 'buk.train-entry.v1'
+$script:TrainReceiptSchema = 'buk.train-receipt.v1'
+$script:TrainBranch = 'train/stack'
+# Paths whose slices land solo (never in a train): the harness, the profiles,
+# the validation policy and its path lists, the hashed code standards, and the
+# shared build and restore definitions. Matched ignoring case.
+$script:TrainSoloPattern = '^tools/|^development/(agent-workflow-profiles\.json|validation-policy\.md|buk-code-standards\.md|buk-stdlib-code-standards\.md|fsharp-code-standards\.md)$|(^|/)(Directory\.Build\.[^/]+|Directory\.Packages\.props|packages\.lock\.json)$|^(global\.json|Buk\.sln|NuGet\.Config)$'
+# Self-tests replace these three: the train worktree location, the entry gate and
+# the hand-off to the train worktree's harness.
+$script:TrainWorktreeOverride = $null
+$script:TrainEntryGate = { param([bool] $DocsMember) if ($DocsMember) { Invoke-Truth; Invoke-DiffCheck } else { Invoke-Check } }
+$script:TrainContinuation = {
+    param([string] $TrainRoot)
+    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $TrainRoot 'tools/buk.ps1') train -WaitMinutes "$($script:SlotWaitMinutes)" | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "the train in $TrainRoot failed (exit $LASTEXITCODE); origin/main moved only if it printed LANDED" }
+}
+
+function Get-TrainDirectory { return Join-Path (Get-S3SlotDirectory) 'buk-train' }
+function Get-TrainQueueDirectory { return Join-Path (Get-TrainDirectory) 'queue' }
+
+# The train worktree: <parent of the main checkout>/Buk-worktrees/buk-train.
+function Get-TrainWorktreePath {
+    if ($script:TrainWorktreeOverride) { return [IO.Path]::GetFullPath($script:TrainWorktreeOverride) }
+    $mainCheckout = Split-Path -Parent (Get-S3SlotDirectory)
+    return [IO.Path]::GetFullPath((Join-Path (Join-Path (Split-Path -Parent $mainCheckout) 'Buk-worktrees') 'buk-train'))
+}
+
+function Get-TrainSoloPaths([string[]] $Paths) { return @($Paths | Where-Object { $_ -imatch $script:TrainSoloPattern }) }
+
+# A member branch is a slice branch: never main or the train's own branch, whose
+# refs landing moves (a member push to main would land an unvalidated prefix).
+function Assert-TrainMemberBranch([string] $Branch) {
+    if (-not $Branch -or $Branch -ieq 'main' -or $Branch -ieq $script:TrainBranch -or $Branch -cmatch '^(refs/|-)' -or $Branch -cmatch '\s') { throw "'$Branch' is not a slice branch a train member may use" }
+}
+
+# A code member's profile builds and tests: a train always runs a full profile.
+function Assert-TrainProfile([string] $ProfileName, $ProfileData) {
+    if ($null -eq $ProfileData) { throw "unknown validation profile '$ProfileName'" }
+    if ($ProfileName -ceq 'docs') { return }
+    $steps = New-OrdinalSet $ProfileData.rootSteps
+    if (-not ($steps.Contains('release-build') -and $steps.Contains('tests'))) { throw "profile '$ProfileName' does not build and test; a train member declares docs or a full profile, and other slices land alone" }
+}
+
+# Queue entries in queue order (file names start with the enqueue time).
+function Get-TrainQueue {
+    $directory = Get-TrainQueueDirectory
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) { return @() }
+    return @(Get-ChildItem -LiteralPath $directory -Filter '*.json' -File | Sort-Object Name | ForEach-Object {
+        [pscustomobject]@{ name = $_.BaseName; path = $_.FullName; files = Join-Path $directory $_.BaseName; entry = Read-Json $_.FullName }
+    })
+}
+
+function Remove-TrainEntry($Item) {
+    if (Test-Path -LiteralPath $Item.path) { Remove-Item -LiteralPath $Item.path -Force }
+    if (Test-Path -LiteralPath $Item.files) { Remove-Item -LiteralPath $Item.files -Recurse -Force }
+}
+
+# Enqueues the current clean slice branch: its admitted review for the declared
+# profile, its patch identity, the profile's path coverage, no solo path, linear
+# history and the entry gate. The review files are snapshotted into the queue, so
+# the train re-admits exactly the reviewed attestation and reports.
+function Invoke-TrainEnqueue([string] $ReviewPath, [string] $ProfileName) {
+    if (-not $ReviewPath -or -not $ProfileName) { throw 'train-enqueue requires -Profile <docs or a full profile> -ReviewReport <review JSON>' }
+    $branch = Get-CurrentBranch
+    Assert-TrainMemberBranch $branch
+    if (-not (Test-CleanWorktree)) { throw 'train-enqueue requires a clean worktree; commit the complete reviewed slice first' }
+    $slice = Get-ActiveSlice $branch
+    $id = if ($slice) { $slice.id } else { $branch }
+    if (@(Get-TrainQueue | Where-Object { $_.entry.branch -ceq $branch }).Count) { throw "$branch is already queued; run train-leave first" }
+    $identity = Get-CandidateIdentity -Fetch
+    $profileData = (Read-Profiles).profiles.$ProfileName
+    Assert-TrainProfile $ProfileName $profileData
+    $changed = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
+    $solo = @(Get-TrainSoloPaths $changed)
+    if ($solo.Count) { throw "the slice lands solo (it changes $(@($solo | Select-Object -First 5) -join ', ')); validate and land it alone" }
+    Assert-ProfileCoversChanges $ProfileName $profileData $changed $identity.baseIdentity
+    Assert-LinearSliceHistory $identity.baseIdentity
+    $review = Read-ReviewEvidence $ReviewPath $ProfileName $identity
+    & $script:TrainEntryGate ($ProfileName -ceq 'docs')
+    Assert-SameIdentity $identity (Get-CandidateIdentity)
+    $relative = @(@((Get-RelativePath $review.attestation)) + @($review.reports | ForEach-Object { $_.report }) + @(if ($review.preReview) { $review.preReview.report }) | Select-Object -Unique)
+    $name = '{0:D19}-{1}' -f [DateTime]::UtcNow.Ticks, ($id -replace '[^A-Za-z0-9._-]', '-')
+    $store = Join-Path (Get-TrainQueueDirectory) $name
+    $files = @(foreach ($path in $relative) {
+        if ($path -match '^\.\.|^[\\/]|:') { throw "review file is outside the repository: $path" }
+        $destination = Join-Path $store $path
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $script:RepositoryRoot $path) -Destination $destination
+        [ordered]@{ path = $path; sha256 = Get-FileSha256 $destination }
+    })
+    $entry = [ordered]@{
+        schemaVersion = $script:TrainEntrySchema; id = $id; branch = $branch; head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
+        patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity; profile = $ProfileName
+        attestation = Get-RelativePath $review.attestation; files = $files; enqueuedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    }
+    # The entry file appears last and atomically, so a train never sees a partial entry.
+    Write-HarnessJson (Join-Path (Get-TrainQueueDirectory) "$name.json") $entry
+    Write-Host "QUEUED $id ($branch at $($entry.head), patch identity $($entry.patchIdentity), profile $ProfileName) as $name"
+    return $name
+}
+
+function Invoke-TrainLeave([string] $Id) {
+    $branch = Get-CurrentBranch
+    $items = @(Get-TrainQueue | Where-Object { if ($Id) { $_.entry.id -ceq $Id } else { $_.entry.branch -ceq $branch } })
+    if (-not $items.Count) { throw "no queued train member for $(if ($Id) { $Id } else { $branch })" }
+    foreach ($item in $items) { Remove-TrainEntry $item; Write-Host "LEFT the train: $($item.entry.id) ($($item.name))" }
+}
+
+function Show-TrainStatus {
+    $items = @(Get-TrainQueue)
+    Write-Output "train queue $($items.Count) member(s); worktree $(Get-TrainWorktreePath); S3 slot $(Get-S3SlotStatus)"
+    foreach ($item in $items) {
+        $head = try { (Invoke-HarnessGit @('rev-parse', '--verify', '--quiet', "refs/heads/$($item.entry.branch)")).Trim() } catch { '' }
+        $state = if ($head -ceq $item.entry.head) { 'ready' } else { 'branch moved (leaves at the next train)' }
+        Write-Output ('  {0} {1,-28} {2,-10} {3}' -f $item.name, $item.entry.id, $item.entry.profile, $state)
+    }
+}
+
+# One queue entry joins the stack at $Top: its branch still at the queued head,
+# its recorded identity and patch identity consistent with Git, no solo path,
+# linear history, the review snapshot unchanged and re-admitted for the reviewed
+# identity, the profile's path coverage under the list at $Remote, no collision
+# with upstream or earlier members, and after the cherry-pick the same patch
+# identity at its position. Any failure throws (the caller ejects the member).
+function Add-TrainMember($Item, [string] $Top, [int] $Position, [string] $Remote) {
+    $entry = $Item.entry
+    if (-not (Test-Ordinal $entry.schemaVersion $script:TrainEntrySchema)) { throw 'unknown queue entry schema' }
+    Assert-TrainMemberBranch $entry.branch
+    if ($entry.attestation -cnotin @($entry.files | ForEach-Object { $_.path })) { throw 'the attestation is not part of the review snapshot' }
+    $head = try { (Invoke-HarnessGit @('rev-parse', '--verify', '--quiet', "refs/heads/$($entry.branch)^{commit}")).Trim() } catch { '' }
+    if ($head -cne $entry.head) { throw "branch $($entry.branch) moved after entry (queued $($entry.head), now $(if ($head) { $head } else { 'absent' }))" }
+    if ((Invoke-HarnessGit @('rev-parse', "$head^{tree}")).Trim() -cne $entry.treeIdentity) { throw 'the queued tree is not the tree of the queued head' }
+    try { $null = Invoke-HarnessGit @('merge-base', '--is-ancestor', $entry.baseIdentity, $head) } catch { throw 'the queued base is not an ancestor of the queued head' }
+    if ((Get-PatchIdentity $entry.baseIdentity $entry.treeIdentity) -cne $entry.patchIdentity) { throw 'the queued patch identity does not match the queued base and tree' }
+    $merges = @((Invoke-HarnessGit @('rev-list', '--min-parents=2', "$($entry.baseIdentity)..$head")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries))
+    if ($merges.Count) { throw "merge commit $($merges[0].Trim()) in the member's history" }
+    $changed = @(Get-ChangedPaths $entry.baseIdentity $entry.treeIdentity)
+    $solo = @(Get-TrainSoloPaths $changed)
+    if ($solo.Count) { throw "the member lands solo ($(@($solo | Select-Object -First 5) -join ', '))" }
+    $profileData = (Read-Profiles).profiles.($entry.profile)
+    Assert-TrainProfile $entry.profile $profileData
+    Assert-ProfileCoversChanges $entry.profile $profileData $changed $Remote
+    foreach ($file in @($entry.files)) {
+        $source = Join-Path $Item.files $file.path
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or (Get-FileSha256 $source) -cne $file.sha256) { throw "the review snapshot changed: $($file.path)" }
+        $destination = Join-Path $script:RepositoryRoot $file.path
+        if ((Test-Path -LiteralPath $destination -PathType Leaf) -and (Get-FileSha256 $destination) -cne $file.sha256 -and $script:TrainReviewPaths.Contains($file.path)) { throw "review file $($file.path) collides with an earlier member's" }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+        [void] $script:TrainReviewPaths.Add($file.path)
+    }
+    $reviewed = [ordered]@{ baseIdentity = $entry.baseIdentity; trackedContentDigest = $entry.trackedContentDigest; treeIdentity = $entry.treeIdentity }
+    $review = Read-ReviewEvidence (Join-Path $script:RepositoryRoot $entry.attestation) $entry.profile $reviewed
+    $null = Assert-ReviewCarryOverPaths $reviewed $Top
+    try { $null = Invoke-HarnessGit @('cherry-pick', '--no-rerere-autoupdate', "$($entry.baseIdentity)..$head") }
+    catch { try { $null = Invoke-HarnessGit @('cherry-pick', '--abort') } catch { }; throw "the member's commits do not apply at position ${Position}: $($_.Exception.Message)" }
+    $stackCommit = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    $stackTree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+    $proof = Assert-ReviewCarryOver $reviewed $Top $stackTree
+    return [ordered]@{
+        position = $Position; id = $entry.id; branch = $entry.branch; entry = $Item.name; queuedHead = $head; enqueuedUtc = $entry.enqueuedUtc
+        profile = $entry.profile; reviewedIdentity = $reviewed; patchIdentity = $proof.patchIdentity; stackBase = $Top; stackCommit = $stackCommit; stackTree = $stackTree
+        commits = @((Invoke-HarnessGit @('rev-list', '--reverse', "$Top..$stackCommit")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+        review = $review
+    }
+}
+
+# `train`: outside the train worktree it prepares that worktree at the freshly
+# fetched origin/main and hands the whole run to a fresh harness process there, so
+# the train runs the gates of the origin/main it lands on. Inside, Invoke-TrainRun.
+function Invoke-Train {
+    Assert-PushPreconditions 'train'
+    $trainRoot = Get-TrainWorktreePath
+    if ([string]::Equals([IO.Path]::GetFullPath($script:RepositoryRoot).TrimEnd('\', '/'), $trainRoot.TrimEnd('\', '/'), [StringComparison]::OrdinalIgnoreCase)) { return Invoke-TrainRun }
+    $remote = Update-OriginMain
+    if (-not (Test-Path -LiteralPath (Join-Path $trainRoot '.git'))) {
+        $null = Invoke-HarnessGit @('worktree', 'add', '--detach', $trainRoot, $remote)
+    }
+    else {
+        $common = [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-common-dir') -Root $trainRoot).Trim())
+        if (-not [string]::Equals($common, (Get-S3SlotDirectory), [StringComparison]::OrdinalIgnoreCase)) { throw "$trainRoot is not a worktree of this clone" }
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '--force', '--detach', $remote) -Root $trainRoot
+        $null = Invoke-HarnessGit @('clean', '-fdq') -Root $trainRoot
+    }
+    Write-Host "TRAIN worktree $trainRoot at origin/main $remote; the train continues in its harness"
+    & $script:TrainContinuation $trainRoot
+}
+
+# The train proper, in the train worktree at origin/main, holding the S3 slot for
+# the whole run: stack the queue (ejecting members that fail their entry proof),
+# run the full profile once on the combined tree, write the train receipt and land
+# it. A red run throws with main and the queue unchanged.
+function Invoke-TrainRun {
+    $slot = Enter-S3Slot 'train' $script:SlotWaitMinutes
+    Enable-ProcessTreeKillOnExit
+    try {
+        $remote = Update-OriginMain
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $remote) { throw "origin/main advanced to $remote after the train worktree was prepared; run train again" }
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '-B', $script:TrainBranch, $remote)
+        if (-not (Test-CleanWorktree)) { throw 'the train worktree is not clean' }
+        $queue = @(Get-TrainQueue)
+        if (-not $queue.Count) { Write-Host 'TRAIN queue is empty'; return $null }
+        # The train profile is the declared profile of the oldest code member; code
+        # members declaring another profile wait for a later train.
+        $code = @($queue | Where-Object { $_.entry.profile -cne 'docs' })
+        if (-not $code.Count) { throw 'the queue holds only docs members; a docs-only slice lands alone with validate -Profile docs' }
+        $profileName = $code[0].entry.profile
+        $script:TrainReviewPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $members = [Collections.Generic.List[object]]::new()
+        $ejections = [Collections.Generic.List[object]]::new()
+        $top = $remote
+        foreach ($item in $queue) {
+            if ($item.entry.profile -cne 'docs' -and $item.entry.profile -cne $profileName) { Write-Host "TRAIN skips $($item.entry.id): profile $($item.entry.profile) waits for a $($item.entry.profile) train"; continue }
+            try { $member = Add-TrainMember $item $top ($members.Count + 1) $remote }
+            catch {
+                $reason = $_.Exception.Message
+                $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', $top)
+                $ejection = [ordered]@{ id = $item.entry.id; branch = $item.entry.branch; entry = $item.name; reason = $reason; ejectedUtc = [DateTimeOffset]::UtcNow.ToString('O') }
+                Write-HarnessJson (Join-Path (Get-TrainDirectory) "ejected/$($item.name).json") $ejection
+                Remove-TrainEntry $item
+                $ejections.Add($ejection)
+                Write-Host "TRAIN ejected $($item.entry.id): $reason (rebase it, get the reviews rechecked and enqueue again)"
+                continue
+            }
+            $members.Add($member)
+            $top = $member.stackCommit
+            Write-Host "TRAIN position $($member.position): $($member.id) ($($member.commits.Count) commit(s), patch identity $($member.patchIdentity))"
+        }
+        if (-not @($members | Where-Object { $_.profile -cne 'docs' }).Count) { throw 'no code member remained after the entry proofs; nothing lands (docs members stay queued)' }
+        $profileData = (Read-Profiles).profiles.$profileName
+        $identity = Get-CandidateIdentity
+        if ($identity.baseIdentity -cne $remote -or $identity.treeIdentity -cne (Invoke-HarnessGit @('rev-parse', "$top^{tree}")).Trim()) { throw 'the train candidate is not the stack on origin/main' }
+        $combined = @(Get-ChangedPaths $remote $identity.treeIdentity)
+        if (@(Get-TrainSoloPaths $combined).Count) { throw 'the combined tree changes a solo path' }
+        Assert-ProfileCoversChanges $profileName $profileData $combined $remote
+        Write-Host "TRAIN S3 of $($members.Count) member(s) on tree $($identity.treeIdentity) with profile $profileName"
+        $run = Invoke-ProfileRun $profileName $profileData $identity
+        $prior = $remote
+        foreach ($member in $members) {
+            Assert-TruthEvidence ([ordered]@{ baseIdentity = $prior; treeIdentity = $member.stackTree }) $member.review $run.results
+            Assert-ReviewUnchanged $member.review $member.profile $member.reviewedIdentity
+            $prior = $member.stackCommit
+        }
+        Assert-SameIdentity $identity (Get-CandidateIdentity)
+        $completed = [DateTimeOffset]::UtcNow
+        $receiptPath = Join-Path $script:RepositoryRoot ".buk/receipts/train/$($identity.baseIdentity)-$($identity.trackedContentDigest).json"
+        Write-HarnessJson $receiptPath ([ordered]@{
+            schemaVersion = $script:TrainReceiptSchema; result = 'passed'; profile = $profileName; profileIdentity = Get-JsonIdentity $profileData
+            baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity; stackTop = $top
+            members = @($members); ejections = @($ejections); toolchain = $run.toolchain; toolchainIdentity = $run.toolchainIdentity; results = $run.results
+            startedUtc = $run.startedUtc; completedUtc = $completed.ToString('O')
+            metrics = [ordered]@{ members = $members.Count; fullRuns = 1; ejections = $ejections.Count; queueSeconds = @($members | ForEach-Object { [ordered]@{ id = $_.id; seconds = [int] ($completed - [DateTimeOffset]::Parse($_.enqueuedUtc, [Globalization.CultureInfo]::InvariantCulture)).TotalSeconds } }) }
+        })
+        Write-Host "RECEIPT $receiptPath (train)"
+        Invoke-TrainLand $receiptPath
+        return $receiptPath
+    }
+    finally { Exit-S3Slot $slot }
+}
+
+# Train receipt verification (land): exact successful steps of the unchanged full
+# profile and toolchain; members in order, each one's commits exactly the range
+# above the member below it (so no commit is unlisted and no listed member is
+# empty), its recorded tree the tree of its top commit, its review carried over by
+# patch identity to that position with no collision, its path coverage and no
+# solo path, its review unchanged and its truth claims executed; the last member's
+# top is the stack top whose tree is the combined tree; test and numeric evidence intact.
+function Assert-PublishableTrainReceipt($Receipt) {
+    if (-not (Test-Ordinal $Receipt.schemaVersion $script:TrainReceiptSchema) -or -not (Test-Ordinal $Receipt.result 'passed')) { throw "land requires a passing $($script:TrainReceiptSchema) receipt" }
+    $profileData = (Read-Profiles).profiles.($Receipt.profile)
+    if ($null -eq $profileData -or $Receipt.profileIdentity -cne (Get-JsonIdentity $profileData)) { throw 'train receipt profile is unknown or changed' }
+    if ($Receipt.profile -ceq 'docs') { throw 'a train runs a full profile' }
+    Assert-TrainProfile $Receipt.profile $profileData
+    if ((Get-JsonIdentity @($Receipt.results.step)) -cne (Get-JsonIdentity @($profileData.rootSteps)) -or @($Receipt.results | Where-Object result -CNE 'passed').Count -gt 0) { throw 'train receipt does not contain the exact successful profile steps' }
+    if ($Receipt.toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'train receipt toolchain changed' }
+    $members = @($Receipt.members)
+    if (-not $members.Count -or -not @($members | Where-Object { $_.profile -cne 'docs' }).Count) { throw 'a train needs at least one code member' }
+    if (@($members | Group-Object { $_.branch.ToLowerInvariant() } | Where-Object Count -GT 1).Count) { throw 'a branch appears twice in the train' }
+    $prior = $Receipt.baseIdentity
+    for ($index = 0; $index -lt $members.Count; $index++) {
+        $member = $members[$index]
+        Assert-TrainMemberBranch $member.branch
+        if ($member.position -ne ($index + 1)) { throw "train member $($member.id) is not at position $($index + 1)" }
+        if ($member.profile -cne 'docs' -and $member.profile -cne $Receipt.profile) { throw "train member $($member.id) declares profile $($member.profile), not $($Receipt.profile)" }
+        if ($member.stackBase -cne $prior) { throw "train member $($member.id) does not sit on the member below it" }
+        try { $null = Invoke-HarnessGit @('merge-base', '--is-ancestor', $prior, $member.stackCommit) } catch { throw "train member $($member.id) is not stacked on $prior" }
+        $range = @((Invoke-HarnessGit @('rev-list', '--reverse', "$prior..$($member.stackCommit)")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+        if (-not $range.Count -or (Get-JsonIdentity @($range)) -cne (Get-JsonIdentity @($member.commits))) { throw "train member $($member.id) lists commits that are not exactly its range in the stack" }
+        if (@((Invoke-HarnessGit @('rev-list', '--min-parents=2', "$prior..$($member.stackCommit)")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries)).Count) { throw "train member $($member.id) contains a merge commit" }
+        if ((Invoke-HarnessGit @('rev-parse', "$($member.stackCommit)^{tree}")).Trim() -cne $member.stackTree) { throw "train member $($member.id) records a tree that is not its stack position" }
+        $proof = Assert-ReviewCarryOver $member.reviewedIdentity $prior $member.stackTree
+        if (-not (Test-Ordinal $member.patchIdentity $proof.patchIdentity)) { throw "train member $($member.id) records a patch identity that is not its reviewed patch identity" }
+        $changed = @(Get-ChangedPaths $member.reviewedIdentity.baseIdentity $member.reviewedIdentity.treeIdentity)
+        if (@(Get-TrainSoloPaths $changed).Count) { throw "train member $($member.id) changes a solo path" }
+        $memberProfile = (Read-Profiles).profiles.($member.profile)
+        Assert-TrainProfile $member.profile $memberProfile
+        Assert-ProfileCoversChanges $member.profile $memberProfile $changed $Receipt.baseIdentity
+        Assert-ReviewUnchanged $member.review $member.profile $member.reviewedIdentity
+        Assert-TruthEvidence ([ordered]@{ baseIdentity = $prior; treeIdentity = $member.stackTree }) $member.review $Receipt.results
+        $prior = $member.stackCommit
+    }
+    if ($prior -cne $Receipt.stackTop -or (Invoke-HarnessGit @('rev-parse', "$($Receipt.stackTop)^{tree}")).Trim() -cne $Receipt.treeIdentity) { throw 'the train stack top is not the last member or not the combined tree' }
+    $combined = @(Get-ChangedPaths $Receipt.baseIdentity $Receipt.treeIdentity)
+    if (@(Get-TrainSoloPaths $combined).Count) { throw 'the combined tree changes a solo path' }
+    Assert-ProfileCoversChanges $Receipt.profile $profileData $combined $Receipt.baseIdentity
+    Assert-ReceiptTestEvidence $Receipt.results
+    Assert-ReceiptNumericPolicyEvidence $Receipt.profile $Receipt.results $Receipt.baseIdentity
+    Write-Host "RECEIPT accepted: train of $($members.Count) member(s), one S3 of tree $($Receipt.treeIdentity)"
+}
+
+# Lands a train receipt from the train worktree: HEAD is exactly the stack top on
+# the receipt base, which is origin/main; the receipt verifies; each member's
+# branch copy moves to its stack commit (by lease when the remote copy is its
+# reviewed version), then main fast-forwards. A retry after an unconfirmed push
+# goes through land -Receipt with the same receipt. Landed entries leave the queue.
+function Invoke-TrainLand([string] $ReceiptPath) {
+    $receipt = Read-Json $ReceiptPath
+    if ((Get-CurrentBranch) -cne $script:TrainBranch -or (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -cne $receipt.stackTop -or -not (Test-CleanWorktree)) { throw "a train receipt lands from the clean train worktree on $($script:TrainBranch) at its stack top $($receipt.stackTop)" }
+    Assert-PushPreconditions 'land'
+    $remote = Update-OriginMain
+    if ($remote -ceq $receipt.stackTop) { Write-Host "LANDED $remote (already remote)" }
+    else {
+        if ($remote -cne $receipt.baseIdentity) { throw "origin/main advanced to $remote since the train's S3 on $($receipt.baseIdentity); nothing landed; run train again (the queue is kept)" }
+        Assert-PublishableTrainReceipt $receipt
+        Assert-SameIdentity $receipt (Get-CandidateIdentity)
+        foreach ($member in @($receipt.members)) {
+            try { $null = Invoke-HarnessGit (Get-SliceBranchPush $member.branch $member.stackCommit @($member.reviewedIdentity.treeIdentity)) }
+            catch { throw "the branch push of $($member.branch) was rejected, so main was not updated; reconcile that branch copy and retry land -Receipt $ReceiptPath. $($_.Exception.Message)" }
+        }
+        Push-VerifiedMain $receipt.stackTop "landing of train stack $($receipt.stackTop) is unconfirmed. Retry land -Receipt $ReceiptPath from the train worktree after resolving the transport/remote condition."
+        Write-Host "LANDED train stack $($receipt.stackTop) on origin/main: $(@($receipt.members | ForEach-Object { $_.id }) -join ', ')"
+    }
+    foreach ($member in @($receipt.members)) {
+        foreach ($item in @(Get-TrainQueue | Where-Object { $_.name -ceq $member.entry -and $_.entry.head -ceq $member.queuedHead })) { Remove-TrainEntry $item }
+    }
+}
+
+# land -Receipt of a train receipt (a retry) holds the S3 slot, like the train.
+function Invoke-TrainLandRetry([string] $ReceiptPath) {
+    $slot = Enter-S3Slot 'train-land' $script:SlotWaitMinutes
+    try { Invoke-TrainLand $ReceiptPath } finally { Exit-S3Slot $slot }
+}
+
+# ---- Self-test ----
+
+# The merge train on the fixture repository (Test-HarnessState): enqueue refuses
+# solo paths, a forged attestation, a profile that does not build and test, an
+# ineligible docs member and a duplicate; a docs-only queue is refused; an
+# end-to-end train of a docs member and two code members (one with two commits)
+# runs exactly one combined S3 under the slot, lands the stack with every commit
+# preserved in queue order and moves each branch copy; forged train receipts
+# (position tree, skipped, swapped or unlisted member, patch identity, review,
+# profile) are refused; a red S3 moves neither main nor the queue; a moved branch,
+# a forged queue entry and an upstream collision are ejected while a valid member
+# lands and a member of another profile waits; origin/main advancing during the
+# S3 refuses the landing.
+function Test-TrainFixture([string] $Root, $TestStep) {
+    $trainRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-train-' + [guid]::NewGuid().ToString('N'))
+    $log = [Collections.Generic.List[string]]::new()
+    $fail = ''
+    $sideEffect = $null
+    $production = @{ runner = $script:ProfileRunner; gate = $script:TrainEntryGate; continuation = $script:TrainContinuation; override = $script:TrainWorktreeOverride }
+    function Enable-ProcessTreeKillOnExit { $log.Add('bind') }
+    $script:TrainWorktreeOverride = $trainRoot
+    $script:TrainEntryGate = { param([bool] $DocsMember) $log.Add("gate:$DocsMember") }
+    $script:TrainContinuation = { param([string] $TrainRoot) $saved = $script:RepositoryRoot; $script:RepositoryRoot = $TrainRoot; try { $null = Invoke-Train } finally { $script:RepositoryRoot = $saved } }
+    $script:ProfileRunner = @{
+        run = {
+            param($step, $profileName, $mode)
+            $directory = Get-S3SlotDirectory
+            $probe = Open-S3SlotHandle $directory
+            if ($null -ne $probe) { $probe.Dispose(); throw "train step $step ran without the S3 slot" }
+            if ((Read-S3SlotHolder $directory).pid -ne $PID) { throw "the S3 slot is not held by the train during $step" }
+            $log.Add($step)
+            if ($step -ceq $fail) { throw "fixture $step failed" }
+            if ($sideEffect) { & $sideEffect $step }
+            if ($step -cne 'tests') { return [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() } }
+            foreach ($report in @($TestStep.tests | ForEach-Object { $_.reports })) {
+                $destination = Join-Path $script:RepositoryRoot $report.path
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+                Copy-Item -LiteralPath (Join-Path $Root $report.path) -Destination $destination -Force
+            }
+            [ordered]@{ step = 'tests'; result = 'passed'; commands = @(); tests = @($TestStep.tests); numericPolicy = @() }
+        }
+        start = { throw 'the train fixture profile has no concurrent steps' }; complete = { throw 'unexpected' }; stop = { }
+    }
+    $inTrain = { param([scriptblock] $Action) $saved = $script:RepositoryRoot; $script:RepositoryRoot = $trainRoot; try { & $Action } finally { $script:RepositoryRoot = $saved } }
+    $resetMain = { $null = Invoke-HarnessGit @('checkout', '--quiet', '--force', 'main'); $null = Invoke-HarnessGit @('reset', '--hard', '--quiet', (Update-OriginMain)); $null = Invoke-HarnessGit @('clean', '-fdq') }
+    # A reviewed fixture slice branch: one commit per file set; returns its review path.
+    $slice = {
+        param([string] $Name, [hashtable[]] $Commits, [string] $ProfileName = 'train-fixture')
+        & $resetMain
+        $null = Invoke-HarnessGit @('checkout', '--quiet', '-B', "slice/$Name")
+        $index = 0
+        foreach ($files in $Commits) {
+            $index++
+            foreach ($file in $files.GetEnumerator()) { $null = Set-FixtureFile $file.Key $file.Value }
+            $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', "$Name commit $index")
+        }
+        $identity = Get-CandidateIdentity -Fetch
+        $review = Write-FixtureReview $identity (Get-ReviewTier @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)) -PreReview -Name "train-$Name"
+        Edit-FixtureJson $review { param($r) $r.profile = $ProfileName }
+        return $review
+    }
+    $enqueue = { param([string] $Name, [hashtable[]] $Commits, [string] $ProfileName = 'train-fixture') $review = & $slice $Name $Commits $ProfileName; $null = Invoke-TrainEnqueue $review $ProfileName; & $resetMain }
+    $advance = {
+        param([hashtable] $Files)
+        $tip = Update-OriginMain
+        $commit = New-FixtureCommit (New-FixtureTree "$tip^{tree}" $Files) $tip 'Upstream train fixture'
+        $null = Invoke-HarnessGit @('push', 'origin', "${commit}:refs/heads/main")
+        return Update-OriginMain
+    }
+    try {
+        # The fixture's full profile (release-build and tests, run by the fake runner) is published first.
+        & $resetMain
+        Edit-FixtureJson (Join-Path $Root 'development/agent-workflow-profiles.json') { param($p) $p.profiles | Add-Member -NotePropertyName 'train-fixture' -NotePropertyValue ([pscustomobject]@{ rootSteps = @('release-build', 'tests') }) }
+        $null = Invoke-HarnessGit @('commit', '--quiet', '-am', 'Train fixture profile'); $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+
+        # Enqueue refusals.
+        $review = & $slice 'solo' @(@{ 'tools/x.ps1' = 'exit 0' })
+        Assert-HarnessRejects 'enqueue solo path' 'lands solo (it changes tools/x.ps1)' { Invoke-TrainEnqueue $review 'train-fixture' }
+        $review = & $slice 'forged' @(@{ 'forged/a.txt' = 'a' })
+        Edit-FixtureJson $review { param($r) $r.treeIdentity = '0' * 40 }
+        Assert-HarnessRejects 'enqueue forged attestation' 'settled identity changed' { Invoke-TrainEnqueue $review 'train-fixture' }
+        $review = & $slice 'weak' @(@{ 'weak/a.txt' = 'a' }) 'foundation'
+        Assert-HarnessRejects 'enqueue a profile without build and tests' 'does not build and test' { Invoke-TrainEnqueue $review 'foundation' }
+        $review = & $slice 'badocs' @(@{ 'notes/a.txt' = 'a' }) 'docs'
+        Assert-HarnessRejects 'enqueue ineligible docs member' 'not eligible: notes/a.txt' { Invoke-TrainEnqueue $review 'docs' }
+        $review = & $slice 'td' @(@{ 'roadmap/td.md' = '# Docs member' }) 'docs'
+        $null = Invoke-TrainEnqueue $review 'docs'
+        Assert-HarnessRejects 'enqueue twice' 'already queued' { Invoke-TrainEnqueue $review 'docs' }
+        & $resetMain
+        if (($log -join ',') -cne 'gate:True') { throw "the entry gate ran for a refused member or not for the docs member: $($log -join ',')" }
+        Assert-HarnessRejects 'docs-only train' 'only docs members' { Invoke-Train }
+        if ((Get-RemoteTip 'refs/heads/main') -cne (Update-OriginMain) -or @(Get-TrainQueue).Count -ne 1) { throw 'a refused docs-only train changed main or the queue' }
+
+        # End to end: the docs member and two code members ride one combined S3.
+        & $enqueue 'ta' @(@{ 'ta/a.txt' = 'a' }, @{ 'ta/b.txt' = 'b' })
+        & $enqueue 'tb' @(@{ 'tb/c.txt' = 'c' })
+        $base = Update-OriginMain
+        $log.Clear()
+        Invoke-Train
+        $landed = Update-OriginMain
+        $subjects = @((Invoke-HarnessGit @('log', '--format=%s', '--reverse', "$base..$landed")).Split("`n", [StringSplitOptions]::RemoveEmptyEntries) | ForEach-Object { $_.Trim() })
+        if (($log -join ',') -cne 'bind,release-build,tests') { throw "the train did not run exactly one combined S3 under the slot: $($log -join ',')" }
+        if (($subjects -join '|') -cne 'td commit 1|ta commit 1|ta commit 2|tb commit 1') { throw "the train did not preserve every member commit in queue order: $($subjects -join '|')" }
+        $receiptPath = @(Get-ChildItem -LiteralPath (Join-Path $trainRoot '.buk/receipts/train') -Filter "$base-*.json")[0].FullName
+        $receipt = Read-Json $receiptPath
+        if ($receipt.stackTop -cne $landed -or @($receipt.members).Count -ne 3 -or @(Get-TrainQueue).Count -or
+            (Get-RemoteTip 'refs/heads/slice/ta') -cne $receipt.members[1].stackCommit -or (Get-RemoteTip 'refs/heads/slice/tb') -cne $landed -or
+            $receipt.metrics.fullRuns -ne 1 -or $receipt.metrics.members -ne 3) { throw 'the train receipt, branch copies or queue do not match the landed stack' }
+
+        # Forged train receipts are refused.
+        $forged = Join-Path $trainRoot '.buk/train-forged.json'
+        foreach ($case in @(
+            @{ name = 'position tree'; expected = 'records a tree that is not its stack position'; edit = { param($r) $r.members[1].stackTree = $r.members[0].stackTree } },
+            @{ name = 'skipped member listed'; expected = 'lists commits that are not exactly its range'; edit = { param($r) $r.members[1].stackCommit = $r.members[1].stackBase; $r.members[1].commits = @() } },
+            @{ name = 'unlisted member'; expected = 'does not sit on the member below it'; edit = { param($r) $r.members = @($r.members[0], $r.members[2]); $r.members[1].position = 2 } },
+            @{ name = 'swapped members'; expected = 'is not at position'; edit = { param($r) $r.members = @($r.members[1], $r.members[0], $r.members[2]) } },
+            @{ name = 'forged patch identity'; expected = 'records a patch identity that is not'; edit = { param($r) $r.members[2].patchIdentity = 'a' * 64 } },
+            @{ name = 'foreign reviewed tree'; expected = 'review carry-over refused'; edit = { param($r) $r.members[2].reviewedIdentity.treeIdentity = $r.members[1].reviewedIdentity.treeIdentity } },
+            @{ name = 'profile mix'; expected = 'declares profile stdlib-core'; edit = { param($r) $r.members[1].profile = 'stdlib-core' } },
+            @{ name = 'combined tree'; expected = 'not the combined tree'; edit = { param($r) $r.treeIdentity = $r.members[0].stackTree } },
+            @{ name = 'member branch main'; expected = "'main' is not a slice branch"; edit = { param($r) $r.members[0].branch = 'main' } },
+            @{ name = 'duplicate member branch'; expected = 'a branch appears twice'; edit = { param($r) $r.members[2].branch = $r.members[1].branch.ToUpperInvariant() } }
+        )) {
+            Copy-Item -LiteralPath $receiptPath -Destination $forged -Force
+            Edit-FixtureJson $forged $case.edit
+            Assert-HarnessRejects "train receipt $($case.name)" $case.expected { & $inTrain { Assert-PublishableTrainReceipt (Read-Json $forged) } }
+        }
+        $reportPath = Join-Path $trainRoot $receipt.members[1].review.reports[0].report
+        $reportBytes = [IO.File]::ReadAllBytes($reportPath)
+        [IO.File]::AppendAllText($reportPath, 'tampered')
+        Assert-HarnessRejects 'train receipt changed review' 'changed since admission' { & $inTrain { Assert-PublishableTrainReceipt $receipt } }
+        [IO.File]::WriteAllBytes($reportPath, $reportBytes)
+        & $inTrain { Assert-PublishableTrainReceipt $receipt }
+
+        # A red S3 moves neither main nor the queue.
+        & $enqueue 'tc' @(@{ 'tc/a.txt' = 'a' })
+        & $enqueue 'te' @(@{ 'te/a.txt' = 'a' })
+        $tip = Update-OriginMain
+        $log.Clear(); $fail = 'tests'
+        Assert-HarnessRejects 'red train' 'fixture tests failed' { Invoke-Train }
+        $fail = ''
+        if ((Get-RemoteTip 'refs/heads/main') -cne $tip -or @(Get-TrainQueue).Count -ne 2 -or (Get-RemoteTip 'refs/heads/slice/tc') -or ($log -join ',') -cne 'bind,release-build,tests') { throw 'a red train moved main, a branch copy or the queue' }
+
+        # Ejections: a moved branch, a forged entry and an upstream collision; a valid member
+        # lands and a member of another profile waits for its own train.
+        $null = Invoke-HarnessGit @('checkout', '--quiet', 'slice/tc'); $null = Set-FixtureFile 'tc/b.txt' 'moved'
+        $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', 'tc moved after entry'); & $resetMain
+        $teEntry = @(Get-TrainQueue | Where-Object { $_.entry.id -ceq 'te' })[0]
+        Edit-FixtureJson $teEntry.path { param($e) $e.patchIdentity = 'b' * 64 }
+        & $enqueue 'tf' @(@{ 'tf/a.txt' = 'slice' })
+        & $enqueue 'tg' @(@{ 'tg/a.txt' = 'g' })
+        & $enqueue 'th' @(@{ 'th/a.txt' = 'h' }) 'stdlib-core'
+        $null = & $advance @{ 'tf/a.txt' = 'upstream' }
+        $log.Clear()
+        Invoke-Train
+        $receiptPath = @(Get-ChildItem -LiteralPath (Join-Path $trainRoot '.buk/receipts/train') -Filter '*.json' | Sort-Object LastWriteTimeUtc)[-1].FullName
+        $receipt = Read-Json $receiptPath
+        $ejected = @($receipt.ejections | ForEach-Object { "$($_.id):$($_.reason)" })
+        if (@($receipt.members).Count -ne 1 -or $receipt.members[0].id -cne 'tg' -or (Get-RemoteTip 'refs/heads/main') -cne $receipt.stackTop -or $ejected.Count -ne 3 -or
+            $ejected[0] -notlike 'tc:*moved after entry*' -or $ejected[1] -notlike 'te:*patch identity does not match*' -or $ejected[2] -notlike 'tf:*changed slice paths (tf/a.txt)*' -or
+            (@(Get-TrainQueue | ForEach-Object { $_.entry.id }) -join ',') -cne 'th') { throw "the ejecting train did not land exactly the valid member: $($ejected -join '; ')" }
+        Invoke-TrainLeave 'th'
+
+        # origin/main advancing during the S3 refuses the landing and keeps the queue.
+        & $enqueue 'ti' @(@{ 'ti/a.txt' = 'i' })
+        $sideEffect = { param($step) if ($step -ceq 'tests') { $saved = $script:RepositoryRoot; $script:RepositoryRoot = $Root; try { $null = & $advance @{ 'roadmap/raced.md' = '# Raced' } } finally { $script:RepositoryRoot = $saved } } }
+        Assert-HarnessRejects 'train over an advanced origin/main' 'origin/main advanced to' { Invoke-Train }
+        $sideEffect = $null
+        if (@(Get-TrainQueue).Count -ne 1 -or (Get-RemoteTip 'refs/heads/slice/ti')) { throw 'a refused train landing changed the queue or a branch copy' }
+        Invoke-TrainLeave 'ti'
+    }
+    finally {
+        $script:ProfileRunner = $production.runner; $script:TrainEntryGate = $production.gate; $script:TrainContinuation = $production.continuation; $script:TrainWorktreeOverride = $production.override
+        foreach ($item in @(Get-TrainQueue)) { Remove-TrainEntry $item }
+        foreach ($slot in @($script:S3Slots.Values)) { Exit-S3Slot $slot }
+        try { $null = Invoke-HarnessGit @('worktree', 'remove', '--force', $trainRoot) } catch { }
+        if (Test-Path -LiteralPath $trainRoot) { Remove-GeneratedDirectory $trainRoot 'buk-harness-train-*' }
+        & $resetMain
+    }
+}

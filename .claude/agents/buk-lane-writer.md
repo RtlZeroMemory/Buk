@@ -102,6 +102,10 @@ Read them from your slice worktree once it exists.
    - A docs-only slice (every changed path docs-eligible under the
      `buk-docs-paths` list in `development/validation-policy.md`) uses
      `validate -Profile docs`: only truth and diff-check, no S3 slot.
+   - Only when the coordinator says a merge train lands the wave: queue the
+     reviewed candidate with `train-enqueue -Profile <profile> -ReviewReport`
+     `.buk/reviews/<id>/review.json` instead of `validate`, keep the branch still,
+     and report; the coordinator runs `train`.
 2. On success: `pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt path printed by validate>`.
    - If `origin/main` advanced, `land -Rebase` rebases the branch and
      carries the reviews over by patch identity when upstream touched no

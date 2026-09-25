@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C (all of `tools/`) |
-| Depends on | HARNESS-FLOW-001 (patch identity, carry-over, S3 slot), HARNESS-HARDEN-001 |
-| Unblocks | more parallel lanes without one full suite per landing |
-| Decisions | W1, W3, HF1–HF5; the owner-approved lane H design (2026-09-24) |
-| Profile | stdlib-core |
-| Status | queued |
+| Depends on | HARNESS-FLOW-001 (patch identity, carry-over, S3 slot), HARNESS-HARDEN-001, HARNESS-DOCS-001 |
+| Unblocks | more parallel lanes without one full suite per landing; HARNESS-TRAIN-002 |
+| Decisions | HT1–HT4; W1, W3, W4, HF1–HF5, HD1; the owner-approved lane H design (2026-09-24) |
+| Profile | foundation |
+| Status | landed |
 
 ## Goal
 
@@ -25,91 +25,107 @@ correctness gate.
 
 ## Scope
 
-1. **Queue entry gate** (per slice, about 3–5 minutes). It runs these steps
-   against the slice's own candidate:
-   - `build`, `test -Affected` and the corpus cases the slice touches;
-   - `check`;
-   - the strict numeric policy;
-   - lock currency (`locks`);
-   - a dogfood build.
+This slice lands the safety core (decision HT1, a W4 split).
+[HARNESS-TRAIN-002](HARNESS-TRAIN-002.md) owns attribution and ejection on red,
+the flake quarantine, the richer entry gate and the metrics summary.
 
-   A slice enters the queue with:
-   - its admitted tiered review;
-   - its patch identity, and the review carries over by patch identity
-     (HARNESS-FLOW-001) to every combined tree it joins;
-   - an entry receipt.
-2. **Stacking.** The train rebases the queued slices, in queue order, onto
-   `origin/main`. It keeps each slice's commits. For each member, it proves
-   the member's patch identity on its position in the stack:
-   - no upstream or earlier-member path collides with the member's paths;
-   - otherwise the member leaves the train and needs a manual rebase and new
-     reviews.
-3. **One full S3** on the combined tree, holding the S3 slot. If it is green,
-   the train fast-forwards `main` to the stack top, with per-slice commits
-   preserved, and pushes each member's branch copy by lease.
-4. **Attribution on red.** Rerun only the failing tests on single-member trees
-   (base plus that member alone), eject the culprit or culprits, and rerun the
-   remainder in full. When no single member reproduces the failure, the
-   failure belongs to an interaction: eject the latest member of the
-   interacting set and continue.
-5. **Flake policy.**
-   - A failing test is rerun once.
-   - A test that then passes is recorded as a flake in a reviewed quarantine
-     list (a tracked file with an owner, a reason and an expiry). Only a
-     reviewed quarantine entry may mask it later.
-   - Failures are never ignored silently. A quarantined failure still appears
-     in the receipt.
-6. **Solo-land flag.** A slice with a wide blast radius, such as the harness
-   itself, the profiles, build definitions or the numeric policy, declares
-   solo landing and never joins a train.
-7. **Train receipts.** A train receipt lists:
-   - every member's attestation, patch identity and position;
-   - the combined tree;
+1. **Queue and entry gate.** `train-enqueue -Profile <profile> -ReviewReport
+   <review.json>` on a clean slice branch. It requires:
+   - an admitted tiered review for the declared profile;
+   - a declared profile that builds and tests (a code member), or `docs` with
+     every path docs-eligible (a docs member);
+   - no solo path (item 5) and linear history;
+   - the entry gate: `check` for a code member, `truth` and `diff-check` for a
+     docs member.
+
+   The entry binds `(branch, head, identity, patch identity, profile)` and a
+   snapshot of the admitted attestation, reports and pre-review. The queue lives
+   in the Git common directory. `train-leave` and `train-status` manage it.
+2. **Stacking.** In the train worktree at `origin/main`, the train takes the
+   queue in order. For each member it checks the branch head, the recorded
+   identity and patch identity against Git, and the review snapshot. It
+   re-admits the review, cherry-picks the member's commits (keeping them) and
+   proves the carry-over at that position:
+   - no path changed between the member's reviewed base and the stack below it
+     (upstream or earlier members) collides with the member's paths;
+   - the member's patch identity holds relative to the stack below it.
+
+   A member failing any check is ejected with a recorded reason.
+3. **One full S3** on the combined tree, holding the S3 slot for the whole run.
+   If it is green, the train writes the train receipt and lands: each member's
+   branch copy moves to its stack commit by lease, then `main` fast-forwards to
+   the stack top, with every commit preserved. If it is red, nothing moves and
+   the queue is unchanged; the train stays blocked until a member leaves or is
+   fixed.
+4. **Composition (HT2).**
+   - The train runs the declared profile of the oldest code member.
+   - Code members declaring another profile wait for a later train.
+   - Docs members ride a train that has a code member.
+   - A docs-only queue is refused; those slices land alone with
+     `validate -Profile docs`.
+5. **Solo paths (HT3).** A slice that changes `tools/`, the profiles, the
+   validation policy, the three hashed code standards or the shared build and
+   restore definitions never joins a train. The harness refuses it at entry, in
+   the train and in the receipt.
+6. **Train receipts.** A train receipt lists:
+   - every member's position, branch, queued head, reviewed identity, patch
+     identity, stack base, commits, stack commit and tree, and admitted review;
+   - the combined tree and stack top;
    - the full S3 evidence;
-   - attributions and ejections;
-   - quarantine hits.
+   - the ejections;
+   - basic metrics: members, full runs, ejections, queue time.
 
-   `land` accepts a train receipt only for the exact stack it names.
-8. **Metrics.** Record queue time, full runs per landing, failure rate and
-   attribution cost in the train receipts and in a summary the nightly job
-   reads.
+   `land` accepts a train receipt only for the exact stack it names. It
+   re-verifies every position from Git objects.
 
 ## Out of scope
 
-- Post-merge ("accumulated") S3, which lands first and validates later. This
-  is rejected, because `main` could break.
-- Cross-clone or CI-hosted trains. The first train runs on the one machine
-  that holds the S3 slot.
+- Post-merge ("accumulated") S3. It is rejected, because it lets `main` break.
+- Cross-clone or CI-hosted trains. The first train runs on the one machine that
+  holds the S3 slot.
+- Attribution, the flake quarantine, the richer entry gate and the metrics
+  summary (HARNESS-TRAIN-002).
 
 ## Design notes
 
-- The train is one harness command (for example `train`). The queue lives in
-  the Git common directory next to the S3 slot, so worktrees of one clone
-  share it.
-- A member is identified by `(slice branch, patch identity, entry receipt)`.
-  If a member's branch moves after entry, the member leaves the queue.
-- The combined tree is validated with the harness of the stack top (the
-  HARNESS-FLOW-001 rule that the tree being landed runs its own gates).
+- `tools/harness-train.ps1` owns the train. buk.ps1 dot-sources it after
+  `harness-state.ps1`, and the function-owner guard covers all three files.
+- `Invoke-ProfileRun` (buk.ps1) is the executed part of an S3, shared by
+  `validate` and the train. `Invoke-Check` is `check`, shared with the entry
+  gate. `Get-TruthClaims` reads both sides from Git objects, so the train checks
+  each member's claims at its own stack position.
+- The train worktree is `<parent of the main checkout>/Buk-worktrees/buk-train`.
+  `train` run elsewhere prepares that worktree and hands the run to a fresh
+  harness process there (HT4), so the combined tree runs the gates of the
+  `origin/main` it lands on. Solo paths guarantee that no member changes those
+  gates.
 
 ## Acceptance
 
-Hostile self-tests:
-- a forged member (attestation or patch identity not matching its branch);
-- a member whose tree at its stack position differs from what the combined
-  tree contains;
-- a member skipped in the stack but listed in the receipt;
-- a quarantine entry masking a real, reproducible failure (refused);
-- attribution that ejects the right member for a single-member failure and
-  for an interaction;
-- red S3 never moves `main`.
+Hostile self-tests in `harness-test` (`Test-TrainFixture`):
+- enqueue refuses a solo path, a forged attestation, a profile without build and
+  tests, an ineligible docs member and a duplicate entry; the refused members
+  never reach the entry gate;
+- a docs-only queue is refused with main and the queue unchanged;
+- forged train receipts are refused: a member tree that is not its stack
+  position, a member skipped in the stack but listed, an unlisted member,
+  swapped members, a forged patch identity, a foreign reviewed tree, a profile
+  mix, a wrong combined tree and a changed review report;
+- a red S3 moves neither `main`, nor a branch copy, nor the queue;
+- a moved branch, a forged queue entry and an upstream collision are ejected,
+  while a valid member lands and a member of another profile waits;
+- `origin/main` advancing during the S3 refuses the landing and keeps the queue.
 
-An end-to-end fixture train (two fixture slices on a fixture origin, one
-combined fixture S3, landing both with commits preserved) passes in
-`harness-test`. The train itself lands solo (item 6). The lane H writer then
-records the first real train of two or more slices in the roadmap.
+An end-to-end fixture train (a docs member and two code members, one with two
+commits, on a fixture origin) runs exactly one combined fixture S3 under the
+slot and lands every commit in queue order, with the branch copies moved. The
+train itself lands solo. The first real train of two or more slices is for a
+later wave.
 
 ## Documents and ledgers to update
 
-- `development/validation-policy.md`: the train, quarantine and solo landing.
+- `development/validation-policy.md`: the merge train and solo landing.
 - `development/slice-review-policy.md`: carry-over across the stack.
+- `development/decision-log.md`: HT1–HT4.
 - `CONTEXT.md`, the `buk-slice` skill and `.claude/agents/buk-lane-writer.md`.
+- The roadmap lane H row and the slices README.

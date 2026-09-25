@@ -1022,11 +1022,13 @@ function Assert-ReviewUnchanged($Evidence, [string] $SelectedProfile, $Identity)
 }
 
 # New implemented/validated states and new evidence IDs in the capability ledgers
-# and project features, relative to the candidate base.
+# and project features of the identity's tree, relative to its base. Both sides
+# are read from Git objects, so a train can ask it for one member's position in
+# the stack (base = the stack below the member, tree = the stack with it).
 function Get-TruthClaims($Identity) {
     foreach ($path in @('status/language-capabilities.json', 'status/stdlib-capabilities.json', 'status/project-state.json')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot $path))) { continue }
-        $current = Read-Json (Join-Path $script:RepositoryRoot $path)
+        if (-not (Invoke-HarnessGit @('ls-tree', '--name-only', $Identity.treeIdentity, '--', $path)).Trim()) { continue }
+        $current = Invoke-HarnessGit @('show', "$($Identity.treeIdentity):$path") | ConvertFrom-Json -Depth 100
         $previous = $null
         try { $previous = Invoke-HarnessGit @('show', "$($Identity.baseIdentity):$path") | ConvertFrom-Json -Depth 100 } catch { }
         if ($path -like '*project-state*') {
@@ -2926,9 +2928,10 @@ function Test-HarnessState([switch] $WithCompiler) {
         Test-SliceFlowFixture $root $makeReceipt
         Test-CarryOverFixture $root $makeReceipt
         Test-DocsProfileFixture $root
+        Test-TrainFixture $root $testStep
         Test-ProfileSlotFixture $root
         if ($WithCompiler) { Test-CompilerFixture $root $originalRoot }
-        Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow, rebase carry-over and the docs profile'
+        Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow, rebase carry-over, the docs profile and the merge train'
     }
     finally {
         $script:HarnessFixture = $false

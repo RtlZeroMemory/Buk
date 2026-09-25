@@ -2,13 +2,14 @@
 # Buk repository harness: the single command entry point (`pwsh ./tools/buk.ps1 help`).
 # This file holds the commands, repository checks (doctor, truth, Markdown links,
 # architecture), workspace operations and validation-profile execution;
-# harness-state.ps1 holds identity, build, evidence, review and publication gates.
+# harness-state.ps1 holds identity, build, evidence, review and publication gates;
+# harness-train.ps1 holds the merge train.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
-        'measure', 'numeric-policy', 'linux-test', 'profile-step')]
+        'measure', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
@@ -44,6 +45,7 @@ $ErrorActionPreference = 'Stop'
 $script:RepositoryRoot = Split-Path -Parent $PSScriptRoot
 $script:SlotWaitMinutes = $WaitMinutes
 . (Join-Path $PSScriptRoot 'harness-state.ps1')
+. (Join-Path $PSScriptRoot 'harness-train.ps1')
 $script:SdkVersion = '10.0.303'
 $script:CanonicalStates = @('designed-foundation-required', 'designed-implement-later', 'ready', 'implementation-active', 'implemented', 'validated')
 $script:RequiredArchitectureIds = @(
@@ -72,6 +74,10 @@ $script:CommandHelp = @(
     @{ group = 'gates'; command = 'validate'; text = 'S3: run one profile for the reviewed candidate and write its receipt (holds the S3 slot).'; example = 'validate -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json [-WaitMinutes 240]' }
     @{ group = 'gates'; command = 'land'; text = 'Fast-forward origin/main to the validated slice branch; -Rebase first rebases with review/evidence carry-over.'; example = 'land -Receipt .buk/receipts/<profile>/<base>-<digest>.json [-Rebase [-WaitMinutes 240]]' }
     @{ group = 'gates'; command = 'publish'; text = 'Commit and push a validated candidate on local main.'; example = 'publish -Receipt <receipt.json> -Message "<outcome>"' }
+    @{ group = 'gates'; command = 'train-enqueue'; text = 'Queue this reviewed slice branch for the merge train (entry gate: check, or truth and diff-check for docs).'; example = 'train-enqueue -Profile stdlib-core -ReviewReport .buk/reviews/<id>/review.json' }
+    @{ group = 'gates'; command = 'train-leave'; text = 'Take this slice branch (or -SliceId) out of the train queue.'; example = 'train-leave [-SliceId <ID>]' }
+    @{ group = 'gates'; command = 'train-status'; text = 'Show the train queue, its members and the S3 slot.'; example = 'train-status' }
+    @{ group = 'gates'; command = 'train'; text = 'Stack the queue on origin/main, run one full S3 on the combined tree and land the stack (holds the S3 slot).'; example = 'train [-WaitMinutes 240]' }
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
     @{ group = 'gates'; command = 'locks'; text = 'Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).'; example = 'locks [-Apply]' }
     @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
@@ -370,6 +376,19 @@ function Get-DocumentLinkErrors([string] $Root = $script:RepositoryRoot) {
 # anchors, and the agent guides' machine-path check (Get-AgentDefinitionErrors).
 function Get-RepositoryTruthErrors([string] $Root = $script:RepositoryRoot) {
     return @(Get-TruthErrors $Root) + @(Get-DocumentLinkErrors $Root) + @(Get-AgentDefinitionErrors $Root | ForEach-Object { "agent definitions: $_" })
+}
+
+# Edit-loop checkpoint, not publication evidence: the S3 checks except tests, on
+# the incremental build (run test -Affected for tests). It is also the train's
+# entry gate for a code member.
+function Invoke-Check {
+    Invoke-Truth
+    Invoke-Format -Check
+    Ensure-ReleaseBuild
+    Test-Architecture
+    Invoke-LockCheck
+    Invoke-DiffCheck
+    Write-Host 'PASS check (tests are not included; run test -Affected)'
 }
 
 function Invoke-Truth {
@@ -1310,6 +1329,25 @@ function Complete-ConcurrentProfileStep($Handle) {
 
 function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { } }
 
+# The executed part of an S3 shared by validate and the train: runs the profile's
+# steps on the settled candidate $Identity, re-verifies that the candidate and the
+# toolchain did not change, and verifies the test and numeric-policy evidence.
+# The caller admits the review and holds the S3 slot when the profile needs it.
+function Invoke-ProfileRun([string] $Name, $ProfileData, $Identity) {
+    $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    $toolchain = Get-ToolchainReceipt
+    $toolchainIdentity = Get-JsonIdentity $toolchain
+    try { $results = @(Invoke-ProfileSteps @($ProfileData.rootSteps) $Name $ProfileData.numericPolicyMode) }
+    finally {
+        $script:RequireVerifiedBuild = $false
+        Assert-SameIdentity $Identity (Get-CandidateIdentity)
+        if ($toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
+    }
+    Assert-ReceiptTestEvidence $results
+    Assert-ReceiptNumericPolicyEvidence $Name $results $Identity.baseIdentity
+    return [ordered]@{ startedUtc = $startedUtc; toolchain = $toolchain; toolchainIdentity = $toolchainIdentity; results = $results }
+}
+
 # S3: admits the profile for the changed paths and the review for the (freshly
 # fetched) candidate identity, runs the profile, re-verifies identity, toolchain,
 # evidence and review, then writes the receipt that land/publish consume.
@@ -1333,17 +1371,8 @@ function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $Carri
     $slot = if (Test-ProfileNeedsS3Slot $profileData) { Enter-S3Slot (Get-S3SlotOwner) $script:SlotWaitMinutes } else { $null }
     if ($slot) { Enable-ProcessTreeKillOnExit }
     try {
-        $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
-        $toolchain = Get-ToolchainReceipt
-        $toolchainIdentity = Get-JsonIdentity $toolchain
-        try { $results = @(Invoke-ProfileSteps @($profileData.rootSteps) $Name $profileData.numericPolicyMode) }
-        finally {
-            $script:RequireVerifiedBuild = $false
-            Assert-SameIdentity $identity (Get-CandidateIdentity)
-            if ($toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
-        }
-        Assert-ReceiptTestEvidence $results
-        Assert-ReceiptNumericPolicyEvidence $Name $results $identity.baseIdentity
+        $run = Invoke-ProfileRun $Name $profileData $identity
+        $results = $run.results
         Assert-TruthEvidence $identity $review $results
         Assert-ReviewUnchanged $review $Name $reviewed
         Assert-SameIdentity $identity (Get-CandidateIdentity)
@@ -1351,8 +1380,8 @@ function Invoke-Profile([string] $Name, [string] $ReviewPath, $CarryOver, $Carri
         $receipt = [ordered]@{
             schemaVersion = $script:ReceiptSchema; result = 'passed'; profile = $Name; profileIdentity = Get-JsonIdentity $profileData
             baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
-            review = $review; toolchain = $toolchain; toolchainIdentity = $toolchainIdentity; results = $results
-            startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+            review = $review; toolchain = $run.toolchain; toolchainIdentity = $run.toolchainIdentity; results = $results
+            startedUtc = $run.startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
         }
         if ($null -ne $CarryOver) { $receipt.carryOver = $CarryOver }
         Write-HarnessJson $receiptPath $receipt
@@ -1381,12 +1410,13 @@ function Test-CommandHelp {
 
 function Get-ScriptScopeFunctionNames([Management.Automation.Language.Ast] $Ast) { foreach ($definition in Get-ScriptScopeFunctionDefinitions $Ast) { $definition.Name } }
 
-# One script-scope definition per function name across both harness files:
-# buk.ps1 defines its functions after dot-sourcing harness-state.ps1, so a
+# One script-scope definition per function name across the harness files:
+# buk.ps1 defines its functions after dot-sourcing harness-state.ps1 and
+# harness-train.ps1, so a
 # same-named function (names are case-insensitive), even one defined inside a
 # dot-sourced or pipeline script block, would silently replace an evidence gate.
 function Test-HarnessFunctionOwners([string[]] $Sources) {
-    if (-not $Sources) { $Sources = @('tools/harness-state.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) }) }
+    if (-not $Sources) { $Sources = @('tools/harness-state.ps1', 'tools/harness-train.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) }) }
     $names = foreach ($source in $Sources) { Get-ScriptScopeFunctionNames ([Management.Automation.Language.Parser]::ParseInput($source, [ref] $null, [ref] $null)) }
     $duplicates = @($names | Group-Object | Where-Object Count -GT 1 | ForEach-Object Name)
     if ($duplicates.Count -or @($names).Count -lt 100) { throw "harness functions are defined more than once (or the files were not parsed): $($duplicates -join ', ')" }
@@ -1398,7 +1428,7 @@ function Test-HarnessFunctionOwnersFixture {
     $fixture = 'function A {}; if ($true) { function B {} }; . { function C {}; . { function D {} } }; function E { function Nested {} }; & { function Invoked {} }; $stored = { function Stored {} }; 1 | ForEach-Object { function F {} }; @(1).ForEach({ function G {} }); 1 | Where-Object { function H {}; $true }'
     $names = @(Get-ScriptScopeFunctionNames ([Management.Automation.Language.Parser]::ParseInput($fixture, [ref] $null, [ref] $null)) | Sort-Object)
     if (($names -join ',') -cne 'A,B,C,D,E,F,G,H,Stored') { throw "the function-owner guard saw the wrong definitions: $($names -join ',')" }
-    $live = @('tools/harness-state.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) })
+    $live = @('tools/harness-state.ps1', 'tools/harness-train.ps1', 'tools/buk.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $_)) })
     Test-HarnessFunctionOwners $live
     foreach ($case in @(
         @('dot-sourced redefinition', '. { function Get-ReviewTier([string[]] $ChangedPaths) { return ''A'' } }'),
@@ -2183,22 +2213,24 @@ try {
             if ($Affected) { Invoke-AffectedTests -AllowFullSuite:$AllowFullSuite } else { Invoke-Tests $selection -FullSuite:$FullSuite -EvidencePath $Output }
         }
         'format' { Invoke-Format -Check:$Check }
-        'check' {
-            # Edit-loop checkpoint, not publication evidence: the S3 checks except
-            # tests, on the incremental build. Run test -Affected for tests.
-            Invoke-Truth
-            Invoke-Format -Check
-            Ensure-ReleaseBuild
-            Test-Architecture
-            Invoke-LockCheck
-            Invoke-DiffCheck
-            Write-Host 'PASS check (tests are not included; run test -Affected)'
-        }
+        'check' { Invoke-Check }
+
         'validate' {
             if (-not $Profile) { throw 'validate requires -Profile <name> -ReviewReport <review.json>' }
             $null = Invoke-Profile $Profile $ReviewReport
         }
-        'land' { Invoke-SliceLand $Receipt -Rebase:$Rebase }
+        'land' {
+            # A train receipt lands only its exact stack, from the train worktree.
+            if ($Receipt -and (Test-Path -LiteralPath $Receipt -PathType Leaf) -and (Test-Ordinal (Read-Json $Receipt).schemaVersion $script:TrainReceiptSchema)) {
+                if ($Rebase) { throw 'a train receipt cannot be rebased; run train again' }
+                Invoke-TrainLandRetry $Receipt
+            }
+            else { Invoke-SliceLand $Receipt -Rebase:$Rebase }
+        }
+        'train-enqueue' { $null = Invoke-TrainEnqueue $ReviewReport $Profile }
+        'train-leave' { Invoke-TrainLeave $SliceId }
+        'train-status' { Show-TrainStatus }
+        'train' { $null = Invoke-Train }
         'slot' { Write-Output "S3 slot $(Get-S3SlotStatus)" }
         'grants' { $null = Invoke-Grants $Manifest }
         'locks' { Invoke-LockCheck -Apply:$Apply }
