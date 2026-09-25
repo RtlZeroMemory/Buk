@@ -17,7 +17,9 @@ orchestrator session full architectural authority under the delegation rule
 of "How decisions are made", including public semantics. The authority carries
 four instructions: decide ambiguous design questions without waiting for the
 owner, choose the variant that fits Buk best, correct slice scope where
-needed, and report every decision at the end of the wave. The rule already
+needed, and report every decision at the end of the wave. It carries the same limit as every delegation: it never
+covers weakening a gate, verifier or test, claiming evidence that did not run,
+or bypassing the harness. The rule already
 names the wave-1 and wave-2 coordinators; without this record, a wave-3
 entry that fixes public semantics would read as `proposed`.
 

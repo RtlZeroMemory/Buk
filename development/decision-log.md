@@ -34,8 +34,10 @@ decision, its rationale and its implementation slice.
   Buk best, correct slice scope where needed, and report every decision at
   the end of the wave (recorded by
   [WAVE3-DELEGATION-001](../roadmap/slices/WAVE3-DELEGATION-001.md)). Entries
-  decided by that session or by its lane writers on its rulings carry the
-  status above.
+  that session decides, and entries its lane writers record on its rulings,
+  carry the status above. The delegation never covers weakening a gate,
+  verifier or test, claiming evidence that did not run, or bypassing the
+  harness.
 - A ratified decision is implemented by the slice named in its entry. Until that
   slice lands, current source and current evidence keep their existing meaning:
   "ratified design" is not "implemented".
