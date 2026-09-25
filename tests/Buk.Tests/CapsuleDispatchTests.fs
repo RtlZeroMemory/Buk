@@ -663,9 +663,9 @@ type CapsuleDispatchTests() =
                 libraries
                 consumer
                 [ "cpd-gdshape"; "cpd-gdmid"; "cpd-gdbin" ]
-                [ "cpd-gdshape", [ "Score"; "Source" ]
-                  "cpd-gdmid", [ "Cell"; "Crate"; "Run" ]
-                  "cpd-gdbin", [ "Bin" ] ]
+                [ "cpd-gdshape", true
+                  "cpd-gdmid", true
+                  "cpd-gdbin", true ]
 
         let shape = CapsuleChains.load output "cpd-gdshape" |> Helpers.get
 
@@ -710,7 +710,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Move.{Crate, Wrap}; @move_only struct Token { V: i32; } export func Main(): i32 { let flag = Wrap(true, 20); let number = Wrap(19, 1); let token = Wrap(Token { V: 2 }, 0); if not flag.V { return 1; } return flag.B + number.V + number.B + token.V.V; }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-gmove" ] [ "cpd-gmove", [ "Crate"; "Wrap" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-gmove" ] [ "cpd-gmove", true ]
         |> ignore
 
     // Unbounded instantiation (GR1) across packages: a consumer conformance member calls
@@ -730,7 +730,7 @@ type CapsuleDispatchTests() =
             "module Main; import Climb.{Climb, Grow}; struct Crate[T] { B: i32; } conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.B; } let next = n - 1; return Climb(Crate[T] { B: self.B }, next); } } export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }"
 
         let root, output =
-            CapsuleChains.assertBothPaths libraries bounded [ "cpd-grow" ] [ "cpd-grow", [ "Climb"; "Grow" ] ]
+            CapsuleChains.assertBothPaths libraries bounded [ "cpd-grow" ] [ "cpd-grow", true ]
 
         let growing =
             "module Main; import Climb.{Climb, Grow}; struct Holder[T] { V: T; } struct Crate[T] { B: i32; } conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.B; } let next = n - 1; return Climb(Crate[Holder[T]] { B: self.B }, next); } } export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }"
@@ -745,7 +745,7 @@ type CapsuleDispatchTests() =
         | Ok _ -> failwith "a growing instantiation built"
         | Error failure -> located (sprintf "%A" failure)
 
-        match CapsuleChains.sourceFree output [ "cpd-grow", [ "Climb"; "Grow" ] ] growing with
+        match CapsuleChains.sourceFree output [ "cpd-grow", true ] growing with
         | Ok _ -> failwith "a growing instantiation compiled source-free"
         | Error failure -> located (sprintf "%A" failure)
 
