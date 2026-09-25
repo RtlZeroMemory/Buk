@@ -71,9 +71,10 @@ with MIR032 at a `@move_only` instantiation. The design is decided (GC4) and
 owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
 
 A move followed by a call that returns `Never` (not `panic` or `return`)
-inside a loop now reaches MIR as MIR032 where it was a false SEM123 before;
-the cause is that MIR does not end a block at a `Never` call, which the binder
-and HIR do. It is owned by MATCH-LITERAL-JOIN-001's Never statement fix.
+inside a loop is now an internal compiler error (MIR032, use of a retired
+local) where it was a false SEM123 before; outside a loop it already was. The
+cause is that MIR does not end a block at a `Never` call statement, which the
+binder and HIR do. It is owned by [NEVER-STATEMENT-001](NEVER-STATEMENT-001.md).
 
 ## Acceptance
 

@@ -83,6 +83,38 @@ module internal TypeDisplay =
                     | KnownExtent length -> string length
                     | DependentExtent value -> spell visiting value
 
+                // A constant argument spells its value, or its recipe over constant parameters
+                // (`N + 1`); an operator without a source spelling falls back.
+                let rec constant visiting (term: ScalarConstantTerm) =
+                    let binary operator' =
+                        match operator' with
+                        | BoundAdd -> Some "+"
+                        | BoundSubtract -> Some "-"
+                        | BoundMultiply -> Some "*"
+                        | BoundDivide -> Some "/"
+                        | BoundRemainder -> Some "%"
+                        | BoundBitAnd -> Some "&"
+                        | BoundBitOr -> Some "|"
+                        | BoundBitXor -> Some "^"
+                        | BoundShiftLeft -> Some "<<"
+                        | BoundShiftRight -> Some ">>"
+                        | _ -> None
+
+                    match term.Expression with
+                    | ScalarValue(ScalarInt32 value) -> Some(string value)
+                    | ScalarValue(ScalarInt64 value) -> Some(string value)
+                    | ScalarValue(ScalarUnsigned value) -> Some(string value)
+                    | ScalarValue(ScalarBoolean value) -> Some(if value then "true" else "false")
+                    | ScalarParameter parameter -> Some(spell visiting parameter)
+                    | ScalarUnary(BoundNegate, value) ->
+                        constant visiting value |> Option.map (fun value -> "-" + value)
+                    | ScalarBinary(left, operator', right) ->
+                        match constant visiting left, binary operator', constant visiting right with
+                        | Some left, Some operator', Some right -> Some $"{left} {operator'} {right}"
+                        | _ -> None
+                    | ScalarUnary _
+                    | ScalarAssociatedConstant _ -> None
+
                 BuiltinTypes.tryIdentity facts.Builtins typeId
                 |> Option.map BuiltinTypeIdentity.name
                 |> Option.orElseWith (fun () ->
@@ -105,14 +137,8 @@ module internal TypeDisplay =
                 |> Option.orElseWith (fun () ->
                     SemanticTypeCatalog.tryCallable facts.Catalog typeId |> Option.map callable)
                 |> Option.orElseWith (fun () ->
-                    match SemanticTypeCatalog.tryConstantArgument facts.Catalog typeId with
-                    | Some { Term = { Expression = ScalarValue value } } ->
-                        match value with
-                        | ScalarInt32 value -> Some(string value)
-                        | ScalarInt64 value -> Some(string value)
-                        | ScalarUnsigned value -> Some(string value)
-                        | ScalarBoolean value -> Some(if value then "true" else "false")
-                    | _ -> None)
+                    SemanticTypeCatalog.tryConstantArgument facts.Catalog typeId
+                    |> Option.bind (fun argument -> constant visiting argument.Term))
                 |> Option.orElseWith (fun () -> facts.NominalName typeId)
                 |> Option.defaultWith fallback
 

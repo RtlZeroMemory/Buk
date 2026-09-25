@@ -754,6 +754,17 @@ type CapsuleDispatchTests() =
         | Ok _ -> failwith "a growing instantiation compiled source-free"
         | Error failure -> located (sprintf "%A" failure)
 
+        // A growing constant argument is rendered by value.
+        let growingConstant =
+            "module Main; import Climb.{Climb, Grow}; struct Arr[const N: usize] { V: i32; } conform[const N: usize] Arr[N] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.V; } let next = n - 1; return Climb(Arr[N + 1] { V: self.V }, next); } } export func Main(): i32 { return Arr[0] { V: 42 }.Up(2); }"
+
+        match CapsuleChains.sourceFree output [ "cpd-grow", true ] growingConstant with
+        | Ok _ -> failwith "a growing constant instantiation compiled source-free"
+        | Error failure ->
+            let text = sprintf "%A" failure
+            Assert.Contains("SEM385", text)
+            Assert.Matches(@"\[\d+\] after \[\d+\]", text)
+
         ignore root
 
     // A memoized instantiation is not growth: the consumer calls a library conformance
