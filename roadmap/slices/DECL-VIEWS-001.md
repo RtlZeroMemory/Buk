@@ -85,7 +85,7 @@ representation causes no API churn (SB11 phase 1).
 - Numeric-policy session imports are recorded before and after (SB15). If the
   slice would take the session above 85% of the import limit, it stops and
   waits for the capacity rule's prerequisites (CAPSULE-PRIVATE-DISPATCH-001 and
-  the import-once part of COMPILER-CACHE-001).
+  IMPORT-ONCE-001, landed).
 
 ## Tests
 

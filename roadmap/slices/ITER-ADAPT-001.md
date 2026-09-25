@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | OPAQUE-RESULT-001 (opaque adapter results), ERROR-COMPOSE-001 (failure sets); overrides of Iterator generic defaults need IFACE-GENERIC-DEFAULT-001; CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15) (cross-lane, see the roadmap table) |
+| Depends on | OPAQUE-RESULT-001 (opaque adapter results), ERROR-COMPOSE-001 (failure sets); overrides of Iterator generic defaults need IFACE-GENERIC-DEFAULT-001; CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15) (cross-lane, see the roadmap table) |
 | Unblocks | FLAGSHIP-001, idiomatic data processing, CORE-GENERATOR-001's adapter migration |
 | Decisions | IT6, IT9, IT10, IT1–IT5, P2, P5 |
 | Profile | stdlib-core |

@@ -1,24 +1,36 @@
 // What this file is:
 // ProjectionBundle is the sole authenticated BKI admission boundary.
 // What it does:
-// Exposes parsed/authenticated/public/capsule transitions and exact checked definition selection.
+// Exposes image/parsed/authenticated/admitted/public/capsule transitions and exact checked definition selection.
 // Why and how:
 // Opaque representations prevent callers and pure verification workers from constructing accepted provenance.
+// An admission is immutable and keyed by every input it reads, so one may back several consumers;
+// each consumer holds its own VerifiedBundle handle and observation set.
 namespace Buk.Semantics
 
 open Buk.Base
 
+type BundleImage
 type ParsedBundle
 type AuthenticatedBundle
+type AdmissionInputs
+type AdmittedBundle
 type VerifiedBundle
 type VerifiedGenericCapsule
 type SelectedGenericDefinition
 
 module internal ProjectionBundle =
     val emit: ProjectionSigner -> string -> ProjectionInput -> Result<ContentHash, BkiError>
+    val readImage: string -> Result<BundleImage, BkiError>
+    val imageLength: BundleImage -> int64
     val openBundle: string -> Result<ParsedBundle, BkiError>
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>
+    val admission: VerifiedBundle -> AdmittedBundle
+    val consume: AdmittedBundle -> VerifiedBundle
+    val admissionInputs: ProjectionTrust -> StableKey -> string -> BundleImage -> AdmissionInputs
+    val admissionIdentity: AdmissionInputs -> ContentHash
+    val admit: AdmissionInputs -> Result<AdmittedBundle, BkiError>
     val declarations: VerifiedBundle -> DeclarationContract list
     val opaqueRepresentations: VerifiedBundle -> DeclarationContract list
     val typeApplications: VerifiedBundle -> TypeApplicationContract list

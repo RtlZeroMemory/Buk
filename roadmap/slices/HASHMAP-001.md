@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | RAWSTORAGE-001, HASH-001, DERIVE-001; CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15; cross-lane, see the roadmap table) |
+| Depends on | RAWSTORAGE-001, HASH-001, DERIVE-001; CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15; cross-lane, see the roadmap table) |
 | Unblocks | FLAGSHIP-001 aggregation, JSON objects, symbol tables |
 | Decisions | P2, P5, SB11, SB15 |
 | Profile | stdlib-core |

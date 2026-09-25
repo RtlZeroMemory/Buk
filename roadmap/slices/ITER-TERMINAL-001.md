@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | ERROR-COMPOSE-001 (failure sets); DECL-VIEWS-001 (`Sort`, `SortBy` and `BinarySearch` are Span methods declared in Kernel); CAPSULE-PRIVATE-DISPATCH-001 and the import-once part of COMPILER-CACHE-001 (capacity rule, SB15). The cross-lane items are in the roadmap table. |
+| Depends on | ERROR-COMPOSE-001 (failure sets); DECL-VIEWS-001 (`Sort`, `SortBy` and `BinarySearch` are Span methods declared in Kernel); CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15). The cross-lane items are in the roadmap table. |
 | Unblocks | idiomatic aggregation in FLAGSHIP-001 |
 | Decisions | IT7, IT10, IT9, IT1–IT5, D2, P2, P5, SB1, SB15 |
 | Profile | stdlib-core |

@@ -7,7 +7,10 @@
 // dependency cache whose evaluations must be serialized by its caller. Measurement spans
 // reuse that same owner so phase timing cannot invent a second query graph or change keys.
 // Request-work traces are captured and replayed by the same owner, so a product reused
-// across requests charges the same budgets as recomputing it.
+// across requests charges the same budgets as recomputing it. A distinct charge counts at
+// most once per request under its identity, both when made and when replayed, so work that
+// one request performs once (one admission of an imported bundle) is charged once however
+// many consumers or replayed traces name it.
 
 namespace Buk.Semantics
 
@@ -89,12 +92,15 @@ type PhaseRecord =
 // WorkCharge is one ordered run of request-work charges observed by CaptureWork.
 // Consecutive unit charges (CheckWork) of one limit coalesce into a run whose Amount
 // equals its Calls; any other charge stays a single call. Keeping order and unit runs
-// lets ReplayWork latch the same first capacity crossing a recomputation would.
+// lets ReplayWork latch the same first capacity crossing a recomputation would. Distinct
+// names a charge made through ChargeDistinctWork: it is always recorded, and it accumulates
+// only the first time its limit and identity occur in a request.
 type WorkCharge =
     { Limit: string
       Maximum: int
       Amount: int64
-      Calls: int64 }
+      Calls: int64
+      Distinct: string option }
 
 // An active CaptureWork trace. The open unit run is kept in mutable fields so the
 // hot CheckWork path extends it without allocating; it is flushed into Charges before
@@ -273,8 +279,11 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let spanStack = ResizeArray<MeasurementSpan>()
     // Active CaptureWork traces, innermost last. They live only for their compute call.
     let workCaptures = ResizeArray<WorkCapture>()
+    // Limit and identity of every distinct charge accumulated in the current request.
+    let distinctWork = HashSet<struct (string * string)>()
 
-    let isUnitRun (charge: WorkCharge) = charge.Amount = charge.Calls
+    let isUnitRun (charge: WorkCharge) =
+        charge.Distinct.IsNone && charge.Amount = charge.Calls
 
     let flushRun (capture: WorkCapture) =
         if capture.RunCalls > 0L then
@@ -282,16 +291,17 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                 { Limit = capture.RunLimit
                   Maximum = capture.RunMaximum
                   Amount = capture.RunCalls
-                  Calls = capture.RunCalls }
+                  Calls = capture.RunCalls
+                  Distinct = None }
 
             capture.RunCalls <- 0L
 
     // Every active capture observes the charge, so an outer trace also contains work
     // charged or replayed inside a nested capture. A unit run (Amount = Calls) extends
     // the open run of the same limit; a replayed run is recorded with its original shape.
-    let recordWork limit maximum amount calls =
+    let recordWork limit maximum amount calls distinct =
         for capture in workCaptures do
-            if amount = calls then
+            if Option.isNone distinct && amount = calls then
                 if
                     not (
                         capture.RunCalls > 0L
@@ -311,7 +321,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                     { Limit = limit
                       Maximum = maximum
                       Amount = amount
-                      Calls = calls }
+                      Calls = calls
+                      Distinct = distinct }
 
     let emptyTiming record : QueryRecord =
         { record with
@@ -554,8 +565,29 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         if amount < 0L then
             invalidArg (nameof amount) "stage work cannot be negative"
 
-        recordWork limit maximum amount 1L
+        recordWork limit maximum amount 1L None
         this.AccumulateWork(limit, maximum, amount)
+
+    // A repeated distinct charge adds nothing; it still reports a capacity crossing already
+    // latched in this request, exactly as an ordinary zero-amount charge would.
+    member private this.AccumulateDistinctWork(limit, maximum, identity: string, amount: int64) =
+        if distinctWork.Add(struct (limit, identity)) then
+            this.AccumulateWork(limit, maximum, amount)
+        else
+            this.AccumulateWork(limit, maximum, 0L)
+
+    /// Charges amount to limit at most once per request for identity. Every call is recorded
+    /// by active CaptureWork traces, so a replayed trace charges the identity exactly when the
+    /// replaying request has not yet charged it, whichever request first produced the trace.
+    member this.ChargeDistinctWork(limit, maximum, identity: string, amount: int64) =
+        if stack.Count = 0 then
+            invalidOp "stage work must be charged during query evaluation"
+
+        if amount < 0L then
+            invalidArg (nameof amount) "stage work cannot be negative"
+
+        recordWork limit maximum amount 1L (Some identity)
+        this.AccumulateDistinctWork(limit, maximum, identity, amount)
 
     /// Runs compute while recording, in order, the request work it charges to this executor.
     /// The trace is returned only when compute returns; exceptions discard it.
@@ -592,19 +624,24 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             (fun state charge ->
                 state
                 |> Result.bind (fun () ->
-                    let amount =
-                        if isUnitRun charge then
-                            let previous =
-                                match requestWork.TryGetValue charge.Limit with
-                                | true, value -> value
-                                | false, _ -> 0L
+                    recordWork charge.Limit charge.Maximum charge.Amount charge.Calls charge.Distinct
 
-                            min charge.Amount (max 1L (int64 charge.Maximum - previous + 1L))
-                        else
-                            charge.Amount
+                    match charge.Distinct with
+                    | Some identity ->
+                        this.AccumulateDistinctWork(charge.Limit, charge.Maximum, identity, charge.Amount)
+                    | None ->
+                        let amount =
+                            if isUnitRun charge then
+                                let previous =
+                                    match requestWork.TryGetValue charge.Limit with
+                                    | true, value -> value
+                                    | false, _ -> 0L
 
-                    recordWork charge.Limit charge.Maximum charge.Amount charge.Calls
-                    this.AccumulateWork(charge.Limit, charge.Maximum, amount)))
+                                min charge.Amount (max 1L (int64 charge.Maximum - previous + 1L))
+                            else
+                                charge.Amount
+
+                        this.AccumulateWork(charge.Limit, charge.Maximum, amount)))
             (Ok())
 
     member this.CheckWork(cancellation: CancellationToken, limit, maximum) =
@@ -653,6 +690,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         requestEvaluations <- 0L
         lastCapacity <- None
         requestWork.Clear()
+        distinctWork.Clear()
 
     member _.Statistics() =
         { Evaluations = evaluations

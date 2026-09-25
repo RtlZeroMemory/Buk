@@ -1,9 +1,12 @@
 // What this file is:
 // ProjectionBundle owns archive authentication and admitted import handles.
 // What it does:
-// Loads bounded sections, authenticates package/cohort references and admits selected executable definitions.
+// Reads one bounded archive image, loads its sections, authenticates package/cohort references and admits
+// selected executable definitions.
 // Why and how:
-// Only this implementation constructs opaque handles. Lazy section observations are not proof, and every load rechecks its content hash.
+// Only this implementation constructs opaque handles. Lazy section observations are not proof, and every load rechecks
+// its content hash. Sections are read from the private image admitted at open, never from the file again, so an
+// admission is immutable and may back several consumers, each with its own VerifiedBundle observation set.
 namespace Buk.Semantics
 
 open System
@@ -23,29 +26,56 @@ type private SectionEntry =
       Length: int
       Hash: ContentHash }
 
+// The archive bytes a bundle was opened from and their validated section directory.
+// The image is a private copy that is never written after opening, so every later section
+// read observes exactly the bytes whose directory and manifest were checked.
 type private BundleDirectory =
-    { ArchivePath: string
-      Entries: Map<string, SectionEntry>
-      Loaded: HashSet<string> }
+    { Image: byte array
+      Entries: Map<string, SectionEntry> }
+
+// One archive image read from disk, with the content identity of its exact bytes.
+type BundleImage =
+    private
+        { Bytes: byte array
+          Identity: ContentHash }
+
+// Everything admission reads besides the running compiler build. admit and admissionIdentity
+// both take this one value, so the shared-admission key cannot omit an input admission uses.
+type AdmissionInputs =
+    private
+        { Image: BundleImage
+          Trust: ProjectionTrust
+          Package: StableKey
+          Cohort: string }
 
 type ParsedBundle =
     private
-        { ArchivePath: string
-          Entries: Map<string, SectionEntry>
+        { Directory: BundleDirectory
           Manifest: BundleManifest
           Loaded: HashSet<string> }
 
 type AuthenticatedBundle = private AuthenticatedBundle of ParsedBundle
 
-type VerifiedBundle =
+// The immutable result of authenticating and verifying one image. It holds no per-consumer
+// state, so one admission may back several consumers; AdmissionSections records the sections
+// verification observed and seeds each consumer's own observation set.
+type AdmittedBundle =
     private
-        { Parsed: ParsedBundle
+        { Directory: BundleDirectory
           Manifest: BundleManifest
           Declarations: DeclarationContract list
           OpaqueRepresentations: DeclarationContract list
           TypeApplications: TypeApplicationContract list
           FixedArrays: FixedArrayContract list
-          Conformances: ConformanceContract list }
+          Conformances: ConformanceContract list
+          AdmissionSections: string list }
+
+// One consumer's handle on an admission. Loaded is this consumer's own record of the sections
+// it observed; it is never shared with another consumer of the same admission.
+type VerifiedBundle =
+    private
+        { Admitted: AdmittedBundle
+          Loaded: HashSet<string> }
 
 // These handles retain the admitted graph and its original public/reference association.
 type VerifiedGenericCapsule =
@@ -79,36 +109,33 @@ module internal ProjectionBundle =
 
         bytes
 
-    let private loadDirectorySection (parsed: BundleDirectory) (name: string) =
-        match Map.tryFind name parsed.Entries with
+    // Section reads slice the immutable image; the directory already proved every entry lies
+    // inside it. Each read still rechecks the section's content hash.
+    let private sectionBytes (directory: BundleDirectory) (entry: SectionEntry) =
+        Array.sub directory.Image (int entry.Offset) entry.Length
+
+    let private loadDirectorySection (directory: BundleDirectory) (loaded: HashSet<string>) (name: string) =
+        match Map.tryFind name directory.Entries with
         | None -> Error(MissingSection name)
         | Some entry ->
-            try
-                use stream =
-                    new FileStream(parsed.ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+            let bytes = sectionBytes directory entry
 
-                stream.Position <- entry.Offset
-                let bytes = readExact stream entry.Length
-
-                if ContentHash.ofBytes bytes <> entry.Hash then
-                    Error(HashMismatch $"BKI301 section '{name}' hash mismatch")
-                else
-                    parsed.Loaded.Add name |> ignore
-                    Ok bytes
-            with :? IOException as problem ->
-                Error(Malformed $"BKI125 {problem.Message}")
+            if ContentHash.ofBytes bytes <> entry.Hash then
+                Error(HashMismatch $"BKI301 section '{name}' hash mismatch")
+            else
+                loaded.Add name |> ignore
+                Ok bytes
 
     let private loadSection (parsed: ParsedBundle) name =
-        loadDirectorySection
-            { ArchivePath = parsed.ArchivePath
-              Entries = parsed.Entries
-              Loaded = parsed.Loaded }
-            name
+        loadDirectorySection parsed.Directory parsed.Loaded name
 
-    let private loadGenericSection parsed hash =
+    let private loadVerifiedSection (verified: VerifiedBundle) name =
+        loadDirectorySection verified.Admitted.Directory verified.Loaded name
+
+    let private loadGenericSection load hash =
         let name = $"generics/{ContentHash.value hash}"
 
-        loadSection parsed name
+        load name
         |> Result.bind (fun bytes ->
             if ContentHash.ofBytes bytes <> hash then
                 Error(HashMismatch $"BKI304 generic capsule identity mismatch for '{name}'")
@@ -117,27 +144,19 @@ module internal ProjectionBundle =
 
     // Observing application keys does not admit the capsule. loadGeneric still
     // rechecks the hash and decodes private recipes.
-    let private peekGenericApplicationKeys parsed hash =
+    let private peekGenericApplicationKeys (parsed: ParsedBundle) hash =
         let name = $"generics/{ContentHash.value hash}"
 
-        match Map.tryFind name parsed.Entries with
+        match Map.tryFind name parsed.Directory.Entries with
         | None -> Error(MissingSection name)
         | Some entry ->
-            try
-                use stream =
-                    new FileStream(parsed.ArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+            let bytes = sectionBytes parsed.Directory entry
+            let identity = ContentHash.ofBytes bytes
 
-                stream.Position <- entry.Offset
-                let bytes = readExact stream entry.Length
-
-                let identity = ContentHash.ofBytes bytes
-
-                if identity <> entry.Hash || identity <> hash then
-                    Error(HashMismatch $"BKI304 generic capsule identity mismatch for '{name}'")
-                else
-                    decodeGenericApplicationKeys bytes
-            with :? IOException as problem ->
-                Error(Malformed $"BKI125 {problem.Message}")
+            if identity <> entry.Hash || identity <> hash then
+                Error(HashMismatch $"BKI304 generic capsule identity mismatch for '{name}'")
+            else
+                decodeGenericApplicationKeys bytes
 
     let private conformanceApplicationKeys
         load
@@ -381,7 +400,10 @@ module internal ProjectionBundle =
             writeArchive path (("manifest", manifest) :: payloads)
             |> Result.map (fun () -> publicContract)
 
-    let openBundle (path: string) =
+    // Reads one archive into a private image in a single bounded read. A file that is missing,
+    // oversized or changes length while it is read is rejected; the image and its identity are
+    // then the only bytes any later step of this bundle's admission observes.
+    let readImage (path: string) =
         try
             let info = FileInfo path
 
@@ -393,89 +415,115 @@ module internal ProjectionBundle =
                 use stream =
                     new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read)
 
-                if readExact stream magic.Length <> magic then
-                    Error(Malformed "BKI128 invalid bundle magic")
+                if not stream.CanSeek then
+                    Error(Malformed "BKI125 bundle is not a regular file")
+                elif stream.Length > maxArchiveBytes then
+                    Error(Malformed "BKI127 bundle exceeds size limit")
                 else
-                    let count = BinaryPrimitives.ReadInt32LittleEndian(readExact stream 4)
+                    let bytes = readExact stream (int stream.Length)
 
-                    if count < 1 || count > maxSections then
-                        Error(Malformed "BKI129 invalid section count")
+                    if stream.ReadByte() <> -1 then
+                        Error(Malformed "BKI134 bundle changed length while it was read")
                     else
-                        let entries = ResizeArray<SectionEntry>()
+                        Ok
+                            { Bytes = bytes
+                              Identity = ContentHash.ofBytes bytes }
+        with
+        | :? EndOfStreamException -> Error(Malformed "BKI134 truncated bundle")
+        | :? IOException as problem -> Error(Malformed $"BKI125 {problem.Message}")
+        | :? UnauthorizedAccessException as problem -> Error(Malformed $"BKI125 {problem.Message}")
 
-                        for _ in 1..count do
-                            let nameLength = int (BinaryPrimitives.ReadUInt16LittleEndian(readExact stream 2))
+    let imageLength (image: BundleImage) = int64 image.Bytes.Length
 
-                            if nameLength < 1 || nameLength > 240 then
-                                raise (InvalidDataException "BKI130 invalid section name length")
+    let openImage (image: BundleImage) =
+        try
+            let length = int64 image.Bytes.Length
+            use stream = new MemoryStream(image.Bytes, false)
 
-                            let name = utf8.GetString(readExact stream nameLength)
-                            let offset = BinaryPrimitives.ReadInt64LittleEndian(readExact stream 8)
-                            let length = BinaryPrimitives.ReadInt32LittleEndian(readExact stream 4)
-                            let hashText = utf8.GetString(readExact stream 64)
+            if readExact stream magic.Length <> magic then
+                Error(Malformed "BKI128 invalid bundle magic")
+            else
+                let count = BinaryPrimitives.ReadInt32LittleEndian(readExact stream 4)
 
-                            match contentHash hashText with
-                            | Error _ -> raise (InvalidDataException "BKI131 invalid directory hash")
-                            | Ok hash ->
-                                entries.Add
-                                    { Name = name
-                                      Offset = offset
-                                      Length = length
-                                      Hash = hash }
+                if count < 1 || count > maxSections then
+                    Error(Malformed "BKI129 invalid section count")
+                else
+                    let entries = ResizeArray<SectionEntry>()
 
-                        let payloadStart = stream.Position
-                        let ordered = entries |> Seq.toList
+                    for _ in 1..count do
+                        let nameLength = int (BinaryPrimitives.ReadUInt16LittleEndian(readExact stream 2))
 
-                        if
-                            ordered |> List.map _.Name
-                            <> (ordered
-                                |> List.map _.Name
-                                |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)))
-                            || ordered |> List.distinctBy _.Name |> List.length <> ordered.Length
-                            || ordered
-                               |> List.exists (fun entry ->
-                                   not (validateSectionName entry.Name)
-                                   || entry.Length < 0
-                                   || entry.Length > maxSectionBytes)
-                        then
-                            Error(Malformed "BKI132 noncanonical or invalid directory")
+                        if nameLength < 1 || nameLength > 240 then
+                            raise (InvalidDataException "BKI130 invalid section name length")
+
+                        let name = utf8.GetString(readExact stream nameLength)
+                        let offset = BinaryPrimitives.ReadInt64LittleEndian(readExact stream 8)
+                        let length = BinaryPrimitives.ReadInt32LittleEndian(readExact stream 4)
+                        let hashText = utf8.GetString(readExact stream 64)
+
+                        match contentHash hashText with
+                        | Error _ -> raise (InvalidDataException "BKI131 invalid directory hash")
+                        | Ok hash ->
+                            entries.Add
+                                { Name = name
+                                  Offset = offset
+                                  Length = length
+                                  Hash = hash }
+
+                    let payloadStart = stream.Position
+                    let ordered = entries |> Seq.toList
+
+                    if
+                        ordered |> List.map _.Name
+                        <> (ordered
+                            |> List.map _.Name
+                            |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)))
+                        || ordered |> List.distinctBy _.Name |> List.length <> ordered.Length
+                        || ordered
+                           |> List.exists (fun entry ->
+                               not (validateSectionName entry.Name)
+                               || entry.Length < 0
+                               || entry.Length > maxSectionBytes)
+                    then
+                        Error(Malformed "BKI132 noncanonical or invalid directory")
+                    else
+                        let mutable expectedOffset = payloadStart
+                        let mutable valid = true
+
+                        for entry in ordered do
+                            valid <- valid && entry.Offset = expectedOffset
+                            expectedOffset <- expectedOffset + int64 entry.Length
+
+                        if not valid || expectedOffset <> length then
+                            Error(Malformed "BKI133 overlapping, gapped, or truncated sections")
                         else
-                            let mutable expectedOffset = payloadStart
-                            let mutable valid = true
+                            let directory: BundleDirectory =
+                                { Image = image.Bytes
+                                  Entries = ordered |> List.map (fun entry -> entry.Name, entry) |> Map.ofList }
 
-                            for entry in ordered do
-                                valid <- valid && entry.Offset = expectedOffset
-                                expectedOffset <- expectedOffset + int64 entry.Length
+                            let loaded = HashSet<string>(StringComparer.Ordinal)
 
-                            if not valid || expectedOffset <> info.Length then
-                                Error(Malformed "BKI133 overlapping, gapped, or truncated sections")
-                            else
-                                let directory: BundleDirectory =
-                                    { ArchivePath = info.FullName
-                                      Entries = ordered |> List.map (fun entry -> entry.Name, entry) |> Map.ofList
-                                      Loaded = HashSet<string>(StringComparer.Ordinal) }
+                            loadDirectorySection directory loaded "manifest"
+                            |> Result.bind decodeManifest
+                            |> Result.bind (fun manifest ->
+                                let directoryRefs =
+                                    ordered
+                                    |> List.filter (fun entry -> entry.Name <> "manifest")
+                                    |> List.map (fun entry -> entry.Name, entry.Hash)
 
-                                loadDirectorySection directory "manifest"
-                                |> Result.bind decodeManifest
-                                |> Result.bind (fun manifest ->
-                                    let directoryRefs =
-                                        ordered
-                                        |> List.filter (fun entry -> entry.Name <> "manifest")
-                                        |> List.map (fun entry -> entry.Name, entry.Hash)
-
-                                    if manifest.Sections <> directoryRefs then
-                                        Error(HashMismatch "BKI302 manifest/directory references differ")
-                                    else
-                                        Ok
-                                            { ArchivePath = directory.ArchivePath
-                                              Entries = directory.Entries
-                                              Loaded = directory.Loaded
-                                              Manifest = manifest })
+                                if manifest.Sections <> directoryRefs then
+                                    Error(HashMismatch "BKI302 manifest/directory references differ")
+                                else
+                                    Ok
+                                        { Directory = directory
+                                          Manifest = manifest
+                                          Loaded = loaded })
         with
         | :? DecoderFallbackException -> Error(Malformed "BKI104 invalid UTF-8")
         | :? EndOfStreamException -> Error(Malformed "BKI134 truncated bundle")
         | :? InvalidDataException as problem -> Error(Malformed problem.Message)
-        | :? IOException as problem -> Error(Malformed $"BKI125 {problem.Message}")
+
+    let openBundle (path: string) = readImage path |> Result.bind openImage
 
     let authenticate
         (trust: ProjectionTrust)
@@ -622,7 +670,7 @@ module internal ProjectionBundle =
                                                 $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
                                         )
                                     | None ->
-                                        parsed.Entries.Keys
+                                        parsed.Directory.Entries.Keys
                                         |> Seq.choose (fun name ->
                                             if name.StartsWith("generics/", StringComparison.Ordinal) then
                                                 name.Substring("generics/".Length) |> ContentHash.tryParse
@@ -638,7 +686,7 @@ module internal ProjectionBundle =
                                         |> Result.map Set.ofList
                                         |> Result.bind (fun knownApplications ->
                                             conformanceApplicationKeys
-                                                (loadGenericSection parsed)
+                                                (loadGenericSection (loadSection parsed))
                                                 declarations
                                                 conformances
                                                 knownApplications)
@@ -666,10 +714,10 @@ module internal ProjectionBundle =
                                                             else
                                                                 Ok { Hash = hash; Descriptor = descriptor }))
                                                     (fun hash ->
-                                                        parsed.Entries.ContainsKey
+                                                        parsed.Directory.Entries.ContainsKey
                                                             $"relations/{ContentHash.value hash}")
                                                     (fun hash ->
-                                                        parsed.Entries.ContainsKey
+                                                        parsed.Directory.Entries.ContainsKey
                                                             $"generics/{ContentHash.value hash}")
                                                     Set.empty
                                                     applications
@@ -694,7 +742,7 @@ module internal ProjectionBundle =
                                     |> List.distinct
                                     |> List.tryFind (fun relationHash ->
                                         not (
-                                            parsed.Entries.ContainsKey
+                                            parsed.Directory.Entries.ContainsKey
                                                 $"relations/{ContentHash.value relationHash}"
                                         ))
 
@@ -754,26 +802,71 @@ module internal ProjectionBundle =
                                             )
                                         else
                                             Ok
-                                                { Parsed = parsed
-                                                  Manifest = parsed.Manifest
-                                                  Declarations = declarations
-                                                  OpaqueRepresentations = representations
-                                                  TypeApplications = typeApplications
-                                                  FixedArrays = fixedArrays
-                                                  Conformances = conformances }))))))
+                                                { Admitted =
+                                                    { Directory = parsed.Directory
+                                                      Manifest = parsed.Manifest
+                                                      Declarations = declarations
+                                                      OpaqueRepresentations = representations
+                                                      TypeApplications = typeApplications
+                                                      FixedArrays = fixedArrays
+                                                      Conformances = conformances
+                                                      AdmissionSections = parsed.Loaded |> Seq.sort |> Seq.toList }
+                                                  Loaded = parsed.Loaded }))))))
 
-    let declarations (verified: VerifiedBundle) = verified.Declarations
-    let opaqueRepresentations (verified: VerifiedBundle) = verified.OpaqueRepresentations
-    let typeApplications (verified: VerifiedBundle) = verified.TypeApplications
-    let fixedArrays (verified: VerifiedBundle) = verified.FixedArrays
-    let conformances (verified: VerifiedBundle) = verified.Conformances
-    let publicContract (verified: VerifiedBundle) = verified.Manifest.PublicContract
+    /// The immutable admission behind a consumer handle.
+    let admission (verified: VerifiedBundle) = verified.Admitted
+
+    /// A new consumer handle on an admission. Its observation set starts from the sections
+    /// verification observed and records only this consumer's later reads.
+    let consume (admitted: AdmittedBundle) =
+        { Admitted = admitted
+          Loaded = HashSet<string>(admitted.AdmissionSections, StringComparer.Ordinal) }
+
+    /// The complete input of one admission.
+    let admissionInputs trust package cohort image =
+        { Image = image
+          Trust = trust
+          Package = package
+          Cohort = cohort }
+
+    /// Content identity of one admission's inputs. It hashes every AdmissionInputs field, and
+    /// admit reads nothing but those fields, so an input admission comes to read must become
+    /// a field and therefore part of this identity.
+    let admissionIdentity (inputs: AdmissionInputs) =
+        let text = StringBuilder()
+
+        for field in
+            [ "buk.bki-admission.v1"
+              ContentHash.value inputs.Image.Identity
+              ContentHash.value inputs.Trust.Authority
+              ContentHash.value (ContentHash.ofBytes inputs.Trust.PublicKey)
+              StableKey.value inputs.Package
+              inputs.Cohort ] do
+            text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
+
+        ContentHash.ofString (text.ToString())
+
+    /// Opens, authenticates and verifies one image, returning the shareable admission.
+    let admit (inputs: AdmissionInputs) =
+        openImage inputs.Image
+        |> Result.bind (authenticate inputs.Trust inputs.Package inputs.Cohort)
+        |> Result.bind verify
+        |> Result.map admission
+
+    let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
+    let opaqueRepresentations (verified: VerifiedBundle) = verified.Admitted.OpaqueRepresentations
+    let typeApplications (verified: VerifiedBundle) = verified.Admitted.TypeApplications
+    let fixedArrays (verified: VerifiedBundle) = verified.Admitted.FixedArrays
+    let conformances (verified: VerifiedBundle) = verified.Admitted.Conformances
+
+    let publicContract (verified: VerifiedBundle) =
+        verified.Admitted.Manifest.PublicContract
 
     let loadedSections (verified: VerifiedBundle) =
-        verified.Parsed.Loaded |> Seq.sort |> Seq.toList
+        verified.Loaded |> Seq.sort |> Seq.toList
 
     let targetHashes (verified: VerifiedBundle) =
-        verified.Parsed.Entries
+        verified.Admitted.Directory.Entries
         |> Map.keys
         |> Seq.choose (fun name ->
             if name.StartsWith("targets/", StringComparison.Ordinal) then
@@ -784,19 +877,20 @@ module internal ProjectionBundle =
         |> Seq.toList
 
     let findDeclaration (key: StableKey) (verified: VerifiedBundle) =
-        verified.Declarations |> List.tryFind (fun value -> value.DeclarationKey = key)
+        verified.Admitted.Declarations
+        |> List.tryFind (fun value -> value.DeclarationKey = key)
 
     let relationSectionBytes (hash: ContentHash) (verified: VerifiedBundle) =
         let name = $"relations/{ContentHash.value hash}"
 
-        match Map.tryFind name verified.Parsed.Entries with
+        match Map.tryFind name verified.Admitted.Directory.Entries with
         | Some entry -> Ok entry.Length
         | None -> Error(MissingSection name)
 
     let loadRelation (hash: ContentHash) (verified: VerifiedBundle) =
         let name = $"relations/{ContentHash.value hash}"
 
-        loadSection verified.Parsed name
+        loadVerifiedSection verified name
         |> Result.bind decodeRelation
         |> Result.bind (fun descriptor ->
             let actual =
@@ -808,16 +902,16 @@ module internal ProjectionBundle =
                 Ok { Hash = hash; Descriptor = descriptor })
 
     let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
-        loadGenericSection verified.Parsed hash
+        loadGenericSection (loadVerifiedSection verified) hash
         |> Result.bind (
             ProjectionGenericVerify.verifyCapsule
-                verified.Manifest.Package
-                verified.Manifest.Cohort
-                (semanticDeclarations verified.Declarations verified.OpaqueRepresentations)
-                verified.TypeApplications
-                verified.FixedArrays
-                verified.Conformances
-                (fun generic -> verified.Parsed.Entries.ContainsKey $"generics/{ContentHash.value generic}")
+                verified.Admitted.Manifest.Package
+                verified.Admitted.Manifest.Cohort
+                (semanticDeclarations verified.Admitted.Declarations verified.Admitted.OpaqueRepresentations)
+                verified.Admitted.TypeApplications
+                verified.Admitted.FixedArrays
+                verified.Admitted.Conformances
+                (fun generic -> verified.Admitted.Directory.Entries.ContainsKey $"generics/{ContentHash.value generic}")
                 (fun relation -> loadRelation relation verified)
                 hash
                 expectedCohort
@@ -847,7 +941,7 @@ module internal ProjectionBundle =
         let suffix = "/" + ContentHash.value hash
 
         let matches =
-            verified.Parsed.Entries
+            verified.Admitted.Directory.Entries
             |> Map.keys
             |> Seq.filter (fun name ->
                 name.StartsWith("targets/", StringComparison.Ordinal)
@@ -856,7 +950,7 @@ module internal ProjectionBundle =
 
         match matches with
         | [ name ] ->
-            loadSection verified.Parsed name
+            loadVerifiedSection verified name
             |> Result.bind (fun bytes ->
                 if ContentHash.ofBytes bytes <> hash then
                     Error(HashMismatch $"BKI305 target overlay identity mismatch for '{name}'")
@@ -864,10 +958,16 @@ module internal ProjectionBundle =
                     decodeTarget hash bytes)
             |> Result.bind (fun overlay ->
                 let realizedArrays =
-                    realizedFixedArrayKeys verified.Declarations verified.TypeApplications verified.FixedArrays
+                    realizedFixedArrayKeys
+                        verified.Admitted.Declarations
+                        verified.Admitted.TypeApplications
+                        verified.Admitted.FixedArrays
 
                 let targetTypes =
-                    tryPublicAbiTypeKeys verified.Declarations verified.TypeApplications verified.FixedArrays
+                    tryPublicAbiTypeKeys
+                        verified.Admitted.Declarations
+                        verified.Admitted.TypeApplications
+                        verified.Admitted.FixedArrays
 
                 if overlay.Triple <> triple then
                     Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
@@ -882,7 +982,7 @@ module internal ProjectionBundle =
                         elif
                             not (
                                 validFixedArrayLayouts
-                                    (verified.FixedArrays
+                                    (verified.Admitted.FixedArrays
                                      |> List.filter (fun array -> realizedArrays.Contains array.TypeKey))
                                     overlay
                             )
@@ -896,7 +996,7 @@ module internal ProjectionBundle =
     let loadTooling (hash: ContentHash) (verified: VerifiedBundle) =
         let name = $"tooling/{ContentHash.value hash}"
 
-        loadSection verified.Parsed name
+        loadVerifiedSection verified name
         |> Result.bind (fun bytes ->
             if ContentHash.ofBytes bytes <> hash then
                 Error(HashMismatch $"BKI306 tooling identity mismatch for '{name}'")
@@ -906,7 +1006,7 @@ module internal ProjectionBundle =
     let loadNative (hash: ContentHash) (verified: VerifiedBundle) =
         let name = $"native/{ContentHash.value hash}"
 
-        loadSection verified.Parsed name
+        loadVerifiedSection verified name
         |> Result.bind (fun bytes ->
             if ContentHash.ofBytes bytes <> hash then
                 Error(HashMismatch $"BKI307 native identity mismatch for '{name}'")

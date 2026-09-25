@@ -1,9 +1,11 @@
 // What this file is:
 // SourceFreeDependencies.
 // What it does:
-// Checked dependency identity selection and lazy loading
+// Checked dependency identity selection, library import admission and lazy section loading
 // Why and how:
-// Rejects conflicting claims before map construction and retains the existing lazy section and imported-byte accounting route.
+// Rejects conflicting claims before map construction. Library imports admit through the session's
+// ImportAdmission, which charges imported bytes once per distinct admission; lazy relation reads keep
+// their own charged route.
 namespace Buk.Compiler
 
 open System
@@ -441,33 +443,28 @@ module internal SourceFreeDependencies =
           AuthenticatedTypeKeys = Set.empty }
 
     let loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context =
-        Projection.openBundle bundlePath
-        |> Result.bind (Projection.authenticate trustKey package cohort)
-        |> Result.bind Projection.verify
-        |> Result.map (rehydrateSourceFreeDependency context cohort)
+        Projection.readImage bundlePath
+        |> Result.bind (Projection.admissionInputs trustKey package cohort >> Projection.admit)
+        |> Result.map (Projection.consume >> rehydrateSourceFreeDependency context cohort)
 
     let loadSourceFreeDependency trustKey package cohort bundlePath =
         loadSourceFreeDependencyWithContext trustKey package cohort bundlePath (SemanticContext.create ())
 
+    // Library imports admit through the session's ImportAdmission, so a bundle is decoded and
+    // verified once per session and an aggregate session charges its bytes once per distinct
+    // admission; each consumer still rehydrates the shared admission into its own context.
     let loadLibraryDependency work trustKey package cohort bundlePath context =
         work.Cancellation.ThrowIfCancellationRequested()
 
-        let size =
-            try
-                Some(FileInfo(bundlePath).Length)
-            with
-            | :? IOException
-            | :? UnauthorizedAccessException -> None
+        let charge identity bytes =
+            if work.BoundAggregateWork then
+                work.Queries.ChargeDistinctWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, identity, bytes)
+                |> CompilerFailure.ofQueryResult
+            else
+                Ok()
 
-        // Projection owns missing/unreadable artifact failures even when metadata cannot be charged.
-        (match size with
-         | Some bytes when work.BoundAggregateWork ->
-             work.Queries.ChargeWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, bytes)
-             |> CompilerFailure.ofQueryResult
-         | _ -> Ok())
-        |> Result.bind (fun () ->
-            loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context
-            |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
+        ImportAdmission.admit work.Imports work.Queries charge trustKey package cohort bundlePath
+        |> Result.map (rehydrateSourceFreeDependency context cohort)
 
     let compileSourceFree requiredDeclarations dependency =
         let representations =
