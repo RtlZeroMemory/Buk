@@ -89,9 +89,9 @@ escaping through its result (LOCAL-ESCAPE-001).
 
 ## Tests
 
-Corpus fail cases (`tests/corpus/fail/memory-safety/` (the umbrella's shared directory)) for the named local, the
-compiler-known view and the call-result shapes; corpus run cases for the
-within-iteration neighbours.
+Corpus fail cases in `tests/corpus/fail/memory-safety/`, the umbrella's shared
+directory, for the named local, the compiler-known view and the call-result
+shapes; corpus run cases for the within-iteration neighbours.
 
 ## Documents and ledgers to update
 

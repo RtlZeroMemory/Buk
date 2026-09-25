@@ -151,7 +151,13 @@ Across the whole slice:
     on it);
   - item 3 (local escape) → item 5 (its escape cases) and item 7 (the split
     half of a local);
-  - item 4 (lent-argument sequencing) → item 5 (what may lend).
+  - item 4 (lent-argument sequencing) → item 5 (what may lend) and item 8
+    (interface slots that lend `self` next to other arguments, such as
+    `value.TailFrom(skip)` through a bound: without item 4, item 8 would make
+    the Copy-snapshot dangling view reachable on routes that fail today);
+  - item 3 (local escape) → item 8 as well, unless the round-one review
+    confirms that item 8's refinement check alone rejects a conformance member
+    that returns a view of its own local.
 
   The pre-review after M1–M2 confirms or extends this list. The umbrella
   records any new edge before round one.
