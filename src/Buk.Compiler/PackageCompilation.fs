@@ -880,7 +880,8 @@ module internal PackageCompilation =
 
                     required,
                     { dependency with
-                        AuthenticatedTypeKeys = authenticatedKeys }))
+                        AuthenticatedTypeKeys = authenticatedKeys
+                        Direct = isDirect library }))
             |> List.fold
                 (fun state value ->
                     state

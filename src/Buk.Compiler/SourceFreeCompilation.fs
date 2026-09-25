@@ -243,7 +243,38 @@ module internal SourceFreeCompilationHost =
                                 dependency.AuthenticatedTypeKeys.Contains key
                                 && canonicalDisjointFunctionDeclaration dependency))
                         |> Option.map Set.singleton
-                        |> Option.defaultValue Set.empty }
+                        |> Option.defaultValue Set.empty
+                      SourceHiddenKeys =
+                        let directPackages =
+                            dependencies
+                            |> List.filter (snd >> _.Direct)
+                            |> List.map (snd >> _.Bundle >> Projection.package)
+
+                        let templates =
+                            compilation.TypeApplications
+                            @ (compilation.Generics |> List.collect _.PrivateTypeApplications)
+                            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+                            |> Map.ofList
+
+                        let templateOf key = Map.tryFind key templates
+
+                        // Compiler-authenticated identities (the prelude and canonical Std
+                        // semantics) stay nameable wherever their package is loaded.
+                        let authenticated =
+                            dependencies |> List.map (snd >> _.AuthenticatedTypeKeys) |> Set.unionMany
+
+                        let nameable key =
+                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
+                            || authenticated.Contains key
+                            || directPackages
+                               |> List.exists (fun package ->
+                                   Projection.declarationOwnedByPackage templateOf package key)
+
+                        compilation.Contracts
+                        @ (compilation.Generics |> List.collect _.PrivateDeclarations)
+                        |> List.map _.DeclarationKey
+                        |> List.filter (nameable >> not)
+                        |> Set.ofList }
 
                 let catalogs = dependencies |> List.map (snd >> _.Catalog)
 
@@ -552,9 +583,12 @@ module internal SourceFreeCompilationHost =
                             else
                                 existingAuthenticatedKeys
 
+                        // A published bundle the consumer imports nothing from serves only the
+                        // capsules it owns: it confers no source names (decision CP4).
                         let dependency =
                             { dependency with
-                                AuthenticatedTypeKeys = authenticatedKeys }
+                                AuthenticatedTypeKeys = authenticatedKeys
+                                Direct = not (List.isEmpty names) }
 
                         let required =
                             Projection.declarations dependency.Bundle

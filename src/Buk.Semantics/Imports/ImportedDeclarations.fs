@@ -1025,6 +1025,7 @@ module ImportedDeclarations =
 
         let importedConstants =
             compilation.Contracts
+            |> List.filter (fun contract -> not (compilation.SourceHiddenKeys.Contains contract.DeclarationKey))
             |> List.choose (fun contract ->
                 match contract.Shape with
                 | ConstantDeclaration(typeKey, value) ->
@@ -1172,7 +1173,26 @@ module ImportedDeclarations =
                   Conformances = importedConformances
                   AuthenticatedTypes = catalog.AuthenticatedTypes
                   AuthenticatedProtocols = catalog.AuthenticatedProtocols
-                  ClosureEnvironmentTemplates = Set.empty }
+                  ClosureEnvironmentTemplates = Set.empty
+                  SourceHidden =
+                    { Types =
+                        compilation.SourceHiddenKeys
+                        |> Seq.choose (fun key -> Map.tryFind key catalog.Types)
+                        |> Set.ofSeq
+                      Interfaces =
+                        compilation.SourceHiddenKeys
+                        |> Seq.choose (fun key ->
+                            match Map.tryFind key catalog.LocalDeclarations with
+                            | Some(RehydratedInterface interfaceId) -> Some interfaceId
+                            | _ -> None)
+                        |> Set.ofSeq
+                      Functions =
+                        compilation.SourceHiddenKeys
+                        |> Seq.choose (fun key ->
+                            match Map.tryFind key catalog.LocalDeclarations with
+                            | Some(RehydratedFunction(functionId, _)) -> Some functionId
+                            | _ -> None)
+                        |> Set.ofSeq } }
               HirTemplates = importedHirTemplates
               HirApplications = importedHirApplications
               CanonicalDisjointFunctionKeys = compilation.CanonicalDisjointFunctionKeys })

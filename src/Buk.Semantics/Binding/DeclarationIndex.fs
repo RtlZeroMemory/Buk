@@ -460,6 +460,7 @@ module internal DeclarationIndex =
                     Parameters = header.Parameters
                     Origin = header.Syntax.Range }))
              @ (imports.Interfaces
+                |> List.filter (fun interface' -> not (imports.SourceHidden.Interfaces.Contains interface'.InterfaceId))
                 |> List.map (fun interface' ->
                     interface'.Name,
                     { InterfaceId = interface'.InterfaceId
@@ -472,6 +473,7 @@ module internal DeclarationIndex =
 
         let importedTypeHeaders =
             imports.TypeTemplates
+            |> List.filter (fun template -> not (imports.SourceHidden.Types.Contains template.Definition.TypeId))
             |> List.map (fun template ->
                 let definition = template.Definition
 
@@ -505,12 +507,16 @@ module internal DeclarationIndex =
             |> List.map (fun header -> header.Name, header)
             |> Map.ofList
 
-        let importedTypesByName =
+        let sourceTypes =
             imports.Types
+            |> List.filter (fun definition -> not (imports.SourceHidden.Types.Contains definition.TypeId))
+
+        let importedTypesByName =
+            sourceTypes
             |> List.map (fun definition -> definition.Name, definition.TypeId)
             |> Map.ofList
 
-        for definition in imports.Types do
+        for definition in sourceTypes do
             let name = definition.Name
 
             match uniqueHeaders |> List.tryFind (fun header -> header.Name = name) with

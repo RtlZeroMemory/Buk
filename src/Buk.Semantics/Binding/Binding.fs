@@ -348,6 +348,7 @@ module Binding =
 
                 let importedFunctionHeadersByName =
                     DeclarationIndex.importedFunctionHeadersByName importedHeaders importedTemplateHeaders
+                    |> Map.filter (fun _ header -> not (imports.SourceHidden.Functions.Contains header.FunctionId))
 
                 let conformanceDeclarations = ConformanceDeclarations.create ()
 

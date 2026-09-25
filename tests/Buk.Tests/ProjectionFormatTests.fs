@@ -3321,7 +3321,8 @@ type ProjectionFormatTests() =
                   Relations = compilation.Relations
                   Generics = compilation.Generics
                   GenericAuthorities = compilation.GenericAuthorities
-                  CanonicalDisjointFunctionKeys = Set.empty }
+                  CanonicalDisjointFunctionKeys = Set.empty
+                  SourceHiddenKeys = Set.empty }
 
             let declarations =
                 ImportedTypeCatalog.rehydrate (SemanticContext.create ()) compilation.Contracts

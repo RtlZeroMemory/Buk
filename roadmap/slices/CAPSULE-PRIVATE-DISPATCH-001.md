@@ -183,9 +183,18 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
     longer enter the closure.
 - **Encoding (CP3).** One canonical raw encoding with interned identities,
   decided and split to [BKI-ENCODING-001](BKI-ENCODING-001.md) (W4).
-- **Found along the way.** Dependency declarations that no module imports are
-  still nameable when the selected closure loads them. This predates the slice
-  and is specified in [IMPORT-VISIBILITY-001](IMPORT-VISIBILITY-001.md).
+- **Source names (CP4).** A declaration owned by a package that is not a direct
+  dependency never enters source name resolution, whether it comes from the
+  transitive bundle or from a copy republished by a direct dependency. A direct
+  dependency's declaration that no import names is still nameable; that
+  predates this slice and MODULES-002 fixes it.
+- **Found along the way and fixed here.**
+  - A republished interface now carries the interfaces its method bounds name
+    (BKI201 before).
+  - A body-free package drops interface-slot applications together with its
+    wiped templates (MIR030 before). This blocked a generic that formats
+    through a private StringBuilder.
+  - A builtin head counts as reached when conformances are selected.
 - **Adoption.**
   - Std.Memory declares `conform String to DisplayFormat`.
   - IFACE-GENERIC-002's test no longer imports `Show` or `Builder`.

@@ -285,4 +285,7 @@ type SourceFreeDependency =
         { Bundle: VerifiedBundle
           Cohort: string
           Catalog: ImportedDeclarationCatalog
-          AuthenticatedTypeKeys: Set<StableKey> }
+          AuthenticatedTypeKeys: Set<StableKey>
+          // A transitive dependency is loaded for the capsules it owns and confers no
+          // source names (decision CP4).
+          Direct: bool }

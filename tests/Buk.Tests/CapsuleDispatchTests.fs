@@ -338,12 +338,12 @@ type CapsuleDispatchTests() =
             [ "Buk.Std.Kernel", []; "cpd-cflib", [ "Name" ] ]
         |> ignore
 
-    // Loading a transitive dependency confers no import path (CP4): a consumer
-    // that depends only on Mem instantiates Mem's generic, whose capsule
-    // references Kern's, but cannot import from Kern. Unqualified names of
-    // unimported dependency declarations are IMPORT-VISIBILITY-001's.
+    // Loading a transitive dependency confers no names (CP4): a consumer that
+    // depends only on Mem instantiates Mem's generic, whose capsule references
+    // Kern's, but can neither import from Kern nor name a Kern declaration
+    // unqualified, and its own declaration of that name does not conflict.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``transitive dependencies serve no import path``() =
+    member _.``transitive dependencies confer no source names``() =
         let libraries =
             [ CapsuleChains.library
                   "cpd-nkern"
@@ -365,9 +365,25 @@ type CapsuleDispatchTests() =
             "module Main; import Kern.{Poke}; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
             "SEM211"
 
+        rejected
+            "module Main; import Mem.{Render2, Builder}; export func Main(): i32 { var b = Builder { Total: 0 }; Poke(change b); return Render2(4) + 37 + b.Total; }"
+            "SEM017"
+
+        rejected
+            "module Main; import Mem.{Render2}; func Accept[T](value: T): i32 requires T: Sink { return 0; } export func Main(): i32 { return Render2(4) + 37; }"
+            "SEM"
+
         CapsuleChains.assertBothPaths
             libraries
             "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
+            [ "cpd-nmem" ]
+            [ "cpd-nkern", []; "cpd-nmem", [ "Render2" ] ]
+        |> ignore
+
+        // The consumer's own Poke and Sink are ordinary local declarations.
+        CapsuleChains.assertBothPaths
+            libraries
+            "module Main; import Mem.{Render2}; struct Sink { V: i32; } func Poke(value: Sink): i32 { return value.V; } export func Main(): i32 { return Render2(4) + Poke(Sink { V: 37 }); }"
             [ "cpd-nmem" ]
             [ "cpd-nkern", []; "cpd-nmem", [ "Render2" ] ]
         |> ignore

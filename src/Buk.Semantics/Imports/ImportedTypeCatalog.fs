@@ -31,7 +31,9 @@ type ImportedContractSet =
       Relations: RelationSummary list
       Generics: GenericCapsule list
       GenericAuthorities: VerifiedGenericCapsule list
-      CanonicalDisjointFunctionKeys: Set<StableKey> }
+      CanonicalDisjointFunctionKeys: Set<StableKey>
+      // Declarations owned by a package that is not a direct dependency (decision CP4).
+      SourceHiddenKeys: Set<StableKey> }
 
 type internal ImportedWireState =
     { Catalog: SemanticTypeCatalog.Catalog
@@ -1577,6 +1579,7 @@ module ImportedTypeCatalog =
 
         let importedTypeAliases =
             typeContracts
+            |> List.filter (fun contract -> not (compilation.SourceHiddenKeys.Contains contract.DeclarationKey))
             |> List.choose (fun contract ->
                 match contract.Shape with
                 | TypeAliasDeclaration shape ->

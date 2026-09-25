@@ -534,7 +534,8 @@ module internal SourceFreeDependencies =
         { Bundle = bundle
           Cohort = cohort
           Catalog = ImportedTypeCatalog.rehydrate initialContext (Projection.declarations bundle)
-          AuthenticatedTypeKeys = Set.empty }
+          AuthenticatedTypeKeys = Set.empty
+          Direct = true }
 
     let loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context =
         Projection.readImage bundlePath

@@ -169,6 +169,13 @@ type internal TypeApplicationDraft =
       mutable FieldIds: (FieldId * FieldId) list
       mutable CaseIds: (CaseId * CaseId) list }
 
+// Imported declarations that exist for instantiation only and never enter source name
+// resolution: those owned by a package that is not a direct dependency (decision CP4).
+type SourceHiddenImports =
+    { Types: Set<TypeId>
+      Interfaces: Set<InterfaceId>
+      Functions: Set<FunctionId> }
+
 type BindingImports =
     { Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
@@ -185,7 +192,8 @@ type BindingImports =
       Conformances: SemanticConformance list
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
-      ClosureEnvironmentTemplates: Set<TypeId> }
+      ClosureEnvironmentTemplates: Set<TypeId>
+      SourceHidden: SourceHiddenImports }
 
 // BindingImports supplies the actual no-import input used by standalone binding.
 // Package callers provide the same finite semantic fields after their own checks;
@@ -208,7 +216,11 @@ module BindingImports =
           Conformances = []
           AuthenticatedTypes = Map.empty
           AuthenticatedProtocols = Map.empty
-          ClosureEnvironmentTemplates = Set.empty }
+          ClosureEnvironmentTemplates = Set.empty
+          SourceHidden =
+            { Types = Set.empty
+              Interfaces = Set.empty
+              Functions = Set.empty } }
 
 module internal BindingModel =
     let capabilityWitnessPrefix = "__buk_using_"
