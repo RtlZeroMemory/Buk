@@ -2804,6 +2804,13 @@ module internal ProjectionIndexVerify =
                     Some "invalid constructor parameter contract"
                 elif not structuralType && not (validName declaration.Name) then
                     Some "invalid declaration name"
+                // Decision SI6: a structural type has one package-independent identity.
+                elif
+                    structuralType
+                    && declaration.ModuleKey
+                       <> (StableKey.create "buk.structural" |> Result.defaultWith invalidOp)
+                then
+                    Some "structural type is projected under a package module"
                 elif
                     match declaration.Shape with
                     | FunctionDeclaration _ when

@@ -1424,6 +1424,97 @@ type ProjectionHostileTests() =
         finally
             Directory.Delete(root, true)
 
+    // Decision SI6: a structural tuple has one package-independent identity. A bundle
+    // that projects it under a package module, or that keeps a genuine tuple key over
+    // a different element shape, is rejected; so two bundles sharing a tuple key agree.
+    [<Theory; InlineData("package-module"); InlineData("different-shape"); Trait("Category", "Projection")>]
+    member _.``projection rejects a structural tuple with a forged module or shape``(scenario: string) =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 903)
+                (Encoding.UTF8.GetBytes
+                    "module Tuple.Api; export func Pair(left: i32, right: i32): (i32, i32) { return (left, right); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                (Some ProjectionFixture.tooling)
+                None
+            |> ProjectionFixture.get
+
+        let tuple =
+            projected.Declarations
+            |> List.find (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = TupleContract _ } -> true
+                | _ -> false)
+
+        Assert.Equal("buk.structural", StableKey.value tuple.ModuleKey)
+
+        let forged =
+            match scenario, tuple.Shape with
+            | "package-module", _ ->
+                { tuple with
+                    ModuleKey = ProjectionFixture.key "Tuple.Api/Tuple.Api" }
+            | _, TypeDeclaration({ Kind = TupleContract elements } as shape) ->
+                { tuple with
+                    Shape =
+                        TypeDeclaration
+                            { shape with
+                                Kind = TupleContract(elements @ [ elements.Head ]) } }
+            | _ -> failwith "expected a tuple declaration"
+
+        let declarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = tuple.DeclarationKey then
+                    forged
+                else
+                    declaration)
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-forged-tuple-shape-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        let path = Path.Combine(root, "tuple.bki")
+
+        try
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { projected with
+                        Declarations = declarations }
+            with
+            | Error(VerificationFailed _) -> ()
+            | Error problem -> failwithf "expected forged tuple rejection, got %A" problem
+            | Ok _ ->
+                let result =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+
+                match result with
+                | Error(VerificationFailed _) -> ()
+                | value -> failwithf "expected forged tuple rejection, got %A" value
+        finally
+            Directory.Delete(root, true)
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "MIR"); Trait("Category", "FFI")>]
     member _.``raw reconstruction is source-free and forged lineage rejects``() =
         let context = SemanticContext.create ()

@@ -714,16 +714,15 @@ module internal ProjectionDeclarations =
                             |> Option.map _.ModuleKey
                             |> Option.defaultWith (fun () ->
                                 match definition.Kind with
+                                // Structural types have no declaring module. Every package that
+                                // projects the same tuple, callable or C function pointer must
+                                // project one identical contract, so a consumer importing several
+                                // of them sees one declaration (BKI217 otherwise).
                                 | CFunctionPointerType _
-                                | CallableType _ ->
+                                | CallableType _
+                                | TupleType _ ->
                                     stable "buk.structural"
                                     |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
-                                // Tuples are structural and have no declaring module; they keep the
-                                // package's primary module identity they have always projected under.
-                                | TupleType _ ->
-                                    ProjectionSourceIndex.moduleKey (
-                                        source.Prefixes.Package + "/" + boundModule.Name
-                                    )
                                 | _ ->
                                     ProjectionSourceIndex.typePrefix source.Prefixes definition.TypeId
                                     |> ProjectionSourceIndex.moduleKey)

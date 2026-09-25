@@ -1,11 +1,11 @@
 // corpus: fail
-// deps: Std.IO, Std.Kernel, Std.Platform
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
 // expect-error: SEM202 @ 21:18
 // A line borrows its LineReader: reading the next line while the previous one is
 // still used is rejected.
 module Main;
 
-import Std.IO.{LineError, LineReader};
+import Std.IO.Buffered.{LineError, LineReader};
 import Std.Platform.{Input, InputError};
 
 func Count(line: Option[Span[u8]]): usize

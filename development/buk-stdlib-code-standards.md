@@ -16,8 +16,8 @@ Std must demonstrate final, ordinary Buk using the capabilities implemented by
 the current goal. Review public contracts and their implementations together.
 Cover every `lib/**/src/**/*.buk` source, all source roots declared by Std
 manifests, Windows/Linux variants, and generated production sources. A new or
-renamed package is included automatically. The current baseline is 19 packages
-and 30 source files, not a permanent allowlist.
+renamed package is included automatically. The current baseline is 20 packages
+and 31 source files, not a permanent allowlist.
 
 Implemented Thread/Sync/Runtime code is included even while broader runtime
 capabilities remain incomplete. Completing absent future APIs is separate from

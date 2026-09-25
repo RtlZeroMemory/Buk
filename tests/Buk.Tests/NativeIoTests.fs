@@ -463,7 +463,6 @@ export func Main(in storage: Allocator): i32
             [ "Std.IO"
               "Std.Platform"
               "Std.Kernel"
-              "Std.Memory"
               "Std.Sys.Arguments"
               "Std.Sys.Console"
               "Std.Sys.Environment"
@@ -743,7 +742,8 @@ path = "vendor/probe.lib"
         let source =
             """module Main;
 
-import Std.IO.{Copy, CopyError, LineError, LineReader};
+import Std.IO.{Copy, CopyError};
+import Std.IO.Buffered.{LineError, LineReader};
 import Std.Kernel.{DisplayFormat, Hex, Option};
 import Std.Platform.{Args, ConsoleError, Input, InputError, Output};
 
@@ -852,7 +852,10 @@ export func Main(in storage: Allocator): i32
         File.WriteAllText(sourcePath, source)
 
         let dependencies =
-            [ "io", "Std.IO"; "platform", "Std.Platform"; "kernel", "Std.Kernel" ]
+            [ "io", "Std.IO"
+              "buffered", "Std.IO.Buffered"
+              "platform", "Std.Platform"
+              "kernel", "Std.Kernel" ]
             |> List.map (fun (alias, package) ->
                 let relative =
                     Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
@@ -869,7 +872,7 @@ export func Main(in storage: Allocator): i32
             + "\n"
         )
 
-        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        Service.grantResolvedAuthority manifest ("Buk.Std.Memory" :: Helpers.platformAuthorityPackages)
         |> Helpers.get
         |> ignore
 
@@ -945,7 +948,10 @@ export func Main(in storage: Allocator): i32
         let publishedPackages =
             [ StableKey.create "Buk.Std.IO" |> Helpers.get,
               Path.Combine(output, "Buk.Std.IO.bki"),
-              [ "Copy"; "CopyError"; "LineError"; "LineReader" ]
+              [ "Copy"; "CopyError" ]
+              StableKey.create "Buk.Std.IO.Buffered" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.IO.Buffered.bki"),
+              [ "LineError"; "LineReader" ]
               StableKey.create "Buk.Std.Kernel" |> Helpers.get,
               Path.Combine(output, "Buk.Std.Kernel.bki"),
               [ "DisplayFormat"; "Hex"; "Option" ]

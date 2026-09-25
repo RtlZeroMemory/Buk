@@ -1,5 +1,5 @@
 // corpus: run
-// deps: Std.IO, Std.Kernel, Std.Platform
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
 // expect-exit: 42
 // expect-stdout: [ab]
 // expect-stdout: [cd]
@@ -12,7 +12,8 @@
 // final line without a terminator is still a line. Blank lines are empty lines.
 module Main;
 
-import Std.IO.{LineError, LineReader, Reader};
+import Std.IO.{Reader};
+import Std.IO.Buffered.{LineError, LineReader};
 import Std.Kernel.{DisplayFormat, Hex, Option, TextWriter};
 import Std.Platform.{ConsoleError, Output};
 

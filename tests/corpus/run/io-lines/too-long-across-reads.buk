@@ -1,5 +1,5 @@
 // corpus: run
-// deps: Std.IO, Std.Kernel, Std.Platform
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
 // expect-exit: 42
 // expect-stdout: [a]
 // expect-stdout: too long
@@ -9,7 +9,8 @@
 // An overlong line that spans several reads is reported once and skipped to its LF.
 module Main;
 
-import Std.IO.{LineError, LineReader, Reader};
+import Std.IO.{Reader};
+import Std.IO.Buffered.{LineError, LineReader};
 import Std.Kernel.{DisplayFormat, Hex, Option, TextWriter};
 import Std.Platform.{ConsoleError, Output};
 

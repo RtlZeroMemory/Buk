@@ -1,12 +1,13 @@
 // corpus: run
-// deps: Std.IO, Std.Kernel, Std.Platform
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
 // expect-exit: 42
 // The corpus runner gives the program empty standard input. The first read of a
 // nonempty buffer reports end of input, a later read reports it again, an empty
 // buffer reads nothing, and a LineReader over standard input ends at once.
 module Main;
 
-import Std.IO.{LineError, LineReader, ReadUpTo};
+import Std.IO.{ReadUpTo};
+import Std.IO.Buffered.{LineError, LineReader};
 import Std.Platform.{Input, InputError};
 
 func ReadAll(in storage: Allocator): i32 fails InputError

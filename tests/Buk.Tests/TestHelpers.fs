@@ -79,7 +79,6 @@ module internal Helpers =
 
     let platformAuthorityPackages =
         [ "Buk.Std.Kernel"
-          "Buk.Std.Memory"
           "Buk.Std.Sys.Arguments"
           "Buk.Std.Sys.Console"
           "Buk.Std.Sys.Environment"

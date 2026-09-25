@@ -1,0 +1,10 @@
+[package]
+name = "Buk.Std.IO.Buffered"
+version = "0.1.0"
+kind = "library"
+root = "src"
+
+[dependencies]
+io = { path = "../Std.IO", version = "0.1.0" }
+kernel = { path = "../Std.Kernel", version = "0.1.0" }
+memory = { path = "../Std.Memory", version = "0.1.0" }

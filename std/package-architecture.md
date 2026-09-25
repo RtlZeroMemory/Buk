@@ -15,7 +15,7 @@ Kernel
   -> Sys ABI base          Std.Sys.Win32, Std.Sys.Posix
   -> Sys concerns          Std.Sys.Files, Std.Sys.Console, Std.Sys.Process, ...
   -> Memory tier           Std.Memory, Std.Json
-  -> Platform tier         Std.Platform, Std.IO, Std.Sync, Std.Thread
+  -> Platform tier         Std.Platform, Std.IO, Std.IO.Buffered, Std.Sync, Std.Thread
   -> Runtime               Std.Runtime
   -> Testing               Std.Testing (test targets only)
 ```
@@ -82,7 +82,11 @@ host capability.
 and directories, console, environment and process, and host clock and zone
 providers. Its OsString and Path reuse the Memory text owners; they do not
 re-implement text storage over `List[u16]` (SB14). `Std.IO` owns the byte
-Reader and Writer protocols and streaming composition. `Std.Sync` owns blocking
+Reader and Writer protocols and streaming composition over caller buffers; it
+depends on nothing, so every consumer of the protocols imports only them.
+`Std.IO.Buffered` (decision SI5) owns buffered readers and writers that own
+allocated storage, such as `LineReader`; it depends on Std.IO, Std.Kernel and
+Std.Memory, and Std.Platform does not depend on it. `Std.Sync` owns blocking
 synchronization and atomics vocabulary, and `Std.Thread` owns native threads.
 The Platform tier does not schedule work.
 

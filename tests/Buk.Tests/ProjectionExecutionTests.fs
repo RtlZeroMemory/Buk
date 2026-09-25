@@ -206,6 +206,51 @@ type ProjectionExecutionTests() =
             if File.Exists path then
                 File.Delete path
 
+    // Two packages whose generic capsules use the same structural tuple type project one
+    // identical tuple contract: a consumer importing both builds (previously BKI217,
+    // because each package projected the tuple under its own module key).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a structural tuple shared by two packages' capsules has one contract``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-shared-tuple-" + Guid.NewGuid().ToString("N"))
+
+        try
+            for name, moduleName in [ "left", "Left"; "right", "Right" ] do
+                let directory = Path.Combine(root, name)
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+                File.WriteAllText(
+                    Path.Combine(directory, "src", "lib.buk"),
+                    $"module {moduleName}; export func Pick{moduleName}[T](value: T, first: bool): i32 {{ let pair: (i32, i32) = (20, 22); let (a, b) = pair; if first {{ return a; }} return b; }}"
+                )
+
+                File.WriteAllText(
+                    Path.Combine(directory, "buk.toml"),
+                    $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
+                )
+
+            let tool = Path.Combine(root, "tool")
+            Directory.CreateDirectory(Path.Combine(tool, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Left.{PickLeft}; import Right.{PickRight}; export func Main(): i32 { return PickLeft(1, true) + PickRight(true, false); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"shared-tuple-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nleft = { path = \"../left\" }\nright = { path = \"../right\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``generic StorageDestination proof survives source-free projection``() =
         let root =
