@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | B |
-| Depends on | none |
+| Depends on | MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
 | Unblocks | natural writer helpers in the flagship (`WriteRune(change writer, Rune.TryFrom(code) catch { … })`) and in Std generic shells |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |

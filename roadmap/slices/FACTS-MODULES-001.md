@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | B (semantic services), C if binding or module resolution changes |
-| Depends on | MODULES-002 (landed; re-check the repro on the current tree) |
+| Depends on | MODULES-002 (landed; re-check the repro on the current tree); MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
 | Unblocks | agent tooling that trusts `facts check` on dogfood programs; a clean `grants -Manifest dogfood/bsum/buk.toml` after HARNESS-GRANTS-001; LINUX-LANE-001 (lane H; cross-lane, see the roadmap table) |
 | Decisions | none yet |
 | Profile | stdlib-core |

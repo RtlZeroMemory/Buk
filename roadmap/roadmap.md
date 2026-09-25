@@ -111,7 +111,7 @@ the affected specs together.
 
 | Slice | Waits for |
 | --- | --- |
-| The next wave's first slice in every lane other than C | MEMORY-SAFETY-001 (MS1: it runs first and alone in the next wave) |
+| The next wave's first slice in every lane other than C (lane F included) | MEMORY-SAFETY-001 (MS1: it runs first and alone in the next wave) |
 | FLOAT-001 | SCALAR-001 (landed) |
 | INTERP-001 | TEXT-001 (landed); CAPSULE-PRIVATE-DISPATCH-001 (landed; `String.Format` is a Std.Memory generic that formats through a private StringBuilder) |
 | Rift reporting through `DisplayFormat` (FLAGSHIP-001) | GENERIC-EFFECT-001 (`noalloc` through generic writers) |

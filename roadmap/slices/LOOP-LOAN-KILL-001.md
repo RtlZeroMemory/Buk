@@ -89,7 +89,7 @@ escaping through its result (LOCAL-ESCAPE-001).
 
 ## Tests
 
-Corpus fail cases (`tests/corpus/fail/views/`) for the named local, the
+Corpus fail cases (`tests/corpus/fail/memory-safety/` (the umbrella's shared directory)) for the named local, the
 compiler-known view and the call-result shapes; corpus run cases for the
 within-iteration neighbours.
 

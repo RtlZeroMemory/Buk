@@ -107,7 +107,7 @@ returning a view of a local (LOCAL-ESCAPE-001).
 
 ## Tests
 
-Corpus run cases (`tests/corpus/run/views/`) for each neighbour, forwarded
+Corpus run cases (`tests/corpus/run/memory-safety/` (the umbrella's shared directory)) for each neighbour, forwarded
 through an enclosing function and read after stack churn; a corpus fail case
 for the writing later argument.
 

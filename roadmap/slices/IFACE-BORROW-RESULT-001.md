@@ -136,10 +136,20 @@ DIAG-003 item 24. Nothing of it belongs here.
 - Case 1 and case 2 each report exactly one located user diagnostic at the
   interface slot, exit 1, and no `infrastructure:` or `internal compiler error`
   text (corpus `fail` for case 1; a package test for case 2).
-- Case 3 exits 42 through a direct call, a bounded generic call and an
-  `erased Tailed` value, on the source and source-free paths (package tests),
-  and with the interface, the conformance and the caller in three different
-  packages.
+- Case 3 exits 42 on the source and source-free paths (package tests)
+  through each of these routes:
+  - a direct call;
+  - a bounded generic call;
+  - an `erased Tailed` value;
+  - a call from inside an imported generic's capsule.
+
+  It also exits 42 with the interface, the conformance and the caller in three
+  different packages.
+- The result is a loan of its source on every route. A write to, `take` of or
+  `change` of `buffer` while a `tail` obtained from it is still live is SEM202.
+  Test this on the same four routes, from source and source-free (corpus
+  `fail` for the direct and bounded routes, and package tests for the rest). A
+  fix that projects the facts but loses them at one call site must fail here.
 - A slot that borrows from a non-receiver parameter
   (`[relation result = .SharedFrom(pair)]`) behaves the same.
 - A conformance member that returns a view of something the slot does not name

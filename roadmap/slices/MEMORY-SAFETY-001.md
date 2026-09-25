@@ -18,10 +18,12 @@ One worker closes the whole set as one slice, with one S3 run and one landing.
 
 ## Why now
 
-Wave 2 (25 September 2026) found three wrong-code defects and seven
-internal-error or false-rejection defects in the borrow and ownership core.
-VIEW-SELF-COPY-001's reviews found most of them, and STDIN-001, FLAGSHIP-001
-and CAPSULE-PRIVATE-DISPATCH-001 found the rest. Several share owners: the loan
+The borrow and ownership core has three wrong-code defects (items 1, 3 and 4),
+six internal-error or false-rejection defects (items 2, 5, 6, 7, 8 and 9) and
+one missing capability that Std needs (item 10, safe element writes). Wave 2
+(25 September 2026) found all of them except item 6. VIEW-SELF-COPY-001's
+reviews found most of them, and STDIN-001 and CAPSULE-PRIVATE-DISPATCH-001
+found the rest. FLAGSHIP-001 filed item 6 on 24 September. Several share owners: the loan
 solver, MIR argument sequencing and boundary relation contracts. Fixing them as
 separate slices would reopen the same files ten times, and one fix could hide
 another's defect (VS4 showed this). The owner directed on 25 September 2026
@@ -80,12 +82,15 @@ Order rationale:
 
 ## Acceptance
 
-The union of the constituent acceptances. Each spec's list applies unchanged:
+The union of the constituent acceptances. The list below is an index. Each
+constituent spec's own Acceptance section is authoritative; where the two
+differ, the constituent wins and the index is corrected.
 
 1. LOOP-LOAN-KILL-001: the regression is rejected with a user diagnostic
    naming `local` and `first`, and the call-result shape is rejected too.
    Loops that reborrow within one iteration still build.
-2. LOOP-CATCH-LOAN-001: the `catch` and `attempt` loops build and exit 42.
+2. LOOP-CATCH-LOAN-001: the `catch` loop builds and exits 42, and the
+   `attempt` form builds.
    Keeping `next` alive into the next iteration is still SEM202.
 3. LOCAL-ESCAPE-001: the regression and its neighbours give user diagnostics
    (SEM351). Views of parameters, lent receivers, static data and owned heap
@@ -102,7 +107,8 @@ The union of the constituent acceptances. Each spec's list applies unchanged:
    `bytes` while `spare` is live is SEM202. A split half of a local is rejected.
 8. IFACE-BORROW-RESULT-001: a slot without facts gives one user diagnostic at
    the slot. A slot with facts works through direct, bounded, erased and
-   capsule routes on both paths.
+   capsule routes on both paths, and a conflicting use of the borrowed source
+   while the result is live is SEM202 on every route.
 9. OWNER-REPLACE-001: the three growth shapes build and exit 42 from source
    and source-free. `@must_drop` replacement and a live span across the
    replacement are rejected. No MIR032.
@@ -139,6 +145,23 @@ Across the whole slice:
   landing candidate, its commits are reverted or left out, and it stays queued
   as its own spec at the head of lane C. The rest lands. There is never a third
   round.
+- A drop is closed under soundness dependencies: dropping an item also drops
+  every item whose fix is sound only with it. The known edges:
+  - item 1 (loop loans) → item 5 (lent temporaries; LENT-TEMPORARY-001 depends
+    on it);
+  - item 3 (local escape) → item 5 (its escape cases) and item 7 (the split
+    half of a local);
+  - item 4 (lent-argument sequencing) → item 5 (what may lend).
+
+  The pre-review after M1–M2 confirms or extends this list. The umbrella
+  records any new edge before round one.
+- For a dropped spec:
+  - remove its "Umbrella:" line and keep its Status `queued`;
+  - put it back at the head of the lane C rows (roadmap, README), in item
+    order;
+  - update CONTEXT.md and `nextGoal` when the lane head changes.
+
+  The umbrella is then marked landed, and its Status names the dropped items.
 
 ## Std use
 
@@ -160,8 +183,8 @@ in those specs.
 `std/platform-io.md`, and the ledgers the constituents name
 (`status/language-capabilities.json` `lang.borrow-core` and
 `lang.generics-static-interfaces`; `status/stdlib-capabilities.json` for the
-LineReader change). Mark every constituent spec `Status: landed` (or leave a
-dropped one queued, per the round cap), and update the lane C rows.
+LineReader change). Mark every constituent spec `Status: landed` (a dropped
+one follows the round-cap rule above), and update the lane C rows.
 
 ## Flagship use
 

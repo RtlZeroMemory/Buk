@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H |
 | Minimum review tier | C (all of `tools/`) |
-| Depends on | HARNESS-TRAIN-001 (landed) |
+| Depends on | HARNESS-TRAIN-001 (landed); MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
 | Unblocks | trustworthy authority setup for dogfood programs and the flagship's build-time measurements; LINUX-LANE-001 (the container's grants route) |
 | Decisions | HF1–HF6 context; new decisions get the next free IDs |
 | Profile | foundation |

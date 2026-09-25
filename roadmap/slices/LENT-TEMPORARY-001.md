@@ -103,7 +103,7 @@ round trip (DIAG-003 item 13).
 
 ## Acceptance
 
-- Regressions 1 to 3 build and run, or each reports a user diagnostic with its
+- Regressions 0 to 3 build and run, or each reports a user diagnostic with its
   span; none is an internal compiler error or an infrastructure failure.
 - A loop that rebinds such a view while an earlier one is live is rejected with
   a user diagnostic, never accepted.
@@ -114,8 +114,9 @@ round trip (DIAG-003 item 13).
 
 ## Tests
 
-Corpus run or fail cases for each regression (`tests/corpus/run/views/`,
-`tests/corpus/fail/views/`), the loop case and one async case.
+Corpus run or fail cases for each regression (`tests/corpus/run/memory-safety/`,
+`tests/corpus/fail/memory-safety/`, the umbrella's shared directory), the loop
+case and one async case.
 
 ## Documents and ledgers to update
 

@@ -61,7 +61,7 @@ async design, which landed separately).
      constituents). ASYNC-THREAD-FREEZE-001's status said "completed design
      freeze" without "landed". It now says `landed (…)`.
    - [x] No live reference names MODULES-004 or IMPORT-VISIBILITY-001. No
-     Markdown file names either of them at all.
+     other file names either of them at all.
 2. **Wave-2 specs present and placed.**
    - [x] L1, L2, S, M, G and H match the coordinator's order, and so does C up
      to the MS1 change: FACTS-MODULES-001 → MODULES-NAMESPACE-001 →
@@ -143,8 +143,13 @@ async design, which landed separately).
      FACTS-MODULES-001 and HARNESS-GRANTS-001 → LINUX-LANE-001.
    - [x] The capacity-rule row now says plainly that it no longer gates the
      listed Std slices. The measurements stay as history.
-   - [x] New row: every lane's next-wave first slice waits for
-     MEMORY-SAFETY-001 (MS1).
+   - [x] New row: every lane's next-wave first slice (lane F included) waits
+     for MEMORY-SAFETY-001 (MS1). The Depends on fields of those lane heads say
+     so: MATCH-LITERAL-JOIN-001, TEXT-DEBUG-001, FILE-ERROR-KIND-001,
+     GENERIC-CATCH-ARGUMENT-001, HARNESS-GRANTS-001, FACTS-MODULES-001 and
+     FLAGSHIP-001. CONTEXT.md states the next-wave rule.
+   - [x] BYTES-001 depends on VIEW-WRITE-001 (inside MEMORY-SAFETY-001), the
+     reverse of VIEW-WRITE-001's Unblocks edge.
 6. **CONTEXT.md.**
    - [x] The lane table matches the roadmap (lane C: MEMORY-SAFETY-001).
    - [x] "Missing today" says that literal patterns of every width and Rune,

@@ -75,7 +75,7 @@ Loop loan kills (LOOP-LOAN-KILL-001) and lent temporaries at call sites
 
 ## Tests
 
-Corpus fail cases (`tests/corpus/fail/views/`) for each shape; corpus run cases
+Corpus fail cases (`tests/corpus/fail/memory-safety/` (the umbrella's shared directory)) for each shape; corpus run cases
 for the valid neighbours.
 
 ## Documents and ledgers to update
