@@ -1305,6 +1305,12 @@ type SemanticFoundationTests() =
     [<InlineData("func Id(value: i32): i32 { return value; } func Take(action: func(i32): bool): i32 { return 1; } func Probe(): i32 { let action: func(i32): i32 = Id; return Take(action); }",
                  "SEM019",
                  "argument 1 to 'Take' has the wrong type: expected 'func(i32): bool', found 'func(i32): i32'")>]
+    [<InlineData("struct Crate[const N: usize] { V: i32; } func Take(value: Crate[4]): i32 { return 1; } func Probe(): i32 { return Take(Crate[3] { V: 1 }); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected 'Crate[4]', found 'Crate[3]'")>]
+    [<InlineData("struct Crate[const N: usize] { V: i32; } func Take(value: Crate[4]): i32 { return 1; } func Probe[const N: usize](): i32 { return Take(Crate[(N + 1) * 2] { V: 1 }); }",
+                 "SEM019",
+                 "argument 1 to 'Take' has the wrong type: expected 'Crate[4]', found 'Crate[(N + 1) * 2]'")>]
     [<InlineData("enum Problem { Bad } func Fallible(): i32 fails Problem { return 1; } func Probe(): i32 { let value = Fallible() catch { _ => true, }; return 1; }",
                  "SEM130",
                  "catch handler has the wrong success type: expected 'i32', found 'bool'")>]

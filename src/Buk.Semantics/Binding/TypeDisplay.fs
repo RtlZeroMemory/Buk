@@ -100,16 +100,23 @@ module internal TypeDisplay =
                         | BoundShiftRight -> Some ">>"
                         | _ -> None
 
+                    // A compound operand keeps its grouping: `(N + 1) * 2`, `-(N + 1)`.
+                    let operand (value: ScalarConstantTerm) =
+                        constant visiting value
+                        |> Option.map (fun text ->
+                            match value.Expression with
+                            | ScalarBinary _ -> $"({text})"
+                            | _ -> text)
+
                     match term.Expression with
                     | ScalarValue(ScalarInt32 value) -> Some(string value)
                     | ScalarValue(ScalarInt64 value) -> Some(string value)
                     | ScalarValue(ScalarUnsigned value) -> Some(string value)
                     | ScalarValue(ScalarBoolean value) -> Some(if value then "true" else "false")
                     | ScalarParameter parameter -> Some(spell visiting parameter)
-                    | ScalarUnary(BoundNegate, value) ->
-                        constant visiting value |> Option.map (fun value -> "-" + value)
+                    | ScalarUnary(BoundNegate, value) -> operand value |> Option.map (fun value -> "-" + value)
                     | ScalarBinary(left, operator', right) ->
-                        match constant visiting left, binary operator', constant visiting right with
+                        match operand left, binary operator', operand right with
                         | Some left, Some operator', Some right -> Some $"{left} {operator'} {right}"
                         | _ -> None
                     | ScalarUnary _
