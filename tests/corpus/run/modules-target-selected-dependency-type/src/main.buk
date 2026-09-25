@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// Both modules name ConsoleError, which Std.Platform exports only from its target-selected
+// sources. Build and `facts check` bind it alike (the runner compares the two).
+module Main;
+
+import Std.Platform.{ConsoleError};
+import Report.{Describe};
+
+union Failure { Console(ConsoleError) }
+
+export func Main(): i32
+{
+    let failure = Failure.Console(ConsoleError.WriteFailed);
+
+    return match failure
+    {
+        .Console(error) => Describe(error),
+    };
+}

@@ -6,6 +6,8 @@
 // entry file's), builds it as an executable package through Service.build and checks the outcome:
 // exit code and exact stdout for `run`, the exact multiset of diagnostic codes (each positioned
 // expectation matched by its own diagnostic) for `fail`, and successful compilation for `check`.
+// A package case also runs `facts check` and must report exactly the build's diagnostics (both clean,
+// or the same IDs at the same positions): the semantic services bind a package as a build does.
 // `CorpusHeaderTests` unit-tests the header parser and the diagnostic comparison without building.
 // Why and how:
 // A corpus case is one reviewable source file whose header is its expectation, in the style of lit
@@ -403,6 +405,26 @@ module internal Corpus =
             Some(Path.GetRelativePath(root, source.SourceFile).Replace('\\', '/'), line, column)
         | _ -> None
 
+    /// The diagnostics `facts check` reports for the package at `root`, as (ID, position) in the
+    /// form `position` gives a build diagnostic. A report failure is returned as is.
+    let factsDiagnostics root manifest =
+        Service.semanticReport "check" manifest
+        |> Result.map (fun report ->
+            report.Diagnostics
+            |> List.map (fun diagnostic ->
+                let position =
+                    match diagnostic.File, diagnostic.Range with
+                    | Some file, Some range ->
+                        let content =
+                            Text.admit (SourceFileId.create 1) (File.ReadAllBytes(Path.Combine(root, file)))
+                            |> Helpers.get
+
+                        let line, column = Text.lineAndColumn range.Start content
+                        Some(file.Replace('\\', '/'), line, column)
+                    | _ -> None
+
+                diagnostic.Id, position))
+
     /// Renders diagnostics as `ID @ path:line:col: message`.
     let describe root (sources: DiagnosticSource list) (diagnostics: Diagnostic list) =
         diagnostics
@@ -481,6 +503,23 @@ type CorpusTests() =
             let manifest = Corpus.writePackage root casePath case
             let result = Service.build manifest (Path.Combine(root, "out"))
             let sources () = Service.rootDiagnosticSource manifest
+
+            // One resolution route: `facts check` reports exactly what the build reports.
+            if Directory.Exists casePath then
+                let built =
+                    match result with
+                    | Ok _ -> []
+                    | Error(UserDiagnostics diagnostics) ->
+                        let sources = sources ()
+
+                        diagnostics
+                        |> List.map (fun diagnostic -> diagnostic.Id, Corpus.position root sources diagnostic)
+                    | Error failure -> failwithf "%s: compiler failure: %A" path failure
+
+                match Corpus.factsDiagnostics root manifest with
+                | Ok facts when List.sort facts = List.sort built -> ()
+                | Ok facts -> failwithf "%s: facts check and build disagree\nbuild: %A\nfacts: %A" path built facts
+                | Error failure -> failwithf "%s: facts check failed: %A" path failure
 
             match case.Mode, result with
             | Corpus.Check, Ok _ -> ()

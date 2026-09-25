@@ -242,6 +242,45 @@ type CompilerCliTests() =
         Assert.Equal(Program.UsageExitCode, Program.main [| "explain"; "ownership"; "a"; "b" |])
         Assert.Contains("64 usage error", CommandLine.usage)
 
+    // `facts check` prints its report either way and exits 1 exactly when the report holds an
+    // error diagnostic; a package with a dependency binds it as a build does.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``facts check exits 1 exactly when it reports an error diagnostic``() =
+        let facts source =
+            let _, manifest = kernelApplication source
+
+            Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+            |> Helpers.get
+            |> ignore
+
+            runCompiler [ "facts"; "check"; manifest ]
+
+        let status, output, error =
+            facts
+                "module Main; import Std.Kernel.{Option}; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
+
+        Assert.True(
+            (0 = status),
+            $"clean facts check: {status}
+{output}
+{error}"
+        )
+
+        Assert.Contains("\"diagnostics\": []", output)
+
+        let status, output, error =
+            facts "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return Missing; }"
+
+        Assert.True(
+            (1 = status),
+            $"failing facts check: {status}
+{output}
+{error}"
+        )
+
+        Assert.Contains("\"id\": \"SEM015\"", output)
+        Assert.Contains("\"severity\": \"error\"", output)
+
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``source rendering locates the span and underlines it``() =
         let text =

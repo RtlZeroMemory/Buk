@@ -249,6 +249,14 @@ and `help` print the usage summary and exit 0. `explain` subjects are
 `ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
 `api` over two manifests, and the text reports `ffi` and `concurrency`.
 
+`facts <operation> <buk.toml>` prints one semantic report on stdout. It binds
+the package through the build's own route: the dependency libraries compile and
+load with their closure, the package's imports select their declarations, and
+the package binds against those prepared imports. `facts check` and `build`
+therefore report the same binding and entry diagnostics, including for names a
+dependency exports only from target-selected sources. The command exits 1 when
+the report holds an error-severity diagnostic, and 0 otherwise.
+
 `ffi bindgen` routes by its input: a path ending in `.toml` (any case) is a Buk
 manifest, and bindgen runs Clang over the one header of the declared C native
 dependency named by `--link`, with that dependency's Clang path, include roots,

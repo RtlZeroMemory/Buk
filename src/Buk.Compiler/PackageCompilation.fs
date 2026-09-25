@@ -1249,11 +1249,9 @@ module internal PackageCompilation =
             with _ ->
                 ()
 
-    /// The session of `resolved` binding its dependencies through consumerImports; a package
-    /// without dependencies keeps its session.
+    /// The session of `resolved` binding its imports through consumerImports: the semantic
+    /// services resolve every import path and name exactly as a build does, with or without
+    /// dependencies.
     let withDependencyImports libraries ((session: CompilerSession), linker) =
-        if session.Snapshot.Dependencies.IsEmpty then
-            session, linker
-        else
-            CompilerSession(session.Snapshot, session.Queries, session.Cancellation, consumerImports libraries session),
-            linker
+        CompilerSession(session.Snapshot, session.Queries, session.Cancellation, consumerImports libraries session),
+        linker

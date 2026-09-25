@@ -530,6 +530,25 @@ path = "vendor/short{extension}"
             let relative = Path.GetRelativePath(repository, source).Replace('/', '\\')
             Assert.Contains(relative, solution))
 
+    // The multi-module dogfood packages bind in `facts check` exactly as in a build, including
+    // types their Std dependencies export only from target-selected sources (FACTS-MODULES-001).
+    [<Theory; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    [<InlineData("dogfood/bsum")>]
+    [<InlineData("dogfood/Rift")>]
+    member _.``facts check agrees with build on the multi-module dogfood packages``(package: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let manifest = copyTrackedPackage repository package
+        let root = Helpers.testArtifactRoot "dogfood-facts"
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        Service.build manifest (Path.Combine(root, "out")) |> Helpers.get |> ignore
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+        Assert.Empty report.Diagnostics
+        Assert.Contains(report.Facts, fun fact -> fact.Kind = "check")
+
     // bsum is the flagship (FLAGSHIP-001). Fixtures are written byte-exact here, so
     // CRLF input and a CR/LF pair split across the 4096-byte read buffer survive
     // checkout line-ending policy. Golden tables follow dogfood/bsum/README.md.

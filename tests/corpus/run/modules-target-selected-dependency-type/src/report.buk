@@ -1,0 +1,11 @@
+module Report;
+
+import Std.Platform.{ConsoleError};
+
+internal func Describe(error: ConsoleError): i32
+{
+    return match error
+    {
+        .WriteFailed => 42,
+    };
+}
