@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// The same join with the arms swapped: source order cannot choose the type.
+module Main;
+
+enum Mode { A, B }
+
+func Count(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode
+    {
+        .B => delimiters + 1,
+        .A => 0,
+    };
+    return fields;
+}
+
+export func Main(): i32
+{
+    if Count(Mode.B, 41) == 42 and Count(Mode.A, 41) == 0 { return 42; }
+    return 1;
+}

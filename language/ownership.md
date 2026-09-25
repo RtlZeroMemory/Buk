@@ -104,6 +104,14 @@ new cleanup registration with `use retained = take incoming;`. The transfer
 retires the parameter and the new binding owns the same value; it does not
 clone, reconstruct, or pass through an identity function.
 
+A MustDrop owner that no `use` or `defer` registration covers (a Take parameter
+or a pattern-bound payload) must not be live across a Panic edge: an explicit
+`panic`, or any operation whose effect facts do not prove it panic-free, such as
+a call, a callable or interface invocation, or a checked operator. Nothing runs
+for such an owner on Panic, so the program is rejected at that operation;
+consuming the owner first or registering it with `use retained = take owner;`
+admits it.
+
 Defer registers an arbitrary synchronous infallible, panic-free, trap-free Unit
 action. It cannot await, fail, or transfer control. Use and defer share one
 compile-time registration stack and run in reverse order on controlled exits,

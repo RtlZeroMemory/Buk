@@ -1,0 +1,42 @@
+// corpus: run
+// expect-exit: 42
+// An arm whose type is known only once it is bound (a catch expression) still anchors
+// the literal arm, in either source order.
+module Main;
+
+enum Mode { A, B }
+enum Problem { Bad }
+
+func Check(value: usize): usize fails Problem
+{
+    if value == 0 { fail Problem.Bad; }
+    return value;
+}
+
+func First(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode
+    {
+        .A => 0,
+        .B => Check(delimiters) catch { _ => 1, },
+    };
+    return fields;
+}
+
+func Last(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode
+    {
+        .B => Check(delimiters) catch { _ => 1, },
+        .A => 0,
+    };
+    return fields;
+}
+
+export func Main(): i32
+{
+    if First(Mode.A, 5) != 0 or Last(Mode.A, 5) != 0 { return 1; }
+    if First(Mode.B, 0) != 1 or Last(Mode.B, 0) != 1 { return 2; }
+    if First(Mode.B, 20) + Last(Mode.B, 22) == 42 { return 42; }
+    return 3;
+}

@@ -477,7 +477,7 @@ type ScalarPatternValue =
 
 /// The one owner of scalar-pattern value rules shared by binding, the HIR verifier,
 /// projection and lowering: signedness by subject type, per-width fit, the inclusive
-/// interval order, the Rune predecessor and interval coverage of a scalar domain.
+/// interval order, the Rune predecessor and the value domain that PatternCoverage covers.
 [<RequireQualifiedAccess>]
 module ScalarPattern =
     /// The position of a bound on the integer line.
@@ -544,21 +544,6 @@ module ScalarPattern =
         |> List.filter (fun (lower, _) -> lower < position)
         |> List.tryLast
         |> Option.bind (fun (_, upper) -> value builtins typeId (min upper (position - 1I)))
-
-    /// Whether the union of inclusive intervals covers every value of the target interval.
-    let covers (intervals: (bigint * bigint) list) (lower: bigint, upper: bigint) =
-        let mutable next = lower
-
-        for start, finish in intervals |> List.sortBy fst do
-            if start <= next && finish >= next then
-                next <- finish + 1I
-
-        next > upper
-
-    /// Whether the union of inclusive intervals covers the type's whole domain.
-    let exhausts builtins typeId intervals =
-        let domain = domain builtins typeId
-        not domain.IsEmpty && domain |> List.forall (covers intervals)
 
 type BoundPattern =
     | BoundWildcard

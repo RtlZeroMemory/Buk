@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM065 @ 11:12
+// Dropping a nested case is one exhaustiveness diagnostic at the match.
+module Main;
+
+union Inner { A, B(i32) }
+union Outer[E] { Wrap(E), Other }
+
+func G(value: Outer[Inner]): i32
+{
+    return match value { .Wrap(.A) => 1, .Other => 3, };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

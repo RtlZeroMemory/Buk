@@ -1,0 +1,26 @@
+// corpus: fail
+// expect-error: SEM170 @ 19:17
+// The same holds for a callable invocation that is not proven panic-free.
+module Main;
+
+@must_drop struct Cell
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+func Boomy(flag: bool): i32 { if flag { panic; } return 0; }
+func Quiet(flag: bool): i32 { return 0; }
+
+func Probe(flag: bool, func check(value: bool): i32, take cell: Cell): i32
+{
+    let extra = check(flag);
+    return extra + Eat(take cell);
+}
+
+export func Main(): i32
+{
+    return Probe(false, Boomy, Cell { Value: 42 });
+}

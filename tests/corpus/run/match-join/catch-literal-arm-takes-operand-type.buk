@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A catch arm literal takes the usize of the call it recovers.
+module Main;
+
+enum Problem { Bad }
+
+func Check(value: usize): usize fails Problem
+{
+    if value == 0 { fail Problem.Bad; }
+    return value;
+}
+
+export func Main(): i32
+{
+    let failed = Check(0) catch { _ => 0, };
+    let passed = Check(40) catch { _ => 0, };
+    let total: usize = failed + passed;
+    if total == 40 { return 42; }
+    return 1;
+}

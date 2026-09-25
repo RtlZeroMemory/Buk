@@ -123,19 +123,17 @@ from the coarse anchor to those spans.
     `ThreadBoundaryTests` (`Thread Scope rejects mutation while a shared child is
     live`).
 
-17. **Match-coverage cascades** (split from MODULES-001's final review). Match
-    coverage is recorded only after an arm's value binds, so a failed arm value
-    leaves its pattern uncovered and the match adds a cascading SEM065.
-    MODULES-001 suppresses the SEM063 cascade when no arm bound by counting the
-    errors added since the arms began (safe there: every such error is an arm
-    failure). Record coverage as soon as an arm's pattern binds, whatever its
-    value does, and suppress SEM065 and SEM063 only through an explicit flag that
-    some arm's *pattern* failed, replacing the count. Regressions:
-    - an unreachable arm plus a missing case reports both SEM062 and SEM065;
-    - a failed arm value plus a separately uncovered case reports the arm's
-      problem (for example SEM017) and SEM065;
-    - a failed arm value on the only arm covering a case reports only the arm's
-      problem.
+17. **Match-coverage cascades** (split from MODULES-001's final review): resolved
+    by [MATCH-LITERAL-JOIN-001](MATCH-LITERAL-JOIN-001.md) with
+    [NESTED-EXHAUSTIVE-001](NESTED-EXHAUSTIVE-001.md). Coverage is recorded as
+    soon as an arm's pattern binds, whatever its value does; SEM065 is
+    suppressed only by an explicit flag that some arm's *pattern* failed, and
+    the "every arm failed" SEM063 suppression uses an explicit arm-failure flag
+    instead of counting errors. The three regressions are corpus cases:
+    `fail/match-coverage/unreachable-arm-and-missing-case.buk`,
+    `fail/match-join/failed-arm-value-and-uncovered-case.buk` and
+    `fail/match-join/failed-arm-value-covers-its-case.buk`. Nothing remains
+    here.
 
 18. **Unsatisfied bound on an inferred call** (found by TEXT-001's review).
     SEM095 for a call whose inferred type argument violates a bound is placed on

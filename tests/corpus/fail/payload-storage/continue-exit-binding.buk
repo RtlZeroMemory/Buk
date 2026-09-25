@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM151 @ 20:26
+// Leaving an 'is' scope by continue counts as its end.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let held = Make() catch { _ => panic, };
+    var count = 0;
+    while count < 3
+    {
+        count = count + 1;
+        if held is .Full(values) { continue; }
+    }
+    return count;
+}

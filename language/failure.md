@@ -84,6 +84,18 @@ native failure before ambient conversion:
         error     => fail error,
     };
 
+The handler arms are match arms over the failure value: they cover it with the
+[match coverage rules](control-patterns.md#coverage),
+nested cases included, so a wrapped failure such as
+`.Reader(.Unavailable)` needs no fallback once every nested case has an arm.
+The success value and the arm results form one result join under
+[delayed integer defaulting](inference.md#delayed-integer-defaulting--separate-semantic-amendment):
+`Count() catch { _ => 0, }` with a `usize` result types the `0` as `usize`, an
+arm of another type is one conflict with the success type, and a call whose
+type argument is solved only from an integer literal takes a typed arm's type
+before the literal defaults. An arm that calls a `Never` function anchors
+nothing; it is not yet accepted as a value of the success type.
+
 Attempt materializes a native edge:
 
     let stored: Result[Config, LoadError] = attempt Load(path);

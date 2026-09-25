@@ -1,0 +1,40 @@
+// corpus: run
+// expect-exit: 42
+// Registering the parameter with use, consuming it first, or calling a panic-free
+// function all admit the program.
+module Main;
+
+@must_drop struct Cell
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+func Boomy(flag: bool): i32 { if flag { panic; } return 0; }
+func Quiet(flag: bool): i32 { return 0; }
+
+func Registered(flag: bool, take cell: Cell): i32
+{
+    use retained = take cell;
+    let extra = Boomy(flag);
+    return 14 + extra;
+}
+
+func Consumed(flag: bool, take cell: Cell): i32
+{
+    let value = Eat(take cell);
+    return value + Boomy(flag);
+}
+
+func PanicFree(flag: bool, take cell: Cell): i32
+{
+    let extra = Quiet(flag);
+    return extra + Eat(take cell);
+}
+
+export func Main(): i32
+{
+    return Registered(false, Cell { Value: 1 }) + Consumed(false, Cell { Value: 14 }) + PanicFree(false, Cell { Value: 14 });
+}

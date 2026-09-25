@@ -1750,13 +1750,24 @@ module internal FunctionSummaries =
         analyses, summaries
 
     let validatePatternCalls (state: EffectState) (errors: ResizeArray<Diagnostic>) patternCallChecks =
-        for target, problem in patternCallChecks do
+        for (target: FunctionId), (problem: Diagnostic) in patternCallChecks do
             let interfaceSafe =
                 state.Cleanup.Interfaces
                 |> Seq.collect _.Methods
                 |> Seq.exists (fun method' -> method'.FunctionId = target && method'.NoPanic)
 
-            if not interfaceSafe && not (bodyExitSafe state true false Set.empty target) then
+            if
+                not interfaceSafe
+                && not (bodyExitSafe state true false Set.empty target)
+                && not (
+                    errors
+                    |> Seq.exists (fun (known: Diagnostic) ->
+                        known.Id = problem.Id
+                        && known.FileId = problem.FileId
+                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
+                        && known.Message = problem.Message)
+                )
+            then
                 errors.Add problem
 
     // Generative callback carriers may discharge or invoke, but cannot be returned

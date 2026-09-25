@@ -122,7 +122,7 @@ func OperationalFailure(error: BsumError): i32
 {
     let message = match error
     {
-        .Console(_) => "bsum: cannot write output\n",
+        .Console(.WriteFailed) => "bsum: cannot write output\n",
         .Allocation(_) => "bsum: out of memory\n",
     };
     ErrorOutput.Standard.Write(message) catch { _ => Ignore(), };

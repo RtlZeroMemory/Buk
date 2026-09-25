@@ -1,0 +1,42 @@
+// corpus: run
+// expect-exit: 42
+// A catch arm supplies its fixed type before a nominal arm is solved through the
+// default batch, in either order: the match is Maybe[usize].
+module Main;
+
+enum Mode { A, B }
+union Maybe[T] { None, Some(T) }
+
+func Wrap(value: usize): Maybe[usize] fails Maybe[usize] { return Maybe[usize].Some(value); }
+
+func Unwrap(value: Maybe[usize]): usize
+{
+    return match value { .Some(inner) => inner, .None => 0, };
+}
+
+func First(mode: Mode, count: usize): usize
+{
+    let value = match mode
+    {
+        .A => Maybe.Some(0),
+        .B => Wrap(count) catch { _ => .None, },
+    };
+    return Unwrap(value);
+}
+
+func Last(mode: Mode, count: usize): usize
+{
+    let value = match mode
+    {
+        .B => Wrap(count) catch { _ => .None, },
+        .A => Maybe.Some(0),
+    };
+    return Unwrap(value);
+}
+
+export func Main(): i32
+{
+    if First(Mode.A, 7) != 0 or Last(Mode.A, 7) != 0 { return 1; }
+    if First(Mode.B, 20) + Last(Mode.B, 22) == 42 { return 42; }
+    return 2;
+}

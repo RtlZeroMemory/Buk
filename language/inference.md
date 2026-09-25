@@ -125,11 +125,29 @@ family and no implicit tail-return blocks. Value-producing `if` branches receive
 the same expected type through the
 [conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks).
 
-Without an outer expected match result, independently typed arms can supply one
-exact nominal result anchor. A fully qualified case with solved arguments is an
-anchor; an unqualified case name is not. All anchors must agree after ordinary
-normalization, regardless of arm order. Never arms do not select an arbitrary
-result. Once an anchor exists, contextual arms are checked against it.
+Without an outer expected match result, independently typed arms supply the
+result anchor. A typed local, parameter, field, selected call result or other
+fixed type is an anchor, and so is a fully qualified case with solved
+arguments; an unqualified case name and a bare integer literal are not. Match
+arms join exactly as array elements do: every integer-literal arm stays
+unresolved until the anchor is known and then adopts it, so
+`match mode { .A => 0, .B => count }` with `count: usize` is `usize` in either
+arm order, and `.A => 256` against a `u8` arm is a `u8` literal range
+diagnostic. A nominal arm solved through the default batch (`Option.Some(42)`)
+anchors its contextual siblings. A `catch` expression has its handled
+expression's success type, so as an arm or an array element it anchors its
+siblings before any default, and its own literal arms join that type. An arm
+whose type is known only once it is bound anchors the literal arms before they
+default. Only when no arm supplies an anchor do the literal arms default to i32
+together. A `panic`, `fail` or `trap` arm supplies no anchor, and neither does
+a call whose result type is `Never`; such a call is not yet accepted as a value
+of another type. The same match has the same type as a generic call argument or
+an array element. Two anchors that do not agree after
+ordinary normalization are one exact type conflict, reported at the arm that
+contradicts the first anchor; there is no widening or common-type search.
+Never arms do not select an arbitrary result. Once an anchor exists,
+contextual arms are checked against it. `catch` handler arms join the same way
+with the handled expression's success value.
 
 ```buk
 let selected = match enabled {
@@ -191,6 +209,7 @@ Empty arrays still require enough expected context to determine T and zero N.
 | `[256, byte]` | u8 literal range diagnostic |
 | `[typedI32, byte]` | exact type conflict, even if typedI32 holds zero |
 | `[1, 2, 3]` | `[i32; 3]` without stronger context |
+| `match m { .A => 0, .B => byte }` | `u8`, in either arm order |
 | `[250 + 10, byte]` | `+` is checked at u8; its existing overflow behavior applies |
 | `[(250 + 10) - 10, byte]` | the first u8 addition still overflows; fitting final arithmetic cannot rescue it |
 

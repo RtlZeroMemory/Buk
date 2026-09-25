@@ -1,0 +1,34 @@
+// corpus: run
+// expect-exit: 42
+// Scalar intervals nested in a case payload and a tuple cover by value.
+module Main;
+
+union Sample { Byte(u8), Empty }
+
+func Half(sample: Sample): i32
+{
+    return match sample
+    {
+        .Byte(0..=127) => 1,
+        .Byte(128..=255) => 2,
+        .Empty => 3,
+    };
+}
+
+func Mixed(value: u8, flag: bool): i32
+{
+    return match (value, flag)
+    {
+        (0..=127, _) => 10,
+        (128..=255, true) => 20,
+        (_, false) => 30,
+    };
+}
+
+export func Main(): i32
+{
+    if Half(Sample.Byte(0)) != 1 or Half(Sample.Byte(127)) != 1 { return 1; }
+    if Half(Sample.Byte(128)) != 2 or Half(Sample.Byte(255)) != 2 { return 2; }
+    if Mixed(200, true) != 20 or Mixed(200, false) != 30 { return 3; }
+    return Half(Sample.Empty) + Mixed(5, false) + 29;
+}

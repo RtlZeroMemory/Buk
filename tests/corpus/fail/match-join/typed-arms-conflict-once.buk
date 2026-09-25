@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM064 @ 14:15
+// A typed i32 arm and a usize arm are one exact conflict at the later arm, with no
+// exhaustiveness cascade.
+module Main;
+
+enum Mode { A, B }
+
+func Pick(mode: Mode, typed: i32, delimiters: usize): i32
+{
+    let value = match mode
+    {
+        .A => typed,
+        .B => delimiters,
+    };
+    return 42;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A '_' payload, a payload moved by take and a nested payload moved out all build and run.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+union Outer { Wrap(Holder), Other }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+func Unmoved(held: Holder): i32
+{
+    return match held { .Full(_) => 1, .Empty => 0, };
+}
+
+func Moved(take held: Holder): i32
+{
+    return match held { .Full(take values) => Count(take values) - 41, .Empty => 0, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Make() catch { _ => panic, };
+    let second = Make() catch { _ => panic, };
+    let wrapped = Outer.Wrap(take second);
+    let nested = match wrapped { .Wrap(.Full(take values)) => Count(take values), .Wrap(.Empty) => 0, .Other => 0, };
+    return Unmoved(first) + Moved(take first) + nested - 2;
+}

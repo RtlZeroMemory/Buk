@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM062 @ 16:9
+// A nested wildcard arm whose payload the earlier arms already cover is unreachable;
+// only a top-level fallback is exempt.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain): i32
+{
+    return match value
+    {
+        .Wrap(.A) => 1,
+        .Wrap(.B(_)) => 2,
+        .Wrap(_) => 4,
+        .Other => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

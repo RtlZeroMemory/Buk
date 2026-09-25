@@ -1,0 +1,27 @@
+// corpus: fail
+// expect-error: SEM170 @ 20:17
+// A MustDrop Take parameter live across a call that may panic is a located diagnostic
+// (it was an internal HIR046 verifier failure).
+module Main;
+
+@must_drop struct Cell
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+func Boomy(flag: bool): i32 { if flag { panic; } return 0; }
+func Quiet(flag: bool): i32 { return 0; }
+
+func Probe(flag: bool, take cell: Cell): i32
+{
+    let extra = Boomy(flag);
+    return extra + Eat(take cell);
+}
+
+export func Main(): i32
+{
+    return Probe(false, Cell { Value: 42 });
+}

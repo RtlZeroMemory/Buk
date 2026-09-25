@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SYN203 @ 11:10
+// A range in a let tuple is one located diagnostic.
+module Main;
+
+union Maybe { None, Some(i32) }
+struct Point { X: i32; Y: i32; }
+
+func Probe(flag: bool, maybe: Maybe, point: Point): i32
+{
+    let (1..=3, y) = (1, 2);
+    return 42;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

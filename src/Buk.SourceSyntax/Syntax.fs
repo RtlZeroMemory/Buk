@@ -2596,21 +2596,60 @@ module Parser =
                     else
                         Mutable
 
+                // A binding admits a name or a tuple of names. Any other pattern (a
+                // literal, a case, a nested tuple, a product) is still parsed as one
+                // pattern, so the statement always advances, and it is one located
+                // SYN203 at that pattern, never a loop over the same token.
+                let unsupportedPattern () =
+                    let patternStart = (current ()).Range.Start
+                    let reported = diagnostics.Count
+
+                    // A pattern that already reported its own syntax error needs no second
+                    // diagnostic; a well-formed pattern that is not a plain name gets SYN203.
+                    match parsePattern () with
+                    | BindingPattern(_, false) -> ()
+                    | _ when diagnostics.Count > reported -> ()
+                    | _ ->
+                        diagnostics.Add
+                            { Id = "SYN203"
+                              Range = rangeFrom patternStart
+                              Message = "a binding pattern is a name or a tuple of names" }
+
+                // A name heads a case (`Name.Case`) or product (`Name { ... }`) pattern
+                // only when those tokens follow; `let f(x)` stays a name with a missing '='.
+                let namedPattern () =
+                    at Identifier
+                    && (position + 1 >= tokens.Length
+                        || (match tokens[position + 1].Kind with
+                            | Dot
+                            | LeftBrace -> false
+                            | _ -> true))
+
+                let bindingEnd () =
+                    at RightParen || at EndOfFile || at Semicolon || at Equal || at RightBrace
+
                 if at LeftParen then
                     advance () |> ignore
                     let names = ResizeArray<Token>()
 
-                    while not (at RightParen) && not (at EndOfFile) do
-                        expect "SYN020" Identifier "expected tuple binding name"
-                        |> Option.iter names.Add
+                    while not (bindingEnd ()) do
+                        if namedPattern () then
+                            names.Add(advance ())
+                        elif at Comma then
+                            expect "SYN020" Identifier "expected tuple binding name" |> ignore
+                        else
+                            unsupportedPattern ()
 
                         if at Comma then
                             advance () |> ignore
-                        elif not (at RightParen) then
+                        elif not (bindingEnd ()) then
                             diagnostics.Add
                                 { Id = "SYN187"
                                   Range = (current ()).Range
                                   Message = "expected ',' in tuple binding" }
+
+                            if not (namedPattern ()) then
+                                advance () |> ignore
 
                     expect "SYN018" RightParen "expected ')' after tuple binding" |> ignore
                     expect "SYN021" Equal "expected '=' in binding" |> ignore
@@ -2618,7 +2657,12 @@ module Parser =
                     expect "SYN013" Semicolon "expected ';' after binding" |> ignore
                     TupleBindingStatement(kind, names |> Seq.toList, value, rangeFrom start)
                 else
-                    let name = expect "SYN020" Identifier "expected binding name"
+                    let name =
+                        if namedPattern () || at Colon || at Equal then
+                            expect "SYN020" Identifier "expected binding name"
+                        else
+                            unsupportedPattern ()
+                            None
 
                     let annotation =
                         if at Colon then

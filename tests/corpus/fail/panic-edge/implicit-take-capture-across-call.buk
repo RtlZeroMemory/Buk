@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM170 @ 22:59
+// A scoped closure that implicitly captures a use-bound resource by take and calls a
+// function that may panic before consuming it is a located diagnostic.
+module Main;
+
+@must_drop struct Resource
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func ConsumeAfter(code: i32, take value: Resource): i32 { value.Close(); return code; }
+
+func PanicBefore(flag: bool): i32 { if flag { panic; } return 42; }
+
+export func Main(): i32
+{
+    use resource = Resource { Value: 42 };
+    let flag = false;
+    let action: scoped func take(): i32 = || ConsumeAfter(PanicBefore(flag), take resource);
+    return action();
+}

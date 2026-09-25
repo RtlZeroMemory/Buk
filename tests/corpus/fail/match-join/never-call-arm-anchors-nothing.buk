@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM064 @ 18:18
+// expect-error: SEM130 @ 30:18
+// A call returning Never anchors neither a match nor a catch join: each is one
+// diagnostic, not a cascade (typing the Never call as a value is NEVER-VALUE-001).
+module Main;
+
+import Std.Kernel.{Never};
+
+enum Mode { A, B, C }
+enum Problem { Bad }
+
+func Stop(): Never { panic; }
+
+func First(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode { .C => Stop(), .A => 0, .B => delimiters, };
+    return fields;
+}
+
+func Pass[T](value: T, ok: bool): T fails Problem
+{
+    if not ok { fail Problem.Bad; }
+    return value;
+}
+
+func Solved(): i32
+{
+    let passed = Pass(42, true) catch { _ => Stop(), };
+    return passed;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

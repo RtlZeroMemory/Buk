@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+// A catch over a generic failure union is exhaustive through its nested cases.
+module Main;
+
+union InputError { Unavailable, Native(u32) }
+union LineError[E] { Reader(E), TooLong }
+
+func Read(mode: i32): i32 fails LineError[InputError]
+{
+    if mode == 0 { fail LineError[InputError].Reader(InputError.Unavailable); }
+    if mode == 1 { fail LineError[InputError].Reader(InputError.Native(7)); }
+    if mode == 2 { fail LineError[InputError].TooLong; }
+    return 100;
+}
+
+func Recover(mode: i32): i32
+{
+    return Read(mode) catch
+    {
+        .Reader(.Unavailable) => 10,
+        .Reader(.Native(_)) => 7,
+        .TooLong => 25,
+    };
+}
+
+export func Main(): i32
+{
+    if Recover(3) != 100 { return 1; }
+    return Recover(0) + Recover(1) + Recover(2);
+}

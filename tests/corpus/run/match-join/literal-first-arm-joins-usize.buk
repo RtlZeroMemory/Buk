@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// A literal first arm adopts the usize of a later arm (delayed integer defaulting).
+module Main;
+
+enum Mode { A, B }
+
+func Count(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode
+    {
+        .A => 0,
+        .B => delimiters + 1,
+    };
+    return fields;
+}
+
+export func Main(): i32
+{
+    if Count(Mode.B, 41) == 42 { return 42; }
+    return 1;
+}

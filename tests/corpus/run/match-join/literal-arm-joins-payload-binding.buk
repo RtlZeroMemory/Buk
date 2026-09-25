@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+// A payload binding anchors the join with the payload's own type.
+module Main;
+
+union Count { None, Some(u64) }
+
+func Total(count: Count): u64
+{
+    let total = match count
+    {
+        .None => 0,
+        .Some(amount) => amount,
+    };
+    return total;
+}
+
+export func Main(): i32
+{
+    if Total(Count.Some(4294967338)) != 4294967338 { return 1; }
+    if Total(Count.None) != 0 { return 2; }
+    return 42;
+}

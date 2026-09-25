@@ -97,21 +97,59 @@ range patterns:
   arms together cover every value of the subject type (for `Rune`, every
   Unicode scalar value), so `0..=255` covers `u8` and `-128..=-1` with
   `0..=127` covers `i8`; otherwise it needs a fallback arm. Arms may overlap,
-  and the first matching arm wins. An unconditioned arm whose values are all
-  covered by earlier unconditioned arms, including a wildcard after complete
-  coverage, is unreachable. Value coverage applies to a scalar subject; a scalar
-  pattern nested in a tuple, case payload or product field is covered only by an
-  irrefutable sibling arm or a fallback.
+  and the first matching arm wins. The same value coverage applies to a scalar
+  pattern nested in a tuple, case payload or product field (see
+  [coverage](#coverage)).
+
+### Coverage
+
+Coverage is decided over the whole pattern tree, not only the outermost
+pattern. A match is exhaustive when every value of the subject is matched by
+some unconditioned arm: a case is covered when the payload patterns of its
+unconditioned arms together cover the payload, a tuple or product when its
+arms cover every combination of field values, a Boolean by `true` and
+`false`, and a scalar by the union of its intervals. Generic payloads
+(`Outer[Inner]`) are covered through their instantiated cases.
+
+    match value
+    {
+        .Wrap(.A)    => 1,
+        .Wrap(.B(_)) => 2,
+        .Other       => 3,
+    }
+
+Flags values, generic parameters and foreign opaque types have no closed case
+set: only a wildcard or binding covers them. A match that is not exhaustive is
+one diagnostic at the match that names one uncovered pattern, for example
+`.Wrap(.B(_))`, `10` or `(false, false)`. An arm whose values are all matched
+by earlier unconditioned arms is unreachable, for every subject kind: a `_` or
+binding arm after arms that already cover a closed enum, union, Boolean or
+scalar subject is unreachable. A closed sum makes adding a case breaking, so
+such a fallback could only hide a future case from the exhaustiveness check;
+extensible data uses `open` sums, whose external fallback is never redundant. A conditioned arm is checked for reachability but covers nothing.
+An arm whose result fails to type still covers its pattern, so one arm's error
+does not also report the match as not exhaustive.
+
+A storage owner (a `Box`, `List` or owned array payload)
+that an arm or an `is` condition binds must be moved out wherever its scope
+joins another path: at the end of an arm or an `is` block, at the edges of an
+`and`, `or` or `not` condition, and at a `break` or `continue` that leaves the
+scope. Leaving it unmoved there is rejected at the binding, as a storage `let` in
+a nested scope is; a `return`, `fail` or `panic` exit reclaims it, and `_` leaves
+the payload in the subject.
 
 The implemented pattern subset is wildcard, binding leaves (with `take`),
 Boolean and scalar literals, scalar ranges, cases, tuples and products with
 one rest. Alternatives (`|`) and `name @ pattern` are specified below but not
 yet implemented; until they are, a class of several ranges takes one arm per
-range.
+range. A `let` or `var` binding admits a name or a tuple of names;
+any other pattern there (a literal, a case, a nested tuple or a product) is one
+syntax error located at that pattern.
 
 The final [local inference rules](inference.md#expected-structure-and-anchored-matches)
-pass known result context to every arm. Without outer context, agreeing explicit
-solved nominal arms may anchor contextual arms in either source order. No global
+pass known result context to every arm. Without outer context, a concretely
+typed arm (a typed local, call result or solved nominal value) anchors
+contextual and integer-literal arms in either source order. No global
 case search, common-base conversion or branch-local ownership-state mixing is
 permitted. Value-producing `if` follows the conditional-expression rules above,
 not this inference amendment.

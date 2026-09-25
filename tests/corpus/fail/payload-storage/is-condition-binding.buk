@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM151 @ 18:22
+// An 'is' binding that owns storage and outlives its if block unmoved is rejected.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+union Outer { Wrap(Holder), Other }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let held = Make() catch { _ => panic, };
+    var total = 0;
+    if held is .Full(values) { total = 42; }
+    return total;
+}

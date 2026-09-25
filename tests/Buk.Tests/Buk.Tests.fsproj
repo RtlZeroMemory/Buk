@@ -84,6 +84,7 @@
     <Compile Include="StructuralFingerprintTests.fs" />
     <Compile Include="CheckedArithmeticNativeTests.fs" />
     <Compile Include="FiniteScalarNativeTests.fs" />
+    <Compile Include="PatternCoverageTests.fs" />
     <Compile Include="NativeAdmissionTests.fs" />
     <Compile Include="NativeIoTests.fs" />
     <Compile Include="NativeIoCopyTests.fs" />

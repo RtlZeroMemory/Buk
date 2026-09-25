@@ -1,0 +1,38 @@
+// corpus: fail
+// expect-error: SEM170 @ 31:17
+// The same holds for an interface call that is not declared no_panic.
+module Main;
+
+@must_drop struct Cell
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+func Boomy(flag: bool): i32 { if flag { panic; } return 0; }
+func Quiet(flag: bool): i32 { return 0; }
+
+interface Probe
+{
+    func Run(self, flag: bool): i32;
+}
+
+struct Runner { Seed: i32; }
+
+conform Runner to Probe
+{
+    func Run(self, flag: bool): i32 { return Boomy(flag) + self.Seed; }
+}
+
+func Hold[R](runner: R, flag: bool, take cell: Cell): i32 requires R: Probe
+{
+    let extra = runner.Run(flag);
+    return extra + Eat(take cell);
+}
+
+export func Main(): i32
+{
+    return Hold(Runner { Seed: 0 }, false, Cell { Value: 42 });
+}

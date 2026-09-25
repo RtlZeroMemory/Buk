@@ -1,0 +1,45 @@
+# MUSTDROP-INLINE-TAKE-ARG-001: a may-panic call's MustDrop result passed inline by `take`
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Minimum review tier | C (MIR lowering, ownership) |
+| Depends on | MEMORY-SAFETY-001 (its argument-sequencing and temporaries items touch the same lowering) |
+| Unblocks | `Consume(take Make())` for fallible or panicking `Make` |
+| Decisions | DG1, MP1 |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+Passing the MustDrop result of a call that may panic directly as a `take`
+argument (`Eat(take Make(false))`) either builds and runs, or is a located user
+diagnostic; never the internal `MIR046 owned invoke result lacks an immediate
+disposition` (exit 5).
+
+## Why now
+
+Found while writing the NEVER-COERCE-001 tests in the MATCH-LITERAL-JOIN-001
+bundle; it reproduces with a plain `panic` in `Make`. Binding the result first
+(`use made = Make(false); Eat(take made)`) builds.
+
+## Problem and regression
+
+```buk
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(flag: bool): Cell { if flag { panic; } return Cell { Value: 10 }; }
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+export func Main(): i32 { return Eat(take Make(false)) + 32; }
+```
+
+## Scope
+
+- Find the owner of the invoke-result disposition when the result feeds another
+  invoke's `take` argument, and dispose it immediately in the success block.
+- Re-check the repro after MEMORY-SAFETY-001 lands (SEQUENCED-LEND-001,
+  LENT-TEMPORARY-001 change argument sequencing and temporaries).
+
+## Acceptance
+
+- The program above exits 42 (corpus `run`), and a panicking variant exits 101
+  with the cleanup of nothing live.

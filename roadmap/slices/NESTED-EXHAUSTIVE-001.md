@@ -8,7 +8,7 @@
 | Unblocks | exhaustive matches over wrapped failures (`.Reader(.Unavailable)`), nested unions and Option/Result payloads |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 ## Goal
 
@@ -72,3 +72,17 @@ export func Main(): i32
 ## Flagship use
 
 bsum's error reporting may match wrapped failures exhaustively.
+
+## Landed
+
+Landed with [MATCH-LITERAL-JOIN-001](MATCH-LITERAL-JOIN-001.md) as one bundle
+(decisions NE1–NE3). `PatternCoverage` (`src/Buk.Semantics/PatternCoverage.fs`)
+is the one coverage owner: a type-directed usefulness check over nested cases,
+tuples, products, Booleans and scalar intervals, used by the binder's SEM062
+and SEM065 (which names one uncovered pattern) and by the HIR085 scalar
+re-proof; [HIR-MATCH-COVERAGE-001](HIR-MATCH-COVERAGE-001.md) extends the
+verifier re-proof through the same owner. Corpus:
+`tests/corpus/run/match-coverage/` and `tests/corpus/fail/match-coverage/`;
+F#: `tests/Buk.Tests/PatternCoverageTests.fs` (witnesses, hostile pattern
+kinds, forged HIR, a source-deleted consumer run natively). bsum matches its
+console failure through the nested case `.Console(.WriteFailed)`.

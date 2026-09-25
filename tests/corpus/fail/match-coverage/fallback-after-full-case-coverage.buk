@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM062 @ 17:9
+// A top-level fallback after arms that already cover every case of a closed union is
+// unreachable, as after full scalar coverage (SP2): it would hide a future case.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain): i32
+{
+    return match value
+    {
+        .Wrap(.A) => 1,
+        .Wrap(.B(_)) => 2,
+        .Other => 3,
+        _ => 4,
+    };
+}
+
+export func Main(): i32
+{
+    return P(Plain.Other) + 39;
+}

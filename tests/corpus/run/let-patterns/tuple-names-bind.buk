@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// The admitted binding patterns still bind: a name, a tuple of names and `var`.
+module Main;
+
+export func Main(): i32
+{
+    let (first, second) = (40, 1);
+    var (third, fourth) = (0, 1);
+    third += fourth;
+    let total = first + second + third;
+    return total;
+}

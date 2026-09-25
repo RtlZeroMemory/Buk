@@ -987,7 +987,9 @@ export func Main(): i32 {
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``MustDrop Take cannot survive StepBy Panic``() =
-        let program =
+        // The binder rejects the live Take owner at the operation that may panic
+        // (MP1); HIR046 stays behind it as the tripwire.
+        match
             bind
                 """
 @must_drop struct Guard {
@@ -1004,12 +1006,12 @@ export func Main(): i32 {
     return 42;
 }
 """
-            |> Helpers.get
-
-        let builtins = Helpers.builtins program.Module.Context
-
-        match Hir.lower program |> Hir.verify builtins with
-        | Error message -> Assert.Contains("HIR046 MustDrop owner escapes a Panic edge", message)
+        with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM170" && diagnostic.Message.Contains "'guard'"
+            )
         | Ok _ -> failwith "MustDrop Take parameter survived StepBy Panic"
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -1240,7 +1242,9 @@ export func Main(): i32 {
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``MustDrop Take cannot survive an invalid slice Panic``() =
-        let program =
+        // The binder rejects the live Take owner at the operation that may panic
+        // (MP1); HIR046 stays behind it as the tripwire.
+        match
             bind
                 """
 @must_drop struct Guard {
@@ -1259,12 +1263,12 @@ export func Main(): i32 {
     return 42;
 }
 """
-            |> Helpers.get
-
-        let builtins = Helpers.builtins program.Module.Context
-
-        match Hir.lower program |> Hir.verify builtins with
-        | Error message -> Assert.Contains("HIR046 MustDrop owner escapes a Panic edge", message)
+        with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM170" && diagnostic.Message.Contains "'guard'"
+            )
         | Ok _ -> failwith "MustDrop Take parameter survived an invalid slice Panic"
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]

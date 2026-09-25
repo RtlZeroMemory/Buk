@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM006 @ 12:15
+// 256 against a u8 sibling arm is a u8 literal range diagnostic, not a type conflict.
+module Main;
+
+enum Mode { A, B }
+
+func Pick(mode: Mode, byte: u8): u8
+{
+    let value = match mode
+    {
+        .A => 256,
+        .B => byte,
+    };
+    return value;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

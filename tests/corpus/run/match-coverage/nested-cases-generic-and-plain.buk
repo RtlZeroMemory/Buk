@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// Arms that cover every case through nested case patterns are exhaustive, for a
+// generic payload and a plain one.
+module Main;
+
+union Inner { A, B(i32) }
+union Outer[E] { Wrap(E), Other }
+union Plain { Wrap(Inner), Other }
+
+func G(value: Outer[Inner]): i32
+{
+    return match value { .Wrap(.A) => 1, .Wrap(.B(_)) => 2, .Other => 3, };
+}
+
+func P(value: Plain): i32
+{
+    return match value { .Wrap(.A) => 1, .Wrap(.B(_)) => 2, .Other => 3, };
+}
+
+export func Main(): i32
+{
+    return G(Outer[Inner].Wrap(Inner.B(3))) + P(Plain.Other) + 37;
+}

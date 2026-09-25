@@ -391,6 +391,9 @@ module internal ExpressionInference =
                 contract.ParameterTypes |> List.forall (concrete genericIds), Some slot
             | _ -> true, (if concrete genericIds slot then Some slot else None)
 
+        let isNever typeId =
+            Map.tryFind NeverType queries.AuthenticatedTypes = Some typeId
+
         let rec expression allowIntegerDefault locals expected syntax =
             queries.CheckWork()
 
@@ -631,6 +634,29 @@ module internal ExpressionInference =
                         body
                     |> Option.map (fun result -> queries.Callable { contract with ResultType = result })
                 | _ -> None
+            // A catch has its handled expression's success type. When that type is still
+            // open (a call solved only from an integer literal), the first handler arm
+            // with a concrete type other than Never supplies it before the default batch,
+            // the join the binder applies to the handled expression.
+            | CatchExpression(operand, arms, _) ->
+                match expected with
+                | Some _ -> expected
+                | None ->
+                    expression false locals None operand
+                    |> Option.orElseWith (fun () ->
+                        arms
+                        |> List.tryPick (fun arm ->
+                            expression
+                                false
+                                (PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
+                                None
+                                arm.Value
+                            |> Option.filter (isNever >> not)))
+                    |> Option.orElseWith (fun () ->
+                        if allowIntegerDefault then
+                            expression true locals None operand
+                        else
+                            None)
             | MatchExpression(subject, arms, _) ->
                 match expected with
                 | Some _ -> expected
@@ -640,31 +666,58 @@ module internal ExpressionInference =
                     let armScope arm =
                         subjectType
                         |> Option.map (fun subjectType ->
-                            PatternBinding.evidenceScope
+                            PatternBinding.armEvidence
                                 queries.CheckWork
                                 queries.Definition
                                 queries.View
                                 locals
                                 subjectType
                                 arm.Pattern)
-                        |> Option.defaultValue locals
+                        |> Option.defaultWith (fun () ->
+                            PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
 
                     let discover allow expected =
                         arms |> List.map (fun arm -> expression allow (armScope arm) expected arm.Value)
 
+                    // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
+                    // in the binder's join.
+                    let diverges (arm: MatchArmSyntax) =
+                        match arm.Value with
+                        | FailExpression _
+                        | PanicExpression _
+                        | TrapExpression _ -> true
+                        | _ -> false
+
+                    let candidates results =
+                        List.zip arms results
+                        |> List.choose (fun (arm, result) -> if diverges arm then None else result)
+                        |> List.distinct
+
+                    let visible results =
+                        List.zip arms results
+                        |> List.forall (fun (arm, result) -> diverges arm || Option.isSome result)
+
                     let initial = discover false None
 
-                    match initial |> List.choose id |> List.distinct with
+                    match candidates initial with
                     | [ anchor ] ->
                         let completed = discover false (Some anchor)
 
-                        if completed |> List.forall ((=) (Some anchor)) then
+                        if
+                            List.zip arms completed
+                            |> List.forall (fun (arm, result) -> diverges arm || result = Some anchor)
+                        then
                             Some anchor
                         else
                             None
                     | [] when allowIntegerDefault ->
-                        match discover true None |> List.choose id |> List.distinct with
-                        | [ result ] -> Some result
+                        // The default batch types the match only when every arm is visible
+                        // here; an arm known only once bound may anchor the literals, so the
+                        // binder's own join decides instead of a premature i32.
+                        let defaulted = discover true None
+
+                        match candidates defaulted with
+                        | [ result ] when visible defaulted -> Some result
                         | _ -> None
                     | _ -> None
             | _ -> None

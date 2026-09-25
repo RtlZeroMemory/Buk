@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM065 @ 11:12
+// A conditioned nested arm does not cover its case.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain, flag: bool): i32
+{
+    return match value
+    {
+        .Wrap(.A) => 1,
+        .Wrap(.B(_)) if flag => 2,
+        .Other => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

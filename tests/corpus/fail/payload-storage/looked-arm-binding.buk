@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM151 @ 17:31
+// Observing the payload by Look still leaves it unmoved at the arm's end.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+union Outer { Wrap(Holder), Other }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let held = Make() catch { _ => panic, };
+    return match held { .Full(values) => Size(values), .Empty => 1, };
+}

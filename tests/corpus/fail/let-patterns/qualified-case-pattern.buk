@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SYN203 @ 11:9
+// A qualified case pattern as a let binding is one located diagnostic.
+module Main;
+
+union Maybe { None, Some(i32) }
+struct Point { X: i32; Y: i32; }
+
+func Probe(flag: bool, maybe: Maybe, point: Point): i32
+{
+    let Maybe.Some(value) = maybe;
+    return 42;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

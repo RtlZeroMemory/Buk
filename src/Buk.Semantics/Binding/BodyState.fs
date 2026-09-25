@@ -26,7 +26,10 @@ type internal LocalBinding =
       mutable Available: bool
       mutable Retirements: int
       mutable NoopEvidence: BoundExpression option
-      mutable CallableEnvironmentObligation: bool }
+      mutable CallableEnvironmentObligation: bool
+      // Where the source introduced the binding, for diagnostics located at it;
+      // closure-frame shadows carry none.
+      Origin: TextRange option }
 
 // Per-body mutable facts share one capture across the recursive ordinary binder.
 type internal BodyBindingState =
@@ -190,7 +193,8 @@ module internal BodyState =
                   Available = true
                   Retirements = 0
                   NoopEvidence = None
-                  CallableEnvironmentObligation = false }
+                  CallableEnvironmentObligation = false
+                  Origin = Some range }
             )
 
             Some localId
@@ -279,7 +283,8 @@ module internal BodyState =
               Available = true
               Retirements = 0
               NoopEvidence = None
-              CallableEnvironmentObligation = false }
+              CallableEnvironmentObligation = false
+              Origin = Some range }
         )
 
         name,
@@ -366,7 +371,8 @@ module internal BodyState =
               Available = true
               Retirements = 0
               NoopEvidence = None
-              CallableEnvironmentObligation = false }
+              CallableEnvironmentObligation = false
+              Origin = None }
 
     // A closure temporarily replaces these context fields, not the semantic
     // cursor, diagnostics or generated-body evidence. Collection references are

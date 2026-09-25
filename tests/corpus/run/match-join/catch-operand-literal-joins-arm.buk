@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+// A generic call solved only from an integer literal joins the catch arm's usize
+// before the literal defaults to i32.
+module Main;
+
+enum Problem { Bad }
+
+func Pass[T](value: T, ok: bool): T fails Problem
+{
+    if not ok { fail Problem.Bad; }
+    return value;
+}
+
+export func Main(): i32
+{
+    let delimiters: usize = 41;
+    let failed = Pass(0, false) catch { _ => delimiters, };
+    let passed = Pass(1, true) catch { _ => delimiters, };
+    let total: usize = failed + passed;
+    if total == 42 { return 42; }
+    return 1;
+}

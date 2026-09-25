@@ -2979,35 +2979,32 @@ module internal HirExpressionVerification =
                 && not (Map.containsKey subjectLocal locals)
                 && not (Map.containsKey resultLocal locals)
                 ->
-                // A scalar match without an unconditioned fallback lowers its last
-                // test to an unreachable edge, so its unconditioned intervals must
-                // cover the whole domain, as the binder proved for source.
+                // A match lowers its last failed test to an unreachable edge, so a scalar
+                // match's unconditioned arms must cover the whole domain, as the binder
+                // proved for source. The re-proof calls the binder's coverage owner.
                 let scalarCoverage () =
-                    let unconditioned =
-                        arms |> List.filter (fun arm -> arm.Condition.IsNone) |> List.map _.Pattern
+                    let space = PatternCoverage.scalarSpace builtins
 
-                    let fallback =
-                        unconditioned
-                        |> List.exists (function
-                            | HirWildcard
-                            | HirBinding _ -> true
-                            | _ -> false)
+                    let rec coverage pattern =
+                        match pattern with
+                        | HirWildcard
+                        | HirBinding _ -> CoverAny
+                        | HirScalarPattern(_, lower, upper) ->
+                            CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
+                        | HirBooleanPattern value -> CoverBoolean value
+                        | HirCasePattern(_, caseId, payload) -> CoverCase(caseId, payload |> List.map coverage)
+                        | HirProductPattern(_, fields) ->
+                            CoverProduct(fields |> List.map (fun (fieldId, field) -> fieldId, coverage field))
 
-                    let intervals =
-                        unconditioned
-                        |> List.choose (function
-                            | HirScalarPattern(_, lower, upper) ->
-                                Some(ScalarPattern.key lower, ScalarPattern.key upper)
-                            | _ -> None)
+                    let rows =
+                        arms
+                        |> List.filter (fun arm -> arm.Condition.IsNone)
+                        |> List.map (fun arm -> coverage arm.Pattern)
 
-                    if
-                        (ScalarPattern.shape builtins subject.Type).IsNone
-                        || fallback
-                        || ScalarPattern.exhausts builtins subject.Type intervals
-                    then
-                        Ok()
-                    else
+                    match space subject.Type with
+                    | ScalarSpace _ when (PatternCoverage.missing ignore space subject.Type rows).IsSome ->
                         Error "HIR085 scalar match does not cover its subject domain"
+                    | _ -> Ok()
 
                 verifyExpression locals subject
                 |> Result.bind scalarCoverage

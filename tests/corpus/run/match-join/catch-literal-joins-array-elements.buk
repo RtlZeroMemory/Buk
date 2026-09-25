@@ -1,0 +1,29 @@
+// corpus: run
+// expect-exit: 42
+// A catch arm's literal joins the catch's u32 success type and its sibling array
+// literals before the default batch, in both element orders and in a generic body.
+module Main;
+
+enum Problem { Bad }
+
+func Check(value: u32): u32 fails Problem
+{
+    if value == 0 { fail Problem.Bad; }
+    return value;
+}
+
+func Sum[T](value: T, values: [u32; 2]): u32
+{
+    let more = [Check(0) catch { _ => 3, }, 4];
+    return values[0] + values[1] + more[0] + more[1];
+}
+
+export func Main(): i32
+{
+    let first = [Check(0) catch { _ => 3, }, 4];
+    let last = [4, Check(10) catch { _ => 3, }];
+    let typed: u32 = first[0] + first[1] + last[0] + last[1];
+    if typed != 21 { return 1; }
+    if Sum(true, first) != 14 { return 2; }
+    return 42;
+}

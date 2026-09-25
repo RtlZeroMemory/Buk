@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM014 @ 12:15
+// A failed arm value still covers its case: only the arm's own problem is reported.
+module Main;
+
+enum Mode { A, B }
+
+func Pick(mode: Mode, flag: bool): i32
+{
+    let value = match mode
+    {
+        .A => flag + 1,
+        .B => 2,
+    };
+    return value;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM130 @ 16:17
+// A catch arm of another type is one conflict with the call's usize success type.
+module Main;
+
+enum Problem { Bad }
+
+func Check(value: usize): usize fails Problem
+{
+    if value == 0 { fail Problem.Bad; }
+    return value;
+}
+
+func Probe(typed: i32): i32
+{
+    let value = Check(0) catch { _ => typed, };
+    return 42;
+}
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -215,10 +215,13 @@ type ClosureContextTests() =
         match result with
         | Error problem ->
             Assert.Contains(
+                // An explicit Take capture is a Take parameter of the body and an
+                // implicit one is proven by capture inference; the binder reports both
+                // at the call that may panic (MP1), ahead of the HIR046 tripwire.
                 (if captures = "[resource]" then
                      "Look parameter ownership cannot be transferred"
                  else
-                     "HIR046 MustDrop owner escapes a Panic edge"),
+                     "SEM170"),
                 problem
             )
         | Ok _ -> failwith "body ownership was supplied by an unrelated caller cleanup"

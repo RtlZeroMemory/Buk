@@ -8,7 +8,7 @@
 | Unblocks | ordinary value `match` over counts and sizes (FLAGSHIP-001); SYNTAX-ERGO-001's value `if`, whose branches "anchor exactly as match arms do" |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 ## Goal
 
@@ -74,3 +74,22 @@ export func Main(): i32
 ## Flagship use
 
 bsum's per-line field count in `EndLine`.
+
+## Landed
+
+Landed as one bundle with [NESTED-EXHAUSTIVE-001](NESTED-EXHAUSTIVE-001.md)
+and, by the owner's directive (MJ5), the review-found defects
+[CATCH-DISCOVERY-001](CATCH-DISCOVERY-001.md),
+[LET-PATTERN-PARSE-001](LET-PATTERN-PARSE-001.md),
+[BOX-PAYLOAD-BINDING-001](BOX-PAYLOAD-BINDING-001.md),
+[MUSTDROP-PANIC-EDGE-001](MUSTDROP-PANIC-EDGE-001.md) and
+[CLOSURE-TAKE-CAPTURE-PANIC-001](CLOSURE-TAKE-CAPTURE-PANIC-001.md) (decisions
+MJ1–MJ6, NE1–NE4, LB1, MP1). Match and `catch` arm results join before integer
+defaulting: the first arm with a concrete type anchors every arm in either
+order, a conflicting arm is one SEM064 at that arm, and a failed arm value still
+covers its pattern (DIAG-003 item 17). Corpus: `tests/corpus/run/match-join/`
+and `tests/corpus/fail/match-join/`. bsum's `EndLine` annotation is gone and its
+pain point 3 is closed. [NEVER-VALUE-001](NEVER-VALUE-001.md) and
+[NEVER-COERCE-001](NEVER-COERCE-001.md) were part of the bundle and were dropped
+together under its drop rule after the final review (MJ4, MJ5); they stay
+queued in L2.

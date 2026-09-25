@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// Tuple arms that partition every Boolean combination are exhaustive without a fallback.
+module Main;
+
+func Classify(first: bool, second: bool): i32
+{
+    return match (first, second)
+    {
+        (true, _) => 1,
+        (false, true) => 2,
+        (false, false) => 3,
+    };
+}
+
+export func Main(): i32
+{
+    if Classify(true, false) != 1 or Classify(false, true) != 2 { return 1; }
+    return Classify(false, false) + 39;
+}

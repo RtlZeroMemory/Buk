@@ -1,0 +1,35 @@
+// corpus: run
+// expect-exit: 42
+// An implicit take capture that the closure body consumes before the call that may
+// panic, or registers with use inside the body, is admitted.
+module Main;
+
+@must_drop struct Resource
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Consume(take value: Resource): i32 { let code = value.Value; value.Close(); return code; }
+
+func PanicBefore(flag: bool): i32 { if flag { panic; } return 0; }
+
+func Consumed(flag: bool): i32
+{
+    use first = Resource { Value: 40 };
+    let action: scoped func take(): i32 = || Consume(take first) + PanicBefore(flag);
+    return action();
+}
+
+func Registered(flag: bool): i32
+{
+    use second = Resource { Value: 2 };
+    let action: scoped func take(): i32 = || { use held = take second; return PanicBefore(flag) + held.Value; };
+    return action();
+}
+
+export func Main(): i32
+{
+    return Consumed(false) + Registered(false);
+}

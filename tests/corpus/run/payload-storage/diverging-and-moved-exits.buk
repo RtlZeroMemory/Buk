@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A binding moved on every path, or held only until a return, is admitted.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+func Count(take values: List[u32]): i32 { return 42; }
+func Size(values: List[u32]): i32 { return 42; }
+
+func Returned(take held: Holder): i32
+{
+    if held is .Full(values) { return Size(values); }
+    return 0;
+}
+
+func MovedBothPaths(take held: Holder): i32
+{
+    return match held { .Full(take values) => Count(take values), .Empty => 0, };
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Make() catch { _ => panic, };
+    let second = Make() catch { _ => panic, };
+    return Returned(take first) + MovedBothPaths(take second) - 42;
+}

@@ -103,7 +103,7 @@ func EndLine(change scanner: Scanner)
     }
     else
     {
-        let fields: usize = match scanner.Mode
+        let fields = match scanner.Mode
         {
             .Lines => 0,
             .Csv => scanner.Delimiters + 1,

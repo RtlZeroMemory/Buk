@@ -362,6 +362,12 @@
       "assembly": "Buk.Semantics"
     },
     {
+      "id": "pattern-coverage",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.PatternCoverage",
+      "assembly": "Buk.Semantics"
+    },
+    {
       "id": "ffi-semantic-owner",
       "state": "actual",
       "productionOwner": "Buk.Semantics.Ffi",
@@ -656,6 +662,7 @@
         "advanced-concurrency",
         "diagnostics",
         "meta-semantic-owner",
+        "pattern-coverage",
         "ffi-semantic-owner"
       ],
       "files": [
@@ -668,6 +675,7 @@
         "src/Buk.Semantics/Execution.fs",
         "src/Buk.Semantics/AtomicSemantics.fs",
         "src/Buk.Semantics/SemanticModel.fs",
+        "src/Buk.Semantics/PatternCoverage.fs",
         "src/Buk.Semantics/Meta.fs",
         "src/Buk.Semantics/SemanticTypeGraph.fs",
         "src/Buk.Semantics/InstantiationGrowth.fs",

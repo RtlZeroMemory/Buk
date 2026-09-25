@@ -1314,6 +1314,9 @@ type SemanticFoundationTests() =
     [<InlineData("enum Problem { Bad } func Fallible(): i32 fails Problem { return 1; } func Probe(): i32 { let value = Fallible() catch { _ => true, }; return 1; }",
                  "SEM130",
                  "catch handler has the wrong success type: expected 'i32', found 'bool'")>]
+    [<InlineData("enum Mode { A, B } func Probe(mode: Mode, typed: i32, count: usize): i32 { let value = match mode { .A => typed, .B => count, }; return 1; }",
+                 "SEM064",
+                 "arm result has the wrong type: expected 'i32', found 'usize'")>]
     member _.``type mismatch diagnostics name the expected and found types``
         (declarations: string, id: string, message: string)
         =

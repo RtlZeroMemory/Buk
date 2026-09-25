@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM151 @ 19:32
+// A catch arm that binds an owned List from the failure and leaves it unmoved is rejected.
+module Main;
+
+union Holder { Full(List[u32]), Empty }
+
+func Make(in storage: Allocator): Holder fails AllocError { return Holder.Full(List[u32].Create(4)); }
+
+func Try(in storage: Allocator): i32 fails Holder
+{
+    let held = Make() catch { _ => panic, };
+    fail held;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Try() catch { .Full(values) => 42, .Empty => 1, };
+}

@@ -365,7 +365,6 @@ func Recover(take error: RuntimeRunError[i32]): i32 {
         .Capacity(capacity) => match capacity {
             .FrameTooLarge => 1,
             .FrameSlotsExhausted => 2,
-            _ => 0,
         },
         _ => 0,
     };

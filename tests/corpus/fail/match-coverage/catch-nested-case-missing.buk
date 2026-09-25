@@ -1,0 +1,27 @@
+// corpus: fail
+// expect-error: SEM065 @ 17:12
+// A catch over a nested failure union that misses one nested case is not exhaustive.
+module Main;
+
+union InputError { Unavailable, Native(u32) }
+union LineError[E] { Reader(E), TooLong }
+
+func Read(mode: i32): i32 fails LineError[InputError]
+{
+    if mode == 0 { fail LineError[InputError].TooLong; }
+    return 100;
+}
+
+func Recover(mode: i32): i32
+{
+    return Read(mode) catch
+    {
+        .Reader(.Unavailable) => 10,
+        .TooLong => 25,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM062 @ 14:9
+// A repeated nested arm is unreachable.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain): i32
+{
+    return match value
+    {
+        .Wrap(.A) => 1,
+        .Wrap(.A) => 4,
+        .Wrap(.B(_)) => 2,
+        .Other => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

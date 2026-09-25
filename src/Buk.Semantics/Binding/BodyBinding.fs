@@ -1273,6 +1273,89 @@ module internal BodyBinding =
                 patternOwnerDiagnostics candidates outgoing range
                 |> Seq.iter bodyState.Errors.Add
 
+            // A storage owner (Box, List, owned array) bound by a pattern and still held
+            // where its scope joins another path would reach the join on one path only:
+            // storage is not reclaimed at a nested scope's exit, the same restriction a
+            // `let` in a nested scope has (SEM151). Located at the binding.
+            let validatePatternStorage candidates outgoing range =
+                PatternBinding.pendingOwners bodyState candidates outgoing
+                |> Seq.iter (fun (name, local) ->
+                    if isBox local.Type && not (requiresConsistentOwnership local) then
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM151"
+                                bodyTree
+                                (local.Origin |> Option.defaultValue range)
+                                $"storage owner '{name}' bound by a pattern must be transferred before its scope ends; bind '_' to leave it in the subject"
+                        ))
+
+            // The one check where a pattern scope joins another path (a match or catch
+            // arm's end, an `is` scope's end, an `and`/`or`/`not` condition edge, a
+            // `break` or `continue`): MustDrop owners (SEM170) and storage owners
+            // (SEM151) bound by the scope. Return, failure and Panic edges check MustDrop
+            // owners only, because storage is reclaimed on those exits.
+            let validatePatternExit candidates outgoing range =
+                validatePatternOwners candidates outgoing range
+                validatePatternStorage candidates outgoing range
+
+            // The one Panic-edge obligation check (decision MP1): a MustDrop owner that no
+            // `use`/`defer` registration covers (a pending pattern owner or Take
+            // parameter) must not be live where the body may panic. An explicit `panic`
+            // reports at once; an operation that may panic reports through the same
+            // owners, deferred for calls until their effect summaries are known.
+            let panicEdgeDiagnostics range =
+                let owners =
+                    PatternBinding.pendingOwners bodyState bodyState.PatternOwners None
+                    |> Seq.choose (fun (name, local) ->
+                        if requiresConsistentOwnership local then
+                            Some(PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin)
+                        else
+                            None)
+
+                let parameters =
+                    if bodyState.BodyIsCleanup then
+                        Seq.empty
+                    else
+                        bodyState.BodyParameters
+                        |> Seq.filter (fun parameter ->
+                            requiresIncomingDisposition false parameter
+                            && PatternBinding.pendingParameter bodyState parameter)
+                        |> Seq.map (fun parameter ->
+                            PatternBinding.panicEdgeDiagnostic bodyTree range parameter.Name (Some parameter.Origin))
+
+                // One report per owner at one operation: nested operators that share
+                // a start (`a + b + c`) would otherwise repeat the same diagnostic.
+                Seq.append owners parameters
+                |> Seq.filter (fun (problem: Diagnostic) ->
+                    bodyState.Errors
+                    |> Seq.exists (fun (known: Diagnostic) ->
+                        known.Id = problem.Id
+                        && known.FileId = problem.FileId
+                        && (known.Range |> Option.map _.Start) = (problem.Range |> Option.map _.Start)
+                        && known.Message = problem.Message)
+                    |> not)
+                |> List.ofSeq
+
+            // Inside a scoped closure body, an outer MustDrop owner that the body later
+            // takes becomes an implicit Take capture only after capture inference. Each
+            // operation that may panic records the outer owners still available there;
+            // once inference proves an owner a Take capture, the same Panic-edge
+            // diagnostic is reported (deferred for calls, like the owners above).
+            let closureTakeCandidates =
+                Stack<Set<LocalId> * ResizeArray<LocalId * FunctionId option * Diagnostic>>()
+
+            let recordClosureTakeCandidates target range =
+                if closureTakeCandidates.Count > 0 then
+                    let outerOwners, candidates = closureTakeCandidates.Peek()
+
+                    for KeyValue(name, local) in bodyState.Locals do
+                        if outerOwners.Contains local.Id && local.Available then
+                            candidates.Add(
+                                local.Id,
+                                target,
+                                PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin
+                            )
+
             let validateMustDropExit failureEdge range =
                 validatePatternOwners bodyState.PatternOwners None range
 
@@ -1764,6 +1847,19 @@ module internal BodyBinding =
                             let borrowed = borrowedLookParameters bodyState.BodyParameters
                             BodyState.enterClosureOwnership bodyState borrowed
 
+                            let takeCandidates = ResizeArray<LocalId * FunctionId option * Diagnostic>()
+
+                            closureTakeCandidates.Push(
+                                outer
+                                |> List.choose (fun (_, binding) ->
+                                    if binding.Available && isMustDrop Set.empty binding.Type then
+                                        Some binding.Id
+                                    else
+                                        None)
+                                |> Set.ofList,
+                                takeCandidates
+                            )
+
                             let bindExpressionBody bodySyntax =
                                 match expectedResultType with
                                 | Some resultType ->
@@ -1827,6 +1923,7 @@ module internal BodyBinding =
                                     BodyState.leaveFlowBody bodyState outerFlow
                                     body
 
+                            closureTakeCandidates.Pop() |> ignore
                             BodyState.restoreClosureContext bodyState closureContext
                             BodyState.restoreClosureLocals bodyState outer outerState
 
@@ -1865,6 +1962,12 @@ module internal BodyBinding =
 
                                         if pair.Value = Take then
                                             takenCaptures.Add binding
+
+                                            for owner, target, problem in takeCandidates do
+                                                if owner = pair.Key then
+                                                    match target with
+                                                    | Some target -> bodyRecordPatternCall (target, problem)
+                                                    | None -> bodyState.Errors.Add problem
 
                                         let witness, nested = witnesses[pair.Key]
 
@@ -2030,19 +2133,19 @@ module internal BodyBinding =
                         bodyState.PatternOwners <- Set.union bodyState.PatternOwners leftOwners
 
                         if operation = Or then
-                            validatePatternOwners leftOwners None range
+                            validatePatternExit leftOwners None range
                             restoreLocals outer
 
                         let right = bindCondition rightSyntax
 
                         if operation = Or || Result.isError right then
-                            validatePatternOwners (introduced ()) None range
+                            validatePatternExit (introduced ()) None range
                             restoreLocals outer
 
                         if operation = And then
                             match right with
                             | Ok value when not (BoundFlow.conditionCanReturn false value) -> ()
-                            | _ -> validatePatternOwners leftOwners None range
+                            | _ -> validatePatternExit leftOwners None range
 
                         bodyState.PatternOwners <- previousOwners
 
@@ -2088,7 +2191,7 @@ module internal BodyBinding =
                             if before.Contains name then None else Some local.Id)
                         |> Set.ofSeq
 
-                    validatePatternOwners introduced None range
+                    validatePatternExit introduced None range
                     restoreLocals before
 
                     bound
@@ -2321,8 +2424,10 @@ module internal BodyBinding =
                         match expression.Kind with
                         | BoundCall(target, _, _, _)
                         | BoundInterfaceCall(_, _, target, _, _, _, _) ->
-                            patternOwnerDiagnostics bodyState.PatternOwners None expression.Origin
-                            |> Seq.iter (fun problem -> bodyRecordPatternCall (target, problem))
+                            panicEdgeDiagnostics expression.Origin
+                            |> List.iter (fun problem -> bodyRecordPatternCall (target, problem))
+
+                            recordClosureTakeCandidates (Some target) expression.Origin
                         | BoundCallableCall(callable, _, _, _) when
                             tryDefinition callable.Type
                             |> Option.exists (fun definition ->
@@ -2330,14 +2435,16 @@ module internal BodyBinding =
                                 | CallableType contract -> not contract.NoPanic
                                 | _ -> false)
                             ->
-                            validatePatternOwners bodyState.PatternOwners None expression.Origin
+                            panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
+                            recordClosureTakeCandidates None expression.Origin
                         | BoundBinary(_,
                                       (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved | BoundRangeIterStepBy),
                                       _)
                         | BoundUnary((BoundNegate | BoundBitNot | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade),
                                      _)
                         | BoundListAdd(false, _, _, _, _, _, _) ->
-                            validatePatternOwners bodyState.PatternOwners None expression.Origin
+                            panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
+                            recordClosureTakeCandidates None expression.Origin
                         | _ -> ()
                     | Error _ -> ()
 
@@ -4917,6 +5024,7 @@ module internal BodyBinding =
                     Error(diagnostic "SEM141" bodyTree range "argument label is only valid in a call")
                 | PanicExpression _ ->
                     validateMustDropExit false range
+                    recordClosureTakeCandidates None range
 
                     Ok
                         { Kind = BoundPanic
@@ -4972,7 +5080,32 @@ module internal BodyBinding =
                                         (BoundPropagate conversion)))
                 | CatchExpression(operandSyntax, arms, _) ->
                     let outer = localNames ()
-                    let operand, failureStates = bindCaptured bindExpression operandSyntax
+
+                    // The operand's success value and the handler arms are one result join
+                    // (delayed integer defaulting). When the operand has no type of its own
+                    // before defaulting, such as a call solved only from an integer literal,
+                    // the catch's discovered type (its first concretely typed arm, the one
+                    // discovery rule for catch) anchors the operand.
+                    let joinAnchor =
+                        match bodyState.ExpectedType with
+                        | Some _ -> None
+                        | None ->
+                            let queries = discoveryQueries ()
+                            let locals = discoveryLocals ()
+
+                            let discover syntax =
+                                ExpressionInference.discoverExpressionWithoutIntegerDefaults queries locals None syntax
+                                |> Result.toOption
+                                |> Option.flatten
+
+                            match discover operandSyntax with
+                            | Some _ -> None
+                            | None -> discover syntax
+
+                    let operand, failureStates =
+                        match joinAnchor with
+                        | Some anchor -> bindCaptured (bindExpected anchor bindExpression) operandSyntax
+                        | None -> bindCaptured bindExpression operandSyntax
 
                     operand
                     |> Result.bind (fun (operand: BoundExpression) ->
@@ -7688,86 +7821,130 @@ module internal BodyBinding =
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box match subject requires owner provenance")
                     | Ok subject ->
-                        let firstArmProblem = bodyState.Errors.Count
-                        let boundArms = ResizeArray<BoundMatchArm>()
-                        let covered = HashSet<string>(StringComparer.Ordinal)
-                        let coveredCases = HashSet<CaseId>()
-                        // Unconditioned top-level scalar intervals; their union decides
-                        // scalar exhaustiveness and unreachability for every width and Rune.
-                        let scalarIntervals = ResizeArray<bigint * bigint>()
-                        let scalarSubject = (ScalarPattern.shape builtins subject.Type).IsSome
-                        let mutable wildcardCovered = false
-                        let mutable productCovered = false
+                        let boundArms = ResizeArray<int * BoundMatchArm>()
+                        // Every arm whose pattern bound, whatever its condition or value did:
+                        // coverage is a property of the patterns, so a failed arm value never
+                        // leaves its pattern uncovered (no SEM065 cascade).
+                        let armPatterns = ResizeArray<int * BoundPattern * bool * TextRange>()
+                        let armProblems = Dictionary<int, Diagnostic list>()
+                        let mutable patternFailed = false
+                        let mutable armFailed = false
                         let outer = localNames ()
                         let initial = availability outer
                         let initialUses = bodyState.ArmedUses
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
 
-                        let discoverArms discover =
+                        let rec armEvidence allowIntegerDefault =
                             let queries = discoveryQueries ()
                             let locals = discoveryLocals ()
 
+                            let discover =
+                                if allowIntegerDefault then
+                                    ExpressionInference.discoverExpression
+                                else
+                                    ExpressionInference.discoverExpressionWithoutIntegerDefaults
+
                             arms
-                            |> List.choose (fun arm ->
-                                discover queries locals None arm.Value |> Result.toOption |> Option.flatten)
-                            |> List.filter (PatternBinding.nominalAnchor queries.CheckWork queries.Definition)
+                            |> List.map (fun arm ->
+                                let scope =
+                                    PatternBinding.armEvidence
+                                        queries.CheckWork
+                                        queries.Definition
+                                        queries.View
+                                        locals
+                                        subject.Type
+                                        arm.Pattern
 
-                        let anchors =
-                            if bodyState.ExpectedType.IsSome then
-                                []
+                                discover queries scope None arm.Value
+                                |> Result.toOption
+                                |> Option.flatten
+                                // A Never arm never selects the result type.
+                                |> Option.filter (isNeverType >> not))
+                            |> readCopyViewAnchors
+
+                        // A view of a Copy payload joins a sibling that is not that view (a
+                        // literal, a value) as its payload, the way an arm bound against the
+                        // payload reads it (`adaptExpected`); when every result-producing arm
+                        // is that view, the match stays a view.
+                        and readCopyViewAnchors (evidence: TypeId option list) =
+                            let copyPayload typeId =
+                                match PlaceBinding.copyViewPayload (tryDefinition typeId) with
+                                | Some payload when isCopy Set.empty payload -> Some payload
+                                | _ -> None
+
+                            let producing =
+                                List.zip arms evidence
+                                |> List.filter (fun (arm, _) ->
+                                    match arm.Value with
+                                    | FailExpression _
+                                    | PanicExpression _
+                                    | TrapExpression _ -> false
+                                    | _ -> true)
+                                |> List.map snd
+
+                            let mixed =
+                                producing
+                                |> List.exists (fun result ->
+                                    result |> Option.forall (fun typeId -> (copyPayload typeId).IsNone))
+
+                            if mixed then
+                                evidence
+                                |> List.map (
+                                    Option.map (fun typeId -> copyPayload typeId |> Option.defaultValue typeId)
+                                )
                             else
-                                match discoverArms ExpressionInference.discoverExpressionWithoutIntegerDefaults with
-                                | [] -> discoverArms ExpressionInference.discoverExpression
-                                | anchors -> anchors
+                                evidence
 
-                        let mutable inferredArmType =
-                            match PatternBinding.resultAnchor bodyTree range bodyState.ExpectedType anchors with
-                            | Ok anchor -> anchor
-                            | Error problem ->
-                                bodyState.Errors.Add problem
-                                bodyState.ExpectedType
+                        // Delayed integer defaulting: arm results are one join, like array
+                        // elements. The expected type, else the first arm with a concrete type
+                        // before any default (a typed local, call result or nominal value),
+                        // anchors every arm, so an integer-literal arm adopts it in either
+                        // source order and a conflicting typed arm is reported at that arm.
+                        // Otherwise a nominal arm solved through the default batch anchors
+                        // its contextual siblings. Without either, arms whose type discovery
+                        // cannot see bind first, so their fixed type anchors the literal
+                        // arms before those default to i32. Never arms anchor nothing.
+                        // Diagnostics keep source order.
+                        let inferredAnchor, bindingOrder =
+                            let sourceOrder = List.indexed arms
 
-                        let rec coverageKey pattern =
-                            match pattern with
-                            | BoundWildcard
-                            | BoundBinding _ -> "*"
-                            | BoundScalarPattern(_, lower, upper) ->
-                                $"s:{ScalarPattern.key lower}:{ScalarPattern.key upper}"
-                            | BoundBooleanPattern value -> $"b:{value}"
-                            | BoundCasePattern(_, caseId, payload) ->
-                                let payloadKey = payload |> List.map coverageKey |> String.concat ","
-                                $"c:{CaseId.value caseId}({payloadKey})"
-                            | BoundProductPattern(typeId, fields) ->
-                                let fieldKey =
-                                    fields
-                                    |> List.map (fun (fieldId, fieldPattern) ->
-                                        $"{FieldId.value fieldId}:{coverageKey fieldPattern}")
-                                    |> String.concat ","
+                            match bodyState.ExpectedType with
+                            | Some expected -> Some expected, sourceOrder
+                            | None ->
+                                match armEvidence false |> List.choose id with
+                                | anchor :: _ -> Some anchor, sourceOrder
+                                | [] ->
+                                    let defaulted = armEvidence true
+                                    let queries = discoveryQueries ()
 
-                                $"p:{TypeId.value typeId}({fieldKey})"
+                                    match
+                                        defaulted
+                                        |> List.choose id
+                                        |> List.tryFind (
+                                            PatternBinding.nominalAnchor queries.CheckWork queries.Definition
+                                        )
+                                    with
+                                    | Some anchor -> Some anchor, sourceOrder
+                                    | None ->
+                                        let undiscovered = defaulted |> List.map Option.isNone
+                                        None, sourceOrder |> List.sortBy (fun (index, _) -> not undiscovered[index])
 
-                        let rec payloadIrrefutable pattern =
-                            match pattern with
-                            | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> payloadIrrefutable)
-                            | BoundWildcard
-                            | BoundBinding _ -> true
+                        let mutable inferredArmType = inferredAnchor
+                        // Outer context is checked by its consumer, which may adapt an arm
+                        // (a callable that satisfies the expected contract); only an anchor the
+                        // arms supplied themselves makes a differing arm a conflict here.
+                        let armAnchored = bodyState.ExpectedType.IsNone
+
+                        let terminalRoot (expression: BoundExpression) =
+                            match expression.Kind with
+                            | BoundFail _
+                            | BoundPanic
+                            | BoundTrap -> true
                             | _ -> false
 
-                        let irrefutable pattern =
-                            match pattern with
-                            | BoundCasePattern(_, _, payload) -> payload |> List.forall payloadIrrefutable
-                            | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> payloadIrrefutable)
-                            | BoundWildcard
-                            | BoundBinding _ -> true
-                            | _ -> false
-
-                        let caseIdentity pattern =
-                            match pattern with
-                            | BoundCasePattern(_, caseId, _) -> Some caseId
-                            | _ -> None
-
-                        for arm in arms do
+                        for index, arm in bindingOrder do
+                            let firstProblem = bodyState.Errors.Count
                             restoreAvailability initial
                             bodyState.ArmedUses <- initialUses
 
@@ -7796,8 +7973,12 @@ module internal BodyBinding =
                                         else
                                             Ok pattern)
                             with
-                            | Error problem -> bodyState.Errors.Add problem
+                            | Error problem ->
+                                patternFailed <- true
+                                armFailed <- true
+                                bodyState.Errors.Add problem
                             | Ok pattern ->
+                                armPatterns.Add(index, pattern, arm.Condition.IsSome, arm.Range)
                                 let previousPatternOwners = bodyState.PatternOwners
                                 let previousPatternSubjects = bodyState.RepresentedPatternSubjects
 
@@ -7880,14 +8061,32 @@ module internal BodyBinding =
                                 | _ -> ()
 
                                 match value with
-                                | Error problem -> bodyState.Errors.Add problem
+                                | Error problem ->
+                                    armFailed <- true
+                                    bodyState.Errors.Add problem
+                                | Ok value when
+                                    armAnchored
+                                    && inferredArmType |> Option.exists ((<>) value.Type)
+                                    && not (terminalRoot value)
+                                    && not (BoundFlow.expressionDivergesWithFacts isNeverType value)
+                                    ->
+                                    // The one exact conflict of the join, at the conflicting arm.
+                                    armFailed <- true
+
+                                    bodyState.Errors.Add(
+                                        diagnostic
+                                            "SEM064"
+                                            bodyTree
+                                            value.Origin
+                                            $"arm result has the wrong type: {TypeDisplay.mismatch describeType inferredArmType.Value value.Type}"
+                                    )
                                 | Ok value ->
-                                    if inferredArmType.IsNone then
-                                        match value.Kind with
-                                        | BoundFail _
-                                        | BoundPanic
-                                        | BoundTrap -> ()
-                                        | _ -> inferredArmType <- Some value.Type
+                                    if
+                                        inferredArmType.IsNone
+                                        && not (terminalRoot value)
+                                        && not (isNeverType value.Type)
+                                    then
+                                        inferredArmType <- Some value.Type
 
                                     if
                                         not (BoundFlow.expressionDivergesWithFacts isNeverType value)
@@ -7905,68 +8104,76 @@ module internal BodyBinding =
                                             | BoundTransfer(false, _, { Kind = BoundLocal local }) -> Some local
                                             | _ -> None
 
-                                        validatePatternOwners
-                                            (Set.difference bodyState.PatternOwners previousPatternOwners)
-                                            outgoing
-                                            arm.Range
+                                        let armOwners = Set.difference bodyState.PatternOwners previousPatternOwners
+
+                                        validatePatternExit armOwners outgoing arm.Range
 
                                         armStates.Add(availability outer)
                                         armUses.Add bodyState.ArmedUses
 
-                                    let key = coverageKey pattern
-                                    let caseCovered = caseIdentity pattern |> Option.exists coveredCases.Contains
-
-                                    let scalarInterval =
-                                        match pattern with
-                                        | BoundScalarPattern(_, lower, upper) ->
-                                            Some(ScalarPattern.key lower, ScalarPattern.key upper)
-                                        | _ -> None
-
-                                    let scalarCovered =
-                                        scalarSubject
-                                        && (ScalarPattern.exhausts builtins subject.Type (List.ofSeq scalarIntervals)
-                                            || scalarInterval
-                                               |> Option.exists (ScalarPattern.covers (List.ofSeq scalarIntervals)))
-
-                                    if
-                                        wildcardCovered
-                                        || productCovered
-                                        || caseCovered
-                                        || scalarCovered
-                                        || covered.Contains key
-                                    then
-                                        bodyState.Errors.Add(
-                                            diagnostic "SEM062" bodyTree arm.Range "unreachable match arm"
-                                        )
-                                    else
-                                        if arm.Condition.IsNone then
-                                            covered.Add key |> ignore
-                                            wildcardCovered <- key = "*"
-                                            scalarInterval |> Option.iter scalarIntervals.Add
-
-                                            match caseIdentity pattern with
-                                            | Some caseId when irrefutable pattern -> coveredCases.Add caseId |> ignore
-                                            | _ -> ()
-
-                                            match pattern with
-                                            | BoundProductPattern _ when irrefutable pattern -> productCovered <- true
-                                            | _ -> ()
-
-                                        boundArms.Add(
-                                            { Pattern = pattern
-                                              Condition =
-                                                condition
-                                                |> Option.bind (function
-                                                    | Ok value -> Some value
-                                                    | Error _ -> None)
-                                              Value = value
-                                              Origin = arm.Range }
-                                        )
+                                    boundArms.Add(
+                                        index,
+                                        { Pattern = pattern
+                                          Condition =
+                                            condition
+                                            |> Option.bind (function
+                                                | Ok value -> Some value
+                                                | Error _ -> None)
+                                          Value = value
+                                          Origin = arm.Range }
+                                    )
 
                                 bodyState.PatternOwners <- previousPatternOwners
                                 bodyState.RepresentedPatternSubjects <- previousPatternSubjects
 
                             restoreLocals outer
+                            // Arms may bind out of source order; their diagnostics keep it.
+                            armProblems[index] <-
+                                List.ofSeq (
+                                    bodyState.Errors.GetRange(firstProblem, bodyState.Errors.Count - firstProblem)
+                                )
+
+                            bodyState.Errors.RemoveRange(firstProblem, bodyState.Errors.Count - firstProblem)
+
+                        for index in 0 .. arms.Length - 1 do
+                            match armProblems.TryGetValue index with
+                            | true, problems -> bodyState.Errors.AddRange problems
+                            | false, _ -> ()
+
+                        // Coverage in source order through the one coverage owner: an arm that
+                        // earlier unconditioned arms leave unreachable is SEM062; conditioned
+                        // arms are checked but never cover.
+                        let coverageSpace =
+                            PatternCoverage.definitionSpace builtins tryDefinition bodyIsLocalType
+
+                        let coverageRows = ResizeArray<CoveragePattern>()
+                        let unreachableArms = HashSet<int>()
+
+                        for index, pattern, conditioned, armRange in
+                            armPatterns |> Seq.sortBy (fun (index, _, _, _) -> index) do
+                            let pattern = PatternCoverage.ofBound pattern
+
+                            if
+                                not (
+                                    PatternCoverage.reachable
+                                        declarationState.CheckInferenceWork
+                                        coverageSpace
+                                        subject.Type
+                                        (List.ofSeq coverageRows)
+                                        pattern
+                                )
+                            then
+                                unreachableArms.Add index |> ignore
+                                bodyState.Errors.Add(diagnostic "SEM062" bodyTree armRange "unreachable match arm")
+                            elif not conditioned then
+                                coverageRows.Add pattern
+
+                        let boundArms =
+                            boundArms
+                            |> Seq.sortBy fst
+                            |> Seq.filter (fst >> unreachableArms.Contains >> not)
+                            |> Seq.map snd
+                            |> ResizeArray
 
                         restoreAvailability initial
                         bodyState.ArmedUses <- initialUses
@@ -7995,7 +8202,7 @@ module internal BodyBinding =
 
                                 bodyState.Locals[name].Available <- armStates |> Seq.forall (fun state -> state[name]))
 
-                        if boundArms.Count = 0 && bodyState.Errors.Count > firstArmProblem then
+                        if boundArms.Count = 0 && armFailed then
                             // Every arm already failed with its own diagnostic; that is the error,
                             // not a cascading "no valid arm".
                             let problem = bodyState.Errors[bodyState.Errors.Count - 1]
@@ -8004,13 +8211,6 @@ module internal BodyBinding =
                         elif boundArms.Count = 0 then
                             Error(diagnostic "SEM063" bodyTree range "match must have at least one valid arm")
                         else
-                            let terminalRoot (expression: BoundExpression) =
-                                match expression.Kind with
-                                | BoundFail _
-                                | BoundPanic
-                                | BoundTrap -> true
-                                | _ -> false
-
                             let resultType =
                                 boundArms
                                 |> Seq.tryFind (fun arm -> not (terminalRoot arm.Value))
@@ -8030,38 +8230,26 @@ module internal BodyBinding =
                             if resultArms |> List.exists (fun arm -> arm.Value.Type <> resultType) then
                                 Error(diagnostic "SEM064" bodyTree range "match arms must have the same result type")
                             else
-                                let exhaustive =
-                                    if wildcardCovered then
-                                        true
-                                    elif subject.Type = builtins.Bool then
-                                        covered.Contains "b:True" && covered.Contains "b:False"
-                                    elif scalarSubject then
-                                        ScalarPattern.exhausts builtins subject.Type (List.ofSeq scalarIntervals)
+                                // A failed arm pattern might have covered the rest; its own
+                                // diagnostic is the error, not a cascading SEM065.
+                                let missing =
+                                    if patternFailed then
+                                        None
                                     else
-                                        let definition =
-                                            match tryDefinition subject.Type with
-                                            | Some { Kind = ViewType payload }
-                                            | Some { Kind = MutViewType payload } -> tryDefinition payload
-                                            | definition -> definition
+                                        PatternCoverage.missing
+                                            declarationState.CheckInferenceWork
+                                            coverageSpace
+                                            subject.Type
+                                            (List.ofSeq coverageRows)
 
-                                        match definition with
-                                        | Some definition when definition.Kind = FlagsEnumType -> false
-                                        | Some definition when not definition.Cases.IsEmpty ->
-                                            definition.Cases
-                                            |> List.forall (fun case -> coveredCases.Contains case.CaseId)
-                                        | Some definition when
-                                            definition.Kind = StructType
-                                            || definition.Kind = ViewStructType
-                                            || (match definition.Kind with
-                                                | TupleType _ -> true
-                                                | OpaqueType _ -> bodyIsLocalType definition.TypeId
-                                                | _ -> false)
-                                            ->
-                                            productCovered
-                                        | _ -> false
-
-                                if not exhaustive then
-                                    Error(diagnostic "SEM065" bodyTree range "match is not exhaustive")
+                                if missing.IsSome then
+                                    Error(
+                                        diagnostic
+                                            "SEM065"
+                                            bodyTree
+                                            range
+                                            $"match is not exhaustive: missing {missing.Value}"
+                                    )
                                 elif
                                     isBox resultType
                                     && (resultArms |> List.exists (fun arm -> not (terminalRoot arm.Value)))
@@ -8470,7 +8658,8 @@ module internal BodyBinding =
                 let bound = bindNestedStatements loopDepth statements
 
                 if reachable && not (BoundFlow.sequenceDivergesWithFacts isNeverType bound) then
-                    validatePatternOwners (Set.difference bodyState.PatternOwners (fst scope)) None range
+                    let scopeOwners = Set.difference bodyState.PatternOwners (fst scope)
+                    validatePatternExit scopeOwners None range
 
                 BodyState.leavePatternScope bodyState scope
                 bound
@@ -9125,10 +9314,11 @@ module internal BodyBinding =
                     match bindExpression value with
                     | Ok value ->
                         match value.Kind with
-                        | BoundFail _
-                        | BoundPanic ->
+                        | BoundFail _ ->
                             validateMustDropExit false range
                             Some(BoundExpressionStatement(value, range))
+                        // The `panic` expression already checked its Panic edge.
+                        | BoundPanic
                         | BoundTrap -> Some(BoundExpressionStatement(value, range))
                         | _ when isMustDrop Set.empty value.Type ->
                             bodyState.Errors.Add(
@@ -9558,13 +9748,13 @@ module internal BodyBinding =
                     let outer =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
-                    validatePatternOwners (Set.difference bodyState.PatternOwners outer) None range
+                    validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
                     Some(BoundBreak range)
                 | ContinueStatement range when loopDepth > 0 ->
                     let outer =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
 
-                    validatePatternOwners (Set.difference bodyState.PatternOwners outer) None range
+                    validatePatternExit (Set.difference bodyState.PatternOwners outer) None range
                     Some(BoundContinue range)
                 | BreakStatement range ->
                     bodyState.Errors.Add(diagnostic "SEM028" bodyTree range "break is only valid inside a loop")

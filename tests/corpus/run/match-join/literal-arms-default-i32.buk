@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+// With no typed arm and no context, literal arms default to i32 together.
+module Main;
+
+enum Mode { A, B }
+
+func Pick(mode: Mode): i32
+{
+    let value = match mode
+    {
+        .A => 40,
+        .B => 2147483647,
+    };
+    let typed: i32 = value;
+    return typed;
+}
+
+export func Main(): i32
+{
+    if Pick(Mode.B) != 2147483647 { return 1; }
+    return Pick(Mode.A) + 2;
+}

@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM065 @ 10:12
+// Nested scalar intervals that skip a value are not exhaustive.
+module Main;
+
+union Sample { Byte(u8), Empty }
+
+func Half(sample: Sample): i32
+{
+    return match sample
+    {
+        .Byte(0..=127) => 1,
+        .Byte(129..=255) => 2,
+        .Empty => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

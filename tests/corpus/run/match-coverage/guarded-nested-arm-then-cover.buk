@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// A conditioned nested arm is reachable and adds no coverage; later arms complete it.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain, flag: bool): i32
+{
+    return match value
+    {
+        .Wrap(.B(amount)) if flag => amount,
+        .Wrap(.A) => 1,
+        .Wrap(.B(_)) => 2,
+        .Other => 3,
+    };
+}
+
+export func Main(): i32
+{
+    if P(Plain.Wrap(Inner.B(9)), false) != 2 { return 1; }
+    if P(Plain.Wrap(Inner.A), true) != 1 { return 2; }
+    return P(Plain.Wrap(Inner.B(42)), true);
+}

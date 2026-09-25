@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM062 @ 15:9
+// expect-error: SEM065 @ 12:12
+// An unreachable arm and a missing case are both reported.
+module Main;
+
+union Inner { A, B(i32) }
+union Plain { Wrap(Inner), Other }
+
+func P(value: Plain): i32
+{
+    return match value
+    {
+        .Wrap(.A) => 1,
+        .Wrap(.A) => 2,
+        .Other => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

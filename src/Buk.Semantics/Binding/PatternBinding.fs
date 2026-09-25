@@ -3,7 +3,8 @@
 // What it does:
 // Validates scalar, tuple, product and case patterns against demanded definitions,
 // admits binding locals and prepares ordered child patterns for the ordinary driver.
-// Also prepares owner-pattern children and filters live payload/parameter exits.
+// Also prepares owner-pattern children and filters live payload/parameter exits,
+// and gives arm-value discovery its pattern scope.
 // Why and how:
 // Preparation has no declaration or body callback. The driver retains declaration
 // demand and view-type interning at each recursive child, binds all siblings even
@@ -80,8 +81,15 @@ module internal PatternBinding =
                 (fun scope (typeId, pattern) -> evidenceScope checkWork definition view scope (lend typeId) pattern)
                 locals
 
-    // Arm discovery supplies only independent type facts. Branch bindings,
-    // refinements and resource states never participate in this exact join.
+    // The discovery scope of one match or catch arm: the pattern's bindings first mask
+    // any outer name they shadow, then take the declared child types the subject
+    // exposes. Branch refinements and resource states never enter discovery.
+    let armEvidence checkWork definition view locals subjectType pattern =
+        evidenceScope checkWork definition view (maskEvidence checkWork locals pattern) subjectType pattern
+
+    // A nominal result type. After the default batch, a nominal arm (such as
+    // `Option.Some(42)`, solved to Option[i32]) anchors contextual sibling arms; a bare
+    // defaulted integer is not an anchor, only the default itself.
     let rec nominalAnchor checkWork (definition: TypeId -> SemanticTypeDefinition option) typeId =
         checkWork ()
 
@@ -95,14 +103,6 @@ module internal PatternBinding =
         | Some(ViewType payload)
         | Some(MutViewType payload) -> nominalAnchor checkWork definition payload
         | _ -> false
-
-    let resultAnchor tree range expected anchors =
-        match expected, List.distinct anchors with
-        | Some expected, _ -> Ok(Some expected)
-        | None, [] -> Ok None
-        | None, [ anchor ] -> Ok(Some anchor)
-        | None, _ ->
-            Error(BindingModel.diagnostic "SEM063" tree range "match arms have conflicting result type anchors")
 
     open BindingModel
 
@@ -415,6 +415,21 @@ module internal PatternBinding =
         && not (state.DeferredLocals.Contains parameter.LocalId)
         && (state.Locals.Values
             |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
+
+    // A MustDrop owner live at an operation that may panic: nothing reclaims it on the
+    // Panic edge, because only `use`/`defer` registrations run there.
+    let panicEdgeDiagnostic tree range owner (introduced: TextRange option) =
+        { diagnostic
+              "SEM170"
+              tree
+              range
+              $"MustDrop owner '{owner}' is still live where this operation may panic; consume it first or register it with `use retained = take {owner};`" with
+            Related =
+                introduced
+                |> Option.map (fun span ->
+                    [ { Span = span
+                        Label = $"'{owner}' becomes live here" } ])
+                |> Option.defaultValue [] }
 
     let parameterExitDiagnostic tree range hasFailure (parameter: BoundParameter) =
         diagnostic

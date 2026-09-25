@@ -462,15 +462,19 @@ export func Main(): i32 { return 42; }"""
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
-        let bound =
+        // The binder rejects the live Take owner at the shift that may panic (MP1);
+        // HIR046 stays behind it as the tripwire.
+        match
             Helpers.parse
                 $"module Main; @must_drop struct Guard {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Run(take guard: Guard): i32 {{ let count: u32 = 32; let ignored = 1 {shift} count; ignored; guard.Close(); return 0; }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-
-        match Hir.lower bound |> Hir.verify builtins with
-        | Error message -> Assert.Contains("HIR046 MustDrop owner escapes a Panic edge", message)
+        with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM170" && diagnostic.Message.Contains "'guard'"
+            )
         | Ok _ -> failwith "MustDrop Take parameter survived a panicking shift"
 
     [<Fact; Trait("Category", "MIR")>]

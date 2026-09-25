@@ -124,11 +124,9 @@ func Recover(take error: RuntimeRunError[i32]): i32 {
         .Capacity(capacity) => match capacity {
             .FrameTooLarge => 2,
             .FrameSlotsExhausted => 5,
-            _ => 0,
         },
         .Body(value) => value - 4,
         .Panicked(_) => 4,
-        _ => 0,
     };
 }
 func RunOne(

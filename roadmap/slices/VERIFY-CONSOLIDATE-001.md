@@ -37,6 +37,11 @@ value that was just verified.
 4. Call contracts are solved once, in `FunctionSummaries`. HIR and MIR consume
    and check them (`HirCallContracts` 5K lines and `MirCallContracts` 1.5K lines
    today re-solve).
+   This includes one Panic-edge classification shared by binder facts and
+   HIR046: "may this operation panic" is decided once
+   (`FunctionSummaries.bodyExitSafe` for the binder's MustDrop Panic-edge check,
+   decision MP1, and `HirCallContracts.bodyExitSafeWithFacts` for HIR046 are two
+   implementations today). HIR046 stays the agreement check until then.
 5. Keep DIAG-002's rule classification (`MirRejection`, `MirSourceRule`) with the
    moved borrow pass, and give `explain borrow` the pass's own witnesses. Today
    `MirAdmission.borrowConflictsWithWork` re-solves for explanations with its own

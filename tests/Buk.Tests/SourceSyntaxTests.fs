@@ -405,3 +405,71 @@ type SourceSyntaxTests() =
     [<InlineData("module Main; func Run(in: Allocator storage): i32 { return 42; }", "SYN007")>]
     member _.``type-first named slots are rejected``(source: string, expected: string) =
         Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = expected)
+
+    // Every let/var head built from these fragments must parse to completion; a
+    // malformed head reports at least one diagnostic and a well-formed one none. A
+    // refutable tuple element once looped the parser until it ran out of memory.
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``malformed let patterns always terminate with located diagnostics``() =
+        let names = [ "x"; "_" ]
+
+        let fragments =
+            names
+            @ [ "true"
+                "0"
+                "-1"
+                "'a'"
+                "b'a'"
+                "1..=3"
+                ".Some(v)"
+                "Maybe.Some(v)"
+                "take a"
+                "Point { X: x, .. }"
+                "(a, b)"
+                "(a, (b, c))"
+                ","
+                "+"
+                "=>"
+                "{"
+                "}"
+                ")"
+                "("
+                ";"
+                "=" ]
+
+        let check (head: string) wellFormed complete =
+            let source =
+                if complete then
+                    $"module Main; export func Main(): i32 {{ {head} = (1, 2); return 42; }}"
+                else
+                    $"module Main; export func Main(): i32 {{ {head}"
+
+            let tree = Helpers.parse source
+            // At most one diagnostic per token of the head, with a small floor.
+            let bound = max 64 head.Length
+            Assert.True(tree.Diagnostics.Length <= bound, $"{head}: {tree.Diagnostics.Length} diagnostics")
+
+            if wellFormed && complete then
+                let ids = tree.Diagnostics |> List.map _.Id |> String.concat ","
+                Assert.True(tree.Diagnostics.IsEmpty, $"{head}: unexpected {ids}")
+            else
+                Assert.False(tree.Diagnostics.IsEmpty, $"{head}: no diagnostic")
+
+            for diagnostic in tree.Diagnostics do
+                Assert.True(diagnostic.Range.Start <= source.Length, $"{head}: unlocated {diagnostic.Id}")
+
+        for keyword in [ "let"; "var" ] do
+            for first in fragments do
+                let named value = List.contains value names
+                check $"{keyword} {first}" (named first || first = "(a, b)") true
+                check $"{keyword} {first}" false false
+
+                for second in fragments do
+                    check $"{keyword} ({first}, {second})" (named first && named second) true
+                    check $"{keyword} ({first}, {second}" false false
+                    // `({first} )` is a complete one-name tuple, not a malformed head.
+                    if second <> ")" then
+                        check $"{keyword} ({first} {second}" false true
+
+            check (keyword + " " + String.replicate 400 "(") false true
+            check (keyword + " (x, " + String.replicate 400 "(") false false

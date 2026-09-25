@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// Outer callable context reaches every arm; its consumer, not the join, checks it.
+module Main;
+
+enum Mode { A, B }
+
+func Double(value: i32): i32 { return value * 2; }
+func Same(value: i32): i32 { return value; }
+
+func Apply(mode: Mode, value: i32): i32
+{
+    let chosen: func(value: i32): i32 = match mode { .A => Double, .B => Same, };
+    return chosen(value);
+}
+
+export func Main(): i32
+{
+    if Apply(Mode.B, 5) != 5 { return 1; }
+    return Apply(Mode.A, 21);
+}

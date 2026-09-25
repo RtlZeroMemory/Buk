@@ -10,7 +10,6 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | # | Pain point | Workaround in bsum | Owner |
 | --- | --- | --- | --- |
 | 2 | `total = Combine(total, row.Counts)` inside `for row in rows` is an internal compiler error (`MIR061 borrowed argument forwarding is not yet admitted`); swapping the arguments builds. | `WriteTable` copies `row.Counts` into a `let` first (`src/output.buk`). | [FOR-FIELD-FORWARD-001](../../roadmap/slices/FOR-FIELD-FORWARD-001.md) (new) |
-| 3 | A value `match` whose first arm is `0` and a later arm is `usize` is typed from the first arm (i32), contrary to delayed integer defaulting; the rejection also reports a false `SEM065 match is not exhaustive`. Swapping the arms builds. | `let fields: usize = match …` in `EndLine` (`src/aggregate.buk`). | [MATCH-LITERAL-JOIN-001](../../roadmap/slices/MATCH-LITERAL-JOIN-001.md) (new) |
 
 ## Missing API
 

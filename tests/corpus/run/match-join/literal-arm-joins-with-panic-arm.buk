@@ -1,0 +1,23 @@
+// corpus: run
+// expect-exit: 42
+// A Never arm does not choose the type; the literal still joins the usize arm.
+module Main;
+
+enum Mode { A, B, Broken }
+
+func Count(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode
+    {
+        .Broken => panic,
+        .A => 0,
+        .B => delimiters,
+    };
+    return fields;
+}
+
+export func Main(): i32
+{
+    if Count(Mode.B, 42) == 42 and Count(Mode.A, 7) == 0 { return 42; }
+    return 1;
+}

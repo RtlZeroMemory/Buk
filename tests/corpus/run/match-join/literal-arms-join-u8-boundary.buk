@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// Literal arms around a u8 arm take u8, so 255 fits and 0 is the u8 zero.
+module Main;
+
+enum Pick { Low, High, Given }
+
+func Select(pick: Pick, byte: u8): u8
+{
+    let value = match pick
+    {
+        .Low => 0,
+        .High => 255,
+        .Given => byte,
+    };
+    return value;
+}
+
+export func Main(): i32
+{
+    if Select(Pick.High, 1) != 255 { return 1; }
+    if Select(Pick.Low, 1) != 0 { return 2; }
+    if Select(Pick.Given, 42) != 42 { return 3; }
+    return 42;
+}

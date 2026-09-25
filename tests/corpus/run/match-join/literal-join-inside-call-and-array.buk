@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// A match whose only typed arm is known once bound keeps its type as a generic call
+// argument and as an array element.
+module Main;
+
+enum Mode { A, B }
+enum Problem { Bad }
+
+func Check(value: usize): usize fails Problem
+{
+    if value == 0 { fail Problem.Bad; }
+    return value;
+}
+
+func Id[T](value: T): T { return value; }
+
+export func Main(): i32
+{
+    let mode = Mode.B;
+    let delimiters: usize = 40;
+    let called = Id(match mode { .A => 0, .B => Check(delimiters) catch { _ => 1, }, });
+    let listed = [match mode { .A => 0, .B => Check(delimiters) catch { _ => 1, }, }];
+    let total: usize = called + listed[0];
+    if total == 80 { return 42; }
+    return 1;
+}

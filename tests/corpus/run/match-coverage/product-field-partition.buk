@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// Product patterns that split on a Boolean field are exhaustive together.
+module Main;
+
+struct Reading { Value: i32; Valid: bool; }
+
+func Score(reading: Reading): i32
+{
+    return match reading
+    {
+        Reading { Valid: true, Value: value } => value,
+        Reading { Valid: false, .. } => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Score(Reading { Value: 9, Valid: false }) != 0 { return 1; }
+    return Score(Reading { Value: 42, Valid: true });
+}

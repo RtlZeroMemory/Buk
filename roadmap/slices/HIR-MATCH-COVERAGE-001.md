@@ -30,16 +30,22 @@ pre-existing class found in the SCALAR-PATTERN-001 review.
 ## Scope
 
 - One coverage owner shared by the binder and the HIR verifier (cases, Booleans,
-  products, tuples, scalar intervals; nested patterns once NESTED-EXHAUSTIVE-001
-  lands), so the verifier and the binder cannot disagree. The binder's coverage
-  and the HIR re-proof are one algorithm in one shared module, never two
-  implementations; the scalar part already is (`ScalarPattern.covers` and
-  `ScalarPattern.exhausts` in `src/Buk.Semantics/SemanticModel.fs`, used by the
-  binder and by HIR085).
+  products, tuples, scalar intervals, nested patterns), so the verifier and the
+  binder cannot disagree. The owner exists: NESTED-EXHAUSTIVE-001 added
+  `PatternCoverage` (`src/Buk.Semantics/PatternCoverage.fs`), a type-directed
+  usefulness check that the binder uses for SEM062/SEM065 and HIR085 uses for
+  its scalar re-proof (`PatternCoverage.scalarSpace`). This slice gives the
+  verifier a space function built from the HIR type definitions (the binder's
+  `PatternCoverage.definitionSpace` reads semantic definitions) and calls
+  `PatternCoverage.missing` for every match, not a second algorithm.
 - The HIR verifier rejects a match without an unconditioned fallback whose
   unconditioned arms do not cover the subject; conditioned arms never count.
 - Hostile projection tests: a rehashed capsule that removes a case arm, flips a
-  Boolean arm or narrows a product/tuple arm is refused at the consumer.
+  Boolean arm, narrows a product/tuple arm, or drops or narrows a nested payload
+  arm (for example removes `.Wrap(.B(_))` from a match that is exhaustive only
+  through nested cases) is refused at the consumer. Since NESTED-EXHAUSTIVE-001,
+  such nested matches lower without a fallback, so the binder alone guards their
+  unreachable edge until this slice lands.
 
 ## Out of scope
 
