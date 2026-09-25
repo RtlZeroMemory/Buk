@@ -8,7 +8,7 @@
 | Unblocks | TEXT-DEBUG-001 and the rest of lane S (smaller modules to change); STD-COLLECT-001 (FromIterator and Collect, split out under W4) |
 | Decisions | SB5, SB14, D5, P5, MD1, SK1, SK2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -108,8 +108,10 @@ bytes):
 
 | Tree | Session imports |
 | --- | --- |
-| Base 5cb0635 | 99,128,198 (73.86%) |
-| Candidate (SK2 layout) | 100,042,794 (74.54%) |
+| Base 5cb0635 (before import-once) | 99,128,198 (73.86%) |
+| Candidate on 5cb0635 (SK2 layout) | 100,042,794 (74.54%) |
+| Base 6e0ccb5 (import-once charges each distinct bundle once) | 12,653,923 (9.43%) |
+| Final candidate on 6e0ccb5 | 12,683,805 (9.45%) |
 
 ## Std use
 
