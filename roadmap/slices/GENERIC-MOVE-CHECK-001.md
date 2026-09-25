@@ -1,0 +1,74 @@
+# GENERIC-MOVE-CHECK-001: storing a named non-Copy value moves and retires it
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C |
+| Depends on | none |
+| Unblocks | located diagnostics instead of MIR internal errors for reused moved values |
+| Decisions | DG1, P1; GC4 owns the generic Look part |
+| Profile | stdlib-core |
+| Status | landed (bundled with GENERIC-CATCH-ARGUMENT-001) |
+
+## Goal
+
+Storing a named non-Copy value in an aggregate moves it: the binding retires,
+and a later use is a located SEM117 at that use. The binder never hands MIR a
+copy of a non-Copy value or a use of a retired local.
+
+## Why now
+
+Found by the GENERIC-CATCH-ARGUMENT-001 reviewers (surface 3, N1). Both shapes
+reproduce on the base b3726b6:
+
+```buk
+struct Crate[T] { B: i32; V: T; }
+func Count[T](value: T, n: i32): i32 { return n; }
+func Wrap[T](value: T): i32 { let c = Crate { B: 1, V: value }; return Count(value, c.B); }
+```
+
+fails with `internal compiler error: MIR015 unresolved or invalid Copy
+snapshot`; two literals that both store `value` fail with `MIR032 use of
+retired local`. The same happens for a concrete `@move_only` value passed with
+`take`.
+
+## Owner
+
+`bindOrdinaryTransfer` (`BodyBinding.fs`) is the storage-transfer rule for
+struct fields, tuple elements, sum payloads and fixed-array elements. For a
+named value that is neither Copy nor MustDrop and has no explicit `take`, it
+returned the value unchanged: MIR moved it, the binder did not retire it. It
+now transfers the owner exactly as an explicit `take` does
+(`StorageBinding.transferOwner`): SEM117 for a retired binding, SEM207 for a
+borrowed pattern binding, SEM155 for a binding an active defer needs. MustDrop
+values still need an explicit `take`.
+
+The Take-argument rule (`ArgumentBinding`) now rejects `take` of a Look
+parameter with SEM207 at the argument; a concrete one was an infrastructure
+HIR027 before.
+
+## Out of scope
+
+A Look parameter of an unproven generic type is exempt from the Look-parameter
+borrow check today, so a generic body can still copy or move it out; an
+instantiation with a `@move_only` type then fails with MIR032. The design is
+decided (GC4) and owned by [GENERIC-COPY-BOUND-001](GENERIC-COPY-BOUND-001.md).
+
+## Acceptance
+
+- `tests/corpus/fail/generics/`: `move-parameter-into-literal-then-use` (the
+  repro, SEM117 at the later use), `move-into-literal-then-use`,
+  `move-into-two-literals`, `move-into-two-fields`, `move-into-array-literal`,
+  `move-take-argument-then-use`, `move-conditionally-then-use` (SEM117 each),
+  `move-in-loop-body` (SEM123), `move-only-into-two-literals` (a concrete
+  `@move_only` value) and `move-look-parameter-take-argument` (SEM207).
+- `tests/corpus/run/generics/move-into-literal`: a generic stores its `take`
+  parameter in a literal for two instantiations, and a concrete Copy value is
+  reused after a literal copies it.
+- `CapsuleDispatchTests.imported generics that move a parameter into a literal
+  instantiate on both paths`: `bool`, `i32` and a `@move_only` type, native on
+  the source and source-free paths.
+
+## Flagship use
+
+Compiler-only.

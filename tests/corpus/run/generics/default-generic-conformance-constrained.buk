@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// A constrained generic conformance inherits a default for an argument that
+// meets its constraint, from a concrete body and through a bound.
+module Main;
+
+interface Marker { func Mark(self): i32; }
+
+interface Score
+{
+    func Base(self): i32;
+    func Total(self): i32 { return self.Base() + 15; }
+}
+
+struct Crate[T] { B: i32; V: T; }
+
+conform i32 to Marker { func Mark(self): i32 { return self; } }
+
+conform[T] Crate[T] to Score requires T: Marker { func Base(self): i32 { return self.B + self.V.Mark(); } }
+
+func Through[S](value: S): i32 requires S: Score
+{
+    return value.Total();
+}
+
+export func Main(): i32
+{
+    let crate = Crate { B: 20, V: 1 };
+    // Base 21, Total 36; through the bound the same 36.
+    if Through(crate) != 36 { return 1; }
+    return crate.Total() + 6;
+}

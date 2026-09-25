@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM117 @ 7:32
+// A fixed-array literal cannot store the same generic value twice.
+module Main;
+
+func Twice[T](take value: T): i32
+{ let values: [T; 2] = [value, value]; return 42; }
+
+export func Main(): i32 { return Twice(true); }

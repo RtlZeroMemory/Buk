@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM105 @ 19:78
+// A constrained generic conformance does not supply its inherited default
+// for an argument that does not meet the constraint.
+module Main;
+
+interface Marker { func Mark(self): i32; }
+
+interface Score
+{
+    func Base(self): i32;
+    func Total(self): i32 { return self.Base() + 15; }
+}
+
+struct Crate[T] { B: i32; V: T; }
+
+conform[T] Crate[T] to Score requires T: Marker { func Base(self): i32 { return self.B; } }
+
+export func Main(): i32 { let crate = Crate { B: 27, V: true }; return crate.Total(); }

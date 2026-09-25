@@ -1,0 +1,40 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: x
+// A catch expression passed as an argument to a generic callee inside a
+// generic body.
+module Main;
+
+import Std.Kernel.Format.{TextWriter};
+import Std.Platform.{ConsoleError, Output};
+
+union Bad { Value }
+
+func Check(value: u32): u32 fails Bad
+{
+    if value == 0 { fail .Value; }
+    return value;
+}
+
+func Take[W](change writer: W, value: u32) fails W.Error requires W: TextWriter
+{
+    W.Write(change writer, "x");
+}
+
+func Inner[W](change writer: W, value: u32) fails W.Error requires W: TextWriter
+{
+    Take(change writer, Check(value) catch { _ => panic, });
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    Inner(change output, 65);
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

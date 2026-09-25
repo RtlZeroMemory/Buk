@@ -17,6 +17,7 @@
     <Compile Include="SemanticModel.fs" />
     <Compile Include="Meta.fs" />
     <Compile Include="SemanticTypeGraph.fs" />
+    <Compile Include="InstantiationGrowth.fs" />
     <Compile Include="OwnershipObligations.fs" />
     <Compile Include="FfiTreaty.fs" />
     <Compile Include="ScopedRuntimeDomain.fs" />

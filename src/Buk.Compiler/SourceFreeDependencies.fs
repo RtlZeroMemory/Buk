@@ -863,21 +863,31 @@ module internal SourceFreeDependencies =
                        |> List.exists (fun { Slot = contract; Target = bound } ->
                            required.Contains contract || required.Contains bound))
 
+            // An inherited default's application row is reconstructed from its
+            // conformance and interface (decision CP6), so the binding needs the
+            // default's declaration, whose capsule its owner publishes.
+            let inheritedTemplates =
+                Projection.inheritedDefaultApplications declarations conformances
+                |> List.map (fun row -> row.ApplicationKey, row.TemplateKey)
+                |> Map.ofList
+
             conformances
             |> List.collect (fun conformance ->
                 [ conformance.InterfaceKey ]
                 @ (conformance.Constraints |> List.map _.InterfaceKey)
                 @ (conformance.MemberBindings
                    |> List.map (fun { Target = target } ->
-                       declarations
-                       |> List.tryFind (fun declaration ->
-                           declaration.GenericCapsule.IsSome
-                           && (StableKey.value target)
-                               .StartsWith(
-                                   StableKey.value declaration.DeclarationKey + "/application/",
-                                   StringComparison.Ordinal
-                               ))
-                       |> Option.map _.DeclarationKey
+                       Map.tryFind target inheritedTemplates
+                       |> Option.orElseWith (fun () ->
+                           declarations
+                           |> List.tryFind (fun declaration ->
+                               declaration.GenericCapsule.IsSome
+                               && (StableKey.value target)
+                                   .StartsWith(
+                                       StableKey.value declaration.DeclarationKey + "/application/",
+                                       StringComparison.Ordinal
+                                   ))
+                           |> Option.map _.DeclarationKey)
                        |> Option.defaultValue target)))
             |> List.distinct
             |> closeInterfaces required

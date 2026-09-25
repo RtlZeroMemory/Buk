@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `attempt` over a storage creation materializes Result[List[T], AllocError].
+module Main;
+
+import Std.Kernel.{Result};
+
+export func Main(in storage: Allocator): i32
+{
+    let outcome = attempt List[u32].Create(8);
+    return match outcome { .Ok(_) => 42, .Err(_) => 1, };
+}

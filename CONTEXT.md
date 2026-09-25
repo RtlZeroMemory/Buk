@@ -54,7 +54,7 @@ Missing today:
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [MEMORY-SAFETY-001](roadmap/slices/MEMORY-SAFETY-001.md): in wave 3, implemented by an external agent (GPT 6 Sol) and integrated by the orchestrator |
-| G: generics and iterator foundation | [GENERIC-CATCH-ARGUMENT-001](roadmap/slices/GENERIC-CATCH-ARGUMENT-001.md) |
+| G: generics and iterator foundation | [GENERIC-COPY-BOUND-001](roadmap/slices/GENERIC-COPY-BOUND-001.md) |
 | H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 

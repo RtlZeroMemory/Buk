@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM385 @ 19:16
+// A generic conformance member that calls the same member on a larger
+// instantiation of its own target.
+module Main;
+
+interface Grow { func Up(self, n: i32): i32; }
+
+struct Holder[T] { V: T; }
+
+struct Crate[T] { B: i32; }
+
+conform[T] Crate[T] to Grow
+{
+    func Up(self, n: i32): i32
+    {
+        if n == 0 { return self.B; }
+        let next = n - 1;
+        return Crate[Holder[T]] { B: self.B }.Up(next);
+    }
+}
+
+export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }

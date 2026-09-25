@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM117 @ 9:36
+// One literal cannot store the same generic value in two fields.
+module Main;
+
+struct Pair[T] { A: T; B: T; }
+
+func Both[T](take value: T): i32
+{   let pair = Pair { A: value, B: value };
+    return 42;
+}
+
+export func Main(): i32 { return Both(true); }

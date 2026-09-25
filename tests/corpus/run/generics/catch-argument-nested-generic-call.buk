@@ -1,0 +1,38 @@
+// corpus: run
+// expect-exit: 42
+// A generic call whose own argument is a catch expression, passed as an
+// argument to another generic call, inside a generic body.
+module Main;
+
+union Bad { Value }
+
+func Check(value: u32): u32 fails Bad
+{
+    if value == 0 { fail .Value; }
+    return value;
+}
+
+func Pick[T](marker: T, value: u32): u32
+{
+    return value;
+}
+
+func Sum[T](marker: T, left: u32, right: u32): u32
+{
+    return left + right;
+}
+
+func Inner[T](marker: T, value: u32): u32
+{
+    return Sum(marker, Pick(marker, Check(value) catch { _ => 5, }), Check(value + 1) catch { _ => panic, });
+}
+
+export func Main(): i32
+{
+    // 20 + 21 = 41 when Check succeeds; 5 + 1 = 6 when the inner catch handles.
+    let found = Inner(true, 20);
+    let handled = Inner(1, 0);
+    if found != 41 { return 1; }
+    if handled != 6 { return 2; }
+    return 42;
+}

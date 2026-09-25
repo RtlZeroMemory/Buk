@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// A catch over a storage creation (List and Box) keeps the one owner when its
+// handler stops; the handler runs when the allocator refuses a request.
+module Main;
+
+func Grab(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u64].Create(1152921504606846975) catch { error => fail error, };
+    if values.Capacity() == 0 { return 1; }
+    return 3;
+}
+
+func Build(in storage: Allocator): i32
+{
+    let boxed = Box[u32].Create(40) catch { _ => panic, };
+    var values = List[u32].Create(2) catch { _ => panic, };
+    values.Reserve(4) catch { _ => panic, };
+    if values.Capacity() < 4 { return 1; }
+    return 40;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    // The refused creation reaches the handler, which fails outward: 2.
+    let refused = Grab() catch { _ => 2, };
+    return refused + Build();
+}

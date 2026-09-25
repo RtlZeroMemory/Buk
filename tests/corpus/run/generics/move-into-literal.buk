@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// A generic value stored in a literal moves into it and is used through the
+// literal; the generic body is checked once for every instantiation, and a
+// concrete Copy value may still be reused after a literal copies it.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Wrap[T](take value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; }
+
+func Reuse(value: i32): i32
+{
+    let first = Crate { B: 1, V: value };
+    let second = Crate { B: first.B, V: value };
+    return second.V + second.B;
+}
+
+export func Main(): i32
+{
+    let flag = Wrap(true, 20);
+    let number = Wrap(19, 1);
+    if not flag.V { return 1; }
+    return flag.B + number.V + number.B + Reuse(1);
+}

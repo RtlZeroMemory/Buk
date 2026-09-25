@@ -202,34 +202,15 @@ module internal HirFacts =
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
             | _ -> []
 
+        // Defining forms name their own locals; every operand, including argument
+        // passes and transfers, is reached through the one structural child view.
         let rec expression (value: HirExpression) =
-            let many values = values |> List.collect expression
+            let nested () =
+                HirExpression.children value |> List.collect expression
 
             match value.Kind with
-            | HirLocal local -> [ local ]
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirAwait(_, nested) -> expression nested
-            | HirStructuredCallbackScope(_, arguments) -> many arguments
-            | HirCall(_, _, _, values)
-            | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, _, _, values, _)
-            | HirAtomicOperation(_, _, values)
-            | HirIntegerNamed(_, values)
-            | HirSumCase(_, _, values)
-            | HirFixedArray values -> many values
-            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
-            | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-            | HirListReserve(left, right, _)
-            | HirBinary(left, _, right) -> many [ left; right ]
-            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirFixedArrayRepeat(value, _) -> expression value
+            | HirLocal local
+            | HirScratchAllocator(local, _) -> [ local ]
             | HirMatch(subject, subjectLocal, arms, resultLocal) ->
                 subjectLocal :: resultLocal :: expression subject
                 @ (arms
@@ -237,13 +218,13 @@ module internal HirFacts =
                        pattern arm.Pattern
                        @ (arm.Condition |> Option.map expression |> Option.defaultValue [])
                        @ expression arm.Value))
-            | HirIs(subject, subjectLocal, valuePattern, resultLocal, _) ->
-                subjectLocal :: resultLocal :: expression subject @ pattern valuePattern
-            | HirFail(local, nested, _, _) -> local :: expression nested
-            | HirCatch(value, local, handler, resultLocal) -> local :: resultLocal :: many [ value; handler ]
-            | HirAttempt(value, _, _, payloadLocal, resultLocal) -> payloadLocal :: resultLocal :: expression value
-            | HirTryResult(value, _, _, _, _, payloadLocal, _, _) -> payloadLocal :: expression value
-            | _ -> []
+            | HirIs(_, subjectLocal, valuePattern, resultLocal, _) ->
+                subjectLocal :: resultLocal :: nested () @ pattern valuePattern
+            | HirFail(local, _, _, _) -> local :: nested ()
+            | HirCatch(_, local, _, resultLocal) -> local :: resultLocal :: nested ()
+            | HirAttempt(_, _, _, payloadLocal, resultLocal) -> payloadLocal :: resultLocal :: nested ()
+            | HirTryResult(_, _, _, _, _, payloadLocal, _, _) -> payloadLocal :: nested ()
+            | _ -> nested ()
 
         let rec statements values =
             values
@@ -377,6 +358,37 @@ module internal HirFacts =
         and statements values = values |> List.collect statement
 
         statements body.Statements |> List.distinct
+
+    // Each direct call and closed thunk with its source range, for anchoring a demand
+    // that a body starts.
+    let bodyCallSites (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let own =
+                match value.Kind with
+                | HirCall(target, _, _, _)
+                | HirClosedThunk(target, _, _, _) -> [ target, value.Origin ]
+                | _ -> []
+
+            own @ (HirExpression.children value |> List.collect expression)
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _)
+            | HirUse(_, _, _, value, _) -> expression value
+            | HirFieldAssignment(target, value, _) -> expression target @ expression value
+            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+            | HirWhile(condition, body, _) -> expression condition @ statements body
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> statements body
+            | _ -> []
+
+        and statements values = values |> List.collect statement
+
+        statements body.Statements
 
     // Source-free generic demand includes direct policy addresses as well as calls.
     let bodyInterfaceCalls (body: HirBody) =

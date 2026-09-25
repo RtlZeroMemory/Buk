@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM385 @ 13:12
+// A generic function that calls itself with an ever-larger type argument is
+// polymorphic recursion, which monomorphization cannot compile.
+module Main;
+
+struct Holder[T] { V: T; }
+
+func Deep[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Deep(Holder { V: value }, next);
+}
+
+export func Main(): i32 { return Deep(1, 3) + 42; }

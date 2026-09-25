@@ -52,7 +52,10 @@ the statement that makes the call.
 A bare proven-Copy value can satisfy Take and remain live. A named non-Copy or
 unproven generic requires `take` and retires. Explicit `take` always retires,
 including Copy. Temporaries enter Take directly. Consuming receivers use
-`take self` and require no call-site marker.
+`take self` and require no call-site marker. Storing a named value in a struct
+field, tuple element, case payload or fixed-array element copies a Copy value
+and moves any other value, retiring the binding; a MustDrop value still needs
+`take`, and a Look parameter's ownership is never transferred.
 
 MustDrop is a transitive semantic obligation, not destruction or memory
 reclamation. A value must be transferred, returned, stored in another

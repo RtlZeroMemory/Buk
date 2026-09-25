@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM117 @ 11:35
+// Two struct literals cannot both take the same generic value.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Wrap[T](take value: T): i32
+{
+    let first = Crate { B: 1, V: value };
+    let second = Crate { B: 2, V: value };
+    return first.B + second.B;
+}
+
+export func Main(): i32 { return Wrap(true) + 39; }

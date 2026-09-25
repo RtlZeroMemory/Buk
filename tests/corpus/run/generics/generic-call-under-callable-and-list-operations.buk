@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// Inside a generic body, a generic call nested under a callable call and
+// under List.Create and Reserve is instantiated like any other call.
+module Main;
+
+func Id[T](marker: T, value: u32): u32 { return value; }
+
+func Size[T](marker: T, value: usize): usize { return value; }
+
+func Apply[T](marker: T, func project(value: u32): u32, value: u32): u32
+{
+    return project(Id(marker, value));
+}
+
+func Fill[T](marker: T, value: u32, in storage: Allocator): u32 fails AllocError
+{
+    var values = List[u32].Create(Size(marker, 2));
+    values.Reserve(Size(marker, 4));
+    if values.Capacity() < 4 { return 5; }
+    return Id(marker, value);
+}
+
+func Twice(value: u32): u32 { return value * 2; }
+
+export func Main(in storage: Allocator): i32
+{
+    if Apply(true, Twice, 21) != 42 { return 1; }
+    let filled = Fill(true, 7) catch { _ => 9, };
+    if filled != 7 { return 2; }
+    return 42;
+}

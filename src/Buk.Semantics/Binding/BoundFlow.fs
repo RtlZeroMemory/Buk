@@ -4,52 +4,85 @@
 // Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
 // plus application dependencies for generated bodies and cleanup consumers.
 // Why and how:
-// Each walk retains its own admitted expression cases and traversal order.
-// Application dependencies include closed thunk targets; the later execution
-// summary walk has different semantics and is not substituted for these collectors.
-// No body state, source lookup or declaration callback participates in these walks.
+// One structural child view (expressionChildren) serves every demand collector:
+// calls, interface calls, drain targets and application locals add their own
+// form-specific facts and recurse through it. The local-use and failure-capture
+// walks keep their own selective cases. Application dependencies include closed
+// thunk targets; the later execution summary walk has different semantics and is
+// not substituted for these collectors. No body state, source lookup or
+// declaration callback participates in these walks.
 namespace Buk.Semantics
 
 open Buk.Base
 open Buk.SourceSyntax
 
 module internal BoundFlow =
-    let rec expressionCalls (expression: BoundExpression) =
+    // The structural child view of a bound expression: immediate operands in
+    // source/operation order, without interpreting calls, ownership or effects.
+    // Collectors that must see every nested expression recurse through it, so a
+    // new expression form cannot silently hide its operands from them.
+    let expressionChildren (expression: BoundExpression) =
         match expression.Kind with
-        | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
-        | BoundClosedThunk(target, captures, _, _) -> target :: (captures |> List.collect (snd >> expressionCalls))
-        | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-        | BoundAtomicOperation(_, _, arguments)
-        | BoundIntegerNamed(_, arguments)
-        | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
-        | BoundTransfer(_, _, operand)
-        | BoundOpaquePack(_, operand)
-        | BoundErasedPack(_, _, operand)
-        | BoundPass(_, _, _, _, operand)
-        | BoundUnary(_, operand)
-        | BoundField(operand, _) -> expressionCalls operand
-        | BoundBinary(left, _, right) -> expressionCalls left @ expressionCalls right
-        | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionCalls)
-        | BoundFixedArray values -> values |> List.collect expressionCalls
-        | BoundFixedArrayRepeat(value, _) -> expressionCalls value
+        | BoundTransfer(_, _, value)
+        | BoundPass(_, _, _, _, value)
+        | BoundOpaquePack(_, value)
+        | BoundErasedPack(_, _, value)
+        | BoundUnary(_, value)
+        | BoundFixedArrayRepeat(value, _)
+        | BoundField(value, _)
+        | BoundIs(value, _, _, _, _)
+        | BoundFail(_, value, _, _)
+        | BoundAttempt(value, _, _, _, _)
+        | BoundTryResult(value, _, _, _, _, _, _, _)
+        | BoundAwait(_, value) -> [ value ]
+        | BoundCall(_, _, _, values)
+        | BoundStructuredCallbackScope(_, values)
+        | BoundBoxCreate(_, _, values)
+        | BoundInterfaceCall(_, _, _, _, _, values, _)
+        | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values)
+        | BoundFixedArray values
+        | BoundSumCase(_, _, values) -> values
+        | BoundCallableCall(callable, _, _, values) -> callable :: values
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | BoundClosedThunk(_, fields, _, _)
+        | BoundProduct(_, fields) -> fields |> List.map snd
+        | BoundListReserve(left, right, _)
+        | BoundBinary(left, _, right) -> [ left; right ]
+        | BoundListAdd(_, first, second, _, _, _, _) -> [ first; second ]
+        | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
         | BoundMatch(subject, _, arms, _) ->
-            expressionCalls subject
-            @ (arms
-               |> List.collect (fun arm ->
-                   (arm.Condition |> Option.map expressionCalls |> Option.defaultValue [])
-                   @ expressionCalls arm.Value))
-        | BoundIs(subject, _, _, _, _) -> expressionCalls subject
-        | BoundFail(_, value, _, BoundPropagate BoundFailureIdentity)
-        | BoundFail(_, value, _, BoundCapture) -> expressionCalls value
-        | BoundFail(_, value, _, BoundPropagate(BoundFailureFrom conversion)) -> conversion :: expressionCalls value
-        | BoundCatch(value, _, handler, _) -> expressionCalls value @ expressionCalls handler
-        | BoundAttempt(value, _, _, _, _) -> expressionCalls value
-        | BoundAwait(_, value) -> expressionCalls value
-        | BoundTryResult(value, _, _, _, _, _, _, BoundPropagate BoundFailureIdentity)
-        | BoundTryResult(value, _, _, _, _, _, _, BoundCapture) -> expressionCalls value
-        | BoundTryResult(value, _, _, _, _, _, _, BoundPropagate(BoundFailureFrom conversion)) ->
-            conversion :: expressionCalls value
-        | _ -> []
+            subject
+            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+        | BoundCatch(value, _, handler, _) -> [ value; handler ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
+
+    // Demand collectors: each form contributes its own targets and every
+    // operand is reached through expressionChildren, so a call nested under a
+    // callable call, a list operation or a box creation is demanded as well.
+    let rec expressionCalls (expression: BoundExpression) =
+        let own =
+            match expression.Kind with
+            | BoundCall(target, _, _, _)
+            | BoundClosedThunk(target, _, _, _) -> [ target ]
+            | BoundFail(_, _, _, BoundPropagate(BoundFailureFrom conversion))
+            | BoundTryResult(_, _, _, _, _, _, _, BoundPropagate(BoundFailureFrom conversion)) -> [ conversion ]
+            | _ -> []
+
+        own @ (expressionChildren expression |> List.collect expressionCalls)
 
     let rec statementCalls statement =
         match statement with
@@ -74,43 +107,14 @@ module internal BoundFlow =
     // Calls and selected method addresses demand the same concrete conformance
     // applications; an address changes invocation, not its generic dependency.
     let rec expressionInterfaceCalls (expression: BoundExpression) =
-        let many values =
-            values |> List.collect expressionInterfaceCalls
+        let own =
+            match expression.Kind with
+            | BoundInterfaceMethodAddress(subject, interfaceId, slot, interfaceArguments)
+            | BoundInterfaceCall(subject, interfaceId, slot, _, _, _, interfaceArguments) ->
+                [ subject, interfaceId, interfaceArguments, slot ]
+            | _ -> []
 
-        match expression.Kind with
-        | BoundInterfaceMethodAddress(subject, interfaceId, slot, interfaceArguments) ->
-            [ subject, interfaceId, interfaceArguments, slot ]
-        | BoundInterfaceCall(subject, interfaceId, slot, _, _, arguments, interfaceArguments) ->
-            (subject, interfaceId, interfaceArguments, slot) :: many arguments
-        | BoundCall(_, _, _, arguments)
-        | BoundStructuredCallbackScope(_, arguments)
-        | BoundAtomicOperation(_, _, arguments)
-        | BoundIntegerNamed(_, arguments)
-        | BoundBoxCreate(_, _, arguments)
-        | BoundSumCase(_, _, arguments) -> many arguments
-        | BoundTransfer(_, _, value)
-        | BoundOpaquePack(_, value)
-        | BoundErasedPack(_, _, value)
-        | BoundPass(_, _, _, _, value)
-        | BoundUnary(_, value)
-        | BoundField(value, _)
-        | BoundIs(value, _, _, _, _)
-        | BoundFail(_, value, _, _)
-        | BoundAttempt(value, _, _, _, _)
-        | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionInterfaceCalls value
-        | BoundAwait(_, value) -> expressionInterfaceCalls value
-        | BoundBinary(left, _, right) -> many [ left; right ]
-        | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionInterfaceCalls)
-        | BoundFixedArray values -> many values
-        | BoundFixedArrayRepeat(value, _) -> expressionInterfaceCalls value
-        | BoundMatch(subject, _, arms, _) ->
-            expressionInterfaceCalls subject
-            @ (arms
-               |> List.collect (fun arm ->
-                   (arm.Condition |> Option.map expressionInterfaceCalls |> Option.defaultValue [])
-                   @ expressionInterfaceCalls arm.Value))
-        | BoundCatch(value, _, handler, _) -> expressionInterfaceCalls value @ expressionInterfaceCalls handler
-        | _ -> []
+        own @ (expressionChildren expression |> List.collect expressionInterfaceCalls)
 
     let rec statementInterfaceCalls statement =
         match statement with
@@ -145,41 +149,11 @@ module internal BoundFlow =
         | _ -> []
 
     let rec expressionDrainTargets (expression: BoundExpression) =
-        let many values =
-            values |> List.collect expressionDrainTargets
-
         match expression.Kind with
         | BoundBinary(left, BoundSmallListDrain, { Kind = BoundCall(target, _, _, captures) }) ->
-            target :: expressionDrainTargets left @ many captures
-        | BoundCall(_, _, _, values)
-        | BoundAtomicOperation(_, _, values)
-        | BoundIntegerNamed(_, values)
-        | BoundBoxCreate(_, _, values)
-        | BoundInterfaceCall(_, _, _, _, _, values, _)
-        | BoundSumCase(_, _, values) -> many values
-        | BoundTransfer(_, _, value)
-        | BoundOpaquePack(_, value)
-        | BoundErasedPack(_, _, value)
-        | BoundPass(_, _, _, _, value)
-        | BoundUnary(_, value)
-        | BoundField(value, _)
-        | BoundIs(value, _, _, _, _)
-        | BoundFail(_, value, _, _)
-        | BoundAttempt(value, _, _, _, _)
-        | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionDrainTargets value
-        | BoundAwait(_, value) -> expressionDrainTargets value
-        | BoundBinary(left, _, right) -> expressionDrainTargets left @ expressionDrainTargets right
-        | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionDrainTargets)
-        | BoundFixedArray values -> many values
-        | BoundFixedArrayRepeat(value, _) -> expressionDrainTargets value
-        | BoundMatch(subject, _, arms, _) ->
-            expressionDrainTargets subject
-            @ (arms
-               |> List.collect (fun arm ->
-                   (arm.Condition |> Option.map expressionDrainTargets |> Option.defaultValue [])
-                   @ expressionDrainTargets arm.Value))
-        | BoundCatch(value, _, handler, _) -> expressionDrainTargets value @ expressionDrainTargets handler
-        | _ -> []
+            target :: expressionDrainTargets left
+            @ (captures |> List.collect expressionDrainTargets)
+        | _ -> expressionChildren expression |> List.collect expressionDrainTargets
 
     let rec statementDrainTargets statement =
         match statement with
@@ -420,20 +394,18 @@ module internal BoundFlow =
         | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
         | _ -> []
 
+    // Every local an application body must rename: the locals each form defines
+    // (pattern, subject, result, error and scratch locals) plus every local it
+    // reads, through every operand. Operands, including argument passes and
+    // transfers, are reached through expressionChildren, so a control region in
+    // an argument (catch, attempt, match) keeps its locals in the application.
     let rec applicationExpressionLocals (expression: BoundExpression) =
+        let nested () =
+            expressionChildren expression |> List.collect applicationExpressionLocals
+
         match expression.Kind with
-        | BoundLocal local -> [ local ]
-        | BoundCall(_, _, _, arguments)
-        | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-        | BoundAtomicOperation(_, _, arguments)
-        | BoundIntegerNamed(_, arguments)
-        | BoundSumCase(_, _, arguments) -> arguments |> List.collect applicationExpressionLocals
-        | BoundUnary(_, operand)
-        | BoundField(operand, _) -> applicationExpressionLocals operand
-        | BoundBinary(left, _, right) -> applicationExpressionLocals left @ applicationExpressionLocals right
-        | BoundProduct(_, fields) -> fields |> List.collect (snd >> applicationExpressionLocals)
-        | BoundFixedArray values -> values |> List.collect applicationExpressionLocals
-        | BoundFixedArrayRepeat(value, _) -> applicationExpressionLocals value
+        | BoundLocal local
+        | BoundScratchAllocator(local, _) -> [ local ]
         | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
             subjectLocal :: resultLocal :: applicationExpressionLocals subject
             @ (arms
@@ -443,18 +415,13 @@ module internal BoundFlow =
                       |> Option.map applicationExpressionLocals
                       |> Option.defaultValue [])
                    @ applicationExpressionLocals arm.Value))
-        | BoundIs(subject, subjectLocal, pattern, resultLocal, _) ->
-            subjectLocal :: resultLocal :: patternLocals pattern
-            @ applicationExpressionLocals subject
-        | BoundFail(local, value, _, _) -> local :: applicationExpressionLocals value
-        | BoundCatch(value, errorLocal, handler, resultLocal) ->
-            errorLocal :: resultLocal :: applicationExpressionLocals value
-            @ applicationExpressionLocals handler
-        | BoundAttempt(value, _, _, resultLocal, errorLocal) ->
-            resultLocal :: errorLocal :: applicationExpressionLocals value
-        | BoundTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: applicationExpressionLocals value
-        | BoundAwait(_, value) -> applicationExpressionLocals value
-        | _ -> []
+        | BoundIs(_, subjectLocal, pattern, resultLocal, _) ->
+            subjectLocal :: resultLocal :: patternLocals pattern @ nested ()
+        | BoundFail(local, _, _, _) -> local :: nested ()
+        | BoundCatch(_, errorLocal, _, resultLocal) -> errorLocal :: resultLocal :: nested ()
+        | BoundAttempt(_, _, _, resultLocal, errorLocal) -> resultLocal :: errorLocal :: nested ()
+        | BoundTryResult(_, _, _, _, _, resultLocal, _, _) -> resultLocal :: nested ()
+        | _ -> nested ()
 
     let rec applicationStatementLocals (statement: BoundStatement) =
         match statement with

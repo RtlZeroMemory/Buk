@@ -1,0 +1,40 @@
+// corpus: run
+// expect-exit: 42
+// Inherited defaults of a generic conformance: two instantiations in a
+// concrete body, a default that calls another default, a call through a
+// bound and a call on the conformance's own generic target inside a generic
+// body.
+module Main;
+
+interface Score
+{
+    func Base(self): i32;
+    func Total(self): i32 { return self.Base() + 1; }
+    func Double(self): i32 { return self.Total() * 2; }
+}
+
+struct Crate[T] { B: i32; V: T; }
+
+conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } }
+
+func Bound[S](value: S): i32 requires S: Score
+{
+    return value.Double();
+}
+
+func Own[T](crate: Crate[T]): i32
+{
+    return crate.Total();
+}
+
+export func Main(): i32
+{
+    let flag = Crate { B: 1, V: true };
+    let number = Crate { B: 2, V: 7 };
+    // flag: Total 2, Double 4; number: Total 3, Double 6.
+    if flag.Total() != 2 { return 1; }
+    if number.Double() != 6 { return 2; }
+    if Bound(number) != 6 { return 3; }
+    if Own(number) != 3 { return 4; }
+    return flag.Total() + number.Double() + Bound(flag) + Own(flag) + 28;
+}

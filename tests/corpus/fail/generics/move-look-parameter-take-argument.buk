@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM207 @ 10:51
+// A concrete non-Copy Look parameter cannot be passed with `take`.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Consume(take value: Token): i32 { return 1; }
+
+func Use(token: Token): i32 { return Consume(take token); }
+
+export func Main(): i32 { return Use(Token { V: 1 }) + 41; }

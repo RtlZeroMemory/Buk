@@ -1175,6 +1175,23 @@ module Binding =
                             let semanticConformances =
                                 DeclarationCompletion.checkConformanceContracts declarationState semanticInterfacesById
 
+                            // A concrete body's interface call selects its
+                            // implementation under the identity substitution; a
+                            // generic conformance's implementation is an
+                            // application only this demand requests.
+                            for function' in Seq.toList functions do
+                                DeclarationCompletion.completeInterfaceCallDependencies
+                                    declarationState
+                                    bindInitializer
+                                    function'.FunctionId
+                                    None
+                                    function'.Origin
+                                    Map.empty
+                                    []
+                                    function'.Body.Statements
+                                    semanticInterfacesById
+                                    semanticConformances
+
                             let mutable functionApplicationIndex = 0
 
                             while functionApplicationIndex < FunctionApplications.count functionApplicationState do

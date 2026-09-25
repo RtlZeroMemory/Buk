@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM385 @ 19:12
+// Mutual recursion that grows the type argument on one edge.
+module Main;
+
+struct Holder[T] { V: T; }
+
+func Ping[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Pong(Holder { V: value }, next);
+}
+
+func Pong[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Ping(take value, next);
+}
+
+export func Main(): i32 { return Ping(1, 3) + 42; }

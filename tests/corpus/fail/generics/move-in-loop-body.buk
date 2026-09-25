@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM123 @ 12:5
+// A loop body cannot move an outer generic value: the first iteration would
+// retire it for the next one.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Repeat[T](take value: T): i32
+{
+    var count = 0;
+    while count < 2 { let crate = Crate { B: count, V: value }; count += 1; }
+    return count;
+}
+
+export func Main(): i32 { return Repeat(true) + 40; }

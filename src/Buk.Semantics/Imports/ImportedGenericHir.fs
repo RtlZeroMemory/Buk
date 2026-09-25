@@ -15,6 +15,12 @@ type CompletedImportedHir =
     { Hir: HirProgram
       Context: SemanticContext }
 
+// A completion refused by a user-caused rule carries located diagnostics; any other
+// refusal is an invalid imported fact.
+type ImportedCompletionError =
+    | ImportedCompletionDiagnostics of Diagnostic list
+    | ImportedCompletionInvalid of string
+
 module ImportedGenericHir =
     let prepare (prepared: PreparedImportedDeclarations) =
         let importedTypeDefinitions = prepared.Imports.Types
@@ -732,6 +738,78 @@ module ImportedGenericHir =
 
         TypeNormalization.enableAssociatedSelection normalization
 
+        // Unbounded instantiation (GR1): the same rule as the binder's application closure,
+        // over this closure's demand chain. A capsule body has no source range in this
+        // program, so a rejection anchors at the consumer call that started the chain.
+        let growth: InstantiationGrowth.Ledger<FunctionId, FunctionId * FunctionId * TypeId option> =
+            InstantiationGrowth.create ()
+
+        let growthDiagnostics = ResizeArray<Diagnostic>()
+        let origins = Dictionary<FunctionId, TextRange>()
+
+        for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
+            for target, origin in Hir.bodyCallSites body do
+                origins.TryAdd(target, origin) |> ignore
+
+        let growthChildren typeId =
+            match SemanticTypeCatalog.tryApplicationById typeCatalog typeId with
+            | Some application -> application.Arguments
+            | None ->
+                match SemanticTypeCatalog.tryTuple typeCatalog typeId with
+                | Some elements -> elements
+                | None ->
+                    match SemanticTypeCatalog.tryFixedArray typeCatalog typeId with
+                    | Some array -> [ array.ElementTypeId ]
+                    | None ->
+                        match SemanticTypeCatalog.tryCallable typeCatalog typeId with
+                        | Some contract ->
+                            contract.ResultType :: contract.ParameterTypes
+                            @ Option.toList contract.FailureType
+                        | None -> []
+
+        // Admits a new application of `template` demanded by `outer` at `site`, or records the
+        // located rejection and refuses it. Returns the argument size for the record.
+        let admitGrowth (outer: HirFunctionApplication) site template (arguments: TypeId list) =
+            let size = InstantiationGrowth.size growthChildren arguments
+
+            match InstantiationGrowth.tryGrowingAncestor growth (Some outer.FunctionId) site size with
+            | None -> Some size
+            | Some(_, cycle) ->
+                if InstantiationGrowth.claimReport growth cycle then
+                    let name =
+                        Map.tryFind template templatesById
+                        |> Option.map _.Body.Name
+                        |> Option.defaultValue "a generic function"
+
+                    growthDiagnostics.Add
+                        { Id = "SEM385"
+                          Category = Semantic
+                          Stage = "binding"
+                          FileId = Some program.Module.FileId
+                          Range =
+                            match origins.TryGetValue outer.FunctionId with
+                            | true, origin -> Some origin
+                            | _ -> None
+                          Message =
+                            $"generic instantiation grows without bound: '{name}' is instantiated again with larger type arguments in the instantiation this call starts"
+                          Related = []
+                          Notes = [] }
+
+                None
+
+        let recordGrowth (outer: HirFunctionApplication) site (application: HirFunctionApplication) size =
+            InstantiationGrowth.record
+                growth
+                application.FunctionId
+                (Some outer.FunctionId)
+                site
+                size
+                application.Arguments
+
+            match origins.TryGetValue outer.FunctionId with
+            | true, origin -> origins.TryAdd(application.FunctionId, origin) |> ignore
+            | _ -> ()
+
         // Each canonical template/argument key enters in discovery order.
         // New demands may upgrade Concrete from false to true once and
         // re-enqueue the same identity; the upgrade never runs backwards.
@@ -769,18 +847,24 @@ module ImportedGenericHir =
                             byId[existing.FunctionId] <- upgraded
                             pending.Enqueue upgraded
                         | false, _ ->
-                            let functionId, bodyId = allocateApplication ()
+                            let site = outer.TemplateFunctionId, target, None
 
-                            let application =
-                                { nested with
-                                    FunctionId = functionId
-                                    BodyId = bodyId
-                                    Arguments = arguments
-                                    Concrete = concrete }
+                            match admitGrowth outer site nested.TemplateFunctionId arguments with
+                            | None -> ()
+                            | Some size ->
+                                let functionId, bodyId = allocateApplication ()
 
-                            byId.Add(functionId, application)
-                            byKey.Add(key, application)
-                            pending.Enqueue application
+                                let application =
+                                    { nested with
+                                        FunctionId = functionId
+                                        BodyId = bodyId
+                                        Arguments = arguments
+                                        Concrete = concrete }
+
+                                byId.Add(functionId, application)
+                                byKey.Add(key, application)
+                                recordGrowth outer site application size
+                                pending.Enqueue application
                         | true, _ -> ()
                     | _ ->
                         match Map.tryFind target templatesById with
@@ -799,6 +883,10 @@ module ImportedGenericHir =
                                 byKey[key] <- upgraded
                                 byId[existing.FunctionId] <- upgraded
                                 pending.Enqueue upgraded
+                            | false, _ when
+                                (admitGrowth outer (outer.TemplateFunctionId, target, None) target arguments).IsNone
+                                ->
+                                ()
                             | false, _ ->
                                 let functionId, bodyId = allocateApplication ()
 
@@ -823,6 +911,13 @@ module ImportedGenericHir =
 
                                 byId.Add(functionId, application)
                                 byKey.Add(key, application)
+
+                                recordGrowth
+                                    outer
+                                    (outer.TemplateFunctionId, target, None)
+                                    application
+                                    (InstantiationGrowth.size growthChildren arguments)
+
                                 pending.Enqueue application
                             | _ -> ()
                         | None -> ()
@@ -902,8 +997,19 @@ module ImportedGenericHir =
 
                             let concrete = arguments |> List.forall isConcreteType
 
+                            let site = outer.TemplateFunctionId, templateSlot, Some subject
+
                             if templatesById.ContainsKey target then
-                                ensureApplication target arguments concrete None |> ignore))
+                                match
+                                    (if byKey.ContainsKey((target, arguments)) then
+                                         Some 0
+                                     else
+                                         admitGrowth outer site target arguments)
+                                with
+                                | Some size ->
+                                    let application = ensureApplication target arguments concrete None
+                                    recordGrowth outer site application size
+                                | None -> ()))
             | Some _ -> ()
 
         let applications =
@@ -929,8 +1035,10 @@ module ImportedGenericHir =
                 { application with
                     Concrete = application.Arguments |> List.forall isConcreteType })
 
-        if normalizationFailures.Count > 0 then
-            Error(String.concat "\n" normalizationFailures)
+        if growthDiagnostics.Count > 0 then
+            Error(ImportedCompletionDiagnostics(growthDiagnostics |> Seq.toList))
+        elif normalizationFailures.Count > 0 then
+            Error(ImportedCompletionInvalid(String.concat "\n" normalizationFailures))
         else
             let importedTemplateBodyIds =
                 importedHirTemplates
@@ -962,6 +1070,7 @@ module ImportedGenericHir =
                 ConstantArguments = constantArguments.Values |> Seq.toList
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority
+            |> Result.mapError ImportedCompletionInvalid
             |> Result.map (fun completed ->
                 { Hir = completed
                   Context = applicationContext })

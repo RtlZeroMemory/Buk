@@ -8115,6 +8115,27 @@ module internal BodyBinding =
                                     (expressionRange operand)
                                     "Look parameter ownership cannot be transferred"
                             )
+                        elif
+                            not explicitTake
+                            && not (isCopy Set.empty expectedTransferType)
+                            && not (isMustDrop Set.empty expectedTransferType)
+                            && (match operand with
+                                | NameExpression token -> bodyState.Locals.ContainsKey token.Text
+                                | _ -> false)
+                        then
+                            // Storing a named non-Copy value, including one of an unproven
+                            // generic type, moves it: the binding retires here, so a later use
+                            // is SEM117 at that use, as for an explicit `take`.
+                            match operand with
+                            | NameExpression token ->
+                                StorageBinding.transferOwner
+                                    bodyTree
+                                    bodyState
+                                    token
+                                    (expressionRange syntax)
+                                    value
+                                    bodyState.Locals[token.Text]
+                            | _ -> Ok value
                         elif not explicitTake && not (isMustDrop Set.empty expectedTransferType) then
                             Ok value
                         elif isCopy Set.empty expectedTransferType then

@@ -1,0 +1,34 @@
+// corpus: run
+// expect-exit: 42
+// A match expression passed as an argument to a generic and to a non-generic
+// callee inside a generic body.
+module Main;
+
+union Shape { Small(u32), Large(u32), Empty }
+
+func Plain(value: u32): u32
+{
+    return value;
+}
+
+func Generic[T](marker: T, value: u32): u32
+{
+    return value * 2;
+}
+
+func Inner[T](marker: T, shape: Shape): u32
+{
+    return Plain(match shape { .Small(size) => size, .Large(size) => size + 100, .Empty => 0, })
+        + Generic(marker, match shape { .Small(size) => size, .Large(_) => 1, .Empty => 2, });
+}
+
+export func Main(): i32
+{
+    let small = Inner(true, Shape.Small(4));
+    let large = Inner(1, Shape.Large(3));
+    let empty = Inner(true, Shape.Empty);
+    if small != 12 { return 1; }
+    if large != 105 { return 2; }
+    if empty != 4 { return 3; }
+    return 42;
+}

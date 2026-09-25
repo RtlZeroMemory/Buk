@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM130 @ 20:9
+// A catch argument inside a generic body still checks its handler against
+// the handled expression's success type.
+module Main;
+
+union Bad { Value }
+
+func Check(value: u32): u32 fails Bad
+{
+    if value == 0 { fail .Value; }
+    return value;
+}
+
+func Take[T](marker: T, value: u32): u32 { return value; }
+
+func Inner[T](marker: T, value: u32): u32
+{
+    return Take(marker,
+        Check(value) catch { _ => true, });
+}
+
+export func Main(): i32 { let found = Inner(1, 2); return 42; }

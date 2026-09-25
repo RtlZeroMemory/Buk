@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM080 @ 10:1
+// expect-error: SEM044 @ 10:1
+// A generic type whose field instantiates the type itself with a growing
+// argument has no finite layout.
+module Main;
+
+struct Holder[T] { V: T; }
+
+struct Chain[T] { Depth: i32; Next: Chain[Holder[T]]; }
+
+export func Main(): i32 { return 42; }

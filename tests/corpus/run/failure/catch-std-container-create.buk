@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A catch over a Std container creation with an `in storage:` destination.
+module Main;
+
+import Std.Memory.Text.{StringBuilder};
+
+export func Main(in storage: Allocator): i32
+{
+    var builder = StringBuilder.Create(16) catch { _ => panic, };
+    let text = builder.Build();
+    if text.ByteLength() != 0 { return 1; }
+    return 42;
+}

@@ -298,7 +298,9 @@ module internal SourceFreeCompilationHost =
                 |> Result.mapError ConsumerDiagnostics
                 |> Result.bind (fun program ->
                     ConsumerBinding.lowerHir prepared program
-                    |> Result.mapError ConsumerVerification)
+                    |> Result.mapError (function
+                        | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
+                        | ImportedCompletionInvalid problem -> ConsumerVerification problem))
                 |> Result.bind (
                     (if requireExecutable then
                          Hir.verify builtins

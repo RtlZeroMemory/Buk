@@ -1,0 +1,34 @@
+// corpus: run
+// expect-exit: 42
+// An inherited default of a generic conformance called from a concrete body
+// inside a callable call's argument, a struct literal and a match arm.
+module Main;
+
+interface Score
+{
+    func Base(self): i32;
+    func Total(self): i32 { return self.Base() + 15; }
+}
+
+struct Crate[T] { B: i32; V: T; }
+
+conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } }
+
+struct Pair { Left: i32; Right: i32; }
+
+union Pick { First, Second }
+
+func Inc(value: i32): i32 { return value + 1; }
+
+export func Main(): i32
+{
+    let crate = Crate { B: 26, V: 1 };
+    let flag = Crate { B: 1, V: true };
+    let increment: func(i32): i32 = Inc;
+    // 26 + 15 + 1 = 42 through the callable.
+    if increment(crate.Total()) != 42 { return 1; }
+    let pair = Pair { Left: flag.Total(), Right: crate.Total() };
+    if pair.Left != 16 { return 2; }
+    let choice = Pick.Second;
+    return match choice { .First => 0, .Second => pair.Right + 1, };
+}

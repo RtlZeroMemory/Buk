@@ -296,6 +296,31 @@ type SemanticFoundationTests() =
         for node in [ 4; 5 ] do
             Assert.False values[node]
 
+    // A pattern matched against a type written in its own parameters (a generic
+    // conformance selected for its own target) binds each parameter to itself;
+    // a later occurrence must agree, and an identical leaf still matches.
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``identical match pairs bind the parameters they contain``() =
+        let shapes =
+            Map.ofList [ "Crate[T]", ("Crate", [ "T" ]); "Crate[bool]", ("Crate", [ "bool" ]) ]
+
+        let children expected found =
+            match Map.tryFind expected shapes, Map.tryFind found shapes with
+            | Some(left, leftArguments), Some(right, rightArguments) when
+                left = right && leftArguments.Length = rightArguments.Length
+                ->
+                Some(List.zip leftArguments rightArguments)
+            | _ -> None
+
+        let matchPairs pairs =
+            SemanticTypeGraph.tryMatchPairs ignore (set [ "T" ]) children pairs
+
+        Assert.Equal(Some(Map.ofList [ "T", "T" ]), matchPairs [ "Crate[T]", "Crate[T]" ])
+        Assert.Equal(Some(Map.ofList [ "T", "bool" ]), matchPairs [ "Crate[T]", "Crate[bool]" ])
+        Assert.Equal(Some Map.empty, matchPairs [ "i32", "i32" ])
+        Assert.Equal(None, matchPairs [ "Crate[T]", "Crate[T]"; "T", "bool" ])
+        Assert.Equal(None, matchPairs [ "i32", "bool" ])
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``semantic containment fails deterministically at its cumulative work ceiling``() =
         let nodes = [ 0..2047 ]

@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM117 @ 12:18
+// An owned value of an unproven generic type stored in a struct literal moves and
+// retires; a later use is rejected at that use.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Count[T](value: T, n: i32): i32 { return n; }
+
+func Wrap[T](take value: T): i32 { let crate = Crate { B: 1, V: value };
+    return Count(value, crate.B); }
+
+export func Main(): i32 { return Wrap(true) + 41; }

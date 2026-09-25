@@ -261,6 +261,10 @@ module SemanticTypeGraph =
 
                 remaining |> Set.ofSeq
 
+    // An identical pair matches whatever its children are, and it still binds
+    // each parameter it contains to itself: a pattern matched against a type
+    // written in the pattern's own parameters (a generic conformance's target
+    // selected for that same target) binds every parameter, not none.
     let tryMatchPairs
         (charge: unit -> unit)
         (parameters: Set<'Type>)
@@ -280,13 +284,14 @@ module SemanticTypeGraph =
                 match Map.tryFind expected bindings with
                 | Some bound -> matched <- bound = found
                 | None -> bindings <- Map.add expected found bindings
-            elif expected = found || not (visited.Add((expected, found))) then
+            elif not (visited.Add((expected, found))) then
                 ()
             else
                 match children expected found with
                 | Some nested ->
                     for pair in List.rev nested do
                         pending.Push pair
+                | None when expected = found -> ()
                 | None -> matched <- false
 
         if matched then Some bindings else None

@@ -221,6 +221,12 @@ module internal ArgumentBinding =
                  | _ -> false)
                 ->
                 Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
+            | NameExpression token when
+                (match state.Locals.TryGetValue token.Text with
+                 | true, local -> state.LookParameters.Contains local.Id
+                 | _ -> false)
+                ->
+                Error(diagnostic "SEM207" tree token.Range "Look parameter ownership cannot be transferred")
             | MemberExpression _ -> Ok ArgumentFieldTake
             | _ ->
                 Ok(

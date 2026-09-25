@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// A catch expression passed as an argument to a non-generic callee inside a
+// generic body; both the success value and the handler value arrive.
+module Main;
+
+union Bad { Value }
+
+func Check(value: u32): u32 fails Bad
+{
+    if value == 0 { fail .Value; }
+    return value;
+}
+
+func Take(value: u32): u32
+{
+    return value;
+}
+
+func Inner[T](marker: T, value: u32): u32
+{
+    return Take(Check(value) catch { _ => 7, });
+}
+
+export func Main(): i32
+{
+    let found = Inner(true, 35);
+    let handled = Inner(1, 0);
+    if found != 35 { return 1; }
+    if handled != 7 { return 2; }
+    return 42;
+}

@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM385 @ 17:12
+// Growth through an interface bound: each step instantiates the generic for
+// a type that wraps the previous one.
+module Main;
+
+interface Grow { func Up(self, n: i32): i32; }
+
+struct Crate[T] { B: i32; }
+
+conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { return self.B; } }
+
+func Climb[S](value: S, n: i32): i32 requires S: Grow
+{
+    if n == 0 { return value.Up(0); }
+    let next = n - 1;
+    return Climb(Crate[S] { B: 42 }, next);
+}
+
+export func Main(): i32 { return Climb(Crate[i32] { B: 42 }, 2); }

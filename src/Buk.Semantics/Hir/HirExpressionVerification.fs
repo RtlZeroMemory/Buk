@@ -876,6 +876,13 @@ module internal HirExpressionVerification =
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
+        // A Box-valued match or catch keeps one owner only when every other arm
+        // stops: the binder admits exactly that shape (SEM152), for example
+        // `List[T].Create(n) catch { _ => panic, }`.
+        let boxJoinAdmitted (expression: HirExpression) (others: HirExpression list) =
+            not (isBox expression.Type)
+            || others |> List.forall (HirFacts.expressionStopsWithFacts (isNeverType context))
+
         let selectExactConformance =
             HirTypes.selectExactConformanceWithFacts (applications, constructors, fixedArrays, program, typeDefinitions)
 
@@ -2968,7 +2975,7 @@ module internal HirExpressionVerification =
             | HirMatch(subject, subjectLocal, arms, resultLocal) when
                 subjectLocal <> resultLocal
                 && not (isBox subject.Type)
-                && not (isBox expression.Type)
+                && boxJoinAdmitted expression (arms |> List.map _.Value)
                 && not (Map.containsKey subjectLocal locals)
                 && not (Map.containsKey resultLocal locals)
                 ->
@@ -3047,7 +3054,7 @@ module internal HirExpressionVerification =
                     | _ -> Error "HIR029 invalid failure conversion")
             | HirCatch(value, errorLocal, handler, resultLocal) when
                 errorLocal <> resultLocal
-                && not (isBox expression.Type)
+                && boxJoinAdmitted expression [ handler ]
                 && not (Map.containsKey errorLocal locals)
                 && not (Map.containsKey resultLocal locals)
                 ->

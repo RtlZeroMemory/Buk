@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: AZ
+// Std.Kernel.Format.WriteRune as the generic callee of a catch argument inside
+// a generic body, as bsum writes native argument code units.
+module Main;
+
+import Std.Kernel.{From, TryFrom};
+import Std.Kernel.Format.{TextWriter, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+func WriteUnits[W](change writer: W, first: u16, second: u16) fails W.Error requires W: TextWriter
+{
+    WriteRune(change writer, Rune.TryFrom(u32.From(first)) catch { _ => panic, });
+    WriteRune(change writer, Rune.TryFrom(u32.From(second)) catch { _ => panic, });
+}
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    WriteUnits(change output, 65, 90);
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

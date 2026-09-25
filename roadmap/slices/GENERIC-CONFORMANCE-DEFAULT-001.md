@@ -8,7 +8,7 @@
 | Unblocks | generic Std types that inherit interface defaults; end-to-end evidence for the `Concrete = false` inherited-default rows of CP6 |
 | Decisions | P1 (correctness bugs first), CP6 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed (bundled with GENERIC-CATCH-ARGUMENT-001) |
 
 ## Goal
 
@@ -79,3 +79,60 @@ conformance (MIR015).
 ## Flagship use
 
 Compiler-only.
+
+## Landed
+
+Four owners, none special to defaults:
+
+- **Demand.** A generic conformance binds an inherited default to its
+  non-concrete application `[Crate[T]]`; nothing requested the concrete
+  `[Crate[bool]]` when the call was in a concrete body, so the Instantiated
+  phase kept the interface invoke (MIR015). A call through a generic caller
+  worked, because the application-dependency pass demanded the selected
+  implementation for applications only.
+  `DeclarationCompletion.completeInterfaceCallDependencies` is now that one
+  demand, run for every applied template under its substitution and for every
+  concrete body under the identity. It reaches interface calls through the
+  one structural child view of a bound expression and selects the most
+  specific matching conformance (`Specialization.selectMostSpecific`), as
+  dispatch does.
+- **Conformance matching.** A pattern matched against a type written in the
+  pattern's own parameters (the conformance's own target, as in the
+  non-concrete default application) bound none of them, and MIR and HIR
+  selection require every parameter bound, so a default body using
+  `Self.Item` with `type Item = T` failed MIR031. An identical pair now binds
+  the parameters it contains to themselves, in
+  `SemanticTypeGraph.tryMatchPairs` and in HIR's `selectExactConformanceIn`.
+- **Projection.** A member capsule of a generic conformance reaches the
+  inherited default through its conformance and copied the other package's
+  default declaration as a private declaration, although the bundle publishes
+  it: BKI217 when the bundle was loaded. One predicate,
+  `isPublishedDeclaration`, now decides publication, and a capsule never
+  repeats a published declaration.
+- **Source-free closure.** A reached conformance's inherited-default binding
+  now maps through its reconstructed row (CP6) to the default's declaration,
+  whose capsule the owner publishes, instead of asking for the application
+  key as a declaration.
+
+Evidence: corpus `run/generics/default-generic-conformance` (the spec
+program), `default-generic-conformance-instantiations` (two instantiations, a
+default calling a default, a bound, the conformance's own generic target),
+`default-generic-conformance-associated-item` (`Self.Item` with
+`type Item = T`), `default-generic-conformance-constrained`,
+`default-generic-conformance-nested-forms` (a callable call's argument, a
+struct literal, a match arm), `default-generic-conformance-specialization` (a
+generic and a concrete specialization child), and
+`fail/generics/default-generic-conformance-unmet-constraint` (SEM105);
+`CapsuleDispatchTests.generic conformances inherit producer defaults through
+reconstructed rows` runs the producer, intermediate and consumer shape natively
+on the source and the source-free path (the intermediate and the consumer
+instantiating the same argument, the consumer alone another, a second
+intermediate on the same interface) and checks that each generic
+conformance's default binding names a reconstructed row over the
+conformance's own generic target (`Concrete = false`). The focused test
+`SemanticFoundationTests.identical match pairs bind the parameters they
+contain` pins the matching rule.
+
+Found during review and filed: [CATCH-STORAGE-CREATE-001](CATCH-STORAGE-CREATE-001.md)
+(lane C) and [GENERIC-RECURSION-LIMIT-001](GENERIC-RECURSION-LIMIT-001.md)
+(lane G).

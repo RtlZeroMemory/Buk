@@ -5148,19 +5148,116 @@ module internal DeclarationCompletion =
         finally
             state.Context <- context.Value
 
-    // Complete the selected template's nested ordinary calls before interface
-    // calls. Each snapshot is taken at its original point; interface arguments
-    // are substituted per conformance candidate before prerequisite checking.
-    // The outer Binding phase owns the growing queue and advances its index only
-    // after this demand sequence finishes, including newly requested applications.
-    let completeFunctionApplicationDependencies
+    // The component identities of a type for the instantiation-size measure (GR1):
+    // application arguments, tuple elements, fixed-array elements and callable members.
+    let private growthChildren (state: State) typeId =
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, application -> application.Arguments
+        | _ ->
+            match SemanticTypeCatalog.tryApplicationById state.TypeCatalog typeId with
+            | Some application -> application.Arguments
+            | None ->
+                match SemanticTypeCatalog.tryTuple state.TypeCatalog typeId with
+                | Some elements -> elements
+                | None ->
+                    match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                    | Some array -> [ array.ElementTypeId ]
+                    | None ->
+                        match SemanticTypeCatalog.tryCallable state.TypeCatalog typeId with
+                        | Some contract ->
+                            contract.ResultType :: contract.ParameterTypes
+                            @ Option.toList contract.FailureType
+                        | None -> []
+
+    // Request an application demanded at `site` by `caller` (None for a concrete body),
+    // unless the demand chain already instantiated that site with strictly smaller
+    // arguments: Buk monomorphizes, so that chain never ends (GR1, SEM385). A refused
+    // request of a cycle already reported is None without a second diagnostic.
+    let requestBoundedApplication
+        (state: State)
+        request
+        (caller: FunctionId option)
+        (site: FunctionApplications.GrowthSite)
+        (origin: TextRange)
+        (template: FunctionHeader)
+        (arguments: TypeId list)
+        =
+        match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
+        | true, header -> Ok(Some header)
+        | _ ->
+            let growth = FunctionApplications.growth state.FunctionApplications
+            let size = InstantiationGrowth.size (growthChildren state) arguments
+
+            match InstantiationGrowth.tryGrowingAncestor growth caller site size with
+            | Some(_, cycle) when not (InstantiationGrowth.claimReport growth cycle) -> Ok None
+            | Some(earlier, _) ->
+                let describe = typeDisplay state
+
+                let render values =
+                    values |> List.map describe |> String.concat ", "
+
+                Error(
+                    diagnostic
+                        "SEM385"
+                        state.Tree
+                        origin
+                        $"generic instantiation grows without bound: '{template.Name}' is instantiated here with [{render arguments}] after [{render earlier.Arguments}]"
+                )
+            | None ->
+                request template arguments
+                |> Result.map (fun (header: FunctionHeader) ->
+                    InstantiationGrowth.record growth header.FunctionId caller site size arguments
+                    Some header)
+
+    // The source range of the first call, thunk or interface call to `target` in `statements`.
+    let private siteOrigin (statements: BoundStatement list) (matches: BoundExpression -> bool) =
+        let rec expression (value: BoundExpression) =
+            if matches value then
+                Some value.Origin
+            else
+                BoundFlow.expressionChildren value |> List.tryPick expression
+
+        let rec statement value =
+            match value with
+            | BoundLocalDeclaration(_, _, value, _)
+            | BoundAssignment(_, value, _)
+            | BoundExpressionStatement(value, _)
+            | BoundReturn(_, value, _)
+            | BoundUse(_, _, _, value, _) -> expression value
+            | BoundFieldAssignment(target, value, _) ->
+                expression target |> Option.orElseWith (fun () -> expression value)
+            | BoundIf(condition, yes, no, _) ->
+                expression condition
+                |> Option.orElseWith (fun () -> List.tryPick statement yes)
+                |> Option.orElseWith (fun () -> List.tryPick statement no)
+            | BoundWhile(condition, body, _) ->
+                expression condition
+                |> Option.orElseWith (fun () -> List.tryPick statement body)
+            | BoundLoop(body, _)
+            | BoundAwaitFor(body, _)
+            | BoundBlock(body, _) -> List.tryPick statement body
+            | _ -> None
+
+        List.tryPick statement statements
+
+    // Demand the implementation of every interface call in a body under one
+    // substitution: the applied template's for a generic caller, the identity
+    // for a concrete body. Interface arguments are substituted per conformance
+    // candidate before prerequisite checking, and the most specific matching
+    // conformance is selected, as dispatch selects it. The selected binding
+    // names the implementation (an inherent application, a member template or
+    // a default application recipe); its arguments are substituted by the
+    // conformance bindings and method arguments, so a generic conformance's
+    // inherited default is demanded exactly like any other implementation.
+    let completeInterfaceCallDependencies
         (state: State)
         bindInitializer
-        (caller: FunctionApplicationDraft)
-        (template: BoundFunction)
-        (templatesByFunctionId: Map<FunctionId, BoundFunction>)
-        (functionTemplates: seq<SemanticFunctionTemplate>)
-        (syntheticHeadersByFunctionId: Map<FunctionId, FunctionHeader>)
+        (owner: FunctionId)
+        (caller: FunctionId option)
+        (ownerRange: TextRange)
+        (substitution: Map<TypeId, TypeId>)
+        (availableConstraints: SemanticConstraint list)
+        (statements: BoundStatement list)
         (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         (semanticConformances: seq<SemanticConformance>)
         =
@@ -5171,72 +5268,27 @@ module internal DeclarationCompletion =
         let errors = state.Errors
         let substituteType = substituteType state
 
-        let requestFunctionApplicationWithConstraints =
-            requestFunctionApplicationWithConstraints state bindInitializer
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer availableConstraints
 
         let requestInterfaceFunctionApplication =
             requestInterfaceFunctionApplication state bindInitializer
 
         let conformancePrerequisitesSatisfied = conformancePrerequisitesSatisfied state
 
-        let substitution =
-            List.zip caller.Template.GenericParameters caller.Arguments
-            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-            |> Map.ofList
+        let calls = statements |> List.collect BoundFlow.statementInterfaceCalls
 
-        let availableConstraints =
-            caller.Template.Constraints
-            |> List.map (fun constraint' ->
-                { constraint' with
-                    Subject = substituteType substitution Set.empty constraint'.Subject
-                    Arguments = constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
-
-        let requestFunctionApplication =
-            requestFunctionApplicationWithConstraints availableConstraints
-
-        let applicationsByFunctionId =
-            (FunctionApplications.drafts functionApplicationState)
-            |> Seq.map (fun application -> application.FunctionId, application)
-            |> Map.ofSeq
-
-        template.Body.Statements
-        |> List.collect BoundFlow.statementCalls
-        |> List.iter (fun target ->
-            match Map.tryFind target applicationsByFunctionId, Map.tryFind target templatesByFunctionId with
-            | Some nested, _ ->
-                let arguments = nested.Arguments |> List.map (substituteType substitution Set.empty)
-
-                match requestFunctionApplication nested.Template arguments with
-                | Ok _ -> ()
-                | Error problem -> errors.Add problem
-            | None, Some nestedTemplate ->
-                let nestedParameters =
-                    functionTemplates
-                    |> Seq.find (fun nested -> nested.Function.FunctionId = target)
-                    |> _.Parameters
-
-                let arguments =
-                    nestedParameters
-                    |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
-
-                match Map.tryFind nestedTemplate.FunctionId syntheticHeadersByFunctionId with
-                | Some nestedHeader ->
-                    match requestFunctionApplication nestedHeader arguments with
-                    | Ok _ -> ()
-                    | Error problem -> errors.Add problem
-                | None -> ()
-            | _ -> ())
-
+        // Most bodies make no interface call; index the slots only when one does.
         let interfaceApplicationsById =
-            (FunctionApplications.interfaces functionApplicationState)
-            |> Seq.map (fun application -> application.FunctionId, application)
-            |> Map.ofSeq
+            lazy
+                ((FunctionApplications.interfaces functionApplicationState)
+                 |> Seq.map (fun application -> application.FunctionId, application)
+                 |> Map.ofSeq)
 
-        template.Body.Statements
-        |> List.collect BoundFlow.statementInterfaceCalls
+        calls
         |> List.iter (fun (subject, interfaceId, interfaceArguments, slot) ->
             let templateSlot, methodArguments =
-                match Map.tryFind slot interfaceApplicationsById with
+                match Map.tryFind slot interfaceApplicationsById.Value with
                 | None -> slot, []
                 | Some application ->
                     application.TemplateFunctionId,
@@ -5251,21 +5303,27 @@ module internal DeclarationCompletion =
 
             let actualSubject = substituteType substitution Set.empty subject
 
-            semanticConformances
-            |> Seq.choose (fun conformance ->
-                TypeNormalization.matchPattern
-                    typeCatalog
-                    conformance.TargetTypeId
-                    conformance.InterfaceArguments
-                    conformance.InterfaceId
-                    actualSubject
-                    (interfaceArguments |> List.map (substituteType substitution Set.empty))
-                    interfaceId
-                    conformance.Parameters
-                |> Option.filter (fun bindings ->
-                    conformancePrerequisitesSatisfied availableConstraints bindings conformance.Constraints)
-                |> Option.map (fun bindings -> conformance, bindings))
-            |> Seq.tryExactlyOne
+            let matching =
+                semanticConformances
+                |> Seq.choose (fun conformance ->
+                    TypeNormalization.matchPattern
+                        typeCatalog
+                        conformance.TargetTypeId
+                        conformance.InterfaceArguments
+                        conformance.InterfaceId
+                        actualSubject
+                        (interfaceArguments |> List.map (substituteType substitution Set.empty))
+                        interfaceId
+                        conformance.Parameters
+                    |> Option.filter (fun bindings ->
+                        conformancePrerequisitesSatisfied availableConstraints bindings conformance.Constraints)
+                    |> Option.map (fun bindings -> conformance.ConformanceId, (conformance, bindings)))
+                |> Map.ofSeq
+
+            Specialization.selectMostSpecific
+                (fun identity -> Map.tryFind identity matching |> Option.bind (fst >> _.ParentConformanceId))
+                (matching |> Map.keys |> Seq.toList)
+            |> Option.bind (fun identity -> Map.tryFind identity matching)
             |> Option.iter (fun (conformance, bindings) ->
                 conformance.MethodBindings
                 |> List.tryFind (_.Slot >> (=) templateSlot)
@@ -5303,9 +5361,133 @@ module internal DeclarationCompletion =
 
                     implementation
                     |> Option.iter (fun (candidate, arguments) ->
-                        match requestFunctionApplication candidate arguments with
+                        let site: FunctionApplications.GrowthSite =
+                            { Caller = owner
+                              Target = slot
+                              Subject = Some subject }
+
+                        let origin =
+                            siteOrigin statements (fun value ->
+                                match value.Kind with
+                                | BoundInterfaceCall(candidateSubject, _, candidateSlot, _, _, _, _)
+                                | BoundInterfaceMethodAddress(candidateSubject, _, candidateSlot, _) ->
+                                    candidateSubject = subject && candidateSlot = slot
+                                | _ -> false)
+                            |> Option.defaultValue ownerRange
+
+                        match
+                            requestBoundedApplication
+                                state
+                                requestFunctionApplication
+                                caller
+                                site
+                                origin
+                                candidate
+                                arguments
+                        with
                         | Ok _ -> ()
                         | Error problem -> errors.Add problem))))
+
+
+    // Complete the selected template's nested ordinary calls, then its interface
+    // calls (completeInterfaceCallDependencies). Each snapshot is taken at its
+    // original point. The outer Binding phase owns the growing queue and advances its index only
+    // after this demand sequence finishes, including newly requested applications.
+    let completeFunctionApplicationDependencies
+        (state: State)
+        bindInitializer
+        (caller: FunctionApplicationDraft)
+        (template: BoundFunction)
+        (templatesByFunctionId: Map<FunctionId, BoundFunction>)
+        (functionTemplates: seq<SemanticFunctionTemplate>)
+        (syntheticHeadersByFunctionId: Map<FunctionId, FunctionHeader>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        (semanticConformances: seq<SemanticConformance>)
+        =
+        let functionApplicationState = state.FunctionApplications
+        let errors = state.Errors
+        let substituteType = substituteType state
+
+        let substitution =
+            List.zip caller.Template.GenericParameters caller.Arguments
+            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+            |> Map.ofList
+
+        let availableConstraints =
+            caller.Template.Constraints
+            |> List.map (fun constraint' ->
+                { constraint' with
+                    Subject = substituteType substitution Set.empty constraint'.Subject
+                    Arguments = constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
+
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer availableConstraints
+
+        let applicationsByFunctionId =
+            (FunctionApplications.drafts functionApplicationState)
+            |> Seq.map (fun application -> application.FunctionId, application)
+            |> Map.ofSeq
+
+        let requestAt target header arguments =
+            let site: FunctionApplications.GrowthSite =
+                { Caller = caller.Template.FunctionId
+                  Target = target
+                  Subject = None }
+
+            let origin =
+                siteOrigin template.Body.Statements (fun value ->
+                    match value.Kind with
+                    | BoundCall(candidate, _, _, _)
+                    | BoundClosedThunk(candidate, _, _, _) -> candidate = target
+                    | _ -> false)
+                |> Option.defaultValue caller.Template.Syntax.Range
+
+            match
+                requestBoundedApplication
+                    state
+                    requestFunctionApplication
+                    (Some caller.FunctionId)
+                    site
+                    origin
+                    header
+                    arguments
+            with
+            | Ok _ -> ()
+            | Error problem -> errors.Add problem
+
+        template.Body.Statements
+        |> List.collect BoundFlow.statementCalls
+        |> List.iter (fun target ->
+            match Map.tryFind target applicationsByFunctionId, Map.tryFind target templatesByFunctionId with
+            | Some nested, _ ->
+                let arguments = nested.Arguments |> List.map (substituteType substitution Set.empty)
+                requestAt target nested.Template arguments
+            | None, Some nestedTemplate ->
+                let nestedParameters =
+                    functionTemplates
+                    |> Seq.find (fun nested -> nested.Function.FunctionId = target)
+                    |> _.Parameters
+
+                let arguments =
+                    nestedParameters
+                    |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
+
+                match Map.tryFind nestedTemplate.FunctionId syntheticHeadersByFunctionId with
+                | Some nestedHeader -> requestAt target nestedHeader arguments
+                | None -> ()
+            | _ -> ())
+
+        completeInterfaceCallDependencies
+            state
+            bindInitializer
+            caller.Template.FunctionId
+            (Some caller.FunctionId)
+            caller.Template.Syntax.Range
+            substitution
+            availableConstraints
+            template.Body.Statements
+            semanticInterfacesById
+            semanticConformances
 
     // Resolve associated types in interface order, extending both substitutions
     // only after the selected type has no unresolved projection. The worklist

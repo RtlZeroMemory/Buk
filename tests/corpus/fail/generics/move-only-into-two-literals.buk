@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM117 @ 13:35
+// The same rule for a concrete move-only value: storing it moves it.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+struct Crate[T] { B: i32; V: T; }
+
+func Wrap(take token: Token): i32
+{
+    let first = Crate { B: 1, V: token };
+    let second = Crate { B: 2, V: token };
+    return first.B + second.B;
+}
+
+export func Main(): i32 { return Wrap(Token { V: 1 }) + 39; }

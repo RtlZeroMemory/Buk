@@ -3,7 +3,8 @@
 // What it does:
 // Admits generic argument facts, prepares applied headers, matches owner arguments,
 // selects constraint diagnostics and keeps application drafts with their identity indexes.
-// Collects ordered distinct template locals for specialization identity allocation.
+// Collects ordered distinct template locals for specialization identity allocation, and
+// keeps the demand chain of applications for the unbounded-instantiation rule (GR1).
 // Why and how:
 // The driver proves constraints and resolves the applied signature before source
 // publication. Imported drafts precede their applied-header demand. Interface
@@ -17,18 +18,29 @@ open Buk.Base
 module internal FunctionApplications =
     open BindingModel
 
+    // A generic use site in a template body: an ordinary call's nested application, or
+    // an interface call's slot on a subject written in the template's parameters.
+    type GrowthSite =
+        { Caller: FunctionId
+          Target: FunctionId
+          Subject: TypeId option }
+
     type State =
         private
             { Drafts: ResizeArray<FunctionApplicationDraft>
               Interfaces: ResizeArray<SemanticFunctionApplication>
               Headers: Dictionary<FunctionId * TypeId list, FunctionHeader>
-              InterfaceIds: Dictionary<FunctionId * TypeId list, FunctionId> }
+              InterfaceIds: Dictionary<FunctionId * TypeId list, FunctionId>
+              Growth: InstantiationGrowth.Ledger<FunctionId, GrowthSite> }
 
     let create () =
         { Drafts = ResizeArray<FunctionApplicationDraft>()
           Interfaces = ResizeArray<SemanticFunctionApplication>()
           Headers = Dictionary<FunctionId * TypeId list, FunctionHeader>()
-          InterfaceIds = Dictionary<FunctionId * TypeId list, FunctionId>() }
+          InterfaceIds = Dictionary<FunctionId * TypeId list, FunctionId>()
+          Growth = InstantiationGrowth.create () }
+
+    let growth state = state.Growth
 
     let tryHeader state key = state.Headers.TryGetValue key
     let addDraft state draft = state.Drafts.Add draft

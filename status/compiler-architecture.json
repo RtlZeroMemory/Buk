@@ -670,6 +670,7 @@
         "src/Buk.Semantics/SemanticModel.fs",
         "src/Buk.Semantics/Meta.fs",
         "src/Buk.Semantics/SemanticTypeGraph.fs",
+        "src/Buk.Semantics/InstantiationGrowth.fs",
         "src/Buk.Semantics/OwnershipObligations.fs",
         "src/Buk.Semantics/FfiTreaty.fs",
         "src/Buk.Semantics/ScopedRuntimeDomain.fs",

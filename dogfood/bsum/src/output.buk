@@ -150,11 +150,7 @@ func WriteName[W](change writer: W, name: OsStringView) fails W.Error requires W
         let unit = name.CodeUnit(index);
         if unit >= FirstPrintable and unit < AsciiDelete
         {
-            // Binding the rune first: a catch expression passed straight to a
-            // generic call inside a generic body fails HIR025
-            // (GENERIC-CATCH-ARGUMENT-001).
-            let rune = Rune.TryFrom(u32.From(unit)) catch { _ => panic, };
-            WriteRune(change writer, rune);
+            WriteRune(change writer, Rune.TryFrom(u32.From(unit)) catch { _ => panic, });
         }
         else
         {

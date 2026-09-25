@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM117 @ 14:15
+// A generic value passed with `take` retires; a later Look use is rejected.
+module Main;
+
+func Count[T](value: T, n: i32): i32 { return n; }
+
+func Consume[T](take value: T): i32 { return 1; }
+
+func Twice[T](take value: T): i32
+{
+    let consumed = Consume(take value);
+    return
+        Count(value, consumed);
+}
+
+export func Main(): i32 { return Twice(true) + 41; }

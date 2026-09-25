@@ -320,7 +320,9 @@ type internal CompilerSession
                         prepared
                         |> Result.bind (fun prepared ->
                             ConsumerBinding.lowerHir prepared program
-                            |> Result.mapError InfrastructureFailure)))
+                            |> Result.mapError (function
+                                | ImportedCompletionDiagnostics diagnostics -> UserDiagnostics diagnostics
+                                | ImportedCompletionInvalid problem -> InfrastructureFailure problem))))
             Hir.fingerprint
 
     member this.Hir() =

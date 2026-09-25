@@ -528,8 +528,8 @@ module internal HirTypes =
                     | Some bound when bound = found -> Some bindings
                     | Some _ -> None
                     | None -> Some(Map.add expected found bindings)
-                elif expected = found then
-                    Some bindings
+                // An identical pair still binds the parameters it contains to
+                // themselves (SemanticTypeGraph.tryMatchPairs has the same rule).
                 elif Set.contains (expected, found) visiting then
                     Some bindings
                 else
@@ -601,6 +601,7 @@ module internal HirTypes =
                             match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
                             | Some(left: HirFixedArray), Some(right: HirFixedArray) when left.Length = right.Length ->
                                 matchType visiting bindings left.ElementTypeId right.ElementTypeId
+                            | _ when expected = found -> Some bindings
                             | _ -> None
 
             if

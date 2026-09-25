@@ -1453,6 +1453,33 @@ module internal ProjectionClosure =
                                             | _ -> None)
                                         |> Set.ofList
 
+                                    // One rule decides which declarations the bundle publishes.
+                                    // A capsule never repeats a published declaration as a
+                                    // private one: a generic conformance's member capsule
+                                    // reaches the inherited default of another package through
+                                    // the conformance, and that default's declaration is
+                                    // published, not copied (decisions CP2 and CP6).
+                                    let isPublishedDeclaration (declaration: DeclarationContract) =
+                                        not (
+                                            privateGenericApplicationPrefixes
+                                            |> List.exists (fun prefix ->
+                                                (StableKey.value declaration.DeclarationKey)
+                                                    .StartsWith(prefix, StringComparison.Ordinal))
+                                        )
+                                        && (match declaration.Shape with
+                                            | TypeDeclaration _ ->
+                                                publicTypeDeclarationKeys.Contains declaration.DeclarationKey
+                                            | _ -> true)
+                                        && (publicKeys.Contains declaration.DeclarationKey
+                                            || (match declaration.Shape with
+                                                | TypeDeclaration _
+                                                | FunctionDeclaration _ ->
+                                                    publicTypeReferences.Contains declaration.DeclarationKey
+                                                | InterfaceDeclaration _ ->
+                                                    externalDeclarationKeys.Contains declaration.DeclarationKey
+                                                    && publicTypeReferences.Contains declaration.DeclarationKey
+                                                | _ -> false))
+
                                     let availableTemplates =
                                         availableTypeApplications
                                         |> List.map (fun application ->
@@ -1801,28 +1828,7 @@ module internal ProjectionClosure =
                                                 else
                                                     declaration)
                                             |> List.filter (fun declaration ->
-                                                let privateGenericMember =
-                                                    privateGenericApplicationPrefixes
-                                                    |> List.exists (fun prefix ->
-                                                        (StableKey.value declaration.DeclarationKey)
-                                                            .StartsWith(prefix, StringComparison.Ordinal))
-
-                                                not (
-                                                    match declaration.Shape with
-                                                    | TypeDeclaration _ ->
-                                                        publicTypeDeclarationKeys.Contains
-                                                            declaration.DeclarationKey
-                                                    | InterfaceDeclaration _ ->
-                                                        (publicKeys.Contains declaration.DeclarationKey
-                                                         || (externalDeclarationKeys.Contains
-                                                                 declaration.DeclarationKey
-                                                             && publicTypeReferences.Contains
-                                                                 declaration.DeclarationKey))
-                                                        && not privateGenericMember
-                                                    | _ ->
-                                                        publicKeys.Contains declaration.DeclarationKey
-                                                        && not privateGenericMember
-                                                )
+                                                not (isPublishedDeclaration declaration)
                                                 && (not (definitionKeys.Contains declaration.DeclarationKey)
                                                     || retainedDefinitionContractKeys.Contains
                                                         declaration.DeclarationKey)
@@ -1942,29 +1948,7 @@ module internal ProjectionClosure =
                                     // Retaining only their applications loses that authority.
                                     let publicDeclarations =
                                         allDeclarations
-                                        |> List.filter (fun declaration ->
-                                            not (
-                                                privateGenericApplicationPrefixes
-                                                |> List.exists (fun prefix ->
-                                                    (StableKey.value declaration.DeclarationKey)
-                                                        .StartsWith(prefix, StringComparison.Ordinal))
-                                            )
-                                            && (match declaration.Shape with
-                                                | TypeDeclaration _ ->
-                                                    publicTypeDeclarationKeys.Contains
-                                                        declaration.DeclarationKey
-                                                | _ -> true)
-                                            && (publicKeys.Contains declaration.DeclarationKey
-                                                || (match declaration.Shape with
-                                                    | TypeDeclaration _
-                                                    | FunctionDeclaration _ ->
-                                                        publicTypeReferences.Contains declaration.DeclarationKey
-                                                    | InterfaceDeclaration _ ->
-                                                        externalDeclarationKeys.Contains
-                                                            declaration.DeclarationKey
-                                                        && publicTypeReferences.Contains
-                                                            declaration.DeclarationKey
-                                                    | _ -> false)))
+                                        |> List.filter isPublishedDeclaration
                                         |> List.map (fun declaration ->
                                             let capsule =
                                                 Map.tryFind declaration.DeclarationKey genericHashes

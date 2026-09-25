@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM117 @ 13:18
+// A generic value moved on one branch is retired after the branch.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Count[T](value: T, n: i32): i32 { return n; }
+
+func Maybe[T](take value: T, flag: bool): i32
+{
+    if flag { let crate = Crate { B: 1, V: value }; }
+    return Count(value, 2);
+}
+
+export func Main(): i32 { return Maybe(true, false) + 40; }

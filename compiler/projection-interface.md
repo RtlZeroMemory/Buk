@@ -90,8 +90,12 @@ loaded (BKI243). A conformance that inherits another package's interface default
 binds the member to the default's application
 `[Self; interface arguments; associated types]`. That application key names its
 arguments exactly, so consumers and verifiers reconstruct the row from the
-conformance and the interface; a binding whose key does not match is refused. A
-consumer therefore loads its whole dependency closure. Loading a transitive
+conformance and the interface; a binding whose key does not match is refused.
+The row of a generic conformance is not concrete: each package that
+instantiates it applies it to its own arguments, and a capsule that reaches the
+default through the conformance may name that row, which its key proves, but
+references the default's published declaration instead of carrying a copy; a
+capsule never repeats a declaration its bundle publishes. A consumer therefore loads its whole dependency closure. Loading a transitive
 dependency's bundle confers no names: an import path still resolves only among
 the package's own modules and its direct dependencies' exports (SEM211 is
 unchanged), and a declaration owned by a package that is not a direct dependency

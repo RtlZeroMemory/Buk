@@ -1,0 +1,39 @@
+// corpus: run
+// expect-exit: 42
+// A generic specialization child and a concrete child each inherit the
+// default; a concrete body selects the most specific conformance, as dispatch
+// through a bound does.
+module Main;
+
+interface Score
+{
+    func Base(self): i32;
+    func Total(self): i32 { return self.Base() + 15; }
+}
+
+struct Holder[T] { V: T; }
+
+struct Crate[T] { B: i32; V: T; }
+
+conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } }
+
+conform[T] Crate[Holder[T]] to Score { func Base(self): i32 { return self.B + 100; } }
+
+conform Crate[i32] to Score { func Base(self): i32 { return self.B + 1000; } }
+
+func Through[S](value: S): i32 requires S: Score
+{
+    return value.Total();
+}
+
+export func Main(): i32
+{
+    let plain = Crate { B: 2, V: true };
+    let held = Crate { B: 2, V: Holder { V: true } };
+    let number = Crate { B: 2, V: 7 };
+    if plain.Total() != 17 { return 1; }
+    if held.Total() != 117 { return 2; }
+    if number.Total() != 1017 { return 3; }
+    if Through(held) != 117 { return 4; }
+    return held.Total() - 75;
+}

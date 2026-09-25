@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+// Recursion whose type argument does not grow is memoized: a generic that
+// calls itself with a fixed argument, and a cycle through a wrapper type
+// that is the same at every step.
+module Main;
+
+struct Holder[T] { V: T; }
+
+func Same[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 40; }
+    let next = n - 1;
+    return Same(Holder { V: 7 }, next);
+}
+
+func Even[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 1; }
+    let next = n - 1;
+    return Odd(take value, next);
+}
+
+func Odd[T](take value: T, n: i32): i32
+{
+    if n == 0 { return 0; }
+    let next = n - 1;
+    return Even(take value, next);
+}
+
+export func Main(): i32 { return Same(true, 3) + Even(Holder { V: 1 }, 4) + Odd(2, 3); }

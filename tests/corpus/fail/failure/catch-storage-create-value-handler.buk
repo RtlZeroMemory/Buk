@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM152 @ 10:18
+// A catch over a storage creation whose handler yields a second owner is an
+// SEM152 error: a Box-valued catch keeps one owner only when its handler stops.
+module Main;
+
+export func Main(in storage: Allocator): i32
+{
+    let spare = 0;
+    var values = List[u32].Create(1) catch { _ => List[u32].Create(0) catch { _ => panic, }, };
+    return 42;
+}

@@ -627,6 +627,130 @@ type CapsuleDispatchTests() =
         | Error(VerificationFailed message) -> Assert.Contains("invalid conformance member bindings", message)
         | other -> failwithf "a forged inherited default application was admitted: %A" other
 
+    // A generic conformance of an intermediate library inherits a producer
+    // default. Its member binding names the application [Crate[T]], a row
+    // with Concrete = false that consumers and verifiers reconstruct from the
+    // conformance and its interface (CP6). On the source and the source-free
+    // path, the intermediate and the consumer instantiate it for the same
+    // argument (i32), the consumer alone for another (bool), a second
+    // intermediate conforms its own generic type to the same interface, and a
+    // second shape's default returns Self.Item where the conformance selects
+    // Item = T.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic conformances inherit producer defaults through reconstructed rows``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-gdshape"
+                  []
+                  "module Shape; export interface Score { func Base(self): i32; func Total(self): i32 { return self.Base() + 15; } } export interface Source { type Item; func Get(self): Self.Item; func First(self): Self.Item { return self.Get(); } }"
+              CapsuleChains.library
+                  "cpd-gdmid"
+                  [ "cpd-gdshape" ]
+                  "module Mid; import Shape.{Score, Source}; export struct Crate[T] { B: i32; V: T; } conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } } export struct Cell[T] { Value: T; } conform[T] Cell[T] to Source { type Item = T; func Get(self): T { return self.Value; } } export func Run(): i32 { let c = Crate { B: 5, V: 1 }; return c.Total(); }"
+              CapsuleChains.library
+                  "cpd-gdbin"
+                  [ "cpd-gdshape" ]
+                  "module Bin; import Shape.{Score}; export struct Bin[T] { N: i32; V: T; } conform[T] Bin[T] to Score { func Base(self): i32 { return self.N * 2; } }" ]
+
+        // Crate[bool] 27 + 15, Run's Crate[i32] 20, the consumer's Crate[i32]
+        // 20 again, Bin[bool] 2 * 2 + 15 = 19, then 20 + 20 + 19 back out
+        // through Cell[i32].First.
+        let consumer =
+            "module Main; import Shape.{Score, Source}; import Mid.{Cell, Crate, Run}; import Bin.{Bin}; export func Main(): i32 { let b = Crate { B: 27, V: true }; let same = Crate { B: 5, V: 2 }; let other = Bin { N: 2, V: true }; let flag = Cell { Value: true }.First(); if not flag { return 1; } return b.Total() + Run() + same.Total() + other.Total() - Cell { Value: 59 }.First(); }"
+
+        let _, output =
+            CapsuleChains.assertBothPaths
+                libraries
+                consumer
+                [ "cpd-gdshape"; "cpd-gdmid"; "cpd-gdbin" ]
+                [ "cpd-gdshape", [ "Score"; "Source" ]
+                  "cpd-gdmid", [ "Cell"; "Crate"; "Run" ]
+                  "cpd-gdbin", [ "Bin" ] ]
+
+        let shape = CapsuleChains.load output "cpd-gdshape" |> Helpers.get
+
+        for package in [ "cpd-gdmid"; "cpd-gdbin" ] do
+            let bundle = CapsuleChains.load output package |> Helpers.get
+
+            let rows =
+                Projection.inheritedDefaultApplications
+                    (Projection.declarations shape @ Projection.declarations bundle)
+                    (Projection.conformances bundle)
+
+            for conformance in Projection.conformances bundle do
+                let defaults =
+                    conformance.MemberBindings
+                    |> List.filter (fun binding -> binding.Kind = DefaultFulfillment)
+
+                // The binding names a reconstructable row whose arguments are the
+                // conformance's own generic target: the row the bundle does not ship.
+                let binding = Assert.Single defaults
+                let row = rows |> List.find (fun row -> row.ApplicationKey = binding.Target)
+                Assert.Equal(conformance.TargetTypeKey, row.ArgumentKeys.Head)
+
+                let target =
+                    Projection.typeApplications bundle
+                    |> List.find (fun application -> application.TypeKey = conformance.TargetTypeKey)
+
+                Assert.Equal<StableKey list>(conformance.GenericParameters, target.ArgumentKeys)
+                Assert.False row.Concrete
+
+    // An imported generic stores its parameter in a literal (a move that retires
+    // it in the generic body); consumers instantiate it for Copy and non-Copy
+    // arguments on the source and the source-free path.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported generics that move a parameter into a literal instantiate on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-gmove"
+                  []
+                  "module Move; export struct Crate[T] { B: i32; V: T; } export func Wrap[T](take value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; }" ]
+
+        // 20 + 19 + 1 + 2 from the three instantiations.
+        let consumer =
+            "module Main; import Move.{Crate, Wrap}; @move_only struct Token { V: i32; } export func Main(): i32 { let flag = Wrap(true, 20); let number = Wrap(19, 1); let token = Wrap(Token { V: 2 }, 0); if not flag.V { return 1; } return flag.B + number.V + number.B + token.V.V; }"
+
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-gmove" ] [ "cpd-gmove", [ "Crate"; "Wrap" ] ]
+        |> ignore
+
+    // Unbounded instantiation (GR1) across packages: a consumer conformance member calls
+    // a library generic that dispatches back to the member on a larger type. The cycle is
+    // rejected with a located SEM385 at the consumer's call, on the bundle-based build and
+    // through the published source-free host; a cycle whose argument does not grow runs
+    // natively on both paths.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``growing instantiation through a library generic is a located diagnostic on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-grow"
+                  []
+                  "module Climb; export interface Grow { func Up(self, n: i32): i32; } export func Climb[S](value: S, n: i32): i32 requires S: Grow { return value.Up(n); }" ]
+
+        let bounded =
+            "module Main; import Climb.{Climb, Grow}; struct Crate[T] { B: i32; } conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.B; } let next = n - 1; return Climb(Crate[T] { B: self.B }, next); } } export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }"
+
+        let root, output =
+            CapsuleChains.assertBothPaths libraries bounded [ "cpd-grow" ] [ "cpd-grow", [ "Climb"; "Grow" ] ]
+
+        let growing =
+            "module Main; import Climb.{Climb, Grow}; struct Holder[T] { V: T; } struct Crate[T] { B: i32; } conform[T] Crate[T] to Grow { func Up(self, n: i32): i32 { if n == 0 { return self.B; } let next = n - 1; return Climb(Crate[Holder[T]] { B: self.B }, next); } } export func Main(): i32 { return Crate[i32] { B: 42 }.Up(2); }"
+
+        let located (failure: string) =
+            Assert.Contains("SEM385", failure)
+            Assert.DoesNotContain("BND001", failure)
+
+        let _, _, built = CapsuleChains.build libraries growing [ "cpd-grow" ] []
+
+        match built with
+        | Ok _ -> failwith "a growing instantiation built"
+        | Error failure -> located (sprintf "%A" failure)
+
+        match CapsuleChains.sourceFree output [ "cpd-grow", [ "Climb"; "Grow" ] ] growing with
+        | Ok _ -> failwith "a growing instantiation compiled source-free"
+        | Error failure -> located (sprintf "%A" failure)
+
+        ignore root
+
     // A generic that formats through a StringBuilder over Std.Memory:
     // its consumer displays an owned String and a Kernel value through it
     // without importing StringBuilder, DisplayFormat or TextWriter.

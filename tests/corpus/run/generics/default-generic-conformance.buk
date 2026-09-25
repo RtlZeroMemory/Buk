@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// A generic conformance that writes no Total inherits the interface default.
+module Main;
+
+export interface Score { func Base(self): i32; func Total(self): i32 { return self.Base() + 15; } }
+export struct Crate[T] { B: i32; V: T; }
+conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } }
+export func Main(): i32 { let b = Crate { B: 27, V: true }; return b.Total(); }

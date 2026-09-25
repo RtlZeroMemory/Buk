@@ -29,6 +29,14 @@ constructor. Hole count determines arity. Partial constructors such as
 compile-time identities; application fills holes left-to-right. Arity mismatch
 diagnostics state expected/provided hole counts in ordinary language.
 
+Every generic is monomorphized, so instantiation must terminate. A generic
+use site that re-enters itself through its own instantiations with strictly
+larger type arguments (polymorphic recursion, directly, mutually, through an
+interface bound or through a conformance member) is rejected at that use
+site; re-entering with the same arguments reuses the instantiation. A generic
+type whose fields instantiate the type itself with growing arguments has no
+finite layout and is rejected the same way. There is no numeric depth limit.
+
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
 Static interface calls on those parameters retain their constrained dispatch,

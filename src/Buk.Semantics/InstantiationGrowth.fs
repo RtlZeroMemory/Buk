@@ -1,0 +1,89 @@
+// What this file is:
+// InstantiationGrowth owns the one rule that rejects unbounded generic instantiation (GR1).
+// What it does:
+// Records, for every instantiation a demand creates, the instantiation that demanded it, the
+// generic use site that did and the size of its arguments, and finds the earlier instantiation
+// of the same use site on that chain whose arguments were strictly smaller.
+// Why and how:
+// Buk monomorphizes every generic, so a use site that re-enters itself with a strictly larger
+// argument repeats a non-trivial substitution and never terminates; one that re-enters with an
+// equal argument is memoized by the application index. Size is the number of distinct type
+// identities reachable from the arguments, computed with caller-supplied children. The binder's
+// application closure and the source-free capsule closure both consult this ledger, so the
+// source and source-free routes apply the same rule. The ledger never allocates identities.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+[<RequireQualifiedAccess>]
+module internal InstantiationGrowth =
+    let private maxSize = 1_000_000
+
+    type Entry<'Instance, 'Site> =
+        { Parent: 'Instance option
+          Site: 'Site
+          Size: int
+          Arguments: TypeId list }
+
+    type Ledger<'Instance, 'Site when 'Instance: equality> =
+        private
+            { Entries: Dictionary<'Instance, Entry<'Instance, 'Site>>
+              Reported: HashSet<'Site> }
+
+    let create () : Ledger<'Instance, 'Site> =
+        { Entries = Dictionary()
+          Reported = HashSet() }
+
+    // Distinct identities reachable from the arguments. A growing chain adds a new identity
+    // at each step, so the count grows strictly; the ceiling only bounds a runaway walk.
+    let size (children: TypeId -> TypeId list) (arguments: TypeId list) =
+        let seen = HashSet<TypeId>()
+        let pending = Stack<TypeId>(arguments)
+
+        while pending.Count > 0 && seen.Count < maxSize do
+            let current = pending.Pop()
+
+            if seen.Add current then
+                for child in children current do
+                    pending.Push child
+
+        seen.Count
+
+    let record (ledger: Ledger<'Instance, 'Site>) instance parent site size arguments =
+        ledger.Entries.TryAdd(
+            instance,
+            { Parent = parent
+              Site = site
+              Size = size
+              Arguments = arguments }
+        )
+        |> ignore
+
+    // The nearest earlier instantiation of `site` on the demand chain that ends at `caller`
+    // whose arguments were strictly smaller than `size`, with the sites of the growing cycle
+    // (the chain from `caller` up to that instantiation, and `site` itself).
+    let tryGrowingAncestor (ledger: Ledger<'Instance, 'Site>) (caller: 'Instance option) (site: 'Site) size =
+        let visited = HashSet<'Instance>()
+        let cycle = ResizeArray<'Site>([ site ])
+        let mutable current = caller
+        let mutable found = None
+
+        while found.IsNone && current.IsSome && visited.Add current.Value do
+            match ledger.Entries.TryGetValue current.Value with
+            | true, entry ->
+                cycle.Add entry.Site
+
+                if EqualityComparer<'Site>.Default.Equals(entry.Site, site) && size > entry.Size then
+                    found <- Some(entry, Seq.toList cycle)
+
+                current <- entry.Parent
+            | _ -> current <- None
+
+        found
+
+    // One diagnostic per growing cycle: true when none of its sites was reported before.
+    let claimReport (ledger: Ledger<'Instance, 'Site>) (cycle: 'Site list) =
+        let fresh = cycle |> List.forall (ledger.Reported.Contains >> not)
+        cycle |> List.iter (ledger.Reported.Add >> ignore)
+        fresh
