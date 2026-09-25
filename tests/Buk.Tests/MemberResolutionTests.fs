@@ -96,7 +96,7 @@ type MemberResolutionTests() =
         + "conform Crate to SB\n{\n    func Scale(self): i32 { return self.v * 2; }\n}\n\n"
         + "conform i32 to Maker\n{\n    func Make(value: i32): Self { return value * 6; }\n}\n\n"
         + "export struct Holder\n{\n    v: i32;\n\n    func Count(self): i32 { return self.v; }\n\n    export func Total(self): i32 { return self.v; }\n}\n\n"
-        + "export union Choice\n{\n    Some(i32),\n    Nothing\n}\n\n"
+        + "export union Choice\n{\n    Some(i32),\n    Nothing\n\n    func Secret(value: i32): Choice { return Choice.Some(value); }\n}\n\n"
         + "export func MakeHolder(): Holder\n{\n    return Holder { v: 3 };\n}\n\n"
         + "export struct Boxed[T]\n{\n    item: T;\n\n    func Count(self): i32 { return 1; }\n}\n\n"
         + "export func MakeBoxed(): Boxed[i32]\n{\n    return Boxed[i32] { item: 3 };\n}\n\n"
@@ -232,10 +232,32 @@ type MemberResolutionTests() =
         |> diagnostics
         |> onlyIds [ "SEM363" ]
 
-        // A real unknown case of an imported union stays an unknown case.
-        app "unknown-case" (main "import Lib.{Choice};" "    let choice = Choice.Nope(7);\n    return 42;")
-        |> diagnostics
-        |> onlyIds [ "SEM056" ]
+        // On an imported union, a name that is no case is an unknown case whether or not the
+        // package declares a member of that name it does not export: private members are not
+        // contract, so the importer cannot tell them apart. The note names the package. From
+        // source and source-free alike.
+        for name, caseName in [ "secret-member", "Secret"; "unknown-case", "Nope" ] do
+            let source =
+                main "import Lib.{Choice};" $"    let choice = Choice.{caseName}(7);\n    return 42;"
+
+            let check (diagnostic: Diagnostic) =
+                Assert.Equal("SEM056", diagnostic.Id)
+                Assert.Contains($"'{caseName}'", diagnostic.Message)
+                Assert.Equal<string list>([ "or a member that package 'lib' does not export" ], diagnostic.Notes)
+
+            match app name source |> diagnostics with
+            | [ diagnostic ] -> check diagnostic
+            | other -> failwithf "expected one SEM056 for %s, got %A" caseName other
+
+            match
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes source)
+                    [ StableKey.create "lib" |> Helpers.get, Path.Combine(root, "out-static", "lib.bki"), true ]
+            with
+            | Error(ConsumerDiagnostics [ diagnostic ]) -> check diagnostic
+            | other -> failwithf "expected one source-free SEM056 for %s, got %A" caseName other
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``imported conformance members are selected like local ones``() =
@@ -489,6 +511,37 @@ func Use[U](boxed: Boxed[U]): i32
 
         Assert.Equal(None, StableKey.lastStep [ "parameter" ] (key "lib/Core/interface/parameter/Self"))
         Assert.False(StableKey.hasStep "conformance" (key "other/Core/type/conformance/member/Get"))
+
+        // memberOf is parity-strict: the last step, not the last two segments. A Self leaf of an
+        // interface named `member` and a malformed `function/member/Get` are not members.
+        Assert.Equal(None, StableKey.memberOf (key "lib/Core/interface/member/Self"))
+        Assert.Equal(None, StableKey.memberOf (key "lib/Core/function/member/Get"))
+        Assert.Equal(None, StableKey.memberOf (key "model/core/cell/member/Answer"))
+
+        Assert.Equal(
+            Some(key "lib/Core/conformance/abc", "Make"),
+            StableKey.memberOf (key "lib/Core/conformance/abc/member/Make")
+        )
+
+        // Declaration keys follow `<package>/<module>/<kind>/<name>` with member or default steps.
+        for valid in
+            [ "lib/Core/type/Parcel"
+              "lib/Core/type/member/member/member"
+              "lib/Core/interface/I/default/Make"
+              "lib/Core/const/Answer"
+              "lib/Core/ffi/GetStdHandle"
+              "lib/Core/conformance/abc/member/Make"
+              "buk.structural/type-application/abc/member/Get" ] do
+            Assert.True(StableKey.isDeclarationKey (key valid), valid)
+
+        for invalid in
+            [ "model/core/cell"
+              "model/core/cell/member/Answer"
+              "lib/Core/interface/I/Self"
+              "lib/Core/type/Parcel/field/v"
+              "lib/Core/member/Get"
+              "lib/Core" ] do
+            Assert.False(StableKey.isDeclarationKey (key invalid), invalid)
 
         // A compiler-owned root has no module segment.
         Assert.Equal(

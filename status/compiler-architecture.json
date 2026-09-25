@@ -844,6 +844,7 @@
         "src/Buk.Semantics/Projection/ProjectionIndexVerify.fsi",
         "src/Buk.Semantics/Projection/ProjectionIndexVerify.fs",
         "src/Buk.Semantics/Projection/ProjectionConformanceVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionConformanceIndex.fs",
         "src/Buk.Semantics/Projection/ProjectionCompanions.fs",
         "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs",
         "src/Buk.Semantics/Projection/ProjectionDeclarations.fs",

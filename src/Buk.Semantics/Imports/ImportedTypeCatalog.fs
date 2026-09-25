@@ -30,14 +30,18 @@ type ImportedDeclarationCatalog =
 type ImportedNameSelection =
     { Modules: Map<string, (string * StableKey) list>
       DirectPackages: Set<string>
-      Importable: Set<StableKey> }
+      Importable: Set<StableKey>
+      // The names the package's source writes in member position: the member demand that
+      // admits dependency conformances through their index (decision MR5).
+      MemberNames: Set<string> }
 
 [<RequireQualifiedAccess>]
 module ImportedNameSelection =
     let empty =
         { Modules = Map.empty
           DirectPackages = Set.empty
-          Importable = Set.empty }
+          Importable = Set.empty
+          MemberNames = Set.empty }
 
 type ImportedContractSet =
     { Contracts: DeclarationContract list

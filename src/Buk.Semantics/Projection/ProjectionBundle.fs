@@ -69,6 +69,7 @@ type AdmittedBundle =
           TypeApplications: TypeApplicationContract list
           FixedArrays: FixedArrayContract list
           Conformances: ConformanceContract list
+          ConformanceIndex: ConformanceIndexRow list
           AdmissionSections: string list }
 
 // One consumer's handle on an admission. Loaded is this consumer's own record of the sections
@@ -388,6 +389,11 @@ module internal ProjectionBundle =
                   yield "type-applications", typeApplications
                   yield "fixed-arrays", fixedArrays
                   yield "conformances", conformances
+                  yield
+                      "conformance-index",
+                      ProjectionConformanceIndex.encode (
+                          ProjectionConformanceIndex.derive input.TypeApplications input.Conformances
+                      )
 
                   for relation in input.Relations do
                       yield $"relations/{ContentHash.value relation.Hash}", encodeRelation relation
@@ -614,6 +620,10 @@ module internal ProjectionBundle =
                         loadSection parsed "conformances"
                         |> Result.bind decodeConformances
                         |> Result.bind (fun conformances ->
+                            loadSection parsed "conformance-index"
+                            |> Result.bind ProjectionConformanceIndex.decode
+                            |> Result.map (fun conformanceIndex -> conformances, conformanceIndex))
+                        |> Result.bind (fun (conformances, conformanceIndex) ->
                             let duplicateKeys values =
                                 values |> List.countBy id |> List.exists (snd >> (<) 1)
 
@@ -713,7 +723,8 @@ module internal ProjectionBundle =
                             then
                                 Error(VerificationFailed "BKI242 conformance is not declared by this package")
                             else
-                                nativeRequirements
+                                ProjectionConformanceIndex.verify typeApplications conformances conformanceIndex
+                                |> Result.bind (fun () -> nativeRequirements)
                                 |> Result.bind (fun nativeRequirements ->
                                     ffiRequirements
                                     |> Result.bind (fun ffiRequirements ->
@@ -813,6 +824,7 @@ module internal ProjectionBundle =
                                             typeApplications
                                             fixedArrays
                                             (encodeConformances conformances)
+                                            (ProjectionConformanceIndex.encode conformanceIndex)
                                             relationReferences
 
                                     match missingRelation with
@@ -874,6 +886,7 @@ module internal ProjectionBundle =
                                                           TypeApplications = typeApplications
                                                           FixedArrays = fixedArrays
                                                           Conformances = conformances
+                                                          ConformanceIndex = conformanceIndex
                                                           AdmissionSections =
                                                             parsed.Loaded |> Seq.sort |> Seq.toList }
                                                       Loaded = parsed.Loaded })))))))
@@ -924,6 +937,7 @@ module internal ProjectionBundle =
     let typeApplications (verified: VerifiedBundle) = verified.Admitted.TypeApplications
     let fixedArrays (verified: VerifiedBundle) = verified.Admitted.FixedArrays
     let conformances (verified: VerifiedBundle) = verified.Admitted.Conformances
+    let conformanceIndex (verified: VerifiedBundle) = verified.Admitted.ConformanceIndex
 
     let publicContract (verified: VerifiedBundle) =
         verified.Admitted.Manifest.PublicContract

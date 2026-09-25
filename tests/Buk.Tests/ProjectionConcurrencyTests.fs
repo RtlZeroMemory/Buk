@@ -43,8 +43,8 @@ type ProjectionConcurrencyTests() =
                 | FunctionDeclaration contract -> contract
                 | _ -> failwith "expected callable contract"
 
-        let parkKey = ProjectionFixture.key "model/core/park"
-        let acquireKey = ProjectionFixture.key "model/core/cell/member/Acquire"
+        let parkKey = ProjectionFixture.key "model/core/function/park"
+        let acquireKey = ProjectionFixture.key "model/core/type/cell/member/Acquire"
 
         let input =
             { input with
@@ -86,7 +86,7 @@ type ProjectionConcurrencyTests() =
               GenericCapsule = None
               CodeSymbol = Some(Projection.codeSymbol parkKey) }
 
-        let lockKey = ProjectionFixture.key "model/core/cell/member/GenericLock"
+        let lockKey = ProjectionFixture.key "model/core/type/cell/member/GenericLock"
 
         let acquire =
             { DeclarationKey = acquireKey
@@ -137,7 +137,7 @@ type ProjectionConcurrencyTests() =
         let lockCapsule primitive =
             Projection.executableGenericCapsule
                 lockKey
-                (ProjectionFixture.key "model/core/cell/member/GenericLock.body")
+                (ProjectionFixture.key "model/core/type/cell/member/GenericLock.body")
                 []
                 []
                 ProjectionFixture.cohort
@@ -467,7 +467,7 @@ type ProjectionConcurrencyTests() =
                 | Error(VerificationFailed message) -> Assert.Contains("BKI229", message)
                 | other -> failwithf "expected declared runtime-host mismatch rejection, got %A" other
 
-            let unsafeTargetKey = ProjectionFixture.key "model/core/unsafe-target"
+            let unsafeTargetKey = ProjectionFixture.key "model/core/function/unsafe-target"
 
             let unsafeTarget =
                 { park with
@@ -1090,7 +1090,7 @@ type ProjectionConcurrencyTests() =
                         |> List.map (fun declaration ->
                             if declaration.DeclarationKey = invoke.DeclarationKey then
                                 { declaration with
-                                    DeclarationKey = ProjectionFixture.key "model/Main/orphan/member/Invoke" }
+                                    DeclarationKey = ProjectionFixture.key "model/Main/type/orphan/member/Invoke" }
                             else
                                 declaration) }
 
@@ -1508,7 +1508,7 @@ type ProjectionConcurrencyTests() =
         let depth = 12000
 
         let keys =
-            [| for index in 0..depth -> ProjectionFixture.key $"model/core/deep/{index}" |]
+            [| for index in 0..depth -> ProjectionFixture.key $"model/core/type/deep-{index}" |]
 
         let declarations =
             [ for index in 0..depth do
@@ -1566,7 +1566,7 @@ type ProjectionConcurrencyTests() =
         Assert.True(Projection.validBoundaryPlacePaths [] [] false broadParameters broadPlaces)
 
         let aliasKeys =
-            [| for index in 0..depth -> ProjectionFixture.key $"model/core/alias/{index}" |]
+            [| for index in 0..depth -> ProjectionFixture.key $"model/core/alias/alias-{index}" |]
 
         let aliases =
             [ for index in 0 .. depth - 1 do

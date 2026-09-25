@@ -83,18 +83,36 @@ module StableKey =
         |> List.tryFind (fun (_, kind, _) -> List.contains kind kinds)
         |> Option.bind (stepAt key)
 
-    /// The owner and name of a member key: its last step is `member/<name>`. It is read from the
-    /// end, after the root and module, not by step parity: projection test fixtures still use
-    /// declaration keys without a kind segment (`model/core/cell/member/Answer`). A parity-strict
-    /// reader and grammar-checked declaration keys are MEMBER-RESOLUTION-002's.
+    /// The owner and name of a member key: its last step, read by step parity from the root and
+    /// module, is `member/<name>` and no leaf follows it.
     let memberOf key =
         let parts = segments key
-        let index = parts.Length - 2
 
-        if index >= firstStep parts && parts[index] = "member" then
-            prefix key index |> Option.map (fun owner -> owner, parts[index + 1])
+        match steps key |> List.tryLast with
+        | Some(index, "member", name) when index + 2 = parts.Length ->
+            prefix key index |> Option.map (fun owner -> owner, name)
+        | _ -> None
+
+    /// True when a package-rooted key is a declaration key of the grammar:
+    /// `<package>/<module>/<kind>/<name>` for a type, function, interface, constant (`const`), alias,
+    /// conformance or foreign function (`ffi`), then only `member/<name>` or `default/<name>` steps, and no leaf. A
+    /// compiler-owned `buk.*` identity (a structural type or application and its members) has
+    /// its own compiler-produced spelling and is not a package declaration key.
+    let isDeclarationKey key =
+        let parts = segments key
+
+        let declarationKinds =
+            set [ "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" ]
+
+        if parts[0].StartsWith("buk.", StringComparison.Ordinal) then
+            true
         else
-            None
+            match steps key with
+            | (_, first, _) :: rest ->
+                parts.Length % 2 = 0
+                && declarationKinds.Contains first
+                && rest |> List.forall (fun (_, kind, _) -> kind = "member" || kind = "default")
+            | [] -> false
 
     /// True when the key names a member of a type, interface or conformance.
     let isMember key = (memberOf key).IsSome

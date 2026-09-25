@@ -246,6 +246,7 @@ module Projection =
     let typeApplications = ProjectionBundle.typeApplications
     let fixedArrays = ProjectionBundle.fixedArrays
     let conformances = ProjectionBundle.conformances
+    let conformanceIndex = ProjectionBundle.conformanceIndex
     let publicContract = ProjectionBundle.publicContract
     let package = ProjectionBundle.package
     let loadedSections = ProjectionBundle.loadedSections

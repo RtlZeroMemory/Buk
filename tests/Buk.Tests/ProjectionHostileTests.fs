@@ -1294,7 +1294,8 @@ type ProjectionHostileTests() =
                     |> List.map (fun declaration ->
                         if declaration.DeclarationKey = ProjectionFixture.next then
                             { declaration with
-                                DeclarationKey = ProjectionFixture.key "model/core/iterator/member/ForgedNextIdentity" }
+                                DeclarationKey =
+                                    ProjectionFixture.key "model/core/interface/iterator/member/ForgedNextIdentity" }
                         else
                             declaration) })
 
@@ -2430,16 +2431,16 @@ type ProjectionHostileTests() =
     // the first path segment of the key; sibling names, the dotted legacy form,
     // a bare package key and a foreign package are all refused before signing.
     [<Theory;
-      InlineData("model/core/cell.iterator", true);
-      InlineData("modelx/core/cell.iterator", false);
+      InlineData("model/core/conformance/cell.iterator", true);
+      InlineData("modelx/core/conformance/cell.iterator", false);
       InlineData("model.core/cell.iterator", false);
       InlineData("model", false);
-      InlineData("other/model/cell.iterator", false);
+      InlineData("other/model/conformance/cell.iterator", false);
       Trait("Category", "Projection")>]
     member _.``conformances are published only by their declaring package``(conformanceKey: string, owned: bool) =
         let input = ProjectionFixture.input ()
         let original = Assert.Single(input.Conformances)
-        Assert.Equal("model/core/cell.iterator", StableKey.value original.ConformanceKey)
+        Assert.Equal("model/core/conformance/cell.iterator", StableKey.value original.ConformanceKey)
 
         let rekeyed =
             { input with
@@ -2468,8 +2469,8 @@ type ProjectionHostileTests() =
         ProjectionFixture.withBundle (fun _ bundlePath ->
             // Keys are stored verbatim; every key under the owned conformance is
             // re-rooted consistently and the section keeps its length.
-            let owned = "model/core/cell.iterator"
-            let foreign = "other/core/cell.iterator"
+            let owned = "model/core/conformance/cell.iterator"
+            let foreign = "other/core/conformance/cell.iterator"
             Assert.Equal(owned.Length, foreign.Length)
 
             let oldHash, newHash =
@@ -2504,3 +2505,93 @@ type ProjectionHostileTests() =
             with
             | Error(VerificationFailed message) -> Assert.Contains("BKI242", message)
             | result -> failwithf "a signed republished conformance was admitted: %A" result)
+
+    // The conformance index (decision MR5) is verified against the conformances a bundle declares:
+    // a correctly signed bundle whose index names a conformance it does not declare is refused
+    // (BKI247), and so is one whose rows name declared conformances but differ from their index
+    // (BKI248).
+    [<Theory; InlineData("undeclared", "BKI247"); InlineData("changed", "BKI248"); Trait("Category", "Projection")>]
+    member _.``a signed bundle whose conformance index misstates its conformances is refused on load``
+        (mutation: string, expected: string)
+        =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection bundlePath "conformance-index" (fun bytes ->
+                    let text = Encoding.ASCII.GetString bytes
+                    Assert.Contains("\tmember:Next\tmodel/core/conformance/cell.iterator\n", text)
+
+                    let changed =
+                        match mutation with
+                        | "undeclared" -> text.Replace("conformance/cell.iterator\n", "conformance/cell.iteratoz\n")
+                        | _ -> text.Replace("\tmember:Next\t", "\tmember:Nexu\t")
+
+                    Encoding.ASCII.GetBytes changed)
+
+            ProjectionFixture.rewriteSection bundlePath "manifest" (fun bytes ->
+                let text = (Encoding.UTF8.GetString bytes).Replace(oldHash, newHash)
+                let marker = "signature\t"
+                let unsigned = text[.. text.IndexOf(marker, StringComparison.Ordinal) - 1]
+
+                let signed =
+                    unsigned
+                    + marker
+                    + ProjectionCodec.signature ProjectionFixture.trust unsigned
+                    + "\n"
+
+                Encoding.UTF8.GetBytes signed)
+            |> ignore
+
+            match
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+            with
+            | Error(VerificationFailed message) -> Assert.Contains(expected, message)
+            | result -> failwithf "a signed bundle with a misstated conformance index was admitted: %A" result)
+
+    // The conformance index is part of the public contract identity: the same declarations and
+    // conformances with another index hash differently, and the admitted index is the derived one.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``the conformance index is part of the public contract identity``() =
+        let input = ProjectionFixture.input ()
+
+        let derived =
+            ProjectionConformanceIndex.derive input.TypeApplications input.Conformances
+
+        let contract index =
+            ProjectionCompanions.publicContractHash
+                input.Modules
+                input.Declarations
+                input.TypeApplications
+                input.FixedArrays
+                (ProjectionCodec.encodeConformances input.Conformances)
+                (ProjectionConformanceIndex.encode index)
+                []
+
+        Assert.Contains(
+            { Head = ProjectionFixture.cell
+              Selector = MemberSelector "Next"
+              Conformance = Assert.Single(input.Conformances).ConformanceKey },
+            derived
+        )
+
+        Assert.NotEqual(contract derived, contract (List.tail derived))
+
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let bundle =
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> ProjectionFixture.get
+
+            Assert.Equal<Set<ConformanceIndexRow>>(Set.ofList derived, Set.ofList (Projection.conformanceIndex bundle)))

@@ -97,13 +97,20 @@ module internal ProjectionClosure =
                     trapFunctions
                     relationSummaries
 
+            // Public heads: builtin types, the package's exported types and templates, and
+            // another package's public types (a conformance may be declared by the package that
+            // defines its interface, whatever package owns its head).
             let exportedTypeIds =
                 [ yield! builtinTypes |> List.map fst
                   yield! boundModule.Types |> List.filter _.Exported |> List.map _.TypeId
                   yield!
                       boundModule.TypeTemplates
                       |> List.filter _.Definition.Exported
-                      |> List.map _.Definition.TypeId ]
+                      |> List.map _.Definition.TypeId
+                  yield!
+                      typeKeys
+                      |> Seq.filter (fun pair -> externalDeclarationKeys.Contains pair.Value)
+                      |> Seq.map _.Key ]
                 |> Set.ofList
 
             let rec nominalTypeId typeId =
@@ -1088,6 +1095,26 @@ module internal ProjectionClosure =
 
                                         owners
 
+                                    // Another package's public types and their applications: a
+                                    // conformance this package declares on such a head (it owns
+                                    // the interface) is public like one on its own types.
+                                    let foreignTypeOwners =
+                                        let owners =
+                                            HashSet<StableKey>(
+                                                externalDeclarations
+                                                |> List.filter (fun declaration ->
+                                                    match declaration.Shape with
+                                                    | TypeDeclaration _ -> true
+                                                    | _ -> false)
+                                                |> List.map _.DeclarationKey
+                                            )
+
+                                        for application in typeApplications do
+                                            if owners.Contains application.TemplateKey then
+                                                owners.Add application.TypeKey |> ignore
+
+                                        owners
+
                                     // A package publishes only the conformances it declares.
                                     // An imported conformance (for example the producer's
                                     // `conform i32 to Show`) stays owned by its producer's
@@ -1106,6 +1133,7 @@ module internal ProjectionClosure =
                                             not (importedConformanceKeys.Contains conformance.ConformanceKey))
                                         |> List.filter (fun conformance ->
                                             (exportedTypeOwners.Contains conformance.TargetTypeKey
+                                             || foreignTypeOwners.Contains conformance.TargetTypeKey
                                              || (BuiltinTypeIdentity.tryParseStableKey (
                                                      StableKey.value conformance.TargetTypeKey
                                                  )

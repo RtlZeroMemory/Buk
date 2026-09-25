@@ -4115,6 +4115,26 @@ module internal BodyBinding =
                             $"package '{package}' exports no member '{methodName.Text}' of '{describeType receiverType}'; another package's type offers only its exported members"
                     | _ -> problem
 
+                // On another package's type with cases, a name that is no case may equally be a
+                // member that package does not export: the importer sees neither, because private
+                // members are not contract. The unknown case (SEM056) says so in a note naming the
+                // package.
+                let importedCaseProblem typeId (caseName: Token) (problem: Diagnostic) =
+                    let imports = declarationState.Imports
+
+                    let ownerPackage =
+                        imports.TypeApplications
+                        |> List.tryFind (fun application -> application.TypeId = typeId)
+                        |> Option.map _.TemplateTypeId
+                        |> Option.defaultValue typeId
+                        |> fun owner -> Map.tryFind owner imports.DeclarationKeys.TypePackages
+
+                    match ownerPackage with
+                    | Some package when problem.Id = "SEM056" && problem.Range = Some caseName.Range ->
+                        { problem with
+                            Notes = problem.Notes @ [ $"or a member that package '{package}' does not export" ] }
+                    | _ -> problem
+
                 // A receiverless member of a concrete type that its interface default fulfils
                 // (`Type.M(...)`) binds through the interface slot, like `T.M(...)` on a bound.
                 let bindStaticInterfaceSlot subjectType (name: Token) arguments =
@@ -6367,7 +6387,9 @@ module internal BodyBinding =
                                 // package's type it is a member that package does not export.
                                 bindSumCase definition caseName arguments
                                 |> Result.mapError (importedMemberProblem definition.TypeId caseName)
-                            | None -> bindSumCase definition caseName arguments
+                            | None ->
+                                bindSumCase definition caseName arguments
+                                |> Result.mapError (importedCaseProblem definition.TypeId caseName)
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                                  arguments,
@@ -6500,7 +6522,14 @@ module internal BodyBinding =
                                 caseName.Text = "Null" && arguments.IsEmpty
                                 ->
                                 Ok(ForeignExpressionBinding.nullPointer builtins.Unit range definition.TypeId)
-                            | _ -> bindSumCase definition caseName arguments
+                            | _ ->
+                                bindSumCase definition caseName arguments
+                                |> Result.mapError (
+                                    if definition.Cases.IsEmpty then
+                                        importedMemberProblem definition.TypeId caseName
+                                    else
+                                        importedCaseProblem definition.TypeId caseName
+                                )
                         | Error problem -> Error problem
                 | CallExpression(BracketExpression(MemberExpression((NameExpression typeName as subjectSyntax),
                                                                     Some methodName,

@@ -549,7 +549,7 @@ module internal SourceFreeDependencies =
     // whose interface and target are reached, whether or not the consumer imported them.
     // A capsule is shared by its owner (decision CP2): a reached generic declaration this
     // package owns is loaded from this bundle, never from a dependent's copy.
-    let private selectSourceFree (reached: Set<StableKey>) requiredDeclarations dependency =
+    let private selectSourceFree (demand: Set<string>) (reached: Set<StableKey>) requiredDeclarations dependency =
         let package = Projection.package dependency.Bundle
 
         let templates =
@@ -820,27 +820,29 @@ module internal SourceFreeDependencies =
         |> Result.bind (fun contracts ->
             let required = contracts |> List.map _.DeclarationKey |> Set.ofList
 
+            // The conformances the index selects (decision MR5): coherence makes a conformance a
+            // global fact, so one whose head is reached (a builtin head always is, because every
+            // consumer can name it) is admitted when its interface is reached, or when the
+            // consumer's source names one of its members in member position. Nothing is admitted
+            // for a head the consumer cannot reach or a member it never names.
+            let indexed =
+                Projection.conformanceIndex dependency.Bundle
+                |> List.filter (fun row ->
+                    (reached.Contains row.Head
+                     || BuiltinTypeIdentity.tryParseStableKey (StableKey.value row.Head)
+                        |> Option.isSome)
+                    && (match row.Selector with
+                        | InterfaceSelector interfaceKey -> reached.Contains interfaceKey
+                        | MemberSelector name -> demand.Contains name))
+                |> List.map _.Conformance
+                |> Set.ofList
+
             let conformances =
                 Projection.conformances dependency.Bundle
                 |> List.filter (fun conformance ->
-                    let targetKeys =
-                        conformance.TargetTypeKey :: declarationKeys conformance.TargetTypeKey
-
-                    // A builtin head is in every consumer's scope, so any reached
-                    // interface may be instantiated with it.
-                    let builtinHead =
-                        let head =
-                            Map.tryFind conformance.TargetTypeKey applicationsByKey
-                            |> Option.map _.TemplateKey
-                            |> Option.defaultValue conformance.TargetTypeKey
-
-                        BuiltinTypeIdentity.tryParseStableKey (StableKey.value head) |> Option.isSome
-
-                    let targetReached = builtinHead || targetKeys |> List.exists reached.Contains
-
                     (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
-                    || (reached.Contains conformance.InterfaceKey && targetReached)
+                    || indexed.Contains conformance.ConformanceKey
                     || conformance.MemberBindings |> List.exists (_.Target >> reached.Contains)
                     || conformance.MemberBindings
                        |> List.exists (fun { Slot = contract; Target = bound } ->
@@ -1504,10 +1506,10 @@ module internal SourceFreeDependencies =
     // consumer's imports (decision CP1). Each round selects every dependency's closure for
     // the identities the previous round reached; the reach only grows, so the rounds stop at
     // the first one that reaches nothing new. Results keep the dependencies' order.
-    let compileSourceFreeClosure (dependencies: (StableKey list * SourceFreeDependency) list) =
+    let compileSourceFreeClosure demand (dependencies: (StableKey list * SourceFreeDependency) list) =
         let compileRound reached =
             dependencies
-            |> List.map (fun (required, dependency) -> selectSourceFree reached required dependency)
+            |> List.map (fun (required, dependency) -> selectSourceFree demand reached required dependency)
             |> List.fold
                 (fun state value ->
                     state
@@ -1569,7 +1571,7 @@ module internal SourceFreeDependencies =
         closeReach Set.empty |> Result.bind requireOwners
 
     let compileSourceFree requiredDeclarations dependency =
-        compileSourceFreeClosure [ requiredDeclarations, dependency ]
+        compileSourceFreeClosure Set.empty [ requiredDeclarations, dependency ]
         |> Result.map List.head
 
     let dependencyHover declaration dependency =

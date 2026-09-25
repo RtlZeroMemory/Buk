@@ -49,8 +49,8 @@ type ProjectionExecutionTests() =
               HoleIndexes = [] }
 
         let usize = ProjectionFixture.key "buk.builtin/usize"
-        let countKey = ProjectionFixture.key "model/core/ArgumentCount"
-        let argumentKey = ProjectionFixture.key "model/core/Argument"
+        let countKey = ProjectionFixture.key "model/core/function/ArgumentCount"
+        let argumentKey = ProjectionFixture.key "model/core/function/Argument"
 
         let declarations =
             [ for key, name, primitive in
@@ -2851,7 +2851,8 @@ export func Snapshot[T](ignored: T): i32
                 |> ProjectionFixture.get
 
             Assert.Equal<string list>(
-                [ "conformances"
+                [ "conformance-index"
+                  "conformances"
                   "declarations"
                   "fixed-arrays"
                   "manifest"
@@ -2878,7 +2879,8 @@ export func Snapshot[T](ignored: T): i32
             | _ -> failwith "expected Cell type contract"
 
             Assert.Equal<string list>(
-                [ "conformances"
+                [ "conformance-index"
+                  "conformances"
                   "declarations"
                   "fixed-arrays"
                   "manifest"
@@ -2968,7 +2970,7 @@ export func Snapshot[T](ignored: T): i32
 
             let input = ProjectionFixture.input ()
 
-            let digest = ProjectionFixture.key "model/core/digest"
+            let digest = ProjectionFixture.key "model/core/type/digest"
 
             let declarations =
                 input.Declarations
@@ -3140,7 +3142,7 @@ export func Snapshot[T](ignored: T): i32
             let symbolicArrayKey =
                 Projection.fixedArrayKey parameterKey (KnownExtentContract 4UL)
 
-            let packetKey = ProjectionFixture.key "model/core/packet"
+            let packetKey = ProjectionFixture.key "model/core/type/packet"
 
             // A parameter may reserve a canonical structural key before any array
             // row exists. Reuse must remain visible to HIR's duplicate-ID check.
@@ -3164,7 +3166,7 @@ export func Snapshot[T](ignored: T): i32
                         { Kind = StructContract
                           GenericParameters =
                             [ "T", parameterKey
-                              "Reserved", ProjectionFixture.key "model/core/packet/Reserved" ]
+                              "Reserved", ProjectionFixture.key "model/core/type/packet/Reserved" ]
                           Constraints = []
                           Representation = None
                           Sealed = false
@@ -3182,7 +3184,7 @@ export func Snapshot[T](ignored: T): i32
                   GenericCapsule = None
                   CodeSymbol = None }
 
-            let packetUseKey = ProjectionFixture.key "model/core/packet-use"
+            let packetUseKey = ProjectionFixture.key "model/core/type/packet-use"
 
             let packetUse =
                 { packet with
@@ -3307,7 +3309,7 @@ export func Snapshot[T](ignored: T): i32
                     (ProjectionFixture.key "buk.builtin/Unit")
                     (KnownExtentContract UInt64.MaxValue)
 
-            let zeroKey = ProjectionFixture.key "model/core/zero"
+            let zeroKey = ProjectionFixture.key "model/core/type/zero"
 
             let zero =
                 { DeclarationKey = zeroKey
@@ -3377,7 +3379,7 @@ export func Snapshot[T](ignored: T): i32
             | Error(ConsumerVerification message) -> Assert.Contains("ABI011", message)
             | other -> failwithf "expected bounded logical-layout rejection, got %A" other
 
-            let recursiveKey = ProjectionFixture.key "model/core/recursive"
+            let recursiveKey = ProjectionFixture.key "model/core/type/recursive"
 
             let recursiveArrayKey =
                 Projection.fixedArrayKey recursiveKey (KnownExtentContract 0UL)

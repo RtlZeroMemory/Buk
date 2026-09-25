@@ -83,6 +83,26 @@ module internal DependencyImports =
 
     /// Resolves the imports of `tree`, the package `localPackage`, against its direct
     /// `dependencies`; every problem is reported at its import or import member.
+    /// The names the package's source writes in member position (`value.M`, `Type.M`, `I.M`):
+    /// the member demand that admits dependency conformances through their index (decision MR5).
+    /// A member call can only name a member spelled after a dot, so this bounds every member
+    /// lookup the binder makes; field and module-path segments only widen it harmlessly.
+    let memberNames (tree: SyntaxTree) =
+        let tokens =
+            tree.Lexemes
+            |> Array.choose (function
+                | Token token -> Some token
+                | Trivia _ -> None)
+
+        tokens
+        |> Array.pairwise
+        |> Array.choose (fun (previous, current) ->
+            if previous.Kind = Dot && current.Kind = Identifier then
+                Some current.Text
+            else
+                None)
+        |> Set.ofArray
+
     let select fileId (tree: SyntaxTree) (localPackage: string) (dependencies: Dependency list) =
         let candidates entries =
             entries
@@ -214,4 +234,5 @@ module internal DependencyImports =
                       Importable =
                         dependencies
                         |> List.collect (fun dependency -> dependency.Contracts |> List.map _.DeclarationKey)
-                        |> Set.ofList } }
+                        |> Set.ofList
+                      MemberNames = memberNames tree } }

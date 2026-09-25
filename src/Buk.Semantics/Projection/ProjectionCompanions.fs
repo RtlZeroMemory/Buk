@@ -22,8 +22,17 @@ module internal ProjectionCompanions =
     open ProjectionCodec
 
     // The member-module list is part of the public contract: it decides which import paths
-    // resolve (decision MN9).
-    let publicContractHash modules declarations typeApplications fixedArrays conformances relationHashes =
+    // resolve (decision MN9). So is the conformance index: it decides which conformances a
+    // consumer's member calls reach (decision MR5).
+    let publicContractHash
+        modules
+        declarations
+        typeApplications
+        fixedArrays
+        conformances
+        (conformanceIndex: byte array)
+        relationHashes
+        =
         let publicDeclarations =
             declarations
             |> List.map (fun (declaration: DeclarationContract) ->
@@ -37,6 +46,7 @@ module internal ProjectionCompanions =
           ContentHash.value (ContentHash.ofBytes (encodeTypeApplications typeApplications))
           ContentHash.value (ContentHash.ofBytes (encodeFixedArrays fixedArrays))
           ContentHash.value (ContentHash.ofBytes conformances)
+          ContentHash.value (ContentHash.ofBytes conformanceIndex)
           relationHashes
           |> List.distinct
           |> List.sort
@@ -159,4 +169,7 @@ module internal ProjectionCompanions =
             input.TypeApplications
             input.FixedArrays
             (encodeConformances input.Conformances)
+            (ProjectionConformanceIndex.encode (
+                ProjectionConformanceIndex.derive input.TypeApplications input.Conformances
+            ))
             relationHashes

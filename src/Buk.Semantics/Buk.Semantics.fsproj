@@ -88,6 +88,7 @@
     <Compile Include="Projection/ProjectionIndexVerify.fsi" />
     <Compile Include="Projection/ProjectionIndexVerify.fs" />
     <Compile Include="Projection/ProjectionConformanceVerify.fs" />
+    <Compile Include="Projection/ProjectionConformanceIndex.fs" />
     <Compile Include="Projection/ProjectionCompanions.fs" />
     <Compile Include="Projection/ProjectionSourceIndex.fs" />
     <Compile Include="Projection/ProjectionDeclarations.fs" />

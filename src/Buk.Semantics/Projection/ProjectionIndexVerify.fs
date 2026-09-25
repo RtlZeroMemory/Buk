@@ -3477,16 +3477,29 @@ module internal ProjectionIndexVerify =
         fixedArrays
         conformances
         =
-        scalarDeclarationBudget declarations
-        |> Result.bind (fun () ->
-            verifySemanticIndexCore
-                owner
-                resolveRelation
-                hasRelation
-                hasGeneric
-                additionalTypes
-                additionalCallables
-                declarations
-                typeApplications
-                fixedArrays
-                conformances)
+        // Declaration keys are read by position, so one outside the key grammar is refused.
+        match
+            declarations
+            |> List.tryFind (fun (declaration: DeclarationContract) ->
+                not (StableKey.isDeclarationKey declaration.DeclarationKey))
+        with
+        | Some declaration ->
+            Error(
+                VerificationFailed
+                    $"BKI249 declaration key '{StableKey.value declaration.DeclarationKey}' is outside the key grammar"
+            )
+        | None ->
+
+            scalarDeclarationBudget declarations
+            |> Result.bind (fun () ->
+                verifySemanticIndexCore
+                    owner
+                    resolveRelation
+                    hasRelation
+                    hasGeneric
+                    additionalTypes
+                    additionalCallables
+                    declarations
+                    typeApplications
+                    fixedArrays
+                    conformances)
