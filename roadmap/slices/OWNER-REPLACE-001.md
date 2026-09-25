@@ -6,7 +6,7 @@
 | Minimum review tier | C (ownership and MIR semantics) |
 | Depends on | none |
 | Unblocks | owners that grow by reallocation (`LineReader`, buffered writers, user collections); ordinary field and parameter updates of owned values |
-| Decisions | P1 (correctness bugs first), DG1 |
+| Decisions | OC8 (owner ruling, 2026-09-25, amendment 9: the growing LineReader is the target), OG1, P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -100,7 +100,16 @@ become either success or a user diagnostic.
 ## Adoption list
 
 - `Std.IO.Buffered.LineReader` grows to the longest line: `TooLong` disappears
-  and `Create` keeps `in storage` (decision SI3b).
+  and `Create` keeps `in storage` (decision SI3b). The owner ruled on
+  25 September 2026 that the fixed-capacity reader is the landed bounded stage
+  and must not be cemented as the final design; this growing reader is the
+  target (OC8). Acceptance for the adoption: a line longer than the initial
+  capacity is returned whole (native run, including a CR LF line and a final
+  unterminated line), the buffer is reclaimed once when replaced, a reader
+  failure during growth keeps the buffered bytes as `Reader(error)` does today,
+  an allocation failure during growth is reported through the reader's error
+  contract without losing buffered bytes, and `std/platform-io.md` and
+  ERROR-COMPOSE-001's adoption entry drop `TooLong`.
 
 ## Flagship use
 

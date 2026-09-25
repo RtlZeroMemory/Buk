@@ -6,14 +6,22 @@
 | Minimum review tier | C (trust contract, authority) |
 | Depends on | none across lanes (follows COMPILER-CACHE-001 in lane C) |
 | Unblocks | DIAG-003 (lane order only); FLAGSHIP-001 and every application's edit-build loop outside the test harness (bsum pain point 20) |
-| Decisions | F3 (ratified by the owner, 2026-09-25), MD2, LP1 |
+| Decisions | F3 (ratified by the owner, 2026-09-25), OC11 (owner ruling, 2026-09-25, amendment 10: the full dependency-closure rule, recomputed requests, full source identity in cache keys), OC12, OG1, MD2, LP1 |
 | Profile | stdlib-core |
 | Status | queued |
 
 The owner ratified F3 on 25 September 2026 and required this spec to state
 exactly which facts the grant still binds, with hostile tests. The design
 below was settled by the wave-2 coordinator under the owner's delegation, and
-this spec is its record.
+the owner kept it the same day (OC11, amendment 10) with three explicit
+requirements, which items 4 and 5 and the paragraphs after them implement:
+- the full requesting-package dependency-closure rule: every package in the
+  dependency closure of a requesting package is bound by its full content, not
+  only the requesting package itself;
+- requests are recomputed from the current manifests and source declarations
+  at every validation, never read from the grant record or a cache;
+- build cache keys keep full source identity: the grant's narrower scope never
+  narrows what a compilation cache or the library memo keys on.
 
 ## Goal
 
@@ -142,6 +150,10 @@ one change, and builds again without re-granting.
 | Optimization profile changes (baseline versus opt-in LLVM profile) | The build succeeds with the same grant, as today |
 | The grant record is forged (bad signature), tampered (any field edited and re-serialized), reordered, duplicated or of the old schema | Rejected |
 | A grant record copied from another root or target | Rejected |
+| A non-requesting package outside every requesting closure gains a request through a source edit only (a `@trusted` declaration or canonical semantic, no manifest change) | PRJ032: the recomputed request set no longer matches the granted rows |
+| A requesting package drops its request (its last `@trusted` declaration removed) | PRJ032: the recomputed request set differs from the granted rows |
+| A non-requesting package inside a requesting closure is edited in a way that changes no public contract (a private body) | PRJ032 (closure packages are bound by full content, whatever the edit) |
+| The application's source is edited (grant still valid) | the build succeeds with the same grant, and the edited package is recompiled: the library memo and the compilation cache miss on its full source identity (measure output shows the recompilation) |
 
 ## Tests
 
@@ -151,6 +163,10 @@ one change, and builds again without re-granting.
 - A test that the authority scope identity is computed by one function and is
   distinct from the snapshot/build identity: a root source edit changes the
   build identity and leaves the authority scope identity unchanged.
+- A test that the request set is recomputed at validation from the current
+  parse-once `authorityFacts`, never read from the record: a record whose
+  listed requesting rows were edited (and re-signed with the test key) is
+  rejected when they disagree with the recomputed set.
 - Corpus coverage is not applicable (grants are graph-level). The dogfood
   build test for bsum edits a private copy of the source and rebuilds without
   re-granting.

@@ -6,7 +6,7 @@
 | Minimum review tier | C (public name resolution) |
 | Depends on | none across lanes (follows TEXT-CONST-001 in lane L1) |
 | Unblocks | SYNTAX-ERGO-001 (lane order only); FLAGSHIP-001 (bsum drops its `Result` import, pain point 16) |
-| Decisions | F4 (ratified by the owner, 2026-09-25), PR1, SB7 |
+| Decisions | F4 (ratified by the owner, 2026-09-25), PR1 (ratified as OC1), OD8 (owner ruling, 2026-09-25, amendment 6: redundant prelude imports), OG1, SB7 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -46,11 +46,24 @@ The implementation lags that text for `Result`.
   current module, or imported explicitly from another package, takes precedence
   over the prelude by the ordinary resolution order, and it is not an ambiguity.
 - **Explicit import.** `import Std.Kernel.{Result};` behaves exactly like an
-  explicit import of `Option` does today. If an explicit import of a prelude
-  identity is redundant but accepted, first-party code follows one idiom: the
-  slice decides whether the canonical form omits prelude names, applies that
-  rule to `Option` and `Result` alike, and migrates `lib/`, `dogfood/` and
-  `tests/` (SB7). It does not keep two spellings for one idiom.
+  explicit import of `Option` does today: it is accepted, and it resolves the
+  name to the same identity.
+- **Canonical idiom (decided by OD8, option (a) with amendment 6).** The
+  canonical form omits prelude names. An explicit import member is a
+  canonical-fix warning only when it is proven redundant by resolved identity:
+  - the member resolves to exactly the authenticated identity that the prelude
+    would supply for that name in that module; and
+  - removing it changes no resolution in the module: every use of the name
+    resolves to the same identity afterwards (no module declaration, other
+    import or local scope would take over the name).
+  An import that resolves a prelude spelling to a different declaration (a
+  user `Result`, a dependency's own `Option`) is not redundant and gets no
+  warning. The fix is machine-applicable and semantics-preserving: it removes
+  only the redundant member (the whole `import` line only when no member is
+  left), keeps every other member, and changes no resolved identity, which the
+  canonical-fix check re-verifies after applying it. The rule applies to
+  `Option` and `Result` alike, and the slice migrates `lib/`, `dogfood/` and
+  `tests/` with the fix (SB7). There are not two spellings for one idiom.
 - **`attempt` uses the canonical identity (decision PR1).** Today `attempt`
   asks for a generic application by the *name* `Result` in scope
   (`bodyRequestNamedGenericApplication` in
@@ -105,8 +118,19 @@ The implementation lags that text for `Result`.
   import, instantiated by a source-free consumer that declares its own
   `Result`, yields the canonical Std.Kernel `Result` (PR1 holds through capsule
   instantiation).
-- No first-party module still carries an import that the chosen idiom rule
-  makes non-canonical.
+- Redundant-import warning (OD8), corpus and F# cases:
+  - `import Std.Kernel.{Option};` in a module that only uses the prelude
+    `Option` warns, and the fix removes it; the program's behaviour and every
+    resolved identity are unchanged (a test compares the resolved identities
+    before and after the fix);
+  - `import Std.Kernel.{Option, Range};` loses only `Option`;
+  - an import of a user `Result` from another package gives no warning;
+  - a module that declares nothing named `Result` but imports `Result` from a
+    dependency that re-declares its own `Result` gives no warning;
+  - a source-free consumer gets the same warning and fix as a source consumer.
+- No first-party module still carries an import that OD8 makes non-canonical
+  (the S3 idiom gate once it exists; until then a test over `lib/` and
+  `dogfood/`).
 
 ## Tests
 

@@ -6,7 +6,7 @@
 | Minimum review tier | C (source syntax and meaning, projected contract) |
 | Depends on | none across lanes (follows MODULES-NAMESPACE-001 in lane L1) |
 | Unblocks | PRELUDE-RESULT-001 (lane order only); FLAGSHIP-001 (bsum column headings, pain point 15) |
-| Decisions | F2 (ratified by the owner, 2026-09-25), SC3, M6 |
+| Decisions | F2 (ratified by the owner, 2026-09-25), OC10 (owner ruling, 2026-09-25, amendment 9: literal-only scope kept, hash acceptance corrected), OG1, SC3, M6 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -75,9 +75,15 @@ recurring workaround before the Era 1 flagship grows.
   literal text (UTF-8 bytes, length-prefixed or escaped in the existing
   projection encoding; the projection owner chooses) under the existing
   authenticated owner/member projection key. A source-free consumer reads it
-  and uses it like a source consumer. The projected contract hash covers the
-  text: changing the literal of an exported constant changes the public
-  contract.
+  and uses it like a source consumer.
+- **Identity and hashing (OC10).** An exported constant's value is part of
+  the public contract: changing its literal changes PublicContractHash. A
+  private constant is not public API. When a private literal reaches only an
+  exported generic's body, changing it changes that generic's capsule and body
+  identity (GenericCapsuleHash, BodyImplementationIdentity) and invalidates the
+  consumer specializations that instantiated it; it does not by itself change
+  PublicContractHash. A private constant that no exported body reaches changes
+  neither.
 
 ## Out of scope
 
@@ -133,10 +139,14 @@ recurring workaround before the Era 1 flagship grows.
   exported text constant and prints the same bytes.
 - A generic function whose body uses a private text constant, instantiated from
   another package, prints the literal.
-- Changing the literal of an exported constant changes the package's public
-  contract hash, and so does changing a private constant that an exported
-  generic body uses. Changing a private constant that no exported body uses
-  does not.
+- Hashing (OC10), F# tests over two builds of one library:
+  - changing the literal of an exported constant changes PublicContractHash;
+  - changing a private constant used only by an exported generic body leaves
+    PublicContractHash unchanged, changes that generic's capsule/body identity,
+    and a dependent consumer that instantiated the generic is rebuilt and
+    prints the new literal (source-free route included, native execution);
+  - changing a private constant that no exported body uses leaves both
+    PublicContractHash and every capsule identity unchanged.
 
 ## Tests
 

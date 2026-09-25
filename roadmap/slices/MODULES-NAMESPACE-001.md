@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | MODULES-002 (landed; part A of the W4 split); FACTS-MODULES-001 (lane order) |
 | Unblocks | FLAGSHIP-001 (module-private helpers with the same name in different modules, bsum pain point 18); packages whose modules import different dependency declarations under one name |
-| Decisions | M7 (part 1), M8, M9, M10, MD6, M11 |
+| Decisions | OC7 and OC5 (owner rulings, 2026-09-25, amendment 8), OG1, M7 (part 1), M8, M9, M10, MD6, M11, CP4 |
 | Profile | stdlib-core |
 | Status | queued (correctness first: it closes a visibility leak) |
 
@@ -17,6 +17,23 @@ resolves only through its module's own declarations, that module's imports and
 the prelude. This also closes a visibility leak: today a module can name, and
 call, any loaded dependency declaration, including another package's private
 function.
+
+## Owner ruling (OC7, OC5)
+
+On 25 September 2026 the owner kept M9 as the current bounded rule and
+M8/M10/MD6 as the target, and required (amendment 8):
+- **Complete this slice.** The temporary collision restriction (M9, SEM371)
+  prevents one miscompile, two imports of one name binding to the last one. It
+  does not close the existing loaded-declaration visibility leak: a module can
+  still name, and call, a dependency declaration that no import of that module
+  resolved, including another package's private function reached through a
+  capsule. Only strict import visibility (M10) closes it.
+- **Transitive semantic identities stay separate from source-visible names.**
+  A program loads its whole dependency closure (CP4), and a capsule, contract
+  or conformance may reach declarations of any package in it. Those
+  declarations are identities in the catalog: they are instantiated, dispatched
+  and verified by identity, and they confer no source name. Name resolution
+  never consults the loaded set.
 
 ## Why now
 
@@ -150,6 +167,17 @@ Strict import visibility (M10):
     with `Scaled`).
   - A consumer library whose `Mid.A` returns `Geo.A.Point` while `Mid.B` uses
     `Geo.B` functions builds.
+- The leak with M9 still in force (the regression that must fail on the base
+  compiler): a consumer that imports only `Lib.{UseHidden}` names `Hidden()`,
+  `Lib`'s private function reached through `UseHidden`'s capsule, and today it
+  compiles and runs. It must be SEM373. The same holds for a transitive
+  package's exported declaration that the consumer never imported and cannot
+  import (not a direct dependency): not nameable, and SEM373 says the package
+  must be added.
+- Identities stay usable without names: the consumer that cannot name
+  `Hidden` still instantiates `UseHidden[i32]` and gets its value, from source
+  and source-free (native execution), and a sealed bound's private
+  conformance still dispatches (CP5).
 - A loaded but unimported dependency declaration is not nameable:
   - `Mem` exports `Builder` and `Render2[T]` whose body uses `Builder`.
   - `import Mem.{Render2}` plus `Builder { Total: 1 }` is SEM373 suggesting

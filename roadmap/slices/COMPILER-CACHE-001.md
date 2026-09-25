@@ -6,9 +6,9 @@
 | Minimum review tier | C (projection trust) |
 | Depends on | IMPORT-ONCE-001 (lane C, landed); the in-process library memo from the 2026-09-24 reconciliation |
 | Unblocks | fast CLI builds, a warm compiler daemon later, DIST-001 (source-free distribution, formerly "D10"; reuses the trust model) |
-| Decisions | P2; CC1–CC3 (from IMPORT-ONCE-001) |
+| Decisions | OD4 (owner ruling, 2026-09-25, amendment 4: trust root, authentication and lifecycle), OC12 (shared admission never shares consumer grants), OG1, P2; CC1–CC3 (from IMPORT-ONCE-001) |
 | Profile | stdlib-core |
-| Status | queued (design gate on trust) |
+| Status | queued (trust design decided by OD4) |
 
 ## Goal
 
@@ -38,48 +38,136 @@ dogfood/bsum/buk.toml` takes 22–26 s, with `compile-dependencies` at 19–21 s
 That dependency compilation is what this slice removes; the target is under
 5 s warm.
 
-## Design gate (48-hour default)
+## Decided trust model (OD4)
 
-Recommended: a **per-user local trust root**.
-- A key is generated once and stored under the user profile (DPAPI-protected on
-  Windows, 0600 file on Linux).
-- The local artifact cache (`%LOCALAPPDATA%/buk/cache/<toolchain>/<key>` or
-  `$XDG_CACHE_HOME`) stores signed `.bki` and object artifacts keyed by the
-  content identity already used by the in-process memo (lock identity + target +
-  profile + toolchain + compiler build identity + authority facts).
-- On load, verify the signature against the local trust root and re-run the
-  existing admission checks.
-- Distribution trust (DIST-001) stays separate: a cache hit never makes an artifact
-  distributable.
+The owner chose option (a), a per-user local signing key, on 25 September
+2026, with amendment 4. The gate is closed; the requirements below are the
+contract.
+
+### Threat model
+
+- The key authenticates cache entries against accidental corruption,
+  truncation, stale or mismatched entries, and writes by other users or by
+  processes that cannot read the user's key.
+- **A per-user key is not a security boundary against arbitrary same-user
+  code.** Code running as the same user can read the key (or ask the
+  platform store to use it) and sign any entry. The cache does not claim
+  otherwise, and nothing downstream treats a cache hit as stronger evidence
+  than that.
+- **Cache trust is separate from distribution trust.** A cache hit never makes
+  an artifact distributable, never satisfies a DIST-001 producer pin, and a
+  distribution pin never admits a cache entry. The cache key and the
+  distribution signing keys are different keys with different stores.
+
+### Key storage policy
+
+- **Windows:** the key is generated once per user and stored protected with
+  DPAPI in user scope (not machine scope), under the user profile, as the
+  authority grants are.
+- **Linux:** the key is a file under the user's configuration directory
+  (`$XDG_CONFIG_HOME/buk/`, or `~/.config/buk/`), created with mode 0600 in a
+  directory with mode 0700 and owned by the user. The compiler refuses a key
+  file or directory that is group- or world-accessible or owned by another
+  user, and reports how to repair it; it never loosens or silently recreates
+  a key.
+- **macOS (when that target is admitted):** the key is stored in the user's
+  login Keychain as a generic password item restricted to the user. Until the
+  macOS host is admitted, the cache is disabled there rather than falling back
+  to a weaker store.
+- On every platform: a missing key is generated once; a key that cannot be
+  read or is malformed disables the persistent cache for that build (with a
+  diagnostic in `bukc measure` and verbose output) and never falls back to an
+  unsigned cache. Rotation (`bukc cache clean --rotate-key` or equivalent)
+  deletes the key and every entry signed with it.
+
+### Entry authentication and lifecycle
+
+- **Authenticated identity.** Each entry signs a manifest that binds the cache
+  input identity (the complete build key below) to the exact `.bki` bytes and
+  the exact native-object bytes of that build, plus every other payload the
+  consumer requires from the entry (the request-work trace that replay uses,
+  runtime payloads or native companions where present). A `.bki` from one
+  entry can never be paired with the object of another: the pair is one
+  signed unit.
+- **Complete build keys.** The key covers everything the in-process
+  `LibraryCompilationMemo` key covers today (snapshot identity with manifest
+  and full source bytes, dependency identities and each direct dependency's
+  key, resolved native inputs, target triple and full target, profile,
+  toolchain, compiler build identity and projection cohort, root profile and
+  toolchain facts read by dependent compilation, the root-scoped RawFfi,
+  trusted and canonical-Std grant scopes, request limits and aggregate-work
+  mode) plus the cache schema version. Full source identity stays in the key
+  (OC11): a grant that survives an edit never makes a stale compiled package
+  reusable.
+- **Atomic publication.** A writer builds the entry in a private temporary
+  file in the cache directory and publishes it by an atomic rename; readers
+  never see a partial entry. Two processes publishing one key both succeed or
+  one wins, and either result is a complete valid entry.
+- **Bounded immutable reads.** An entry is read once, with bounded sizes, into
+  a private immutable image (the IMPORT-ONCE-001 `BundleImage` discipline);
+  verification and every later use read that image, never the file again.
+- **Ordinary admission.** A verified entry's `.bki` passes the ordinary
+  authenticate and verify route (CC1–CC3) exactly like a freshly compiled
+  bundle. The cache adds a trust source; it removes no check.
+- **Per-consumer authority.** Each consumer applies its own grants, target
+  overlay and authority checks to its own handle (CC1, OC12). A shared
+  admission or a cache hit never lends one consumer's grants to another and
+  never skips a consumer's target or authority check.
+- **Retain exactly the verified bytes.** The producer retains the bytes it
+  verified and publishes those, never bytes from a second read. This closes
+  the producer read race found by IMPORT-ONCE-001's review
+  (`verifiedBundleBytes` in `PackageCompilation` read, verified, then
+  re-read, so a change A→B→A during verification would verify B and retain A).
+- **Eviction and clean.** A size cap evicts whole entries (least recently
+  used); `bukc cache clean` removes entries; eviction never leaves a manifest
+  without its payloads.
 
 ## Scope
 
-- Cache layout, keying, signature, admission on load, eviction (size cap) and
-  `bukc cache clean`.
+- Cache layout, complete keys, entry signing and verification, admission on
+  load, eviction (size cap), key storage per platform, and `bukc cache clean`.
 - Reuse from the harness and the test suite (tests in one process already hit
   the in-process memo; separate test processes benefit here).
-- Telemetry in `bukc measure`.
+- Telemetry in `bukc measure` (hit, miss, rejected-with-reason, disabled).
 
 ## Carried over from the 2026-09-24 review
 
 - Add the missing in-process memo test: the post-compile authority bracket
   ("authority inputs changed during library compilation") fails closed and
   retains nothing.
-- From IMPORT-ONCE-001's review: the producer retains the bytes it read before
-  verification and compares them with a second read (`verifiedBundleBytes` in
-  `PackageCompilation`), so a change A→B→A during verification would verify B
-  and retain A. Retain exactly the admitted image, or check its identity,
-  before a cache entry can outlive the process.
+- The producer read race above: retain exactly the admitted image before a
+  cache entry can outlive the process (now an OD4 requirement).
 
 ## Acceptance
 
-- A warm second build of Rift shows no dependency compilation in measure output
-  and produces the same executable hash.
-- A corrupted cache entry (flipped byte) is rejected and rebuilt, never used.
-- A different compiler build identity misses.
-- A concurrent build of the same key by two processes is safe (atomic rename).
+| Case | Expected |
+| --- | --- |
+| A warm second build of Rift in a fresh process | no dependency compilation in measure output; the same executable hash as a cold build |
+| Fresh-process reuse of bsum's Std graph | cache hits for every unchanged dependency; bsum runs with the same output as a cold build (native execution) |
+| A flipped byte in a cached `.bki`, object or manifest; a truncated entry | rejected with a recorded reason and rebuilt, never used |
+| Object/interface substitution: an entry's object replaced by another entry's object, or its `.bki` by another entry's `.bki`, each individually validly signed | rejected (the signed pair does not match) and rebuilt |
+| An entry signed by a different key (another user's key, a rotated key) | rejected and rebuilt |
+| A changed source byte, manifest byte, dependency, native input, target, profile or toolchain fact | cache miss; the package recompiles |
+| A different compiler build identity or projection cohort | cache miss |
+| Changed authority: a grant added, removed or changed for the root | cache miss for every key that includes the changed scope; no consumer receives another consumer's grant |
+| Two consumers with different grants sharing one dependency entry | each applies its own authority checks; the one without the grant is rejected by its own check |
+| Two processes building the same key concurrently | both builds succeed; the cache holds one complete valid entry |
+| A writer killed between writing and renaming (interrupted write) | no partial entry is visible; the next build rebuilds and publishes normally |
+| The key file on Linux made group- or world-readable | the cache is refused with a repair diagnostic; the build succeeds without the cache |
+| Missing or unreadable key store | the cache is disabled for the build with a diagnostic; never an unsigned fallback |
+| The producer read race (a file changed A→B→A during verification) | the published entry holds exactly the verified bytes (focused test with an injected change) |
+| A cache hit used as distribution evidence (a DIST-001 pin check) | refused |
+
+## Tests
+
+F# tests with fresh processes (never only the in-process memo), private cache
+and key directories per test, and native execution of the reused programs.
+Linux key-permission tests run on the Linux lane when it exists; until then
+the permission check has focused unit tests of its decision function.
 
 ## Documents and ledgers to update
 
-`compiler/incremental-compilation.md`, `compiler/projection-interface.md`
-(local trust root versus distribution trust).
+`compiler/incremental-compilation.md` and `compiler/projection-interface.md`
+(the trust model is stated as accepted design by OWNER-RULINGS-001; confirm
+it matches what landed), `status/compiler-architecture.json` for new files,
+and the ledger row that owns build caching, with executed evidence only.

@@ -6,7 +6,7 @@
 | Minimum review tier | C (binding, HIR identity, MIR dispatch, projection) |
 | Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed; capsules reference conformances by owner); the correctness items before it in lane G (GENERIC-CATCH-ARGUMENT-001, GENERIC-CONFORMANCE-DEFAULT-001, UNSAFE-CAPSULE-CALL-001) and BKI-ENCODING-001 (lane order) |
 | Unblocks | STD-COLLECT-001 (`FromIterator[T]`, SB2), and through it DECL-CONTAINERS-001; any Std protocol parameterized by a type (`Formatter[T]`, `Hasher[T]`) |
-| Decisions | SB2, SK1, IG1–IG6, CP1, CP2, P5 |
+| Decisions | OD5 (owner ruling, 2026-09-25: coherence across interface arguments), OG1, SB2, SK1, IG1–IG6, CP1, CP2, P5 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -67,32 +67,33 @@ work.
   `C: I[A]` inside a generic body, a concrete receiver, and an interface default
   body that calls a sibling through `Self: I[T]` all resolve through the one
   existing selection owner; no second dispatch path.
-- **Coherence (design gate below).** Conformances of one type to one generic
-  interface at different arguments.
+- **Coherence (decided by OD5, below).** Conformances of one type to one
+  generic interface at different arguments.
 - **Diagnostics.** A missing conformance names the interface application
   (`List[i32]` does not conform to `FromIterator[bool]`); an ambiguous argument
   inference is a user diagnostic (DG1), never an internal error.
 
-## Design gate: coherence across interface arguments
+## Decided: coherence across interface arguments (OD5)
 
 Question: may one type conform to one generic interface at several arguments
-(`conform X to I[A]` together with `conform X to I[B]`)?
+(`conform X to I[A]` together with `conform X to I[B]`)? The owner answered
+yes on 25 September 2026 (option (a)):
 
-- **Recommended: yes.** A conformance's identity is (type, interface, interface
-  arguments). `From[S]` already works this way (`i64` conforms to
-  `From[i8]`, `From[i16]`, …), so this generalizes an existing rule instead of
-  adding one. Selection is by the exact normalized argument; when the argument
-  of a call is not determined by the bound or the expected types, the call is
-  ambiguous and diagnosed. Overlap is rejected: a generic conformance
-  `conform[T] X to I[T]` together with `conform X to I[i32]` is an overlap
-  diagnostic (no specialization, P4), as are two generic conformances whose
-  heads unify.
-- Alternative: at most one conformance per (type, interface), with the argument
-  functionally determined by the type. Simpler selection, but it forbids the
-  `From` pattern for user interfaces and would make `From` a special case.
+- A conformance's identity is (type, interface, interface arguments).
+  `From[S]` already works this way (`i64` conforms to `From[i8]`,
+  `From[i16]`, …), so this generalizes an existing rule instead of adding one.
+- Selection is by the exact normalized argument. When a call's argument is not
+  determined by the bound or the expected types, the call is ambiguous and
+  diagnosed; there is no default choice and no search.
+- Overlap is rejected: a generic conformance `conform[T] X to I[T]` together
+  with `conform X to I[i32]` is an overlap diagnostic naming both, as are two
+  generic conformances whose heads and arguments unify. Overlap across
+  interface arguments is never resolved by specialization (P4); the sealed
+  specialization hierarchy does not apply to it.
+- The alternative (at most one conformance per type and interface) was
+  rejected because it would make `From` a special case.
 
-The slice records the choice in the decision log (next free `GI` ID) with its
-rationale.
+The decision is recorded as OD5; no separate `GI` entry is needed.
 
 ## Out of scope
 
@@ -108,8 +109,16 @@ as `I: Iterator[Item = T]` (OPAQUE-RESULT-001); variance; specialization
 - One type conforming at two arguments (`Sink to Accept[i32]` and
   `Sink to Accept[bool]`) selects by argument; a call whose argument cannot be
   determined is rejected with a user diagnostic.
-- Overlapping conformances (generic plus concrete at the same head) are
-  rejected with a user diagnostic naming both.
+- Overlapping conformances (generic plus concrete at the same head, and two
+  generic conformances whose heads and arguments unify) are rejected with a
+  user diagnostic naming both, in one package and across packages (the second
+  declared in a dependent package that owns the head).
+- Two conformances at distinct arguments in different packages (the interface
+  owner declares one, the head owner the other) both select correctly from a
+  source-free consumer.
+- A consumer that bounds `C: I[A]` and `C: I[B]` on one parameter selects each
+  by argument; an expected-type-free call whose argument is ambiguous between
+  them is rejected with a user diagnostic.
 - A default body in a generic interface calls a sibling member; a conformance
   in another package instantiates it (capsule path).
 - Every existing From/TryFrom/Discharge test passes unchanged; the SEM108
@@ -138,9 +147,10 @@ None.
 
 ## Documents and ledgers to update
 
-`language/generics-interfaces.md` (generic interfaces and the coherence rule),
+`language/generics-interfaces.md` (generic interfaces; the coherence rule is
+stated as accepted design by OWNER-RULINGS-001, confirm it matches what landed),
 `status/language-capabilities.json` (`lang.generics-static-interfaces`: drop the
-SEM108 blocker), `development/decision-log.md` (the coherence decision).
+SEM108 blocker), with executed evidence only.
 
 ## Flagship use
 
