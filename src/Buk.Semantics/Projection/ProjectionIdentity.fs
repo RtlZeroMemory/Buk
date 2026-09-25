@@ -355,6 +355,33 @@ module internal ProjectionIdentity =
     let ownedByPackage (package: StableKey) (key: StableKey) =
         (StableKey.value key).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
 
+    // The package that owns a declaration. A member of a structural type application (or
+    // constructor) belongs to the owner of the application's nominal template; `templateOf`
+    // maps a structural application key to its template. Builtin and other structural keys
+    // have no package owner.
+    let declarationOwnedByPackage (templateOf: StableKey -> StableKey option) (package: StableKey) (key: StableKey) =
+        let value = StableKey.value key
+
+        let structural prefix =
+            if value.StartsWith(prefix, StringComparison.Ordinal) then
+                let rest = value.Substring prefix.Length
+                let slash = rest.IndexOf('/')
+                let identity = if slash < 0 then rest else rest.Substring(0, slash)
+
+                StableKey.create (prefix + identity)
+                |> Result.toOption
+                |> Option.bind templateOf
+                |> Option.map (ownedByPackage package)
+            else
+                None
+
+        match structural "buk.structural/type-application/" with
+        | Some owned -> owned
+        | None ->
+            match structural "buk.structural/type-constructor/" with
+            | Some owned -> owned
+            | None -> ownedByPackage package key
+
     let tryParseFixedArrayLength (value: string) =
         let mutable parsed = 0UL
 
@@ -378,6 +405,53 @@ module internal ProjectionIdentity =
 
         StableKey.create $"{StableKey.value templateKey}/application/{ContentHash.value (ContentHash.ofString shape)}"
         |> Result.defaultWith invalidOp
+
+    // A conformance that inherits an interface default binds the member to the default's
+    // application [Self; interface arguments; associated types]. The application key names
+    // those arguments exactly, so the row is reconstructed from the conformance and its
+    // interface instead of travelling with a copy of the default's capsule (decision CP2).
+    // A method-generic default stays a bare template binding and has no row.
+    let inheritedDefaultApplications
+        (interfaces: Map<StableKey, InterfaceContract>)
+        (conformance: ConformanceContract)
+        : GenericFunctionApplication list =
+        match Map.tryFind conformance.InterfaceKey interfaces with
+        | None -> []
+        | Some interface' ->
+            let associated =
+                interface'.AssociatedTypes
+                |> List.map (fun (name, _, _) ->
+                    match conformance.AssociatedItems |> List.tryFind (fst >> (=) name) with
+                    | Some(_, AssociatedTypeContract key) -> Some key
+                    | _ -> None)
+
+            if
+                associated |> List.exists Option.isNone
+                || not interface'.AssociatedConstructors.IsEmpty
+            then
+                []
+            else
+                let arguments =
+                    conformance.TargetTypeKey :: conformance.InterfaceArguments
+                    @ (associated |> List.choose id)
+
+                conformance.MemberBindings
+                |> List.choose (fun binding ->
+                    interface'.Methods
+                    |> List.tryFind (fun method' -> method'.MemberKey = binding.Slot)
+                    |> Option.bind (fun method' ->
+                        match binding.Kind, method'.DefaultImplementation with
+                        | DefaultFulfillment, Some template when
+                            method'.GenericParameters.IsEmpty
+                            && genericFunctionApplicationKey template arguments = binding.Target
+                            ->
+                            Some
+                                { ApplicationKey = binding.Target
+                                  TemplateKey = template
+                                  ArgumentKeys = arguments
+                                  GenerativeDomain = None
+                                  Concrete = conformance.GenericParameters.IsEmpty }
+                        | _ -> None))
 
     let cFunctionPointerTypeKey convention parameters result =
         let convention = if convention = C then "c" else "winapi"

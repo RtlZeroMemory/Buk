@@ -176,13 +176,29 @@ module internal ProjectionBundle =
 
         let declared = declarations |> List.map _.DeclarationKey |> Set.ofList
 
+        let interfaces =
+            declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration shape -> Some(declaration.DeclarationKey, shape)
+                | _ -> None)
+            |> Map.ofList
+
+        // An inherited default of another package has no row in this bundle; its application
+        // key is reconstructed from the conformance (decision CP2).
+        let inherited =
+            conformances
+            |> List.collect (inheritedDefaultApplications interfaces)
+            |> List.map _.ApplicationKey
+            |> Set.ofList
+
         conformances
         |> List.collect _.MemberBindings
         |> List.map _.Target
         |> List.distinct
         |> List.filter (declared.Contains >> not)
         |> List.map (fun target ->
-            if knownApplications.Contains target then
+            if knownApplications.Contains target || inherited.Contains target then
                 Ok(Some target)
             else
                 declarations
@@ -241,6 +257,7 @@ module internal ProjectionBundle =
                      |> Set.ofList)
                  |> Result.bind (fun applications ->
                      verifySemanticIndex
+                         input.Package
                          (fun hash ->
                              input.Relations
                              |> List.tryFind (fun relation -> relation.Hash = hash)
@@ -695,6 +712,7 @@ module internal ProjectionBundle =
                                              |> Result.bind decodeDeclarations)
                                             |> Result.bind (fun representations ->
                                                 verifySemanticIndex
+                                                    parsed.Manifest.Package
                                                     (fun hash ->
                                                         let name = $"relations/{ContentHash.value hash}"
 

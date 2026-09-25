@@ -28,17 +28,28 @@ module internal CapsuleChains =
           Source = source
           Dependencies = dependencies }
 
-    let manifestDependencies (names: string list) =
+    // A dependency named `Std.*` is the repository's lib/ package; any other name is a
+    // chain library beside the consumer.
+    let dependencyEntry root (directory: string) (name: string) =
+        let target =
+            if name.StartsWith("Std.") then
+                Path.Combine(Helpers.repositoryRoot System.AppContext.BaseDirectory, "lib", name)
+            else
+                Path.Combine(root, name)
+
+        let path = Path.GetRelativePath(directory, target).Replace('\\', '/')
+        $"{name.ToLowerInvariant().Replace('.', '_')} = {{ path = \"{path}\" }}\n"
+
+    let manifestDependencies root directory (names: string list) =
         if names.IsEmpty then
             ""
         else
             "\n[dependencies]\n"
-            + (names
-               |> List.map (fun name -> $"{name} = {{ path = \"../{name}\" }}\n")
-               |> String.concat "")
+            + (names |> List.map (dependencyEntry root directory) |> String.concat "")
 
-    // Writes the libraries next to a fresh consumer package and builds it.
-    let build (libraries: ChainLibrary list) (consumer: string) (consumerDependencies: string list) =
+    // Writes the libraries next to a fresh consumer package, grants the Std packages the graph
+    // requests and builds it.
+    let build (libraries: ChainLibrary list) (consumer: string) (consumerDependencies: string list) grants =
         let root = Helpers.tempSourcePackage consumer
 
         for library in libraries do
@@ -49,18 +60,14 @@ module internal CapsuleChains =
             File.WriteAllText(
                 Path.Combine(directory, "buk.toml"),
                 $"[package]\nname = \"{library.Name}\"\nkind = \"library\"\nroot = \"src\"\n"
-                + manifestDependencies library.Dependencies
+                + manifestDependencies root directory library.Dependencies
             )
 
         let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, manifestDependencies root root consumerDependencies)
 
-        File.AppendAllText(
-            manifest,
-            "\n[dependencies]\n"
-            + (consumerDependencies
-               |> List.map (fun name -> $"{name} = {{ path = \"{name}\" }}\n")
-               |> String.concat "")
-        )
+        if not (List.isEmpty grants) then
+            Service.grantResolvedAuthority manifest grants |> Helpers.get |> ignore
 
         let output = Path.Combine(root, "out")
         root, output, Service.build manifest output
@@ -75,27 +82,23 @@ module internal CapsuleChains =
         File.Delete consumerPath
         Assert.False(File.Exists consumerPath)
 
-    // Compiles the consumer against every library bundle with only the names it imports.
-    let sourceFree output (libraries: ChainLibrary list) (imports: (string * string list) list) (consumer: string) =
+    // Compiles the consumer against the named published bundles, each with only the names the
+    // consumer imports from it.
+    let sourceFree output (bundles: (string * string list) list) (consumer: string) =
         Service.compilePublishedSourceFree
             (Target.admittedHost () |> Helpers.get)
             (SourceFileId.create 1)
             (Encoding.UTF8.GetBytes consumer)
-            [ for library in libraries ->
-                  StableKey.create library.Name |> Helpers.get,
-                  Path.Combine(output, library.Name + ".bki"),
-                  imports
-                  |> List.tryFind (fst >> (=) library.Name)
-                  |> Option.map snd
-                  |> Option.defaultValue [] ]
+            [ for package, names in bundles ->
+                  StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names ]
 
     // The shape builds and exits 42 on the source path, then again with every source deleted.
-    let assertBothPaths libraries consumer consumerDependencies imports =
-        let root, output, built = build libraries consumer consumerDependencies
+    let assertBothPathsWith libraries consumer consumerDependencies grants bundles =
+        let root, output, built = build libraries consumer consumerDependencies grants
         let artifact = built |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         deleteSources root libraries
-        let compiled = sourceFree output libraries imports consumer |> Helpers.get
+        let compiled = sourceFree output bundles consumer |> Helpers.get
 
         let executable =
             NativeSupport.linkPublishedConsumer
@@ -106,6 +109,9 @@ module internal CapsuleChains =
 
         Assert.Equal(42, Helpers.run executable)
         root, output
+
+    let assertBothPaths libraries consumer consumerDependencies bundles =
+        assertBothPathsWith libraries consumer consumerDependencies [] bundles
 
 [<Trait("Slice", "native")>]
 type CapsuleDispatchTests() =
@@ -129,7 +135,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-mem" ] [ "cpd-mem", [ "Render2" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-mem" ] [ "cpd-kern", []; "cpd-mem", [ "Render2" ] ]
         |> ignore
 
     // HIR022 before CP1: the intermediate library's members dispatch the
@@ -211,7 +217,11 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Mid.{Run}; export func Main(): i32 { return Run(); }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-dshape"; "cpd-dmid" ] [ "cpd-dmid", [ "Run" ] ]
+        CapsuleChains.assertBothPaths
+            libraries
+            consumer
+            [ "cpd-dshape"; "cpd-dmid" ]
+            [ "cpd-dshape", []; "cpd-dmid", [ "Run" ] ]
         |> ignore
 
         // The same default inherited by the consumer's own type.
@@ -223,4 +233,26 @@ type CapsuleDispatchTests() =
             direct
             [ "cpd-dshape" ]
             [ "cpd-dshape", [ "Score" ] ]
+        |> ignore
+
+    // A library conforms its own type to an imported generic-method interface.
+    // Consumers of the type build without importing that interface (HIR023
+    // before CP1), on the source and source-free paths.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``consumers of a library conformance to an imported generic method interface need no interface import``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "cpd-cflib"
+                  [ "Std.Kernel" ]
+                  "module CfLib; import Std.Kernel.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, \"name\"); } }" ]
+
+        let consumer =
+            "module Main; import CfLib.{Name}; export func Main(): i32 { let n = Name { Value: 1 }; return 41 + n.Value; }"
+
+        CapsuleChains.assertBothPathsWith
+            libraries
+            consumer
+            [ "cpd-cflib"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "Buk.Std.Kernel", []; "cpd-cflib", [ "Name" ] ]
         |> ignore

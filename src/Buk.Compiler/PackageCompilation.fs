@@ -734,8 +734,18 @@ module internal PackageCompilation =
         let tree =
             work.Queries.Measure("import-parse", fun () -> Parser.parsePackage snapshot.Sources)
 
-        let exported =
+        // Only direct dependencies serve import paths; the transitive ones are loaded for the
+        // capsules they own and contribute no required declaration.
+        let isDirect (library: WorkspaceSnapshot) =
+            snapshot.Dependencies
+            |> List.exists (fun (_, dependency) -> dependency.ManifestPath = library.ManifestPath)
+
+        let directDependencies =
             dependencies
+            |> List.filter (fun ((library: WorkspaceSnapshot), _) -> isDirect library)
+
+        let exported =
+            directDependencies
             |> List.collect (fun ((library: WorkspaceSnapshot), dependency) ->
                 let prefix = library.Manifest.Name + "/"
 
@@ -764,7 +774,7 @@ module internal PackageCompilation =
         // A dependency module without exports is still a module: an import of it that no other
         // module claims is served by that dependency, which reports what it does not export.
         let unexported =
-            dependencies
+            directDependencies
             |> List.collect (fun ((library: WorkspaceSnapshot), _) ->
                 work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources)
                 |> _.Modules
@@ -851,7 +861,10 @@ module internal PackageCompilation =
         | [] ->
             dependencies
             |> List.map (fun (library, dependency) ->
-                importedDeclarations work root snapshot owners library dependency
+                (if isDirect library then
+                     importedDeclarations work root snapshot owners library dependency
+                 else
+                     Ok [])
                 |> Result.map (fun required ->
                     let authenticatedKeys = canonicalTypeKeys library
 
@@ -1037,10 +1050,40 @@ module internal PackageCompilation =
                     StringComparer.Ordinal
             )
 
-        // Allocate each dependency after the preceding one in a single context.
-        // Rebase every catalog onto the final allocation frontier so later imports
-        // cannot allocate IDs that another direct dependency already owns.
-        let loadDirectDependencies dependencies =
+        // A package loads its direct dependencies and, after them, every transitive one: a
+        // capsule is shared by its owner (decision CP2), so a direct dependency's capsule may
+        // reference a capsule only its own dependency publishes. Transitive dependencies
+        // serve no import path. Allocate each dependency after the preceding one in a single
+        // context. Rebase every catalog onto the final allocation frontier so later imports
+        // cannot allocate IDs that another dependency already owns.
+        let loadDependencyClosure (dependencies: (string * WorkspaceSnapshot) list) =
+            let seen =
+                HashSet<string>(
+                    if OperatingSystem.IsWindows() then
+                        StringComparer.OrdinalIgnoreCase
+                    else
+                        StringComparer.Ordinal
+                )
+
+            let closure = ResizeArray<string * WorkspaceSnapshot>()
+
+            for alias, snapshot in dependencies do
+                if seen.Add snapshot.ManifestPath then
+                    closure.Add((alias, snapshot))
+
+            let pending = Queue<WorkspaceSnapshot>(dependencies |> List.map snd)
+
+            while pending.Count > 0 do
+                let current = pending.Dequeue()
+
+                for alias, dependency in current.Dependencies do
+                    if seen.Add dependency.ManifestPath then
+                        closure.Add((alias, dependency))
+
+                    pending.Enqueue dependency
+
+            let dependencies = closure |> Seq.toList
+
             let rec load context values remaining =
                 match remaining with
                 | [] ->
@@ -1072,7 +1115,7 @@ module internal PackageCompilation =
         // Dependencies materialize first because a library's memo key contains their keys.
         // The memo either replays a retained compilation or runs the ordinary leaf/dependent
         // compiler once; either way this build writes its own staged copies, and consumers
-        // admit them through loadDirectDependencies exactly as before.
+        // admit them through loadDependencyClosure.
         let rec compileDependency (snapshot: WorkspaceSnapshot) =
             work.Cancellation.ThrowIfCancellationRequested()
 
@@ -1114,7 +1157,7 @@ module internal PackageCompilation =
                             match snapshot.Dependencies with
                             | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
                             | dependencies ->
-                                loadDirectDependencies dependencies
+                                loadDependencyClosure dependencies
                                 |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
 
                         product |> Result.mapError attribute
@@ -1160,7 +1203,7 @@ module internal PackageCompilation =
             work.Queries.Evaluate(
                 QueryKey.create $"LibraryImports:{root.ManifestPath}:{ContentHash.value root.Identity}",
                 work.Cancellation,
-                (fun () -> loadDirectDependencies dependencies),
+                (fun () -> loadDependencyClosure dependencies),
                 (fun _ -> root.Identity)
             )
             |> CompilerFailure.ofQueryResult

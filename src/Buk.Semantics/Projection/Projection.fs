@@ -186,6 +186,23 @@ module Projection =
     let codeSymbol = ProjectionIdentity.codeSymbol
     let genericFunctionApplicationKey = ProjectionIdentity.genericFunctionApplicationKey
     let ownedByPackage = ProjectionIdentity.ownedByPackage
+    let declarationOwnedByPackage = ProjectionIdentity.declarationOwnedByPackage
+
+    // The inherited-default application rows of these conformances, reconstructed from the
+    // interfaces among `declarations` (decision CP2).
+    let inheritedDefaultApplications (declarations: DeclarationContract list) (conformances: ConformanceContract list) =
+        let interfaces =
+            declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration shape -> Some(declaration.DeclarationKey, shape)
+                | _ -> None)
+            |> Map.ofList
+
+        conformances
+        |> List.collect (ProjectionIdentity.inheritedDefaultApplications interfaces)
+        |> List.distinctBy _.ApplicationKey
+
     let realizedFixedArrayKeys = ProjectionTypeIndex.realizedFixedArrayKeys
     let tryPublicAbiTypeKeys = ProjectionTypeIndex.tryPublicAbiTypeKeys
     let publicAbiTypeKeys = ProjectionTypeIndex.publicAbiTypeKeys

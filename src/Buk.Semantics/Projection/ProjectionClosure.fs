@@ -145,25 +145,6 @@ module internal ProjectionClosure =
                 |> List.map (fun template -> template.Function.FunctionId)
                 |> Set.ofList
 
-            // Directory inherits Iterator.Map. The default stays an imported
-            // generic; its local application must still enter a consumer capsule
-            // so BKI201 can name the binding.
-            let importedConformanceTemplateIds =
-                boundModule.FunctionApplications
-                |> List.choose (fun application ->
-                    if templatesById.ContainsKey application.TemplateFunctionId then
-                        None
-                    elif
-                        boundModule.Conformances
-                        |> List.exists (fun conformance ->
-                            conformance.MethodBindings
-                            |> List.exists (fun binding -> binding.Target = application.FunctionId))
-                    then
-                        Some application.TemplateFunctionId
-                    else
-                        None)
-                |> Set.ofList
-
             let nativeThreadRuntimeClosure =
                 importedFunctions
                 |> List.choose (fun function' ->
@@ -258,33 +239,6 @@ module internal ProjectionClosure =
                     capsule))
             |> collect
             |> Result.bind (fun _ ->
-                for templateId in importedConformanceTemplateIds do
-                    match Map.tryFind templateId functionKeys with
-                    | None -> ()
-                    | Some templateKey ->
-                        match
-                            externalGenerics
-                            |> List.tryFind (fun capsule -> capsule.DefinitionKey = templateKey)
-                        with
-                        | None -> ()
-                        | Some external ->
-                            let localApplications =
-                                boundModule.FunctionApplications
-                                |> List.filter (fun application -> application.TemplateFunctionId = templateId)
-                                |> List.choose (fun application ->
-                                    Map.tryFind application.FunctionId applicationContracts)
-
-                            genericCapsules <-
-                                Map.add
-                                    templateId
-                                    (rehashGenericCapsule
-                                        { external with
-                                            Cohort = cohort
-                                            Applications =
-                                                external.Applications @ localApplications
-                                                |> List.distinctBy _.ApplicationKey })
-                                    genericCapsules
-
                 typeDefinitions
                 |> List.map typeDeclaration
                 |> collect
@@ -1491,6 +1445,17 @@ module internal ProjectionClosure =
                                             | _ -> None)
                                         |> Set.ofList
 
+                                    let availableTemplates =
+                                        availableTypeApplications
+                                        |> List.map (fun application ->
+                                            application.TypeKey, application.TemplateKey)
+                                        |> Map.ofList
+
+                                    let ownedDeclaration =
+                                        declarationOwnedByPackage
+                                            (fun key -> Map.tryFind key availableTemplates)
+                                            package
+
                                     let localDefinitionsByParameter =
                                         genericCapsules
                                         |> Map.values
@@ -1638,16 +1603,49 @@ module internal ProjectionClosure =
                                                 conformance.ConformanceKey, conformance)
                                             |> Map.ofList
 
-                                        let finiteConformancesByInterface =
+                                        // Private conformances of this package that a capsule may
+                                        // have to carry, indexed by the interface and by the target
+                                        // (and the target's template) that must both be reached.
+                                        let admissibleConformances =
                                             conformances
                                             |> List.filter (fun conformance ->
-                                                not (
+                                                ownedByPackage package conformance.ConformanceKey
+                                                && not (
+                                                    publicConformanceKeys.Contains conformance.ConformanceKey
+                                                )
+                                                && not (
                                                     generativeDomainDependents.Contains
                                                         conformance.TargetTypeKey
                                                 )
                                                 && (conformance.InterfaceArguments
                                                     |> List.forall (generativeDomainDependents.Contains >> not)))
-                                            |> List.groupBy _.InterfaceKey
+                                            |> List.map (fun conformance ->
+                                                let targets =
+                                                    conformance.TargetTypeKey
+                                                    :: (Map.tryFind
+                                                            conformance.TargetTypeKey
+                                                            availableTypeApplicationsByKey
+                                                        |> Option.map _.TemplateKey
+                                                        |> Option.toList)
+
+                                                conformance, targets)
+
+                                        let signatureBounds =
+                                            capsule.Definitions
+                                            |> List.filter (fun definition ->
+                                                definition.DefinitionKey = capsule.DefinitionKey)
+                                            |> List.collect _.Constraints
+                                            |> List.map _.InterfaceKey
+                                            |> Set.ofList
+
+                                        let admissibleConformancesByKey =
+                                            admissibleConformances
+                                            |> List.collect (fun (conformance, targets) ->
+                                                (conformance.InterfaceKey :: targets)
+                                                |> List.distinct
+                                                |> List.map (fun key -> key, (conformance, targets)))
+                                            |> List.groupBy fst
+                                            |> List.map (fun (key, entries) -> key, entries |> List.map snd)
                                             |> Map.ofList
 
                                         let ownerKeys =
@@ -1730,26 +1728,26 @@ module internal ProjectionClosure =
 
                                             Map.tryFind key conformancesByKey |> Option.iter includeConformance
 
-                                            // An interface reached by the closure brings the finite
-                                            // conformances a consumer cannot resolve through a public
-                                            // table. Private ones are admitted whenever their interface
-                                            // is reached, because a generic body bounded by a private
-                                            // interface may be instantiated with any of them; imported
-                                            // ones because a consumer still resolves dispatch through its
-                                            // own import scope. Both are deliberately over-inclusive;
-                                            // CAPSULE-PRIVATE-DISPATCH-001 owns that residual. A public
-                                            // conformance of this bundle is resolved through the bundle's
-                                            // own conformance table; copying it (and so every member body
-                                            // of the interface) into each capsule made capsules grow with
-                                            // the conformance count.
-                                            Map.tryFind key finiteConformancesByInterface
+                                            // A private conformance is carried when the closure reaches
+                                            // both its interface and its target: only then can an
+                                            // instantiation inside the closure dispatch on it. A bound of
+                                            // the capsule's own signature lets the consumer instantiate
+                                            // it with any conformance of that interface, so those are
+                                            // carried when the interface is reached. A public
+                                            // conformance of this bundle is resolved through the
+                                            // bundle's conformance table and another package's
+                                            // conformance through its owner's (decision CP1), so
+                                            // neither is copied, and a member capsule does not grow
+                                            // with its sibling conformances.
+                                            Map.tryFind key admissibleConformancesByKey
                                             |> Option.iter (
-                                                List.filter (fun conformance ->
-                                                    not (
-                                                        publicConformanceKeys.Contains
-                                                            conformance.ConformanceKey
-                                                    ))
-                                                >> List.iter includeConformance
+                                                List.iter (fun (conformance, targets) ->
+                                                    if
+                                                        references.Contains conformance.InterfaceKey
+                                                        && (signatureBounds.Contains conformance.InterfaceKey
+                                                            || targets |> List.exists references.Contains)
+                                                    then
+                                                        addReference conformance.ConformanceKey)
                                             )
 
                                         let privateDeclarations =
@@ -1780,7 +1778,10 @@ module internal ProjectionClosure =
 
                                             closureDeclarations
                                             |> List.map (fun declaration ->
-                                                if
+                                                if not (ownedDeclaration declaration.DeclarationKey) then
+                                                    { declaration with
+                                                        GenericCapsule = None }
+                                                elif
                                                     retainedDefinitionContractKeys.Contains
                                                         declaration.DeclarationKey
                                                 then
@@ -1847,11 +1848,11 @@ module internal ProjectionClosure =
                                                 && not (publicFixedArrayKeys.Contains array.TypeKey))
 
                                         let privateConformances =
-                                            ((externalGenerics |> List.collect _.PrivateConformances)
-                                             @ conformances)
+                                            conformances
                                             |> List.distinctBy _.ConformanceKey
                                             |> List.filter (fun conformance ->
-                                                references.Contains conformance.ConformanceKey
+                                                ownedByPackage package conformance.ConformanceKey
+                                                && references.Contains conformance.ConformanceKey
                                                 && not (
                                                     publicConformanceKeys.Contains conformance.ConformanceKey
                                                 ))
@@ -1899,121 +1900,16 @@ module internal ProjectionClosure =
                                         { value with
                                             Hash = encodeGeneric value |> ContentHash.ofBytes }
 
-                                    let externalCapsulesByDefinition =
-                                        externalGenerics
-                                        |> List.collect (fun capsule ->
-                                            capsule.Definitions
-                                            |> List.map (fun definition -> definition.DefinitionKey, capsule))
-                                        |> Map.ofList
-
-                                    let closeExecutable capsule =
-                                        let definitions = Dictionary<StableKey, GenericDefinition>()
-
-                                        let applications = Dictionary<StableKey, GenericFunctionApplication>()
-
-                                        let privateClosure = HashSet<StableKey>(capsule.PrivateClosure)
-
-                                        let privateDeclarations = Dictionary<StableKey, DeclarationContract>()
-
-                                        let privateTypeApplications =
-                                            Dictionary<StableKey, TypeApplicationContract>()
-
-                                        let privateFixedArrays = Dictionary<StableKey, FixedArrayContract>()
-
-                                        let privateConformances = Dictionary<StableKey, ConformanceContract>()
-
-                                        let pending = Queue<GenericFunctionApplication>()
-
-                                        capsule.Definitions
-                                        |> List.iter (fun definition ->
-                                            definitions[definition.DefinitionKey] <- definition)
-
-                                        capsule.Applications
-                                        |> List.iter (fun application ->
-                                            applications[application.ApplicationKey] <- application
-
-                                            pending.Enqueue application)
-
-                                        capsule.PrivateDeclarations
-                                        |> List.iter (fun value ->
-                                            privateDeclarations[value.DeclarationKey] <- value)
-
-                                        capsule.PrivateTypeApplications
-                                        |> List.iter (fun value ->
-                                            privateTypeApplications[value.TypeKey] <- value)
-
-                                        capsule.PrivateFixedArrays
-                                        |> List.iter (fun value -> privateFixedArrays[value.TypeKey] <- value)
-
-                                        capsule.PrivateConformances
-                                        |> List.iter (fun value ->
-                                            privateConformances[value.ConformanceKey] <- value)
-
-                                        while pending.Count > 0 do
-                                            let application = pending.Dequeue()
-
-                                            match
-                                                Map.tryFind application.TemplateKey externalCapsulesByDefinition
-                                            with
-                                            | Some external ->
-                                                external.PrivateClosure
-                                                |> List.iter (privateClosure.Add >> ignore)
-
-                                                external.PrivateDeclarations
-                                                |> List.iter (fun value ->
-                                                    privateDeclarations[value.DeclarationKey] <- value)
-
-                                                external.PrivateTypeApplications
-                                                |> List.iter (fun value ->
-                                                    privateTypeApplications[value.TypeKey] <- value)
-
-                                                external.PrivateFixedArrays
-                                                |> List.iter (fun value ->
-                                                    privateFixedArrays[value.TypeKey] <- value)
-
-                                                external.PrivateConformances
-                                                |> List.iter (fun value ->
-                                                    privateConformances[value.ConformanceKey] <- value)
-
-                                                external.Definitions
-                                                |> List.iter (fun definition ->
-                                                    definitions.TryAdd(definition.DefinitionKey, definition)
-                                                    |> ignore)
-
-                                                external.Applications
-                                                |> List.iter (fun nested ->
-                                                    if not (applications.ContainsKey nested.ApplicationKey) then
-                                                        applications[nested.ApplicationKey] <- nested
-
-                                                        pending.Enqueue nested)
-                                            | _ -> ()
-
-                                        { capsule with
-                                            Definitions = definitions.Values |> Seq.toList
-                                            Applications = applications.Values |> Seq.toList
-                                            PrivateClosure = privateClosure |> Seq.toList
-                                            PrivateDeclarations = privateDeclarations.Values |> Seq.toList
-                                            PrivateTypeApplications =
-                                                privateTypeApplications.Values |> Seq.toList
-                                            PrivateFixedArrays = privateFixedArrays.Values |> Seq.toList
-                                            PrivateConformances = privateConformances.Values |> Seq.toList }
-
                                     let generics =
                                         genericCapsules
                                         |> Map.toList
                                         |> List.choose (fun (functionId, capsule) ->
-                                            // Directory inherits Iterator.Map/Filter/Collect. The
-                                            // default stays an imported generic, but Collect's
-                                            // executable helpers (CollectIntoList and its List[I.Item]
-                                            // applications) live in Kernel private collections.
-                                            // closeExecutable copies those identities before the
-                                            // consumer closure is rebuilt; stripping them first
-                                            // makes isType fail and reports BKI229.
-                                            if
-                                                importedConformanceTemplateIds.Contains functionId
-                                                || publicGenericRoots.Contains functionId
-                                            then
-                                                Some(closeExecutable capsule |> closeCapsule)
+                                            // A capsule closes over this package's definitions only.
+                                            // An application of another package's generic stays an
+                                            // application; its capsule is shared by its owner
+                                            // (decision CP2) and never copied here.
+                                            if publicGenericRoots.Contains functionId then
+                                                Some(closeCapsule capsule)
                                             else
                                                 None)
 
@@ -2092,10 +1988,16 @@ module internal ProjectionClosure =
                                                         | _ -> None
                                                     | _ -> None)
 
+                                            // A capsule belongs to the package that declares it
+                                            // (decision CP2): a republished declaration of another
+                                            // package never names a capsule.
                                             match capsule with
                                             | Some hash ->
                                                 { declaration with
                                                     GenericCapsule = Some hash }
+                                            | None when not (ownedDeclaration declaration.DeclarationKey) ->
+                                                { declaration with
+                                                    GenericCapsule = None }
                                             | None -> declaration)
 
                                     let opaqueRepresentations =
@@ -2113,37 +2015,6 @@ module internal ProjectionClosure =
                                                 { declaration with
                                                     Shape = TypeDeclaration { shape with Fields = [] } }
                                             | _ -> declaration)
-
-                                    let requiredGenericCapsules = HashSet<ContentHash>()
-
-                                    let requireCapsules declarations =
-                                        declarations
-                                        |> List.choose _.GenericCapsule
-                                        |> List.iter (requiredGenericCapsules.Add >> ignore)
-
-                                    requireCapsules publicDeclarations
-
-                                    generics |> List.collect _.PrivateDeclarations |> requireCapsules
-
-                                    let mutable closureChanged = true
-
-                                    while closureChanged do
-                                        closureChanged <- false
-
-                                        externalGenerics
-                                        |> List.filter (fun capsule ->
-                                            requiredGenericCapsules.Contains capsule.Hash)
-                                        |> List.collect _.PrivateDeclarations
-                                        |> List.choose _.GenericCapsule
-                                        |> List.iter (fun hash ->
-                                            closureChanged <- requiredGenericCapsules.Add hash || closureChanged)
-
-                                    let generics =
-                                        generics
-                                        @ (externalGenerics
-                                           |> List.filter (fun capsule ->
-                                               requiredGenericCapsules.Contains capsule.Hash))
-                                        |> List.distinctBy _.Hash
 
                                     match projectionProblem with
                                     | Some problem -> Error problem

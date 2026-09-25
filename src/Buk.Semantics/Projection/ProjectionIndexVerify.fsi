@@ -114,6 +114,7 @@ module internal ProjectionIndexVerify =
         Map<StableKey, TypeApplicationContract> -> StableKey -> StableKey -> (StableKey * StableKey) list option
 
     val verifySemanticIndex:
+        StableKey ->
         (ContentHash -> Result<RelationSummary, BkiError>) ->
         (ContentHash -> bool) ->
         (ContentHash -> bool) ->

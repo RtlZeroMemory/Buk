@@ -81,7 +81,7 @@ module internal NativeBuild =
                 let work =
                     compilationWorkMeasured session.Cancellation session.Queries.Limits measure
 
-                let compiled, loadDirectDependencies, compileDependency =
+                let compiled, loadDependencyClosure, compileDependency =
                     libraryCompiler libraries work session.Snapshot staging
 
                 let compiledDependencies =
@@ -97,7 +97,7 @@ module internal NativeBuild =
                     )
 
                 compiledDependencies
-                |> Result.bind (fun () -> loadDirectDependencies session.Snapshot.Dependencies)
+                |> Result.bind (fun () -> loadDependencyClosure session.Snapshot.Dependencies)
                 |> Result.bind (sourceFreeImports work session.Snapshot session.Snapshot)
                 |> Result.bind (fun imports ->
                     querySourceFree work (fun () ->

@@ -1312,6 +1312,7 @@ module internal ProjectionIndexVerify =
         | _ -> None
 
     let private verifySemanticIndexCore
+        (owner: StableKey)
         resolveRelation
         hasRelation
         hasGeneric
@@ -1382,6 +1383,19 @@ module internal ProjectionIndexVerify =
                      | _ -> None)
                  |> Set.ofList)
                 applicationKeys
+
+        let owned key =
+            declarationOwnedByPackage
+                (fun application -> Map.tryFind application applicationsByKey |> Option.map _.TemplateKey)
+                owner
+                key
+
+        let foreignConformanceMember key =
+            let value = StableKey.value key
+
+            not (owned key)
+            && value.Contains("/conformance/", StringComparison.Ordinal)
+            && value.Contains("/member/", StringComparison.Ordinal)
 
         let memberOwnerKeys =
             Set.unionMany
@@ -2569,6 +2583,18 @@ module internal ProjectionIndexVerify =
                     Some "invalid callable contract"
                 elif declaration.GenericCapsule.IsSome && declaration.CodeSymbol.IsSome then
                     Some "generic callable has a native symbol"
+                // A capsule belongs to the package that declares it (decision CP2). A
+                // republished generic of another package names neither a capsule nor a
+                // symbol; its owner's bundle publishes the capsule.
+                elif declaration.GenericCapsule.IsSome && not (owned declaration.DeclarationKey) then
+                    Some "BKI243 generic capsule is not declared by this package"
+                elif
+                    declaration.GenericCapsule.IsNone
+                    && declaration.CodeSymbol.IsNone
+                    && not function'.GenericParameters.IsEmpty
+                    && not (owned declaration.DeclarationKey)
+                then
+                    None
                 elif
                     declaration.GenericCapsule.IsNone
                     && not (
@@ -2813,10 +2839,13 @@ module internal ProjectionIndexVerify =
                     Some "structural type is projected under a package module"
                 elif
                     match declaration.Shape with
+                    // A republished member of another package's conformance keeps its
+                    // owner in that package's bundle (decision CP2).
                     | FunctionDeclaration _ when
                         (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
                         ->
                         tryExactProjectedOwner memberOwnerKeys declaration |> Option.isNone
+                        && not (foreignConformanceMember declaration.DeclarationKey)
                     | _ -> false
                 then
                     Some "function member identity does not match its exact owner and name"
@@ -3438,6 +3467,7 @@ module internal ProjectionIndexVerify =
         | None -> Ok()
 
     let verifySemanticIndex
+        (owner: StableKey)
         (resolveRelation: ContentHash -> Result<RelationSummary, BkiError>)
         hasRelation
         hasGeneric
@@ -3451,6 +3481,7 @@ module internal ProjectionIndexVerify =
         scalarDeclarationBudget declarations
         |> Result.bind (fun () ->
             verifySemanticIndexCore
+                owner
                 resolveRelation
                 hasRelation
                 hasGeneric

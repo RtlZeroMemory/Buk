@@ -309,14 +309,13 @@ module internal SourceFreeDependencies =
             | None -> Ok()
 
     let combineSourceFreeCompilations (compilations: SourceFreeCompilation list) =
-        let canonical key values =
+        let canonicalWith key (select: 'a list -> 'a option) values =
             values
             |> List.groupBy key
             |> List.map (fun (_, copies) ->
-                if copies |> List.forall ((=) copies.Head) then
-                    Ok copies.Head
-                else
-                    Error(VerificationFailed "BKI217 dependencies disagree on a shared semantic identity"))
+                match select copies with
+                | Some value -> Ok value
+                | None -> Error(VerificationFailed "BKI217 dependencies disagree on a shared semantic identity"))
             |> List.fold
                 (fun state value ->
                     state
@@ -324,7 +323,39 @@ module internal SourceFreeDependencies =
                 (Ok [])
             |> Result.map (List.sortBy key)
 
-        canonical (fun (value: DeclarationContract) -> value.DeclarationKey) (compilations |> List.collect _.Contracts)
+        let canonical key values =
+            canonicalWith
+                key
+                (fun copies ->
+                    if copies |> List.forall ((=) copies.Head) then
+                        Some copies.Head
+                    else
+                        None)
+                values
+
+        // A republished declaration of another package carries no capsule (decision CP2); the
+        // owner's copy names it. Copies agree on everything else, and at most one capsule.
+        let canonicalDeclarations values =
+            canonicalWith
+                (fun (value: DeclarationContract) -> value.DeclarationKey)
+                (fun (copies: DeclarationContract list) ->
+                    let capsules = copies |> List.choose _.GenericCapsule |> List.distinct
+
+                    let shapes =
+                        copies
+                        |> List.map (fun copy -> { copy with GenericCapsule = None })
+                        |> List.distinct
+
+                    match shapes, capsules with
+                    | [ shape ], [] -> Some shape
+                    | [ shape ], [ capsule ] ->
+                        Some
+                            { shape with
+                                GenericCapsule = Some capsule }
+                    | _ -> None)
+                values
+
+        canonicalDeclarations (compilations |> List.collect _.Contracts)
         |> Result.bind (fun contracts ->
             canonical
                 (fun (value: TypeApplicationContract) -> value.TypeKey)
@@ -361,10 +392,10 @@ module internal SourceFreeDependencies =
                                                     value.TemplateKey, value.ArgumentKeys)
                                                 applications
                                             |> Result.bind (fun _ ->
-                                                canonical
-                                                    (fun (value: DeclarationContract) -> value.DeclarationKey)
-                                                    (contracts
-                                                     @ (generics |> List.collect _.PrivateDeclarations))
+                                                canonicalDeclarations (
+                                                    contracts
+                                                    @ (generics |> List.collect _.PrivateDeclarations)
+                                                )
                                                 |> Result.bind (fun allContracts ->
                                                     canonical
                                                         (fun (value: TypeApplicationContract) ->
@@ -409,7 +440,12 @@ module internal SourceFreeDependencies =
                                                                                 allConformances
                                                                                 relations
                                                                                 generics
-                                                                                applications)
+                                                                                (applications
+                                                                                 @ Projection.inheritedDefaultApplications
+                                                                                     allContracts
+                                                                                     allConformances
+                                                                                 |> List.distinctBy
+                                                                                     _.ApplicationKey))
                                                                             |> Result.map (fun () ->
                                                                                 { Contracts = contracts
                                                                                   TypeApplications =
@@ -439,6 +475,15 @@ module internal SourceFreeDependencies =
     // Every identity a selected dependency closure names: its contracts, its conformances and
     // everything its capsules reach (definitions, bodies, applications and private closure).
     let compilationReach (compilation: SourceFreeCompilation) =
+        let applicationTemplate (key: StableKey) =
+            let value = StableKey.value key
+            let index = value.IndexOf("/application/", StringComparison.Ordinal)
+
+            if index > 0 then
+                StableKey.create (value.Substring(0, index)) |> Result.toOption
+            else
+                None
+
         let rec nodeKeys nodes =
             nodes
             |> List.collect (fun node -> node.NodeTypeKey :: node.Keys @ nodeKeys node.Children)
@@ -450,7 +495,8 @@ module internal SourceFreeDependencies =
               yield! conformance.InterfaceArguments
               for binding in conformance.MemberBindings do
                   yield binding.Slot
-                  yield binding.Target ]
+                  yield binding.Target
+                  yield! applicationTemplate binding.Target |> Option.toList ]
 
         [ for contract in compilation.Contracts do
               yield contract.DeclarationKey
@@ -523,6 +569,13 @@ module internal SourceFreeDependencies =
     let private selectSourceFree (reached: Set<StableKey>) requiredDeclarations dependency =
         let package = Projection.package dependency.Bundle
 
+        let templates =
+            Projection.typeApplications dependency.Bundle
+            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
+            |> Map.ofList
+
+        let templateOf key = Map.tryFind key templates
+
         let requiredDeclarations =
             let explicit = Set.ofList requiredDeclarations
 
@@ -530,7 +583,7 @@ module internal SourceFreeDependencies =
                 reached
                 |> Set.filter (fun key ->
                     not (explicit.Contains key)
-                    && Projection.ownedByPackage package key
+                    && Projection.declarationOwnedByPackage templateOf package key
                     && ImportedTypeCatalog.contains key dependency.Catalog
                     && (Projection.findDeclaration key dependency.Bundle
                         |> Option.exists _.GenericCapsule.IsSome))
@@ -875,7 +928,9 @@ module internal SourceFreeDependencies =
                                      |> List.collect _.Definitions
                                      |> List.map (fun definition -> definition.DefinitionKey, definition)
                                      |> Map.ofList)
-                                    (generics |> List.collect _.Applications |> List.distinct)
+                                    ((generics |> List.collect _.Applications)
+                                     @ Projection.inheritedDefaultApplications contracts conformances
+                                     |> List.distinct)
                                     conformances
                                     conformance
                                 |> function

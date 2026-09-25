@@ -1499,6 +1499,7 @@ module internal ProjectionGenericVerify =
 
         let privateIndex =
             verifySemanticIndex
+                package
                 resolveRelation
                 (fun relation ->
                     match resolveRelation relation with

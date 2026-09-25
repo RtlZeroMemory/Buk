@@ -317,9 +317,14 @@ module ImportedDeclarations =
                 catalog.LocalDeclarations <-
                     Map.add definition.DefinitionKey (RehydratedFunction(functionId, bodyId)) catalog.LocalDeclarations
 
+        // Inherited defaults of another package travel as reconstructed rows (decision CP2).
         let genericApplications =
-            compilation.Generics
-            |> List.collect _.Applications
+            (compilation.Generics |> List.collect _.Applications)
+            @ Projection.inheritedDefaultApplications
+                (compilation.Contracts
+                 @ (compilation.Generics |> List.collect _.PrivateDeclarations))
+                (compilation.Conformances
+                 @ (compilation.Generics |> List.collect _.PrivateConformances))
             |> List.distinctBy _.ApplicationKey
 
         let applicationIds =
