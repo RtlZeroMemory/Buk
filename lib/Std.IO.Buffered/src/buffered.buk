@@ -195,7 +195,12 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
                     return .Some(self.Value.Bytes.AsSpan()[range.Start..range.End]);
                 }
             }
-            if self.Value.Ended { return .None; }
+            if self.Value.Ended
+            {
+                // Not fused: the next call asks the input again.
+                self.Value.Ended = false;
+                return .None;
+            }
             if not PrepareSpace(change self.Value)
             {
                 Discard(change self.Value);

@@ -16,7 +16,8 @@ import Std.Platform.{ConsoleError, Output};
 union ScriptError { Broken }
 
 // Serves Source in reads of at most Step bytes. The read that would start at
-// FailAt fails once instead.
+// FailAt fails once instead, and the one that would start at EndAt reports end
+// of input once before the rest is served.
 struct Script
 {
     Source: Span[u8];
@@ -24,6 +25,8 @@ struct Script
     Step: usize;
     FailAt: usize;
     Failed: bool;
+    EndAt: usize;
+    Ended: bool;
 }
 
 func CopyInto(change buffer: MutableSpan[u8], source: Span[u8])
@@ -49,6 +52,11 @@ conform Script to Reader
             self.Failed = true;
             fail ScriptError.Broken;
         }
+        if self.Offset == self.EndAt and not self.Ended
+        {
+            self.Ended = true;
+            return 0;
+        }
         var count = self.Source.Count() - self.Offset;
         if count > self.Step { count = self.Step; }
         if count > buffer.Count() { count = buffer.Count(); }
@@ -60,7 +68,7 @@ conform Script to Reader
 
 func Chunks(source: Span[u8], step: usize): Script
 {
-    return Script { Source: source, Offset: 0, Step: step, FailAt: source.Count() + 1, Failed: false };
+    return Script { Source: source, Offset: 0, Step: step, FailAt: source.Count() + 1, Failed: false, EndAt: source.Count() + 1, Ended: false };
 }
 
 // Printable ASCII as itself, every other byte as <hex>.

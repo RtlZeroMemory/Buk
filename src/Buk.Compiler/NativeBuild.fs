@@ -512,7 +512,7 @@ module internal NativeBuild =
                 runtimeWall.Stop()
                 observedExitCode <- Some child.ExitCode
                 observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
-                observedRuntimeProcessCpuMilliseconds <- Some child.ProcessorTime.TotalMilliseconds
+                observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
                 correctnessIdentity <- $"exit:{child.ExitCode}"
                 write "ok" "" artifact.CodegenIdentity (Some queries)
                 Ok artifact.ExecutablePath
