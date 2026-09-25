@@ -445,7 +445,7 @@ type SourceSyntaxTests() =
                     $"module Main; export func Main(): i32 {{ {head}"
 
             let tree = Helpers.parse source
-            // At most one diagnostic per token of the head, with a small floor.
+            // At most one diagnostic per character of the head, with a floor of 64.
             let bound = max 64 head.Length
             Assert.True(tree.Diagnostics.Length <= bound, $"{head}: {tree.Diagnostics.Length} diagnostics")
 

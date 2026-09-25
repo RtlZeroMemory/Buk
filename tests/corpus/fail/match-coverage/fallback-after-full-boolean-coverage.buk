@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM062 @ 12:9
+// A fallback after `true` and `false` is unreachable, as after full case coverage.
+module Main;
+
+func P(flag: bool): i32
+{
+    return match flag
+    {
+        true => 1,
+        false => 2,
+        _ => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return P(true) + 41;
+}

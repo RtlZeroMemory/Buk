@@ -38,6 +38,15 @@ BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
   `take values: List[u32]`. The failure edge reclaims the owner, or the binder
   reports a located diagnostic for every storage owner, never only for pattern
   bindings.
+- Storage owners nested in aggregate fields: a struct, tuple or union value
+  that holds a `List`, `Box` or owned array is reclaimed field by field at every
+  scope end where it is dropped (a `take` parameter, a local or a temporary),
+  through the same reclaim insertion in the primitive transform. Today such a
+  value leaks at runtime, on main as well (found by the MATCH-LITERAL-JOIN-001
+  review): with `struct Box2 { V: List[u32]; }`,
+  `func Keep(take b: Box2): i32 { return 42; }` called as
+  `Keep(Box2 { V: list })` exits 103 (`storage_leaked`), while a plain `List`
+  dropped the same way is reclaimed.
 - Migrate any first-party workarounds (SB7).
 
 ## Acceptance
@@ -45,5 +54,7 @@ BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
 - The `tests/corpus/fail/payload-storage/` cases become `run` cases, and a nested
   storage `let` runs, with native execution showing no leak (a counting allocator
   or equivalent).
+- The `Box2` repro exits 42 with no leak, and so do the same drop through a
+  local, a temporary, a tuple field and a union payload.
 - The `catch` subject repro above runs (both the success and the failure path),
   or is one located diagnostic, for a parameter, a `let` and a pattern binding.

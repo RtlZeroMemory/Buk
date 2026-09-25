@@ -1,0 +1,28 @@
+// corpus: fail
+// expect-error: SEM062 @ 21:9
+// A catch handler fallback after arms that cover every case of a closed failure
+// union is unreachable, as in a match.
+module Main;
+
+union Problem { Missing, TooLong }
+
+func Read(value: i32): i32 fails Problem
+{
+    if value == 0 { fail .Missing; }
+    return value;
+}
+
+func P(value: i32): i32
+{
+    return Read(value) catch
+    {
+        .Missing => 1,
+        .TooLong => 2,
+        _ => 3,
+    };
+}
+
+export func Main(): i32
+{
+    return P(42);
+}

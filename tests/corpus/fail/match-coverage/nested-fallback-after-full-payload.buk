@@ -1,7 +1,6 @@
 // corpus: fail
-// expect-error: SEM062 @ 16:9
-// A nested wildcard arm whose payload the earlier arms already cover is unreachable;
-// only a top-level fallback is exempt.
+// expect-error: SEM062 @ 15:9
+// A nested wildcard arm whose payload the earlier arms already cover is unreachable.
 module Main;
 
 union Inner { A, B(i32) }
