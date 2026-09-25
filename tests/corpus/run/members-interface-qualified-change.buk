@@ -1,0 +1,32 @@
+// corpus: run
+// An interface-qualified call passes the receiver as its first argument with its ownership
+// marker (decision MR4): `Grow.Add(change counter, 20)` is Counter's member of its conformance to
+// Grow, although the inherent `Add` of the same name shadows it for the method form, which adds
+// 1000 more: 2 + 20 + 20 + 1000, less the 1000 subtracted afterwards.
+module Main;
+
+struct Counter
+{
+    total: i32;
+
+    func Add(change self, value: i32) { self.total = self.total + value + 1000; }
+}
+
+interface Grow
+{
+    func Add(change self, value: i32);
+}
+
+conform Counter to Grow
+{
+    func Add(change self, value: i32) { self.total = self.total + value; }
+}
+
+export func Main(): i32
+{
+    var counter = Counter { total: 2 };
+    Grow.Add(change counter, 20);
+    Grow.Add(change counter, 20);
+    counter.Add(0);
+    return counter.total - 1000;
+}

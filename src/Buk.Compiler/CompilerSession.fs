@@ -111,8 +111,9 @@ module internal ConsumerBinding =
 // A session never follows document edits. The host captures a versioned snapshot and
 // constructs a session for that value; stage queries below share its context and executor.
 // `dependencyImports` prepares the package's dependency imports through the build's route
-// (PackageCompilation.consumerImports); a session of a package with dependencies binds and lowers
-// through ConsumerBinding with them. Without it a package binds with no imports.
+// (PackageCompilation.consumerImports); a session given it binds and lowers through ConsumerBinding
+// with those imports, with or without dependencies. Without it a package binds with no import
+// resolution (QUERY-DRIVER-001 removes that route).
 type internal CompilerSession
     (
         snapshot: WorkspaceSnapshot,

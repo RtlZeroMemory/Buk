@@ -111,6 +111,7 @@
     <Compile Include="ProjectionConcurrencyTests.fs" />
     <Compile Include="ModulePackageTests.fs" />
     <Compile Include="ModuleNamespaceTests.fs" />
+    <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
   </ItemGroup>

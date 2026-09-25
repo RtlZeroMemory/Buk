@@ -201,6 +201,27 @@ through a bound uses the slot's contract: its method arguments must satisfy the
 slot's own bounds, and a bound never selects between candidates. A call on a
 concrete receiver is a static call to the selected conformance member and uses
 that member's own contract, which lies within the slot's ceilings.
+
+A member call on a concrete owner (`value.M(...)` or `Type.M(...)`) looks up
+its target in two tiers and never looks at argument types. An accessible
+inherent member of that name is the target; it shadows conformance members of
+the same name. Only when the owner has no accessible inherent member of that
+name are the members of its accessible conformances the candidates, whether or
+not the calling module can name their interfaces; a conformance slot bound to
+an inherent member is that member. One candidate is the target; several are an
+ambiguity error among conformance members, listing each interface. An
+interface-qualified call `I.M(receiver, args...)` always selects the member of
+the receiver type's conformance to `I`, shadowed or not, with the receiver
+written as the first argument and its ownership marker
+(`Scaler.Scale(change c, 2)`); `I` must be nameable in the module, and a
+receiver type without a conformance to `I` is an error. A receiverless member
+is called on its type (`PointFmt.Make(7)`); `I.Make()` names no conformance
+and is an error. The same rules hold for another package's types, from source
+and source-free, with two current limits owned by MEMBER-RESOLUTION-002
+(decision MR5): across packages the candidates are the dependency conformances
+the consumer's closure admits, and an application of a generic type (such as
+`Crate[i32]`) selects among its concrete-application conformance members while
+its template's members keep the generic owner route.
 Inside an interface default body, a whole `Self` projection written in the
 body and the same whole projection in a sibling member's contract are one
 type, so a sibling's `fails Self.Error` propagates into the default by

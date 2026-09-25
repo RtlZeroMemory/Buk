@@ -8,7 +8,11 @@
 | Unblocks | receiverless constructors and factories from interface conformances across packages; PARSE-001 (`<int>.Parse`) |
 | Decisions | none new (member resolution owner) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
+
+Landed in lane L1 as part of [MEMBER-RESOLUTION-001](MEMBER-RESOLUTION-001.md),
+which owns member lookup (decisions MR1-MR4). Its acceptance is covered by
+`MemberResolutionTests`.
 
 ## Goal
 

@@ -1,0 +1,23 @@
+// corpus: run
+// A conformance slot its interface default fulfils is a candidate like any other: Tag's only
+// `Describe` comes from Describing's default, so both the method form and the qualified form call
+// it (decision MR3).
+module Main;
+
+struct Tag
+{
+    v: i32;
+}
+
+interface Describing
+{
+    func Describe(self): i32 { return 21; }
+}
+
+conform Tag to Describing;
+
+export func Main(): i32
+{
+    let tag = Tag { v: 0 };
+    return tag.Describe() + Describing.Describe(tag);
+}

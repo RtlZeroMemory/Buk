@@ -39,7 +39,14 @@ Body-inferred public contracts are public API. Equal normalized public facts
 preserve PublicContractHash; changed inferred guarantees appear in API diff
 with their originating operation. Deliberate ceilings may pin guarantees but
 are not mandatory annotation stacks. Principal local inference cannot change
-because unrelated declarations or conformances were added. Exported failure
+because unrelated declarations or conformances were added. Member calls are
+the exception. Adding a conformance whose member name matches another
+conformance member of the type makes method-syntax calls of that name
+ambiguous where the type has no inherent member of that name: a source break
+at those calls, which then select one member with the interface-qualified
+form. Adding an inherent member with a conformance member's name changes which
+member those calls reach, because the inherent member shadows it: a
+behavioral change to record as breaking for a published type. Exported failure
 types retain their existing explicit-boundary rule; this does not introduce
 implementation-inferred public failure identity.
 

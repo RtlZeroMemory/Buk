@@ -51,7 +51,8 @@ is actually used.
 
 ## Acceptance
 
-- Behavior is identical on the full suite.
+- Behavior is identical on the full suite, except the stated SEM017→SEM211
+  change for an unknown import path in the session services.
 - A one-body edit in a 3-module package recomputes only that function's chain,
   shown by query telemetry.
 - Parallel build output is bit-identical to serial.

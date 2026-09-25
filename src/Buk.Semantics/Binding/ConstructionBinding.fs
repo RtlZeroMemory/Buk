@@ -108,14 +108,14 @@ module internal ConstructionBinding =
         | Some array when KnownExtent(uint64 count) <> array.Length ->
             Error(
                 diagnostic
-                    "SEM211"
+                    "SEM391"
                     tree
                     range
                     $"fixed-array literal expects {extentText array.Length} elements, found {count}"
             )
         | Some array -> Ok(Some array)
         | None when hasExpected ->
-            Error(diagnostic "SEM212" tree range "fixed-array literal requires a fixed-array expected type")
+            Error(diagnostic "SEM392" tree range "fixed-array literal requires a fixed-array expected type")
         | None when count = 0 ->
             Error(diagnostic "SEM213" tree range "empty fixed-array literal requires an expected type")
         | None -> Ok None
@@ -144,7 +144,7 @@ module internal ConstructionBinding =
             )
         | Some array -> Ok(Some array)
         | None when hasExpected ->
-            Error(diagnostic "SEM212" tree range "fixed-array literal requires a fixed-array expected type")
+            Error(diagnostic "SEM393" tree range "fixed-array repeat requires a fixed-array expected type")
         | None -> Ok None
 
     let repeatElement tree range (value: BoundExpression) copy =

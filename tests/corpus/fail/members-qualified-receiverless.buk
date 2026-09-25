@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM395 @ 22:24
+// A receiverless member has no receiver to select a conformance: `Making.Make(7)` names no type
+// and is never inferred from the expected type; `Point.Make(7)` is the call (decision MR4).
+module Main;
+
+struct Point
+{
+    x: i32;
+}
+
+interface Making
+{
+    func Make(value: i32): Self;
+}
+
+conform Point to Making { func Make(value: i32): Self { return Point { x: value * 6 }; } }
+
+export func Main(): i32
+{
+    let point: Point = Point.Make(7);
+    let other: Point = Making.Make(7);
+    return point.x + other.x;
+}

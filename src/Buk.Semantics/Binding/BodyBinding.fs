@@ -43,7 +43,6 @@ module internal BodyBinding =
         let declarationState = moduleState.Declaration
         let tree = declarationState.Tree
         let errors = declarationState.Errors
-        let headers = declarationState.Headers
         // A body resolves top-level names in its declaring module's namespace.
         let knownTypes =
             DeclarationIndex.knownTypesAt declarationState.Names header.Syntax.Range
@@ -99,6 +98,15 @@ module internal BodyBinding =
 
         let resolveInterfaceSlot =
             DeclarationCompletion.resolveInterfaceSlot
+                declarationState
+                bindInitializer
+                authenticatedProtocols
+                header
+                substitution
+
+        let resolveQualifiedInterfaceSlot interfaceId =
+            DeclarationCompletion.resolveInterfaceSlotWith
+                (Some interfaceId)
                 declarationState
                 bindInitializer
                 authenticatedProtocols
@@ -216,15 +224,6 @@ module internal BodyBinding =
                 finally
                     bodyState.Context <- DeclarationCompletion.synchronizeContext declarationState bodyState.Context
 
-            let ownedHeaders =
-                lazy
-                    (Seq.concat
-                        [ headers :> seq<FunctionHeader>
-                          declarationState.CollectionCleanupHeaders :> seq<FunctionHeader>
-                          declarationState.ImportedTemplateHeaders :> seq<FunctionHeader>
-                          declarationState.ImportedHeaders :> seq<FunctionHeader> ]
-                     |> MemberBinding.ownedHeaderIndex)
-
             let bodyTree: SyntaxTree = tree
 
             let describeType = DeclarationCompletion.typeDisplay declarationState
@@ -310,16 +309,8 @@ module internal BodyBinding =
             let bodyResolveAssociatedConstant =
                 DeclarationCompletion.resolveAssociatedConstant declarationState bindInitializer
 
-            let bodyFindOwnedHeader: bool -> TypeId -> string -> Result<FunctionHeader option, Diagnostic> =
-                (fun hasReceiver owner name ->
-                    (DeclarationCompletion.findDeclaredOwnedHeader declarationState bindInitializer)
-                        hasReceiver
-                        owner
-                        name
-                    |> Result.map (Option.filter (fun target -> target.OwnerTypeId = Some owner))
-                    |> Result.map (
-                        Option.orElseWith (fun () -> Map.tryFind (hasReceiver, owner, name) ownedHeaders.Value)
-                    ))
+            let bodyMemberCandidates =
+                DeclarationCompletion.memberCandidates declarationState bindInitializer
 
             let bodyRetainedCallbackFinishHeaders: unit -> Result<FunctionHeader list, Diagnostic> =
                 (DeclarationCompletion.retainedCallbackFinishHeaders declarationState bindInitializer)
@@ -574,8 +565,8 @@ module internal BodyBinding =
             let bodyFindFunctionHeader =
                 fun a -> synchronize (fun () -> bodyFindFunctionHeader a)
 
-            let bodyFindOwnedHeader =
-                fun a b c -> synchronize (fun () -> bodyFindOwnedHeader a b c)
+            let bodyMemberCandidates =
+                fun a b c d -> synchronize (fun () -> bodyMemberCandidates a b c d)
 
             let bodyFindTypeDefinition =
                 fun a -> synchronize (fun () -> bodyFindTypeDefinition a)
@@ -638,6 +629,10 @@ module internal BodyBinding =
 
             let bodyResolveInterfaceSlot =
                 fun scope a b c d -> synchronize (fun () -> bodyResolveInterfaceSlot scope a b c d)
+
+            let bodyResolveQualifiedInterfaceSlot =
+                fun interfaceId scope subject name arguments ->
+                    synchronize (fun () -> resolveQualifiedInterfaceSlot interfaceId scope None subject name arguments)
 
             let bodyResolveOwnedFunction =
                 fun a b c -> synchronize (fun () -> bodyResolveOwnedFunction a b c)
@@ -796,22 +791,34 @@ module internal BodyBinding =
                     bodyRecordUnsafeOperation operation
                     create (ForeignExpressionBinding.reconstructionEvidence bodyTree header range operation.Reason))
 
-            let resolveOwned hasReceiver owner (name: Token) =
-                match bodyFindOwnedHeader hasReceiver owner name.Text with
-                | Error problem -> Error problem
-                | Ok(Some target) ->
-                    if
-                        DeclarationIndex.isLocalType declarationState.Names declarationState.SourceApplications owner
-                    then
-                        ModuleScope.checkMember
-                            declarationState.Scope
-                            target.Syntax.Range
-                            (Visibility.ofKeyword target.Syntax.Visibility)
-                            name.Text
-                            name.Range
+            // A member call on a concrete owner selects among its inherent and conformance members
+            // (decisions MR1-MR3); an owner with no such member falls back to the generic owner route.
+            let resolveOwnedSelection hasReceiver owner (name: Token) =
+                bodyMemberCandidates hasReceiver owner name.Text name.Range
+                |> Result.bind (MemberBinding.selectMember bodyTree hasReceiver name (describeType owner))
+
+            // A selection as a target; None when the member is a default-fulfilled slot (the caller
+            // binds it through the interface route) or no member of that name exists.
+            let ownedTarget hasReceiver owner (name: Token) selection =
+                match selection with
+                | MemberBinding.SelectedMember target -> Ok(Some target)
+                | MemberBinding.InterfaceRouteMember -> Ok None
+                | MemberBinding.InaccessibleMember target ->
+                    // Reported by the scope; binding continues with the member so the use
+                    // reports one problem.
+                    ModuleScope.checkMember
+                        declarationState.Scope
+                        target.Syntax.Range
+                        (Visibility.ofKeyword target.Syntax.Visibility)
+                        name.Text
+                        name.Range
 
                     Ok(Some target)
-                | Ok None -> bodyResolveOwnedFunction hasReceiver owner name
+                | MemberBinding.NoMember -> bodyResolveOwnedFunction hasReceiver owner name
+
+            let resolveOwned hasReceiver owner (name: Token) =
+                resolveOwnedSelection hasReceiver owner name
+                |> Result.bind (ownedTarget hasReceiver owner name)
 
             let tryDefinition typeId =
                 match bodyFindTypeDefinition typeId with
@@ -3970,6 +3977,47 @@ module internal BodyBinding =
                                     (receiverSyntax :: arguments)
                                 |> Result.map Some))
 
+                // A member no candidate provides on another package's type is one that package does
+                // not export (SEM363 across packages, as within a package): name the member, its
+                // type and its package.
+                let importedMemberProblem receiverType (methodName: Token) (problem: Diagnostic) =
+                    let imports = declarationState.Imports
+                    // No member (receiver calls) and no case (static calls) of the name.
+                    let remapped = set [ "SEM105"; "SEM056" ]
+
+                    // An application's own key is structural; its template names the package.
+                    let ownerPackage =
+                        imports.TypeApplications
+                        |> List.tryFind (fun application -> application.TypeId = receiverType)
+                        |> Option.map _.TemplateTypeId
+                        |> Option.defaultValue receiverType
+                        |> fun owner -> Map.tryFind owner imports.DeclarationKeys.TypePackages
+
+                    match ownerPackage with
+                    | Some package when problem.Range = Some methodName.Range && remapped.Contains problem.Id ->
+                        diagnostic
+                            "SEM363"
+                            bodyTree
+                            methodName.Range
+                            $"package '{package}' exports no member '{methodName.Text}' of '{describeType receiverType}'; another package's type offers only its exported members"
+                    | _ -> problem
+
+                // A receiverless member of a concrete type that its interface default fulfils
+                // (`Type.M(...)`) binds through the interface slot, like `T.M(...)` on a bound.
+                let bindStaticInterfaceSlot subjectType (name: Token) arguments =
+                    let resolve =
+                        bodyResolveInterfaceSlot (BodyState.constantScope bodyState) None subjectType name
+
+                    resolve MemberBinding.InferMethodArguments
+                    |> Result.bind (
+                        bindSelectedInterfaceCall
+                            None
+                            name
+                            subjectType
+                            (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                            (fun _ _ -> arguments)
+                    )
+
                 let bindInterfaceReceiverCall
                     (boundReceiver: BoundExpression option)
                     (receiverType: TypeId)
@@ -4013,7 +4061,8 @@ module internal BodyBinding =
                                             modes
                                             receiverSyntax
                                             arguments)
-                            ))
+                            )
+                            |> Result.mapError (importedMemberProblem receiverType methodName))
 
                 let tryBindCompilerKnownReceiverMethod
                     (methodName: Token)
@@ -6156,7 +6205,11 @@ module internal BodyBinding =
                     with
                     | Error problem -> Error problem
                     | Ok definition ->
-                        match resolveOwned false definition.TypeId caseName with
+                        let selection = resolveOwnedSelection false definition.TypeId caseName
+
+                        match selection |> Result.bind (ownedTarget false definition.TypeId caseName) with
+                        | Ok None when selection = Ok MemberBinding.InterfaceRouteMember ->
+                            bindStaticInterfaceSlot definition.TypeId caseName arguments
                         | Ok(Some target) when target.GenericParameters.IsEmpty ->
                             bindCall None caseName target arguments
                         | Ok(Some target) ->
@@ -6170,6 +6223,11 @@ module internal BodyBinding =
                         | Ok None ->
                             match tryBindCompilerKnownStatic definition caseName arguments with
                             | Some result -> result
+                            | None when definition.Cases.IsEmpty ->
+                                // A type without cases has no case of this name: on another
+                                // package's type it is a member that package does not export.
+                                bindSumCase definition caseName arguments
+                                |> Result.mapError (importedMemberProblem definition.TypeId caseName)
                             | None -> bindSumCase definition caseName arguments
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
@@ -6183,7 +6241,27 @@ module internal BodyBinding =
                         match tryDefinition typeId with
                         | Some { Kind = ListType payloadType } when caseName.Text = "Create" ->
                             bindListCreate caseName typeId payloadType arguments
-                        | _ -> Error(diagnostic "SEM039" bodyTree range "selected type has no such static function"))
+                        | _ ->
+                            // A receiverless conformance member of a builtin head (`i32.Make(7)`)
+                            // is selected like any member (decision MR3).
+                            let selection = resolveOwnedSelection false typeId caseName
+
+                            match selection |> Result.bind (ownedTarget false typeId caseName) with
+                            | Ok None when selection = Ok MemberBinding.InterfaceRouteMember ->
+                                bindStaticInterfaceSlot typeId caseName arguments
+                            | Ok(Some target) when target.GenericParameters.IsEmpty ->
+                                bindCall None caseName target arguments
+                            | Ok(Some target) ->
+                                bindInferredCall
+                                    None
+                                    caseName
+                                    target
+                                    (List.replicate target.GenericParameters.Length None)
+                                    None
+                                    arguments
+                            | Ok None ->
+                                Error(diagnostic "SEM039" bodyTree range "selected type has no such static function")
+                            | Error problem -> Error problem)
                 | CallExpression(MemberExpression((BracketExpression(NameExpression typeName, _, _) as typeExpression),
                                                   Some caseName,
                                                   _),
@@ -6352,6 +6430,124 @@ module internal BodyBinding =
                                     resultType
                                     failureType
                                     arguments)
+                // An interface-qualified call `I.M(receiver, ...)` calls the member M of the
+                // receiver type's conformance to I (decision MR4). I is a source name of this
+                // module; the receiver is the explicit first argument with its ownership marker, and
+                // binds like any argument of the selected slot.
+                | CallExpression(MemberExpression(NameExpression interfaceName, Some methodName, _), arguments, _) when
+                    BodyState.unshadowedName bodyState interfaceName
+                    && not (bodyState.Locals.ContainsKey interfaceName.Text)
+                    && not (
+                        header.GenericParameters
+                        |> List.exists (fun parameter -> parameter.Name = interfaceName.Text)
+                    )
+                    && Map.containsKey
+                        interfaceName.Text
+                        (DeclarationIndex.interfacesAt declarationState.Names interfaceName.Range)
+                    ->
+                    ModuleScope.check declarationState.Scope interfaceName.Text interfaceName.Range
+
+                    let reference =
+                        (DeclarationIndex.interfacesAt declarationState.Names interfaceName.Range)[interfaceName.Text]
+
+                    let slot =
+                        Map.tryFind
+                            reference.InterfaceId
+                            (InterfaceBinding.definitions declarationState.InterfaceCompletions)
+                        |> Option.bind (fun interface' ->
+                            interface'.Methods
+                            |> List.tryFind (fun method' -> method'.Name = methodName.Text))
+
+                    let receiverSyntax =
+                        match arguments with
+                        | PassingExpression(_, inner, _) :: _ -> Some inner
+                        | first :: _ -> Some first
+                        | [] -> None
+
+                    match slot, receiverSyntax with
+                    | None, _ ->
+                        Error(
+                            diagnostic
+                                "SEM396"
+                                bodyTree
+                                methodName.Range
+                                $"interface '{interfaceName.Text}' has no member '{methodName.Text}'"
+                        )
+                    | Some method', _ when not method'.HasReceiver ->
+                        Error(
+                            diagnostic
+                                "SEM395"
+                                bodyTree
+                                range
+                                $"'{interfaceName.Text}.{methodName.Text}' has no receiver to select a conformance; call it on the type: Type.{methodName.Text}(...)"
+                        )
+                    | Some _, None ->
+                        Error(
+                            diagnostic
+                                "SEM395"
+                                bodyTree
+                                range
+                                $"an interface-qualified call names its receiver first: {interfaceName.Text}.{methodName.Text}(receiver, ...)"
+                        )
+                    | Some _, Some receiverSyntax ->
+                        match
+                            ExpressionInference.discoverExpression
+                                (discoveryQueries ())
+                                (discoveryLocals ())
+                                None
+                                receiverSyntax
+                        with
+                        | Error problem -> Error problem
+                        | Ok None ->
+                            Error(
+                                diagnostic
+                                    "SEM395"
+                                    bodyTree
+                                    (expressionRange receiverSyntax)
+                                    $"the receiver of '{interfaceName.Text}.{methodName.Text}' has no known type"
+                            )
+                        | Ok(Some receiverType) ->
+                            let subjectType =
+                                match tryDefinition receiverType with
+                                | Some { Kind = ViewType payload }
+                                | Some { Kind = MutViewType payload } -> payload
+                                | _ -> receiverType
+
+                            if
+                                not (
+                                    synchronize (fun () ->
+                                        DeclarationCompletion.hasNominalConformance
+                                            declarationState
+                                            header.Constraints
+                                            subjectType
+                                            reference.InterfaceId
+                                            [])
+                                )
+                            then
+                                Error(
+                                    diagnostic
+                                        "SEM394"
+                                        bodyTree
+                                        (expressionRange receiverSyntax)
+                                        $"'{describeType subjectType}' has no conformance to '{interfaceName.Text}', so '{interfaceName.Text}.{methodName.Text}' selects nothing"
+                                )
+                            else
+                                let resolve =
+                                    bodyResolveQualifiedInterfaceSlot
+                                        reference.InterfaceId
+                                        (BodyState.constantScope bodyState)
+                                        subjectType
+                                        methodName
+
+                                resolve MemberBinding.InferMethodArguments
+                                |> Result.bind (
+                                    bindSelectedInterfaceCall
+                                        None
+                                        methodName
+                                        subjectType
+                                        (MemberBinding.SolvedMethodArguments >> resolve >> Result.map fst)
+                                        (fun _ _ -> arguments)
+                                )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
                                  _) when BodyState.unshadowedName bodyState typeName ->

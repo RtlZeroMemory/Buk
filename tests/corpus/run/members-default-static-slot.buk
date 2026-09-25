@@ -1,0 +1,23 @@
+// corpus: run
+// A receiverless member that an interface default fulfils is called on the type, for a nominal
+// type and for a builtin head alike (decision MR3): 21 + 21.
+module Main;
+
+struct Point
+{
+    x: i32;
+}
+
+interface Zeroing
+{
+    func Zero(): i32 { return 21; }
+}
+
+conform Point to Zeroing;
+
+conform i32 to Zeroing;
+
+export func Main(): i32
+{
+    return Point.Zero() + i32.Zero();
+}

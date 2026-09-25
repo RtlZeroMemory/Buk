@@ -42,6 +42,21 @@ words ("a function without a source name", "the borrowed place"). Each related
 span carries a label that states its role, such as "'items' is borrowed here"
 or "'first' is used later here"; the primary span is where the rule is broken.
 
+### Member calls and fixed-array literals
+
+The binder owns these codes; each names one distinct error.
+
+| Code | Error |
+| --- | --- |
+| `SEM363` | A name private to its module, or declared by another module that this module must import (ModuleScope); a member of another module's type that is private; or a member another package's type does not export, receiver or static (the message names the member, its type and the package). A static call on an imported type that has cases reports an unknown case (SEM056) instead, because the importer cannot tell the two apart (MEMBER-RESOLUTION-002 revisits it) |
+| `SEM390` | A member call on a concrete owner without an accessible inherent member of that name has several accessible conformance members; the message lists each interface (with its arguments). For receiver members a note per candidate of an interface without arguments suggests the interface-qualified call; for receiverless members a note says no call form selects one |
+| `SEM391` | A fixed-array literal has a different number of elements than the expected array type |
+| `SEM392` | A fixed-array literal whose expected type is not a fixed array |
+| `SEM393` | A fixed-array repeat whose expected type is not a fixed array |
+| `SEM394` | An interface-qualified call whose receiver type has no conformance to the interface, at the receiver |
+| `SEM395` | An interface-qualified call without a receiver: the member is receiverless, or no receiver argument is written or typed |
+| `SEM396` | An interface-qualified call naming a member the interface does not declare |
+
 ### MIR rejection classification
 
 MIR admission rejects a body with a `MirRejection`. The producer classifies it by

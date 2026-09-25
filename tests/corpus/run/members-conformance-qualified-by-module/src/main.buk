@@ -1,0 +1,15 @@
+// corpus: run
+// Crate conforms to Parts.A's SA and Parts.B's SB, both declaring Scale. Both conformances are
+// visible in every module of the package (decision MR2), so an unqualified `c.Scale()` would be
+// ambiguous; each module calls its own interface's member with the interface-qualified form
+// (decision MR4): 21 * 2 from SB, and SA's 100 * 0.
+module Main;
+
+import Parts.Crate.{Crate};
+import Parts.A.{FromA};
+import Parts.B.{FromB};
+
+export func Main(): i32
+{
+    return FromB(Crate { v: 21 }) + FromA(Crate { v: 0 });
+}

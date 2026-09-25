@@ -1391,11 +1391,7 @@ module internal ProjectionIndexVerify =
                 key
 
         let foreignConformanceMember key =
-            let value = StableKey.value key
-
-            not (owned key)
-            && value.Contains("/conformance/", StringComparison.Ordinal)
-            && value.Contains("/member/", StringComparison.Ordinal)
+            not (owned key) && StableKey.hasStep "conformance" key && StableKey.isMember key
 
         let memberOwnerKeys =
             Set.unionMany
@@ -2258,7 +2254,7 @@ module internal ProjectionIndexVerify =
                     None
             | ConstantDeclaration(typeKey, value) ->
                 let invalidOwner =
-                    if (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal) then
+                    if StableKey.isMember declaration.DeclarationKey then
                         match
                             tryExactProjectedOwner typeOwnerKeys declaration
                             |> Option.bind (fun key -> Map.tryFind key byKey)
@@ -2527,9 +2523,7 @@ module internal ProjectionIndexVerify =
                         && function'.FailureType.IsNone
                         && function'.ActualExecution = DirectContract
                         && function'.Execution = DirectContract
-                        && not (
-                            (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
-                        )
+                        && not (StableKey.isMember declaration.DeclarationKey)
 
                     match function'.RuntimeLinkRole with
                     | None -> true
@@ -2849,9 +2843,7 @@ module internal ProjectionIndexVerify =
                     match declaration.Shape with
                     // A republished member of another package's conformance keeps its
                     // owner in that package's bundle (decision CP2).
-                    | FunctionDeclaration _ when
-                        (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
-                        ->
+                    | FunctionDeclaration _ when StableKey.isMember declaration.DeclarationKey ->
                         tryExactProjectedOwner memberOwnerKeys declaration |> Option.isNone
                         && not (foreignConformanceMember declaration.DeclarationKey)
                     | _ -> false
@@ -3328,10 +3320,9 @@ module internal ProjectionIndexVerify =
                 matched
 
         let conformanceModule (key: StableKey) =
-            let value = StableKey.value key
-            let marker = "/conformance/"
-            let index = value.IndexOf(marker, StringComparison.Ordinal)
-            if index < 0 then value else value.Substring(0, index)
+            match StableKey.firstStepOf [ "conformance" ] key with
+            | Some(owner, _, _) -> StableKey.value owner
+            | None -> StableKey.value key
 
         let specializationProblem =
             let buckets =

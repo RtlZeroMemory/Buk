@@ -193,6 +193,8 @@ from the coarse anchor to those spans.
     call reports SEM363 (`tests/corpus/fail/modules-private-member`). Report
     the same visibility diagnostic across packages: name the member, its type
     and its package, and say that it is not exported.
+    Resolved by MEMBER-RESOLUTION-001: across packages the call reports
+    SEM363, naming the member, its type and its package.
 
 25. **Unlocated cyclic constant substitution** (found by the
     GENERIC-CATCH-ARGUMENT-001 reviewers). SEM325 "cyclic constant parameter

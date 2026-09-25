@@ -1,0 +1,12 @@
+// corpus: run
+// Crate's Scale is private to Parts.A, but it fulfils the package-wide conformance to Scaling,
+// whose member is accessible in every module (decision MR2): the method form calls it, 21 * 2.
+module Main;
+
+import Parts.A.{Crate};
+
+export func Main(): i32
+{
+    let c = Crate { v: 21 };
+    return c.Scale();
+}

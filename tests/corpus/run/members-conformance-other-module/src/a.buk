@@ -1,0 +1,13 @@
+module Parts.A;
+
+import Parts.Crate.{Crate};
+
+interface Doubling
+{
+    func Scale(self): i32;
+}
+
+conform Crate to Doubling
+{
+    func Scale(self): i32 { return self.v * 2; }
+}

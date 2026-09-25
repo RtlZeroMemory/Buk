@@ -111,7 +111,10 @@ declared inside a type (methods and constants) take their own visibility
 keyword, relative to the type's module. Fields and cases of an ordinary struct, view
 struct, enum, flags enum, or union inherit the containing declaration's
 visibility; construction and destructuring follow that same visibility. Buk has
-no mixed field/case visibility. Use `opaque` when representation, construction,
+no mixed field/case visibility. A conformance member has no keyword of its
+own: it is visible wherever its conformance is, which is every module of the
+declaring package, and other packages only for a public conformance (exported
+target type and exported or imported interface). Use `opaque` when representation, construction,
 or extraction must remain module-owned. Sealed and opaque authority belongs to
 the declaring module, not to the whole package. Visibility never implies stable raw
 layout, serialization, or export of package-local conformances.

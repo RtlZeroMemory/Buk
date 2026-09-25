@@ -170,10 +170,7 @@ module internal DependencyImports =
                             |> List.tryFind (fun contract ->
                                 contract.Name = member'.Text
                                 && StableKey.value contract.ModuleKey = moduleKey
-                                && not (
-                                    (StableKey.value contract.DeclarationKey)
-                                        .Contains("/member/", StringComparison.Ordinal)
-                                ))
+                                && not (StableKey.isMember contract.DeclarationKey))
                             |> Option.map (fun contract ->
                                 Ok(modulePathText module', member'.Text, owner, contract.DeclarationKey))
                             |> Option.defaultWith (fun () ->

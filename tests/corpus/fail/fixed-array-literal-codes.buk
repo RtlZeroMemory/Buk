@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM391 @ 12:27
+// expect-error: SEM392 @ 13:23
+// expect-error: SEM393 @ 14:23
+// Fixed-array literal errors have their own codes, distinct from the import codes SEM211 and
+// SEM212: a length mismatch, a literal and a repeat against a non-array expected type.
+module Main;
+
+export func Main(): i32
+{
+    var total = 0;
+    let short: [i32; 3] = [1, 2];
+    let scalar: i32 = [1, 2];
+    let filled: i32 = [0; 4];
+    return total;
+}

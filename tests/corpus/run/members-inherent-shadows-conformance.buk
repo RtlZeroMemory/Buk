@@ -1,0 +1,25 @@
+// corpus: run
+// An accessible inherent member shadows a conformance member of the same name (decision MR3,
+// amended): `c.Scale()` is the inherent 14, and the interface-qualified form reaches Scaling's
+// member, 28 (decision MR4). Neither form looks at argument types.
+module Main;
+
+struct Crate
+{
+    v: i32;
+
+    func Scale(self): i32 { return self.v; }
+}
+
+interface Scaling
+{
+    func Scale(self): i32;
+}
+
+conform Crate to Scaling { func Scale(self): i32 { return self.v * 2; } }
+
+export func Main(): i32
+{
+    let c = Crate { v: 14 };
+    return c.Scale() + Scaling.Scale(c);
+}

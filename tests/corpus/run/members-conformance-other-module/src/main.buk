@@ -1,0 +1,13 @@
+// corpus: run
+// Crate's conformance to Parts.A's Doubling is visible package-wide (decision MR2), and its member
+// is callable with method syntax in a module that neither declares nor imports the interface
+// (decision MR1). This was rejected as "member 'Scale' is private to module Parts.A".
+module Main;
+
+import Parts.Crate.{Crate};
+
+export func Main(): i32
+{
+    let crate = Crate { v: 21 };
+    return crate.Scale();
+}

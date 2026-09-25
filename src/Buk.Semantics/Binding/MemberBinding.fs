@@ -2,12 +2,14 @@
 // MemberBinding selects members from admitted signature and conformance facts.
 // What it does:
 // Resolves direct failure conversions, cleanup candidates and selected generic
-// owner members; builds the lazy caller's completed owned-header index and checks
-// opaque/erased packing around driver-owned declaration and resource demands.
+// owner members; selects a member call's target among a concrete owner's inherent and
+// conformance candidates (decisions MR1-MR4), and checks opaque/erased packing around
+// driver-owned declaration and resource demands.
 // Why and how:
-// Selection reads the existing owner stores without completing declarations.
-// Explicit conformance methods suppress inherent fallback before contract checks;
-// local then imported candidates retain their order and share one identity deduplication.
+// Selection reads the existing owner stores without completing declarations. A member call
+// has two tiers (an accessible inherent member shadows conformance members; several
+// conformance members are SEM390) and never looks at argument types. Conformance fulfilment
+// lets explicit conformance methods suppress inherent fallback before contract checks.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -149,15 +151,92 @@ module internal MemberBinding =
                     )))
         |> Seq.toList
 
-    // First occurrence wins in the caller's declared/generated/imported order.
-    // The caller keeps this index lazy so it observes the same completed headers.
-    let ownedHeaderIndex (available: seq<FunctionHeader>) =
-        available
-        |> Seq.choose (fun candidate ->
-            candidate.OwnerTypeId
-            |> Option.map (fun owner -> (candidate.Syntax.Receiver.IsSome, owner, candidate.Name), candidate))
-        |> Seq.distinctBy fst
-        |> Map.ofSeq
+    /// Where a member candidate of a concrete owner comes from (decision MR3): the type itself, or
+    /// its conformance to an interface (with that conformance's interface arguments).
+    type MemberSource =
+        | InherentMember
+        | ConformanceMember of interfaceName: string * arguments: string list
+
+    /// One candidate of a member call on a concrete owner. `Header` is None for a conformance
+    /// slot that its interface default fulfils; that slot binds through the interface route.
+    /// `Identity` deduplicates: a conformance slot bound to an inherent member is that member.
+    type MemberCandidate =
+        { Header: FunctionHeader option
+          Source: MemberSource
+          Identity: string
+          Accessible: bool }
+
+    let memberCandidate header source identity accessible =
+        { Header = header
+          Source = source
+          Identity = identity
+          Accessible = accessible }
+
+    type MemberSelection =
+        | NoMember
+        | SelectedMember of FunctionHeader
+        // The one candidate is a default-fulfilled slot: the interface route binds it.
+        | InterfaceRouteMember
+        // Only inaccessible candidates: the caller reports visibility and keeps binding.
+        | InaccessibleMember of FunctionHeader
+
+    let private describeSource =
+        function
+        | InherentMember -> "inherent"
+        | ConformanceMember(interfaceName, []) -> interfaceName
+        | ConformanceMember(interfaceName, arguments) -> interfaceName + "[" + String.concat ", " arguments + "]"
+
+    /// Selects a member in two tiers (decision MR3, amended): an accessible inherent member is the
+    /// target and shadows conformance members of its name; otherwise exactly one accessible
+    /// conformance member is the target, and several are ambiguous (SEM390). Candidates are
+    /// counted once per identity, as inherent when an accessible inherent candidate has it (a
+    /// slot bound to an inherent member). No tier looks at argument types. The
+    /// interface-qualified form (MR4) reaches a shadowed conformance member.
+    let selectMember tree hasReceiver (name: Token) ownerName (candidates: MemberCandidate list) =
+        let accessible =
+            candidates
+            |> List.filter _.Accessible
+            |> List.sortBy (fun candidate -> if candidate.Source = InherentMember then 0 else 1)
+            |> List.distinctBy _.Identity
+
+        let inherent =
+            accessible |> List.filter (fun candidate -> candidate.Source = InherentMember)
+
+        let tier = if inherent.IsEmpty then accessible else inherent
+
+        match tier with
+        | [ { Header = Some header } ] -> Ok(SelectedMember header)
+        | [ { Header = None } ] -> Ok InterfaceRouteMember
+        | [] ->
+            match candidates |> List.tryPick _.Header with
+            | Some header -> Ok(InaccessibleMember header)
+            | None -> Ok NoMember
+        | many ->
+            let listed =
+                many |> List.map (_.Source >> describeSource) |> List.sort |> String.concat ", "
+
+            // The interface-qualified form selects a receiver member of a conformance to an
+            // interface without arguments; a receiverless member has no source form to select one.
+            let notes =
+                if hasReceiver then
+                    many
+                    |> List.choose (fun candidate ->
+                        match candidate.Source with
+                        | ConformanceMember(interfaceName, []) ->
+                            Some
+                                $"call {interfaceName}'s member explicitly: {interfaceName}.{name.Text}(receiver, ...)"
+                        | _ -> None)
+                    |> List.sort
+                else
+                    [ $"no call form selects one receiverless member '{name.Text}'; rename one of them or call it through a generic bound" ]
+
+            Error
+                { diagnostic
+                      "SEM390"
+                      tree
+                      name.Range
+                      $"member '{name.Text}' of '{ownerName}' is ambiguous: it is provided by {listed}" with
+                    Notes = notes }
 
     let partialOwnedFunction tree actualOwner (name: Token) (available: seq<FunctionHeader>) =
         available
@@ -513,12 +592,13 @@ module internal MemberBinding =
         else
             Ok header
 
-    let declaredOwnedHeader ownerId hasReceiver name (declarations: seq<FunctionDeclaration>) =
+    let declaredOwnedHeaders ownerId hasReceiver name (declarations: seq<FunctionDeclaration>) =
         declarations
-        |> Seq.tryFind (fun declaration ->
+        |> Seq.filter (fun declaration ->
             declaration.Owner |> Option.exists (fun header -> header.TypeId = ownerId)
             && declaration.Syntax.Receiver.IsSome = hasReceiver
             && (declaration.Syntax.Name |> Option.exists (fun token -> token.Text = name)))
+        |> Seq.toList
 
     // Identity deduplication precedes filtering; earlier declarations can shadow
     // later headers even when the earlier candidate fails the selected shape.

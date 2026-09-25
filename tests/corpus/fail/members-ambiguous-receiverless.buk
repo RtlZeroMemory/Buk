@@ -1,0 +1,25 @@
+// corpus: fail
+// expect-error: SEM390 @ 23:10
+// Two conformances provide the receiverless Make: the static call is ambiguous, and no call form
+// selects one (decision MR3); the diagnostic says so instead of suggesting a qualified call.
+module Main;
+
+struct Point
+{
+    x: i32;
+}
+
+interface M1 { func Make(v: i32): Self; }
+
+interface M2 { func Make(v: i32): Self; }
+
+conform Point to M1 { func Make(v: i32): Self { return Point { x: v }; } }
+
+conform Point to M2 { func Make(v: i32): Self { return Point { x: v }; } }
+
+export func Main(): i32
+{
+    let point = Point
+        .Make(42);
+    return point.x;
+}

@@ -1,0 +1,118 @@
+# MEMBER-RESOLUTION-002: generic applications, on-demand conformance admission and foreign-head conformances
+
+| Field | Value |
+| --- | --- |
+| Lane | L1 |
+| Minimum review tier | C (member resolution semantics, projection contract and admission) |
+| Depends on | MEMBER-RESOLUTION-001 (landed) |
+| Unblocks | the MR1 and MR3 limits stated in `language/generics-interfaces.md`; PARSE-001 and HASH-001 add builtin-head conformances that rely on on-demand admission |
+| Decisions | MR1, MR3, MR4, MR5 (amends CP5) |
+| Profile | stdlib-core |
+| Status | queued |
+
+Split out of [MEMBER-RESOLUTION-001](MEMBER-RESOLUTION-001.md) after two
+review rounds (W4). Its reports are under
+`.buk/reviews/member-resolution-001/` of that slice (surface A round 2,
+surface B round 2, surface C round 2); the repros below come from them.
+
+## Goal
+
+Member calls follow MR3 for every owner, including applications of generic
+types, local and imported. Across packages, a call reaches any conformance in
+the dependency closure (MR5), admitted on demand and cheaply.
+
+## Scope
+
+1. **Generic applications under MR3.** For `Crate[i32]`, local or imported:
+   tier 1 is the template's accessible inherent members (instantiated for the
+   application); tier 2 is the conformance members of the application, from
+   concrete-application heads and generic heads alike, with sealed
+   specialization selecting the child over its parent before candidates are
+   counted. Candidates come from the resolved conformances of the owner
+   (local drafts and `Imports.Conformances`, with interface names and
+   arguments), not from template headers labelled by local drafts. Slots that
+   an interface default fulfils or that are bound to an inherent member are
+   candidates like the non-generic ones (bound identity, or the interface
+   route).
+2. **MIR031 on a default-fulfilled generic-head slot.** `c.Get()` and
+   `G1.Get(c)` on `Crate[i32]` with `conform[T] Crate[T] to G1;` (default
+   `Get`) fail with "MIR031 interface dispatch implementation does not satisfy
+   its exact contract"; the generic bound route works. Fix the dispatch
+   instantiation at its owner.
+3. **On-demand conformance admission (MR5, amends CP5).** Each bundle projects
+   a conformance index keyed by (head type identity, member name) and by
+   (head type identity, interface identity). A member lookup that misses in
+   the loaded set consults the index and admits only the matching
+   conformances through ordinary bundle admission (authenticated, once per
+   session, keyed as IMPORT-ONCE-001). Nothing is admitted eagerly. CP5's
+   reach fixpoint stays the rule for capsule closures. The index is part of
+   the public contract identity; bundle verification checks that every index
+   row names a conformance the bundle declares.
+4. **Foreign-head conformances.** A dependency's conformance of a third
+   package's type (Lib declares `conform Base.Pt to Lib.Doubler`) is projected
+   and reachable through the index built from the conformances a bundle
+   declares, whatever package owns their heads. SEM363 never blames the
+   head's package for a member another package's conformance declares.
+5. **Key grammar.** `StableKey.memberOf` becomes parity-strict (the last
+   step, not the last two segments); projection fixtures migrate to
+   `<package>/<module>/<kind>/<name>` keys; the index verifier rejects
+   declaration keys outside the grammar.
+6. **Static members of imported types with cases.** Decide and implement how
+   `Choice.Secret(7)` on an imported union whose `Secret` is not exported is
+   reported (SEM363 like a struct, or SEM056 with a note), consistently with
+   the in-package SEM363.
+
+## Acceptance
+
+- **Specialization.** `conform[T] Crate[T] to Getting` (1000) with the child
+  `conform Crate[i32] to Getting` (40): `Crate[i32]` method, static and
+  qualified calls select the child, `Crate[bool]` the parent; no SEM390.
+  Imported `Boxed[i32].Read()` with a parent and child selects the child (it
+  ran the parent silently in the round-2 attempt).
+- **Inherent shadowing on applications.** A template's inherent `Get` beside
+  `conform Crate[i32] to Getting { Get }`: `c.Get()` is the inherent member
+  (base picks the conformance, exit 234 instead of 42); imported
+  `Boxed[i32].Count()` with an exported inherent `Count` and conformance
+  members is the inherent member.
+- **Ambiguity on applications.** A concrete-application conformance and a
+  generic-head conformance to different interfaces, both providing `Get`, are
+  SEM390; an imported `Boxed[bool].Take()` with two generic-head conformances
+  lists `Taking, Taking2` (not "inherent, inherent").
+- **Generic-head slots.** m11 (a private inherent `Get` bound to
+  `conform[T] Crate[T] to Getting;`, called from another module) runs; q2 (a
+  default-fulfilled generic-head `G1.Get` beside a concrete `G2.Get`) is
+  SEM390; q10 (`Crate[i32].Zero()` from a generic-head default) runs.
+- **MIR031.** q3 and q3c run (exit 42).
+- **Admission whatever the imports.** Lib declares `conform i32 to Tripler`
+  and `conform i32 to Tripler2`, both with `Triple`; `x.Triple()` is SEM390
+  whether the consumer imports none, one, or (in a sibling module) the other
+  interface; `Tripler.Triple(x)` runs; from source and source-free.
+- **Foreign heads.** `MakePt().Double()`, `Doubler.Double(p)` and
+  `Lib.Twice(MakePt())` with `requires T: Doubler` run across Base, Lib and
+  the app, from source and source-free.
+- **Budget (measured, stated in the final report).** `bukc measure native
+  dogfood/bsum/buk.toml`: build time and managed allocations within noise of
+  the base (the eager alternative measured 22.5 s / 18.3 GB against 18.2 s /
+  12.2 GB); numeric-policy session imports within noise of the base.
+- **Index verification.** A signed bundle whose index names a conformance it
+  does not declare is refused; a changed index changes the public contract
+  hash.
+
+## Tests
+
+Corpus run and fail cases for the single-package cells; F# multi-package
+cases (source and source-free) in `MemberResolutionTests`; projection hostile
+tests for the index; a characterization of the closure size of a
+Std-dependent source-free compile.
+
+## Documents and ledgers to update
+
+`language/generics-interfaces.md` (drop the two current limits),
+`compiler/projection-interface.md` (the conformance index and consumer
+selection), `development/decision-log.md` (MR5 status when implemented),
+`compiler/diagnostics.md`, `status/language-capabilities.json`, the roadmap
+lane rows.
+
+## Flagship use
+
+None required.

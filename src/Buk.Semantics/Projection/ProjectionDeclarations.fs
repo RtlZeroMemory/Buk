@@ -498,13 +498,15 @@ module internal ProjectionDeclarations =
                 | Some owner, Some field -> Some(owner, field, mode, operation)
                 | _ -> None)
 
+        // The rows are in canonical key order, the order the capsule verifier recomputes; the
+        // semantic IDs they came from are ordered by allocation, not by key.
         if construction.IsEmpty && fields.IsEmpty && operations.IsEmpty then
             None
         else
             Some
-                { Construction = construction
-                  Fields = fields
-                  Operations = operations }
+                { Construction = construction |> List.distinct |> List.sort
+                  Fields = fields |> List.distinct |> List.sort
+                  Operations = operations |> List.distinct |> List.sort }
 
     let interfaceMethodShape (source: ProjectionSourceIndex.PreparedSourceIndex) (method': SemanticInterfaceMethod) =
         let stable = key

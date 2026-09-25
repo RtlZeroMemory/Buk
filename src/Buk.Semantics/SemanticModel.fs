@@ -1379,13 +1379,16 @@ type DeclarationModuleTable =
 // its name: two dependency modules may export the same name.
 type ImportedDeclarationKeys =
     { Types: Map<TypeId, string>
-      Interfaces: Map<InterfaceId, string> }
+      Interfaces: Map<InterfaceId, string>
+      // The package that declares each imported nominal type, read from its key by StableKey.
+      TypePackages: Map<TypeId, string> }
 
 [<RequireQualifiedAccess>]
 module ImportedDeclarationKeys =
     let empty =
         { Types = Map.empty
-          Interfaces = Map.empty }
+          Interfaces = Map.empty
+          TypePackages = Map.empty }
 
 type BoundModule =
     { ModuleId: ModuleId

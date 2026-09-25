@@ -1,0 +1,392 @@
+// What this file is:
+// Cross-package member-call tests. `MemberResolutionTests` is one xUnit collection in the package
+// domain, beside ModuleNamespaceTests.
+// What it does:
+// Builds small dependency graphs and checks the MEMBER-RESOLUTION-001 acceptance that needs more
+// than one package: receiverless conformance members of imported types (including a builtin
+// head) resolve from source and source-free, several imported candidates are ambiguous (SEM390),
+// a non-public conformance offers no member, an interface-qualified call selects one imported
+// conformance, a member another package does not export reports SEM363 naming it, its type and
+// its package, module names equal to every identity-key keyword project and import (with
+// sealed types read in a generic capsule), and a capsule's opaque-access rows are in key order.
+// Why and how:
+// Corpus package cases cover one package with lib/ dependencies only; these cases write their own
+// libraries under a fresh artifact root, build them through Service.build, run the executables,
+// and compile source-free consumers against the published bundles.
+namespace Buk.Tests
+
+open System.IO
+open System.Text
+open Buk.Base
+open Buk.Compiler
+open Buk.Project
+open Buk.Semantics
+open Xunit
+
+[<Trait("Slice", "syntax")>]
+type MemberResolutionTests() =
+    static let write (root: string) (relative: string) (text: string) =
+        let path = Path.Combine(root, relative)
+        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+        File.WriteAllText(path, text)
+
+    static let library (name: string) =
+        $"[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"library\"\nroot = \"src\"\n"
+
+    static let executable (name: string) (dependency: string) =
+        $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n\n[dependencies]\n{dependency} = {{ path = \"../{dependency}\", version = \"1.0.0\" }}\n"
+
+    static let package root (name: string) (manifest: string) (files: (string * string) list) =
+        write root $"{name}/buk.toml" manifest
+
+        for file, text in files do
+            write root $"{name}/src/{file}" text
+
+    static let build (root: string) (name: string) =
+        Service.build (Path.Combine(root, name, "buk.toml")) (Path.Combine(root, "out-" + name))
+
+    static let diagnostics result =
+        match result with
+        | Error(UserDiagnostics diagnostics) -> diagnostics
+        | other -> failwithf "expected source diagnostics, got %A" other
+
+    static let onlyIds (expected: string list) (diagnostics: Diagnostic list) =
+        Assert.Equal<string list>(List.sort expected, diagnostics |> List.map _.Id |> List.sort)
+
+    static let succeeds expected result =
+        match result with
+        | Ok(artifact: BuildArtifact) -> Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+        | other -> failwithf "expected a program exiting %d, got %A" expected other
+
+    static let main (imports: string) (body: string) =
+        $"module Main;\n\n{imports}\n\nexport func Main(): i32\n{{\n{body}\n}}\n"
+
+    // Compiles `source` source-free against the bundle `library` published by the build `name`,
+    // links it with that build's dependency objects and runs it.
+    static let runPublished (root: string) (name: string) (library: string) (artifact: BuildArtifact) source =
+        Service.compilePublishedSourceFree
+            (Target.admittedHost () |> Helpers.get)
+            (SourceFileId.create 1)
+            (Encoding.UTF8.GetBytes(source: string))
+            [ StableKey.create library |> Helpers.get, Path.Combine(root, "out-" + name, library + ".bki"), true ]
+        |> Helpers.get
+        |> fun compiled ->
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, name + "-source-free"))
+            |> Helpers.run
+
+    static let shapes =
+        "module Lib;\n\n"
+        + "export interface Maker\n{\n    func Make(value: i32): Self;\n}\n\n"
+        + "export interface Twin\n{\n    func Make(value: i32): Self;\n}\n\n"
+        + "interface Hidden\n{\n    func Build(value: i32): Self;\n}\n\n"
+        + "export interface SA\n{\n    func Scale(self): i32;\n}\n\n"
+        + "export interface SB\n{\n    func Scale(self): i32;\n}\n\n"
+        + "export struct PointFmt\n{\n    x: i32;\n}\n\n"
+        + "conform PointFmt to Maker\n{\n    func Make(value: i32): Self { return PointFmt { x: value * 6 }; }\n}\n\n"
+        + "conform PointFmt to Hidden\n{\n    func Build(value: i32): Self { return PointFmt { x: value }; }\n}\n\n"
+        + "export struct Pair\n{\n    x: i32;\n}\n\n"
+        + "conform Pair to Maker\n{\n    func Make(value: i32): Self { return Pair { x: value }; }\n}\n\n"
+        + "conform Pair to Twin\n{\n    func Make(value: i32): Self { return Pair { x: value * 2 }; }\n}\n\n"
+        + "export struct Crate\n{\n    v: i32;\n}\n\n"
+        + "conform Crate to SA\n{\n    func Scale(self): i32 { return self.v * 100; }\n}\n\n"
+        + "conform Crate to SB\n{\n    func Scale(self): i32 { return self.v * 2; }\n}\n\n"
+        + "conform i32 to Maker\n{\n    func Make(value: i32): Self { return value * 6; }\n}\n\n"
+        + "export struct Holder\n{\n    v: i32;\n\n    func Count(self): i32 { return self.v; }\n\n    export func Total(self): i32 { return self.v; }\n}\n\n"
+        + "export union Choice\n{\n    Some(i32),\n    Nothing\n}\n\n"
+        + "export func MakeHolder(): Holder\n{\n    return Holder { v: 3 };\n}\n\n"
+        + "export struct Boxed[T]\n{\n    item: T;\n\n    func Count(self): i32 { return 1; }\n}\n\n"
+        + "export func MakeBoxed(): Boxed[i32]\n{\n    return Boxed[i32] { item: 3 };\n}\n\n"
+        + "export interface I1\n{\n    func Write(self): i32;\n}\n\n"
+        + "export interface I2\n{\n    func Write(self): i32;\n}\n\n"
+        + "export struct Sinker\n{\n    v: i32;\n\n    export func Write(self): i32 { return self.v; }\n}\n\n"
+        + "conform Sinker to I1;\n\n"
+        + "conform Sinker to I2\n{\n    func Write(self): i32 { return 1000; }\n}\n\n"
+        + "export interface Defaulted\n{\n    func Scale(self): i32 { return 5; }\n}\n\n"
+        + "export struct Solo\n{\n    v: i32;\n}\n\n"
+        + "conform Solo to SA\n{\n    func Scale(self): i32 { return self.v; }\n}\n\n"
+        + "conform Solo to Defaulted;\n\n"
+        + "export struct Fab\n{\n    v: i32;\n\n    func Secret(value: i32): Fab { return Fab { v: value }; }\n}\n"
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``receiverless conformance members of imported types resolve from source and source-free``() =
+        let root = Helpers.testArtifactRoot "members-imported-static"
+        package root "lib" (library "lib") [ "lib.buk", shapes ]
+
+        let app name (source: string) =
+            package root name (executable name "lib") [ "main.buk", source ]
+            build root name
+
+        let staticSource =
+            main "import Lib.{PointFmt};" "    let point = PointFmt.Make(7);\n    return point.x;"
+
+        let artifact = app "static" staticSource |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "static" "lib" artifact staticSource)
+
+        // A builtin head: Lib's conformance of i32 to Maker.
+        app "builtin" (main "import Lib.{Maker};" "    return i32.Make(7);")
+        |> succeeds 42
+
+        // Two public conformances of Pair provide Make: ambiguous, listing both.
+        let twins =
+            app "twins" (main "import Lib.{Pair};" "    let pair = Pair.Make(7);\n    return pair.x;")
+            |> diagnostics
+
+        onlyIds [ "SEM390" ] twins
+        Assert.Contains("Maker, Twin", twins.Head.Message)
+
+        // A conformance to a non-exported interface is not projected: it offers no member, so the
+        // call names a member the package does not export (SEM363).
+        app "hidden" (main "import Lib.{PointFmt};" "    let point = PointFmt.Build(7);\n    return point.x;")
+        |> diagnostics
+        |> onlyIds [ "SEM363" ]
+
+        // A real unknown case of an imported union stays an unknown case.
+        app "unknown-case" (main "import Lib.{Choice};" "    let choice = Choice.Nope(7);\n    return 42;")
+        |> diagnostics
+        |> onlyIds [ "SEM056" ]
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``imported conformance members are selected like local ones``() =
+        let root = Helpers.testArtifactRoot "members-imported-methods"
+        package root "lib" (library "lib") [ "lib.buk", shapes ]
+
+        let app name (source: string) =
+            package root name (executable name "lib") [ "main.buk", source ]
+            build root name
+
+        // Crate's conformances to SA and SB both provide Scale.
+        let ambiguous =
+            app "ambiguous" (main "import Lib.{Crate};" "    let crate = Crate { v: 21 };\n    return crate.Scale();")
+            |> diagnostics
+
+        onlyIds [ "SEM390" ] ambiguous
+        Assert.Contains("SA, SB", ambiguous.Head.Message)
+        Assert.Contains(ambiguous.Head.Notes, fun note -> note.Contains "SB.Scale(receiver, ...)")
+
+        // The interface-qualified form selects one, from source and source-free.
+        let qualifiedSource =
+            main "import Lib.{Crate, SB};" "    let crate = Crate { v: 21 };\n    return SB.Scale(crate);"
+
+        let artifact = app "qualified" qualifiedSource |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "qualified" "lib" artifact qualifiedSource)
+
+        // The interface of a qualified call is a source name: without its import it is not bound.
+        app "unimported" (main "import Lib.{Crate};" "    let crate = Crate { v: 21 };\n    return SB.Scale(crate);")
+        |> diagnostics
+        |> List.map _.Id
+        |> fun ids -> Assert.Contains("SEM373", ids)
+
+    // Selection counts one identity once: Sinker's inherent Write, bound to I1's slot, shadows I2's
+    // member across packages exactly as within one package (decision MR3).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an imported inherent member bound to a conformance slot keeps its inherent tier``() =
+        let root = Helpers.testArtifactRoot "members-imported-bound-inherent"
+        package root "lib" (library "lib") [ "lib.buk", shapes ]
+
+        let source =
+            main "import Lib.{Sinker};" "    let sinker = Sinker { v: 42 };\n    return sinker.Write();"
+
+        package root "sink" (executable "sink" "lib") [ "main.buk", source ]
+        let artifact = build root "sink" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "sink" "lib" artifact source)
+
+        // An explicit and a default-fulfilled conformance member of one name are ambiguous.
+        package
+            root
+            "solo"
+            (executable "solo" "lib")
+            [ "main.buk", main "import Lib.{Solo};" "    let solo = Solo { v: 42 };\n    return solo.Scale();" ]
+
+        match build root "solo" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM390", diagnostic.Id)
+            Assert.Contains("Defaulted, SA", diagnostic.Message)
+        | other -> failwithf "expected one SEM390, got %A" other
+
+    // A generic capsule that reads the fields of two sealed types, declared in an order that
+    // differs from their key order, builds and runs: its opaque-access rows are emitted in key
+    // order, the order the capsule verifier recomputes (it was refused with BKI229).
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a generic capsule reading two sealed types projects its opaque access in key order``() =
+        let root = Helpers.testArtifactRoot "members-opaque-order"
+
+        package
+            root
+            "lib"
+            (library "lib")
+            [ "lib.buk",
+              "module Lib;\n\nexport sealed struct Zeta\n{\n    Value: i32;\n}\n\nexport sealed struct Alpha\n{\n    Value: i32;\n}\n\nexport func Sum[T](value: T): i32\n{\n    let zeta = Zeta { Value: 40 };\n    let alpha = Alpha { Value: 2 };\n    return zeta.Value + alpha.Value;\n}\n" ]
+
+        let source = main "import Lib.{Sum};" "    return Sum[i32](1);"
+        package root "app" (executable "app" "lib") [ "main.buk", source ]
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "app" "lib" artifact source)
+
+    // DIAG-003 item 24: a member another package does not export is reported like a private
+    // member within a package, naming the member, its type and its package.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a member another package does not export reports SEM363 naming it``() =
+        let root = Helpers.testArtifactRoot "members-unexported"
+        package root "lib" (library "lib") [ "lib.buk", shapes ]
+
+        package
+            root
+            "app"
+            (executable "app" "lib")
+            [ "main.buk",
+              main "import Lib.{MakeHolder};" "    let holder = MakeHolder();\n    return holder.Count() + 39;" ]
+
+        match build root "app" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM363", diagnostic.Id)
+            Assert.Contains("'Count'", diagnostic.Message)
+            Assert.Contains("'Holder'", diagnostic.Message)
+            Assert.Contains("package 'lib'", diagnostic.Message)
+        | other -> failwithf "expected one SEM363, got %A" other
+
+        // The same for a member of an imported generic type's application.
+        package
+            root
+            "generic"
+            (executable "generic" "lib")
+            [ "main.buk", main "import Lib.{MakeBoxed};" "    let boxed = MakeBoxed();\n    return boxed.Count() + 41;" ]
+
+        match build root "generic" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM363", diagnostic.Id)
+            Assert.Contains("'Count'", diagnostic.Message)
+            Assert.Contains("package 'lib'", diagnostic.Message)
+        | other -> failwithf "expected one SEM363 for the generic application, got %A" other
+
+        // A static member it does not export reports the same, not an unknown case.
+        package
+            root
+            "static"
+            (executable "static" "lib")
+            [ "main.buk", main "import Lib.{Fab};" "    return Fab.Secret(7).v;" ]
+
+        match build root "static" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM363", diagnostic.Id)
+            Assert.Contains("'Secret'", diagnostic.Message)
+            Assert.Contains("package 'lib'", diagnostic.Message)
+        | other -> failwithf "expected one SEM363 for the static member, got %A" other
+
+        // The exported member is callable.
+        package
+            root
+            "exported"
+            (executable "exported" "lib")
+            [ "main.buk",
+              main "import Lib.{MakeHolder};" "    let holder = MakeHolder();\n    return holder.Total() + 39;" ]
+
+        build root "exported" |> succeeds 42
+
+    // Keys are read by position: package and module segments are never steps, whatever they spell.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``stable keys are read by position, not by keyword substring``() =
+        let key value = StableKey.create value |> Helpers.get
+
+        Assert.Equal(None, StableKey.memberOf (key "member/member/function/Answer"))
+        Assert.False(StableKey.isMember (key "lib/member/type/Parcel"))
+
+        Assert.Equal(
+            Some(key "lib/member/type/Parcel", "Get"),
+            StableKey.memberOf (key "lib/member/type/Parcel/member/Get")
+        )
+
+        // A member named like a step keyword is still the member's name.
+        Assert.Equal(
+            Some(key "lib/Core/type/Parcel", "member"),
+            StableKey.memberOf (key "lib/Core/type/Parcel/member/member")
+        )
+
+        Assert.False(StableKey.hasStep "conformance" (key "lib/conformance/function/Answer"))
+        Assert.True(StableKey.hasStep "conformance" (key "lib/Core/conformance/abc/member/Make"))
+        Assert.Equal(None, StableKey.ownerOfLeaf "Self" (key "lib/Self"))
+        Assert.Equal(Some(key "lib/Core/interface/I"), StableKey.ownerOfLeaf "Self" (key "lib/Core/interface/I/Self"))
+
+        // Declaration, member, field and case names equal to kinds are names, never kinds.
+        Assert.Equal(None, StableKey.memberOf (key "lib/Core/type/member/field/v"))
+        Assert.False(StableKey.isMember (key "lib/Core/type/member/case/A"))
+
+        Assert.Equal(
+            Some(key "lib/Core/type/member"),
+            StableKey.firstStepOf [ "field" ] (key "lib/Core/type/member/field/v")
+            |> Option.map (fun (owner, _, _) -> owner)
+        )
+
+        Assert.Equal(
+            Some(key "lib/Core/type/application"),
+            StableKey.firstStepOf [ "application" ] (key "lib/Core/type/application/application/abc")
+            |> Option.map (fun (owner, _, _) -> owner)
+        )
+
+        Assert.Equal(
+            Some(key "lib/Core/interface/parameter"),
+            StableKey.ownerOfLeaf "Self" (key "lib/Core/interface/parameter/Self")
+        )
+
+        Assert.Equal(None, StableKey.lastStep [ "parameter" ] (key "lib/Core/interface/parameter/Self"))
+        Assert.False(StableKey.hasStep "conformance" (key "other/Core/type/conformance/member/Get"))
+
+        // A compiler-owned root has no module segment.
+        Assert.Equal(
+            Some(key "buk.structural/type-application/abc"),
+            StableKey.memberOf (key "buk.structural/type-application/abc/member/Get")
+            |> Option.map fst
+        )
+
+    // Identity keys are read by position: a module named like any key keyword projects, imports and
+    // runs, from source and source-free. `module member;` failed with BKI201.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``module names equal to identity key keywords project and import``() =
+        let root = Helpers.testArtifactRoot "members-keyword-modules"
+
+        let keywords =
+            [ "member"
+              "field"
+              "case"
+              "function"
+              "alias"
+              "constant"
+              "parameter"
+              "associated"
+              "conformance"
+              "case"
+              "field"
+              "application"
+              "native"
+              "generic"
+              "Self"
+              "default"
+              "ffi" ]
+
+        package
+            root
+            "kw"
+            (library "kw")
+            [ for keyword in keywords ->
+                  $"{keyword}.buk",
+                  $"module {keyword};\n\nexport struct Parcel\n{{\n    v: i32;\n\n    export func Get(self): i32 {{ return self.v; }}\n}}\n\nexport interface Sized\n{{\n    func Size(self): i32;\n}}\n\nconform Parcel to Sized\n{{\n    func Size(self): i32 {{ return self.v; }}\n}}\n\nexport sealed struct Sealed\n{{\n    Value: i32;\n}}\n\nexport sealed union Choice\n{{\n    Some(i32),\n    Nothing\n}}\n\nexport sealed struct field\n{{\n    member: i32;\n}}\n\nexport func Answer[T](value: T): i32\n{{\n    let boxed = Sealed {{ Value: 40 }};\n    let choice = Choice.Some(2);\n    let named = field {{ member: 0 }};\n    let picked = match choice {{ Choice.Some(inner) => inner, Choice.Nothing => 0, }};\n    return Parcel {{ v: 40 }}.Get() + Parcel {{ v: 2 }}.Size() - 42 + boxed.Value + picked + named.member - 42;\n}}\n" ]
+
+        for keyword in keywords do
+            let name = "app-" + keyword.ToLowerInvariant()
+
+            let consumer =
+                $"module Main;\n\nimport {keyword}.{{Answer}};\n\nexport func Main(): i32\n{{\n    return Answer[i32](1) + 42;\n}}\n"
+
+            package root name (executable name "kw") [ "main.buk", consumer ]
+            let artifact = build root name |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            if keyword = "member" || keyword = "field" || keyword = "case" then
+                Assert.Equal(42, runPublished root name "kw" artifact consumer)

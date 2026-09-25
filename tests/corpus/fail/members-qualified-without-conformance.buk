@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM394 @ 20:26
+// An interface-qualified call selects the receiver type's conformance to the interface; Crate
+// has none to Scaling (decision MR4).
+module Main;
+
+struct Crate
+{
+    v: i32;
+}
+
+interface Scaling
+{
+    func Scale(self): i32;
+}
+
+export func Main(): i32
+{
+    let c = Crate { v: 42 };
+    return Scaling.Scale(c);
+}

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | none across lanes; follows IMPORTED-STATIC-MEMBER-001 in lane G |
+| Depends on | none across lanes; follows DECL-VIEWS-001 in lane G (IMPORTED-STATIC-MEMBER-001 landed in lane L1 by MEMBER-RESOLUTION-001) |
 | Unblocks | Std default methods on shared interfaces (for example `TextWriter` convenience methods) |
 | Decisions | none new (projection identity owner, greenfield rules) |
 | Profile | stdlib-core |

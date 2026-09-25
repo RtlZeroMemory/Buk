@@ -1,7 +1,8 @@
 // What this file is:
 // Immutable raw BKI schema and explicit signer/trust material.
 // What it does:
-// Defines declaration, generic body, companion and error contracts.
+// Defines declaration, generic body, companion and error contracts, and the stable key, which is
+// read by position (root, module, then kind and name steps) and never by keyword substring.
 // Why and how:
 // Raw schema is constructible for decoding and adversarial tests; bundle admission owns accepted values.
 namespace Buk.Semantics
@@ -36,6 +37,94 @@ module StableKey =
             Error $"BKI101 invalid stable key '{value}'"
 
     let value (StableKey value) = value
+
+    // A key is read by position, never by searching its text for a keyword. Its grammar is a
+    // root, then (for a package root) a module segment, then (kind, name) steps, and at most one
+    // trailing leaf such as `Self`: `<package>/<module>/<kind>/<name>(/<kind>/<name>)*[/<leaf>]`,
+    // or `buk.<namespace>/<kind>/<name>...` for a compiler-owned root. Only kind positions are
+    // compared with kind words, so a package, module, declaration or member may be named like any
+    // kind (`member`, `type`, `field`, ...).
+    let private segments key = (value key).Split('/')
+
+    // The segment index of the first step's kind.
+    let private firstStep (segments: string array) =
+        if segments[0].StartsWith("buk.", StringComparison.Ordinal) then
+            1
+        else
+            2
+
+    // The key's steps in order: (index of the kind segment, kind, name).
+    let private steps key =
+        let parts = segments key
+        let start = firstStep parts
+
+        [ for index in start..2 .. parts.Length - 2 -> index, parts[index], parts[index + 1] ]
+
+    let private prefix key (index: int) =
+        create (String.Join('/', segments key, 0, index)) |> Result.toOption
+
+    // A step, as (owner key before it, kind, the path after the kind).
+    let private stepAt key (index: int, kind: string, _: string) =
+        let parts = segments key
+
+        prefix key index
+        |> Option.map (fun owner -> owner, kind, String.Join('/', parts, index + 1, parts.Length - index - 1))
+
+    /// The last step whose kind is one of `kinds`: its owner key, kind and the path after it.
+    let lastStep (kinds: string list) key =
+        steps key
+        |> List.filter (fun (_, kind, _) -> List.contains kind kinds)
+        |> List.tryLast
+        |> Option.bind (stepAt key)
+
+    /// The first step whose kind is one of `kinds` (its owner is the shortest such prefix).
+    let firstStepOf (kinds: string list) key =
+        steps key
+        |> List.tryFind (fun (_, kind, _) -> List.contains kind kinds)
+        |> Option.bind (stepAt key)
+
+    /// The owner and name of a member key: its last step is `member/<name>`. It is read from the
+    /// end, after the root and module, not by step parity: projection test fixtures still use
+    /// declaration keys without a kind segment (`model/core/cell/member/Answer`). A parity-strict
+    /// reader and grammar-checked declaration keys are MEMBER-RESOLUTION-002's.
+    let memberOf key =
+        let parts = segments key
+        let index = parts.Length - 2
+
+        if index >= firstStep parts && parts[index] = "member" then
+            prefix key index |> Option.map (fun owner -> owner, parts[index + 1])
+        else
+            None
+
+    /// True when the key names a member of a type, interface or conformance.
+    let isMember key = (memberOf key).IsSome
+
+    /// True when one of the key's steps has kind `kind`.
+    let hasStep kind key =
+        steps key |> List.exists (fun (_, stepKind, _) -> stepKind = kind)
+
+    /// The owner of a key that ends in the trailing leaf `name` (for example `<owner>/Self`).
+    let ownerOfLeaf name key =
+        let parts = segments key
+        let start = firstStep parts
+
+        if
+            parts.Length > start
+            && (parts.Length - start) % 2 = 1
+            && parts[parts.Length - 1] = name
+        then
+            prefix key (parts.Length - 1)
+        else
+            None
+
+    /// The key's root: its package name, or None for a compiler-owned `buk.*` root.
+    let package key =
+        let root = (segments key)[0]
+
+        if root.StartsWith("buk.", StringComparison.Ordinal) then
+            None
+        else
+            Some root
 
 type ParameterContract =
     { Name: string

@@ -106,21 +106,9 @@ module internal SourceFreeDependencies =
                       | None -> () ]
 
     let symbolicIdentityOwner fallback key =
-        let value = StableKey.value key
-
-        [ "/parameter/"; "/associated/"; "/generic/" ]
-        |> List.tryPick (fun marker ->
-            let index = value.LastIndexOf(marker, StringComparison.Ordinal)
-
-            if index > 0 then
-                StableKey.create (value.Substring(0, index)) |> Result.toOption
-            else
-                None)
-        |> Option.orElseWith (fun () ->
-            if value.EndsWith("/Self", StringComparison.Ordinal) then
-                StableKey.create (value.Substring(0, value.Length - 5)) |> Result.toOption
-            else
-                None)
+        [ "parameter"; "associated"; "generic" ]
+        |> List.tryPick (fun kind -> StableKey.lastStep [ kind ] key |> Option.map (fun (owner, _, _) -> owner))
+        |> Option.orElseWith (fun () -> StableKey.ownerOfLeaf "Self" key)
         |> Option.defaultValue fallback
 
     let declarationIdentityClaims (declaration: DeclarationContract) =
@@ -476,13 +464,8 @@ module internal SourceFreeDependencies =
     // everything its capsules reach (definitions, bodies, applications and private closure).
     let compilationReach (compilation: SourceFreeCompilation) =
         let applicationTemplate (key: StableKey) =
-            let value = StableKey.value key
-            let index = value.IndexOf("/application/", StringComparison.Ordinal)
-
-            if index > 0 then
-                StableKey.create (value.Substring(0, index)) |> Result.toOption
-            else
-                None
+            StableKey.firstStepOf [ "application" ] key
+            |> Option.map (fun (owner, _, _) -> owner)
 
         let rec nodeKeys nodes =
             nodes

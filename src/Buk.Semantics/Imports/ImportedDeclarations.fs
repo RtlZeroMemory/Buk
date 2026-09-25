@@ -1151,7 +1151,7 @@ module ImportedDeclarations =
             let identity (key: StableKey) =
                 let text = StableKey.value key
 
-                if text.Contains("/member/", StringComparison.Ordinal) then
+                if StableKey.isMember key then
                     None
                 else
                     match Map.tryFind key catalog.Types with

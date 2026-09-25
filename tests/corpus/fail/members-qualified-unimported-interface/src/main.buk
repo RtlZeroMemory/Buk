@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM363 @ 14:11
+// The interface of a qualified call is a source name (M10): Main uses Parts.A's Doubling without
+// importing it. The method form needs no import (decision MR1).
+module Main;
+
+import Parts.Crate.{Crate};
+
+export func Main(): i32
+{
+    let crate = Crate { v: 21 };
+    let unqualified = crate.Scale();
+    return unqualified
+        + Doubling.Scale(crate);
+}

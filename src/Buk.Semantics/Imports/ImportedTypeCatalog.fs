@@ -1852,7 +1852,12 @@ module ImportedTypeCatalog =
             |> Map.toSeq
             |> Seq.map (fun (key, typeId) -> typeId, StableKey.value key)
             |> Map.ofSeq
-          Interfaces = catalog.Wire.InterfaceKeys |> Map.map (fun _ key -> StableKey.value key) }
+          Interfaces = catalog.Wire.InterfaceKeys |> Map.map (fun _ key -> StableKey.value key)
+          TypePackages =
+            catalog.Types
+            |> Map.toSeq
+            |> Seq.choose (fun (key, typeId) -> StableKey.package key |> Option.map (fun package -> typeId, package))
+            |> Map.ofSeq }
 
     let constantArguments (catalog: ImportedCatalog) =
         SemanticTypeCatalog.constantArguments catalog.Wire.Catalog |> Seq.toList

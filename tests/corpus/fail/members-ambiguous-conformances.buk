@@ -1,0 +1,31 @@
+// corpus: fail
+// expect-error: SEM390 @ 30:14
+// Two conformances of Crate declare Scale; a method call selects nothing silently: it is
+// ambiguous and lists both interfaces (decision MR3). Before, the first conformance won.
+module Main;
+
+struct Crate
+{
+    v: i32;
+}
+
+interface S1
+{
+    func Scale(self): i32;
+}
+
+interface S2
+{
+    func Scale(self): i32;
+}
+
+conform Crate to S1 { func Scale(self): i32 { return self.v * 2; } }
+
+conform Crate to S2 { func Scale(self): i32 { return self.v * 3; } }
+
+export func Main(): i32
+{
+    let c = Crate { v: 21 };
+    let chosen = S2.Scale(c);
+    return c.Scale() + chosen;
+}

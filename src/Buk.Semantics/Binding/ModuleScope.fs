@@ -592,6 +592,15 @@ module internal ModuleScope =
             range
             $"the representation of '{typeName}' is private to {declaring} and is not visible in {using}"
 
+    /// Whether a member declared at `owner` with `memberVisibility` is visible to a use at
+    /// `range`: a private member only in its own module.
+    let memberVisible scope (owner: TextRange) (memberVisibility: DeclarationVisibility) (range: TextRange) =
+        not (
+            isComposite scope
+            && memberVisibility = PrivateVisibility
+            && not (sameModule scope owner range)
+        )
+
     /// A member declared inside a type of another module is visible only when it is `internal`
     /// or `export`; its owner's visibility is checked where the owner is named.
     let checkMember
@@ -601,11 +610,7 @@ module internal ModuleScope =
         (name: string)
         (range: TextRange)
         =
-        if
-            isComposite scope
-            && memberVisibility = PrivateVisibility
-            && not (sameModule scope owner range)
-        then
+        if not (memberVisible scope owner memberVisibility range) then
             let describeAt (offset: int) fallback =
                 indexAt scope.Modules offset
                 |> Option.map (fun index -> describe scope.Modules[index])

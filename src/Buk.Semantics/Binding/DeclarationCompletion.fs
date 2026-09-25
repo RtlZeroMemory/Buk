@@ -2832,7 +2832,9 @@ module internal DeclarationCompletion =
         | true, { Template = DeclaredTemplate header } -> header
         | _ -> owner
 
-    and findDeclaredOwnedHeader
+    // Every inherent declaration of the owner (or its template) with that name and receiver
+    // shape, completed.
+    and findDeclaredOwnedHeaders
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         hasReceiver
@@ -2841,14 +2843,168 @@ module internal DeclarationCompletion =
         =
         let ownerId = (declaredOwnerId state) owner
 
-        MemberBinding.declaredOwnedHeader ownerId hasReceiver name state.FunctionDeclarations
-        |> function
-            | None -> Ok None
-            | Some declaration ->
-                match (completeSignature state bindInitializer) declaration with
-                | Ok header -> Ok(Some header)
-                | Error(problem :: _) -> Error problem
-                | Error [] -> invalidOp "signature completion omitted its diagnostic"
+        MemberBinding.declaredOwnedHeaders ownerId hasReceiver name state.FunctionDeclarations
+        |> List.fold
+            (fun result declaration ->
+                result
+                |> Result.bind (fun headers ->
+                    match (completeSignature state bindInitializer) declaration with
+                    | Ok header -> Ok(header :: headers)
+                    | Error(problem :: _) -> Error problem
+                    | Error [] -> invalidOp "signature completion omitted its diagnostic"))
+            (Ok [])
+        |> Result.map List.rev
+
+    // The member candidates of a call on the concrete owner `owner` (decisions MR1-MR3): its
+    // inherent members, and the member of each conformance of `owner` whose interface has a member
+    // of that name and receiver shape. A conformance member is accessible wherever its
+    // conformance is (package-wide in its package; a dependency projects only its public
+    // conformances), whether or not the interface is nameable; an inherent member keeps its own
+    // visibility. A conformance slot bound to an inherent member carries that member's identity,
+    // and selection counts one identity once, as inherent when the inherent member is accessible.
+    // A slot its interface default fulfils has no header. An application of a generic type offers
+    // the members of its concrete-application conformances here; its template's members keep the
+    // generic owner route (resolveOwnedFunction) until MEMBER-RESOLUTION-002.
+    and memberCandidates
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        hasReceiver
+        owner
+        (name: string)
+        (range: TextRange)
+        =
+        let matches (header: FunctionHeader) =
+            header.OwnerTypeId = Some owner
+            && header.Name = name
+            && header.Syntax.Receiver.IsSome = hasReceiver
+
+        let identity (header: FunctionHeader) = $"function:{header.FunctionId}"
+
+        let visible (header: FunctionHeader) =
+            ModuleScope.memberVisible
+                state.Scope
+                header.Syntax.Range
+                (Visibility.ofKeyword header.Syntax.Visibility)
+                range
+
+        // An interface's name and members, local or imported.
+        let interfaceOf interfaceId =
+            match Map.tryFind interfaceId (InterfaceBinding.headers state.InterfaceCompletions) with
+            | Some header ->
+                (completeInterface state bindInitializer) header
+                |> Result.toOption
+                |> Option.map (fun value -> value.Name, value.Methods)
+            | None ->
+                Map.tryFind interfaceId (InterfaceBinding.definitions state.InterfaceCompletions)
+                |> Option.map (fun value -> value.Name, value.Methods)
+                |> Option.orElseWith (fun () ->
+                    state.Imports.Interfaces
+                    |> List.tryFind (fun value -> value.InterfaceId = interfaceId)
+                    |> Option.map (fun value -> value.Name, value.Methods))
+
+        // The interface's slot of that name and receiver shape, and how the candidate names it.
+        let slotOf interfaceId (arguments: TypeId list) =
+            interfaceOf interfaceId
+            |> Option.bind (fun (interfaceName, methods: SemanticInterfaceMethod list) ->
+                methods
+                |> List.tryFind (fun method' -> method'.Name = name && method'.HasReceiver = hasReceiver)
+                |> Option.map (fun method' ->
+                    MemberBinding.ConformanceMember(interfaceName, arguments |> List.map (typeDisplay state)), method'))
+
+        let inherent (header: FunctionHeader) accessible =
+            MemberBinding.memberCandidate (Some header) MemberBinding.InherentMember (identity header) accessible
+
+        let conformanceMember header source identity =
+            MemberBinding.memberCandidate header source identity true
+
+        (findDeclaredOwnedHeaders state bindInitializer) hasReceiver owner name
+        |> Result.map (fun completed ->
+            let localInherent =
+                completed
+                |> List.filter matches
+                |> List.map (fun header -> inherent header (visible header))
+
+            // Compiler-generated members of the owner (collection cleanups, finite-scalar
+            // conversions) are inherent and have no source visibility of their own.
+            let declaredIds =
+                localInherent |> List.choose _.Header |> List.map _.FunctionId |> Set.ofList
+
+            let generated =
+                Seq.append state.CollectionCleanupHeaders state.Headers
+                |> Seq.filter (fun header ->
+                    matches header
+                    && header.ConformanceId.IsNone
+                    && not (declaredIds.Contains header.FunctionId))
+                |> Seq.distinctBy _.FunctionId
+                |> Seq.map (fun header -> inherent header true)
+                |> Seq.toList
+
+            // Imported conformance members: an explicit member's header is projected with the
+            // type (its owner recovered), so it is excluded from the imported inherent members.
+            let importedHeader functionId =
+                Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
+                |> Seq.tryFind (fun header -> header.FunctionId = functionId)
+
+            let explicitImportedTargets =
+                state.Imports.Conformances
+                |> List.collect (fun conformance ->
+                    conformance.MethodBindings
+                    |> List.filter (fun binding -> binding.Kind = ExplicitFulfillment)
+                    |> List.map _.Target)
+                |> Set.ofList
+
+            let importedInherent =
+                Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
+                |> Seq.filter (fun header ->
+                    matches header
+                    && header.ConformanceId.IsNone
+                    && not (explicitImportedTargets.Contains header.FunctionId))
+                |> Seq.distinctBy _.FunctionId
+                |> Seq.map (fun header -> inherent header true)
+                |> Seq.toList
+
+            // The inherent member a conformance slot is bound to when the conformance does not
+            // declare the member itself (conformance fulfilment prefers it over a default).
+            let boundInherent =
+                match localInherent @ generated with
+                | [ candidate ] -> candidate.Header
+                | _ -> None
+
+            let localConformances =
+                ConformanceDeclarations.drafts state.ConformanceDeclarations
+                |> Seq.filter (fun draft -> draft.TargetTypeId = owner && draft.Parameters.IsEmpty)
+                |> Seq.choose (fun draft ->
+                    slotOf draft.Interface.InterfaceId draft.InterfaceArguments
+                    |> Option.map (fun (source, _) ->
+                        let explicit =
+                            state.Headers
+                            |> Seq.tryFind (fun header ->
+                                header.ConformanceId = Some draft.ConformanceId && matches header)
+
+                        match explicit |> Option.orElse boundInherent with
+                        | Some header -> conformanceMember (Some header) source (identity header)
+                        | None -> conformanceMember None source $"conformance:{draft.ConformanceId}"))
+                |> Seq.toList
+
+            let importedConformances =
+                state.Imports.Conformances
+                |> List.filter (fun conformance -> conformance.TargetTypeId = owner && conformance.Parameters.IsEmpty)
+                |> List.choose (fun conformance ->
+                    slotOf conformance.InterfaceId conformance.InterfaceArguments
+                    |> Option.bind (fun (source, method') ->
+                        conformance.MethodBindings
+                        |> List.tryFind (fun binding -> binding.Slot = method'.FunctionId)
+                        |> Option.map (fun binding ->
+                            match binding.Kind, importedHeader binding.Target with
+                            | DefaultFulfillment, _
+                            | _, None -> conformanceMember None source $"conformance:{conformance.ConformanceId}"
+                            | _, Some header -> conformanceMember (Some header) source (identity header))))
+
+            localConformances
+            @ importedConformances
+            @ localInherent
+            @ generated
+            @ importedInherent)
 
     and validateCleanupGroup
         (state: State)
@@ -2969,10 +3125,10 @@ module internal DeclarationCompletion =
         owner
         name
         =
-        (findDeclaredOwnedHeader state bindInitializer) hasReceiver owner name
+        (findDeclaredOwnedHeaders state bindInitializer) hasReceiver owner name
         |> Result.map (fun declared ->
             Seq.concat
-                [ declared |> Option.toList :> seq<FunctionHeader>
+                [ declared :> seq<FunctionHeader>
                   state.Headers :> seq<FunctionHeader>
                   state.CollectionCleanupHeaders :> seq<FunctionHeader>
                   state.ImportedHeaders :> seq<FunctionHeader>
@@ -4348,7 +4504,10 @@ module internal DeclarationCompletion =
     // constraint/opaque/erased/concrete matching and all diagnostic ordering.
     // It also returns the selected slot contract as a template: unapplied for
     // InferMethodArguments, so the caller infers against the slot's bounds.
-    let resolveInterfaceSlot
+    // `qualifier` narrows selection to one interface: an interface-qualified call `I.M(receiver,
+    // ...)` (decision MR4) selects only the slot of the receiver type's conformance to I.
+    let resolveInterfaceSlotWith
+        (qualifier: InterfaceId option)
         (state: State)
         bindInitializer
         authenticatedProtocols
@@ -4370,8 +4529,11 @@ module internal DeclarationCompletion =
             requestFunctionApplicationWithConstraints state bindInitializer header.Constraints
 
         let selectedInterface =
-            protocol
-            |> Option.bind (fun identity -> Map.tryFind identity authenticatedProtocols)
+            match qualifier with
+            | Some interfaceId -> Some interfaceId
+            | None ->
+                protocol
+                |> Option.bind (fun identity -> Map.tryFind identity authenticatedProtocols)
 
         let validProtocol =
             MemberBinding.validInterfaceProtocol
@@ -4386,6 +4548,7 @@ module internal DeclarationCompletion =
         // keeps generic slots out of selection.
         let matchMethod (interface': SemanticInterface<AssociatedConstantDefault>) (arguments: TypeId list) =
             MemberBinding.interfaceMethod validProtocol protocol selectedInterface name.Text interface'
+            |> Option.filter (fun _ -> qualifier |> Option.forall ((=) interface'.InterfaceId))
             |> Option.filter (fun method' ->
                 match methodArguments with
                 | MemberBinding.NoMethodArguments -> method'.GenericParameters.IsEmpty
@@ -4622,6 +4785,8 @@ module internal DeclarationCompletion =
             (constraintMatches |> List.map fst)
             (concreteMatches |> List.map fst)
         |> Result.bind (fun ((_, arguments, _) as key) -> applySelected candidates[key] arguments)
+
+    let resolveInterfaceSlot state = resolveInterfaceSlotWith None state
 
     let resolveInterfaceMethod
         (state: State)

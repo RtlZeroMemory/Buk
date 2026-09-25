@@ -435,27 +435,15 @@ module internal ProjectionGenericVerify =
             | Some BuiltinTypeIdentity.MutView -> OpaqueMutView
             | _ -> OpaqueDirect
 
+        // A field key's owner is the type before its first `case` or `field` step.
         let opaqueField key =
             let key = canonicalFieldKey key
-            let value = StableKey.value key
-            let fieldMarker = "/field/"
-            let fieldIndex = value.IndexOf(fieldMarker, StringComparison.Ordinal)
 
-            if fieldIndex < 0 then
+            if not (StableKey.hasStep "field" key) then
                 None
             else
-                let prefix = value.Substring(0, fieldIndex)
-                let caseMarker = "/case/"
-                let caseIndex = prefix.IndexOf(caseMarker, StringComparison.Ordinal)
-
-                let ownerText =
-                    if caseIndex < 0 then
-                        prefix
-                    else
-                        prefix.Substring(0, caseIndex)
-
-                match StableKey.create ownerText with
-                | Ok owner when boundaryOwner owner -> Some(owner, key)
+                match StableKey.firstStepOf [ "case"; "field" ] key with
+                | Some(owner, _, _) when boundaryOwner owner -> Some(owner, key)
                 | _ -> None
 
         let rec opaqueFieldRoot node =
@@ -623,29 +611,23 @@ module internal ProjectionGenericVerify =
                 let capsuleModule =
                     Map.tryFind capsule.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
 
-                let text = StableKey.value definition.DefinitionKey
-                let memberIndex = text.LastIndexOf("/member/", StringComparison.Ordinal)
-
-                if memberIndex < 0 then
-                    declared
-                else
-                    StableKey.create (text.Substring(0, memberIndex))
-                    |> Result.toOption
-                    |> Option.bind (fun applicationOwner ->
-                        allTypeApplicationsByKey
-                        |> Map.tryFind applicationOwner
-                        |> Option.bind (fun application ->
-                            if
-                                not (
-                                    (StableKey.value application.TemplateKey)
-                                        .StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
-                                )
-                            then
-                                None
-                            else
-                                match Map.tryFind application.TemplateKey declarationsByKey with
-                                | Some owner when capsuleModule = Some owner.ModuleKey -> Some owner.ModuleKey
-                                | _ -> None))
+                match StableKey.memberOf definition.DefinitionKey with
+                | None -> declared
+                | Some(applicationOwner, _) ->
+                    (allTypeApplicationsByKey
+                     |> Map.tryFind applicationOwner
+                     |> Option.bind (fun application ->
+                         if
+                             not (
+                                 (StableKey.value application.TemplateKey)
+                                     .StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
+                             )
+                         then
+                             None
+                         else
+                             match Map.tryFind application.TemplateKey declarationsByKey with
+                             | Some owner when capsuleModule = Some owner.ModuleKey -> Some owner.ModuleKey
+                             | _ -> None))
                     |> Option.orElse declared
 
             let rec foreignPatternTake node =
