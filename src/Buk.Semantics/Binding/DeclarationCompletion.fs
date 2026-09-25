@@ -4981,17 +4981,26 @@ module internal DeclarationCompletion =
 
                 MemberBinding.completeOpaqueReturn tree state.BoundaryContracts opaqueType value isMustDrop definition))
 
-    // Authentication selects the exact unary template before any application demand.
-    let requestAuthenticatedApplication (state: State) identity payload =
+    // Authentication selects the exact template of the compiler-known identity, with the arity of
+    // its arguments, before any application demand. Compiler-produced types (the Option of a range
+    // member, the Result of `attempt`) are identities, never names resolved in a module's view.
+    let requestAuthenticatedGenericApplication (state: State) identity (arguments: TypeId list) =
         Map.tryFind identity state.Names.AuthenticatedTypes
         |> Option.bind (fun templateType ->
             state.Names.UniqueHeaders @ state.Names.ImportedTypeHeaders
-            |> List.tryFind (fun template -> template.TypeId = templateType && template.Parameters.Length = 1)
-            |> Option.map (fun template -> (requestApplication state) template [ payload ]))
+            |> List.tryFind (fun template ->
+                template.TypeId = templateType && template.Parameters.Length = arguments.Length)
+            |> Option.map (fun template -> (requestApplication state) template arguments))
 
-    // Named templates must have exact arity before their application is requested. The name is
-    // resolved in the module of the use at `range`.
-    let requestNamedGenericApplication (state: State) range name (arguments: TypeId list) =
+    let requestAuthenticatedApplication (state: State) identity payload =
+        requestAuthenticatedGenericApplication state identity [ payload ]
+
+    // `attempt` still names `Result` in the using module (until PRELUDE-RESULT-001): the name is
+    // resolved in that module's view at the use, and a module that does not bind it is reported
+    // there, never served by another module's import.
+    let requestNamedGenericApplication (state: State) (range: TextRange) name (arguments: TypeId list) =
+        admitModuleScope state name range
+
         Map.tryFind name (DeclarationIndex.headersAt state.Names range)
         |> Option.filter (fun template -> template.Parameters.Length = arguments.Length)
         |> Option.map (fun template -> (requestApplication state) template arguments)
@@ -5317,7 +5326,8 @@ module internal DeclarationCompletion =
         let fixedArrays = SemanticTypeCatalog.fixedArrays state.TypeCatalog
         let tree = state.Tree
         let errors = state.Errors
-        let knownTypes = DeclarationIndex.knownTypesAt state.Names conformance.Syntax.Range
+        // The compiler-known Never, by its authenticated identity (never a name in a module view).
+        let neverType = Map.tryFind NeverType state.Names.AuthenticatedTypes
         let withAssociatedTypes = withAssociatedTypes state bindInitializer
         let resolveType = resolveType state bindInitializer
         let substituteType = substituteType state
@@ -5384,7 +5394,7 @@ module internal DeclarationCompletion =
                         suppliedTypes
                         inference
                         defaultType
-                        knownTypes
+                        neverType
                 with
                 | Error problem ->
                     errors.Add problem
@@ -5751,9 +5761,7 @@ module internal DeclarationCompletion =
 
                                 let infallibleIterator =
                                     candidate.FailureType.IsNone
-                                    && expectedFailure = Map.tryFind
-                                        (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
-                                        (DeclarationIndex.knownTypesAt state.Names conformance.Syntax.Range)
+                                    && expectedFailure = Map.tryFind NeverType state.Names.AuthenticatedTypes
                                     && iteratorCandidates
                                        |> List.exists (fun inferred -> inferred.FunctionId = candidate.FunctionId)
 

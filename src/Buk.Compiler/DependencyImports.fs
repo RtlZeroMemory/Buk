@@ -31,8 +31,8 @@ module internal DependencyImports =
           // Every module path it has; a source-free dependency lists the modules its bundle
           // exports. A module without exports resolves an import path only as a last resort.
           Modules: string list
-          // Declarations it supplies whatever the imports name: the compiler-owned prelude.
-          Prelude: StableKey list
+          // Declarations it supplies whatever the imports name (compilerKnownKeys).
+          CompilerKnown: StableKey list
           // Why a module of it does not export a member, for SEM212.
           Unexported: string -> Token -> string }
 
@@ -41,6 +41,15 @@ module internal DependencyImports =
     type Selection =
         { Required: Map<string, StableKey list>
           Names: ImportedNameSelection }
+
+    /// The compiler-known declarations a dependency supplies whatever the imports name: the prelude
+    /// every module names without an import, the authenticated Option and Never (decision M10).
+    let compilerKnown =
+        [ BuiltinProtocolIdentity.Option; BuiltinProtocolIdentity.Never ]
+
+    /// A dependency's compiler-known declarations, each authenticated by the caller's route.
+    let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
+        compilerKnown |> List.choose authenticate
 
     let pathText (import': ImportSyntax) =
         import'.Path |> List.map _.Text |> String.concat "."
@@ -180,7 +189,7 @@ module internal DependencyImports =
                         (selected
                          |> List.filter (fun (_, _, owner, _) -> owner = dependency.Package)
                          |> List.map (fun (_, _, _, key) -> key))
-                        @ dependency.Prelude
+                        @ dependency.CompilerKnown
                         |> List.distinct)
                     |> Map.ofList
                   Names =

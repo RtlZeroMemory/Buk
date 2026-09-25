@@ -1,0 +1,14 @@
+module Parts.Wrap;
+
+import Std.Kernel.{Result};
+
+internal func Wrapped(): i32
+{
+    let value: Result[i32, bool] = Result[i32, bool].Ok(42);
+
+    return match value
+    {
+        .Ok(inner) => inner,
+        .Err(_) => 0,
+    };
+}

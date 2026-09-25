@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// `Never` is a prelude name: it needs no import, whatever else the package imports.
+module Main;
+
+import Std.Kernel.Functions.{Max};
+import Parts.Stop.{Answer};
+
+func Stop(): Never
+{
+    panic;
+}
+
+export func Main(): i32
+{
+    if Max(1, 2) > 5 { Stop(); }
+    return Answer();
+}

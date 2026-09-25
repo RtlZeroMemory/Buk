@@ -720,6 +720,7 @@ module internal HirLowering =
                   InterfaceId = erased.InterfaceId
                   InterfaceArguments = erased.InterfaceArguments })
           CanonicalDisjointFunctionId = program.Module.CanonicalDisjointFunctionId
+          TypeModules = HirTypeModules.ofBound program.Module
           PrimitiveAuthority =
             HirPrimitiveAuthority.create
                 Map.empty
@@ -767,6 +768,10 @@ module internal HirLowering =
           OpaqueInterfaces = []
           ErasedInterfaces = []
           CanonicalDisjointFunctionId = None
+          TypeModules =
+            types
+            |> List.map (fun (definition: HirTypeDefinition) -> definition.TypeId, moduleName)
+            |> Map.ofList
           PrimitiveAuthority =
             HirPrimitiveAuthority.create
                 Map.empty

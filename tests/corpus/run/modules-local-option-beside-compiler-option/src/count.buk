@@ -1,0 +1,6 @@
+module Parts.Count;
+
+internal func Base(): i32
+{
+    return 36;
+}

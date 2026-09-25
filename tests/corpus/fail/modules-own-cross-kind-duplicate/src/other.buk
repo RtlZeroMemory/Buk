@@ -1,0 +1,11 @@
+module Parts.Other;
+
+func Point(): i32
+{
+    return 1;
+}
+
+internal func Seed(): i32
+{
+    return Point();
+}

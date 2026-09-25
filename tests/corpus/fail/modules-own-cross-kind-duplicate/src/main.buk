@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM370 @ 14:6
+// A module binds each top-level name once, across kinds: a type and a function named `Point` in
+// one module bind the name twice (another module may declare its own `Point`).
+module Main;
+
+import Parts.Other.{Seed};
+
+struct Point
+{
+    x: i32;
+}
+
+func Point(): i32
+{
+    return Seed();
+}
+
+export func Main(): i32
+{
+    return Point { x: 42 }.x;
+}

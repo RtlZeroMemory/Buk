@@ -703,6 +703,9 @@ type HirProgram =
       MainFunctionId: FunctionId option
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
+      // The declaring module of each named type: a source type's module record (MD1), an imported
+      // type's `<package>/<module>` from the key its import resolved. Names are unique per module.
+      TypeModules: Map<TypeId, string>
       TypeTemplates: HirTypeTemplate list
       TypeApplications: HirTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
@@ -721,3 +724,30 @@ type HirProgram =
       PrimitiveAuthority: HirPrimitiveAuthority
       CanonicalDisjointFunctionId: FunctionId option
       Bodies: HirBody list }
+
+// The declaring-module table of a program's named types (HirProgram.TypeModules).
+[<RequireQualifiedAccess>]
+module internal HirTypeModules =
+    // An imported key `<package>/<module>/<kind>/<name>` names its declaring module; any other key
+    // (a structural type) is its own namespace.
+    let private ofKey (key: string) =
+        match key.Split('/') with
+        | [| package; module'; _; _ |] -> $"{package}/{module'}"
+        | _ -> key
+
+    /// Source types by their module record (MD1), imported types by the key their import resolved.
+    let ofBound (bound: BoundModule) =
+        bound.ImportedKeys.Types
+        |> Map.map (fun _ key -> ofKey key)
+        |> Map.fold (fun modules typeId module' -> Map.add typeId module' modules) bound.Modules.Types
+
+    /// Adds imported types a completion brought in, by their resolved keys.
+    let withImported (keys: ImportedDeclarationKeys) (modules: Map<TypeId, string>) =
+        keys.Types
+        |> Map.fold
+            (fun modules typeId key ->
+                if Map.containsKey typeId modules then
+                    modules
+                else
+                    Map.add typeId (ofKey key) modules)
+            modules

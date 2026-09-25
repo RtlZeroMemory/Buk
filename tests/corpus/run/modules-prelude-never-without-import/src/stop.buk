@@ -1,0 +1,6 @@
+module Parts.Stop;
+
+internal func Answer(): i32
+{
+    return 42;
+}

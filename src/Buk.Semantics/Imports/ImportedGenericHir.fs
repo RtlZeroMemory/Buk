@@ -949,6 +949,7 @@ module ImportedGenericHir =
             { hir with
                 Context = applicationContext
                 Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
+                TypeModules = HirTypeModules.withImported prepared.Imports.DeclarationKeys hir.TypeModules
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

@@ -29,6 +29,8 @@ module internal ModuleScope =
 
     type private Declared =
         { Module: int
+          // What the declaration is (function, type, alias, interface, constant), for messages.
+          Kind: string
           Visibility: DeclarationVisibility
           Range: TextRange }
 
@@ -65,24 +67,32 @@ module internal ModuleScope =
     let private topLevel (tree: SyntaxTree) =
         [ for function' in tree.Functions do
               match function'.Name with
-              | Some name -> yield name.Text, Visibility.ofKeyword function'.Visibility, name.Range
+              | Some name -> yield name.Text, "function", Visibility.ofKeyword function'.Visibility, name.Range
               | None -> ()
           for type' in tree.Types do
               match type'.Name with
-              | Some name -> yield name.Text, Visibility.ofKeyword type'.Visibility, name.Range
+              | Some name -> yield name.Text, "type", Visibility.ofKeyword type'.Visibility, name.Range
               | None -> ()
           for alias in tree.TypeAliases do
               match alias.Name with
-              | Some name -> yield name.Text, Visibility.ofKeyword alias.Visibility, name.Range
+              | Some name -> yield name.Text, "type alias", Visibility.ofKeyword alias.Visibility, name.Range
               | None -> ()
           for interface' in tree.Interfaces do
               match interface'.Name with
-              | Some name -> yield name.Text, Visibility.ofKeyword interface'.Visibility, name.Range
+              | Some name -> yield name.Text, "interface", Visibility.ofKeyword interface'.Visibility, name.Range
               | None -> ()
           for constant in tree.Constants do
               match constant.Name with
-              | Some name -> yield name.Text, Visibility.ofKeyword constant.Visibility, name.Range
+              | Some name -> yield name.Text, "constant", Visibility.ofKeyword constant.Visibility, name.Range
               | None -> () ]
+
+    let private importedKind =
+        function
+        | ImportedName.Type _ -> "type"
+        | ImportedName.Interface _ -> "interface"
+        | ImportedName.Function _ -> "function"
+        | ImportedName.Alias _ -> "type alias"
+        | ImportedName.Constant _ -> "constant"
 
     let private indexAt (modules: ModuleSyntax array) offset =
         if modules.Length = 1 then
@@ -274,11 +284,12 @@ module internal ModuleScope =
 
         let declared =
             topLevel tree
-            |> List.choose (fun (name, visibility, range) ->
+            |> List.choose (fun (name, kind, visibility, range) ->
                 indexAt modules range.Start
                 |> Option.map (fun index ->
                     name,
                     { Module = index
+                      Kind = kind
                       Visibility = visibility
                       Range = range }))
             |> List.groupBy fst
@@ -317,6 +328,34 @@ module internal ModuleScope =
                                 $"{describe value} repeats the module name of {describe modules[previous]}; module names are unique within a package"
                         )
                     | _ -> seen.Add(names[index], index)
+
+        // Two own declarations of one name and different kinds in one module. Same-kind duplicates
+        // keep their kind's own diagnostic (SEM003, SEM041, SEM085, SEM291, SEM326), and so do a
+        // constant beside any declaration (SEM326) and a type alias beside a type (SEM291).
+        for KeyValue(name, values) in declared do
+            for _, inModule in values |> List.groupBy _.Module do
+                match inModule |> List.sortBy _.Range.Start with
+                | first :: rest ->
+                    let covered (kind: string) =
+                        kind = first.Kind
+                        || kind = "constant"
+                        || first.Kind = "constant"
+                        || (Set.ofList [ kind; first.Kind ] = Set.ofList [ "type"; "type alias" ])
+
+                    match rest |> List.tryFind (fun value -> not (covered value.Kind)) with
+                    | Some later ->
+                        problems.Add(
+                            { diagnostic
+                                  "SEM370"
+                                  tree
+                                  later.Range
+                                  $"{describe modules[later.Module]} binds '{name}' twice: {first.Kind} '{name}' and {later.Kind} '{name}'; a module binds each top-level name once" with
+                                Related =
+                                    [ { Span = first.Range
+                                        Label = "the other binding of this name is here" } ] }
+                        )
+                    | None -> ()
+                | [] -> ()
 
         let packageImports = Array.create modules.Length Map.empty
         let dependencyImports = Array.create modules.Length Map.empty
@@ -386,28 +425,43 @@ module internal ModuleScope =
                                 )
                             | Some _ -> ()
 
-                    let source =
+                    // What this import member binds: the kind of declaration it names (when known)
+                    // and where it comes from.
+                    let binding name =
                         match target with
-                        | Some target -> describe modules[target]
-                        | None -> $"dependency module {path}"
+                        | Some target ->
+                            let kind =
+                                Map.tryFind name declared
+                                |> Option.bind (List.tryFind (fun candidate -> candidate.Module = target))
+                                |> Option.map _.Kind
+                                |> Option.defaultValue "declaration"
+
+                            $"{kind} '{name}' imported from {describe modules[target]}"
+                        | None ->
+                            let kind =
+                                Map.tryFind name resolved
+                                |> Option.map importedKind
+                                |> Option.defaultValue "declaration"
+
+                            $"{kind} '{name}' imported from dependency module {path}"
 
                     // One module binds each top-level name once: its own declaration, or one import.
                     for member' in members do
                         let name = member'.Text
 
                         match bound.TryGetValue name, ownDeclaration index name with
-                        | (true, (previous, previousSource)), _ ->
+                        | (true, (previous, previousBinding)), _ ->
                             twice
                                 member'
                                 (Some previous.Range)
-                                $"'{name}' is imported by {describe value} from both {previousSource} and {source}; a module binds each top-level name once"
+                                $"{describe value} binds '{name}' twice: {previousBinding} and {binding name}; a module binds each top-level name once"
                         | _, Some own ->
                             twice
                                 member'
                                 (Some own.Range)
-                                $"'{name}' is declared by {describe value} and also imported from {source}; a module binds each top-level name once"
+                                $"{describe value} binds '{name}' twice: {own.Kind} '{name}' declared in {describe value} and {binding name}; a module binds each top-level name once"
                         | _ ->
-                            bound.Add(name, (member', source))
+                            bound.Add(name, (member', binding name))
 
                             match target with
                             | Some target -> packageImports[index] <- Map.add name target packageImports[index]

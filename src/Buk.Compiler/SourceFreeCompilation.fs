@@ -467,13 +467,13 @@ module internal SourceFreeCompilationHost =
                 ({ Package = package
                    Contracts = contracts
                    Modules = []
-                   // The compiler-owned prelude declaration a build adds: the authenticated Option.
-                   Prelude =
-                     contracts
-                     |> List.filter (fun contract ->
-                         contract.Name = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option
-                         && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
-                     |> List.map _.DeclarationKey
+                   CompilerKnown =
+                     DependencyImports.compilerKnownKeys (fun identity ->
+                         contracts
+                         |> List.tryFind (fun contract ->
+                             contract.Name = BuiltinProtocolIdentity.name identity
+                             && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
+                         |> Option.map _.DeclarationKey)
                    Unexported =
                      fun path member' -> $"module {path} of package '{package}' does not export '{member'.Text}'" }
                 : DependencyImports.Dependency))

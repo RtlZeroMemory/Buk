@@ -53,6 +53,8 @@ type internal HirNormalizedTypeFacts =
     { AllBodies: HirBody list
       UserTypes: Set<TypeId>
       TypeIdentityCount: int
+      // Every named type as (declaring module, name); None when a type has no module record.
+      DeclaredTypeNames: (string option * string) list
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
       AllocatorConstrainedTypes: Set<TypeId>
@@ -2807,6 +2809,15 @@ module internal HirTypes =
 
             typeIdentityDeclarations.Length
 
+        // Type names are unique per declaring module (MD1 records, or the import's resolved key):
+        // two modules may declare the same name, one module may not.
+        let declaredTypeNames =
+            (program.Types |> List.map (fun definition -> definition.TypeId, definition.Name))
+            @ (program.TypeTemplates
+               |> List.map (fun template -> template.Definition.TypeId, template.Definition.Name))
+            |> List.filter (fun (_, name) -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
+            |> List.map (fun (typeId, name) -> Map.tryFind typeId program.TypeModules, name)
+
         let typeDefinitions =
             (programTypes @ (program.TypeTemplates |> List.map _.Definition))
             |> List.map (fun definition -> definition.TypeId, definition)
@@ -3213,6 +3224,7 @@ module internal HirTypes =
         { AllBodies = allBodies
           UserTypes = userTypes
           TypeIdentityCount = typeIdentityCount
+          DeclaredTypeNames = declaredTypeNames
           TypeDefinitions = typeDefinitions
           BoundaryApplicationTemplates = boundaryApplicationTemplates
           AllocatorConstrainedTypes = allocatorConstrainedTypes

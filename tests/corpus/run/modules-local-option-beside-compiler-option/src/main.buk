@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// A module's own `Option` is only a source name: the Option the compiler produces for a range
+// loop is still the authenticated Std.Kernel Option, never the module's declaration.
+module Main;
+
+import Std.Kernel.{Range, RangeIter};
+import Parts.Count.{Base};
+
+enum Option
+{
+    Unused
+}
+
+export func Main(): i32
+{
+    var total = Base();
+
+    for value in 0..4
+    {
+        total = total + value;
+    }
+
+    return total;
+}

@@ -706,11 +706,11 @@ module internal PackageCompilation =
                    Contracts = contracts
                    Modules = libraryTree.Modules |> List.map DependencyImports.modulePathText
                    // The compiler-owned prelude a dependency supplies whatever the imports name.
-                   Prelude =
-                     contracts
-                     |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
-                     |> FfiBindgen.authenticateBuiltinProtocolIn root library BuiltinProtocolIdentity.Option
-                     |> Option.toList
+                   CompilerKnown =
+                     DependencyImports.compilerKnownKeys (fun identity ->
+                         contracts
+                         |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
+                         |> FfiBindgen.authenticateBuiltinProtocolIn root library identity)
                    Unexported = unexportedMember library libraryTree }
                 : DependencyImports.Dependency))
 

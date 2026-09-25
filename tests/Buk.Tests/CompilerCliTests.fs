@@ -259,24 +259,14 @@ type CompilerCliTests() =
             facts
                 "module Main; import Std.Kernel.{Option}; export func Main(): i32 { let value: Option[i32] = Option.Some(42); return 42; }"
 
-        Assert.True(
-            (0 = status),
-            $"clean facts check: {status}
-{output}
-{error}"
-        )
+        Assert.True((0 = status), $"clean facts check: {status}\n{output}\n{error}")
 
         Assert.Contains("\"diagnostics\": []", output)
 
         let status, output, error =
             facts "module Main; import Std.Kernel.{Option}; export func Main(): i32 { return Missing; }"
 
-        Assert.True(
-            (1 = status),
-            $"failing facts check: {status}
-{output}
-{error}"
-        )
+        Assert.True((1 = status), $"failing facts check: {status}\n{output}\n{error}")
 
         Assert.Contains("\"id\": \"SEM015\"", output)
         Assert.Contains("\"severity\": \"error\"", output)

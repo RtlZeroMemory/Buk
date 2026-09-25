@@ -475,18 +475,11 @@ module internal BodyBinding =
                         (BuiltinTemplate builtin)
                         [ payload ])
 
-            let bodyRequestNamedApplication name payload =
-                DeclarationCompletion.requestNamedGenericApplication
-                    declarationState
-                    header.Syntax.Range
-                    name
-                    [ payload ]
-
             let bodyRequestAuthenticatedApplication =
                 DeclarationCompletion.requestAuthenticatedApplication declarationState
 
             let bodyRequestNamedGenericApplication =
-                DeclarationCompletion.requestNamedGenericApplication declarationState header.Syntax.Range
+                DeclarationCompletion.requestNamedGenericApplication declarationState
 
             let bodyRequestRejectedApplication =
                 DeclarationCompletion.requestRejectedApplication declarationState bindInitializer
@@ -612,11 +605,8 @@ module internal BodyBinding =
             let bodyRequestFixedArrayIterator =
                 fun a b -> synchronize (fun () -> bodyRequestFixedArrayIterator a b)
 
-            let bodyRequestNamedApplication =
-                fun a b -> synchronize (fun () -> bodyRequestNamedApplication a b)
-
             let bodyRequestNamedGenericApplication =
-                fun a b -> synchronize (fun () -> bodyRequestNamedGenericApplication a b)
+                fun a b c -> synchronize (fun () -> bodyRequestNamedGenericApplication a b c)
 
             let bodyRequestRejectedApplication =
                 fun a b -> synchronize (fun () -> bodyRequestRejectedApplication a b)
@@ -2530,11 +2520,7 @@ module internal BodyBinding =
                     Error(diagnostic "SEM206" bodyTree callRange message)
 
                 let optionType payload message =
-                    match
-                        bodyRequestNamedApplication
-                            (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                            payload
-                    with
+                    match bodyRequestAuthenticatedApplication OptionType payload with
                     | Some typeId -> Ok typeId
                     | None -> missingOption message
 
@@ -5083,6 +5069,7 @@ module internal BodyBinding =
                             Error(diagnostic "SEM175" bodyTree range "attempt cannot hide a resource-bearing failure")
                         | Some failureType ->
                             bodyRequestNamedGenericApplication
+                                range
                                 (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Result)
                                 [ operand.Type; failureType ]
                             |> Option.bind (fun resultType ->
@@ -5612,8 +5599,8 @@ module internal BodyBinding =
                                   Origin = range })
                         | StorageBinding.UpgradeWeak payloadType ->
                             match
-                                bodyRequestNamedApplication
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
+                                bodyRequestAuthenticatedApplication
+                                    OptionType
                                     (bodyRequestBuiltinApplication BuiltinShared payloadType)
                             with
                             | Some resultType ->
@@ -5659,11 +5646,7 @@ module internal BodyBinding =
                                 | Some template -> bodyRequestBuiltinApplication template contract.Payload
                                 | None -> contract.Payload
 
-                            match
-                                bodyRequestNamedApplication
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                    payload
-                            with
+                            match bodyRequestAuthenticatedApplication OptionType payload with
                             | Some resultType ->
                                 bindWithoutExpected bindExpression receiverSyntax
                                 |> Result.map (StorageBinding.localNext range contract resultType)
@@ -5696,11 +5679,7 @@ module internal BodyBinding =
                             tryDefinition representation |> StorageBinding.smallListIteratorPayload
 
 
-                        match
-                            bodyRequestNamedApplication
-                                (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                payloadType
-                        with
+                        match bodyRequestAuthenticatedApplication OptionType payloadType with
                         | Some resultType ->
                             bindWithoutExpected bindExpression receiverSyntax
                             |> Result.map (fun receiver ->
@@ -5877,22 +5856,14 @@ module internal BodyBinding =
                             let viewType =
                                 bodyRequestBuiltinApplication contract.ViewTemplate array.ElementTypeId
 
-                            match
-                                bodyRequestNamedApplication
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                    viewType
-                            with
+                            match bodyRequestAuthenticatedApplication OptionType viewType with
                             | Some resultType -> bindSpanAccess contract.Operation resultType index
                             | None -> Error(diagnostic "SEM206" bodyTree range contract.MissingOption))
                     | None, "GetDisjointMut", [ indices ] when bodyTryFixedArray receiverType |> Option.isSome ->
                         let payloadType = (bodyTryFixedArray receiverType).Value.ElementTypeId
                         bindDisjointCollection payloadType BoundFixedArrayAsMutableSpan indices
                     | None, "GetByteChecked", [ index ] when receiverType = builtins.StringView ->
-                        match
-                            bodyRequestNamedApplication
-                                (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                builtins.U8
-                        with
+                        match bodyRequestAuthenticatedApplication OptionType builtins.U8 with
                         | Some resultType -> bindSpanAccess BoundStringGetByteChecked resultType index
                         | None ->
                             Error(diagnostic "SEM206" bodyTree range "StringView.GetByteChecked requires Option[T]")
@@ -5901,11 +5872,7 @@ module internal BodyBinding =
                         |> Result.bind (fun (indexSyntax, contract) ->
                             let viewType = bodyRequestBuiltinApplication contract.ViewTemplate contract.Payload
 
-                            match
-                                bodyRequestNamedApplication
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                    viewType
-                            with
+                            match bodyRequestAuthenticatedApplication OptionType viewType with
                             | None -> Error(diagnostic "SEM206" bodyTree range contract.MissingOption)
                             | Some resultType ->
                                 bindWithoutExpected bindExpression receiverSyntax
@@ -5944,11 +5911,7 @@ module internal BodyBinding =
                     | Some { Kind = SmallListType(payloadType, _, _) }, "GetDisjointMut", [ indices ] ->
                         bindDisjointCollection payloadType BoundSmallListAsMutableSpan indices
                     | Some { Kind = SmallListType(payloadType, _, _) }, "Remove", [ index ] ->
-                        match
-                            bodyRequestNamedApplication
-                                (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                payloadType
-                        with
+                        match bodyRequestAuthenticatedApplication OptionType payloadType with
                         | Some resultType ->
                             bindWithoutExpected bindExpression receiverSyntax
                             |> Result.bind (fun receiver ->
@@ -6741,11 +6704,7 @@ module internal BodyBinding =
                                 let viewType =
                                     bodyRequestBuiltinApplication contract.ViewTemplate array.ElementTypeId
 
-                                match
-                                    bodyRequestNamedApplication
-                                        (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                        viewType
-                                with
+                                match bodyRequestAuthenticatedApplication OptionType viewType with
                                 | Some resultType -> indexed contract.Operation resultType
                                 | None -> Error(diagnostic "SEM206" bodyTree range contract.MissingOption))
                         | _, _ when storageUnary.IsSome ->
@@ -6774,11 +6733,7 @@ module internal BodyBinding =
                             |> Result.bind (fun contract ->
                                 let viewType = bodyRequestBuiltinApplication contract.ViewTemplate contract.Payload
 
-                                match
-                                    bodyRequestNamedApplication
-                                        (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                        viewType
-                                with
+                                match bodyRequestAuthenticatedApplication OptionType viewType with
                                 | None -> Error(diagnostic "SEM206" bodyTree range contract.MissingOption)
                                 | Some resultType ->
                                     let convertedType =
@@ -6968,11 +6923,7 @@ module internal BodyBinding =
                                 Error(diagnostic "SEM206" bodyTree range "Set requires Rejected[T,BoundsError]")
                             | _ -> Error(diagnostic "SEM018" bodyTree range "function 'Set' expects two arguments")
                         | Some { Kind = SmallListType(payloadType, _, _) }, "Remove" ->
-                            match
-                                bodyRequestNamedApplication
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option)
-                                    payloadType
-                            with
+                            match bodyRequestAuthenticatedApplication OptionType payloadType with
                             | Some resultType ->
                                 let index =
                                     match arguments with

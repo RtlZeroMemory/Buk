@@ -273,7 +273,7 @@ module internal ConformanceBinding =
         (supplied: (string * AssociatedTypeSyntax) list)
         (roles, inferredItem, inferredError)
         defaultType
-        knownTypes
+        (neverType: TypeId option)
         =
         let defaultSelection () =
             match defaultType with
@@ -290,10 +290,7 @@ module internal ConformanceBinding =
             match inferredError, defaultType with
             | Some typeId, _ -> Ok(SelectedType(Some typeId))
             | None, Some typeId -> Ok(DefaultType typeId)
-            | None, None ->
-                Map.tryFind (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never) knownTypes
-                |> SelectedType
-                |> Ok
+            | None, None -> neverType |> SelectedType |> Ok
         | None -> defaultSelection ()
 
     let associatedTypeFix name range (roles, inferredItem, inferredError) typeId =

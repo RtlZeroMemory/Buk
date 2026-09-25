@@ -239,18 +239,7 @@ type ModulePackageTests() =
         // A multi-module consumer of the published bundle, and its failures in member coordinates.
         let consumerSources (helper: string) =
             [ "main.buk",
-              "module Main;
-
-import Model.Shapes.{Square, Area};
-import Model.Units.{Make};
-import App.Help.{Six};
-
-export func Main(): i32
-{
-    let square = Square { side: Make(6) };
-    return Area(square) + Six();
-}
-"
+              "module Main;\n\nimport Model.Shapes.{Square, Area};\nimport Model.Units.{Make};\nimport App.Help.{Six};\n\nexport func Main(): i32\n{\n    let square = Square { side: Make(6) };\n    return Area(square) + Six();\n}\n"
               "help.buk", helper ]
             |> List.map (fun (name, text: string) ->
                 Path.Combine(app, "src", name), "src/" + name, Text.Encoding.UTF8.GetBytes text)
@@ -265,14 +254,7 @@ export func Main(): i32
                 [ StableKey.create "model" |> Helpers.get, bundle, [ "Square"; "Area"; "Make" ] ]
 
         let packaged =
-            compilePackage
-                "module App.Help;
-
-internal func Six(): i32
-{
-    return 6;
-}
-"
+            compilePackage "module App.Help;\n\ninternal func Six(): i32\n{\n    return 6;\n}\n"
             |> Helpers.get
 
         let packagedExecutable =
@@ -285,13 +267,7 @@ internal func Six(): i32
         Assert.Equal(42, run packagedExecutable)
 
         let failing =
-            "module App.Help;
-
-internal func Six(): i32
-{
-    return Missing();
-}
-"
+            "module App.Help;\n\ninternal func Six(): i32\n{\n    return Missing();\n}\n"
 
         match compilePackage failing with
         | Error(ConsumerDiagnostics diagnostics) ->
@@ -572,28 +548,14 @@ internal func Six(): i32
         // A canonical fix in a non-primary member names that member, its local range and its
         // content fingerprint, and applies to that file alone.
         let legacy =
-            "module Zed;
-
-internal func Legacy(using storage: Allocator): i32
-{
-    return 42;
-}
-"
+            "module Zed;\n\ninternal func Legacy(using storage: Allocator): i32\n{\n    return 42;\n}\n"
 
         let migrating =
             writePackage
                 "modules-facts-fix"
                 executable
                 [ "src/main.buk",
-                  "module Main;
-
-import Zed.{Legacy};
-
-export func Main(in storage: Allocator): i32
-{
-    return Legacy();
-}
-"
+                  "module Main;\n\nimport Zed.{Legacy};\n\nexport func Main(in storage: Allocator): i32\n{\n    return Legacy();\n}\n"
                   "src/z.buk", legacy ]
 
         let migration =
@@ -1207,6 +1169,62 @@ name = "{sdkName}"
         | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM003" ], diagnostics |> List.map _.Id)
         | other -> failwithf "duplicate C export: unexpected %A" other
 
+    // HIR verification keys type names by declaring module (MD1 records): the same name in two
+    // modules is admitted; a forged second type of one name in one module, or a named type with no
+    // declaring module, is rejected (HIR011).
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``verified HIR keeps type names unique per declaring module``() =
+        let root =
+            writePackage
+                "modules-hir-type-names"
+                "[package]\nname = \"hirnames\"\nkind = \"library\"\nroot = \"src\"\n"
+                [ "src/a.buk",
+                  "module Lib.A;\n\nexport struct Point\n{\n    x: i32;\n}\n\nexport struct Other\n{\n    y: i32;\n}\n"
+                  "src/b.buk", "module Lib.B;\n\nexport struct Point\n{\n    z: i64;\n}\n" ]
+
+        let tree = Parser.parsePackage (load root).Sources
+
+        let bound =
+            Binding.bindModule (SemanticContext.create ()) tree
+            |> Result.mapError (List.map Diagnostics.render >> String.concat "\n")
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins bound.Context
+        let hir = Hir.lower { Module = bound; Main = None }
+
+        Assert.Equal(
+            2,
+            hir.Types
+            |> List.filter (fun definition -> definition.Name = "Point")
+            |> List.length
+        )
+
+        Hir.verifyLibrary builtins hir |> Helpers.get |> ignore
+
+        let other = hir.Types |> List.find (fun definition -> definition.Name = "Other")
+
+        let forgedName =
+            { hir with
+                Types =
+                    hir.Types
+                    |> List.map (fun definition ->
+                        if definition.TypeId = other.TypeId then
+                            { definition with Name = "Point" }
+                        else
+                            definition) }
+
+        match Hir.verifyLibrary builtins forgedName with
+        | Error message -> Assert.Equal("HIR011 duplicate type name in one module", message)
+        | Ok _ -> failwith "two types of one name in one module reached verified HIR"
+
+        let forgedModule =
+            { hir with
+                TypeModules = Map.remove other.TypeId hir.TypeModules }
+
+        match Hir.verifyLibrary builtins forgedModule with
+        | Error message -> Assert.Equal("HIR011 a named type has no declaring module", message)
+        | Ok _ -> failwith "a named type without a declaring module reached verified HIR"
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``an unsafe site belongs to the module that declares its function``() =
         // `src/a.buk` is the primary member of this library; the unsafe reconstruction is in Lib.B.
@@ -1247,60 +1265,23 @@ name = "{sdkName}"
             File.WriteAllText(path, text)
 
         for name, module', value in [ "p", "P", 40; "q", "Q", 2 ] do
-            write
-                $"{name}/buk.toml"
-                $"[package]
-name = \"{name}\"
-kind = \"library\"
-root = \"src\"
-"
+            write $"{name}/buk.toml" $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
 
             write
                 $"{name}/src/{name}.buk"
-                $"module {module'};
-
-export func Helper(): i32
-{{
-    return {value};
-}}
-"
+                $"module {module'};\n\nexport func Helper(): i32\n{{\n    return {value};\n}}\n"
 
         write
             "app/buk.toml"
-            "[package]
-name = \"app\"
-kind = \"executable\"
-root = \"src\"
-entry = \"src/main.buk\"
-[dependencies]
-p = { path = \"../p\" }
-q = { path = \"../q\" }
-"
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\np = { path = \"../p\" }\nq = { path = \"../q\" }\n"
 
         write
             "app/src/main.buk"
-            "module Main;
-
-import P.{Helper};
-import App.Other.{Two};
-
-export func Main(): i32
-{
-    return Helper() + Two();
-}
-"
+            "module Main;\n\nimport P.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
 
         write
             "app/src/other.buk"
-            "module App.Other;
-
-import Q.{Helper};
-
-internal func Two(): i32
-{
-    return Helper();
-}
-"
+            "module App.Other;\n\nimport Q.{Helper};\n\ninternal func Two(): i32\n{\n    return Helper();\n}\n"
 
         let output = Path.Combine(root, "out")
 
@@ -1311,17 +1292,7 @@ internal func Two(): i32
         // One module importing the name from both dependency modules binds it twice (SEM370).
         write
             "app/src/main.buk"
-            "module Main;
-
-import P.{Helper};
-import Q.{Helper};
-import App.Other.{Two};
-
-export func Main(): i32
-{
-    return Helper() + Two();
-}
-"
+            "module Main;\n\nimport P.{Helper};\nimport Q.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
 
         match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out-one")) with
         | Error(UserDiagnostics [ diagnostic ]) ->
