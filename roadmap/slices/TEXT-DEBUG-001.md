@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001 (landed); STD-KERNEL-001 (landed); MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
+| Depends on | TEXT-001 (landed); STD-KERNEL-001 (landed) |
 | Unblocks | TEST-001 failure messages that show values unambiguously, DERIVE-001 `Debug` derive |
 | Decisions | OD7 (owner ruling, 2026-09-25, amendment 6: the Debug policy and deterministic escaping), OG1, SC3, P2, P5 |
 | Profile | stdlib-core |

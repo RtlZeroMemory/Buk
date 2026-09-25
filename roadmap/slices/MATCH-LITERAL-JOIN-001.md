@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C (inference semantics) |
-| Depends on | MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
+| Depends on | none |
 | Unblocks | ordinary value `match` over counts and sizes (FLAGSHIP-001); SYNTAX-ERGO-001's value `if`, whose branches "anchor exactly as match arms do" |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |

@@ -19,9 +19,13 @@ updates this page in the same change; a deviation needs only that record.
 - Wave 2 landed ten slices and the close-out (literal patterns, view
   soundness, capsule dispatch, import-once, standard input, the merge train,
   the Kernel module split), then the owner's rulings.
-- Now: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), eleven borrow and ownership fixes, runs alone.
-- Then the roadmap's Delivery order, one slice at a time, towards the Era 1
-  finish line.
+- Now, wave 3 (parallel again, decision SQ2): [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md)
+  (eleven borrow and ownership fixes), [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md)
+  with [FACTS-MODULES-001](slices/FACTS-MODULES-001.md), [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md)
+  with [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md), and
+  [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md) with [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md).
+- Then the roadmap's Delivery order, by priority, towards the Era 1 finish
+  line; independent slices may run in parallel waves (SQ2).
 
 ## Eras
 
@@ -41,7 +45,7 @@ Borrow, ownership, verifiers, internal errors.
 | Where | Slices |
 | --- | --- |
 | Landed | view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
-| Delivery order | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items, three wrong-code bugs, now); [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) (step 3); [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) (step 4); [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) (step 8, before GENERIC-IFACE-001) |
+| Delivery order | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items, three wrong-code bugs, wave 3); [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) (wave 3); [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) (wave 3); [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) (step 5, before GENERIC-IFACE-001) |
 | Era 1 | [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
 | Era 2 | explain service with failure sites |
 | Era 4 | advanced borrow precision (`BORROW-FINISH-001`; `BKI-INFERENCE-001` frozen, P4) |
@@ -53,7 +57,7 @@ Syntax, modules, failure, ergonomics.
 | Where | Slices |
 | --- | --- |
 | Landed | [MODULES-001](slices/MODULES-001.md), [MODULES-002](slices/MODULES-002.md), [SCALAR-001](slices/SCALAR-001.md), [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) |
-| Delivery order | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md), [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) (step 1); [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) (step 6); [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) (step 7) |
+| Delivery order | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md), [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) (wave 3); [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) (step 3); [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) (step 4) |
 | Era 1 | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md), [TRY-MARKER-001](slices/TRY-MARKER-001.md), [FLOAT-001](slices/FLOAT-001.md), [INTERP-001](slices/INTERP-001.md), [PATTERN-ALTERNATIVE-001](slices/PATTERN-ALTERNATIVE-001.md), [EXEC-ERGO-001](slices/EXEC-ERGO-001.md), [LOCK-PORTABLE-001](slices/LOCK-PORTABLE-001.md), [MODULES-003](slices/MODULES-003.md) |
 | Era 4 | general meta and CTFE (derives re-implemented in user meta), Smart FFI, open sums and generative domains; [SCALAR-002](slices/SCALAR-002.md) parked |
 
@@ -64,7 +68,7 @@ Generic interfaces, opaque results, generators.
 | Where | Slices |
 | --- | --- |
 | Landed | [IFACE-GENERIC-001](slices/IFACE-GENERIC-001.md), [IFACE-GENERIC-002](slices/IFACE-GENERIC-002.md), [CAPSULE-PRIVATE-DISPATCH-001](slices/CAPSULE-PRIVATE-DISPATCH-001.md), [ITER-DESIGN-001](slices/ITER-DESIGN-001.md) |
-| Delivery order | [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md) (step 8, after its prerequisite UNSAFE-CAPSULE-CALL-001) |
+| Delivery order | [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md) (step 5, after its prerequisite UNSAFE-CAPSULE-CALL-001) |
 | Era 1 | [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md), [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md), [DEFAULT-SELF-REPR-001](slices/DEFAULT-SELF-REPR-001.md), [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md), [IFACE-GENERIC-DEFAULT-001](slices/IFACE-GENERIC-DEFAULT-001.md), [GENERIC-EFFECT-001](slices/GENERIC-EFFECT-001.md) |
 | Era 2 | [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) |
 | Era 4 | named opaque types (`CORE-NAMED-OPAQUE-001`); HKT and specialization breadth frozen (P4) |
@@ -76,7 +80,7 @@ What programs call: text, collections, parsing, IO.
 | Where | Slices |
 | --- | --- |
 | Landed | [TEXT-001](slices/TEXT-001.md), [STD-KERNEL-001](slices/STD-KERNEL-001.md), [STDIN-001](slices/STDIN-001.md) |
-| Delivery order | [STD-COLLECT-001](slices/STD-COLLECT-001.md) (step 8) |
+| Delivery order | [STD-COLLECT-001](slices/STD-COLLECT-001.md) (step 5) |
 | Era 1 | [TEXT-DEBUG-001](slices/TEXT-DEBUG-001.md), [STRING-001](slices/STRING-001.md), [UNICODE-001](slices/UNICODE-001.md), [PARSE-001](slices/PARSE-001.md), [ITER-TERMINAL-001](slices/ITER-TERMINAL-001.md), [ITER-ADAPT-001](slices/ITER-ADAPT-001.md), [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md), [TEST-001](slices/TEST-001.md), [BYTES-001](slices/BYTES-001.md), [QUEUE-001](slices/QUEUE-001.md), [CELL-001](slices/CELL-001.md), [FILE-ERROR-KIND-001](slices/FILE-ERROR-KIND-001.md), [NATIVE-TEXT-001](slices/NATIVE-TEXT-001.md) |
 | Era 2 | [STD-TIME-001](slices/STD-TIME-001.md); JSON parse and serialize; Process, Environment and Path completion |
 | Era 4 | TZDB and globalization |
@@ -109,7 +113,7 @@ Queries, verifiers, caches, artifacts.
 | Where | Slices |
 | --- | --- |
 | Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo |
-| Delivery order | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (step 5); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 8) |
+| Delivery order | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (step 2); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 5) |
 | Era 1 | [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md), [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md), [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md), [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md), [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | Era 2 | source-free distribution (`DIST-001`, parked until before a public preview) |
 

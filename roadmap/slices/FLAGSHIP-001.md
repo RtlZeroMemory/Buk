@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | F (continuous) |
 | Minimum review tier | B |
-| Depends on | grows with Era-1 slices; start as one file now, go multi-file after MODULES-001. In the next wave, no separate flagship work starts until MEMORY-SAFETY-001 lands (MS1); the umbrella lands its own bsum change |
+| Depends on | grows with Era-1 slices; start as one file now, go multi-file after MODULES-001. Each feature slice lands its own bsum change (P3) |
 | Unblocks | the evidence for every ergonomic decision |
 | Decisions | P1, P3 |
 | Profile | stdlib-core |

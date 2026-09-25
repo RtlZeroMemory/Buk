@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | M |
 | Minimum review tier | C (Std.Platform public API) |
-| Depends on | MEMORY-SAFETY-001 (MS1: the next wave starts after it lands) |
+| Depends on | none |
 | Unblocks | readable, portable "cannot open" diagnostics (FLAGSHIP-001), tools that treat a missing file differently from a denied one |
 | Decisions | P1 |
 | Profile | stdlib-core |

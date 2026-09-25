@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C |
-| Depends on | MODULES-002 (landed; part A of the W4 split); FACTS-MODULES-001 (lane order) |
+| Depends on | MODULES-002 (landed; part A of the W4 split); FACTS-MODULES-001 (lane order; bundled into this slice in wave 3) |
 | Unblocks | FLAGSHIP-001 (module-private helpers with the same name in different modules, bsum pain point 18); packages whose modules import different dependency declarations under one name |
 | Decisions | OC7 and OC5 (owner rulings, 2026-09-25, amendment 8), OG1, M7 (part 1), M8, M9, M10, MD6, M11, CP4 |
 | Profile | stdlib-core |

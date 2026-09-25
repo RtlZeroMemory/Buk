@@ -45,7 +45,7 @@ Missing today:
 | How slices are reviewed and landed | [slice review policy](development/slice-review-policy.md), [validation policy](development/validation-policy.md), [agent workflow](development/agent-workflow.md) |
 | Why the order changed on 2026-09-24 | [assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md) |
 
-## Lanes (catalogue; delivered one slice at a time, SQ1)
+## Lanes (catalogue; priority by the Delivery order, SQ1; parallel waves, SQ2)
 
 | Lane | Next slice |
 | --- | --- |
@@ -53,19 +53,22 @@ Missing today:
 | L2: types and data | [MATCH-LITERAL-JOIN-001](roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [MEMORY-SAFETY-001](roadmap/slices/MEMORY-SAFETY-001.md): runs first and alone in the next wave (MS1) |
+| C: compiler core | [MEMORY-SAFETY-001](roadmap/slices/MEMORY-SAFETY-001.md): in wave 3, implemented by an external agent (GPT 6 Sol) and integrated by the orchestrator |
 | G: generics and iterator foundation | [GENERIC-CATCH-ARGUMENT-001](roadmap/slices/GENERIC-CATCH-ARGUMENT-001.md) |
 | H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
-Delivery mode: one slice at a time, by the Delivery order in the
-[roadmap](roadmap/roadmap.md), with the [finishing map](roadmap/finishing-map.md)
-as the big picture (decision SQ1). Now: MEMORY-SAFETY-001 (alone, MS1); next:
-MODULES-NAMESPACE-001 with FACTS-MODULES-001. The table above names each
-lane's first queued slice; lanes do not run in parallel unless the owner
-re-enables it. A deviation from the order is recorded in the roadmap table and
-the finishing map. The owner's rulings of 25 September 2026 (OG1, OD1–OD10,
-OC1–OC14, OD2b, SQ1) are reflected in the specs; read the row for your slice.
+Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
+priority order, with the [finishing map](roadmap/finishing-map.md) as the big
+picture (decision SQ1). The owner re-enabled parallel work (decision SQ2):
+wave 3 runs MEMORY-SAFETY-001, MODULES-NAMESPACE-001 with FACTS-MODULES-001,
+GENERIC-CATCH-ARGUMENT-001 with GENERIC-CONFORMANCE-DEFAULT-001, and
+MATCH-LITERAL-JOIN-001 with NESTED-EXHAUSTIVE-001 at once, each in its own
+worktree; nothing else starts in wave 3. The table above names each lane's
+first queued slice. A deviation from the order is recorded in the roadmap
+table and the finishing map. The owner's rulings of 25 September 2026 (OG1,
+OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) are reflected in the specs; read the row
+for your slice.
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
 COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).
