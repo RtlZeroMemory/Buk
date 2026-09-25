@@ -32,7 +32,11 @@ type ScalarsGeneratorTests() =
         use child = Process.Start start
         let output = child.StandardOutput.ReadToEndAsync()
         let errors = child.StandardError.ReadToEndAsync()
-        child.WaitForExit()
+        // The generator is pure and prints about 30 KB; a hung child fails the test instead of stalling the run.
+        if not (child.WaitForExit(TimeSpan.FromMinutes 2.0)) then
+            child.Kill true
+            failwith "generate-scalars.ps1 did not exit within two minutes"
+
         Assert.True(child.ExitCode = 0, $"generate-scalars.ps1 exited {child.ExitCode}: {errors.Result}")
         output.Result
 

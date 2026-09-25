@@ -72,11 +72,12 @@ FromIterator and Collect (STD-COLLECT-001); StringView methods (DECL-VIEWS-001).
 | `Std.Memory.Text` | String, StringBuilder, OwnedBytes, ByteBuilder |
 | `Std.Memory.Collections` | StringMap and its entry and error types |
 
-The move is reproducible: a script placed every upstream declaration by name
-into its module, verified that the generator reproduces the 134 upstream scalar
-blocks exactly, applied the D5 inlining and the RuneText buffer, and rewrote
-every first-party import of a moved name. On each rebase the move is redone from
-the new upstream content instead of merging hunks.
+The move was scripted: a one-shot migration script (kept with the slice's review
+record, not in the tree) placed every upstream declaration by name into its
+module, verified that the generator reproduces the 134 upstream scalar blocks
+exactly, applied the D5 inlining and the RuneText buffer, and rewrote every
+first-party import of a moved name. Each rebase before landing redid the move
+from the new upstream content instead of merging hunks.
 
 ## Acceptance
 
@@ -95,8 +96,10 @@ the new upstream content instead of merging hunks.
 
 Existing suites (migrated to multi-module Std copies); the generator freshness
 test (`ScalarsGeneratorTests`); corpus `run/std-kernel/concern-module-imports`,
-`fail/std-kernel/root-does-not-reexport-text` and
-`fail/std-kernel/memory-root-does-not-reexport-text`; the MD1 regression in
+`run/std-kernel/rune-display-utf8-boundaries` (RuneText's own buffer at every
+UTF-8 length), `fail/std-kernel/root-does-not-reexport-text` and
+`fail/std-kernel/memory-root-does-not-reexport-text`; the harness self-test
+`Test-ScalarsCheck`; the MD1 regression in
 `BorrowRelationNativeTests`; the Kernel binding test in `SemanticClosureTests`
 checks each declaration's module.
 

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: A|é|€|􏿿
+// expect-stdout:
+// Rune Display encodes one scalar value into RuneText's own four-byte buffer: the
+// one-, two-, three- and four-byte UTF-8 boundaries, ending at the last scalar value.
+module Main;
+
+import Std.Kernel.Format.{DisplayFormat, WriteRune};
+import Std.Platform.{ConsoleError, Output};
+
+func Run(): i32 fails ConsoleError
+{
+    var output = Output.Standard;
+    'A'.Display(change output);
+    WriteRune(change output, '|');
+    'é'.Display(change output);
+    WriteRune(change output, '|');
+    '€'.Display(change output);
+    WriteRune(change output, '|');
+    '\u{10FFFF}'.Display(change output);
+    WriteRune(change output, '\n');
+    return 42;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 1, };
+}

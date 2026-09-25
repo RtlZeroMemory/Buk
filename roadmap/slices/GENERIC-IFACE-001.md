@@ -36,13 +36,15 @@ is outside the admitted named-static capability subset`
 (`InterfaceBinding.completeDeclaration`):
 
 - the authenticated `From[S]` and `TryFrom[S]` of Std.Kernel;
-- a single-parameter interface with exactly one receiverless, non-generic,
-  Take-one-argument, Unit, infallible method (the `Discharge[T]` shape);
+- a single-parameter interface in which exactly one method is receiverless,
+  non-generic, Take-one-argument, Unit and infallible (the `Discharge[T]`
+  shape; HIR then admits only interfaces whose single method has that shape);
 - scalar-only associated-constant contracts without methods.
 
 With the gate removed, `FromIterator[T]` binds and List's conformance in
 Std.Memory binds, but HIR lowering stops with `HIR022 invalid interface or
-conformance identity: interface#N parameterized shape`. The ledger lists
+conformance identity: interface#N parameterized shape` (`HirCallContracts`), and
+MIR has a matching gate (`MirContracts`). The ledger lists
 "generic interfaces (SEM108) remain outside the admitted subset" as a blocker
 of `lang.generics-static-interfaces`, and no slice owned it. Generic interfaces
 are foundational for Std protocols parameterized by a type, so this slice runs

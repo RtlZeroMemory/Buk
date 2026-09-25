@@ -52,7 +52,7 @@ module layout groups the package by concern:
 
 | Module | Owns |
 | --- | --- |
-| `Std.Kernel` | Declarations that the compiler authenticates by their canonical identity (see [compiler primitives](../status/compiler-primitives.json)), and the Iterator protocol together with the adapters its default bodies construct; they never move out of the root module |
+| `Std.Kernel` | Declarations that the compiler authenticates by their canonical identity (see [compiler primitives](../status/compiler-primitives.json)), which never move out of the root module, and the Iterator protocol together with the adapters and Collect helpers its default bodies construct |
 | `Std.Kernel.Scalars` | The generated Eq, Ord, From, TryFrom and C-bridge conformance families (`pwsh ./tools/buk.ps1 scalars -Apply` regenerates it from `tools/generate-scalars.ps1`) |
 | `Std.Kernel.Text` | Text-view comparison and the Unicode scalar values a Rune holds |
 | `Std.Kernel.Format` | Text output: `TextWriter`, `DisplayFormat`, `WriteRune`, the scalar Display conformances and the radix presentations |
@@ -78,7 +78,7 @@ package by concern (SB14):
 
 | Module | Owns |
 | --- | --- |
-| `Std.Memory` | Declarations that the compiler authenticates by their canonical identity (see [compiler primitives](../status/compiler-primitives.json)); they never move out of the root module |
+| `Std.Memory` | Declarations that the compiler authenticates by their canonical identity (see [compiler primitives](../status/compiler-primitives.json)), which never move out of the root module, and the allocation-aware protocols `Clone` and `ToOwned` |
 | `Std.Memory.Allocators` | System, Arena, Pool and fixed allocators |
 | `Std.Memory.Collections` | List, OwnedArray, SmallList, HashMap, Deque and the other collections |
 | `Std.Memory.Text` | String, StringBuilder, ByteBuilder and owned bytes |
