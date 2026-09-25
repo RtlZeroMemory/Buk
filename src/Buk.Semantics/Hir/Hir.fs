@@ -19,6 +19,7 @@ module Hir =
     let bodyCallTargets = HirFacts.bodyCallTargets
     let bodyCallSites = HirFacts.bodyCallSites
     let bodyInterfaceCalls = HirFacts.bodyInterfaceCalls
+    let copyBoundTypes = HirFacts.copyBoundTypes
     let extendPrimitiveAuthority = HirAuthority.extendPrimitiveAuthority
     let tryScalarConstantTerm = HirTypes.tryScalarConstantTerm
     let lower = HirLowering.lower

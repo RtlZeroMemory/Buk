@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM095 @ 15:18
+// One @move_only field makes a struct fail the Copy bound.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+struct Holder { Tag: i32; Unique: Token; }
+
+func Echo[T](value: T): T requires T: Copy { return value; }
+
+export func Main(): i32
+{
+    let holder = Holder { Tag: 1, Unique: Token { V: 2 } };
+    let copied = Echo(holder);
+    return 0;
+}

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM086 @ 8:38
+// A module's own `Copy` type shadows the prelude predicate; it is no interface.
+module Main;
+
+struct Copy { V: i32; }
+
+func Dup[T](value: T): T requires T: Copy { return value; }
+
+export func Main(): i32 { return 42; }

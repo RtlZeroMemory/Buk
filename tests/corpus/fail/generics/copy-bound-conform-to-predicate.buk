@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM180 @ 8:18
+// Nothing conforms to the structural predicate: it is only a bound.
+module Main;
+
+struct Token { V: i32; }
+
+conform Token to Copy { }
+
+export func Main(): i32 { return 42; }

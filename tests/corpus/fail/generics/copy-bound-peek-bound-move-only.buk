@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM095 @ 16:17
+// With `requires T: Copy` the same reader is checked from its signature: a
+// @move_only argument does not satisfy the bound, reported at the call.
+module Main;
+
+struct Pair[T] { A: T; }
+
+func Peek[T](value: Pair[T]): T requires T: Copy { return value.A; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32
+{
+    let pair = Pair { A: Token { V: 21 } };
+    let other = Peek(pair);
+    return 0;
+}

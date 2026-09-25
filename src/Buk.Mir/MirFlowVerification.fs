@@ -30,7 +30,8 @@ type internal MirOwnershipFacts =
       Phase: MirPhase
       GenericParameters: Set<TypeId>
       LocalTypes: Map<LocalId, TypeId>
-      BorrowedLocals: Set<LocalId> }
+      BorrowedLocals: Set<LocalId>
+      CopyBound: Set<TypeId> }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -313,7 +314,12 @@ module internal MirFlowVerification =
             state.Queue.Enqueue target
 
     let private isCopy (context: MirOwnershipFacts) _ typeId =
-        MirFacts.isDispositionCopyType context.Builtins context.Definitions context.FixedArrays typeId
+        MirFacts.isDispositionCopyTypeUnder
+            context.Builtins
+            context.Definitions
+            context.FixedArrays
+            context.CopyBound
+            typeId
 
     // Call arguments are checked for overlap before retirement, then evaluated in
     // source order. Only the owning local (or sole non-Copy field) may be retired;
@@ -1285,7 +1291,12 @@ module internal MirFlowVerification =
                             | MirLoadLocal root, Some(_, case) when root = local ->
                                 case.Fields
                                 |> List.forall (fun field ->
-                                    isDispositionCopyType builtins typeDefinitions fixedArrays field.Type)
+                                    isDispositionCopyTypeUnder
+                                        builtins
+                                        typeDefinitions
+                                        fixedArrays
+                                        context.Retirement.CopyBound
+                                        field.Type)
                             | _ -> false))
 
                 let unresolvedLocalOwner facts local =
@@ -1508,7 +1519,7 @@ module internal MirFlowVerification =
                     | _ -> false
 
                 let isCopy _ typeId =
-                    isDispositionCopyType builtins typeDefinitions fixedArrays typeId
+                    isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
 
                 let isBox typeId =
                     Map.tryFind typeId typeDefinitions
@@ -1526,7 +1537,8 @@ module internal MirFlowVerification =
                       Phase = expectedPhase
                       GenericParameters = genericParameterTypes
                       LocalTypes = provenanceTypes
-                      BorrowedLocals = borrowedPatternLocals }
+                      BorrowedLocals = borrowedPatternLocals
+                      CopyBound = context.Retirement.CopyBound }
 
                 let rec mutablePlace (value: MirValue) =
                     match value.Kind with

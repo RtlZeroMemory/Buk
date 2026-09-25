@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM105 @ 14:93
+// A conformance whose Copy bound its argument does not satisfy does not match.
+module Main;
+
+interface Getter { type Item; func Get(self): Self.Item; }
+
+struct Holder[T] { Value: T; }
+
+conform[T] Holder[T] to Getter requires T: Copy { type Item = T; func Get(self): T { return self.Value; } }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32 { let holder = Holder { Value: Token { V: 1 } }; let token = holder.Get(); return 0; }

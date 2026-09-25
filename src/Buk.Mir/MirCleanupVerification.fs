@@ -17,7 +17,9 @@ type internal MirRetirementFacts =
     { Builtins: BuiltinTypes
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
-      ExactCleanupOwners: Set<TypeId> }
+      ExactCleanupOwners: Set<TypeId>
+      // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
+      CopyBound: Set<TypeId> }
 
 module internal MirCleanupVerification =
     open MirFacts
@@ -831,7 +833,7 @@ module internal MirCleanupVerification =
         |> Set.ofList
 
     let retirementCopy (context: MirRetirementFacts) _ typeId =
-        isDispositionCopyType context.Builtins context.Definitions context.FixedArrays typeId
+        isDispositionCopyTypeUnder context.Builtins context.Definitions context.FixedArrays context.CopyBound typeId
 
     // Generic Option[I.Item] / adapter structs keep template FieldIds while the
     // stored local carries the substituted payload. Identity is the field, not

@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// A generic struct may state the bound; its literals satisfy it.
+module Main;
+
+struct Cell[T] requires T: Copy { Value: T; }
+
+func Read[T](cell: Cell[T]): T requires T: Copy { return cell.Value; }
+
+export func Main(): i32 { let cell = Cell { Value: 21 }; return Read(cell) + cell.Value; }

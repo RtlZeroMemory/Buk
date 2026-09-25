@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM095 @ 9:43
+// A generic caller that forwards an unbound parameter to a Copy-bound callee is
+// rejected at that call inside the generic body.
+module Main;
+
+func Forward[U](value: U): U requires U: Copy { return value; }
+
+func Outer[U](value: U): i32 { let copy = Forward(value); return 42; }
+
+export func Main(): i32 { return Outer(1); }

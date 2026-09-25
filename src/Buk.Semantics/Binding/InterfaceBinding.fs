@@ -867,7 +867,18 @@ module internal InterfaceBinding =
                 | Some constructor -> Some constructor.HoleCount
                 | _ -> None
 
-        if Hkt.accepts interface'.SelfKind subjectConstructorArity None then
+        if
+            BuiltinPredicateIdentity.isPredicate interface'.InterfaceId
+            && (SemanticTypeCatalog.tryParameter catalog subject).IsNone
+        then
+            Error(
+                diagnostic
+                    "SEM181"
+                    tree
+                    syntax.Range
+                    $"the structural bound '{interface'.Name}' applies to a generic parameter of this declaration"
+            )
+        elif Hkt.accepts interface'.SelfKind subjectConstructorArity None then
             Ok
                 { Subject = subject
                   InterfaceId = interface'.InterfaceId

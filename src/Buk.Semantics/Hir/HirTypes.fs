@@ -2857,17 +2857,7 @@ module internal HirTypes =
                     None)
             |> Set.ofList
 
-        let copyBoundTypes =
-            (program.FunctionTemplates
-             |> List.collect _.Constraints
-             |> GenericBounds.copyBoundSubjects)
-            + (program.Conformances
-               |> List.collect _.Constraints
-               |> List.filter (fun constraint' ->
-                   BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
-                   && constraint'.Arguments.IsEmpty)
-               |> List.map _.Subject
-               |> Set.ofList)
+        let copyBoundTypes = HirFacts.copyBoundTypes program
 
         let fields =
             programTypes

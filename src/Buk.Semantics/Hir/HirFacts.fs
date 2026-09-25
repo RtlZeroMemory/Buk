@@ -50,6 +50,19 @@ module internal HirFacts =
                     known)
             owners
 
+    // The type parameters a `requires T: Copy` bound proves Copy (decision GC4), across the
+    // program's function templates and conformances; parameter identities are per declaration.
+    let copyBoundTypes (program: HirProgram) =
+        Set.union
+            (program.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+            (program.Conformances
+             |> List.collect _.Constraints
+             |> List.filter (fun constraint' ->
+                 BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
+                 && constraint'.Arguments.IsEmpty)
+             |> List.map _.Subject
+             |> Set.ofList)
+
     let rec expressionStopsWithFacts isNever (expression: HirExpression) =
         if isNever expression.Type then
             true

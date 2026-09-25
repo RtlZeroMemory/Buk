@@ -2168,8 +2168,21 @@ module internal DeclarationCompletion =
 
                     InterfaceBinding.finishMethod draft method' relationResult
 
+        // An interface cannot require a structural predicate of its implementers: the bound
+        // belongs on the generic parameters that need it (decision GC4).
         let constraints =
             (resolveConstraints state bindInitializer) (InterfaceBinding.substitution draft) header.Syntax.Constraints
+            |> Result.bind (fun values ->
+                match values |> List.tryFind (fun value -> BuiltinPredicateIdentity.isPredicate value.InterfaceId) with
+                | Some _ ->
+                    Error(
+                        diagnostic
+                            "SEM181"
+                            state.Tree
+                            header.Syntax.Range
+                            "an interface cannot require a structural predicate; bound the generic parameters that need it"
+                    )
+                | None -> Ok values)
 
         let completed =
             InterfaceBinding.completeDeclaration
@@ -4195,6 +4208,15 @@ module internal DeclarationCompletion =
                      | Ok _ -> Ok(interface', arguments)
                      | Error(problem :: _) -> Error problem
                      | Error [] -> invalidOp "interface completion omitted its diagnostic"
+                 // Nothing conforms to a structural predicate: it is only a bound (decision GC4).
+                 | None when BuiltinPredicateIdentity.isPredicate interface'.InterfaceId ->
+                     Error(
+                         diagnostic
+                             "SEM180"
+                             state.Tree
+                             syntax.Interface.Range
+                             $"'{interface'.Name}' is a structural predicate: nothing conforms to it, it is only a bound"
+                     )
                  | None -> Ok(interface', arguments)))
         with
         | Error problem, _

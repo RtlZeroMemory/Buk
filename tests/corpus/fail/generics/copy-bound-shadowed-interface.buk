@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207 @ 9:52
+// A module's own `Copy` interface shadows the prelude predicate and does not
+// make T Copy.
+module Main;
+
+interface Copy { func Mark(self): i32; }
+
+func Dup[T](value: T): T requires T: Copy { return value; }
+
+export func Main(): i32 { return 42; }

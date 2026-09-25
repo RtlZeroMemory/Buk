@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM181 @ 6:1
+// An interface cannot require the predicate of its implementers.
+module Main;
+
+interface Duplicable requires Self: Copy { func Get(self): i32; }
+
+export func Main(): i32 { return 42; }

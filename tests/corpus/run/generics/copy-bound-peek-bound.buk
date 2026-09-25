@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// The bound makes T proven-Copy in the body: the field copy is admitted and the
+// caller's value stays live.
+module Main;
+
+struct Pair[T] { A: T; }
+
+func Peek[T](value: Pair[T]): T requires T: Copy { return value.A; }
+
+export func Main(): i32
+{
+    let pair = Pair { A: 21 };
+    return Peek(pair) + pair.A;
+}

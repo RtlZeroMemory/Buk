@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM181 @ 6:38
+// The bound applies to a generic parameter of the declaration.
+module Main;
+
+func Echo[T](value: T): i32 requires i32: Copy { return 42; }
+
+export func Main(): i32 { return Echo(1); }

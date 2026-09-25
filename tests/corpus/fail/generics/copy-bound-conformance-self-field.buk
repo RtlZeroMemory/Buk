@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM207 @ 11:76
+// A getter on a generic conformance cannot copy a field of Look self out without
+// the bound.
+module Main;
+
+interface Getter { type Item; func Get(self): Self.Item; }
+
+struct Holder[T] { Value: T; }
+
+conform[T] Holder[T] to Getter { type Item = T; func Get(self): T { return self.Value; } }
+
+export func Main(): i32 { return Holder { Value: 42 }.Get(); }

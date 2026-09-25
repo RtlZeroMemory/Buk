@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// A Copy-bound parameter stored in a literal is copied, so it stays usable.
+module Main;
+
+struct Crate[T] { V: T; }
+
+func Twice[T](value: T): Crate[T] requires T: Copy
+{
+    let first = Crate { V: value };
+    let second = Crate { V: value };
+    return second;
+}
+
+export func Main(): i32 { return Twice(21).V + Twice(21).V; }

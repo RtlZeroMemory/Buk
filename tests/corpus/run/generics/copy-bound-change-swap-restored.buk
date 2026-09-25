@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// A Change place may be moved out when it is restored before every exit.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Drop[T](take value: T) { return; }
+
+func Swap[T](change value: T, take next: T) { Drop(take value); value = next; }
+
+export func Main(): i32 { var token = Token { V: 1 }; Swap(change token, Token { V: 42 }); return token.V; }

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `requires T: Ord + Copy` combines a nominal interface with the structural
+// predicate; the body may return either input.
+module Main;
+
+import Std.Kernel.{Ord, Ordering};
+
+func Larger[T](left: T, right: T): T requires T: Ord + Copy
+{
+    if left.Compare(right) is .Less { return right; }
+    return left;
+}
+
+export func Main(): i32 { return Larger(40, 42); }

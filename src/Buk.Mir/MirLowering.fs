@@ -24,6 +24,7 @@ module internal MirLowering =
     let private lowerFunction
         (allocateLocal: unit -> LocalId)
         (unresolvedTypes: Set<TypeId>)
+        (copyBound: Set<TypeId>)
         (builtins: BuiltinTypes)
         (isNeverType: TypeId -> bool)
         (fixedArrays: Map<TypeId, HirFixedArray>)
@@ -44,10 +45,12 @@ module internal MirLowering =
         let drafts = ResizeArray<BlockDraft>()
         let sourcePoints = ResizeArray<MirSourcePoint>()
 
+        // A type parameter a `requires T: Copy` bound proves Copy is copied, not moved (GC4).
         let isCopy _ typeId =
             OwnershipObligations.isDispositionCopy
                 (fun typeId ->
-                    IntegerConversion.isPrimitiveScalar builtins typeId
+                    copyBound.Contains typeId
+                    || IntegerConversion.isPrimitiveScalar builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.StringView
@@ -3613,6 +3616,7 @@ module internal MirLowering =
                           hir.TypeApplications
                           |> List.filter (fun application -> not application.Concrete)
                           |> List.map _.TypeId ])
+                (Hir.copyBoundTypes hir)
                 builtins
                 (fun typeId -> Map.tryFind NeverType hir.AuthenticatedTypes = Some typeId)
                 fixedArrays

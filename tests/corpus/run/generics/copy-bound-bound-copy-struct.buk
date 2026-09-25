@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// A struct whose fields are all Copy satisfies the bound, and so does a
+// zero-length array of a non-Copy element.
+module Main;
+
+struct Point { X: i32; Y: i32; }
+
+struct Line { From: Point; To: Point; Weight: [i32; 2]; }
+
+func Echo[T](value: T): T requires T: Copy { return value; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32
+{
+    let line = Line { From: Point { X: 1, Y: 2 }, To: Point { X: 3, Y: 4 }, Weight: [10, 22] };
+    let copied = Echo(line);
+    let empty: [Token; 0] = [];
+    let none = Echo(empty);
+    return copied.From.X + copied.To.Y + copied.Weight[0] + copied.Weight[1] + line.To.X + line.From.Y;
+}

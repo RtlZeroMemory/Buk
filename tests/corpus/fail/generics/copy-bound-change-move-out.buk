@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM207 @ 6:35
+// Returning a Change parameter moves the caller's value out without restoring it.
+module Main;
+
+func Dup[T](change value: T): T { return value; }
+
+export func Main(): i32 { var number = 42; return Dup(change number); }

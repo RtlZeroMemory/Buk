@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM095 @ 12:48
+// One MustDrop field makes a struct fail the Copy bound.
+module Main;
+
+@must_drop struct Resource { V: i32; @cleanup func Close(take self) { return; } }
+
+struct Holder { Tag: i32; Owned: Resource; }
+
+func Echo[T](value: T): T requires T: Copy { return value; }
+
+func Probe(holder: Holder): i32 { let copied = Echo(holder); return 0; }
+
+export func Main(): i32 { return 0; }

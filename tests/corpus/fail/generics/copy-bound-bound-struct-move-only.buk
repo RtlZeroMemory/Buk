@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM095 @ 10:38
+// A literal of a Copy-bound generic struct is checked against the bound.
+module Main;
+
+struct Cell[T] requires T: Copy { Value: T; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32 { let cell = Cell { Value: Token { V: 1 } }; return 0; }

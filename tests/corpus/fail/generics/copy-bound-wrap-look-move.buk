@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM207 @ 9:68
+// Storing a Look generic parameter moves a value the body only borrows: rejected
+// at the store, never an internal error at a @move_only instantiation.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Wrap[T](value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32 { let token = Wrap(Token { V: 2 }, 0); return 42; }

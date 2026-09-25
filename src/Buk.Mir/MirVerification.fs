@@ -114,6 +114,18 @@ module internal MirVerification =
         let typeDefinitions =
             body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
+        // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
+        let copyBoundTypes =
+            Set.union
+                (body.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+                (body.Conformances
+                 |> List.collect _.Constraints
+                 |> List.filter (fun constraint' ->
+                     BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
+                     && constraint'.Arguments.IsEmpty)
+                 |> List.map _.Subject
+                 |> Set.ofList)
+
         let verifyCleanupFlow =
             MirCleanupVerification.verifyCleanupFlow expectedPhase builtins body typeDefinitions
 
@@ -249,7 +261,8 @@ module internal MirVerification =
                 { Builtins = builtins
                   Definitions = effectiveTypeDefinitions
                   FixedArrays = body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
-                  ExactCleanupOwners = exactCleanupOwners }
+                  ExactCleanupOwners = exactCleanupOwners
+                  CopyBound = copyBoundTypes }
 
             let invalidTransferPlacement =
                 MirCleanupVerification.invalidTransferPlacement

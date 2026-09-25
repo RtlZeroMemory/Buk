@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207 @ 8:1
+// A Change parameter moved out and never restored fails at the function's exit.
+module Main;
+
+func Drop[T](take value: T) { return; }
+
+func Lose[T](change value: T) { Drop(take value); }
+
+export func Main(): i32 { var number = 42; Lose(change number); return number; }

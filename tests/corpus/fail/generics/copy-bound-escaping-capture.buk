@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:41
+// A Look generic parameter captured by an escaping closure is a borrow that
+// outlives its source.
+module Main;
+
+func Escape[T](value: T): func(): i32 { return [value] || 7; }
+
+export func Main(): i32 { let action = Escape(42); return action(); }

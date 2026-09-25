@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207 @ 8:49
+// `take` of a Look generic parameter transfers ownership the body does not have.
+module Main;
+
+func Keep[T](take value: T): T { return value; }
+
+func Forward[T](value: T): T { return Keep(take value); }
+
+export func Main(): i32 { return Forward(42); }

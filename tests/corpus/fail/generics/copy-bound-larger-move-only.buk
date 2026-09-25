@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095 @ 35:18
+// A @move_only type that conforms to Ord still does not satisfy the Copy half of
+// `requires T: Ord + Copy`: rejected at the call.
+module Main;
+
+import Std.Kernel.{Eq, Ord, Ordering};
+
+func Larger[T](left: T, right: T): T requires T: Ord + Copy
+{
+    if left.Compare(right) is .Less { return right; }
+    return left;
+}
+
+@move_only struct Token { V: i32; }
+
+conform Token to Eq
+{
+    func Equals(self, other: Token): bool [pure, noalloc] { return self.V == other.V; }
+}
+
+conform Token to Ord
+{
+    func Compare(self, other: Token): Ordering [pure, noalloc]
+    {
+        if self.V < other.V { return .Less; }
+        if self.V > other.V { return .Greater; }
+        return .Equal;
+    }
+}
+
+export func Main(): i32
+{
+    let bigger = Larger(Token { V: 40 }, Token { V: 42 });
+    return 0;
+}

@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// With `take value: T` the generic owns its input and instantiates for bool, i32
+// and a @move_only Token; Copy arguments keep unmarked call ergonomics.
+module Main;
+
+struct Crate[T] { B: i32; V: T; }
+
+func Wrap[T](take value: T, b: i32): Crate[T] { return Crate { B: b, V: value }; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32
+{
+    let flag = Wrap(true, 20);
+    let number = Wrap(19, 1);
+    let token = Wrap(Token { V: 2 }, 0);
+    if not flag.V { return 1; }
+    return flag.B + number.V + number.B + token.V.V;
+}

@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM207 @ 6:36
+// Returning a Look parameter of an unproven type gives away a borrowed value.
+module Main;
+
+func Echo[T](value: T): T { return value; }
+
+export func Main(): i32 { return Echo(42); }

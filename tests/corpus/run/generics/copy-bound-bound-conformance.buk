@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// A generic conformance may state the bound; its getter copies the field.
+module Main;
+
+interface Getter { type Item; func Get(self): Self.Item; }
+
+struct Holder[T] { Value: T; }
+
+conform[T] Holder[T] to Getter requires T: Copy { type Item = T; func Get(self): T { return self.Value; } }
+
+export func Main(): i32 { let holder = Holder { Value: 40 }; return holder.Get() + 2; }

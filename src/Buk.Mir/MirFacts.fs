@@ -175,15 +175,19 @@ module internal MirFacts =
 
 
 
-    let isDispositionCopyType
+    // `copyBound` holds the type parameters a `requires T: Copy` bound proves Copy (decision
+    // GC4); any other type parameter has no shape and is not Copy.
+    let isDispositionCopyTypeUnder
         (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
+        (copyBound: Set<TypeId>)
         typeId
         =
         OwnershipObligations.isDispositionCopy
             (fun typeId ->
-                IntegerConversion.isPrimitiveScalar builtins typeId
+                copyBound.Contains typeId
+                || IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
@@ -217,6 +221,9 @@ module internal MirFacts =
                         | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
                         | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
             typeId
+
+    let isDispositionCopyType builtins definitions fixedArrays typeId =
+        isDispositionCopyTypeUnder builtins definitions fixedArrays Set.empty typeId
 
     let singleFieldRoot (definitions: Map<TypeId, MirTypeDefinition>) isCopy (value: MirValue) =
         let rec rootAndPath (candidate: MirValue) =

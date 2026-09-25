@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM207 @ 10:42
+// The wrong-code repro of GENERIC-COPY-BOUND-001: a generic read of a Look
+// parameter's field would duplicate a @move_only value. A value of an unproven
+// type in borrowed storage is borrowed, so copying it out is rejected at the use.
+module Main;
+
+struct Pair[T] { A: T; }
+
+func Peek[T](value: Pair[T]): T { return value.A; }
+
+@move_only struct Token { V: i32; }
+
+func Spend(take token: Token): i32 { return token.V; }
+
+export func Main(): i32
+{
+    let pair = Pair { A: Token { V: 21 } };
+    let other = Peek(pair);
+    return Spend(take other) + pair.A.V;
+}
