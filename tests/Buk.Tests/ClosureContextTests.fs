@@ -217,7 +217,8 @@ type ClosureContextTests() =
             Assert.Contains(
                 // An explicit Take capture is a Take parameter of the body and an
                 // implicit one is proven by capture inference; the binder reports both
-                // at the call that may panic (MP1), ahead of the HIR046 tripwire.
+                // at the call that may panic (MP1), ahead of the HIR046 tripwire. A Look
+                // capture cannot take the resource at all (SEM207).
                 (if captures = "[resource]" then
                      "Look parameter ownership cannot be transferred"
                  else
