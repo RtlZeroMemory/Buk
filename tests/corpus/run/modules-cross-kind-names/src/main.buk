@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// A module's binding of a name is decided across every kind: Main's own `Helper` type and
+// `Limit` function and Parts.B's own `Pair` type are never replaced by another module's private
+// function, constant or alias of the same name (Parts.A sorts first).
+module Main;
+
+import Parts.B.{FromB};
+
+struct Helper
+{
+    value: i32;
+}
+
+func Limit(): i32
+{
+    return 20;
+}
+
+export func Main(): i32
+{
+    let helper = Helper { value: 21 };
+    // 21 + 20 + 1
+    return helper.value + Limit() + FromB();
+}

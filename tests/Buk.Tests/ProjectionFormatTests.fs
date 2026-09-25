@@ -3322,7 +3322,7 @@ type ProjectionFormatTests() =
                   Generics = compilation.Generics
                   GenericAuthorities = compilation.GenericAuthorities
                   CanonicalDisjointFunctionKeys = Set.empty
-                  SourceHiddenKeys = Set.empty }
+                  Names = ImportedNameSelection.empty }
 
             let declarations =
                 ImportedTypeCatalog.rehydrate (SemanticContext.create ()) compilation.Contracts

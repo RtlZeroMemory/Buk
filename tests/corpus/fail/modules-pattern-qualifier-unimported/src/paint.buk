@@ -1,0 +1,12 @@
+module Parts.Paint;
+
+internal enum Color
+{
+    Green,
+    Red
+}
+
+internal func Pick(): Color
+{
+    return Color.Red;
+}

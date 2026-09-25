@@ -1,0 +1,11 @@
+module App.Tools;
+
+func Main(): i32
+{
+    return 40;
+}
+
+internal func Forty(): i32
+{
+    return Main();
+}

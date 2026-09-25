@@ -23,19 +23,24 @@ module EntryPoint =
           Notes = [] }
 
     // The entry file's module is the package's primary module; its name is free. In a
-    // multi-module package, Main must be declared by that module.
+    // multi-module package, Main must be declared by that module; another module may declare
+    // its own function named Main.
     let validateExecutable (builtins: BuiltinTypes) (module': BoundModule) =
         let mains =
             module'.Functions
             |> List.filter (fun function' -> function'.OwnerTypeId.IsNone && function'.Name = "Main")
 
+        let entryMains =
+            mains
+            |> List.filter (fun main -> module'.Modules.Functions[main.FunctionId] = module'.Name)
+
         match
             mains
             |> List.tryHead
             |> Option.map (fun main -> module'.Modules.Functions[main.FunctionId], main),
-            mains
+            entryMains
         with
-        | Some(declaring, main), _ when declaring <> module'.Name ->
+        | Some(declaring, main), [] when declaring <> module'.Name ->
             Error
                 [ diagnostic
                       "SEM368"

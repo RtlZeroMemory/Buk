@@ -168,10 +168,22 @@ module internal PatternBinding =
         subjectType
         patternSubjectType
         (definition: SemanticTypeDefinition option)
+        (names: Token -> TypeId -> bool)
         allowBindings
         allowOpaqueProduct
         syntax
         =
+        // A pattern qualifier names the matched value's type by identity: the declaration its name
+        // binds in the pattern's module, never another declaration of the same spelling.
+        let mismatch id (name: Token) (definition: SemanticTypeDefinition) =
+            let message =
+                if name.Text = definition.Name then
+                    $"pattern type '{name.Text}' names another declaration than the matched value's type '{definition.Name}'"
+                else
+                    $"pattern type '{name.Text}' does not match '{definition.Name}'"
+
+            Error(diagnostic id tree name.Range message)
+
         match syntax with
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
         | BindingPattern(token, take) when allowBindings ->
@@ -245,14 +257,7 @@ module internal PatternBinding =
                 )
                 ->
                 Error(diagnostic "SEM069" tree range "product pattern requires a product type")
-            | Some definition when definition.Name <> typeName.Text ->
-                Error(
-                    diagnostic
-                        "SEM070"
-                        tree
-                        typeName.Range
-                        $"pattern type '{typeName.Text}' does not match '{definition.Name}'"
-                )
+            | Some definition when not (names typeName definition.TypeId) -> mismatch "SEM070" typeName definition
             | Some definition ->
                 let syntaxFields =
                     syntaxFields
@@ -308,14 +313,7 @@ module internal PatternBinding =
             | _, None -> Error(diagnostic "SEM051" tree range "case name is missing")
             | Some definition, Some caseName ->
                 match typeName with
-                | Some name when name.Text <> definition.Name ->
-                    Error(
-                        diagnostic
-                            "SEM052"
-                            tree
-                            name.Range
-                            $"pattern type '{name.Text}' does not match '{definition.Name}'"
-                    )
+                | Some name when not (names name definition.TypeId) -> mismatch "SEM052" name definition
                 | _ ->
                     match definition.Cases |> List.tryFind (fun case -> case.Name = caseName.Text) with
                     | None ->

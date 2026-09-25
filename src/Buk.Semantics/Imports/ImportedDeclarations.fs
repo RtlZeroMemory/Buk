@@ -1025,17 +1025,18 @@ module ImportedDeclarations =
 
         let importedConstants =
             compilation.Contracts
-            |> List.filter (fun contract -> not (compilation.SourceHiddenKeys.Contains contract.DeclarationKey))
             |> List.choose (fun contract ->
                 match contract.Shape with
                 | ConstantDeclaration(typeKey, value) ->
                     Some
-                        { Name = contract.Name
-                          OwnerTypeId = importedOwner contract.DeclarationKey |> Option.map snd
-                          Exported = false
-                          Imported = true
-                          Value = constant (resolveType typeKey) value
-                          Origin = SyntheticOrigin.range }
+                        { DeclarationKey = StableKey.value contract.DeclarationKey
+                          Constant =
+                            { Name = contract.Name
+                              OwnerTypeId = importedOwner contract.DeclarationKey |> Option.map snd
+                              Exported = false
+                              Imported = true
+                              Value = constant (resolveType typeKey) value
+                              Origin = SyntheticOrigin.range } }
                 | _ -> None)
 
         let importedFunctions =
@@ -1137,6 +1138,84 @@ module ImportedDeclarations =
                 | _ -> None)
             |> fun exact -> exact |> List.map (recoverUnclaimedOwner false (claimedOwnedSlots exact))
 
+        // The source names the consumer's imports bind, each resolved to the identity its key
+        // names (decision M10). A key that names a nested member or no rehydrated declaration names
+        // nothing.
+        let importedNames () : ImportedNames =
+            let constantKeys =
+                importedConstants
+                |> List.filter (fun imported -> imported.Constant.OwnerTypeId.IsNone)
+                |> List.map _.DeclarationKey
+                |> Set.ofList
+
+            let identity (key: StableKey) =
+                let text = StableKey.value key
+
+                if text.Contains("/member/", StringComparison.Ordinal) then
+                    None
+                else
+                    match Map.tryFind key catalog.Types with
+                    | Some typeId -> Some(ImportedName.Type typeId)
+                    | None ->
+                        match Map.tryFind key catalog.LocalDeclarations with
+                        | Some(RehydratedInterface interfaceId) -> Some(ImportedName.Interface interfaceId)
+                        | Some(RehydratedFunction(functionId, _)) -> Some(ImportedName.Function functionId)
+                        | _ ->
+                            match Map.tryFind key catalog.TypeAliasesByKey with
+                            | Some alias -> Some(ImportedName.Alias alias)
+                            | None when constantKeys.Contains text -> Some(ImportedName.Constant text)
+                            | None -> None
+
+            let modules =
+                compilation.Names.Modules
+                |> Map.map (fun _ members ->
+                    members
+                    |> List.choose (fun (name, key) -> identity key |> Option.map (fun value -> name, value))
+                    |> Map.ofList)
+
+            // The prelude: the authenticated Option and Never, under their declared names.
+            let prelude =
+                [ OptionType; NeverType ]
+                |> List.choose (fun semantic -> Map.tryFind semantic catalog.AuthenticatedTypes)
+                |> List.choose (fun typeId ->
+                    importedTypeDefinitions
+                    |> List.tryFind (fun definition -> definition.TypeId = typeId)
+                    |> Option.map (fun definition -> definition.Name, ImportedName.Type typeId))
+                |> Map.ofList
+
+            // Every loaded module-level declaration, public or reached only through a capsule,
+            // with where it is declared: none of them is a name unless an import binds it.
+            let loaded =
+                compilation.Contracts
+                @ (compilation.Generics |> List.collect _.PrivateDeclarations)
+                |> List.choose (fun contract ->
+                    match (StableKey.value contract.DeclarationKey).Split('/') with
+                    | [| package; module'; _; _ |] ->
+                        identity contract.DeclarationKey
+                        |> Option.map (fun value ->
+                            contract.Name,
+                            value,
+                            { Package = package
+                              Module = module'
+                              Exported = compilation.Names.Importable.Contains contract.DeclarationKey
+                              Direct = compilation.Names.DirectPackages.Contains package })
+                    | _ -> None)
+
+            { Modules = modules
+              Prelude = prelude
+              Unnamed =
+                loaded
+                |> List.map (fun (name, value, _) -> name, value)
+                |> List.distinctBy fst
+                |> Map.ofList
+              Loaded =
+                loaded
+                |> List.map (fun (name, _, declaration) -> name, declaration)
+                |> List.distinct
+                |> List.groupBy fst
+                |> List.map (fun (name, values) -> name, values |> List.map snd)
+                |> Map.ofList }
+
         importedTemplates
         |> Result.bind (fun templates ->
             match ImportedTypeCatalog.constantFailures catalog with
@@ -1174,25 +1253,8 @@ module ImportedDeclarations =
                   AuthenticatedTypes = catalog.AuthenticatedTypes
                   AuthenticatedProtocols = catalog.AuthenticatedProtocols
                   ClosureEnvironmentTemplates = Set.empty
-                  SourceHidden =
-                    { Types =
-                        compilation.SourceHiddenKeys
-                        |> Seq.choose (fun key -> Map.tryFind key catalog.Types)
-                        |> Set.ofSeq
-                      Interfaces =
-                        compilation.SourceHiddenKeys
-                        |> Seq.choose (fun key ->
-                            match Map.tryFind key catalog.LocalDeclarations with
-                            | Some(RehydratedInterface interfaceId) -> Some interfaceId
-                            | _ -> None)
-                        |> Set.ofSeq
-                      Functions =
-                        compilation.SourceHiddenKeys
-                        |> Seq.choose (fun key ->
-                            match Map.tryFind key catalog.LocalDeclarations with
-                            | Some(RehydratedFunction(functionId, _)) -> Some functionId
-                            | _ -> None)
-                        |> Set.ofSeq } }
+                  DeclarationKeys = ImportedTypeCatalog.declarationKeys catalog
+                  Names = importedNames () }
               HirTemplates = importedHirTemplates
               HirApplications = importedHirApplications
               CanonicalDisjointFunctionKeys = compilation.CanonicalDisjointFunctionKeys })

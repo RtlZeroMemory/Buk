@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM086 @ 13:44
+// Main declares `Shape` as a struct, so Parts.A's private interface `Shape` is no bound in Main.
+module Main;
+
+import Parts.A.{Area};
+
+struct Shape
+{
+    side: i32;
+}
+
+func Measure[T](value: T): i32 requires T: Shape
+{
+    return 1;
+}
+
+export func Main(): i32
+{
+    return Area();
+}

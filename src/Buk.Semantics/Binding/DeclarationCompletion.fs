@@ -21,8 +21,8 @@ module internal DeclarationCompletion =
     open BindingModel
     open SignatureBinding
 
-    exception private PendingConstantDependency of TypeId option * string
-    type private ConstantKey = TypeId option * string
+    exception private PendingConstantDependency of ConstantOwner * string
+    type private ConstantKey = ConstantOwner * string
 
     // These are shared owner references and current facts, never copied tables or
     // a service registry. Context is the one declaration-side ID authority cursor;
@@ -54,6 +54,8 @@ module internal DeclarationCompletion =
           Errors: ResizeArray<Diagnostic>
           Headers: ResizeArray<FunctionHeader>
           ConstantDeclarations: DeclarationIndex.ConstantSources
+          // Module constant names per member module: the owner key of the constant each binds.
+          ModuleConstants: ModuleScope.View<ConstantOwner>
           ConstantState: ConstantBinding.State
           mutable ConstantScheduling: bool
           ConstantPending: Stack<ConstantKey>
@@ -82,10 +84,10 @@ module internal DeclarationCompletion =
           ModuleLinkAt: TextRange -> string option
           BoundaryContracts: DeclarationContracts.BoundaryState
           FunctionDeclarations: FunctionDeclaration list
-          FunctionDeclarationsByName: Map<string, FunctionDeclaration>
+          FunctionDeclarationsByName: ModuleScope.View<FunctionDeclaration>
           ImportedHeaders: FunctionHeader list
           ImportedTemplateHeaders: FunctionHeader list
-          ImportedFunctionHeadersByName: Map<string, FunctionHeader>
+          ImportedFunctionHeadersByName: ModuleScope.View<FunctionHeader>
           ConformanceDeclarations: ConformanceDeclarations.State
           CrossingState: CrossingState<TypeId> }
 
@@ -128,8 +130,8 @@ module internal DeclarationCompletion =
                     | true, name -> Some name
                     | _ -> None }
 
-    // Resolution is package-wide; module privacy and per-module imports are recorded by the
-    // package's ModuleScope at each use of a top-level name.
+    // Names resolve in the using module's view (ModuleScope); a use of a name its module neither
+    // declares nor imports is recorded as a visibility problem at that use.
     let private admitModuleScope (state: State) name range =
         ModuleScope.check state.Scope name range
 
@@ -658,8 +660,8 @@ module internal DeclarationCompletion =
                     arguments
             else
                 match
-                    Map.tryFind name.Text state.Names.AliasesByName,
-                    Map.tryFind name.Text state.Names.ImportedAliasesByName
+                    Map.tryFind name.Text (DeclarationIndex.aliasesAt state.Names name.Range),
+                    Map.tryFind name.Text (DeclarationIndex.importedAliasesAt state.Names name.Range)
                 with
                 | Some alias, _ ->
                     (resolveLocalAlias state bindInitializer) alias
@@ -797,8 +799,8 @@ module internal DeclarationCompletion =
                 state.Builtins
                 state.TypeCatalog
                 substitution
-                state.Names.HeadersByName
-                state.Names.ImportedTypesByName
+                (DeclarationIndex.headersAt state.Names name.Range)
+                (DeclarationIndex.importedTypesAt state.Names name.Range)
                 name
                 arguments
         with
@@ -1315,7 +1317,7 @@ module internal DeclarationCompletion =
                 elif state.OwnedConstantNames.Add(definition.TypeId, name) then
                     ConstantBinding.publishInherent
                         state.ConstantState
-                        (Some definition.TypeId)
+                        definition.TypeId
                         name
                         definition.Exported
                         origin
@@ -1837,7 +1839,11 @@ module internal DeclarationCompletion =
         syntax.Name
         |> Option.iter (fun name -> admitModuleScope state name.Text name.Range)
 
-        InterfaceBinding.prepareReference state.Tree state.Builtins.Allocator state.Names.InterfacesByName syntax
+        InterfaceBinding.prepareReference
+            state.Tree
+            state.Builtins.Allocator
+            (DeclarationIndex.interfacesAt state.Names syntax.Range)
+            syntax
         |> Result.bind (fun header ->
             List.zip header.Parameters syntax.Arguments
             |> List.map (fun (parameter, item) ->
@@ -2286,7 +2292,11 @@ module internal DeclarationCompletion =
         let explicitSubstitution = FunctionSignatures.explicitSubstitution draft ownerTypeId
 
         for index, (parameter: ParameterSyntax) in syntax.Parameters |> List.indexed do
-            if FunctionSignatures.isCapabilityWitness state.Names.InterfacesByName parameter then
+            if
+                FunctionSignatures.isCapabilityWitness
+                    (DeclarationIndex.interfacesAt state.Names parameter.Type.Range)
+                    parameter
+            then
 
                 let resolved =
                     (resolveInterfaceType state bindInitializer) Map.empty explicitSubstitution parameter.Type
@@ -2809,13 +2819,13 @@ module internal DeclarationCompletion =
         let name = token.Text
         admitModuleScope state name token.Range
 
-        match Map.tryFind name state.FunctionDeclarationsByName with
+        match Map.tryFind name (ModuleScope.at state.Scope state.FunctionDeclarationsByName token.Range) with
         | Some declaration ->
             match (completeSignature state bindInitializer) declaration with
             | Ok header -> Ok(Some header)
             | Error(problem :: _) -> Error problem
             | Error [] -> invalidOp "signature completion omitted its diagnostic"
-        | None -> Ok(Map.tryFind name state.ImportedFunctionHeadersByName)
+        | None -> Ok(Map.tryFind name (ModuleScope.at state.Scope state.ImportedFunctionHeadersByName token.Range))
 
     and declaredOwnerId (state: State) owner =
         match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue owner with
@@ -4108,7 +4118,15 @@ module internal DeclarationCompletion =
                             "inherent constant owner has an invalid generic application"
                     ))
         | None ->
-            let key = owner, name
+            // A module constant resolves in the using module's namespace: its own declaration, a
+            // package import, else a dependency import.
+            let key =
+                match owner with
+                | Some typeId -> ConstantOwner.Type typeId, name
+                | None ->
+                    match Map.tryFind name (ModuleScope.at state.Scope state.ModuleConstants range) with
+                    | Some owner -> owner, name
+                    | None -> invalidOp $"module constant '{name}' is resolved where no constant has that name"
 
             // An owned constant of another module's type is visible only when `internal` or
             // `export`. Bodies, constant initializers and extents all resolve here.
@@ -4132,8 +4150,8 @@ module internal DeclarationCompletion =
                                 diagnostic "SEM325" state.Tree range $"cyclic constant dependency through '{snd key}'"
                             )
                         | _ -> raise (PendingConstantDependency(fst key, snd key))
-                    | _ -> resolveConstantDeclaration state bindInitializer owner name range
-                | None -> resolveConstantDeclaration state bindInitializer owner name range
+                    | _ -> resolveConstantDeclaration state bindInitializer key range
+                | None -> resolveConstantDeclaration state bindInitializer key range
 
             if state.ConstantScheduling then
                 resolveCurrent ()
@@ -4152,8 +4170,7 @@ module internal DeclarationCompletion =
                             | _ -> range
 
                         try
-                            resolveConstantDeclaration state bindInitializer (fst current) (snd current) currentRange
-                            |> ignore
+                            resolveConstantDeclaration state bindInitializer current currentRange |> ignore
                         with PendingConstantDependency(dependencyOwner, dependencyName) ->
                             queueConstantRetry state current (dependencyOwner, dependencyName)
 
@@ -4165,8 +4182,8 @@ module internal DeclarationCompletion =
                 | Some result -> result
                 | None -> invalidOp $"constant scheduler did not complete '{name}'"
 
-    and resolveConstantDeclaration (state: State) bindInitializer owner name range =
-        let key = owner, name
+    and resolveConstantDeclaration (state: State) bindInitializer (key: ConstantKey) range =
+        let owner = ConstantOwner.typeId (fst key)
 
         match ConstantBinding.beginNamed state.ConstantState state.Tree key range with
         | Some result -> result
@@ -4968,14 +4985,14 @@ module internal DeclarationCompletion =
     let requestAuthenticatedApplication (state: State) identity payload =
         Map.tryFind identity state.Names.AuthenticatedTypes
         |> Option.bind (fun templateType ->
-            state.Names.HeadersByName
-            |> Map.values
-            |> Seq.tryFind (fun template -> template.TypeId = templateType && template.Parameters.Length = 1)
+            state.Names.UniqueHeaders @ state.Names.ImportedTypeHeaders
+            |> List.tryFind (fun template -> template.TypeId = templateType && template.Parameters.Length = 1)
             |> Option.map (fun template -> (requestApplication state) template [ payload ]))
 
-    // Named templates must have exact arity before their application is requested.
-    let requestNamedGenericApplication (state: State) name (arguments: TypeId list) =
-        Map.tryFind name state.Names.HeadersByName
+    // Named templates must have exact arity before their application is requested. The name is
+    // resolved in the module of the use at `range`.
+    let requestNamedGenericApplication (state: State) range name (arguments: TypeId list) =
+        Map.tryFind name (DeclarationIndex.headersAt state.Names range)
         |> Option.filter (fun template -> template.Parameters.Length = arguments.Length)
         |> Option.map (fun template -> (requestApplication state) template arguments)
 
@@ -4983,9 +5000,8 @@ module internal DeclarationCompletion =
     let requestRejectedApplication (state: State) bindInitializer payload error =
         Map.tryFind RejectedType state.Names.AuthenticatedTypes
         |> Option.bind (fun templateType ->
-            state.Names.HeadersByName
-            |> Map.values
-            |> Seq.tryFind (fun template -> template.TypeId = templateType))
+            state.Names.UniqueHeaders @ state.Names.ImportedTypeHeaders
+            |> List.tryFind (fun template -> template.TypeId = templateType))
         |> Option.filter (fun template ->
             template.Parameters.Length = 2
             && (match (findDefinition state bindInitializer) template.TypeId with
@@ -5061,7 +5077,7 @@ module internal DeclarationCompletion =
 
         selected
         |> Option.bind (fun (name, arguments) ->
-            Map.tryFind name.Text state.Names.HeadersByName
+            Map.tryFind name.Text (DeclarationIndex.headersAt state.Names name.Range)
             |> Option.map (fun header ->
                 admitModuleScope state name.Text name.Range
                 header)
@@ -5301,7 +5317,7 @@ module internal DeclarationCompletion =
         let fixedArrays = SemanticTypeCatalog.fixedArrays state.TypeCatalog
         let tree = state.Tree
         let errors = state.Errors
-        let knownTypes = state.Names.KnownTypes
+        let knownTypes = DeclarationIndex.knownTypesAt state.Names conformance.Syntax.Range
         let withAssociatedTypes = withAssociatedTypes state bindInitializer
         let resolveType = resolveType state bindInitializer
         let substituteType = substituteType state
@@ -5578,7 +5594,6 @@ module internal DeclarationCompletion =
         let headers = state.Headers
         let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
         let authenticatedTypes = state.Names.AuthenticatedTypes
-        let knownTypes = state.Names.KnownTypes
         let tree = state.Tree
         let errors = state.Errors
 
@@ -5738,7 +5753,7 @@ module internal DeclarationCompletion =
                                     candidate.FailureType.IsNone
                                     && expectedFailure = Map.tryFind
                                         (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
-                                        knownTypes
+                                        (DeclarationIndex.knownTypesAt state.Names conformance.Syntax.Range)
                                     && iteratorCandidates
                                        |> List.exists (fun inferred -> inferred.FunctionId = candidate.FunctionId)
 

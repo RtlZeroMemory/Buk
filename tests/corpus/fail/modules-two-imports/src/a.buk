@@ -1,0 +1,6 @@
+module Parts.A;
+
+internal func Helper(): i32
+{
+    return 1;
+}

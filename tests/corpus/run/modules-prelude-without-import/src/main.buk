@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// The prelude needs no import: Main names `Option` without importing it while Parts.Maybe imports
+// Std.Kernel's `Option` explicitly. Neither use is an unimported dependency name (no SEM364).
+module Main;
+
+import Parts.Maybe.{Wrap};
+
+export func Main(): i32
+{
+    let value: Option[i32] = Wrap(42);
+
+    return match value
+    {
+        .Some(inner) => inner,
+        .None => 0,
+    };
+}

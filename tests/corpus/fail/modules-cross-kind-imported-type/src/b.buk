@@ -1,0 +1,6 @@
+module Parts.B;
+
+internal struct Foo
+{
+    value: i32;
+}

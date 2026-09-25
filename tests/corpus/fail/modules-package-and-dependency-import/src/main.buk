@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM370 @ 9:17
+// A name imported into one module from both a package module and a dependency module is
+// ambiguous.
+module Main;
+
+import Std.Kernel.Functions.{Max};
+import Parts.A.{Max};
+
+export func Main(): i32
+{
+    return Max(42, 1);
+}

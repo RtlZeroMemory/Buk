@@ -23,6 +23,22 @@ type ImportedDeclarationCatalog =
         { Context: SemanticContext
           LocalDeclarations: Map<StableKey, RehydratedDeclarationId> }
 
+// The dependency declarations a consumer's imports name (decision M10), as the one import owner
+// (DependencyImports) resolved them: per importing member module name, each imported name with the
+// declaration key it resolved to; the direct dependency packages; and the declarations their
+// modules export, which are the only ones an import can name.
+type ImportedNameSelection =
+    { Modules: Map<string, (string * StableKey) list>
+      DirectPackages: Set<string>
+      Importable: Set<StableKey> }
+
+[<RequireQualifiedAccess>]
+module ImportedNameSelection =
+    let empty =
+        { Modules = Map.empty
+          DirectPackages = Set.empty
+          Importable = Set.empty }
+
 type ImportedContractSet =
     { Contracts: DeclarationContract list
       TypeApplications: TypeApplicationContract list
@@ -32,8 +48,7 @@ type ImportedContractSet =
       Generics: GenericCapsule list
       GenericAuthorities: VerifiedGenericCapsule list
       CanonicalDisjointFunctionKeys: Set<StableKey>
-      // Declarations owned by a package that is not a direct dependency (decision CP4).
-      SourceHiddenKeys: Set<StableKey> }
+      Names: ImportedNameSelection }
 
 type internal ImportedWireState =
     { Catalog: SemanticTypeCatalog.Catalog
@@ -61,6 +76,7 @@ type ImportedCatalog =
           TypeDefinitions: SemanticTypeDefinition list
           TypeTemplates: SemanticTypeTemplate list
           TypeAliases: SemanticTypeAlias list
+          TypeAliasesByKey: Map<StableKey, SemanticTypeAlias>
           TypeApplications: SemanticTypeApplication list
           TypeConstructors: SemanticTypeConstructor list
           FixedArrays: SemanticFixedArray list
@@ -1577,13 +1593,13 @@ module ImportedTypeCatalog =
                           Constraints = shape.Constraints |> List.map constraintFor })
                 | _ -> None)
 
-        let importedTypeAliases =
+        let importedTypeAliasesByKey =
             typeContracts
-            |> List.filter (fun contract -> not (compilation.SourceHiddenKeys.Contains contract.DeclarationKey))
             |> List.choose (fun contract ->
                 match contract.Shape with
                 | TypeAliasDeclaration shape ->
-                    Some
+                    Some(
+                        contract.DeclarationKey,
                         { Name = contract.Name
                           Exported = false
                           Imported = true
@@ -1593,8 +1609,12 @@ module ImportedTypeCatalog =
                                 { TypeId = resolveType key
                                   Name = name
                                   Kind = genericKind key })
-                          TargetTypeId = resolveType shape.TargetTypeKey }
+                          TargetTypeId = resolveType shape.TargetTypeKey
+                          Origin = SyntheticOrigin.range }
+                    )
                 | _ -> None)
+
+        let importedTypeAliases = importedTypeAliasesByKey |> List.map snd
 
         let importedApplicationsByKey =
             expandedTypeApplications
@@ -1787,6 +1807,7 @@ module ImportedTypeCatalog =
           TypeDefinitions = importedTypeDefinitions
           TypeTemplates = importedTypeTemplates
           TypeAliases = importedTypeAliases
+          TypeAliasesByKey = Map.ofList importedTypeAliasesByKey
           TypeApplications = importedTypeApplications
           TypeConstructors = importedTypeConstructors
           FixedArrays = importedFixedArrays
@@ -1823,6 +1844,15 @@ module ImportedTypeCatalog =
         result
 
     let typeIndex (catalog: ImportedCatalog) = catalog.Types
+
+    /// The projected key of every imported nominal type and interface, by semantic identity.
+    let declarationKeys (catalog: ImportedCatalog) : ImportedDeclarationKeys =
+        { Types =
+            catalog.Types
+            |> Map.toSeq
+            |> Seq.map (fun (key, typeId) -> typeId, StableKey.value key)
+            |> Map.ofSeq
+          Interfaces = catalog.Wire.InterfaceKeys |> Map.map (fun _ key -> StableKey.value key) }
 
     let constantArguments (catalog: ImportedCatalog) =
         SemanticTypeCatalog.constantArguments catalog.Wire.Catalog |> Seq.toList

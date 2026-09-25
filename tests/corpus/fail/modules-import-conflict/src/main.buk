@@ -1,14 +1,21 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM187 @ 8:20
-// An imported name that another module of the package declares conflicts; the diagnostic sits
-// on the import and names the conflicting declaration.
+// expect-error: SEM370 @ 10:20
+// A dependency import conflicts only with a declaration of the module that imports it: Main's own
+// `Ordering` and its import of Std.Kernel's `Ordering` bind the name twice, while Parts.Local's
+// private `Max` is no conflict for Main's import of Std.Kernel's `Max`.
 module Main;
 
-import Std.Kernel.{Ordering};
 import Std.Kernel.Functions.{Max};
+import Std.Kernel.{Ordering};
+import Parts.Local.{One};
+
+struct Ordering
+{
+    rank: i32;
+}
 
 export func Main(): i32
 {
-    return Max(42, 1);
+    return Max(41, 1) + One();
 }

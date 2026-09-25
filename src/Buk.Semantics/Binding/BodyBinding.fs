@@ -26,7 +26,6 @@ module internal BodyBinding =
         { Declaration: DeclarationCompletion.State
           CompletedCleanupHeaders: DeclarationContracts.CleanupIndex
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
-          ConstantNames: Set<string>
           OwnedConstantNames: HashSet<TypeId * string>
           CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
           ClosureAuthorityFacts: ResizeArray<ClosureAuthorityFact>
@@ -45,12 +44,22 @@ module internal BodyBinding =
         let tree = declarationState.Tree
         let errors = declarationState.Errors
         let headers = declarationState.Headers
-        let knownTypes = declarationState.Names.KnownTypes
+        // A body resolves top-level names in its declaring module's namespace.
+        let knownTypes =
+            DeclarationIndex.knownTypesAt declarationState.Names header.Syntax.Range
+
         let authenticatedTypes = declarationState.Names.AuthenticatedTypes
         let authenticatedProtocols = moduleState.AuthenticatedProtocols
         let importedConformances = declarationState.Imports.Conformances
         let completedCleanupHeaders = moduleState.CompletedCleanupHeaders
-        let constantNames = moduleState.ConstantNames
+
+        // The module constants the body's module names: its own, its imports' and (reported
+        // where used) another module's.
+        let constantNames =
+            ModuleScope.at declarationState.Scope declarationState.ModuleConstants header.Syntax.Range
+            |> Map.keys
+            |> Set.ofSeq
+
         let ownedConstantNames = moduleState.OwnedConstantNames
         let canonicalFixCandidates = moduleState.CanonicalFixCandidates
         let closureAuthorityFacts = moduleState.ClosureAuthorityFacts
@@ -467,13 +476,17 @@ module internal BodyBinding =
                         [ payload ])
 
             let bodyRequestNamedApplication name payload =
-                DeclarationCompletion.requestNamedGenericApplication declarationState name [ payload ]
+                DeclarationCompletion.requestNamedGenericApplication
+                    declarationState
+                    header.Syntax.Range
+                    name
+                    [ payload ]
 
             let bodyRequestAuthenticatedApplication =
                 DeclarationCompletion.requestAuthenticatedApplication declarationState
 
             let bodyRequestNamedGenericApplication =
-                DeclarationCompletion.requestNamedGenericApplication declarationState
+                DeclarationCompletion.requestNamedGenericApplication declarationState header.Syntax.Range
 
             let bodyRequestRejectedApplication =
                 DeclarationCompletion.requestRejectedApplication declarationState bindInitializer
@@ -1321,6 +1334,40 @@ module internal BodyBinding =
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
                 | _ -> false
 
+            // A pattern qualifier (`x is Kind.Case`, `x is Type { ... }`) resolves in the body's
+            // module view and names the matched type by identity: the type, type template or alias
+            // target its name binds there, compared with the value's type or its template.
+            let patternQualifies (qualifier: Token) (typeId: TypeId) =
+                ModuleScope.check declarationState.Scope qualifier.Text qualifier.Range
+
+                let named =
+                    match
+                        Map.tryFind
+                            qualifier.Text
+                            (DeclarationIndex.knownTypesAt declarationState.Names qualifier.Range)
+                    with
+                    | Some named -> Some named
+                    | None ->
+                        match
+                            Map.tryFind
+                                qualifier.Text
+                                (DeclarationIndex.aliasesAt declarationState.Names qualifier.Range),
+                            Map.tryFind
+                                qualifier.Text
+                                (DeclarationIndex.importedAliasesAt declarationState.Names qualifier.Range)
+                        with
+                        | Some alias, _ ->
+                            DeclarationCompletion.resolveLocalAlias declarationState bindInitializer alias
+                            |> Result.toOption
+                            |> Option.map _.TargetTypeId
+                        | None, Some alias -> Some alias.TargetTypeId
+                        | None, None -> None
+
+                named
+                |> Option.exists (fun named ->
+                    named = typeId
+                    || DeclarationCompletion.declaredOwnerId declarationState typeId = named)
+
             let rec bindPattern subjectType allowBindings syntax =
                 let patternSubjectType, lendField =
                     match tryDefinition subjectType |> Option.map _.Kind with
@@ -1356,6 +1403,7 @@ module internal BodyBinding =
                             subjectType
                             patternSubjectType
                             definition
+                            patternQualifies
                             allowBindings
                             (bodyIsLocalType patternSubjectType)
                             syntax

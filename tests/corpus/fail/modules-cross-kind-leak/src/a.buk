@@ -1,6 +1,8 @@
 module Parts.A;
 
+const Limit: i32 = 40;
+
 func Helper(): i32
 {
-    return 1;
+    return 2;
 }

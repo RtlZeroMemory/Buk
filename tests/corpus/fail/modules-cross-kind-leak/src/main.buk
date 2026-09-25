@@ -1,0 +1,26 @@
+// corpus: fail
+// expect-error: SEM017 @ 20:12
+// expect-error: SEM015 @ 25:12
+// A module that declares `Helper` as a type and `Limit` as a function binds those names itself:
+// Parts.A's private function `Helper` and private constant `Limit` never stand in for them.
+module Main;
+
+struct Helper
+{
+    value: i32;
+}
+
+func Limit(): i32
+{
+    return 1;
+}
+
+func First(): i32
+{
+    return Helper();
+}
+
+export func Main(): i32
+{
+    return Limit + First();
+}

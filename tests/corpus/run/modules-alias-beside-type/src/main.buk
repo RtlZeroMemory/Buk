@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 101
+// Parts.A's private alias `Pair` names its own `Other`; Parts.B declares a struct `Pair` whose
+// `Get` adds 100. Parts.B's `Pair { a: 1 }.Get()` uses Parts.B's own type (1 + 100), never the
+// alias of another module (which would return 1).
+module Main;
+
+import Parts.B.{FromB};
+
+export func Main(): i32
+{
+    return FromB();
+}

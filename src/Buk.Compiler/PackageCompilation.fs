@@ -113,13 +113,43 @@ module internal PackageCompilation =
                 StableKey.create value
                 |> Result.defaultWith (fun _ -> invalidOp "invalid builtin key"))
 
+        // A projected type is paired with its bound type by identity, never by name alone: an
+        // imported type by the key its import resolved, a structural type by its structure, and a
+        // type of this package by its declaring module and name (two modules may declare the same
+        // type name).
         let declarationKeys =
             projection.Declarations
             |> List.choose (fun declaration ->
                 match declaration.Shape with
-                | TypeDeclaration _ -> Some(declaration.Name, declaration.DeclarationKey)
+                | TypeDeclaration _ ->
+                    Some((StableKey.value declaration.ModuleKey, declaration.Name), declaration.DeclarationKey)
                 | _ -> None)
             |> Map.ofList
+
+        let projectedKeys =
+            projection.Declarations |> List.map _.DeclarationKey |> Set.ofList
+
+        let structuralKeys =
+            projection.Declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration _ when
+                    (StableKey.value declaration.DeclarationKey)
+                        .StartsWith("buk.structural/", StringComparison.Ordinal)
+                    ->
+                    Some(declaration.Name, declaration.DeclarationKey)
+                | _ -> None)
+            |> Map.ofList
+
+        let declarationKey (definition: SemanticTypeDefinition) =
+            match definition.Kind, Map.tryFind definition.TypeId bound.ImportedKeys.Types with
+            | (TupleType _ | CallableType _ | CFunctionPointerType _), _ -> Map.tryFind definition.Name structuralKeys
+            | _, Some key when SyntheticOrigin.isSynthetic definition.Origin ->
+                StableKey.create key |> Result.toOption |> Option.filter projectedKeys.Contains
+            | _ ->
+                Map.tryFind definition.TypeId bound.Modules.Types
+                |> Option.bind (fun module' ->
+                    Map.tryFind ($"{snapshot.Manifest.Name}/{module'}", definition.Name) declarationKeys)
 
         let declarationsByKey =
             projection.Declarations
@@ -127,7 +157,7 @@ module internal PackageCompilation =
             |> Map.ofList
 
         for definition in bound.Types do
-            Map.tryFind definition.Name declarationKeys
+            declarationKey definition
             |> Option.iter (fun key ->
                 keys[definition.TypeId] <- key
 
@@ -142,7 +172,7 @@ module internal PackageCompilation =
                 | _ -> ())
 
         for template in bound.TypeTemplates do
-            Map.tryFind template.Definition.Name declarationKeys
+            declarationKey template.Definition
             |> Option.iter (fun key -> keys[template.Definition.TypeId] <- key)
 
         let applicationKeys =
@@ -580,37 +610,13 @@ module internal PackageCompilation =
                                                 { LibraryCompilationMemo.Bundle = bundle
                                                   LibraryCompilationMemo.Object = artifact.ObjectBytes }))))))))))
 
-    let private modulePathText (module': ModuleSyntax) =
-        module'.Path |> List.map _.Text |> String.concat "."
-
-    let private importPathText (import': ImportSyntax) =
-        import'.Path |> List.map _.Text |> String.concat "."
-
-    // `owners` maps each import path to the one package that owns it (sourceFreeImports builds it
-    // once); this dependency serves exactly the imports whose path it owns.
-    let importedDeclarations
-        work
-        (root: WorkspaceSnapshot)
-        (snapshot: WorkspaceSnapshot)
-        (owners: Map<string, string>)
-        (dependencySnapshot: WorkspaceSnapshot)
-        dependency
-        =
-        let imports =
-            work.Queries.Measure("import-parse", fun () -> Parser.parsePackage snapshot.Sources)
-            |> _.Imports
-
-        let contracts = Projection.declarations dependency.Bundle
-
-        let dependencyTree =
-            work.Queries.Measure("import-parse", fun () -> Parser.parsePackage dependencySnapshot.Sources)
-
-        // A named import selects an exported declaration of exactly the imported module. A name
-        // the dependency declares without `export` is reported with its declaring file.
-        let unexported (path: string) (member': Token) =
+    // Why a module of a source dependency does not export a member: a declaration it declares
+    // without `export` is reported with its declaring file.
+    let private unexportedMember (dependencySnapshot: WorkspaceSnapshot) (dependencyTree: SyntaxTree) =
+        fun (path: string) (member': Token) ->
             let declaring =
                 dependencyTree.Modules
-                |> List.tryFind (fun module' -> modulePathText module' = path)
+                |> List.tryFind (fun module' -> DependencyImports.modulePathText module' = path)
                 |> Option.bind (fun module' ->
                     let inside (range: TextRange) =
                         range.Start >= module'.Extent.Start
@@ -647,57 +653,10 @@ module internal PackageCompilation =
                 $"'{member'.Text}' is private to module {path} of package '{dependencySnapshot.Manifest.Name}' (declared in {file}) and is not exported"
             | _ -> $"module {path} of package '{dependencySnapshot.Manifest.Name}' does not export '{member'.Text}'"
 
-        let moduleKey path =
-            $"{dependencySnapshot.Manifest.Name}/{path}"
-
-        let explicit =
-            imports
-            |> List.filter (fun import' ->
-                Map.tryFind (importPathText import') owners = Some dependencySnapshot.Manifest.Name)
-            |> List.collect (fun import' ->
-                let path = importPathText import'
-
-                import'.Members
-                |> List.map (fun member' ->
-                    contracts
-                    |> List.tryFind (fun contract ->
-                        contract.Name = member'.Text
-                        && StableKey.value contract.ModuleKey = moduleKey path
-                        && not (
-                            (StableKey.value contract.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
-                        ))
-                    |> Option.map (_.DeclarationKey >> Ok)
-                    |> Option.defaultValue (
-                        Error
-                            { Id = "SEM212"
-                              Category = Semantic
-                              Stage = "import"
-                              FileId = Some(Text.fileId (PackageSources.text snapshot.Sources))
-                              Range = Some member'.Range
-                              Message = unexported path member'
-                              Related = []
-                              Notes = [] }
-                    )))
-
-        let compilerOwned =
-            contracts
-            |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
-            |> FfiBindgen.authenticateBuiltinProtocolIn root dependencySnapshot BuiltinProtocolIdentity.Option
-            |> Option.map (Ok >> List.singleton)
-            |> Option.defaultValue []
-
-        explicit @ compilerOwned
-        |> List.distinct
-        |> List.fold
-            (fun state item ->
-                state
-                |> Result.bind (fun values ->
-                    item
-                    |> Result.mapError (List.singleton >> UserDiagnostics)
-                    |> Result.map (fun value -> value :: values)))
-            (Ok [])
-        |> Result.map List.rev
-
+    /// The dependencies a package binds against: its whole loaded closure, each with the
+    /// declarations the package's imports select from it (DependencyImports), and the names those
+    /// imports bind per member module. Transitive dependencies are loaded for the capsules they
+    /// own and serve no import path.
     let sourceFreeImports work (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) dependencies =
         let canonicalTypeKeys (dependency: WorkspaceSnapshot) =
             let pending = Stack<WorkspaceSnapshot>()
@@ -727,167 +686,59 @@ module internal PackageCompilation =
 
             keys
 
-        // Import paths resolve exactly among this package's modules and its direct dependencies'
-        // exported modules (those whose bundle projects a declaration); a path that names more
-        // than one of them is ambiguous. A dependency module without exports is still a module,
-        // so importing from it reports what it does not export.
         let tree =
             work.Queries.Measure("import-parse", fun () -> Parser.parsePackage snapshot.Sources)
 
-        // Only direct dependencies serve import paths; the transitive ones are loaded for the
-        // capsules they own and contribute no required declaration.
         let isDirect (library: WorkspaceSnapshot) =
             snapshot.Dependencies
             |> List.exists (fun (_, dependency) -> dependency.ManifestPath = library.ManifestPath)
 
-        let directDependencies =
+        let direct =
             dependencies
             |> List.filter (fun ((library: WorkspaceSnapshot), _) -> isDirect library)
+            |> List.map (fun ((library: WorkspaceSnapshot), dependency) ->
+                let contracts = Projection.declarations dependency.Bundle
 
-        let exported =
-            directDependencies
-            |> List.collect (fun ((library: WorkspaceSnapshot), dependency) ->
-                let prefix = library.Manifest.Name + "/"
+                let libraryTree =
+                    work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources)
 
-                Projection.declarations dependency.Bundle
-                |> List.choose (fun contract ->
-                    let key = StableKey.value contract.ModuleKey
+                ({ Package = library.Manifest.Name
+                   Contracts = contracts
+                   Modules = libraryTree.Modules |> List.map DependencyImports.modulePathText
+                   // The compiler-owned prelude a dependency supplies whatever the imports name.
+                   Prelude =
+                     contracts
+                     |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
+                     |> FfiBindgen.authenticateBuiltinProtocolIn root library BuiltinProtocolIdentity.Option
+                     |> Option.toList
+                   Unexported = unexportedMember library libraryTree }
+                : DependencyImports.Dependency))
 
-                    if key.StartsWith(prefix, StringComparison.Ordinal) then
-                        Some(key.Substring prefix.Length, library.Manifest.Name)
-                    else
-                        None))
-
-        let candidates entries =
-            entries
-            |> List.distinct
-            |> List.groupBy fst
-            |> Map.ofList
-            |> Map.map (fun _ values -> values |> List.map snd)
-
-        let visible =
-            exported
-            @ (tree.Modules
-               |> List.map (fun module' -> modulePathText module', snapshot.Manifest.Name))
-            |> candidates
-
-        // A dependency module without exports is still a module: an import of it that no other
-        // module claims is served by that dependency, which reports what it does not export.
-        let unexported =
-            directDependencies
-            |> List.collect (fun ((library: WorkspaceSnapshot), _) ->
-                work.Queries.Measure("import-parse", fun () -> Parser.parsePackage library.Sources)
-                |> _.Modules
-                |> List.map (fun module' -> modulePathText module', library.Manifest.Name))
-            |> candidates
-
-        // The one path -> owning package table for every import of this package.
-        let owning path =
-            match Map.tryFind path visible with
-            | Some owners -> owners
-            | None -> Map.tryFind path unexported |> Option.defaultValue []
-
-        let owners =
-            tree.Imports
-            |> List.choose (fun import' ->
-                let path = importPathText import'
-
-                match owning path with
-                | [ owner ] -> Some(path, owner)
-                | _ -> None)
-            |> Map.ofList
-
-        let importProblem (import': ImportSyntax) =
-            let path = importPathText import'
-
-            let problem id message =
-                Some
-                    { Id = id
-                      Category = Semantic
-                      Stage = "import"
-                      FileId = Some(Text.fileId (PackageSources.text snapshot.Sources))
-                      Range = Some import'.Range
-                      Message = message
-                      Related = []
-                      Notes = [] }
-
-            match owning path with
-            | [] -> problem "SEM211" "import path does not name a module of this package or a declared dependency"
-            | [ _ ] -> None
-            | packages ->
-                let names = packages |> List.map (sprintf "'%s'") |> String.concat ", "
-                problem "SEM367" $"import path '{path}' is ambiguous: it names a module of packages {names}"
-
-        // Dependency imports share one package namespace: a name imported from two different
-        // dependency modules, by one module or by two, is rejected at each later import that
-        // names it. Importing the same declaration in several modules stays valid.
-        let dependencyNameProblems =
-            let memberFile (token: Token) =
-                PackageSources.tryMemberAt token.Range.Start snapshot.Sources
-                |> Option.map _.RelativePath
-                |> Option.defaultValue "buk.toml"
-
-            tree.Modules
-            |> List.collect (fun module' ->
-                module'.Imports
-                |> List.choose (fun import' ->
-                    let path = importPathText import'
-
-                    match Map.tryFind path owners with
-                    | Some owner when owner <> snapshot.Manifest.Name -> Some(path, import')
-                    | _ -> None)
-                |> List.collect (fun (path, import') -> import'.Members |> List.map (fun member' -> path, member')))
-            |> List.sortBy (fun (_, member') -> member'.Range.Start)
-            |> List.groupBy (fun (_, member') -> member'.Text)
-            |> List.collect (fun (name, uses) ->
-                match uses with
-                | (firstPath, firstMember) :: rest ->
-                    rest
-                    |> List.filter (fun (path, _) -> path <> firstPath)
-                    |> List.map (fun (path, member') ->
-                        { Id = "SEM371"
-                          Category = Semantic
-                          Stage = "import"
-                          FileId = Some(Text.fileId (PackageSources.text snapshot.Sources))
-                          Range = Some member'.Range
-                          Message =
-                            $"'{name}' is imported from dependency module {firstPath} ({memberFile firstMember}) and from dependency module {path} ({memberFile member'}); a package imports each dependency name from one module"
-                          Related = []
-                          Notes = [] })
-                | [] -> [])
-
-        match (tree.Imports |> List.choose importProblem) @ dependencyNameProblems with
-        | _ :: _ as problems -> Error(UserDiagnostics problems)
-        | [] ->
+        DependencyImports.select
+            (Some(Text.fileId (PackageSources.text snapshot.Sources)))
+            tree
+            snapshot.Manifest.Name
+            direct
+        |> Result.mapError UserDiagnostics
+        |> Result.map (fun selection ->
             dependencies
-            |> List.map (fun (library, dependency) ->
-                (if isDirect library then
-                     importedDeclarations work root snapshot owners library dependency
-                 else
-                     Ok [])
-                |> Result.map (fun required ->
-                    let authenticatedKeys = canonicalTypeKeys library
+            |> List.map (fun ((library: WorkspaceSnapshot), dependency) ->
+                let authenticatedKeys = canonicalTypeKeys library
 
-                    let authenticatedKeys =
-                        match SourceFreeCompilationHost.canonicalDisjointFunctionKey with
-                        | Some key when
-                            Set.contains key authenticatedKeys
-                            && SourceFreeCompilationHost.canonicalDisjointFunctionDeclaration dependency
-                            ->
-                            authenticatedKeys
-                        | Some key -> Set.remove key authenticatedKeys
-                        | None -> authenticatedKeys
+                let authenticatedKeys =
+                    match SourceFreeCompilationHost.canonicalDisjointFunctionKey with
+                    | Some key when
+                        Set.contains key authenticatedKeys
+                        && SourceFreeCompilationHost.canonicalDisjointFunctionDeclaration dependency
+                        ->
+                        authenticatedKeys
+                    | Some key -> Set.remove key authenticatedKeys
+                    | None -> authenticatedKeys
 
-                    required,
-                    { dependency with
-                        AuthenticatedTypeKeys = authenticatedKeys
-                        Direct = isDirect library }))
-            |> List.fold
-                (fun state value ->
-                    state
-                    |> Result.bind (fun accumulated -> value |> Result.map (fun import' -> import' :: accumulated)))
-                (Ok [])
-            |> Result.map List.rev
+                Map.tryFind library.Manifest.Name selection.Required |> Option.defaultValue [],
+                { dependency with
+                    AuthenticatedTypeKeys = authenticatedKeys }),
+            selection.Names)
 
     let resolveNativePlan (snapshot: WorkspaceSnapshot) =
         let snapshots =

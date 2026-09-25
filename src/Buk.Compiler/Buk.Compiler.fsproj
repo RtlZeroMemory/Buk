@@ -25,6 +25,7 @@
     <Compile Include="ImportAdmission.fs" />
     <Compile Include="CompilationHost.fs" />
     <Compile Include="SourceFreeDependencies.fs" />
+    <Compile Include="DependencyImports.fs" />
     <Compile Include="SourceFreeCompilation.fs" />
     <Compile Include="LibraryCompilationMemo.fs" />
     <Compile Include="PackageCompilation.fs" />

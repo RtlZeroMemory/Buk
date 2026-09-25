@@ -87,7 +87,7 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
 /// (compileSourceFreeModules) and the semantic services (a CompilerSession given the same prepared
 /// imports) both bind here, so `bukc facts` and `bukc build` resolve every name alike.
 module internal ConsumerBinding =
-    /// Binds the package tree and rejects a definite recursive lock acquisition (SEM305).
+    /// Binds the package tree against the prepared imports.
     let bind checkWork prepared rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority tree =
         Binding.bindModuleWithImportsWithWork
             checkWork
@@ -98,25 +98,6 @@ module internal ConsumerBinding =
             canonicalStdAuthority
             (ImportedGenericHir.context prepared)
             tree
-        |> Result.bind (fun bound ->
-            let diagnostics =
-                (Concurrency.analyze bound).Findings
-                |> List.choose (fun finding ->
-                    if finding.Classification = DefiniteRecursion then
-                        Some
-                            { Id = "SEM305"
-                              Category = Semantic
-                              Stage = "concurrency"
-                              FileId = Some bound.FileId
-                              Range = Some finding.Origin
-                              Message = "definite recursive acquisition of the same non-reentrant lock"
-                              Related = []
-                              Notes = [] }
-                    else
-                        None)
-                |> List.distinct
-
-            if diagnostics.IsEmpty then Ok bound else Error diagnostics)
 
     /// Lowers a bound program to HIR, completed with the imported generic templates it uses.
     let lowerHir prepared (program: ExecutableProgram) =

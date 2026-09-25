@@ -1,0 +1,17 @@
+module Parts.Local;
+
+struct Ordering
+{
+    rank: i32;
+}
+
+func Max(left: i32, right: i32): i32
+{
+    return left + right;
+}
+
+internal func Local(): i32
+{
+    let ordering = Ordering { rank: 1 };
+    return Max(ordering.rank, 1);
+}

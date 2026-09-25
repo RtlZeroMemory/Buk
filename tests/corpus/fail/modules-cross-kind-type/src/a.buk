@@ -1,0 +1,11 @@
+module Parts.A;
+
+struct Crate
+{
+    value: i32;
+}
+
+internal func Seed(): i32
+{
+    return Crate { value: 42 }.value;
+}

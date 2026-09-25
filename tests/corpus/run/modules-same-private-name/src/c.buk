@@ -1,0 +1,8 @@
+module Parts.C;
+
+import Parts.B.{Value};
+
+internal func FromC(): i32
+{
+    return Value() * 2;
+}

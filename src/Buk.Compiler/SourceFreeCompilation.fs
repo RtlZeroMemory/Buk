@@ -194,7 +194,7 @@ module internal SourceFreeCompilationHost =
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
     /// package's names through one route.
-    let prepareConsumerImports target dependencies =
+    let prepareConsumerImports target (dependencies, names) =
         combinedOverlay target dependencies
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
@@ -233,37 +233,7 @@ module internal SourceFreeCompilationHost =
                                 && canonicalDisjointFunctionDeclaration dependency))
                         |> Option.map Set.singleton
                         |> Option.defaultValue Set.empty
-                      SourceHiddenKeys =
-                        let directPackages =
-                            dependencies
-                            |> List.filter (snd >> _.Direct)
-                            |> List.map (snd >> _.Bundle >> Projection.package)
-
-                        let templates =
-                            compilation.TypeApplications
-                            @ (compilation.Generics |> List.collect _.PrivateTypeApplications)
-                            |> List.map (fun application -> application.TypeKey, application.TemplateKey)
-                            |> Map.ofList
-
-                        let templateOf key = Map.tryFind key templates
-
-                        // Compiler-authenticated identities (the prelude and canonical Std
-                        // semantics) stay nameable wherever their package is loaded.
-                        let authenticated =
-                            dependencies |> List.map (snd >> _.AuthenticatedTypeKeys) |> Set.unionMany
-
-                        let nameable key =
-                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
-                            || authenticated.Contains key
-                            || directPackages
-                               |> List.exists (fun package ->
-                                   Projection.declarationOwnedByPackage templateOf package key)
-
-                        compilation.Contracts
-                        @ (compilation.Generics |> List.collect _.PrivateDeclarations)
-                        |> List.map _.DeclarationKey
-                        |> List.filter (nameable >> not)
-                        |> Set.ofList }
+                      Names = names }
 
                 let catalogs = dependencies |> List.map (snd >> _.Catalog)
 
@@ -296,9 +266,9 @@ module internal SourceFreeCompilationHost =
         package
         target
         (sources: PackageSources)
-        dependencies
+        (dependencies, names)
         =
-        prepareConsumerImports target dependencies
+        prepareConsumerImports target (dependencies, names)
         |> Result.bind (fun consumer ->
             let targetOverlay = consumer.TargetOverlay
             let compilation = consumer.Compilation
@@ -343,16 +313,12 @@ module internal SourceFreeCompilationHost =
                 // MIR admission classifies each rejection; the consumer only presents it.
                 let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
 
-                let localTypeNames =
-                    (bound.Types |> List.map _.Name)
-                    @ (bound.TypeTemplates |> List.map _.Definition.Name)
-                    |> Set.ofList
-
+                // Imported templates join by identity; projection pairs each with the key its
+                // import resolved, so a local type of the same name never displaces one.
                 let projectionBound =
                     { bound with
                         TypeTemplates =
                             ((imports.TypeTemplates
-                              |> List.filter (fun template -> not (localTypeNames.Contains template.Definition.Name))
                               |> List.map (fun template ->
                                   { template with
                                       Definition =
@@ -483,7 +449,46 @@ module internal SourceFreeCompilationHost =
         |> Result.mapError ConsumerVerification
         |> Result.map (PackageSources.single "" "")
 
-    let compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
+    // A source-free consumer's own imports select each loaded bundle's declarations through the
+    // one import owner (DependencyImports), exactly as a build does; `direct` bundles are the
+    // consumer's declared dependencies, the others are loaded only for the capsules they own and
+    // serve no import path (decision CP4).
+    let private selectPublished (sources: PackageSources) (loaded: (SourceFreeDependency * bool) list) =
+        let tree = Parser.parsePackage sources
+        let fileId = Some(Text.fileId (PackageSources.text sources))
+
+        let direct =
+            loaded
+            |> List.filter snd
+            |> List.map (fun (dependency, _) ->
+                let package = StableKey.value (Projection.package dependency.Bundle)
+                let contracts = Projection.declarations dependency.Bundle
+
+                ({ Package = package
+                   Contracts = contracts
+                   Modules = []
+                   // The compiler-owned prelude declaration a build adds: the authenticated Option.
+                   Prelude =
+                     contracts
+                     |> List.filter (fun contract ->
+                         contract.Name = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Option
+                         && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
+                     |> List.map _.DeclarationKey
+                   Unexported =
+                     fun path member' -> $"module {path} of package '{package}' does not export '{member'.Text}'" }
+                : DependencyImports.Dependency))
+
+        DependencyImports.select fileId tree "" direct
+        |> Result.mapError ConsumerDiagnostics
+        |> Result.map (fun selection ->
+            loaded
+            |> List.map (fun (dependency, _) ->
+                Map.tryFind (StableKey.value (Projection.package dependency.Bundle)) selection.Required
+                |> Option.defaultValue [],
+                dependency),
+            selection.Names)
+
+    let compileSourceFreeModule requireExecutable package target fileId source (_: StableKey list) dependency =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
@@ -492,24 +497,28 @@ module internal SourceFreeCompilationHost =
         | _, Error problem -> Error problem
         | Some linker, Ok sources ->
             querySourceFree work (fun () ->
-                compileSourceFreeModules
-                    work
-                    ""
-                    None
-                    None
-                    None
-                    "release"
-                    (toolchainObservation linker)
-                    requireExecutable
-                    package
-                    target
-                    sources
-                    [ requiredDeclarations, dependency ])
+                selectPublished sources [ dependency, true ]
+                |> Result.bind (
+                    compileSourceFreeModules
+                        work
+                        ""
+                        None
+                        None
+                        None
+                        "release"
+                        (toolchainObservation linker)
+                        requireExecutable
+                        package
+                        target
+                        sources
+                ))
 
-    let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
-        compileSourceFreeModule true None target fileId source requiredDeclarations dependency
+    let compileSourceFreeConsumer target fileId source (required: StableKey list) dependency =
+        compileSourceFreeModule true None target fileId source required dependency
 
-    // Compiles a consumer package (one or more member files) against published bundles only.
+    // Compiles a consumer package (one or more member files) against published bundles only. Each
+    // package is (identity, bundle path, direct): a direct bundle is a declared dependency whose
+    // exported modules the consumer's imports may name.
     let compilePublishedPackageSourceFreeWithOptimization profile target (sources: PackageSources) packages =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
@@ -523,7 +532,9 @@ module internal SourceFreeCompilationHost =
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
-                | (package, path, names) :: rest ->
+                | (package, path, (names: string list)) :: rest ->
+                    let direct = not names.IsEmpty
+
                     loadLibraryDependency work localProjectionTrust package projectionCohort path context
                     |> Result.mapError consumerFailure
                     |> Result.bind (fun dependency ->
@@ -571,25 +582,18 @@ module internal SourceFreeCompilationHost =
                             else
                                 existingAuthenticatedKeys
 
-                        // A published bundle the consumer imports nothing from serves only the
-                        // capsules it owns: it confers no source names (decision CP4).
                         let dependency =
                             { dependency with
-                                AuthenticatedTypeKeys = authenticatedKeys
-                                Direct = not (List.isEmpty names) }
-
-                        let required =
-                            Projection.declarations dependency.Bundle
-                            |> List.filter (fun declaration -> names |> List.contains declaration.Name)
-                            |> List.map _.DeclarationKey
+                                AuthenticatedTypeKeys = authenticatedKeys }
 
                         load
                             (ImportedTypeCatalog.context dependency.Catalog)
-                            ((required, dependency) :: dependencies)
+                            ((dependency, direct) :: dependencies)
                             rest)
 
             querySourceFree work (fun () ->
                 load (SemanticContext.create ()) [] packages
+                |> Result.bind (selectPublished sources)
                 |> Result.bind (
                     compileSourceFreeModules work "" None None None selected observation true None target sources
                 ))

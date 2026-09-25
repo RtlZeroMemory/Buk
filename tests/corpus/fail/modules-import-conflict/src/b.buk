@@ -1,11 +1,11 @@
 module Parts.Local;
 
-struct Ordering
-{
-    rank: i32;
-}
-
 func Max(left: i32, right: i32): i32
 {
     return left;
+}
+
+internal func One(): i32
+{
+    return Max(1, 0);
 }

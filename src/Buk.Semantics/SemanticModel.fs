@@ -1176,7 +1176,10 @@ type SemanticTypeAlias =
       Exported: bool
       Imported: bool
       Parameters: SemanticGenericParameter list
-      TargetTypeId: TypeId }
+      TargetTypeId: TypeId
+      // The declaration's source range (its identity within the package source space); the
+      // synthetic origin for an imported alias.
+      Origin: TextRange }
 
 type SemanticConstraint =
     { Subject: TypeId
@@ -1362,15 +1365,31 @@ type DeclarationModuleTable =
       Types: Map<TypeId, string>
       Interfaces: Map<InterfaceId, string>
       Conformances: Map<ConformanceId, string>
-      Aliases: Map<string, string>
-      Constants: Map<string, string>
+      // Aliases and module constants are keyed by their declaration's source range, since two
+      // modules may declare the same name.
+      Aliases: Map<TextRange, string>
+      Constants: Map<TextRange, string>
       GenerativeDomains: Map<TypeId, string> }
+
+// The projected declaration keys of imported nominal types and interfaces, as the import catalog
+// resolved them. Projection and target layout pair an imported declaration by this key, never by
+// its name: two dependency modules may export the same name.
+type ImportedDeclarationKeys =
+    { Types: Map<TypeId, string>
+      Interfaces: Map<InterfaceId, string> }
+
+[<RequireQualifiedAccess>]
+module ImportedDeclarationKeys =
+    let empty =
+        { Types = Map.empty
+          Interfaces = Map.empty }
 
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
       Modules: DeclarationModuleTable
+      ImportedKeys: ImportedDeclarationKeys
       // The primary (entry) module's `module` path, the anchor of package-level entry problems.
       ModuleOrigin: TextRange
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>

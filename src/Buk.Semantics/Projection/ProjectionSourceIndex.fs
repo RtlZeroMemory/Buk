@@ -46,11 +46,13 @@ module internal ProjectionSourceIndex =
     let conformancePrefix prefixes conformanceId =
         recorded "conformance" conformanceId prefixes.Modules.Conformances prefixes
 
-    let aliasPrefix prefixes name =
-        recorded "alias" name prefixes.Modules.Aliases prefixes
+    // Aliases and module constants are recorded by their declaration range: two modules may
+    // declare the same name.
+    let aliasPrefix prefixes (alias: SemanticTypeAlias) =
+        recorded $"alias '{alias.Name}' at" alias.Origin prefixes.Modules.Aliases prefixes
 
-    let constantPrefix prefixes name =
-        recorded "constant" name prefixes.Modules.Constants prefixes
+    let constantPrefix prefixes (constant: SemanticConstant) =
+        recorded $"constant '{constant.Name}' at" constant.Origin prefixes.Modules.Constants prefixes
 
     let generativePrefix prefixes domain =
         recorded "generative domain" domain prefixes.Modules.GenerativeDomains prefixes
@@ -490,29 +492,32 @@ module internal ProjectionSourceIndex =
                 | _ -> None)
             |> Map.ofList
 
-        let externalInterfaces =
-            externalDeclarations
-            |> List.choose (fun declaration ->
-                match declaration.Shape with
-                | InterfaceDeclaration _ -> Some(declaration.Name, declaration.DeclarationKey)
-                | _ -> None)
-            |> Map.ofList
-
-        let externalTypes =
-            externalDeclarations
-            |> List.choose (fun declaration ->
-                match declaration.Shape with
-                | TypeDeclaration _ -> Some(declaration.Name, declaration.DeclarationKey)
-                | _ -> None)
-            |> Map.ofList
-
+        // An imported type or interface takes the key its import resolved (never a name match:
+        // two dependency modules may export the same name, and a local declaration may share a
+        // dependency's name); a source declaration takes its own module's key.
         let externalTypeContracts =
             externalDeclarations
             |> List.choose (fun declaration ->
                 match declaration.Shape with
-                | TypeDeclaration type' -> Some(declaration.Name, type')
+                | TypeDeclaration type' -> Some(declaration.DeclarationKey, type')
                 | _ -> None)
             |> Map.ofList
+
+        let importedKey (keys: Map<'Id, string>) id =
+            Map.tryFind id keys
+            |> Option.map (stable >> Result.defaultWith (fun _ -> invalidOp "invalid key"))
+
+        let importedTypeKey (definition: SemanticTypeDefinition) =
+            if Buk.SourceSyntax.SyntheticOrigin.isSynthetic definition.Origin then
+                importedKey boundModule.ImportedKeys.Types definition.TypeId
+            else
+                None
+
+        let importedInterfaceKey (interface': SemanticInterface) =
+            if boundModule.Modules.Interfaces.ContainsKey interface'.InterfaceId then
+                None
+            else
+                importedKey boundModule.ImportedKeys.Interfaces interface'.InterfaceId
 
         let externalDeclarationKeys =
             externalDeclarations |> List.map _.DeclarationKey |> Set.ofList
@@ -587,7 +592,7 @@ module internal ProjectionSourceIndex =
                           || tupleTypes.ContainsKey definition.TypeId
                       )
                   then
-                      match Map.tryFind definition.Name externalTypes with
+                      match importedTypeKey definition with
                       | Some key -> yield addStableType definition.TypeId key
                       | None ->
                           yield
@@ -596,7 +601,9 @@ module internal ProjectionSourceIndex =
                                   $"{typePrefix prefixes definition.TypeId}/type/{definition.Name}"
 
               for template in boundModule.TypeTemplates do
-                  match Map.tryFind template.Definition.Name externalTypes with
+                  let imported = importedTypeKey template.Definition
+
+                  match imported with
                   | Some key -> yield addStableType template.Definition.TypeId key
                   | None ->
                       yield
@@ -604,7 +611,7 @@ module internal ProjectionSourceIndex =
                               template.Definition.TypeId
                               $"{typePrefix prefixes template.Definition.TypeId}/type/{template.Definition.Name}"
 
-                  match Map.tryFind template.Definition.Name externalTypeContracts with
+                  match imported |> Option.bind (fun key -> Map.tryFind key externalTypeContracts) with
                   | Some contract when contract.GenericParameters.Length = template.Parameters.Length ->
                       for parameter, (_, key) in List.zip template.Parameters contract.GenericParameters do
                           yield addStableType parameter.TypeId key
@@ -620,12 +627,11 @@ module internal ProjectionSourceIndex =
                       yield
                           addType
                               parameter.TypeId
-                              $"{aliasPrefix prefixes alias.Name}/alias/{alias.Name}/parameter/{parameter.Name}"
+                              $"{aliasPrefix prefixes alias}/alias/{alias.Name}/parameter/{parameter.Name}"
 
               for interface' in boundModule.Interfaces do
                   let interfacePrefix =
-                      externalInterfaces
-                      |> Map.tryFind interface'.Name
+                      importedInterfaceKey interface'
                       |> Option.map StableKey.value
                       |> Option.defaultWith (fun () ->
                           $"{interfacePrefix prefixes interface'.InterfaceId}/interface/{interface'.Name}")
@@ -682,7 +688,7 @@ module internal ProjectionSourceIndex =
         let interfaceKeys =
             boundModule.Interfaces
             |> List.map (fun value ->
-                match Map.tryFind value.Name externalInterfaces with
+                match importedInterfaceKey value with
                 | Some key -> Ok(value.InterfaceId, key)
                 | None ->
                     stable $"{interfacePrefix prefixes value.InterfaceId}/interface/{value.Name}"

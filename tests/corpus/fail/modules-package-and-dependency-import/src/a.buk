@@ -1,0 +1,6 @@
+module Parts.A;
+
+internal func Max(left: i32, right: i32): i32
+{
+    return left;
+}

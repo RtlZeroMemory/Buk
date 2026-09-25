@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM363 @ 11:18
+// A pattern qualifier is a source name: Main never imports Parts.Paint's `Color`, so naming it in
+// a pattern is reported like any other unimported use.
+module Main;
+
+import Parts.Paint.{Pick};
+
+export func Main(): i32
+{
+    if Pick() is Color.Red { return 42; }
+    return 0;
+}

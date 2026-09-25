@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform, Std.Runtime
+// Each module binds the dependency declarations its own imports name: Main's `MonotonicNow` is
+// Std.Platform's (no type argument), Parts.Clock's is Std.Runtime's generic one. Neither module
+// sees the other's, so each call type-checks only against its own import.
+module Main;
+
+import Std.Platform.{MonotonicNow};
+import Parts.Clock.{Tick};
+
+export func Main(): i32
+{
+    let now = MonotonicNow();
+    return Tick();
+}

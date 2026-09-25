@@ -1,0 +1,23 @@
+module Parts.A;
+
+internal struct Other
+{
+    a: i32;
+
+    internal func Get(self): i32 { return self.a + 100; }
+}
+
+type Pair = Other;
+
+const Limit: i32 = 7;
+
+func Helper(): i32
+{
+    let pair = Pair { a: Limit };
+    return pair.Get();
+}
+
+internal func Unused(): i32
+{
+    return Helper();
+}

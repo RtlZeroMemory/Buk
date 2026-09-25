@@ -1,0 +1,11 @@
+module Parts.A;
+
+interface Shape
+{
+    func Size(self): i32;
+}
+
+internal func Area(): i32
+{
+    return 42;
+}

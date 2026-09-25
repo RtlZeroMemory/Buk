@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM372 @ 7:1
+// Two modules may declare the same Buk name, but C symbols share one namespace: two C exports
+// named `Probe` in different modules are rejected at the later one, naming both files.
+module Main;
+
+@export(.C)
+export func Probe(value: i32): i32 [noalloc, no_panic, no_trap] { return value; }
+
+export func Main(): i32
+{
+    return 42;
+}

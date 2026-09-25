@@ -1,0 +1,49 @@
+module Parts.A;
+
+type Count = i32;
+
+const Limit: Count = 10;
+
+enum Mode
+{
+    Off,
+    On
+}
+
+interface Scaled
+{
+    func Scale(self): i32;
+}
+
+struct Crate
+{
+    value: i32;
+}
+
+conform Crate to Scaled
+{
+    func Scale(self): i32
+    {
+        return self.value * 2;
+    }
+}
+
+func Helper(mode: Mode): Count
+{
+    return match mode
+    {
+        .Off => 0,
+        .On => Limit,
+    };
+}
+
+internal func Value(): i32
+{
+    return 12;
+}
+
+internal func FromA(): i32
+{
+    let Crate = Crate { value: Helper(Mode.On) };
+    return Crate.Scale();
+}

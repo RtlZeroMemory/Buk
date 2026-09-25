@@ -1,0 +1,8 @@
+module Parts.A;
+
+type Cell = i64;
+
+internal func Wide(): Cell
+{
+    return 42;
+}

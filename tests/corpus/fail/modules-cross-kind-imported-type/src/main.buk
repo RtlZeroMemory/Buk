@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM017 @ 12:12
+// Main binds `Foo` to Parts.B's internal struct through its import, so Parts.A's private
+// function `Foo` never stands in for a call of `Foo()` in Main.
+module Main;
+
+import Parts.B.{Foo};
+import Parts.A.{Unused};
+
+export func Main(): i32
+{
+    return Foo() + Unused();
+}

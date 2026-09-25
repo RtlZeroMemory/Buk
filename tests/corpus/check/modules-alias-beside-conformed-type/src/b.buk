@@ -1,0 +1,22 @@
+module Parts.B;
+
+interface Valued
+{
+    func Value(self): i32;
+}
+
+struct Cell
+{
+    value: i32;
+}
+
+conform Cell to Valued
+{
+    func Value(self): i32 { return self.value; }
+}
+
+internal func UseCell(): i32
+{
+    let cell = Cell { value: 42 };
+    return cell.Value();
+}

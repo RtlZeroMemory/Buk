@@ -1,0 +1,12 @@
+// corpus: check
+// Parts.A's private alias `Cell` names i64; Parts.B's own struct `Cell` with a conformance is
+// constructed and used in Parts.B. The alias never stands in for the struct (a false rejection
+// before per-module namespaces).
+module Main;
+
+import Parts.B.{UseCell};
+
+export func Main(): i32
+{
+    return UseCell();
+}

@@ -115,7 +115,14 @@ module internal CanonicalFixes =
                     match
                         syntax.Name
                         |> Option.bind (fun name ->
-                            program.Module.Interfaces |> List.tryFind (_.Name >> (=) name.Text))
+                            // Two modules may declare the same interface name: pair by module too.
+                            let declaring = PackageModules.nameAt tree syntax.Range
+
+                            program.Module.Interfaces
+                            |> List.tryFind (fun interface' ->
+                                interface'.Name = name.Text
+                                && Map.tryFind interface'.InterfaceId program.Module.Modules.Interfaces = Some
+                                    declaring))
                     with
                     | Some interface' ->
                         syntax.Methods

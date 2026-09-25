@@ -920,11 +920,13 @@ export func Main(in storage: Allocator): i32
 
         let manifest = Path.Combine(root, "buk.toml")
 
-        // The session path (emit) binds without the build's import-stage checks.
+        // The session path (emit) binds without the build's import-stage checks. In Main the name
+        // is its dependency import, which supplies nothing here: the use is unknown in Main's own
+        // file, and never resolves to Parts.Local's private Max.
         match Service.emitHir manifest with
         | Error(UserDiagnostics diagnostics) ->
             let diagnostic =
-                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM363")
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM017")
 
             let sources = Service.rootDiagnosticSource manifest
 
@@ -932,7 +934,8 @@ export func Main(in storage: Allocator): i32
                 sources |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
 
             Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
-            Assert.Contains("private to module Parts.Local", diagnostic.Message)
+            Assert.Contains("Max", diagnostic.Message)
+            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM363")
         | other -> failwithf "a private declaration was reached through a dependency import: %A" other
 
     // raw_ffi_modules, the module holding `@link`, and the expected diagnostic (empty: builds).
@@ -1232,9 +1235,10 @@ name = "{sdkName}"
 
 
     [<Fact; Trait("Category", "Native")>]
-    member _.``one name imported from two dependency modules is rejected naming both imports``() =
-        // Before this rule, Main's `Helper` silently bound to Q's declaration (the last one loaded)
-        // and the program exited 4 instead of 42.
+    member _.``two modules import different dependency declarations under one name``() =
+        // Each module binds the dependency declaration its own import names (decision M8): Main's
+        // `Helper` is P's (40) and App.Other's is Q's (2). Under one package-wide namespace Main's
+        // `Helper` silently bound to Q's declaration and the program exited 4.
         let root = Helpers.testArtifactRoot "modules-dependency-name"
 
         let write (relative: string) (text: string) =
@@ -1243,48 +1247,89 @@ name = "{sdkName}"
             File.WriteAllText(path, text)
 
         for name, module', value in [ "p", "P", 40; "q", "Q", 2 ] do
-            write $"{name}/buk.toml" $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
+            write
+                $"{name}/buk.toml"
+                $"[package]
+name = \"{name}\"
+kind = \"library\"
+root = \"src\"
+"
 
             write
                 $"{name}/src/{name}.buk"
-                $"module {module'};\n\nexport func Helper(): i32\n{{\n    return {value};\n}}\n"
+                $"module {module'};
+
+export func Helper(): i32
+{{
+    return {value};
+}}
+"
 
         write
             "app/buk.toml"
-            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\np = { path = \"../p\" }\nq = { path = \"../q\" }\n"
+            "[package]
+name = \"app\"
+kind = \"executable\"
+root = \"src\"
+entry = \"src/main.buk\"
+[dependencies]
+p = { path = \"../p\" }
+q = { path = \"../q\" }
+"
 
         write
             "app/src/main.buk"
-            "module Main;\n\nimport P.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
+            "module Main;
+
+import P.{Helper};
+import App.Other.{Two};
+
+export func Main(): i32
+{
+    return Helper() + Two();
+}
+"
 
         write
             "app/src/other.buk"
-            "module App.Other;\n\nimport Q.{Helper};\n\ninternal func Two(): i32\n{\n    return Helper();\n}\n"
+            "module App.Other;
 
-        match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
-            Assert.Equal("SEM371", diagnostic.Id)
+import Q.{Helper};
 
-            for part in
-                [ "dependency module P"
-                  "dependency module Q"
-                  "src/main.buk"
-                  "src/other.buk" ] do
-                Assert.Contains(part, diagnostic.Message)
-        | other -> failwithf "expected one SEM371, got %A" other
+internal func Two(): i32
+{
+    return Helper();
+}
+"
 
-        // One module importing the name from both dependency modules is rejected the same way.
+        let output = Path.Combine(root, "out")
+
+        match Service.build (Path.Combine(root, "app", "buk.toml")) output with
+        | Ok artifact -> Assert.Equal(42, run artifact.ExecutablePath)
+        | other -> failwithf "two modules importing one name from two dependencies: %A" other
+
+        // One module importing the name from both dependency modules binds it twice (SEM370).
         write
             "app/src/main.buk"
-            "module Main;\n\nimport P.{Helper};\nimport Q.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
+            "module Main;
 
-        write "app/src/other.buk" "module App.Other;\n\ninternal func Two(): i32\n{\n    return 2;\n}\n"
+import P.{Helper};
+import Q.{Helper};
+import App.Other.{Two};
+
+export func Main(): i32
+{
+    return Helper() + Two();
+}
+"
 
         match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out-one")) with
         | Error(UserDiagnostics [ diagnostic ]) ->
-            Assert.Equal("SEM371", diagnostic.Id)
-            Assert.Contains("dependency module Q (src/main.buk)", diagnostic.Message)
-        | other -> failwithf "expected one SEM371 for one module, got %A" other
+            Assert.Equal("SEM370", diagnostic.Id)
+            Assert.Contains("dependency module P", diagnostic.Message)
+            Assert.Contains("dependency module Q", diagnostic.Message)
+            Assert.Contains("module Main (src/main.buk)", diagnostic.Message)
+        | other -> failwithf "expected one SEM370 for one module, got %A" other
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``localization keeps same-member related spans and notes the others and the package``() =

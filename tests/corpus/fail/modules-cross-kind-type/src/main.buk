@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM010 @ 13:14
+// Main declares `Crate` as a function, so Parts.A's private struct `Crate` is no type in Main.
+module Main;
+
+import Parts.A.{Seed};
+
+func Crate(): i32
+{
+    return Seed();
+}
+
+func Keep(c: Crate): i32
+{
+    return 1;
+}
+
+export func Main(): i32
+{
+    return Crate();
+}

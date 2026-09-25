@@ -725,7 +725,7 @@ module internal ProjectionClosure =
                                               boundModule.TypeAliases
                                               |> List.filter _.Exported
                                               |> List.map (fun alias ->
-                                                  stable $"{prefix alias.Name}/alias/{alias.Name}"
+                                                  stable $"{prefix alias}/alias/{alias.Name}"
                                                   |> Result.defaultWith (fun _ -> invalidOp "invalid alias key"))
                                           yield!
                                               projectedFunctions

@@ -1,0 +1,4 @@
+module Parts.A;
+
+@export(.C)
+export func Probe(value: i32): i32 [noalloc, no_panic, no_trap] { return value + 1; }

@@ -5,12 +5,16 @@
 // returning ordered facts and diagnostics to the existing declaration driver.
 // Also admits module/inherent constant syntax in source order for later evaluation
 // and owns source application/template registration and completed function names.
+// Builds the per-member-module views of the type, alias, interface and function name tables
+// (ModuleScope), checks duplicates per (module, name) and narrows dependency-import conflicts
+// to the importing module.
 // Why and how:
 // Identity-admitting operations advance SemanticContext at their original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
 // names are diagnosed after their IDs exist. Completion/body policy stays outside
 // this owner. Header buffers are operation-local and escape only as lists; the
-// private constant source index lasts for one module and exposes ordered queries.
+// constant source index (module constants keyed by their declaring member module) lasts for one
+// package binding and exposes ordered queries.
 namespace Buk.Semantics
 
 open System
@@ -56,7 +60,7 @@ module internal DeclarationIndex =
               yield!
                   imports.TypeAliases
                   |> List.collect (fun alias -> alias.TargetTypeId :: (alias.Parameters |> List.map _.TypeId))
-              yield! imports.Constants |> List.map (fun constant -> constant.Value.Type)
+              yield! imports.Constants |> List.map (fun imported -> imported.Constant.Value.Type)
               yield!
                   imports.FixedArrays
                   |> List.collect (fun array -> [ array.TypeId; array.ElementTypeId ])
@@ -244,27 +248,28 @@ module internal DeclarationIndex =
 
     // Run after alias IDs are allocated: duplicate diagnostics preserve the
     // second declaration's range and the existing type-before-alias order.
-    let checkTypeNames tree (typeHeaders: TypeHeader list) (aliasHeaders: TypeAliasHeader list) =
+    // Names are unique within their declaring module; two modules may declare the same name.
+    let checkTypeNames scope tree (typeHeaders: TypeHeader list) (aliasHeaders: TypeAliasHeader list) =
         let errors = ResizeArray<Diagnostic>()
 
         let duplicateTypes =
             typeHeaders
-            |> Seq.groupBy _.Name
+            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
             |> Seq.filter (fun (_, values) -> Seq.length values > 1)
             |> Seq.toList
 
-        for name, values in duplicateTypes do
+        for (_, name), values in duplicateTypes do
             errors.Add(
                 diagnostic "SEM041" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate type '{name}'"
             )
 
         let duplicateAliases =
             aliasHeaders
-            |> Seq.groupBy _.Name
+            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
             |> Seq.filter (fun (_, values) -> Seq.length values > 1)
             |> Seq.toList
 
-        for name, values in duplicateAliases do
+        for (_, name), values in duplicateAliases do
             errors.Add(
                 diagnostic
                     "SEM291"
@@ -277,7 +282,7 @@ module internal DeclarationIndex =
 
     // Self arity is the existing shallow signature observation. Interface and
     // Self identities precede generic parameters, even when admission diagnoses.
-    let declareInterfaces (builtins: BuiltinTypes) (tree: SyntaxTree) context =
+    let declareInterfaces scope (builtins: BuiltinTypes) (tree: SyntaxTree) context =
         let mutable currentContext = context
         let interfaceHeaders = ResizeArray<InterfaceHeader>()
         let errors = ResizeArray<Diagnostic>()
@@ -393,33 +398,62 @@ module internal DeclarationIndex =
 
         let duplicateInterfaces =
             interfaceHeaders
-            |> Seq.groupBy _.Name
+            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
             |> Seq.filter (fun (_, values) -> Seq.length values > 1)
 
-        for name, values in duplicateInterfaces do
+        for (_, name), values in duplicateInterfaces do
             errors.Add(
                 diagnostic "SEM085" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate interface '{name}'"
             )
 
         (interfaceHeaders |> Seq.toList), currentContext, (errors |> Seq.toList)
 
-    // Immutable lexical indexes preserve their original import/local precedence.
+    // Immutable lexical indexes preserve their original import/local precedence. Name tables are
+    // views per member module (ModuleScope): a lookup at a use sees its own module's declarations
+    // first, then the declarations it imports from package modules, then the dependency identities
+    // its imports resolved, then the prelude.
     type Names =
-        { UniqueHeaders: TypeHeader list
+        { Scope: ModuleScope.Scope
+          UniqueHeaders: TypeHeader list
           LocalTypeIds: Set<TypeId>
           UniqueAliasHeaders: TypeAliasHeader list
           UniqueInterfaceHeaders: InterfaceHeader list
-          InterfacesByName: Map<string, InterfaceReference>
+          InterfacesByName: ModuleScope.View<InterfaceReference>
           ImportedTypeHeaders: TypeHeader list
-          HeadersByName: Map<string, TypeHeader>
-          ImportedTypesByName: Map<string, TypeId>
-          KnownTypes: Map<string, TypeId>
+          HeadersByName: ModuleScope.View<TypeHeader>
+          ImportedTypesByName: ModuleScope.View<TypeId>
+          KnownTypes: ModuleScope.View<TypeId>
           AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
-          AliasesByName: Map<string, TypeAliasHeader>
-          ImportedAliasesByName: Map<string, SemanticTypeAlias> }
+          AliasesByName: ModuleScope.View<TypeAliasHeader>
+          ImportedAliasesByName: ModuleScope.View<SemanticTypeAlias> }
+
+    /// The interfaces visible to a use at `range`.
+    let interfacesAt (names: Names) range =
+        ModuleScope.at names.Scope names.InterfacesByName range
+
+    /// The nominal type headers visible to a use at `range`.
+    let headersAt (names: Names) range =
+        ModuleScope.at names.Scope names.HeadersByName range
+
+    /// The type names visible to a use at `range`.
+    let knownTypesAt (names: Names) range =
+        ModuleScope.at names.Scope names.KnownTypes range
+
+    /// The dependency types visible to a use at `range`.
+    let importedTypesAt (names: Names) range =
+        ModuleScope.at names.Scope names.ImportedTypesByName range
+
+    /// The local type aliases visible to a use at `range`.
+    let aliasesAt (names: Names) range =
+        ModuleScope.at names.Scope names.AliasesByName range
+
+    /// The dependency type aliases visible to a use at `range`.
+    let importedAliasesAt (names: Names) range =
+        ModuleScope.at names.Scope names.ImportedAliasesByName range
 
     let indexNames
         (tree: SyntaxTree)
+        (scope: ModuleScope.Scope)
         (imports: BindingImports)
         rawFfiPackage
         (moduleAt: TextRange -> string)
@@ -434,13 +468,32 @@ module internal DeclarationIndex =
             canonicalStdAuthority
             |> Option.exists (Ffi.authorizeCanonicalStd rawFfiPackage semantic)
 
-        let uniqueHeaders = typeHeaders |> Seq.distinctBy _.Name |> Seq.toList
+        // Declarations are unique per (module, name); duplicates within a module are diagnosed by
+        // checkTypeNames and declareInterfaces.
+        let key (range: TextRange) name = ModuleScope.moduleAt scope range, name
+
+        let uniqueHeaders =
+            typeHeaders
+            |> Seq.distinctBy (fun header -> key header.Syntax.Range header.Name)
+            |> Seq.toList
+
         let localTypeIds = uniqueHeaders |> List.map _.TypeId |> Set.ofList
-        let uniqueAliasHeaders = aliasHeaders |> Seq.distinctBy _.Name |> Seq.toList
-        let uniqueInterfaceHeaders = interfaceHeaders |> Seq.distinctBy _.Name |> Seq.toList
+
+        let uniqueAliasHeaders =
+            aliasHeaders
+            |> Seq.distinctBy (fun header -> key header.Syntax.Range header.Name)
+            |> Seq.toList
+
+        let uniqueInterfaceHeaders =
+            interfaceHeaders
+            |> Seq.distinctBy (fun header -> key header.Syntax.Range header.Name)
+            |> Seq.toList
 
         for alias in uniqueAliasHeaders do
-            if uniqueHeaders |> List.exists (_.Name >> (=) alias.Name) then
+            if
+                uniqueHeaders
+                |> List.exists (fun header -> key header.Syntax.Range header.Name = key alias.Syntax.Range alias.Name)
+            then
                 errors.Add(
                     diagnostic
                         "SEM291"
@@ -449,27 +502,39 @@ module internal DeclarationIndex =
                         $"type alias '{alias.Name}' conflicts with a type declaration"
                 )
 
-        let interfacesByName =
-            ((uniqueInterfaceHeaders
-              |> List.map (fun header ->
-                  header.Name,
-                  { InterfaceId = header.InterfaceId
-                    SelfTypeId = header.SelfTypeId
-                    SelfKind = header.SelfKind
-                    Name = header.Name
-                    Parameters = header.Parameters
-                    Origin = header.Syntax.Range }))
-             @ (imports.Interfaces
-                |> List.filter (fun interface' -> not (imports.SourceHidden.Interfaces.Contains interface'.InterfaceId))
-                |> List.map (fun interface' ->
-                    interface'.Name,
-                    { InterfaceId = interface'.InterfaceId
-                      SelfTypeId = interface'.SelfTypeId
-                      SelfKind = interface'.SelfKind
-                      Name = interface'.Name
-                      Parameters = interface'.Parameters
-                      Origin = SyntheticOrigin.range })))
+        // A dependency identity enters a module's view only as the identity its import resolved.
+        let overlay pick (local: ModuleScope.View<'T>) =
+            ModuleScope.withImported scope pick local
+
+        let none () = ModuleScope.view scope Seq.empty
+
+        let importedInterfaces =
+            imports.Interfaces
+            |> List.map (fun interface' ->
+                interface'.InterfaceId,
+                { InterfaceId = interface'.InterfaceId
+                  SelfTypeId = interface'.SelfTypeId
+                  SelfKind = interface'.SelfKind
+                  Name = interface'.Name
+                  Parameters = interface'.Parameters
+                  Origin = SyntheticOrigin.range })
             |> Map.ofList
+
+        let interfacesByName =
+            uniqueInterfaceHeaders
+            |> List.map (fun header ->
+                header.Name,
+                header.Syntax.Range,
+                { InterfaceId = header.InterfaceId
+                  SelfTypeId = header.SelfTypeId
+                  SelfKind = header.SelfKind
+                  Name = header.Name
+                  Parameters = header.Parameters
+                  Origin = header.Syntax.Range })
+            |> ModuleScope.view scope
+            |> overlay (function
+                | ImportedName.Interface interfaceId -> Map.tryFind interfaceId importedInterfaces
+                | _ -> None)
 
         let importedTypeHeaders =
             imports.TypeTemplates
@@ -501,75 +566,33 @@ module internal DeclarationIndex =
                   Name = definition.Name
                   Parameters = template.Parameters })
 
-        // A hidden template stays registered for instantiation but has no source name.
+        let importedHeadersById =
+            importedTypeHeaders
+            |> List.map (fun header -> header.TypeId, header)
+            |> Map.ofList
+
         let headersByName =
-            (importedTypeHeaders
-             |> List.filter (fun header -> not (imports.SourceHidden.Types.Contains header.TypeId)))
-            @ uniqueHeaders
-            |> List.map (fun header -> header.Name, header)
-            |> Map.ofList
+            uniqueHeaders
+            |> List.map (fun header -> header.Name, header.Syntax.Range, header)
+            |> ModuleScope.view scope
+            |> overlay (function
+                | ImportedName.Type typeId -> Map.tryFind typeId importedHeadersById
+                | _ -> None)
 
-        let sourceTypes =
-            imports.Types
-            |> List.filter (fun definition -> not (imports.SourceHidden.Types.Contains definition.TypeId))
+        let importedTypeIds = imports.Types |> List.map _.TypeId |> Set.ofList
 
-        let importedTypesByName =
-            sourceTypes
-            |> List.map (fun definition -> definition.Name, definition.TypeId)
-            |> Map.ofList
+        let importedType =
+            function
+            | ImportedName.Type typeId when importedTypeIds.Contains typeId -> Some typeId
+            | _ -> None
 
-        for definition in sourceTypes do
-            let name = definition.Name
-
-            match uniqueHeaders |> List.tryFind (fun header -> header.Name = name) with
-            | Some local ->
-                errors.Add(
-                    importDiagnostic
-                        "SEM187"
-                        tree
-                        name
-                        [ { Span = local.Syntax.Range
-                            Label = "the local declaration is here" } ]
-                        $"imported type '{name}' conflicts with a local declaration"
-                )
-            | None -> ()
-
-        for header in importedTypeHeaders do
-            match
-                uniqueHeaders
-                |> List.tryFind (fun local ->
-                    local.Name = header.Name
-                    && not (imports.SourceHidden.Types.Contains header.TypeId))
-            with
-            | Some local ->
-                errors.Add(
-                    importDiagnostic
-                        "SEM187"
-                        tree
-                        header.Name
-                        [ { Span = local.Syntax.Range
-                            Label = "the local declaration is here" } ]
-                        $"imported type '{header.Name}' conflicts with a local declaration"
-                )
-            | None -> ()
-
-        for alias in imports.TypeAliases do
-            if
-                uniqueHeaders |> List.exists (_.Name >> (=) alias.Name)
-                || uniqueAliasHeaders |> List.exists (_.Name >> (=) alias.Name)
-            then
-                errors.Add(
-                    importDiagnostic
-                        "SEM291"
-                        tree
-                        alias.Name
-                        []
-                        $"imported type alias '{alias.Name}' conflicts with a local declaration"
-                )
+        let importedTypesByName = none () |> overlay importedType
 
         let knownTypes =
-            (uniqueHeaders |> Seq.map (fun header -> header.Name, header.TypeId) |> Map.ofSeq)
-            |> Map.fold (fun state name typeId -> Map.add name typeId state) importedTypesByName
+            uniqueHeaders
+            |> List.map (fun header -> header.Name, header.Syntax.Range, header.TypeId)
+            |> ModuleScope.view scope
+            |> overlay importedType
 
         // Only local types can own a local canonical identity; imported ones arrive already
         // authenticated with their imports.
@@ -587,12 +610,18 @@ module internal DeclarationIndex =
                 imports.AuthenticatedTypes
 
         let aliasesByName =
-            uniqueAliasHeaders |> List.map (fun alias -> alias.Name, alias) |> Map.ofList
+            uniqueAliasHeaders
+            |> List.map (fun alias -> alias.Name, alias.Syntax.Range, alias)
+            |> ModuleScope.view scope
 
         let importedAliasesByName =
-            imports.TypeAliases |> List.map (fun alias -> alias.Name, alias) |> Map.ofList
+            none ()
+            |> overlay (function
+                | ImportedName.Alias alias -> Some alias
+                | _ -> None)
 
-        { UniqueHeaders = uniqueHeaders
+        { Scope = scope
+          UniqueHeaders = uniqueHeaders
           LocalTypeIds = localTypeIds
           UniqueAliasHeaders = uniqueAliasHeaders
           UniqueInterfaceHeaders = uniqueInterfaceHeaders
@@ -610,6 +639,7 @@ module internal DeclarationIndex =
     // Owner parameters seed duplicate checks; explicit parameters enter the catalog
     // before function/body IDs. Problems remain attached to each declaration.
     let declareFunctions
+        scope
         (builtins: BuiltinTypes)
         (tree: SyntaxTree)
         (uniqueHeaders: TypeHeader list)
@@ -729,25 +759,29 @@ module internal DeclarationIndex =
                   ExplicitParameters = explicitParameters
                   Problems = problems |> Seq.toList }
 
+        // Module functions are named per member module; methods are members of their owner.
         let functionDeclarationsByName =
             functionDeclarations
             |> Seq.choose (fun declaration ->
                 if declaration.Owner.IsNone then
-                    declaration.Syntax.Name |> Option.map (fun name -> name.Text, declaration)
+                    declaration.Syntax.Name
+                    |> Option.map (fun name -> name.Text, name.Range, declaration)
                 else
                     None)
-            |> Map.ofSeq
+            |> ModuleScope.view scope
 
         functionDeclarations |> Seq.toList, functionDeclarationsByName, currentContext
 
     // Constant source admission retains insertion order for the later eager walk;
     // it does not mark a declaration evaluated or supply an evaluator budget.
-    type ConstantSources = private ConstantSources of Dictionary<TypeId option * string, ConstantSyntax>
+    type ConstantSources = private ConstantSources of Dictionary<ConstantOwner * string, ConstantSyntax>
 
     let createConstantSources () =
-        ConstantSources(Dictionary<TypeId option * string, ConstantSyntax>())
+        ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>())
 
-    let admitModuleConstants (ConstantSources declarations) (tree: SyntaxTree) importedKeys =
+    // Module constants are keyed by their declaring module; a constant that shares its module's
+    // name with an import of that module is reported by ModuleScope (SEM370).
+    let admitModuleConstants scope (ConstantSources declarations) (tree: SyntaxTree) =
         let problems = ResizeArray<Diagnostic>()
 
         for syntax in tree.Constants do
@@ -757,10 +791,10 @@ module internal DeclarationIndex =
                 problems.Add(reservedQualifierDiagnostic tree name "constant")
             | _ -> ()
 
+            let declaring = ModuleScope.declaringModule scope syntax.Range
+
             match syntax.Name with
-            | Some name when Set.contains (None, name.Text) importedKeys ->
-                problems.Add(diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import")
-            | Some name when declarations.TryAdd((None, name.Text), syntax) -> ()
+            | Some name when declarations.TryAdd((ConstantOwner.Module declaring, name.Text), syntax) -> ()
             | Some name -> problems.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
             | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
 
@@ -787,40 +821,68 @@ module internal DeclarationIndex =
                     && not (Visibility.exported owner.Syntax.Visibility)
                     ->
                     problems.Add(diagnostic "SEM328" tree syntax.Range "exported constant requires an exported owner")
-                | Some name -> declarations.Add((Some owner.TypeId, name.Text), syntax)
+                | Some name -> declarations.Add((ConstantOwner.Type owner.TypeId, name.Text), syntax)
                 | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
 
         problems |> Seq.toList
 
     let constantKeys (ConstantSources declarations) =
-        declarations.Keys :> seq<TypeId option * string>
+        declarations.Keys :> seq<ConstantOwner * string>
+
+    /// Module constant names per member module: the owner key of the constant each name binds
+    /// (a source constant's declaring module, or a dependency constant its import resolved).
+    let moduleConstants scope (ConstantSources declarations) =
+        declarations
+        |> Seq.choose (fun (KeyValue((owner, name), syntax)) ->
+            match owner with
+            | ConstantOwner.Module _ -> Some(name, syntax.Range, owner)
+            | ConstantOwner.Imported _
+            | ConstantOwner.Type _ -> None)
+        |> Seq.sortBy (fun (_, range, _) -> range.Start)
+        |> ModuleScope.view scope
+        |> ModuleScope.withImported scope (function
+            | ImportedName.Constant key -> Some(ConstantOwner.Imported key)
+            | _ -> None)
 
     let constantSource (ConstantSources declarations) key = declarations[key]
     let tryConstantSource (ConstantSources declarations) key = declarations.TryGetValue key
 
     let constantSources (ConstantSources declarations) =
-        declarations :> seq<KeyValuePair<TypeId option * string, ConstantSyntax>>
+        declarations :> seq<KeyValuePair<ConstantOwner * string, ConstantSyntax>>
 
-    // Only module functions enter name lookup. Ordered Map.ofList retains the
-    // existing last-row precedence, with template rows following ordinary rows.
-    let importedFunctionHeadersByName (headers: FunctionHeader list) (templates: FunctionHeader list) =
-        headers @ templates
-        |> List.filter (fun header -> header.OwnerTypeId.IsNone)
-        |> List.map (fun header -> header.Name, header)
-        |> Map.ofList
+    // Only module functions enter name lookup; a module sees the dependency functions its imports
+    // resolved (ModuleScope).
+    let importedFunctionHeadersByName scope (headers: FunctionHeader list) (templates: FunctionHeader list) =
+        let byId =
+            headers @ templates
+            |> List.filter (fun header -> header.OwnerTypeId.IsNone)
+            |> List.map (fun header -> header.FunctionId, header)
+            |> Map.ofList
+
+        ModuleScope.view scope Seq.empty
+        |> ModuleScope.withImported scope (function
+            | ImportedName.Function functionId -> Map.tryFind functionId byId
+            | _ -> None)
 
     // Completed headers are checked at the existing late declaration phase.
     // Preserve first-group order and report the second occurrence in each group.
-    let duplicateFunctionProblems tree (headers: seq<FunctionHeader>) =
+    // Module functions are unique per declaring module; members per owner or conformance.
+    let duplicateFunctionProblems scope tree (headers: seq<FunctionHeader>) =
         let errors = ResizeArray<Diagnostic>()
 
         let duplicates =
             headers
-            |> Seq.groupBy (fun header -> header.OwnerTypeId, header.ConformanceId, header.Name)
+            |> Seq.groupBy (fun header ->
+                let module' =
+                    match header.OwnerTypeId, header.ConformanceId with
+                    | None, None -> ModuleScope.moduleAt scope header.Syntax.Range
+                    | _ -> None
+
+                module', header.OwnerTypeId, header.ConformanceId, header.Name)
             |> Seq.filter (fun (_, values) -> Seq.length values > 1)
             |> Seq.toList
 
-        for (_, _, name), values in duplicates do
+        for (_, _, _, name), values in duplicates do
             errors.Add(
                 diagnostic "SEM003" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate function '{name}'"
             )

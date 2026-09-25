@@ -53,7 +53,6 @@ type internal HirNormalizedTypeFacts =
     { AllBodies: HirBody list
       UserTypes: Set<TypeId>
       TypeIdentityCount: int
-      DeclaredTypeNames: string list
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
       AllocatorConstrainedTypes: Set<TypeId>
@@ -2808,11 +2807,6 @@ module internal HirTypes =
 
             typeIdentityDeclarations.Length
 
-        let declaredTypeNames =
-            (program.Types |> List.map _.Name)
-            @ (program.TypeTemplates |> List.map _.Definition.Name)
-            |> List.filter (fun name -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
-
         let typeDefinitions =
             (programTypes @ (program.TypeTemplates |> List.map _.Definition))
             |> List.map (fun definition -> definition.TypeId, definition)
@@ -3219,7 +3213,6 @@ module internal HirTypes =
         { AllBodies = allBodies
           UserTypes = userTypes
           TypeIdentityCount = typeIdentityCount
-          DeclaredTypeNames = declaredTypeNames
           TypeDefinitions = typeDefinitions
           BoundaryApplicationTemplates = boundaryApplicationTemplates
           AllocatorConstrainedTypes = allocatorConstrainedTypes

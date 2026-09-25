@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A dependency import binds only in the module that imports it: Main imports Std.Kernel's
+// `Max` and `Ordering` while another module declares its own private `Max` and `Ordering`.
+module Main;
+
+import Std.Kernel.Functions.{Max};
+import Std.Kernel.{Ordering};
+import Parts.Local.{Local};
+
+export func Main(): i32
+{
+    return Max(40, 1) + Local();
+}

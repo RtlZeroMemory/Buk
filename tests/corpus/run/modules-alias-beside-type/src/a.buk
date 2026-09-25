@@ -1,0 +1,15 @@
+module Parts.A;
+
+internal struct Other
+{
+    a: i32;
+
+    internal func Get(self): i32 { return self.a; }
+}
+
+type Pair = Other;
+
+internal func FromA(): i32
+{
+    return Pair { a: 7 }.Get();
+}

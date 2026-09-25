@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM370 @ 7:17
+// A module that declares `Helper` and also imports `Helper` from another module binds the
+// name twice; the diagnostic sits on the import and names both files.
+module Main;
+
+import Parts.A.{Helper};
+
+func Helper(): i32
+{
+    return 2;
+}
+
+export func Main(): i32
+{
+    return Helper() + 40;
+}

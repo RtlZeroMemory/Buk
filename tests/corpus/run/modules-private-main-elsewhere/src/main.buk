@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// The entry selects the entry module's Main; another module may declare its own private
+// function named Main (sorted before the entry file here).
+module Main;
+
+import App.Tools.{Forty};
+
+export func Main(): i32
+{
+    return Forty() + 2;
+}

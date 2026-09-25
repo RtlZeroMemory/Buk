@@ -1,13 +1,22 @@
 // What this file is:
-// ModuleScope owns module membership, intra-package imports and module visibility for one package.
+// ModuleScope owns module membership, imports, per-module top-level namespaces and module
+// visibility for one package.
 // What it does:
 // Reads the member modules of a (possibly merged) package tree, admits their imports between
-// modules, and answers whether a top-level name resolved at a source range is visible there:
-// declared by the same module, imported by it, or a name no module declares or imports.
+// modules, decides what each top-level name means in each member module (its own declaration, a
+// package-module import, a dependency import resolved by identity, or the prelude), builds the
+// per-module views of the binder's name tables, and reports a use of a name its module does not
+// bind (SEM363, SEM364, SEM373) and a name bound twice in one module (SEM370).
 // Why and how:
-// A package is one declaration namespace bound as one unit, so resolution itself stays
-// package-wide; module privacy, `internal` and per-module imports are enforced here, keyed by the
-// package-space range of each use. A one-module package has nothing to check and pays nothing.
+// Every member module has its own top-level namespace (decision M8). A source name resolves
+// through the module's own declarations, then the names its imports bind (package modules, then
+// dependency modules), then the prelude (decision M10). A dependency declaration enters a
+// module's view only as the identity one of that module's own imports resolved (ImportedNames,
+// built by the one import owner); a declaration loaded only because a signature, contract,
+// conformance or capsule reaches it confers no name and conflicts with nothing. Resolution is
+// keyed by (module, name), with the using module taken from the package-space range of each use.
+// A name the using module does not bind still resolves to a representative declaration, so the
+// use is reported once at its own range as not visible, instead of cascading as unknown.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -28,13 +37,22 @@ module internal ModuleScope =
             { Tree: SyntaxTree
               Modules: ModuleSyntax array
               Names: string array
+              // Every top-level declaration of every member module, in source order.
               Declared: Map<string, Declared list>
-              // Per module: the names it imports from other modules of this package, and the
-              // names it imports from dependencies. Only the first can make a package
-              // declaration visible; a dependency import never unlocks a package module's name.
-              ImportedBy: Set<string> array
-              DependencyImportedBy: Set<string> array
+              // Per module: the names it imports from other modules of this package (with the
+              // declaring module), and the names it imports from dependencies (with the identity
+              // each import resolved, when the binder was given it).
+              PackageImports: Map<string, int> array
+              DependencyImports: Map<string, ImportedName option> array
+              Imported: ImportedNames
               Reported: Dictionary<int * string, Diagnostic> }
+
+    /// One binder name table seen from each member module. `Fallback` serves a use outside every
+    /// member (a compiler-synthesized declaration): the first declaration of each name.
+    type View<'T> =
+        private
+            { PerModule: Map<string, 'T> array
+              Fallback: Map<string, 'T> }
 
     let private moduleName = PackageModules.name
 
@@ -67,8 +85,11 @@ module internal ModuleScope =
               | None -> () ]
 
     let private indexAt (modules: ModuleSyntax array) offset =
-        modules
-        |> Array.tryFindIndex (fun value -> offset >= value.Extent.Start && offset <= TextRange.finish value.Extent)
+        if modules.Length = 1 then
+            Some 0
+        else
+            modules
+            |> Array.tryFindIndex (fun value -> offset >= value.Extent.Start && offset <= TextRange.finish value.Extent)
 
     let isComposite scope = scope.Modules.Length > 1
 
@@ -78,34 +99,195 @@ module internal ModuleScope =
         | Some index -> describe scope.Modules[index]
         | None -> "the package"
 
+    /// The index of the member module containing `range` (always 0 in a one-module package), or
+    /// None for a range outside every member.
+    let moduleAt scope (range: TextRange) = indexAt scope.Modules range.Start
+
+    /// The index of the member module that declares a syntax node at `range`; a declaration
+    /// outside every member is an invariant failure, never a guess.
+    let declaringModule scope (range: TextRange) =
+        match indexAt scope.Modules range.Start with
+        | Some index -> index
+        | None -> invalidOp $"no member module contains source offset {range.Start}"
+
     /// True when both ranges lie in the same member module (always true in a one-module package).
     let sameModule scope (left: TextRange) (right: TextRange) =
         not (isComposite scope)
         || indexAt scope.Modules left.Start = indexAt scope.Modules right.Start
 
-    /// Builds the scope and reports module-graph problems: duplicate module names, top-level
-    /// names shared by two modules and invalid intra-package imports. Module attributes and
-    /// `extern` declarations are admitted in any member module and apply to that module.
-    let create (tree: SyntaxTree) =
+    // The binding of `name` in module `using`, decided once across every table: its own
+    // declaration (of any kind), else the package module it imports the name from, else the
+    // dependency declaration its import resolved, else the prelude. A table in which that binding
+    // has no entry has no entry for the use: another declaration never stands in for the using
+    // module's own binding.
+    type private Binding =
+        | Own
+        | FromModule of int
+        | FromDependency of ImportedName option
+        | Prelude of ImportedName
+        | Unbound
+
+    let private binding scope (using: int) (name: string) =
+        match Map.tryFind name scope.Declared with
+        | Some declared when declared |> List.exists (fun value -> value.Module = using) -> Own
+        | _ ->
+            match Map.tryFind name scope.PackageImports[using] with
+            | Some target -> FromModule target
+            | None ->
+                match Map.tryFind name scope.DependencyImports[using] with
+                | Some imported -> FromDependency imported
+                | None ->
+                    match Map.tryFind name scope.Imported.Prelude with
+                    | Some imported -> Prelude imported
+                    | None -> Unbound
+
+    // Among the member modules that declare `name` in one table (`candidates`, in source order),
+    // the one a use in module `using` names. A name `using` does not bind at all is not visible
+    // there; a candidate (a non-private one first) is returned so resolution proceeds and the
+    // visibility check reports the use once.
+    let private select scope (using: int) (name: string) (candidates: int list) =
+        match binding scope using name with
+        | Own ->
+            if candidates |> List.contains using then
+                Some using
+            else
+                None
+        | FromModule target ->
+            if candidates |> List.contains target then
+                Some target
+            else
+                None
+        | FromDependency _
+        | Prelude _ -> None
+        | Unbound ->
+            let visible =
+                Map.tryFind name scope.Declared
+                |> Option.defaultValue []
+                |> List.filter (fun value -> value.Visibility <> PrivateVisibility)
+                |> List.map _.Module
+
+            candidates
+            |> List.tryFind (fun candidate -> visible |> List.contains candidate)
+            |> Option.orElse (List.tryHead candidates)
+
+    /// Builds the per-module view of one name table from its entries (name, declaration range,
+    /// value), each belonging to the member module that contains its range.
+    let view scope (entries: (string * TextRange * 'T) seq) : View<'T> =
+        let grouped =
+            entries
+            |> Seq.choose (fun (name, range, value) ->
+                indexAt scope.Modules range.Start
+                |> Option.map (fun index -> name, (index, value)))
+            |> Seq.groupBy fst
+            |> Seq.map (fun (name, values) ->
+                // One value per module: a duplicate within a module is diagnosed by its owner.
+                name, values |> Seq.map snd |> Seq.distinctBy fst |> Seq.toList)
+            |> Seq.toList
+
+        let perModule =
+            Array.init scope.Modules.Length (fun using ->
+                grouped
+                |> List.choose (fun (name, values) ->
+                    select scope using name (values |> List.map fst)
+                    |> Option.map (fun index -> name, values |> List.find (fst >> (=) index) |> snd))
+                |> Map.ofList)
+
+        { PerModule = perModule
+          Fallback = grouped |> List.map (fun (name, values) -> name, snd values.Head) |> Map.ofList }
+
+    /// Adds the dependency declarations of one table to a local view; `pick` maps a dependency
+    /// identity to this table's entry (None for another kind). A module sees the identity its own
+    /// import of the name resolved, or a prelude name it does not bind otherwise. A name the
+    /// module does not bind at all keeps a representative loaded declaration so resolution proceeds
+    /// and the visibility check reports the use (SEM364 or SEM373).
+    let withImported scope (pick: ImportedName -> 'T option) (table: View<'T>) : View<'T> =
+        let add name value state =
+            if Map.containsKey name state then
+                state
+            else
+                match value with
+                | Some value -> Map.add name value state
+                | None -> state
+
+        // A dependency name no module-local binding claims: an identity some module imports, else
+        // an unnamed loaded identity.
+        let representatives =
+            scope.DependencyImports
+            |> Seq.collect Map.toSeq
+            |> Seq.choose (fun (name, imported) -> imported |> Option.map (fun imported -> name, imported))
+            |> Seq.append (Map.toSeq scope.Imported.Unnamed)
+            |> Seq.choose (fun (name, imported) -> pick imported |> Option.map (fun value -> name, value))
+            |> Seq.distinctBy fst
+            |> Seq.toList
+
+        let under using (local: Map<string, 'T>) =
+            let bound =
+                scope.DependencyImports[using]
+                |> Map.fold
+                    (fun state name imported ->
+                        match binding scope using name with
+                        | FromDependency _ -> add name (imported |> Option.bind pick) state
+                        | _ -> state)
+                    local
+
+            let preluded =
+                scope.Imported.Prelude
+                |> Map.fold
+                    (fun state name imported ->
+                        match binding scope using name with
+                        | Prelude _ -> add name (pick imported) state
+                        | _ -> state)
+                    bound
+
+            representatives
+            |> List.fold
+                (fun state (name, value) ->
+                    match binding scope using name with
+                    | Unbound -> add name (Some value) state
+                    | _ -> state)
+                preluded
+
+        { PerModule = table.PerModule |> Array.mapi under
+          Fallback =
+            Seq.append
+                (scope.Imported.Prelude
+                 |> Map.toSeq
+                 |> Seq.choose (fun (name, imported) -> pick imported |> Option.map (fun value -> name, value)))
+                representatives
+            |> Seq.fold (fun state (name, value) -> add name (Some value) state) table.Fallback }
+
+    /// The table as seen by a use at `range`; a synthesized use (no source) sees the fallback.
+    let at scope (table: View<'T>) (range: TextRange) =
+        if SyntheticOrigin.isSynthetic range then
+            table.Fallback
+        else
+            match indexAt scope.Modules range.Start with
+            | Some index -> table.PerModule[index]
+            | None -> table.Fallback
+
+    /// Builds the scope and reports module-graph problems: duplicate module names, invalid
+    /// intra-package imports and names bound twice in one module (SEM370).
+    let create (tree: SyntaxTree) (imported: ImportedNames) =
         let modules = tree.Modules |> List.toArray
         let names = modules |> Array.map moduleName
         let problems = ResizeArray<Diagnostic>()
 
         let declared =
-            if modules.Length > 1 then
-                topLevel tree
-                |> List.choose (fun (name, visibility, range) ->
-                    indexAt modules range.Start
-                    |> Option.map (fun index ->
-                        name,
-                        { Module = index
-                          Visibility = visibility
-                          Range = range }))
-                |> List.groupBy fst
-                |> List.map (fun (name, values) -> name, values |> List.map snd)
-                |> Map.ofList
-            else
-                Map.empty
+            topLevel tree
+            |> List.choose (fun (name, visibility, range) ->
+                indexAt modules range.Start
+                |> Option.map (fun index ->
+                    name,
+                    { Module = index
+                      Visibility = visibility
+                      Range = range }))
+            |> List.groupBy fst
+            |> List.map (fun (name, values) -> name, values |> List.map snd |> List.sortBy _.Range.Start)
+            |> Map.ofList
+
+        let ownDeclaration index name =
+            Map.tryFind name declared
+            |> Option.bind (List.tryFind (fun value -> value.Module = index))
 
         let packageModules =
             names
@@ -136,35 +318,40 @@ module internal ModuleScope =
                         )
                     | _ -> seen.Add(names[index], index)
 
-            for KeyValue(name, values) in declared do
-                match values |> List.distinctBy _.Module |> List.sortBy _.Range.Start with
-                | earlier :: later :: _ ->
+        let packageImports = Array.create modules.Length Map.empty
+        let dependencyImports = Array.create modules.Length Map.empty
 
-                    problems.Add(
-                        diagnostic
-                            "SEM366"
-                            tree
-                            later.Range
-                            $"top-level name '{name}' is declared by {describe modules[earlier.Module]} and {describe modules[later.Module]}; a package has one top-level namespace"
-                    )
-                | _ -> ()
-
-        let importedBy = Array.create modules.Length Set.empty
-        let dependencyImportedBy = Array.create modules.Length Set.empty
+        let twice (member': Token) (declaration: TextRange option) message =
+            problems.Add(
+                { diagnostic "SEM370" tree member'.Range message with
+                    Related =
+                        declaration
+                        |> Option.map (fun range ->
+                            { Span = range
+                              Label = "the other binding of this name is here" })
+                        |> Option.toList }
+            )
 
         for index, value in Array.indexed modules do
+            let resolved =
+                Map.tryFind names[index] imported.Modules |> Option.defaultValue Map.empty
+
+            // Each name this module binds through an import: the import member that binds it and
+            // what it names, for the second import of the same name.
+            let bound = Dictionary<string, Token * string>()
+
             for import' in value.Imports do
                 let path = import'.Path |> List.map _.Text |> String.concat "."
-                let members = import'.Members |> List.map _.Text
+                let members = import'.Members
 
                 if path = names[index] then
                     problems.Add(diagnostic "SEM361" tree import'.Range $"{describe value} imports itself")
                 else
-                    match Map.tryFind path packageModules with
-                    | None -> dependencyImportedBy[index] <- Set.union dependencyImportedBy[index] (Set.ofList members)
-                    | Some target ->
-                        importedBy[index] <- Set.union importedBy[index] (Set.ofList members)
+                    let target = Map.tryFind path packageModules
 
+                    match target with
+                    | None -> ()
+                    | Some target ->
                         if members.IsEmpty || import'.Alias.IsSome then
                             problems.Add(
                                 diagnostic
@@ -174,7 +361,7 @@ module internal ModuleScope =
                                     $"an import of package module {path} lists the imported names: import {path}.{{Name}};"
                             )
 
-                        for member' in import'.Members do
+                        for member' in members do
                             let owned =
                                 Map.tryFind member'.Text declared
                                 |> Option.defaultValue []
@@ -199,27 +386,88 @@ module internal ModuleScope =
                                 )
                             | Some _ -> ()
 
+                    let source =
+                        match target with
+                        | Some target -> describe modules[target]
+                        | None -> $"dependency module {path}"
+
+                    // One module binds each top-level name once: its own declaration, or one import.
+                    for member' in members do
+                        let name = member'.Text
+
+                        match bound.TryGetValue name, ownDeclaration index name with
+                        | (true, (previous, previousSource)), _ ->
+                            twice
+                                member'
+                                (Some previous.Range)
+                                $"'{name}' is imported by {describe value} from both {previousSource} and {source}; a module binds each top-level name once"
+                        | _, Some own ->
+                            twice
+                                member'
+                                (Some own.Range)
+                                $"'{name}' is declared by {describe value} and also imported from {source}; a module binds each top-level name once"
+                        | _ ->
+                            bound.Add(name, (member', source))
+
+                            match target with
+                            | Some target -> packageImports[index] <- Map.add name target packageImports[index]
+                            | None ->
+                                dependencyImports[index] <-
+                                    Map.add name (Map.tryFind name resolved) dependencyImports[index]
+
         { Tree = tree
           Modules = modules
           Names = names
           Declared = declared
-          ImportedBy = importedBy
-          DependencyImportedBy = dependencyImportedBy
+          PackageImports = packageImports
+          DependencyImports = dependencyImports
+          Imported = imported
           Reported = Dictionary() },
         problems |> Seq.toList
 
-    // A name resolved at `range` to a top-level declaration or dependency import must be visible
-    // in the using module. Each (position, name) is reported once, however often it is resolved.
+    /// True when member module `index` binds `name` through a dependency import.
+    let importsFromDependencyIn scope index (name: string) =
+        scope.DependencyImports[index].ContainsKey name
+
+    // Why a loaded dependency declaration is not nameable in `current`, with what would make it so.
+    let private notImported scope (current: ModuleSyntax) (name: string) =
+        let loaded = Map.tryFind name scope.Imported.Loaded |> Option.defaultValue []
+
+        let remedy =
+            match loaded |> List.tryFind (fun value -> value.Direct && value.Exported) with
+            | Some value -> $"import it: import {value.Module}.{{{name}}};"
+            | None ->
+                match loaded |> List.tryFind _.Direct with
+                | Some value ->
+                    $"it is not exported by module {value.Module} of dependency package '{value.Package}', so no import can name it"
+                | None ->
+                    match loaded with
+                    | value :: _ ->
+                        $"it is declared by package '{value.Package}', which is not a dependency of this package; add that package to [dependencies] and import it"
+                    | [] -> "import it from the dependency module that exports it"
+
+        $"'{name}' is not imported by {describe current}; {remedy}"
+
+    // A name resolved at `range` to a top-level declaration or dependency declaration must be
+    // bound in the using module. Each (position, name) is reported once, however often it is
+    // resolved.
     let private visibility scope (name: string) (range: TextRange) =
         match indexAt scope.Modules range.Start with
         | None -> None
         | Some using ->
             let current = scope.Modules[using]
 
-            match Map.tryFind name scope.Declared with
-            | Some declared when declared |> List.exists (fun value -> value.Module = using) -> None
-            | Some(_ :: _) when scope.ImportedBy[using].Contains name -> None
-            | Some(owner :: _) when owner.Visibility = PrivateVisibility ->
+            // A non-private declaration is the one to suggest importing.
+            let owner =
+                Map.tryFind name scope.Declared
+                |> Option.map (fun declared ->
+                    declared
+                    |> List.tryFind (fun value -> value.Visibility <> PrivateVisibility)
+                    |> Option.defaultValue declared.Head)
+
+            match binding scope using name, owner with
+            | (Own | FromModule _ | FromDependency _ | Prelude _), _ -> None
+            | Unbound, Some owner when owner.Visibility = PrivateVisibility ->
                 Some(
                     diagnostic
                         "SEM363"
@@ -227,7 +475,7 @@ module internal ModuleScope =
                         range
                         $"'{name}' is private to {describe scope.Modules[owner.Module]} and is not visible in {describe current}"
                 )
-            | Some(owner :: _) ->
+            | Unbound, Some owner ->
                 let path = scope.Names[owner.Module]
 
                 Some(
@@ -237,25 +485,24 @@ module internal ModuleScope =
                         range
                         $"'{name}' is declared by {describe scope.Modules[owner.Module]}; {describe current} must import it: import {path}.{{{name}}};"
                 )
-            | _ when
-                scope.DependencyImportedBy |> Array.exists (fun names -> names.Contains name)
-                && not (scope.DependencyImportedBy[using].Contains name)
-                ->
+            | Unbound, None when scope.DependencyImports |> Array.exists (fun names -> names.ContainsKey name) ->
                 Some(
                     diagnostic
                         "SEM364"
                         scope.Tree
                         range
                         (let importers =
-                            scope.DependencyImportedBy
+                            scope.DependencyImports
                             |> Array.indexed
-                            |> Array.filter (fun (_, names) -> names.Contains name)
+                            |> Array.filter (fun (_, names) -> names.ContainsKey name)
                             |> Array.map (fun (index, _) -> describe scope.Modules[index])
                             |> String.concat ", "
 
                          $"'{name}' is imported by {importers} but not by {describe current}; each module imports what it uses")
                 )
-            | _ -> None
+            | Unbound, None when scope.Imported.Unnamed.ContainsKey name ->
+                Some(diagnostic "SEM373" scope.Tree range (notImported scope current name))
+            | Unbound, None -> None
 
     // Problems accumulate here rather than in the binder's error list: speculative resolution
     // may discard binder errors, but a visibility violation must never be dropped.
@@ -268,7 +515,7 @@ module internal ModuleScope =
 
     /// Records the visibility problem, if any, for `name` resolved at `range`.
     let check scope (name: string) (range: TextRange) =
-        if isComposite scope then
+        if not (SyntheticOrigin.isSynthetic range) then
             report scope (range.Start, name) (visibility scope name range)
 
     /// The visibility problem already recorded at `offset`, if any; a later problem at the same

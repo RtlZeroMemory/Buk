@@ -100,6 +100,75 @@ type internal FunctionApplicationDraft =
       GenerativeDomain: TypeId option
       mutable LocalIds: (LocalId * LocalId) list }
 
+// A dependency declaration a member module names: the identity its import resolved.
+[<RequireQualifiedAccess>]
+type ImportedName =
+    | Type of TypeId
+    | Interface of InterfaceId
+    | Function of FunctionId
+    | Alias of SemanticTypeAlias
+    // A module constant, by its declaration key.
+    | Constant of string
+
+// Where a loaded dependency declaration is declared, for the diagnostic of a use no import names:
+// its package and module, whether that module exports it, and whether the package is a direct
+// dependency (only a direct dependency's exported module can be imported).
+type LoadedDeclaration =
+    { Package: string
+      Module: string
+      Exported: bool
+      Direct: bool }
+
+// The source names dependency imports bind (decision M10). A member module names a dependency
+// declaration only under a name its own imports resolved (`Modules`, keyed by the importing
+// module's name), or a prelude name (`Prelude`: the authenticated Option and Never, which need no
+// import). Every other loaded declaration is an identity that confers no name: `Loaded` records
+// each such name once per declaration with a representative identity (`Unnamed`), so a use
+// resolves and is then reported as not imported (SEM373) instead of being silently bound.
+type ImportedNames =
+    { Modules: Map<string, Map<string, ImportedName>>
+      Prelude: Map<string, ImportedName>
+      Unnamed: Map<string, ImportedName>
+      Loaded: Map<string, LoadedDeclaration list> }
+
+[<RequireQualifiedAccess>]
+module ImportedNames =
+    let empty =
+        { Modules = Map.empty
+          Prelude = Map.empty
+          Unnamed = Map.empty
+          Loaded = Map.empty }
+
+// An imported constant with its declaration key: module constants of two dependency modules may
+// share a name, so they are identified by key.
+type ImportedConstant =
+    { DeclarationKey: string
+      Constant: SemanticConstant }
+
+// The owner of a named constant. Module-scope source constants belong to their declaring member
+// module (by index in the package's module list), so two modules may declare the same name;
+// module-scope constants imported from dependencies are identified by their declaration key;
+// inherent constants belong to their type.
+[<RequireQualifiedAccess>]
+type internal ConstantOwner =
+    | Module of int
+    | Imported of string
+    | Type of TypeId
+
+[<RequireQualifiedAccess>]
+module internal ConstantOwner =
+    let typeId owner =
+        match owner with
+        | ConstantOwner.Type typeId -> Some typeId
+        | ConstantOwner.Module _
+        | ConstantOwner.Imported _ -> None
+
+    // The key of an imported constant: its type, or its own declaration key.
+    let ofImported (imported: ImportedConstant) =
+        match imported.Constant.OwnerTypeId with
+        | Some typeId -> ConstantOwner.Type typeId
+        | None -> ConstantOwner.Imported imported.DeclarationKey
+
 type internal TypeHeader =
     { Syntax: TypeDeclarationSyntax
       TypeId: TypeId
@@ -169,20 +238,13 @@ type internal TypeApplicationDraft =
       mutable FieldIds: (FieldId * FieldId) list
       mutable CaseIds: (CaseId * CaseId) list }
 
-// Imported declarations that exist for instantiation only and never enter source name
-// resolution: those owned by a package that is not a direct dependency (decision CP4).
-type SourceHiddenImports =
-    { Types: Set<TypeId>
-      Interfaces: Set<InterfaceId>
-      Functions: Set<FunctionId> }
-
 type BindingImports =
     { Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
       TypeAliases: SemanticTypeAlias list
-      Constants: SemanticConstant list
+      Constants: ImportedConstant list
       ConstantArguments: SemanticConstantArgument list
       FixedArrays: SemanticFixedArray list
       Functions: ImportedFunction list
@@ -193,7 +255,8 @@ type BindingImports =
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       ClosureEnvironmentTemplates: Set<TypeId>
-      SourceHidden: SourceHiddenImports }
+      DeclarationKeys: ImportedDeclarationKeys
+      Names: ImportedNames }
 
 // BindingImports supplies the actual no-import input used by standalone binding.
 // Package callers provide the same finite semantic fields after their own checks;
@@ -217,10 +280,8 @@ module BindingImports =
           AuthenticatedTypes = Map.empty
           AuthenticatedProtocols = Map.empty
           ClosureEnvironmentTemplates = Set.empty
-          SourceHidden =
-            { Types = Set.empty
-              Interfaces = Set.empty
-              Functions = Set.empty } }
+          DeclarationKeys = ImportedDeclarationKeys.empty
+          Names = ImportedNames.empty }
 
 module internal BindingModel =
     let capabilityWitnessPrefix = "__buk_using_"

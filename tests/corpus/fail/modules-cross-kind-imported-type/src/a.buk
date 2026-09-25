@@ -1,0 +1,11 @@
+module Parts.A;
+
+func Foo(): i32
+{
+    return 42;
+}
+
+internal func Unused(): i32
+{
+    return Foo() - 42;
+}

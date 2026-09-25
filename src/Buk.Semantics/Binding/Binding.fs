@@ -93,7 +93,7 @@ module Binding =
                         errors.Add(reservedQualifierDiagnostic tree first "module")
                     | _ -> ()
 
-                let scope, scopeProblems = ModuleScope.create tree
+                let scope, scopeProblems = ModuleScope.create tree imports.Names
                 errors.AddRange scopeProblems
                 // The one module-of-a-declaration owner: the member extent containing its syntax.
                 let moduleAt = PackageModules.nameAt tree
@@ -114,12 +114,7 @@ module Binding =
 
                 errors.AddRange importConstantProblems
 
-                errors.AddRange(
-                    DeclarationIndex.admitModuleConstants
-                        constantDeclarations
-                        tree
-                        (ConstantBinding.keys constantState |> Set.ofSeq)
-                )
+                errors.AddRange(DeclarationIndex.admitModuleConstants scope constantDeclarations tree)
 
                 let typeHeaders, typeContext, typeProblems =
                     DeclarationIndex.declareTypes builtins tree currentContext
@@ -135,10 +130,10 @@ module Binding =
                 currentContext <- aliasContext
                 errors.AddRange aliasProblems
 
-                errors.AddRange(DeclarationIndex.checkTypeNames tree typeHeaders aliasHeaders)
+                errors.AddRange(DeclarationIndex.checkTypeNames scope tree typeHeaders aliasHeaders)
 
                 let interfaceHeaders, interfaceContext, interfaceProblems =
-                    DeclarationIndex.declareInterfaces builtins tree currentContext
+                    DeclarationIndex.declareInterfaces scope builtins tree currentContext
 
                 currentContext <- interfaceContext
                 errors.AddRange interfaceProblems
@@ -146,6 +141,7 @@ module Binding =
                 let names, nameProblems =
                     DeclarationIndex.indexNames
                         tree
+                        scope
                         imports
                         rawFfiPackage
                         moduleAt
@@ -158,13 +154,8 @@ module Binding =
                 let uniqueHeaders = names.UniqueHeaders
                 let uniqueAliasHeaders = names.UniqueAliasHeaders
                 let uniqueInterfaceHeaders = names.UniqueInterfaceHeaders
-                let interfacesByName = names.InterfacesByName
                 let importedTypeHeaders = names.ImportedTypeHeaders
-                let headersByName = names.HeadersByName
-                let knownTypes = names.KnownTypes
                 let authenticatedTypes = names.AuthenticatedTypes
-                let aliasesByName = names.AliasesByName
-                let importedAliasesByName = names.ImportedAliasesByName
                 let sourceApplications = DeclarationIndex.createApplications ()
                 let applications = DeclarationIndex.applications sourceApplications
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
@@ -319,24 +310,19 @@ module Binding =
                     Seq.append (DeclarationIndex.constantKeys constantDeclarations) (ConstantBinding.keys constantState)
                     |> Set.ofSeq
 
-                let constantNames =
-                    constantKeys
-                    |> Seq.choose (function
-                        | None, name -> Some name
-                        | _ -> None)
-                    |> Set.ofSeq
+                let moduleConstants = DeclarationIndex.moduleConstants scope constantDeclarations
 
                 let ownedConstantNames =
                     HashSet(
                         constantKeys
                         |> Seq.choose (function
-                            | Some owner, name -> Some(owner, name)
+                            | ConstantOwner.Type owner, name -> Some(owner, name)
                             | _ -> None)
                     )
 
 
                 let functionDeclarations, functionDeclarationsByName, functionContext =
-                    DeclarationIndex.declareFunctions builtins tree uniqueHeaders typeCatalog currentContext
+                    DeclarationIndex.declareFunctions scope builtins tree uniqueHeaders typeCatalog currentContext
 
                 currentContext <- functionContext
 
@@ -346,15 +332,9 @@ module Binding =
                 let importedTemplateHeaders =
                     FunctionSignatures.importedTemplateHeaders importedTemplates
 
-                // Hidden headers leave the name map before it is built, so they never mask a
-                // nameable function of the same name.
+                // A module names the dependency functions its imports resolved.
                 let importedFunctionHeadersByName =
-                    let nameable (header: FunctionHeader) =
-                        not (imports.SourceHidden.Functions.Contains header.FunctionId)
-
-                    DeclarationIndex.importedFunctionHeadersByName
-                        (importedHeaders |> List.filter nameable)
-                        (importedTemplateHeaders |> List.filter nameable)
+                    DeclarationIndex.importedFunctionHeadersByName scope importedHeaders importedTemplateHeaders
 
                 let conformanceDeclarations = ConformanceDeclarations.create ()
 
@@ -387,6 +367,7 @@ module Binding =
                       Errors = errors
                       Headers = headers
                       ConstantDeclarations = constantDeclarations
+                      ModuleConstants = moduleConstants
                       ConstantState = constantState
                       ConstantScheduling = false
                       ConstantPending = Stack()
@@ -425,7 +406,6 @@ module Binding =
                     { Declaration = declarationState
                       CompletedCleanupHeaders = completedCleanupHeaders
                       AuthenticatedProtocols = authenticatedProtocols
-                      ConstantNames = constantNames
                       OwnedConstantNames = ownedConstantNames
                       CanonicalFixCandidates = canonicalFixCandidates
                       ClosureAuthorityFacts = closureAuthorityFacts
@@ -594,20 +574,6 @@ module Binding =
                         | [] when not rawFfiAuthorized -> errors.Add(packageDiagnostic "SEM236" message)
                         | _ -> requireImporterAuthority importers imported.Name)
 
-                    for KeyValue(name, _) in importedFunctionHeadersByName do
-                        match Map.tryFind name functionDeclarationsByName with
-                        | Some local ->
-                            errors.Add(
-                                importDiagnostic
-                                    "SEM188"
-                                    tree
-                                    name
-                                    [ { Span = local.Syntax.Range
-                                        Label = "the local declaration is here" } ]
-                                    $"imported function '{name}' conflicts with a local declaration"
-                            )
-                        | None -> ()
-
                     for application in importedApplications do
                         match
                             importedTemplateHeaders
@@ -665,7 +631,7 @@ module Binding =
                     match
                         Map.tryFind RejectedType authenticatedTypes
                         |> Option.bind (fun typeId ->
-                            headersByName |> Map.values |> Seq.tryFind (_.TypeId >> (=) typeId))
+                            uniqueHeaders @ importedTypeHeaders |> List.tryFind (_.TypeId >> (=) typeId))
                     with
                     | Some rejected when
                         rejected.Parameters.Length = 2
@@ -691,7 +657,7 @@ module Binding =
                     match
                         (Map.tryFind RejectedType authenticatedTypes
                          |> Option.bind (fun typeId ->
-                             headersByName |> Map.values |> Seq.tryFind (_.TypeId >> (=) typeId))),
+                             uniqueHeaders @ importedTypeHeaders |> List.tryFind (_.TypeId >> (=) typeId))),
                         Map.tryFind CapacityErrorType authenticatedTypes
                     with
                     | Some rejected, Some capacityError when
@@ -828,7 +794,7 @@ module Binding =
 
                     DeclarationCompletion.publishCleanupTargets declarationState bindInitializer completedCleanupHeaders
 
-                    errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
+                    errors.AddRange(DeclarationIndex.duplicateFunctionProblems scope tree headers)
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
@@ -918,11 +884,10 @@ module Binding =
                                 None)
                         |> Seq.toList
 
-                    // C symbols share one namespace, whichever modules of the package declare them:
-                    // every extern or C export naming one symbol agrees on its signature, calling
-                    // convention and (between externs) native key. Two C exports of one name are
-                    // already one top-level name declared twice (SEM003 in one module, SEM366 across
-                    // modules), because a C export's symbol is its name.
+                    // C symbols share one namespace, whichever modules declare them. A symbol is
+                    // defined by at most one C export (two in one module are one name declared twice,
+                    // SEM003; in two modules, SEM372), and every extern or export naming it agrees on
+                    // its signature, calling convention and (between externs) native key.
                     let externHeaders =
                         headers
                         |> Seq.filter (fun header ->
@@ -960,7 +925,29 @@ module Binding =
                            firstExport,
                            (firstModes, firstTypes, firstResult, firstConvention),
                            firstDependency) :: rest ->
-                            // Two C exports are compared by SEM003/SEM366 as one name declared twice.
+                            // Two C exports of one symbol in one module are one name declared twice
+                            // (SEM003); in two modules they are two definitions of one symbol.
+                            let firstDefinition =
+                                declarations
+                                |> List.sortBy (fun (_, range: TextRange, _, _, _) -> range.Start)
+                                |> List.tryFind (fun (_, _, export, _, _) -> export)
+
+                            for _, range, export, _, _ in rest do
+                                match firstDefinition with
+                                | Some(_, definition, _, _, _) when
+                                    export
+                                    && definition <> range
+                                    && not (ModuleScope.sameModule scope definition range)
+                                    ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM372"
+                                            tree
+                                            range
+                                            $"C symbol '{symbol}' is exported by {ModuleScope.describeAt scope range} and by {ModuleScope.describeAt scope definition}; a C symbol has one definition"
+                                    )
+                                | _ -> ()
+
                             for _, range, _, (modes, types, result, convention), dependency in
                                 rest |> List.filter (fun (_, _, export, _, _) -> not (firstExport && export)) do
                                 let differences =
@@ -1003,30 +990,45 @@ module Binding =
 
                         syntheticHeaders.AddRange importedTemplateHeaders
 
-                        for name in constantNames do
-                            if
-                                functionDeclarationsByName.ContainsKey name
-                                || importedFunctionHeadersByName.ContainsKey name
-                                || Map.containsKey name knownTypes
-                                || Map.containsKey name aliasesByName
-                                || Map.containsKey name importedAliasesByName
-                                || Map.containsKey name interfacesByName
-                            then
-                                let range =
-                                    match DeclarationIndex.tryConstantSource constantDeclarations (None, name) with
-                                    | true, syntax -> syntax.Range
-                                    | _ -> (ConstantBinding.value constantState (None, name)).Origin
+                        // A module constant shares its module's namespace with that module's other
+                        // declarations (a name bound by an import too is SEM370, from ModuleScope).
+                        let localDeclarations name =
+                            [ yield!
+                                  functionDeclarations
+                                  |> List.choose (fun declaration ->
+                                      match declaration.Owner, declaration.Syntax.Name with
+                                      | None, Some token when token.Text = name -> Some token.Range
+                                      | _ -> None)
+                              yield!
+                                  uniqueHeaders
+                                  |> List.filter (fun header -> header.Name = name)
+                                  |> List.map _.Syntax.Range
+                              yield!
+                                  uniqueAliasHeaders
+                                  |> List.filter (fun header -> header.Name = name)
+                                  |> List.map _.Syntax.Range
+                              yield!
+                                  uniqueInterfaceHeaders
+                                  |> List.filter (fun header -> header.Name = name)
+                                  |> List.map _.Syntax.Range ]
 
+                        for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
+                            match owner with
+                            | ConstantOwner.Module index when
+                                localDeclarations name
+                                |> List.exists (fun range -> ModuleScope.moduleAt scope range = Some index)
+                                ->
                                 errors.Add(
                                     diagnostic
                                         "SEM326"
                                         tree
-                                        range
+                                        syntax.Range
                                         $"constant '{name}' conflicts with another declaration"
                                 )
+                            | _ -> ()
 
                         for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
-                            match resolveConstant owner name syntax.Range with
+                            match resolveConstant (ConstantOwner.typeId owner) name syntax.Range with
                             | Ok _ -> ()
                             | Error problem -> errors.Add problem
 
@@ -1477,6 +1479,7 @@ module Binding =
                                         TextRange.create
                                             modulePath.Head.Range.Start
                                             (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
+                                      ImportedKeys = imports.DeclarationKeys
                                       Modules =
                                         { Functions = Map.empty
                                           Types = Map.empty
@@ -1687,14 +1690,17 @@ module Binding =
                                               Conformances = conformances
                                               Aliases =
                                                 aliasHeaders
-                                                |> List.map (fun header -> header.Name, moduleAt header.Syntax.Range)
+                                                |> List.map (fun header ->
+                                                    header.Syntax.Range, moduleAt header.Syntax.Range)
                                                 |> Map.ofList
                                               Constants =
                                                 DeclarationIndex.constantSources constantDeclarations
-                                                |> Seq.choose (fun (KeyValue((owner, name), syntax)) ->
+                                                |> Seq.choose (fun (KeyValue((owner, _), syntax)) ->
                                                     match owner with
-                                                    | None -> Some(name, moduleAt syntax.Range)
-                                                    | Some _ -> None)
+                                                    | ConstantOwner.Module _ ->
+                                                        Some(syntax.Range, moduleAt syntax.Range)
+                                                    | ConstantOwner.Imported _
+                                                    | ConstantOwner.Type _ -> None)
                                                 |> Map.ofSeq
                                               GenerativeDomains =
                                                 declarationState.GenerativeDomainOrigins

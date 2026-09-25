@@ -2,7 +2,13 @@ module Parts.Clock;
 
 import Std.Runtime.{MonotonicNow};
 
+struct Marker
+{
+    value: i32;
+}
+
 internal func Tick(): i32
 {
+    let now = MonotonicNow[Marker]();
     return 42;
 }

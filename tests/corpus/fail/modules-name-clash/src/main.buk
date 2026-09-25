@@ -1,9 +1,0 @@
-// corpus: fail
-// expect-error: SEM366 @ src/b.buk:3:6
-// A package is one top-level namespace: two modules cannot declare the same name.
-module Main;
-
-export func Main(): i32
-{
-    return 42;
-}

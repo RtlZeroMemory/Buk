@@ -821,7 +821,7 @@ module internal ProjectionDeclarations =
         | Some owner ->
             resolveType owner
             |> Result.bind (fun key -> stable $"{StableKey.value key}/member/{constant.Name}")
-        | None -> stable $"{ProjectionSourceIndex.constantPrefix source.Prefixes constant.Name}/const/{constant.Name}"
+        | None -> stable $"{ProjectionSourceIndex.constantPrefix source.Prefixes constant}/const/{constant.Name}"
 
     let takeFailureDispositions
         (source: ProjectionSourceIndex.PreparedSourceIndex)
@@ -863,11 +863,11 @@ module internal ProjectionDeclarations =
         |> List.filter (not << _.Imported)
         |> List.map (fun alias ->
             let declarationKey =
-                stable $"{prefix alias.Name}/alias/{alias.Name}"
+                stable $"{prefix alias}/alias/{alias.Name}"
                 |> Result.defaultWith (fun _ -> invalidOp "invalid alias key")
 
             { DeclarationKey = declarationKey
-              ModuleKey = ProjectionSourceIndex.moduleKey (prefix alias.Name)
+              ModuleKey = ProjectionSourceIndex.moduleKey (prefix alias)
               Name = alias.Name
               ConstantParameters =
                 alias.Parameters
@@ -911,7 +911,7 @@ module internal ProjectionDeclarations =
                           ModuleKey =
                             match constant.OwnerTypeId with
                             | Some owner -> ProjectionSourceIndex.typePrefix source.Prefixes owner
-                            | None -> ProjectionSourceIndex.constantPrefix source.Prefixes constant.Name
+                            | None -> ProjectionSourceIndex.constantPrefix source.Prefixes constant
                             |> ProjectionSourceIndex.moduleKey
                           Name = constant.Name
                           ConstantParameters = []

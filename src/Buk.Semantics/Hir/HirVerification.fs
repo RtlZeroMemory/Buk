@@ -97,7 +97,6 @@ module HirVerification =
         let allBodies = normalizedTypes.AllBodies
         let userTypes = normalizedTypes.UserTypes
         let typeIdentityCount = normalizedTypes.TypeIdentityCount
-        let declaredTypeNames = normalizedTypes.DeclaredTypeNames
         let typeDefinitions = normalizedTypes.TypeDefinitions
         let boundaryApplicationTemplates = normalizedTypes.BoundaryApplicationTemplates
         let allocatorConstrainedTypes = normalizedTypes.AllocatorConstrainedTypes
@@ -432,8 +431,6 @@ module HirVerification =
             Error "HIR049 invalid fallible Take disposition"
         elif invalidScopedCallableEscape then
             Error "HIR084 scoped callable escapes through a result or durable field"
-        elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
-            Error "HIR011 duplicate type name"
         elif invalidFixedArrays then
             Error "HIR012 invalid fixed-array type"
         elif

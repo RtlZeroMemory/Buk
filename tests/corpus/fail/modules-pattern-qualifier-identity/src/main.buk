@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM052 @ 17:18
+// A pattern qualifier resolves in the pattern's module and names a type by identity: Main's own
+// private `Color` is not Parts.Paint's `Color` that `Pick` returns, although both are spelled
+// `Color` and both have a case `Red`.
+module Main;
+
+import Parts.Paint.{Pick};
+
+enum Color
+{
+    Red
+}
+
+export func Main(): i32
+{
+    if Pick() is Color.Red { return 42; }
+    return 0;
+}

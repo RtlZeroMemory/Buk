@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM370 @ 8:17
+// Two imports of the same name from different package modules into one module are ambiguous;
+// the second import is reported and names both declaring files.
+module Main;
+
+import Parts.A.{Helper};
+import Parts.B.{Helper};
+
+export func Main(): i32
+{
+    return Helper() + 40;
+}

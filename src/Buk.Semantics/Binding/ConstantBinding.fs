@@ -20,13 +20,13 @@ module internal ConstantBinding =
 
     type State =
         private
-            { Values: Dictionary<TypeId option * string, SemanticConstant>
-              Depths: Dictionary<TypeId option * string, int>
-              Failed: Dictionary<TypeId option * string, Diagnostic>
-              Active: HashSet<TypeId option * string>
-              Frames: Dictionary<TypeId option * string, int>
-              Stack: ResizeArray<TypeId option * string>
-              Prepared: Dictionary<TypeId option * string, FunctionHeader>
+            { Values: Dictionary<ConstantOwner * string, SemanticConstant>
+              Depths: Dictionary<ConstantOwner * string, int>
+              Failed: Dictionary<ConstantOwner * string, Diagnostic>
+              Active: HashSet<ConstantOwner * string>
+              Frames: Dictionary<ConstantOwner * string, int>
+              Stack: ResizeArray<ConstantOwner * string>
+              Prepared: Dictionary<ConstantOwner * string, FunctionHeader>
               ConformanceValues:
                   Dictionary<
                       ConformanceId,
@@ -36,22 +36,25 @@ module internal ConstantBinding =
               AssociatedActive: HashSet<ConformanceId * TypeId * string>
               AssociatedResults: Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
 
-    let create tree (imports: SemanticConstant list) =
-        let values = Dictionary<TypeId option * string, SemanticConstant>()
-        let depths = Dictionary<TypeId option * string, int>()
-        let failed = Dictionary<TypeId option * string, Diagnostic>()
-        let active = HashSet<TypeId option * string>()
-        let frames = Dictionary<TypeId option * string, int>()
-        let stack = ResizeArray<TypeId option * string>()
-        let prepared = Dictionary<TypeId option * string, FunctionHeader>()
+    let create tree (imports: ImportedConstant list) =
+        let values = Dictionary<ConstantOwner * string, SemanticConstant>()
+        let depths = Dictionary<ConstantOwner * string, int>()
+        let failed = Dictionary<ConstantOwner * string, Diagnostic>()
+        let active = HashSet<ConstantOwner * string>()
+        let frames = Dictionary<ConstantOwner * string, int>()
+        let stack = ResizeArray<ConstantOwner * string>()
+        let prepared = Dictionary<ConstantOwner * string, FunctionHeader>()
         let budget = Meta.constantBudget ()
         let problems = ResizeArray<Diagnostic>()
 
-        for constant in imports do
-            if not (values.TryAdd((constant.OwnerTypeId, constant.Name), constant)) then
+        for imported in imports do
+            let constant = imported.Constant
+            let key = ConstantOwner.ofImported imported, constant.Name
+
+            if not (values.TryAdd(key, constant)) then
                 problems.Add(diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'")
             else
-                depths[(constant.OwnerTypeId, constant.Name)] <- 1
+                depths[key] <- 1
 
         { Values = values
           Depths = depths
@@ -144,7 +147,7 @@ module internal ConstantBinding =
             state.Values.Add(
                 key,
                 { Name = name
-                  OwnerTypeId = owner
+                  OwnerTypeId = ConstantOwner.typeId owner
                   Exported = Visibility.exported syntax.Visibility
                   Imported = false
                   Value = value
@@ -153,14 +156,14 @@ module internal ConstantBinding =
 
             { value with Origin = range })
 
-    let publishInherent state (owner: TypeId option) name exported origin (value: BoundExpression) =
-        let key = owner, name
+    let publishInherent state (owner: TypeId) name exported origin (value: BoundExpression) =
+        let key = ConstantOwner.Type owner, name
 
         if not (state.Values.ContainsKey key) then
             state.Values.Add(
                 key,
                 { Name = name
-                  OwnerTypeId = owner
+                  OwnerTypeId = Some owner
                   Exported = exported
                   Imported = false
                   Value = value
@@ -179,7 +182,7 @@ module internal ConstantBinding =
         result
 
     let keys state =
-        state.Values.Keys :> seq<TypeId option * string>
+        state.Values.Keys :> seq<ConstantOwner * string>
 
     let value state key = state.Values[key]
 

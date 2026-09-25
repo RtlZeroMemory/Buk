@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// Every module has its own top-level namespace: two modules each declare a private function,
+// constant, type, alias, enum and interface with the same names, and both sets are used. A
+// use resolves in its own module first, then among the names its module imports, so Main and
+// Parts.C each import a different module's internal `Value`.
+module Main;
+
+import Parts.A.{Value, FromA};
+import Parts.C.{FromC};
+
+export func Main(): i32
+{
+    // 12 + 20 + 10 = 42
+    return Value() + FromA() + FromC();
+}

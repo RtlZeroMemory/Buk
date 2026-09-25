@@ -6,8 +6,9 @@
 // presents normalization failures, combines ordered results and caches resolved aliases.
 // Why and how:
 // The declaration driver performs recursive type and constant demands. This owner
-// retains no resolver; alias cycles use the existing ordered active-name chain and
-// only successful aliases are cached. Source depth accounting stays at the demand.
+// retains no resolver; aliases are identified by their declaration (two modules may declare the
+// same alias name), cycles use the ordered active chain of those declarations and only
+// successful aliases are cached. Source depth accounting stays at the demand.
 namespace Buk.Semantics
 
 open System
@@ -20,21 +21,27 @@ module internal TypeSyntaxBinding =
 
     type State =
         private
-            { Resolved: Dictionary<string, SemanticTypeAlias>
-              Active: ResizeArray<string> }
+            { Resolved: Dictionary<TextRange, SemanticTypeAlias>
+              Active: ResizeArray<TextRange * string> }
 
     let create () =
-        { Resolved = Dictionary<string, SemanticTypeAlias>(StringComparer.Ordinal)
-          Active = ResizeArray<string>() }
+        { Resolved = Dictionary<TextRange, SemanticTypeAlias>()
+          Active = ResizeArray<TextRange * string>() }
 
+    // An alias is identified by its declaration (two modules may declare the same name).
     let beginAlias state tree (alias: TypeAliasHeader) =
-        match state.Resolved.TryGetValue alias.Name with
+        let identity = alias.Syntax.Range
+
+        match state.Resolved.TryGetValue identity with
         | true, value -> Some(Ok value)
-        | _ when state.Active.Contains alias.Name ->
-            let chain = (state.Active |> Seq.toList) @ [ alias.Name ] |> String.concat " -> "
+        | _ when state.Active |> Seq.exists (fst >> (=) identity) ->
+            let chain =
+                (state.Active |> Seq.map snd |> Seq.toList) @ [ alias.Name ]
+                |> String.concat " -> "
+
             Some(Error(diagnostic "SEM292" tree alias.Syntax.Range $"recursive type alias normalization: {chain}"))
         | _ ->
-            state.Active.Add alias.Name
+            state.Active.Add(identity, alias.Name)
             None
 
     let finishAlias state (alias: TypeAliasHeader) result =
@@ -45,13 +52,14 @@ module internal TypeSyntaxBinding =
                   Exported = Visibility.exported alias.Syntax.Visibility
                   Imported = false
                   Parameters = alias.Parameters
-                  TargetTypeId = target })
+                  TargetTypeId = target
+                  Origin = alias.Syntax.Range })
 
         state.Active.RemoveAt(state.Active.Count - 1)
 
         resolved
         |> Result.map (fun value ->
-            state.Resolved[value.Name] <- value
+            state.Resolved[value.Origin] <- value
             value)
 
     let labeledGenericArgument (tokens: Token list) =

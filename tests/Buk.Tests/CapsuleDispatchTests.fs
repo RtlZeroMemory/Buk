@@ -367,7 +367,7 @@ type CapsuleDispatchTests() =
 
         rejected
             "module Main; import Mem.{Render2, Builder}; export func Main(): i32 { var b = Builder { Total: 0 }; Poke(change b); return Render2(4) + 37 + b.Total; }"
-            "SEM017"
+            "SEM373"
 
         rejected
             "module Main; import Mem.{Render2}; func Accept[T](value: T): i32 requires T: Sink { return 0; } export func Main(): i32 { return Render2(4) + 37; }"
@@ -781,7 +781,7 @@ type CapsuleDispatchTests() =
                 [ "cpd-okern", []; "cpd-omem", [ "Render2" ] ]
                 "module Main; import Mem.{Render2, Builder}; export func Main(): i32 { var b = Builder { Total: 0 }; Poke(change b); return Render2(4) + 37 + b.Total; }"
         with
-        | Error failure -> Assert.Contains("SEM017", sprintf "%A" failure)
+        | Error failure -> Assert.Contains("SEM373", sprintf "%A" failure)
         | Ok _ -> failwith "a source-free consumer named a transitive declaration"
 
     // A generic formats through a TextWriter private to its own package over
