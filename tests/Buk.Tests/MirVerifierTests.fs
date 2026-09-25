@@ -110,6 +110,173 @@ type MirVerifierTests() =
 
         Assert.Equal(admitted, forgedMir |> Result.isOk)
 
+    // A scalar pattern names its subject type and carries inclusive bounds with that
+    // type's signedness, inside its domain (Rune: Unicode scalar values) and in order.
+    // The HIR verifier rejects a forged width, carrier, bound or order.
+    [<Theory;
+      InlineData("u8", "u8", "u", "48", "57", true);
+      InlineData("u8", "i8", "s", "48", "57", false);
+      InlineData("u8", "u16", "u", "48", "57", false);
+      InlineData("u8", "u8", "s", "48", "57", false);
+      InlineData("u8", "u8", "u", "48", "256", false);
+      InlineData("u8", "u8", "u", "57", "48", false);
+      InlineData("i8", "i8", "s", "-128", "127", true);
+      InlineData("i8", "i8", "s", "-129", "0", false);
+      InlineData("i8", "i8", "u", "0", "1", false);
+      InlineData("i32", "i32", "s", "-2147483648", "2147483647", true);
+      InlineData("i32", "i32", "s", "0", "2147483648", false);
+      InlineData("i32", "i64", "s", "0", "1", false);
+      InlineData("i64", "i64", "s", "-9223372036854775808", "9223372036854775807", true);
+      InlineData("u64", "u64", "u", "0", "18446744073709551615", true);
+      InlineData("Rune", "Rune", "u", "97", "122", true);
+      InlineData("Rune", "Rune", "u", "55296", "55296", false);
+      InlineData("Rune", "Rune", "u", "0", "1114112", false);
+      InlineData("Rune", "u32", "u", "97", "122", false);
+      Trait("Category", "MIR")>]
+    member _.``HIR scalar patterns name their subject type and fit it``
+        (subjectName: string, patternName: string, carrier: string, lower: string, upper: string, admitted: bool)
+        =
+        let literal = if subjectName = "Rune" then "'a'" else "1"
+
+        let source =
+            $"module Main; func Probe(value: {subjectName}): i32 {{ return match value {{ {literal} => 1, _ => 0, }}; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let typeOf name =
+            match name with
+            | "u8" -> builtins.U8
+            | "u16" -> builtins.U16
+            | "u32" -> builtins.U32
+            | "u64" -> builtins.U64
+            | "i8" -> builtins.I8
+            | "i32" -> builtins.I32
+            | "i64" -> builtins.I64
+            | "Rune" -> builtins.Rune
+            | _ -> failwithf "unknown type %s" name
+
+        let bound' text =
+            if carrier = "s" then
+                SignedPatternValue(System.Int64.Parse text)
+            else
+                UnsignedPatternValue(System.UInt64.Parse text)
+
+        let forged = HirScalarPattern(typeOf patternName, bound' lower, bound' upper)
+        let lowered = Hir.lower bound
+        let mutable replaced = 0
+
+        let forgedHir =
+            { lowered with
+                Bodies =
+                    lowered.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirReturn(local,
+                                                ({ Kind = HirMatch(subject, subjectLocal, first :: rest, result) } as value),
+                                                origin) ->
+                                        replaced <- replaced + 1
+
+                                        HirReturn(
+                                            local,
+                                            { value with
+                                                Kind =
+                                                    HirMatch(
+                                                        subject,
+                                                        subjectLocal,
+                                                        { first with Pattern = forged } :: rest,
+                                                        result
+                                                    ) },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.Equal(1, replaced)
+        Assert.Equal(admitted, Hir.verify builtins forgedHir |> Result.isOk)
+
+    // MIR has no pattern form: a scalar pattern lowers to comparisons with constants of
+    // the subject type, so the MIR verifier owns the width of every compared constant.
+    [<Theory;
+      InlineData("u8", true);
+      InlineData("i8", false);
+      InlineData("u16", false);
+      InlineData("i32", false);
+      Trait("Category", "MIR")>]
+    member _.``MIR scalar pattern comparisons use constants of the subject type``
+        (constantName: string, admitted: bool)
+        =
+        let source =
+            "module Main; func Probe(value: u8): i32 { return match value { b'0'..=b'9' => 1, _ => 0, }; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let constantType =
+            match constantName with
+            | "u8" -> builtins.U8
+            | "i8" -> builtins.I8
+            | "u16" -> builtins.U16
+            | _ -> builtins.I32
+
+        let constantKind =
+            if constantType = builtins.I32 then MirInt32Constant 48
+            elif constantType = builtins.I8 then MirInt64Constant 48L
+            else MirUnsignedConstant 48UL
+
+        let instantiated =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Helpers.get
+
+        let mutable replaced = 0
+
+        let rec forge (value: MirValue) =
+            match value.Kind with
+            | MirBinary(subject, MirGreaterEqual, { Kind = MirUnsignedConstant 48UL }) when subject.Type = builtins.U8 ->
+                replaced <- replaced + 1
+
+                { value with
+                    Kind =
+                        MirBinary(
+                            subject,
+                            MirGreaterEqual,
+                            { Kind = constantKind
+                              Type = constantType }
+                        ) }
+            | MirBinary(left, operation, right) ->
+                { value with
+                    Kind = MirBinary(forge left, operation, forge right) }
+            | _ -> value
+
+        let forgedMir =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirBranch(condition, success, failure) ->
+                                                            MirBranch(forge condition, success, failure)
+                                                        | terminator -> terminator) }) }) })
+                instantiated
+
+        Assert.True(replaced >= 1)
+        Assert.Equal(admitted, forgedMir |> Result.isOk)
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); HostileTestId("S20-OPAQUE-CHANGE-ROW")>]
     member _.``MIR Change pass requires imported opaque Change operation``(invoking: bool) =
         let source =

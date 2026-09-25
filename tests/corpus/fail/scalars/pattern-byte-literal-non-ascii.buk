@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM209 @ 10:9
+// A byte pattern literal is one ASCII character, like a byte expression literal.
+module Main;
+
+func Probe(value: u8): i32
+{
+    return match value
+    {
+        b'\u{41}' => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

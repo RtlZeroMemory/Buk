@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM062 @ 13:9
+// A guarded arm adds no coverage, but a repeated unconditioned literal is unreachable.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        b'a' if flag => 1,
+        b'a' => 2,
+        b'b' => 3,
+        b'a' => 4,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

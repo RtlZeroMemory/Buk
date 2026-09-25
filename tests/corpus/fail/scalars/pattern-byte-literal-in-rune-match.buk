@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM049 @ 10:9
+// A byte literal is a u8, not a Rune pattern.
+module Main;
+
+func Probe(value: Rune): i32
+{
+    return match value
+    {
+        b'a' => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

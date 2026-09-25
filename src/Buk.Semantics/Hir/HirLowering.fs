@@ -26,8 +26,7 @@ module internal HirLowering =
         match pattern with
         | BoundWildcard -> HirWildcard
         | BoundBinding(local, take) -> HirBinding(local, take)
-        | BoundInt32Pattern value -> HirInt32Pattern value
-        | BoundInt32RangePattern(lower, upper, inclusive) -> HirInt32RangePattern(lower, upper, inclusive)
+        | BoundScalarPattern(typeId, lower, upper) -> HirScalarPattern(typeId, lower, upper)
         | BoundBooleanPattern value -> HirBooleanPattern value
         | BoundCasePattern(typeId, caseId, payload) -> HirCasePattern(typeId, caseId, payload |> List.map lowerPattern)
         | BoundProductPattern(typeId, fields) ->

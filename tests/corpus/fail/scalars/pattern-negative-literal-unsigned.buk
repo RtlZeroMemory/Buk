@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM016 @ 11:9
+// expect-error: SEM016 @ 12:9
+// An unsigned subject has no negative pattern literals, as a literal or a range bound.
+module Main;
+
+func Probe(value: u8): i32
+{
+    return match value
+    {
+        -1 => 1,
+        -5..=3 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

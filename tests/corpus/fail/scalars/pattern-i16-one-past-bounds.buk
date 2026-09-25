@@ -1,0 +1,25 @@
+// corpus: fail
+// expect-error: SEM006 @ 14:9
+// expect-error: SEM006 @ 15:9
+// expect-error: SEM006 @ 16:9
+// expect-error: SEM006 @ 17:13
+// One below the i16 minimum and one above its maximum are outside i16, as literals
+// and as range bounds.
+module Main;
+
+func Probe(value: i16): i32
+{
+    return match value
+    {
+        -32769 => 1,
+        32768 => 1,
+        -32769..=0 => 1,
+        0..=32768 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

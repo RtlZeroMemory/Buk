@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SYN202 @ 11:10
+// A sign applies only to integer pattern literals; a Rune literal takes no `-`.
+module Main;
+
+func Probe(value: Rune): i32
+{
+    return match value
+    {
+        'a' => 1,
+        -'b' => 2,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

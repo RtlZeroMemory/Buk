@@ -276,17 +276,20 @@ module internal ProjectionRehydration =
             | "pattern.wildcard", [], [], [], [], [] -> Ok HirWildcard
             | "pattern.binding", [], [ index ], [ take ], [], [] ->
                 local index |> Result.map (fun local -> HirBinding(local, take))
-            | "pattern.i32", [], [ value ], [], [], [] when
-                value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue
-                ->
-                Ok(HirInt32Pattern(int32 value))
-            | "pattern.i32-range", [], [ lower; upper ], [ inclusive ], [], [] when
-                lower >= int64 Int32.MinValue
-                && lower <= int64 Int32.MaxValue
-                && upper >= int64 Int32.MinValue
-                && upper <= int64 Int32.MaxValue
-                ->
-                Ok(HirInt32RangePattern(int32 lower, int32 upper, inclusive))
+            | "pattern.scalar-signed", [ typeKey ], [ lower; upper ], [], [], [] ->
+                required resolveType "type" typeKey
+                |> Result.map (fun typeId ->
+                    HirScalarPattern(typeId, SignedPatternValue lower, SignedPatternValue upper))
+            | "pattern.scalar-unsigned", [ typeKey ], [], [], [ lower; upper ], [] ->
+                let decimal (text: string) =
+                    UInt64.TryParse(text, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture)
+
+                match decimal lower, decimal upper with
+                | (true, lower), (true, upper) ->
+                    required resolveType "type" typeKey
+                    |> Result.map (fun typeId ->
+                        HirScalarPattern(typeId, UnsignedPatternValue lower, UnsignedPatternValue upper))
+                | _ -> Error(VerificationFailed "BKI229 malformed generic scalar pattern bound")
             | "pattern.bool", [], [], [ value ], [], [] -> Ok(HirBooleanPattern value)
             | "pattern.case", [ typeKey; caseKey ], [], [], [], children ->
                 required resolveType "type" typeKey

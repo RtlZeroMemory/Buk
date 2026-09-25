@@ -1361,8 +1361,7 @@ module internal HirTypes =
         match pattern with
         | HirBinding _ -> true
         | HirWildcard
-        | HirInt32Pattern _
-        | HirInt32RangePattern _
+        | HirScalarPattern _
         | HirBooleanPattern _ -> dispositionCopy Set.empty subjectType
         | HirProductPattern(_, fields) ->
             match Map.tryFind subjectType typeDefinitions with

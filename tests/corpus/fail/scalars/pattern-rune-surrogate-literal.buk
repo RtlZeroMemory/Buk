@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM209 @ 10:9
+// A surrogate is not a Unicode scalar value, so it is not a Rune pattern literal.
+module Main;
+
+func Probe(value: Rune): i32
+{
+    return match value
+    {
+        '\u{D800}' => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

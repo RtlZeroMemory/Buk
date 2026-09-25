@@ -3,12 +3,6 @@ module Bsum.Aggregate;
 // Aggregation is a byte-level state machine: input arrives in arbitrary
 // chunks, so every per-line fact survives a chunk boundary in Scanner.
 
-const LineFeed: u8 = b'\n';
-const CarriageReturn: u8 = b'\r';
-const Comma: u8 = b',';
-const Tab: u8 = b'\t';
-const Quote: u8 = b'"';
-
 // How a line splits into fields. Csv honors double quotes within one line;
 // Lines counts no fields at all.
 internal enum FieldMode { Csv, Tsv, Lines }
@@ -81,11 +75,11 @@ internal func StartScan(mode: FieldMode): Scanner
 
 func IsDelimiter(mode: FieldMode, byte: u8): bool
 {
-    return match mode
+    return match (mode, byte)
     {
-        .Csv => byte == Comma,
-        .Tsv => byte == Tab,
-        .Lines => false,
+        (.Csv, b',') => true,
+        (.Tsv, b'\t') => true,
+        _ => false,
     };
 }
 
@@ -125,21 +119,18 @@ func EndLine(change scanner: Scanner)
     scanner.Quoted = false;
 }
 
-func Accept(change scanner: Scanner, byte: u8)
+// A carriage return starts a possible terminator; any other byte is content.
+func AcceptReturn(change scanner: Scanner)
 {
-    if byte == LineFeed
-    {
-        EndLine(change scanner);
-        return;
-    }
     AcceptPendingReturn(change scanner);
-    if byte == CarriageReturn
-    {
-        scanner.PendingReturn = true;
-        return;
-    }
+    scanner.PendingReturn = true;
+}
+
+func AcceptContent(change scanner: Scanner, byte: u8)
+{
+    AcceptPendingReturn(change scanner);
     scanner.ContentBytes += 1;
-    if byte == Quote and scanner.Mode == FieldMode.Csv
+    if byte == b'"' and scanner.Mode == FieldMode.Csv
     {
         scanner.Quoted = not scanner.Quoted;
         return;
@@ -148,6 +139,16 @@ func Accept(change scanner: Scanner, byte: u8)
     {
         scanner.Delimiters += 1;
     }
+}
+
+func Accept(change scanner: Scanner, byte: u8)
+{
+    match byte
+    {
+        b'\n' => EndLine(change scanner),
+        b'\r' => AcceptReturn(change scanner),
+        _ => AcceptContent(change scanner, byte),
+    };
 }
 
 internal func Feed(change scanner: Scanner, bytes: Span[u8])

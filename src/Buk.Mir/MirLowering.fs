@@ -217,29 +217,26 @@ module internal MirLowering =
             match pattern with
             | HirWildcard
             | HirBinding _ -> boolValue true
-            | HirInt32Pattern value ->
-                { Kind =
-                    MirBinary(
-                        subject,
-                        MirEqual,
-                        { Kind = MirInt32Constant value
-                          Type = builtins.I32 }
-                    )
-                  Type = builtins.Bool }
-            | HirInt32RangePattern(lower, upper, inclusive) ->
-                let constant value =
-                    { Kind = MirInt32Constant value
-                      Type = builtins.I32 }
+            | HirScalarPattern(typeId, lower, upper) ->
+                // Constants take the subject type, so the comparison order (signed for
+                // signed integers, unsigned for unsigned integers and Rune) follows it.
+                let constant bound =
+                    { Kind =
+                        match bound with
+                        | SignedPatternValue value when typeId = builtins.I32 -> MirInt32Constant(int32 value)
+                        | SignedPatternValue value -> MirInt64Constant value
+                        | UnsignedPatternValue value -> MirUnsignedConstant value
+                      Type = typeId }
 
-                { Kind =
-                    MirBinary(
-                        { Kind = MirBinary(subject, MirGreaterEqual, constant lower)
-                          Type = builtins.Bool },
-                        MirAnd,
-                        { Kind = MirBinary(subject, (if inclusive then MirLessEqual else MirLess), constant upper)
-                          Type = builtins.Bool }
-                    )
-                  Type = builtins.Bool }
+                let compare operation bound =
+                    { Kind = MirBinary(subject, operation, constant bound)
+                      Type = builtins.Bool }
+
+                if lower = upper then
+                    compare MirEqual lower
+                else
+                    { Kind = MirBinary(compare MirGreaterEqual lower, MirAnd, compare MirLessEqual upper)
+                      Type = builtins.Bool }
             | HirBooleanPattern value ->
                 { Kind = MirBinary(subject, MirEqual, boolValue value)
                   Type = builtins.Bool }
@@ -283,8 +280,7 @@ module internal MirLowering =
         let rec patternBindings (subject: MirValue) (pattern: HirPattern) =
             match pattern with
             | HirWildcard
-            | HirInt32Pattern _
-            | HirInt32RangePattern _
+            | HirScalarPattern _
             | HirBooleanPattern _ -> []
             | HirBinding(local, take) -> [ local, subject, take ]
             | HirCasePattern(_, caseId, payload) ->
@@ -347,8 +343,7 @@ module internal MirLowering =
             match pattern with
             | HirBinding _ -> true
             | HirWildcard
-            | HirInt32Pattern _
-            | HirInt32RangePattern _
+            | HirScalarPattern _
             | HirBooleanPattern _ -> isCopy Set.empty subjectType
             | HirProductPattern(_, patternFields) ->
                 match Map.tryFind subjectType typeDefinitions with
@@ -424,8 +419,7 @@ module internal MirLowering =
             match pattern with
             | HirWildcard
             | HirBinding _ -> block.Terminator <- Some(MirGoto success)
-            | HirInt32Pattern _
-            | HirInt32RangePattern _
+            | HirScalarPattern _
             | HirBooleanPattern _ ->
                 block.Terminator <- Some(MirBranch(patternCondition subject pattern, success, failure))
             | HirCasePattern(_, caseId, payload) ->

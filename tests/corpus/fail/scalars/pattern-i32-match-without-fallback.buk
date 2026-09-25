@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM065 @ 8:12
+// An i32 match whose arms leave values uncovered needs a fallback arm.
+module Main;
+
+func Probe(value: i32, flag: bool): i32
+{
+    return match value
+    {
+        -2147483648..=-1 => 1,
+        1..=2147483647 => 2,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

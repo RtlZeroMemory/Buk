@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM006 @ 13:9
+// expect-error: SEM006 @ 14:13
+// expect-error: SEM006 @ 15:12
+// One above the u32 maximum is outside u32, as a literal and as an inclusive or
+// exclusive range bound.
+module Main;
+
+func Probe(value: u32): i32
+{
+    return match value
+    {
+        4294967296 => 1,
+        0..=4294967296 => 1,
+        0..4294967296 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

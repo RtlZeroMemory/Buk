@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM074 @ 13:9
+// expect-error: SEM074 @ 14:9
+// expect-error: SEM074 @ 15:9
+// An exclusive range with equal bounds, a reversed inclusive range and an exclusive
+// range ending at the domain minimum are empty.
+module Main;
+
+func Probe(value: u8): i32
+{
+    return match value
+    {
+        5..5 => 1,
+        9..=1 => 1,
+        0..0 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

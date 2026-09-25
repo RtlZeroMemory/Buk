@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM065 @ 8:12
+// A Rune match that stops one below U+10FFFF is not exhaustive.
+module Main;
+
+func Probe(value: Rune, flag: bool): i32
+{
+    return match value
+    {
+        '\0'..='\u{D7FF}' => 1,
+        '\u{E000}'..'\u{10FFFF}' => 2,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

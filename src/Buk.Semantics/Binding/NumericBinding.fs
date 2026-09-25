@@ -109,15 +109,19 @@ module internal NumericBinding =
         else
             BoundInt64Constant value
 
-    // The message names the expected type with its range and the literal as written.
-    let private outOfRange tree (token: Token) builtins typeId =
+    // The message names the expected type with its range and the literal as written
+    // (a pattern bound includes its sign).
+    let outOfRangeText tree range (text: string) builtins typeId =
         let expected =
             match IntegerConversion.name builtins typeId, IntegerConversion.admitted builtins typeId with
             | Some name, Some(bits, true) -> $"{name} (-{bigint.Pow(2I, bits - 1)}..={bigint.Pow(2I, bits - 1) - 1I})"
             | Some name, Some(bits, false) -> $"{name} (0..={bigint.Pow(2I, bits) - 1I})"
             | _ -> "integer"
 
-        diagnostic "SEM006" tree token.Range $"integer literal {token.Text} is outside {expected}"
+        diagnostic "SEM006" tree range $"integer literal {text} is outside {expected}"
+
+    let private outOfRange tree (token: Token) builtins typeId =
+        outOfRangeText tree token.Range token.Text builtins typeId
 
     let integerLiteral (builtins: BuiltinTypes) tree typeId (token: Token) =
         let typeId = integerLiteralType builtins (Some typeId)

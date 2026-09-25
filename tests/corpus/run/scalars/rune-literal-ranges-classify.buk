@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// Rune-literal ranges classify letters including the boundary characters, non-ASCII
+// scalars and the maximum scalar value; Rune ranges compare unsigned.
+module Main;
+
+func Classify(rune: Rune): i32
+{
+    return match rune
+    {
+        'a'..='z' => 1,
+        'A'..'[' => 2,
+        '\u{E9}' => 3,
+        '\u{E000}'..='\u{10FFFF}' => 4,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Classify('a') != 1 or Classify('z') != 1 or Classify('m') != 1 { return 1; }
+    if Classify('`') != 0 or Classify('{') != 0 { return 2; }
+    if Classify('A') != 2 or Classify('Z') != 2 or Classify('[') != 0 or Classify('@') != 0 { return 3; }
+    if Classify('\u{E9}') != 3 or Classify('\u{E8}') != 0 { return 4; }
+    if Classify('\u{E000}') != 4 or Classify('\u{10FFFF}') != 4 or Classify('\u{D7FF}') != 0 { return 5; }
+    if Classify('\0') != 0 { return 6; }
+    return 42;
+}

@@ -160,9 +160,8 @@ module internal HirExpressionVerification =
             | HirWildcard -> Ok locals
             | HirBinding(local, _) when not (Map.containsKey local locals) ->
                 Ok(Map.add local (subjectType, false) locals)
-            | HirInt32Pattern _ when subjectType = builtins.I32 -> Ok locals
-            | HirInt32RangePattern(lower, upper, inclusive) when
-                subjectType = builtins.I32 && (lower < upper || (inclusive && lower = upper))
+            | HirScalarPattern(typeId, lower, upper) when
+                typeId = subjectType && ScalarPattern.admits builtins typeId lower upper
                 ->
                 Ok locals
             | HirBooleanPattern _ when subjectType = builtins.Bool -> Ok locals

@@ -1433,8 +1433,7 @@ module internal BodyBinding =
                 match pattern with
                 | BoundBinding _ -> true
                 | BoundWildcard
-                | BoundInt32Pattern _
-                | BoundInt32RangePattern _
+                | BoundScalarPattern _
                 | BoundBooleanPattern _ -> isCopy Set.empty subjectType
                 | BoundProductPattern(_, fields) ->
                     PatternBinding.ownerProduct cleanupSafe (tryDefinition subjectType) fields
@@ -7486,6 +7485,10 @@ module internal BodyBinding =
                         let boundArms = ResizeArray<BoundMatchArm>()
                         let covered = HashSet<string>(StringComparer.Ordinal)
                         let coveredCases = HashSet<CaseId>()
+                        // Unconditioned top-level scalar intervals; their union decides
+                        // scalar exhaustiveness and unreachability for every width and Rune.
+                        let scalarIntervals = ResizeArray<bigint * bigint>()
+                        let scalarSubject = (ScalarPattern.shape builtins subject.Type).IsSome
                         let mutable wildcardCovered = false
                         let mutable productCovered = false
                         let outer = localNames ()
@@ -7522,8 +7525,8 @@ module internal BodyBinding =
                             match pattern with
                             | BoundWildcard
                             | BoundBinding _ -> "*"
-                            | BoundInt32Pattern value -> $"i:{value}"
-                            | BoundInt32RangePattern(lower, upper, inclusive) -> $"r:{lower}:{upper}:{inclusive}"
+                            | BoundScalarPattern(_, lower, upper) ->
+                                $"s:{ScalarPattern.key lower}:{ScalarPattern.key upper}"
                             | BoundBooleanPattern value -> $"b:{value}"
                             | BoundCasePattern(_, caseId, payload) ->
                                 let payloadKey = payload |> List.map coverageKey |> String.concat ","
@@ -7706,7 +7709,25 @@ module internal BodyBinding =
                                     let key = coverageKey pattern
                                     let caseCovered = caseIdentity pattern |> Option.exists coveredCases.Contains
 
-                                    if wildcardCovered || productCovered || caseCovered || covered.Contains key then
+                                    let scalarInterval =
+                                        match pattern with
+                                        | BoundScalarPattern(_, lower, upper) ->
+                                            Some(ScalarPattern.key lower, ScalarPattern.key upper)
+                                        | _ -> None
+
+                                    let scalarCovered =
+                                        scalarSubject
+                                        && (ScalarPattern.exhausts builtins subject.Type (List.ofSeq scalarIntervals)
+                                            || scalarInterval
+                                               |> Option.exists (ScalarPattern.covers (List.ofSeq scalarIntervals)))
+
+                                    if
+                                        wildcardCovered
+                                        || productCovered
+                                        || caseCovered
+                                        || scalarCovered
+                                        || covered.Contains key
+                                    then
                                         bodyState.Errors.Add(
                                             diagnostic "SEM062" bodyTree arm.Range "unreachable match arm"
                                         )
@@ -7714,6 +7735,7 @@ module internal BodyBinding =
                                         if arm.Condition.IsNone then
                                             covered.Add key |> ignore
                                             wildcardCovered <- key = "*"
+                                            scalarInterval |> Option.iter scalarIntervals.Add
 
                                             match caseIdentity pattern with
                                             | Some caseId when irrefutable pattern -> coveredCases.Add caseId |> ignore
@@ -7806,6 +7828,8 @@ module internal BodyBinding =
                                         true
                                     elif subject.Type = builtins.Bool then
                                         covered.Contains "b:True" && covered.Contains "b:False"
+                                    elif scalarSubject then
+                                        ScalarPattern.exhausts builtins subject.Type (List.ofSeq scalarIntervals)
                                     else
                                         let definition =
                                             match tryDefinition subject.Type with

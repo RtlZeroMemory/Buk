@@ -1264,7 +1264,7 @@ type SemanticFoundationTests() =
                  "pattern literal has the wrong type: expected 'i32', found 'bool'")>]
     [<InlineData("func Probe(): i32 { let flag = true; return match flag { 1..3 => 1, _ => 0, }; }",
                  "SEM049",
-                 "pattern range has the wrong type: expected 'bool', found 'i32'")>]
+                 "pattern literal has the wrong type: expected 'bool', found 'i32'")>]
     [<InlineData("func Probe(): i32 { let small: i32 = 1; const Other: bool = small; return 1; }",
                  "SEM327",
                  "constant initializer does not match its declared type: expected 'bool', found 'i32'")>]

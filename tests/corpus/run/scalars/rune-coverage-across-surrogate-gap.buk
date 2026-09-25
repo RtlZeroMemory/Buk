@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 42
+// The Rune domain is every Unicode scalar value, so ranges meeting at the surrogate
+// gap cover it without a fallback; an exclusive upper bound of U+E000 ends at U+D7FF.
+module Main;
+
+func Plane(rune: Rune): i32
+{
+    return match rune
+    {
+        '\0'..='\u{D7FF}' => 1,
+        '\u{E000}'..='\u{10FFFF}' => 2,
+    };
+}
+
+func Exclusive(rune: Rune): i32
+{
+    return match rune
+    {
+        '\0'..'\u{E000}' => 1,
+        '\u{E000}'..='\u{10FFFF}' => 2,
+    };
+}
+
+export func Main(): i32
+{
+    if Plane('\0') != 1 or Plane('\u{D7FF}') != 1 { return 1; }
+    if Plane('\u{E000}') != 2 or Plane('\u{10FFFF}') != 2 { return 2; }
+    if Exclusive('\u{D7FF}') != 1 or Exclusive('\u{E000}') != 2 { return 3; }
+    return 42;
+}

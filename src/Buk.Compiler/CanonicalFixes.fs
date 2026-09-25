@@ -57,9 +57,9 @@ module internal CanonicalFixes =
             | CasePattern(_, _, _, range)
             | TuplePattern(_, range)
             | ProductPattern(_, _, _, range)
-            | IntegerRangePattern(_, _, _, range) -> range
+            | ScalarRangePattern(_, _, _, range) -> range
+            | ScalarPattern literal -> literal.Range
             | BindingPattern(token, _)
-            | IntegerPattern token
             | BooleanPattern(token, _) -> token.Range
 
         let mutable booleanMatches = Set.empty<TextRange>

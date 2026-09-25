@@ -777,6 +777,50 @@ type ProjectionExecutionTests() =
                 Directory.Delete(root, true)
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``scalar literal patterns cross a source-free generic package boundary``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-scalar-patterns-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            // Generic bodies carry byte, Rune, negative signed and full-width unsigned
+            // interval patterns in the capsule; the consumer instantiates them without
+            // source, so rehydration and the HIR verifier see every carrier.
+            File.WriteAllText(
+                Path.Combine(library, "src", "classify.buk"),
+                "module Classify.Api; export func Byte[T](tag: T, byte: u8): i32 { return match byte { b'0'..=b'9' => 1, b'a'..b'{' => 2, 0..=47 => 3, _ => 0, }; } export func Letter[T](tag: T, rune: Rune): i32 { return match rune { 'a'..='z' => 1, '\\u{E000}'..='\\u{10FFFF}' => 2, _ => 0, }; } export func Sign[T](tag: T, value: i8): i32 { return match value { -128..=-1 => 1, 0 => 2, 1..=127 => 3, }; } export func Top[T](tag: T, value: u64): i32 { return match value { 9223372036854775808..=18446744073709551615 => 1, _ => 0, }; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"classify\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Classify.Api.{Byte, Letter, Sign, Top}; export func Main(): i32 { if Byte[i32](0, b'9') != 1 { return 1; } if Byte[i32](0, b'z') != 2 { return 2; } if Byte[i32](0, b'/') != 3 { return 3; } if Byte[i32](0, b'{') != 0 { return 4; } if Letter[bool](true, 'a') != 1 { return 5; } if Letter[bool](true, '\\u{10FFFF}') != 2 { return 6; } if Letter[bool](true, '\\u{D7FF}') != 0 { return 7; } if Sign[i32](0, -128) != 1 { return 8; } if Sign[i32](0, 127) != 3 { return 9; } if Top[i32](0, 18446744073709551615) != 1 { return 10; } if Top[i32](0, 9223372036854775807) != 0 { return 11; } return 42; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"classify-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nclassify = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Native")>]
     member _.``new scalar widths and Rune cross a source-free generic package boundary``() =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-projection-scalars-" + Guid.NewGuid().ToString("N"))

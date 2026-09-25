@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// Byte-literal ranges over u8 classify digits and ASCII letters, including the
+// boundary characters and their neighbours on both sides.
+module Main;
+
+func Classify(byte: u8): i32
+{
+    return match byte
+    {
+        b'0'..=b'9' => 1,
+        b'a'..=b'z' => 2,
+        b'A'..=b'Z' => 3,
+        b'_' => 4,
+        b'\n' => 5,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Classify(b'0') != 1 or Classify(b'9') != 1 or Classify(b'5') != 1 { return 1; }
+    if Classify(b'/') != 0 or Classify(b':') != 0 { return 2; }
+    if Classify(b'a') != 2 or Classify(b'z') != 2 or Classify(b'`') != 0 or Classify(b'{') != 0 { return 3; }
+    if Classify(b'A') != 3 or Classify(b'Z') != 3 or Classify(b'@') != 0 or Classify(b'[') != 0 { return 4; }
+    if Classify(b'_') != 4 or Classify(b'\n') != 5 or Classify(0) != 0 or Classify(255) != 0 { return 5; }
+    return 42;
+}

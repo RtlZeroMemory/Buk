@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM065 @ 8:12
+// A conditioned arm contributes no coverage, even when its pattern covers u8.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        0..=255 if flag => 1,
+        0..=254 => 2,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

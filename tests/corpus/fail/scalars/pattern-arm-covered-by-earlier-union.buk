@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM062 @ 14:9
+// An arm whose values are all covered by the union of earlier unconditioned arms is
+// unreachable; partial overlap alone is not.
+module Main;
+
+func Probe(value: i16, flag: bool): i32
+{
+    return match value
+    {
+        0..=9 => 1,
+        5..=14 => 2,
+        15..=19 => 3,
+        5..20 => 4,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

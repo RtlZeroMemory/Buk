@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// `is` and `is not` accept byte, Rune and negative integer literal and range patterns.
+module Main;
+
+export func Main(): i32
+{
+    let byte: u8 = b'7';
+    let rune = 'q';
+    let delta: i16 = -300;
+    let wide: u64 = 18446744073709551615;
+    if byte is not b'0'..=b'9' { return 1; }
+    if byte is b'8' { return 2; }
+    if rune is not 'a'..='z' { return 3; }
+    if delta is not -32768..-299 { return 4; }
+    if delta is -299..=0 { return 5; }
+    if wide is not 18446744073709551615 { return 6; }
+    return 42;
+}

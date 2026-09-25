@@ -389,9 +389,18 @@ module internal ProjectionGenericBody =
             match value with
             | HirWildcard -> Ok(node "pattern.wildcard" unitKey [] [] [] [] [])
             | HirBinding(localId, take) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
-            | HirInt32Pattern value -> Ok(node "pattern.i32" unitKey [] [ int64 value ] [] [] [])
-            | HirInt32RangePattern(lower, upper, inclusive) ->
-                Ok(node "pattern.i32-range" unitKey [] [ int64 lower; int64 upper ] [ inclusive ] [] [])
+            // Signed bounds travel as numbers and unsigned (integer and Rune) bounds as
+            // decimal texts; rehydration keeps the carrier and the HIR verifier rechecks
+            // the type, signedness, fit and order.
+            | HirScalarPattern(typeId, SignedPatternValue lower, SignedPatternValue upper) ->
+                resolveType typeId
+                |> Result.map (fun typeKey ->
+                    node "pattern.scalar-signed" unitKey [ typeKey ] [ lower; upper ] [] [] [])
+            | HirScalarPattern(typeId, UnsignedPatternValue lower, UnsignedPatternValue upper) ->
+                resolveType typeId
+                |> Result.map (fun typeKey ->
+                    node "pattern.scalar-unsigned" unitKey [ typeKey ] [] [] [ string lower; string upper ] [])
+            | HirScalarPattern _ -> Error(VerificationFailed "BKI229 mixed scalar pattern bounds")
             | HirBooleanPattern value -> Ok(node "pattern.bool" unitKey [] [] [ value ] [] [])
             | HirCasePattern(typeId, caseId, payload) ->
                 resolveType typeId

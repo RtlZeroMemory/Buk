@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM074 @ 11:9
+// An exclusive Rune range from U+E000 to U+E000 is empty; the surrogate gap does not
+// make its predecessor a member.
+module Main;
+
+func Probe(value: Rune): i32
+{
+    return match value
+    {
+        '\u{E000}'..'\u{E000}' => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

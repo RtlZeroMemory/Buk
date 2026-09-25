@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM006 @ 13:9
+// expect-error: SEM006 @ 14:13
+// expect-error: SEM006 @ 15:12
+// One above the usize maximum is outside usize, as a literal and as an inclusive or
+// exclusive range bound.
+module Main;
+
+func Probe(value: usize): i32
+{
+    return match value
+    {
+        18446744073709551616 => 1,
+        0..=18446744073709551616 => 1,
+        0..18446744073709551616 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

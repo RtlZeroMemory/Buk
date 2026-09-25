@@ -469,11 +469,102 @@ type AssociatedConstantSelection =
       Arguments: TypeId list
       Name: string }
 
+/// One bound of a scalar literal pattern. Signed integers carry an int64; unsigned
+/// integers and Rune carry a uint64. The pattern's scalar type selects width and order.
+type ScalarPatternValue =
+    | SignedPatternValue of int64
+    | UnsignedPatternValue of uint64
+
+/// The one owner of scalar-pattern value rules shared by binding, the HIR verifier,
+/// projection and lowering: signedness by subject type, per-width fit, the inclusive
+/// interval order, the Rune predecessor and interval coverage of a scalar domain.
+[<RequireQualifiedAccess>]
+module ScalarPattern =
+    /// The position of a bound on the integer line.
+    let key =
+        function
+        | SignedPatternValue value -> bigint value
+        | UnsignedPatternValue value -> bigint value
+
+    /// The integer shape of a pattern subject: ordinary integers and Rune (unsigned 32).
+    let shape (builtins: BuiltinTypes) typeId =
+        IntegerConversion.admitted builtins typeId
+        |> Option.orElseWith (fun () -> if typeId = builtins.Rune then Some(32, false) else None)
+
+    /// The full value domain as ascending, disjoint inclusive intervals; Rune excludes
+    /// the surrogate gap.
+    let domain (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.Rune then
+            [ 0I, bigint BuiltinTypeIdentity.firstSurrogate - 1I
+              bigint BuiltinTypeIdentity.lastSurrogate + 1I, bigint BuiltinTypeIdentity.maximumRuneScalar ]
+        else
+            match IntegerConversion.admitted builtins typeId with
+            | Some(bits, true) -> [ -(bigint.Pow(2I, bits - 1)), bigint.Pow(2I, bits - 1) - 1I ]
+            | Some(bits, false) -> [ 0I, bigint.Pow(2I, bits) - 1I ]
+            | None -> []
+
+    /// A bound admitted for its type: the carrier matches the signedness and the value
+    /// lies in the type's domain.
+    let fits (builtins: BuiltinTypes) typeId value =
+        match shape builtins typeId, value with
+        | Some(_, true), SignedPatternValue _
+        | Some(_, false), UnsignedPatternValue _ ->
+            let position = key value
+
+            domain builtins typeId
+            |> List.exists (fun (lower, upper) -> lower <= position && position <= upper)
+        | _ -> false
+
+    /// A well-formed inclusive interval: both bounds fit and lower <= upper.
+    let admits builtins typeId lower upper =
+        fits builtins typeId lower
+        && fits builtins typeId upper
+        && key lower <= key upper
+
+    /// The carrier for an in-domain integer position of this type.
+    let value (builtins: BuiltinTypes) typeId (position: bigint) =
+        if
+            domain builtins typeId
+            |> List.exists (fun (lower, upper) -> lower <= position && position <= upper)
+        then
+            match shape builtins typeId with
+            | Some(_, true) -> Some(SignedPatternValue(int64 position))
+            | Some(_, false) -> Some(UnsignedPatternValue(uint64 position))
+            | None -> None
+        else
+            None
+
+    /// The greatest domain value below this one, if any: the exclusive range bound.
+    /// A Rune predecessor skips the surrogate gap.
+    let predecessor builtins typeId bound =
+        let position = key bound
+
+        domain builtins typeId
+        |> List.filter (fun (lower, _) -> lower < position)
+        |> List.tryLast
+        |> Option.bind (fun (_, upper) -> value builtins typeId (min upper (position - 1I)))
+
+    /// Whether the union of inclusive intervals covers every value of the target interval.
+    let covers (intervals: (bigint * bigint) list) (lower: bigint, upper: bigint) =
+        let mutable next = lower
+
+        for start, finish in intervals |> List.sortBy fst do
+            if start <= next && finish >= next then
+                next <- finish + 1I
+
+        next > upper
+
+    /// Whether the union of inclusive intervals covers the type's whole domain.
+    let exhausts builtins typeId intervals =
+        let domain = domain builtins typeId
+        not domain.IsEmpty && domain |> List.forall (covers intervals)
+
 type BoundPattern =
     | BoundWildcard
     | BoundBinding of LocalId * bool
-    | BoundInt32Pattern of int32
-    | BoundInt32RangePattern of int32 * int32 * bool
+    /// An inclusive scalar interval `lower..=upper` over the named integer or Rune type;
+    /// a literal is the interval with lower = upper.
+    | BoundScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
     | BoundBooleanPattern of bool
     | BoundCasePattern of TypeId * CaseId * BoundPattern list
     | BoundProductPattern of TypeId * (FieldId * BoundPattern) list

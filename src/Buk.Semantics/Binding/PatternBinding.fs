@@ -106,11 +106,52 @@ module internal PatternBinding =
 
     open BindingModel
 
-    // Pattern literals decode through the one IntegerLiteral owner, like expressions.
-    let private i32Literal (token: Token) =
-        IntegerLiteral.tryValue token.Text
-        |> Option.filter (fun value -> value <= uint64 Int32.MaxValue)
-        |> Option.map int32
+    // A pattern literal decodes with the expression rules for its subject: integer
+    // literals through the one IntegerLiteral owner at the subject's width (a sign only
+    // for signed subjects), Rune and byte literals through the character-literal owner.
+    let private scalarBound
+        (tree: SyntaxTree)
+        (builtins: BuiltinTypes)
+        describe
+        subjectType
+        (literal: ScalarPatternLiteral)
+        =
+        let wrongType found =
+            Error(
+                diagnostic
+                    "SEM049"
+                    tree
+                    literal.Range
+                    $"pattern literal has the wrong type: {TypeDisplay.mismatch describe subjectType found}"
+            )
+
+        match literal.Token.Kind with
+        | Character
+        | ByteCharacter ->
+            NumericBinding.characterLiteral builtins tree literal.Token
+            |> Result.bind (fun bound ->
+                match bound.Kind with
+                | BoundUnsignedConstant value when bound.Type = subjectType -> Ok(UnsignedPatternValue value)
+                | _ -> wrongType bound.Type)
+        | _ ->
+            match NumericBinding.integerWidth builtins subjectType, IntegerLiteral.tryValue literal.Token.Text with
+            | None, _ -> wrongType builtins.I32
+            | Some _, _ when literal.Negative && NumericBinding.isUnsignedInteger builtins subjectType ->
+                Error(diagnostic "SEM016" tree literal.Range "negation requires a signed integer")
+            | Some _, magnitude ->
+                let text =
+                    if literal.Negative then
+                        "-" + literal.Token.Text
+                    else
+                        literal.Token.Text
+
+                magnitude
+                |> Option.bind (fun magnitude ->
+                    let position = bigint magnitude
+                    ScalarPattern.value builtins subjectType (if literal.Negative then -position else position))
+                |> function
+                    | Some value -> Ok value
+                    | None -> Error(NumericBinding.outOfRangeText tree literal.Range text builtins subjectType)
 
     let prepare
         (tree: SyntaxTree)
@@ -132,35 +173,30 @@ module internal PatternBinding =
             | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
         | BindingPattern(token, _) ->
             Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")
-        | IntegerRangePattern(lower, Some upper, inclusive, range) when subjectType = builtins.I32 ->
-            match i32Literal lower, i32Literal upper with
-            | Some lower, Some upper when lower < upper || (inclusive && lower = upper) ->
-                Ok(ReadyPattern(BoundInt32RangePattern(lower, upper, inclusive)))
-            | Some _, Some _ -> Error(diagnostic "SEM074" tree range "integer pattern range is empty")
-            | _ -> Error(diagnostic "SEM006" tree range "integer literal is outside i32 range")
-        | IntegerRangePattern(_, _, _, range) when subjectType = builtins.I32 ->
+        | ScalarRangePattern(lower, Some upper, inclusive, range) ->
+            match
+                scalarBound tree builtins describe subjectType lower,
+                scalarBound tree builtins describe subjectType upper
+            with
+            | Ok lower, Ok upper ->
+                let last =
+                    if inclusive then
+                        Some upper
+                    else
+                        ScalarPattern.predecessor builtins subjectType upper
+
+                match last with
+                | Some last when ScalarPattern.admits builtins subjectType lower last ->
+                    Ok(ReadyPattern(BoundScalarPattern(subjectType, lower, last)))
+                | _ -> Error(diagnostic "SEM074" tree range "scalar pattern range is empty")
+            | Error problem, _
+            | _, Error problem -> Error problem
+        | ScalarRangePattern(_, None, _, range) ->
             Error(diagnostic "SEM049" tree range "pattern range requires an upper bound")
-        | IntegerRangePattern(lower, _, _, _) ->
-            Error(
-                diagnostic
-                    "SEM049"
-                    tree
-                    lower.Range
-                    $"pattern range has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.I32}"
-            )
-        | IntegerPattern token when subjectType = builtins.I32 ->
-            match i32Literal token with
-            | Some value -> Ok(ReadyPattern(BoundInt32Pattern value))
-            | None -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+        | ScalarPattern literal ->
+            scalarBound tree builtins describe subjectType literal
+            |> Result.map (fun value -> ReadyPattern(BoundScalarPattern(subjectType, value, value)))
         | BooleanPattern(_, value) when subjectType = builtins.Bool -> Ok(ReadyPattern(BoundBooleanPattern value))
-        | IntegerPattern token ->
-            Error(
-                diagnostic
-                    "SEM049"
-                    tree
-                    token.Range
-                    $"pattern literal has the wrong type: {TypeDisplay.mismatch describe subjectType builtins.I32}"
-            )
         | BooleanPattern(token, _) ->
             Error(
                 diagnostic

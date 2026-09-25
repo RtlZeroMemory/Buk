@@ -188,12 +188,21 @@ type AssignOperator =
     | ShiftLeftAssign
     | ShiftRightAssign
 
+/// A scalar pattern literal: an integer (optionally negated with `-`), a Rune
+/// literal `'A'` or a byte literal `b'A'`. Range spans the sign and the token.
+type ScalarPatternLiteral =
+    { Negative: bool
+      Token: Token
+      Range: TextRange }
+
 type PatternSyntax =
     | WildcardPattern of TextRange
     | BindingPattern of Token * bool
-    | IntegerPattern of Token
+    | ScalarPattern of ScalarPatternLiteral
     | BooleanPattern of Token * bool
-    | IntegerRangePattern of Token * Token option * bool * TextRange
+    /// `lower..upper` (exclusive) or `lower..=upper` (inclusive); the upper bound is
+    /// absent only after a reported syntax error.
+    | ScalarRangePattern of ScalarPatternLiteral * ScalarPatternLiteral option * bool * TextRange
     | CasePattern of Token option * Token option * PatternSyntax list * TextRange
     | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
     | TuplePattern of PatternSyntax list * TextRange
@@ -2059,6 +2068,35 @@ module Parser =
                 expect "SYN049" RightBrace "expected '}' after product pattern" |> ignore
                 ProductPattern(name, fields |> Seq.toList, rest, rangeFrom start)
 
+            // `-` applies only to an integer literal; Rune and byte literals take no sign.
+            let scalarLiteral () =
+                let literalStart = (current ()).Range.Start
+                let negative = at Minus
+
+                if negative then
+                    advance () |> ignore
+
+                if at Integer || (not negative && (at Character || at ByteCharacter)) then
+                    let token = advance ()
+
+                    Some
+                        { Negative = negative
+                          Token = token
+                          Range = rangeFrom literalStart }
+                else
+                    diagnostics.Add(
+                        { Id = "SYN202"
+                          Range = (current ()).Range
+                          Message = "expected an integer literal after '-' in a pattern" }
+                    )
+
+                    // A signed character literal is still one pattern operand; skip it so
+                    // the arm recovers at its '=>'.
+                    if at Character || at ByteCharacter then
+                        advance () |> ignore
+
+                    None
+
             let parsed =
                 match (current ()).Kind with
                 | Dot ->
@@ -2078,16 +2116,32 @@ module Parser =
                         product name
                     else
                         BindingPattern(name, explicitTake)
-                | Integer ->
-                    let lower = advance ()
+                | Integer
+                | Character
+                | ByteCharacter
+                | Minus ->
+                    let lower = scalarLiteral ()
 
-                    if at DotDot || at DotDotEqual then
+                    match lower with
+                    | None -> WildcardPattern(rangeFrom start)
+                    | Some lower when at DotDot || at DotDotEqual ->
                         let inclusive = at DotDotEqual
                         advance () |> ignore
-                        let upper = expect "SYN050" Integer "expected integer after range operator"
-                        IntegerRangePattern(lower, upper, inclusive, rangeFrom start)
-                    else
-                        IntegerPattern lower
+
+                        let upper =
+                            if at Integer || at Character || at ByteCharacter || at Minus then
+                                scalarLiteral ()
+                            else
+                                diagnostics.Add(
+                                    { Id = "SYN050"
+                                      Range = (current ()).Range
+                                      Message = "expected a literal after range operator" }
+                                )
+
+                                None
+
+                        ScalarRangePattern(lower, upper, inclusive, rangeFrom start)
+                    | Some lower -> ScalarPattern lower
                 | TrueKeyword
                 | FalseKeyword ->
                     let token = advance ()

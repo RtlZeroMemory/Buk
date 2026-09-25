@@ -1,0 +1,132 @@
+// corpus: run
+// expect-exit: 42
+// Every integer width matches literal and range arms at its minimum and maximum,
+// with negative bounds for signed widths; the neighbours fall to the fallback.
+module Main;
+
+func I8(value: i8): i32
+{
+    return match value
+    {
+        -128 => 1,
+        127 => 2,
+        -127..=-100 => 3,
+        100..127 => 4,
+        _ => 0,
+    };
+}
+
+func I16(value: i16): i32
+{
+    return match value
+    {
+        -32768 => 1,
+        32767 => 2,
+        -32767..=-32000 => 3,
+        _ => 0,
+    };
+}
+
+func I32(value: i32): i32
+{
+    return match value
+    {
+        -2147483648 => 1,
+        2147483647 => 2,
+        -2147483647..=-5 => 3,
+        _ => 0,
+    };
+}
+
+func I64(value: i64): i32
+{
+    return match value
+    {
+        -9223372036854775808 => 1,
+        9223372036854775807 => 2,
+        9223372036854775800..9223372036854775807 => 3,
+        _ => 0,
+    };
+}
+
+func ISize(value: isize): i32
+{
+    return match value
+    {
+        -9223372036854775808 => 1,
+        9223372036854775807 => 2,
+        _ => 0,
+    };
+}
+
+func U8(value: u8): i32
+{
+    return match value
+    {
+        0 => 1,
+        255 => 2,
+        200..=254 => 3,
+        _ => 0,
+    };
+}
+
+func U16(value: u16): i32
+{
+    return match value
+    {
+        0 => 1,
+        65535 => 2,
+        65000..65535 => 3,
+        _ => 0,
+    };
+}
+
+func U32(value: u32): i32
+{
+    return match value
+    {
+        0 => 1,
+        4294967295 => 2,
+        2147483648..=4294967294 => 3,
+        _ => 0,
+    };
+}
+
+func U64(value: u64): i32
+{
+    return match value
+    {
+        0 => 1,
+        18446744073709551615 => 2,
+        9223372036854775808..=18446744073709551614 => 3,
+        _ => 0,
+    };
+}
+
+func USize(value: usize): i32
+{
+    return match value
+    {
+        0 => 1,
+        18446744073709551615 => 2,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if I8(-128) != 1 or I8(127) != 2 or I8(-127) != 3 or I8(-100) != 3 or I8(-99) != 0 { return 1; }
+    if I8(100) != 4 or I8(126) != 4 or I8(0) != 0 { return 2; }
+    if I16(-32768) != 1 or I16(32767) != 2 or I16(-32767) != 3 or I16(-31999) != 0 { return 3; }
+    if I32(-2147483648) != 1 or I32(2147483647) != 2 or I32(-5) != 3 or I32(-4) != 0 { return 4; }
+    if I64(-9223372036854775808) != 1 or I64(9223372036854775807) != 2 { return 5; }
+    if I64(9223372036854775806) != 3 or I64(9223372036854775799) != 0 { return 6; }
+    if ISize(-9223372036854775808) != 1 or ISize(9223372036854775807) != 2 or ISize(0) != 0 { return 7; }
+    if U8(0) != 1 or U8(255) != 2 or U8(254) != 3 or U8(200) != 3 or U8(199) != 0 { return 8; }
+    if U16(0) != 1 or U16(65535) != 2 or U16(65534) != 3 or U16(64999) != 0 { return 9; }
+    if U32(0) != 1 or U32(4294967295) != 2 or U32(2147483648) != 3 or U32(2147483647) != 0 { return 10; }
+    if U64(0) != 1 or U64(18446744073709551615) != 2 or U64(9223372036854775808) != 3 { return 11; }
+    if U64(9223372036854775807) != 0 { return 12; }
+    if USize(0) != 1 or USize(18446744073709551615) != 2 or USize(1) != 0 { return 13; }
+    return 42;
+}

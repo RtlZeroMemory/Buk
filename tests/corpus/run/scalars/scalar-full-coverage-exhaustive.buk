@@ -1,0 +1,53 @@
+// corpus: run
+// expect-exit: 42
+// Arms whose union covers the whole domain are exhaustive without a fallback: u8 as
+// one range and as several, i8 as a negative and a non-negative half, and i32 at its
+// full range; partial overlap is allowed and the first matching arm wins.
+module Main;
+
+func Whole(value: u8): i32
+{
+    return match value
+    {
+        0..=255 => 1,
+    };
+}
+
+func Split(value: u8): i32
+{
+    return match value
+    {
+        0 => 1,
+        1..128 => 2,
+        100..=254 => 3,
+        255 => 4,
+    };
+}
+
+func Sign(value: i8): i32
+{
+    return match value
+    {
+        -128..=-1 => 1,
+        0..=127 => 2,
+    };
+}
+
+func Any(value: i32): i32
+{
+    return match value
+    {
+        0 => 1,
+        -2147483648..=2147483647 => 2,
+    };
+}
+
+export func Main(): i32
+{
+    if Whole(0) != 1 or Whole(255) != 1 { return 1; }
+    if Split(0) != 1 or Split(127) != 2 or Split(128) != 3 or Split(254) != 3 or Split(255) != 4 { return 2; }
+    if Split(100) != 2 { return 3; }
+    if Sign(-128) != 1 or Sign(-1) != 1 or Sign(0) != 2 or Sign(127) != 2 { return 4; }
+    if Any(0) != 1 or Any(-2147483648) != 2 or Any(2147483647) != 2 { return 5; }
+    return 42;
+}

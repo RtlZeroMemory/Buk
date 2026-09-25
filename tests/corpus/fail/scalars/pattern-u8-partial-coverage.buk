@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM065 @ 8:12
+// A u8 match that misses 255 is not exhaustive.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        0..=127 => 1,
+        128..255 => 2,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

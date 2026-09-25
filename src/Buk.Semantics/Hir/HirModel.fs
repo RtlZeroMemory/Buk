@@ -136,8 +136,9 @@ type HirBinaryOperator =
 type HirPattern =
     | HirWildcard
     | HirBinding of LocalId * bool
-    | HirInt32Pattern of int32
-    | HirInt32RangePattern of int32 * int32 * bool
+    /// An inclusive scalar interval over the named integer or Rune type; a literal has
+    /// lower = upper. The verifier checks the type, carrier signedness, fit and order.
+    | HirScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
     | HirBooleanPattern of bool
     | HirCasePattern of TypeId * CaseId * HirPattern list
     | HirProductPattern of TypeId * (FieldId * HirPattern) list
