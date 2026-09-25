@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | none |
 | Unblocks | RELATION-SOURCE-001 (lane C); the natural `buffer.Text()` method shape for fixed-buffer formatting (TEXT-001); any Std or user method that returns a view of a field of `self` |
-| Decisions | P1 (correctness bugs first); VS1 (ratified by the owner), VS2, VS3, VS4, VS5 |
+| Decisions | P1 (correctness bugs first); VS1 (ratified by the owner), VS2, VS3, VS4, VS5, VS6 (W4 split) |
 | Profile | stdlib-core |
 | Status | landed |
 
@@ -176,3 +176,35 @@ S owns `lib/Std.Kernel`).
   computed-argument shapes moved to [LENT-TEMPORARY-001](LENT-TEMPORARY-001.md);
   interface methods returning a borrow without relation facts to
   [DIAG-003](DIAG-003.md) item 22, the duplicate SEM202 to item 23.
+
+## What is fixed and what still dangles
+
+"Landed" does not mean every view of a by-value receiver is safe. Fixed and
+tested (`tests/corpus/run/views/`, `BorrowRelationNativeTests`):
+
+- a view of a Look receiver or parameter (an aggregate: struct, union, tuple,
+  opaque, fixed array) returned by a call whose only lent argument is that one,
+  or whose lent argument is the last argument, whether the call is direct,
+  generic, through a callable value, through an erased slot, suspending, or
+  across a source-free package boundary;
+- the same view read after deep stack reuse in the caller;
+- a view of a computed receiver or argument used within the calling statement;
+- a trusted UTF-8 view of a slice expression (regressions 2 and 3);
+- a lent argument also passed as `change` in the same call is rejected
+  (`SEM125`); a string literal argument is static backing.
+
+Still wrong code or an internal error, each owned by a spec:
+
+- a lent argument followed by other arguments (`buffer.TailFrom(2)`,
+  `TailWith(buffer, change start)`) whose view the calling function returns:
+  dangles, [SEQUENCED-LEND-001](SEQUENCED-LEND-001.md);
+- a view of a per-iteration local kept across loop iterations: reads a later
+  iteration, [LOOP-LOAN-KILL-001](LOOP-LOAN-KILL-001.md);
+- a function returning a view of its own local: dangles,
+  [LOCAL-ESCAPE-001](LOCAL-ESCAPE-001.md);
+- a view of a computed argument bound past its statement, a move-only
+  temporary, a function name as a borrowing callable, an async child borrowing
+  a computed non-Copy argument: internal error or fail-closed infrastructure
+  error, [LENT-TEMPORARY-001](LENT-TEMPORARY-001.md);
+- an interface method returning a borrow without relation facts: HIR022,
+  [DIAG-003](DIAG-003.md) item 22.
