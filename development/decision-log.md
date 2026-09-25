@@ -295,7 +295,32 @@ The owner explicitly instructed the coordinator to verify Claude's resolutions,
 solve remaining issues independently and cement the final design and roadmap
 on origin/main. This is explicit ratification authority for this bundle; it is
 not 48-hour auto-ratification and does not assert implementation evidence.
+The owner later stopped the publication reviews and handed the final re-review
+to Claude, then explicitly requested this coordinator's own deep re-review
+and repairs, with no further subagent verification. That self-review is recorded
+in the [review notes](../roadmap/async-threading-machinery-review-notes.md#coordinator-self-review-after-claudes-final-pass).
+The reconciled bundle includes:
+- `IoStart`/`IoCompletion`;
+- `Semaphore.BeginAcquire` and `ManualResetSignal.BeginWait`;
+- `Child.Index`;
+- `RuntimeCapacityError.RootFrameBudget`;
+- the Next termination rule;
+- always-invoked committed bodies;
+- the association protocol;
+- single-transition grants;
+- one immutable settlement gate, retained dispatch rights and bounded event-home
+  association, including partial native installation and blocking retirement;
+- IoTransferError progress validity and initialized returned IO backing;
+- explicit WithDeadline, always-suspending Shield entry/masking, and root
+  RuntimeRunError.Cancelled; root Panicked uses the common nominal PanicReport;
+  FrameBudget remains mandatory drain;
+- authenticated scope/host relations and executable-companion demand hashing.
+
+The owner explicitly ratified this reconciled design for publication to
+origin/main and instructed publication without any further checks or reviewers.
+That instruction applies to this documentation freeze; A0 and the later
+implementation/native evidence gates remain part of the accepted design.
 
 | ID | Decision | Status | Implementation owner |
 | --- | --- | --- | --- |
-| AT1 | Accept the [runtime machinery contract](../std/runtime-machinery.md) and [ordered implementation plan](../roadmap/async-threading-machinery-proposal-plan.md), with the [F01–F10 dispositions](../roadmap/async-threading-machinery-review-notes.md). Keep colorless functions, explicit await, semantic results, structured containment and one MIR/ABI/projection route. Freeze typed task roots and admission reservation, fixed-home workers, gate-protected operation settlement, pre-reserved native cancellation rights, retained event-batch retirement, counter-free signal grants/readiness, settled deadlines, explicit provider submission costs, reusable Scope slots and lossless typed Select losers. Windows IOCP, Linux epoll plus explicitly provisioned io_uring pump, and Darwin kqueue have exact-target qualification gates. Replace proposed counter/version repair algorithms; do not retain alternate implementations. Public declaration and canonical-owner changes are accepted design, with greenfield caller migration in their owning implementation slice. A0 executable protocol, weak-memory and mutation checks precede dependent production work; native and source-free evidence precede capability/support claims. No capability state advances in this design-only slice. | decided under explicit owner delegation (2026-09-25); accepted design, implementation/evidence gates pending | [ASYNC-THREAD-FREEZE-001](../roadmap/slices/ASYNC-THREAD-FREEZE-001.md); A0 through STD-RUNTIME-001 in the plan |
+| AT1 | Accept the [runtime machinery contract](../std/runtime-machinery.md) and [ordered implementation plan](../roadmap/async-threading-machinery-proposal-plan.md), with the [F01–F10 dispositions](../roadmap/async-threading-machinery-review-notes.md). Keep colorless functions, explicit await, semantic results, structured containment and one MIR/ABI/projection route. Freeze typed task roots and admission reservation, fixed-home workers, gate-protected operation settlement, pre-reserved native cancellation rights, retained event-batch retirement, counter-free signal grants/readiness, settled deadlines, explicit provider submission costs, reusable Scope slots and lossless typed Select losers. Windows IOCP, Linux epoll plus explicitly provisioned io_uring pump, and Darwin kqueue have exact-target qualification gates. Replace proposed counter/version repair algorithms; do not retain alternate implementations. Public declaration and canonical-owner changes are accepted design, with greenfield caller migration in their owning implementation slice. A0 executable protocol, weak-memory and mutation checks precede dependent production work; native and source-free evidence precede capability/support claims. No capability state advances in this design-only slice. | ratified by owner (2026-09-25), including coordinator self-review repairs; direct publication authorized without further checks/reviewers; implementation/evidence gates pending | [ASYNC-THREAD-FREEZE-001](../roadmap/slices/ASYNC-THREAD-FREEZE-001.md); A0 through STD-RUNTIME-001 in the plan |

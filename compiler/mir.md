@@ -183,8 +183,9 @@ completion copies its parent before release; root publication transfers its
 envelope to the observation owner before reclamation. Direct specialization
 deletes the suspension ABI for that call.
 
-After specialization, closed call graphs project finite FrameDemand and
-MaxSlotBytes (including typed root output); cyclic/open dispatch requires an
+After specialization, the final graph (including generated suspending adapters
+and exit-drain states) produces authenticated async-companion FrameDemand and
+MaxSlotBytes (including typed root output) for closed acyclic calls; cyclic/open dispatch requires an
 explicit task budget. Admission reserves the entire demand before invocation.
 Bounded tasks cannot exhaust frames in nested calls. Budget overrun drains and
 cancels only that task with FrameBudget; root admission/overrun becomes host
@@ -192,8 +193,14 @@ Capacity. A terminal unobserved root retains one slot and credit. RuntimeHost
 preallocates aligned storage; no hidden heap, native-stack retention or
 hostwide nested-capacity cancellation remains in the accepted design.
 
-Exit-drain states retain all loan targets before Direct cleanup on failure,
-cancellation and Panic. LeafLock regions and native producer rights are verified
+Authenticated cancellation-entry plans establish Shield's mask before a poll
+and invoke a committed root/deadline action before observing cancellation at
+its first boundary. Caller-side eager cancellation cannot bypass those entries.
+This uses the one continuation/cleanup route and is verified independent of
+function spelling. FrameBudget still forces drain even inside Shield.
+
+Exit-drain states retain all loan targets before Direct cleanup on return,
+failure, cancellation and Panic. LeafLock regions and native producer rights are verified
 before CodegenReady. The exact transition owner is
 [runtime machinery](../std/runtime-machinery.md). These are accepted target
 requirements; current bounded lowering evidence does not establish their full

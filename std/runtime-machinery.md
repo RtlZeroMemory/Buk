@@ -50,6 +50,9 @@ they are not a universal wrapper for ordinary functions.
 Both keep that home for the task's entire life. Workers has no public placement
 order; the initial private policy is fewest live tasks, round-robin ties.
 Crossing checks captures, results, failure values and discharge providers.
+Runtime task bodies, including Direct roots/children and cleanup on execution
+lanes, obey the existing nonblocking ceiling. Direct does not erase Blocking;
+unclassified foreign calls still require the explicit provider/pool boundary.
 NoSend is not ThreadLocal; NoSuspend remains a separate prohibition even on one
 lane. A task may create local NoSend/ThreadLocal values after crossing and keep
 them across suspension on its fixed home.
@@ -115,17 +118,40 @@ An acyclic closed call graph gets a finite demand; sealed dispatch uses the
 maximum of all targets. A suspending cycle or open dynamic target set has
 Unbounded demand, with a diagnostic witness. `SpawnBudgeted(frames:, work)`
 and the optional `rootFrames:` host budget are required for that case. A
-positive budget includes the root. A bounded admission atomically reserves its
-entire demand and checks MaxSlotBytes before consuming work. Its nested calls
+positive budget includes the root. A zero budget, a budget larger than
+`frameCapacity`, or one smaller than a known finite TaskDemand is rejected
+before invocation or admission commitment:
+- for Spawn and Start, with `Capacity { Limit: Frames }`, returning the Work;
+- for the host root, with `RuntimeCapacityError.FrameSlotsExhausted`.
+
+A bounded admission atomically reserves its
+entire demand and checks MaxSlotBytes before admission commitment. Its nested calls
 cannot exhaust the pool. A budgeted task exceeding depth or a dynamic frame
 size exits that task with `FrameBudget`, drains and cleans up; it does not
-cancel unrelated work. Root overrun becomes the host Capacity outcome.
+cancel unrelated work. For the host root, admission failure and overrun
+become `RuntimeRunError.Capacity`:
+
+| `RuntimeCapacityError` | Meaning |
+| --- | --- |
+| `FrameSlotsExhausted` | Root reservation budget was invalid/insufficient, or its demand could not be reserved |
+| `FrameTooLarge` | MaxSlotBytes, or a dynamically dispatched frame, exceeds `frameBytes` |
+| `RootFrameBudget` | A budgeted root exceeded `rootFrames` |
 
 Reservation credits count roots retained after completion, exiting frames and
 live tasks. The invariant is `physical slots in use <= reserved credits <=
 frameCapacity`. A terminal producer cannot return a root's credit while Child
 still owns its result. Source-free summaries and generic instantiation use the
-same computation; no second `.bki` estimate is allowed.
+same computation; no second `.bki` estimate is allowed. Demand includes
+compiler-generated suspending adapters and exit-drain states; adapters sharing
+an existing frame do not add a slot. Compute on the final specialized call graph,
+not merely the source calls. A bounded explicit budget reserves the stated
+budget; an omitted budget reserves TaskDemand. There is no silent overcommit.
+
+The host's taken body has already transferred to Run at its call boundary.
+Root admission rejection discharges that uninvoked body through bodyDischarge;
+it does not return a closure through RuntimeRunError. Spawn/Start instead return
+Work in their declared rejection variants. Native resource startup and root
+admission must both succeed before body invocation.
 
 Admission failures return every unstarted owned input: closure, IoBuffer,
 native handle candidate or payload. Operation-record size and blocking-job
@@ -177,7 +203,10 @@ neither root nor scope; only copied notification keys may be used. If deferred,
 the completing home lane claims disposal, releases the scope gate, discharges
 T there, then publishes E/status under the scope gate and releases the root.
 A racing late Defer claims the already-published result under that gate and
-schedules the same home-lane disposal path. No user discharge runs under a
+schedules the same home-lane disposal path. It links the root envelope, which
+carries an embedded disposal link, into the child's home-lane disposal queue,
+and rings that lane's doorbell. That queue is the one host containment uses
+(section 6), so no allocation or live task is needed. No user discharge runs under a
 metadata gate. The scope record remains pinned until this path finishes.
 
 Every possible suspension point charges a cooperative turn budget before
@@ -212,12 +241,20 @@ The baseline ready queue is an intrusive MPSC list protected by a lane
 LeafLock. Push and pop each change a fixed number of links. This deliberately
 avoids a second lock-free reclamation proof. A producer that won Queued retains
 its enqueue right until the link has been published; that right prevents slot
-reuse. The consumer cannot retire a queued entry behind the producer. Release
+reuse. Only after winning that transition may the notifier read the root's
+home lane or ready-link payload. Reading home before the CAS can observe an
+old incarnation and enqueue a reused slot onto the wrong worker. A Running
+notification sets the atomic hint without reading task payload. The consumer
+cannot retire a queued entry behind the producer. Release
 unlock / acquire lock publishes links. Task-header CAS is acquire-release;
 failed tests need acquire only when consuming published facts.
 
 The sleeping worker sets `sleeping = true` with sequential consistency, then
-rechecks queue, driver commands and due timers. Producers publish work before
+rechecks queue, driver commands, the disposal queue and due timers. Every
+recheck of a producer list takes that list's LeafLock. There is no alternate
+fence-plus-relaxed-peek protocol. A relaxed peek can reintroduce the store-buffering failure on x86
+and ARM64. The late-Defer disposal queue and doorbell use this same
+handshake. Producers publish work before
 SC-testing `sleeping` and signal the lane's coalescing native doorbell when
 true. The worker clears sleeping after return. A native notification pending
 before sleep must make the wait return. IOCP posted control packets, eventfd
@@ -262,11 +299,13 @@ weak-memory and native gates before replacing the one owner.
 ## 6. Operation settlement and foreign lifetime
 
 Each operation has one consumer authority, a captured terminal disposition
-policy, a request core, one waiter key, and a permanent record gate. Consumer
+policy, a request core, one waiter key, and one immutable settlement gate. Consumer
 mode is Owned, TaskContained, HostContained or Disposing. Producer rights are
 explicit finite obligations, not arbitrary refcount increments. Admission
-reserves every right the selected provider can use. Rights can be transferred
-or retired; they cannot be created after terminality.
+reserves every right the selected provider can use, including dispatcher/queue
+rights. Rights can be transferred or retired; they cannot be created after
+terminality. A request linked on a native command or disposal list is not free
+merely because its native IO has finished.
 
 Keep three facts separate: result/control published, all producer/native rights
 retired, consumer disposition completed. Terminal means the first two. Reuse
@@ -275,14 +314,14 @@ quiescence means no later read or write of the record, buffer, OVERLAPPED,
 callback environment or result storage, not merely that an answer is known.
 
 ```rust
-// Mechanism pseudocode: gate is part of stable storage.
+// Mechanism pseudocode: settlementGate has retained stable backing.
 ChangeRecord(owned_right, change):
-    lock(record.gate)
+    lock(record.settlementGate)
     change(record)                 // fixed metadata steps, no user code
     terminal = record.ready && record.producerRights == 0
     action = DecideOnce(record, terminal) // consumer or disposal right
     key = record.waiterKey          // copied before last publication/release
-    unlock(record.gate)
+    unlock(record.settlementGate)
     Notify(key)                    // key-only; never reads record again
     PerformOwnedAction(action)     // only if this transition retained its right
 ```
@@ -296,10 +335,10 @@ before the slot is returned to the pool. A selected consumer may reclaim only
 after it owns disposition and no producer can still touch the gate.
 
 Publish may precede final producer release. Both transitions evaluate the same
-terminal predicate and notification rule. Retargeting the waiter, publication,
-last release, cancellation and Abandon are serialized by the same gate; there
-is no separate key-version counter. The record cannot become terminal then
-gain a late cancel reference.
+terminal predicate and notification rule. Retargeting, publication, last
+release, cancellation and Abandon use the same settlement gate; no key-version
+counter or two-lock reconciliation is required. The record cannot become
+terminal and then gain a late cancel or dispatch reference.
 
 Three kinds share this lifetime core:
 
@@ -309,14 +348,66 @@ Three kinds share this lifetime core:
 | Claim | Readiness offers a chance to consume; value moves only on successful TryClaim | Return the live unclaimed Operation |
 | Grant | FIFO reservation of a fungible resource or broadcast grant | Return live Operation if not granted, otherwise retain grant/result |
 
-Channel receive is claim-kind. Semaphore acquisition and ManualResetSignal
-wait are grant-kind. A signal grants every member of the cohort at Set even if
-Reset precedes their next run. Windows accept/write/datagram/file operations
-are completion-kind; readiness socket reads are claim-kind. Claim readiness
-may be stale; TryClaim failure is normal and resumes waiting.
+Channel receive and scope-event receive are claim-kind. Semaphore acquisition
+and ManualResetSignal wait are grant-kind. Windows accept/write/datagram/file
+operations are completion-kind; readiness socket reads are claim-kind. A stale
+readiness hint is normal and TryClaim may fail without consuming anything.
+
+**Choose one gate at construction and retain its owner until final retirement.**
+A source-bound request uses its channel/semaphore/signal/scope/registration gate
+for all shared request fields: source links, grant/result, waiter key, consumer
+mode, cancellation, rights and disposition. This remains its gate after unlink.
+A completion request bound to an IO registration also uses that registration's
+gate. Only independent records, such as ExternalCompletion, use an embedded
+record gate. Generic settlement uses this immutable gate identity; it never
+takes a source gate and then a second record gate.
+
+Transport queues have a separate, narrower owner: their gate protects their
+list links only. A pre-reserved queue right keeps each linked core live. Pop
+transfers that right to the dispatcher, which unlocks before changing request
+state under the settlement gate. Request cancellation marks a durable flag;
+it does not unlink a foreign queue behind its owner. Requeue transfers an
+existing live right. Registering a new producer after all rights retired is
+forbidden. No payload/discharge runs while either gate is held.
+
+The source-bound transitions are:
+
+| Action under the settlement/source gate | Result and retained ownership |
+| --- | --- |
+| Grant a permit | Unlink FIFO head, publish its owned permit, retire the source grant right, copy key |
+| Set a signal | Mark/detach its cohort once; every member observes that retained cohort's grant; no per-waiter grant loop under the gate |
+| Attach/retarget consumer | Replace waiter key, then recheck the durable predicate before parking |
+| Classify an unclaimed Select loser | Detach only the selector key; retain the Operation, its source membership, FIFO position and owned inputs unchanged |
+| Cancel/abandon an uncommitted request | Withdraw source membership, retire its source right, settle returnable inputs or transfer their disposition; queued/native rights still have to drain |
+| Consume a committed grant/result | Move it once to the consumer, or claim an outside-gate disposal action on its legal lane |
+
+A granted unit is published by that grant transition; there is no later
+half-delivered unit. Signal membership's source right is withdrawn under the
+signal gate when a consumer settles it; Set itself never loops over all rights
+under the gate. Readiness is not terminality: no result or grant permits reuse
+while any native/issuing/dispatcher right remains. Giving a permit back can
+grant at most one successor under the source gate, then notify outside it.
+Owned IO input still needs a disposition even when no byte was claimed.
+
+A publisher may already have copied the old key when retargeting occurs.
+That stale Notify is a harmless hint. The new consumer's gate-protected
+predicate recheck supplies the missing wake; retargeting does not retract a
+copied hint. A source never uses a key to mutate consumer-owned state.
+
+A successful channel/event claim transfers an already-formed value under its
+source gate using compiler-verified bounded metadata/value moves, with no
+user conversion or cleanup. Large payloads remain in their explicitly owned
+stable slot and transfer a disposition right; their copying happens outside
+the gate before source storage is reused. A readiness IO claim reserves its
+single consuming action under the registration gate, retains backing and an
+issuing right, unlocks for the syscall, then settles under that same gate.
+Cancellation cannot publish an unclaimed buffer while that syscall is using it.
 
 Movable Operations own their byte backing. `BeginRead(take buffer)` has a start
-result owning either the operation or the rejected original buffer. Terminal T
+result owning either the operation or the rejected original buffer. The shared
+declaration shapes are Foundation's `IoStart[R]` and `IoCompletion[R]`. Each
+provider slice declares its concrete byte Begin* entries with them. Starts
+that consume no buffer (accept, connect) report `OperationStartError`. Terminal T
 always returns that buffer plus Result/status, including native cancellation,
 zero-byte reads, truncation and partial completion. An owned-backing producer
 may not fabricate a bufferless Cancelled/Panicked control outcome. Provider
@@ -324,6 +415,27 @@ wrappers capture errors into T before retiring. Completion-only control outcomes
 are available only where T carries no returnable backing, with a verified
 disposition for other owned input. `await op` propagates cancellation/Panic
 control without fabricating T; CancelAndDrain observes CancellationOutcome.
+
+Byte-count completions use `IoCompletion[Result[usize, IoTransferError[E]]]`.
+Success reports an exact valid prefix within the offered length. On failure,
+`Progress = Some(n)` reports the exact documented transferred prefix; None
+means it is unknown, not zero and not a retry guarantee. A pre-handoff rejection
+or cancellation that proves no native action occurred has known zero progress
+(the rejected IoStart itself carries no IoTransferError).
+This preserves [Reader/Writer failure law](platform-io.md): errors may follow
+observable progress. Paved adapters may propagate the domain error without
+inventing a count or rolling back IO.
+
+IoBuffer's exposed extent contains initialized bytes. Register initializes its
+allocated byte extent; implementations may optimize only with equivalent
+definite-initialization proof. IO owns exclusive access until drain. Returning
+the buffer on an error makes its memory safe to recover, but only documented
+progress identifies newly received data; old contents are not a successful
+read. Datagram results carry separate truncation and optional peer/wire-length
+facts instead of treating a byte-count Result as a complete message contract.
+The provider slice must declare that domain result before exporting it and
+qualify each valid output field/status; this is a domain API obligation, not an
+OS-dependent ownership choice left to implementation.
 
 Borrowed buffers belong only in paved suspending calls. Their request core
 lives in a stable callee frame, not inside a movable Operation. Compiler loan
@@ -344,7 +456,7 @@ cannot manufacture its quiescence.
 
 Every cancellable native request reserves an original right, an issuing right
 if submission can race completion, and a control right before exposure. The
-control state is Reserved, Claimed, or Retired. Under the record gate, Cancel
+control state is Reserved, Claimed, or Retired. Under the settlement gate, Cancel
 sets the first reason and claims Reserved only if the original result has not
 published. Original publication retires an unclaimed Reserved control right.
 If already Claimed, the controller retires it after its documented terminal
@@ -354,7 +466,7 @@ On Windows the control right covers CancelIoEx's return; the original packet
 right still covers the later original IOCP event. On io_uring it covers the
 cancel SQE's own CQE, including not-found. An original completion cannot release
 storage merely because cancellation returned success. Cancel while submission
-is still issuing is remembered; the submitting path serializes the handoff
+is queued or still issuing is remembered; the submitting path serializes the handoff
 before allowing one native cancellation. No syscall runs while the gate is held.
 
 ## 7. Cancellation, exit drain and shutdown
@@ -363,7 +475,15 @@ The first cancellation reason wins. Catch/attempt do not intercept cancellation;
 Panic follows controlled safe cleanup; Trap ends the fatal domain. A request
 does not undo committed IO, a dequeued message, a grant or a started blocking
 call. Ownership is settled from the actual winner of that operation's
-linearization point.
+linearization point. When unhandled cancellation reaches the host root,
+Requested, ParentFailed and DeadlineElapsed become RuntimeRunError.Cancelled
+after drain; FrameBudget uses the already-declared Capacity mapping. The host
+must not turn cancellation into successful R or lose its reason.
+
+Compiler exit-drain and containment servicing do not observe the same pending
+cancellation again as a fresh early exit. They keep requesting producer
+cancellation and waiting for real quiescence; an elapsed timer cannot skip this
+state. This is an internal cleanup rule, not a user-visible success result.
 
 Each task holds an intrusive containment list. Abandon is Direct/infallible:
 it transfers the request, backing, policy and loans to that list, never releases
@@ -379,10 +499,10 @@ task/frame is retained. Host containment is serviced throughout host operation,
 not only at shutdown, on the recorded disposal lane. Cross-lane transfer never
 turns NoSend or ThreadLocal into Send.
 
-Shield commits to invoking its one-shot action, defers observation of outer
-cancellation, and does not clear the request. An elapsed outer deadline is
+Shield commits to invoking its one-shot action, defers task cancellation
+observation while its action is active, and does not clear the request. An elapsed outer deadline is
 latched/settled while shielded so it cannot wake repeatedly. If cancellation is
-pending when the action exits, the shield's captured result/error discharge
+pending when the outermost shield action exits, the shield's captured result/error discharge
 owns its outcome before propagating cancellation. Inner explicit timeouts can
 still return DeadlineElapsed data. Critical draining code must not accidentally
 re-enter a settled cancellation timer.
@@ -403,21 +523,50 @@ returns Work and Slots/Frames/FrameBytes; Closed returns Work without invoking
 it. Each child result T has its own discharge provider; E is shared by that
 scope. Heterogeneous T does not require a public erased value or union.
 
+**A committed child or service body is always invoked**, on its home lane,
+even when cancellation is requested before its first turn: fail-fast, parent
+cancellation or shutdown. Cancellation is then observed at the body's first
+suspension point, and Direct work runs to completion. The captures therefore
+always leave through ordinary body cleanup. This is the same commitment rule
+as Shield. Spawn and Start need no uninvoked-Work discharge, unlike
+BlockingExecutor.Run, whose queued jobs may legitimately never start.
+
 The scope gate serializes admission, completion publication, Join/Defer mode
 selection, failure closure and event consumption. Join consumes the child's
 result and frees its slot. Defer transfers observation to the scope; successful
 T is discharged on its legal lane, and a typed E/status event is queued.
 Next/TryNext/BeginNext consume deferred events in completion-publication order
 and free their slots. Join does not also emit an Observed event. Slot indices
-are reusable positions, not permanent task identities. Each delivered event is
+are reusable positions, not permanent task identities. `Child.Index()` reports
+the child's current slot index. It is valid until Join or DeferToScope, and
+it equals the Index of that child's deferred event. Each delivered event is
 complete ownership data; an old index gives no authority over a later child.
 
 Finish closes spawning, waits for children, and returns only remaining
 undelivered events, preserving queue order. Events already delivered by Next
 and outcomes already delivered by Join are not duplicated. Storage holds at
 most capacity live/unobserved records; no unbounded historical event log.
-Next waits while a child can still publish a deferred event; it returns None
-when no live records remain. It does not close a reusable scope by itself.
+Next waits only while at least one **deferred** child has not yet delivered
+its event. It returns None when no deferred event is pending or undelivered,
+even if joinable children are still live. A joinable child publishes no event
+unless its Child handle is later deferred, and waiting for handles owned by
+the Next caller would be a self-deadlock. A later DeferToScope makes the next
+Next call able to return that child's event. Next does not close a reusable
+scope by itself.
+
+Scope's allocated control/record storage is stable; it is not the movable
+Scope handle's address. Child retains its authenticated observation record and
+scope-backing relation, not a whole-scope exclusive Change loan. Spawn and
+Defer may coexist with those retained child relations. There is at most one
+event consumer (Next or BeginNext); BeginNext reports DirectionBusy before
+commitment for a second one. Its retained event-consumer partition does not
+exclude admission or child completion. These are ordinary projected access and
+retained-backing facts, not permission to bypass borrow checking. Finish/Abandon
+cannot consume the Scope while live Child handles or an event consumer retain
+it; those handles must first Join/Defer or settle/transfer their operations.
+Normal reverse cleanup defers children before scope cleanup. ScopeOutcome
+owns the undelivered-event backing until iteration/discharge finishes; Finish
+must not return an iterator into freed scope storage.
 
 FailFast closes admission under the gate at the first non-completed child
 outcome. The scope's stable record array is then walked outside the gate in
@@ -452,9 +601,15 @@ poison. NoSuspend guards and borrowed protected views remain explicit.
 
 Semaphore grants transfer exactly one permit; cancellation before grant unlinks,
 after grant returns the permit once. Permit cleanup is Direct and infallible.
-Once initialization never blocks a runtime lane on an application initializer:
-runtime waiters park, the initializer executes outside bookkeeping gates, and
-published success/failure/retry policy follows the existing Once owner.
+`Semaphore.BeginAcquire` and `ManualResetSignal.BeginWait` are the grant-kind
+split-phase forms that Select consumes. They report `OperationStartError` like
+BeginReceive, without changing the source.
+
+`Std.Sync.Once` remains Direct and Blocking, owned by
+[synchronization](synchronization.md). A runtime task reaches it only through
+an explicit Blocking boundary. This design adds no Runtime Once. A suspending
+one-time initializer needs its own decision, covering cancellation during
+initialization and retry.
 
 Channel has positive capacity, one receiver, explicitly retained sender claims,
 and caller-selected payload storage/discharge. Send owns T until enqueue
@@ -497,9 +652,17 @@ contains a stable BroadcastCursor and a fixed key scratch array. Under the
 gate the cohort records the cursor pointer; every access to both cursor and
 notification list uses that same gate. Set extracts at most K keys, unlocks,
 notifies, repeats. Cancel/timeout/consumption may remove waiters meanwhile.
-When the last waiter releases a cohort, it nulls any registered cursor under
-the gate before reclaiming the cohort. A paused Set therefore sees null and
-never dereferences reused memory. When Set has emptied its notification list,
+
+When the last waiter releases a cohort, it performs three steps under the
+signal gate, and only then returns the cohort to the pool outside the gate:
+1. it clears `signal.current` if that pointer names this cohort (an
+   ungranted cohort whose only waiter cancelled or timed out);
+2. it nulls any registered cursor;
+3. it unlinks the cohort from the signal.
+
+A paused Set therefore sees null and never dereferences reused memory. A
+later registration on the same signal installs a fresh candidate instead of
+joining a pooled cohort that another signal may already own. When Set has emptied its notification list,
 it clears the backpointer under the gate before returning. Any unconsumed
 waiters still retain the immutable grant. No cursor outlives its Direct call.
 
@@ -518,9 +681,11 @@ Both use existing records and static inline loser storage, so no `in:` argument
 or AllocationRejected variant exists. This does not erase the input operations'
 own admission failures. Each operation has one consumer/selector.
 
-Register the selector key under each record's gate without nesting gates. The
-home task scans in source order (or explicit rotation). Completion/grant
-requires terminality. Claim performs one TryClaim, which can legitimately fail
+Register the selector key under each input's immutable settlement gate without
+nesting gates (section 6). The home task scans in source
+order (or explicit rotation). Completion requires terminality. Observing a
+committed grant first retires its source membership/right under its settlement
+gate, then requires all remaining rights to be retired. Claim performs one TryClaim, which can legitimately fail
 after a stale hint. The first successful observation/claim wins. Only when the
 entire scan found nothing does it read the clock and choose DeadlineElapsed.
 This is an observation order, not an atomic snapshot of all devices. An input
@@ -559,11 +724,95 @@ observation. Backing remains owned in either case.
 ## 12. Handles and readiness
 
 Registration memory is in a permanent host table; native descriptors are never
-used as memory addresses. Association has Unassigned, Associating, Assigned,
-Closing, Retiring states. A contender parks on the association completion
-predicate; it does not spin a task while the associating syscall runs. The
-requesting lane is captured before offload. Windows association precedes every
-overlapped request; POSIX association precedes the first readiness sleep.
+used as memory addresses. Association has these states:
+- Unassigned;
+- Associating;
+- Assigned;
+- Faulted;
+- Closing;
+- Retiring.
+
+Windows association precedes every overlapped request. POSIX association
+precedes the first readiness sleep.
+
+**Association protocol.** Every admitted core first holds a registration right
+and a pre-reserved dispatch right. Association has its own retained right,
+independent of any request that may cancel while association is in flight.
+
+1. Under the registration gate the first request changes Unassigned to
+   Associating and records the permanent event home: its task home, or the
+   registration's recorded creation lane outside a task. It schedules the
+   registration's embedded command on that event home after unlocking. The
+   associator is the event-home driver, not an arbitrary Begin caller.
+2. All requests needing association join the intrusive association queue
+   under the registration gate in QueuedAtAssociation state. Direct Begin
+   returns Started immediately after admission; a paved call can park. This
+   list uses the settlement gate and is bounded by already-admitted cores
+   (frameCapacity + operationCapacity), with one reader and writer per stream.
+   A Windows file core additionally reserves its blocking submission slot
+   before admission. There is no unbudgeted per-handle request pool.
+3. The event home performs association outside the gate: IOCP association,
+   epoll ADD with the full edge-triggered read/write mask, or kqueue adding
+   both read/write filters. Its native result includes exactly which native
+   interests were installed, including partial failure. It publishes Assigned
+   or Faulted with the captured error under the gate in constant time. If Close
+   already changed state to Closing, it records the result without reopening.
+4. A retained embedded service command drains at most K queued cores per
+   gate acquisition. Detach transfers each dispatch right; after unlocking,
+   the dispatcher rechecks cancellation/Closing/Faulted under the settlement
+   gate and either settles locally or transfers to the selected submission
+   owner. More queued work requeues the same command/right. The final empty
+   check and service-active reset share the registration gate with enqueue,
+   so neither a contender nor Close can lose its service wake.
+
+Queue cancellation may unlink locally only while the core is still on this
+registration-owned queue, under this same gate. It returns backing in T and
+retires unused request rights. After detach, the dispatcher owns the right;
+Cancel records intent and the dispatcher settles or hands off once. No local
+cancel path retires a right already transferred to a blocking/provider queue.
+
+Servicing is provider-specific, not permission to issue everything on the
+associator thread. A readiness core becomes available to its owning consumer's
+TryClaim; association never consumes bytes for a selector. Windows socket
+native commands run on the long-lived event-home worker (including starts
+from short-lived external native threads); Windows file calls use the
+already-reserved BlockingExecutor job; Linux file calls use its chosen pool or
+ring pump. No dispatcher invokes user Work/discharge on a foreign lane. Every
+transfer retains the queue/issuing right until its owner finishes accessing it.
+
+**Association failure is completion data, not start rejection.** Admission
+errors remain Disabled, Capacity, RecordTooLarge, DirectionBusy, Closed and
+Unsupported. After commitment, an operation returns the recorded native error
+in T with its buffer; paved calls report the corresponding domain error.
+Contenders and later starts on Faulted see that same native error, unless
+their own cancellation already won before association committed. Completion
+may be deferred; Started does not promise an already-terminal result. Close
+drains the association right and queued/in-flight cores as well as native IO.
+
+For kqueue the add change list uses EV_RECEIPT, two receipt slots and a zero
+timeout. Check each receipt (EV_ERROR/data zero means successful change).
+Do not let the association call consume readiness into an unprocessed local
+batch. A partial/uncertain add is still a native lifetime obligation: retain
+the installed-or-possibly-installed filter set, delete it on the event home,
+and retire copied events before slot reuse. Faulted does not mean never added.
+Only a proved no-installation path skips native deregistration. IOCP association
+cannot be removed from a live handle; after request normalization/drain,
+closing that native handle completes its association retirement.
+
+Event-home ownership of retirement does not authorize blocking close on a task
+worker. Socket adoption/configuration excludes positive linger timeouts for the
+readiness/IOCP route. Potentially blocking file finalization uses the selected
+file provider's execution boundary: Blocking/WindowsOverlapped uses its pool,
+LinuxIoUring uses its dedicated pump. Each handle slot pre-reserves an embedded
+close job/right in handleCapacity backing; no new public blocking-job admission
+is needed at cleanup. Pool workers service public jobs and these bounded close
+jobs fairly. A full public pool cannot reject cleanup, although a stuck running
+job may delay it forever. The event home retains registration until the close
+owner reports actual return and copied-event retirement completes.
+Capture/report close errors under the target's contract; never blindly retry
+close after EINTR. In particular, [Linux close](https://man7.org/linux/man-pages/man2/close.2.html)
+can already have released the descriptor on failure, so retry could close a
+different handle. Other targets need their own qualified close/error table.
 
 One admitted reader and one writer may use a stream simultaneously. Additional
 same-direction operations are rejected before commitment (DirectionBusy,
@@ -575,6 +824,18 @@ Direct Close/Abandon transfers the native handle and registration obligation
 to that retained retirement path; it does not synchronously await the protocol
 or free its backing. Explicit graceful Finish waits for it and reports any
 domain-owned finish errors. The handle value cannot be used after transfer.
+
+Runtime attachment requires exclusive native IO/close authority. Safe aliases
+must share this registration, direction ownership and close protocol; they
+cannot independently attach the same socket/open-file description elsewhere.
+Adoption from foreign code must establish the corresponding treaty, including
+nonblocking/overlapped modes and no concurrent raw IO, closes or mode changes.
+Unverifiable adoption is rejected. In particular, a duplicate POSIX descriptor
+can keep an epoll interest alive after another alias closes: deleting the
+interest and draining its events precede alias release and registration reuse.
+Accept reserves the child registration slot and native candidate ownership
+before posting the accept. Failure/cancellation releases both only after native
+drain; a successful accepted socket retains that slot until normal close.
 
 An epoll/kqueue driver processes a native event batch on one event-home lane.
 Only that lane deregisters and acknowledges retirement. A close command is
@@ -620,8 +881,11 @@ allowed. Each failed retry returns to a real wait
 after consuming its hint. Process EOF only after draining bytes that precede it.
 
 Linux uses nonblocking sockets and EPOLLET; macOS uses EV_CLEAR read/write
-filters. Interest is registered once per direction needed by the handle and
-removed at close. Drivers drain their own notification source and CQ batches,
+filters. Interest is registered once, at association, for **both** directions
+(the full epoll mask, or both kqueue filters with per-change receipts). It is never
+modified afterwards, and it is removed at close. epoll permits only one
+registration per descriptor per instance, so adding a direction later would
+need an `EPOLL_CTL_MOD` that this protocol deliberately does not have. Drivers drain their own notification source and CQ batches,
 then recheck pending work before sleeping. No EPOLLONESHOT/EV_DISPATCH rearm
 protocol runs in parallel. The readiness lifetime and edge-triggered cautions
 follow the [epoll documentation](https://man7.org/linux/man-pages/man7/epoll.7.html).
@@ -635,8 +899,10 @@ buffers/address structures in its request core. Event completion normalizes
 native status into that request, then notifies the task home. Tasks never run
 inside an IOCP handler or C callback.
 
-Completion-notification suppression is disabled: no skip-on-success flag and
-no low-bit hEvent suppression. Issuing and packet rights are armed before the
+Completion-notification suppression is disabled. The runtime never calls
+`SetFileCompletionNotificationModes` with
+`FILE_SKIP_COMPLETION_PORT_ON_SUCCESS`, rejects adopted handles whose mode it
+cannot establish, and uses no low-bit hEvent suppression. Issuing and packet rights are armed before the
 call. Immediate success **still completes through IOCP**. ERROR_IO_PENDING
 also completes there. Only a documented no-packet immediate failure publishes
 locally and retires the unused packet right. A packet may arrive before the
@@ -646,9 +912,29 @@ The native result table is per API, not a guessed universal BOOL rule.
 
 CancelIoEx is request-only, and ERROR_NOT_FOUND does not prove no original
 completion remains. Dequeue errors with a non-null OVERLAPPED are operation
-outcomes; port-level errors are different. GetQueuedCompletionStatusEx returns
-per-entry native status that must be normalized individually, not replaced by
-one ambient GetLastError. Completion packet ownership and cancellation follow
+outcomes; port-level errors are different. GetQueuedCompletionStatusEx
+delivers one entry per packet, and each entry is normalized individually,
+never through one ambient GetLastError. `OVERLAPPED_ENTRY.Internal` is
+reserved. The per-request status is recovered, with fWait=false, from that
+request's own OVERLAPPED and retained original issuing handle:
+- `WSAGetOverlappedResult` for Winsock requests;
+- `GetOverlappedResult` for file and pipe requests.
+
+This matters because the raw status mapping differs for sockets. For example,
+a peer reset can surface as `ERROR_NETNAME_DELETED` rather than
+`WSAECONNRESET`. The per-API result table names its normalization source. AcceptEx normalization
+uses the listener socket that issued it. Capture GetLastError/WSAGetLastError
+immediately at the relevant failure. A dequeued packet whose normalization
+still reports incomplete is an invariant failure, not another completion.
+
+Status and byte count have separate validity. WSAGetOverlappedResult does not
+update lpcbTransfer on FALSE; a preinitialized zero cannot mean "no IO happened".
+Use the packet's documented transfer count where that API/status defines it;
+otherwise the domain error carries unknown progress. Never read undocumented
+Internal fields or infer a valid sockaddr/flags/count from an error code alone.
+The [Winsock result contract](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsagetoverlappedresult)
+and [IOCP batch outputs](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex)
+are distinct evidence for those fields. Completion packet ownership and cancellation follow
 [Microsoft IOCP](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports)
 and [CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex).
 
@@ -656,27 +942,59 @@ and [CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf
 | --- | --- |
 | Stream read | Zero-byte overlapped WSARecv readiness probe, then nonblocking recv; at most one probe per registration |
 | Stream write | Completion WSASend with retained owned/stable backing; partial count is returned |
-| Accept/connect | AcceptEx/ConnectEx completion, address/context setup and accepted socket ownership retained through cancellation |
+| Accept/connect | AcceptEx with receive length zero; ConnectEx; retained address/context setup and accepted socket ownership through cancellation |
 | Datagram receive | Completion WSARecvFrom; buffer, flags, sockaddr and length remain live |
 | Regular file | Explicit WindowsOverlapped provider, submission on provisioned BlockingExecutor, completion on IOCP |
 | Console, redirected stdio, directory/DNS/foreign work | Explicit Blocking provider unless a separately qualified capability is selected |
 
+AcceptEx's zero receive length makes acceptance independent of initial peer
+data. Reserve both address areas (transport maximum plus the documented padding)
+and perform SO_UPDATE_ACCEPT_CONTEXT before exposing the socket. ConnectEx uses
+its required prior bind and SO_UPDATE_CONNECT_CONTEXT on success. Setup errors
+are owned terminal outcomes; they close/dispose candidates through the same
+retirement owner. These steps follow the [AcceptEx contract](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nf-mswsock-acceptex),
+not an inferred generic "accept completed" state.
+
 A zero-byte probe's immediate or completed error is stored and consumed exactly
 once. It is not reconstructed by assuming the next recv reports it. Readiness
-is only an offer; losing a read claim consumes no stream bytes. The probe is
-retained through its actual completion even if its waiter cancels. Zero-length
-datagrams remain valid datagrams, not EOF; WSAEMSGSIZE reports truncation and
-the available prefix according to the chosen datagram result contract. Overlapped
-MSG_PEEK is excluded by [WSARecvFrom's contract](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom).
+is only an offer; losing a read claim consumes no stream bytes.
 
-Overlapped file submission can block despite asynchronous completion. Its
-provider requires configured blocking workers. Reserve both request/operation
+**The probe belongs to the registration's read direction core, not to any
+operation record.** That core owns the probe's OVERLAPPED, its packet right
+and its stored probe error.
+- A read claim waits on the probe as a readiness source. Cancelling the claim
+  unlinks it and makes it terminal without waiting for the probe, so a read
+  on an idle peer can always be cancelled and drained.
+- A later read reuses a still-pending probe, so there is at most one probe
+  per registration.
+- The core pre-reserves issuing, original-packet and control rights before
+  posting each probe. Only after all retire can another probe reuse OVERLAPPED.
+  Close requests cancellation and waits for all three, including a packet
+  received before submit returns. No new probe starts while Closing.
+
+A user stream read with a zero-length destination completes with zero without
+issuing a recv/probe and does not establish EOF. Zero returned by a positive
+length stream recv establishes EOF; a zero-byte probe never does. Empty UDP
+messages remain real datagrams, and receiving into zero capacity may consume
+and truncate a nonempty datagram. WSAEMSGSIZE preserves truncation and the
+documented initialized prefix; it never fabricates original message length or
+peer metadata whose validity is unproved. Overlapped MSG_PEEK is excluded by [WSARecvFrom's contract](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom).
+
+Overlapped file submission can block despite asynchronous completion.
+Microsoft documents synchronous cases for compressed and encrypted files,
+file-extending writes and cache-manager saturation, in
+[KB156932, "Asynchronous disk I/O appears as synchronous"](https://learn.microsoft.com/en-us/troubleshoot/windows/win32/asynchronous-disk-io-synchronous).
+Its provider therefore requires configured blocking workers. Reserve both request/operation
 storage and a submission-job slot before Started; rejection returns the buffer.
 The submission job holds the issuing right until syscall return and cancellation
 handoff, then frees its job slot. The operation retains native rights until
 IOCP terminality. A disabled/full pool is explicit rejection, never inline
-fallback. File flush/close and metadata operations have their own Blocking
-classification; an async-looking name is no exception.
+fallback. Cancellation marks a queued submission job; its queue owner removes
+it or the dequeuing worker observes that mark before handoff. Exactly that owner
+returns backing in T, retires unused rights and frees the submission slot. A
+racing dequeue retains its dispatch right until this settlement; Cancel cannot
+free storage still referenced by the pool queue. File flush/close and metadata operations have their own
+Blocking classification; an async-looking name is no exception.
 
 ## 14. Linux files and io_uring
 
@@ -716,9 +1034,13 @@ already-reserved control right, never increments rights from zero. Original
 CQE publishes the result once; cancel CQE only retires control. Either CQE may
 arrive first. Not-found cancellation still has its own completion obligation.
 
-Acquire/release access to ring head/tail follows the kernel ABI. CQ overflow
-work is actively flushed with GETEVENTS/min_complete=0 and drained before
-sleep; command and CQ lists are rechecked using the same no-lost-wake handshake
+Acquire/release access to ring head/tail follows the kernel ABI. Under the
+ticket bound, CQ overflow cannot occur: B tickets produce at most 2B CQEs and
+the CQ has at least 2B entries. So `IORING_SQ_CQ_OVERFLOW` and a dropped-CQE
+`EBADR` are **invariant checks**, and they are part of the pump's pre-sleep
+predicate. The GETEVENTS/min_complete=0 flush path is still implemented and
+drained before sleep, and it is qualified by fault injection with a test-only
+undersized CQ; command and CQ lists are rechecked using the same no-lost-wake handshake
 as execution lanes. The pump never resumes Buk continuations or runs user
 discharge. A blocked submission may indefinitely delay this file provider and
 host shutdown while execution lanes remain available. NODROP alone is not a
@@ -735,7 +1057,9 @@ may complete partially; cancellation preserves the actual prefix/status. A
 durability flush waits for all earlier relevant write CQEs before submitting
 FSYNC. SQ order by itself is not write-before-flush ordering. Unsupported
 kernel/features/seccomp/operation capabilities fail provider startup or explicit
-admission; no silent fallback to blocking calls on a worker. Kernel version,
+admission when known before commitment. A filesystem/device rejection discovered
+after submission is terminal domain error data with the buffer returned; it is
+not retroactively a start rejection. No silent fallback to blocking calls on a worker. Kernel version,
 filesystem and feature assumptions belong in qualification evidence.
 
 ## 15. macOS and native Thread
@@ -776,11 +1100,46 @@ Each task has one embedded indexed heap node, owned only by its home lane.
 It represents the minimum *unsettled* active deadline source. Sources include
 lexical cancellation deadlines and explicit operation timeout waits. Each
 source has a settled bit in stable frame/task storage. On expiry the worker
-settles due sources and latches cancellation or records DeadlineElapsed before
-resuming; settled sources never rearm. Shield postpones observation, not
+settles due sources and latches lexical cancellation, or marks an explicit
+timeout source due and notifies. A timer does not consume a result, revoke a
+grant or commit DeadlineElapsed. The resumed consumer first checks/claims its
+source under the owning gate; only an unsuccessful attempt may choose timeout.
+Select performs its full ordered scan before choosing timeout. Thus a grant
+already committed wins even if the timer ran first. Settled sources never rearm. Shield postpones observation, not
 settlement. Removing a wait, exiting a lexical scope, or completing a task
 removes its contribution before storage dies. Children capture their inherited
-scope deadline; no timer callback dereferences a scope on another lane.
+task deadline as an immutable value; no timer callback dereferences a scope
+on another lane. Timer expiry and cancellation walks are fixed batches outside
+metadata gates, so deep lexical nesting cannot create an unbounded lock region.
+
+Runtime.WithDeadline installs an explicit lexical cancellation deadline. It
+commits to invoking its one-shot action once, even if already due, as Shield
+does; Direct action runs to completion. It checks time at entry, each real
+suspension boundary and exit. The effective deadline is the earliest of the
+new deadline and inherited deadlines in the same Runtime domain. Shield
+masks observation, not this minimum; newly admitted children inherit the
+deadline value, not their parent's task-local shield mask.
+Expiry requests CancellationReason.DeadlineElapsed, not a DeadlineOutcome.
+If cancellation wins at exit, outcomeDischarge settles the action's returned
+R/E before propagation. Exit removes the timer source but never clears an
+already-latched cancellation. Children/services capture the effective deadline
+at admission; they retain no pointer to the lexical action frame. Shield is
+a task-level observation mask: cooperative cancellation requests latch while any
+Shield action is active, including a nested WithDeadline. Inner explicit Until
+timeouts still return ordinary DeadlineElapsed data. Nested shields preserve
+the first pending reason; only leaving the outermost active mask observes it.
+Neither API promises preemption of a Direct loop. Both have suspends always so the explicit control
+boundary survives specialization of a Direct action; ordinary Direct await
+erasure is unchanged. FrameBudget is a mandatory resource-exhaustion exit:
+Shield cannot make an unavailable frame exist or suppress its drain.
+
+The compiler preserves these entry policies through the single continuation
+ABI: establish Shield's mask before observing cancellation; enter a committed
+root/deadline action before its first cancellable boundary. An unconditional
+caller-side cancellation poll before either entry would defeat these contracts.
+Use authenticated control/cleanup plans and verify them source-free, never
+recognize the public function's spelling. A0 must test an already-cancelled
+caller entering Shield and a committed child cancelled before its first turn.
 
 Timer storage cannot grow with logical retry count. FakeMonotonic drives the
 same heap and settlement rules with explicit time advancement. Tests separately
@@ -789,8 +1148,13 @@ Clock sources and suspend behavior are owned by [Time](temporal.md).
 
 BlockingExecutor has its own queue, threads, storage and capacity. Run accepts
 Direct work and captures both uninvoked Work and result/error discharge. Queued
-cancellation removes an unstarted job and discharges Work; running cancellation
-is request-only and waits for its real return. A completed unobserved public
+cancellation marks an unstarted job; only its queue/dequeue owner removes it
+and transfers Work to the captured legal disposal lane. Running cancellation
+is request-only and waits for its real return. Work, R, E and every provider
+actually moved to a pool worker require Send and retained independent backing
+(or an authenticated scoped loan through drain); NoSend/ThreadLocal captures
+cannot silently cross because a call is Blocking. Invocation and uninvoked-Work
+discharge race through one ownership transition, never both. A completed unobserved public
 job retains capacity until its result is consumed/discharged. Provider submission
 jobs whose completion only transfers to an existing request release their job
 slot after issuing finishes; the native request stays retained separately.
@@ -821,7 +1185,18 @@ dispatch and symbolic frame demand, typed root/nested size/alignment when
 downstream-relevant, callable capture/result crossing, retained loans, discharge,
 operation kind, nonescaping generative domain and containment authority.
 Target layouts are recomputed/verified for the exact target; a publisher's
-host stride is not copied to another ABI. Private queue constants, OS pointers,
+host stride is not copied to another ABI. Body-derived demand/layout belongs
+to the digest-bound executable/async companion: private body edits invalidate
+dependent admission plans, without changing PublicContractHash when the public
+semantic contract is unchanged. An explicit public bound remains a public
+contract. Non-generic source-free native exports also need an authenticated
+async companion; absence rejects rather than guessing a finite demand.
+
+Operation[T], Executor and IoAuthority retain the generative host relation even
+where C is absent from their nominal parameter list. Hiding such a value in an
+aggregate, Result or closure cannot erase its noescape/host-backing obligation.
+Projection and host-exit checking traverse those relations, not just type names.
+Private queue constants, OS pointers,
 temporary borrow IDs and lock layout never become public projection facts.
 Malformed, missing and stale safety-critical facts reject; the source-free
 consumer cannot silently assume a finite demand or a nonblocking submitter.
@@ -861,11 +1236,15 @@ last producer is releasing; Abandon before/after ready and quiescence; foreign
 NoSend discharge rejection; full-generation wrap hints versus retained native
 events; descriptor reuse in a copied event batch; clear/syscall/event/park
 interleavings; signal Set/Reset with delayed waiter and paused last-waiter
-reclamation; root result larger than nested frames; Direct spawned work;
+reclamation; sole ungranted waiter cancel followed by cohort reuse on another
+signal; key retarget of a linked claim/grant record racing source publication;
+Direct Begin while the other direction is Associating, association failure
+with a queued core, and cancel of a queued core; Next with only joinable
+children live; root result larger than nested frames; Direct spawned work;
 retained unjoined roots at full capacity; late Defer racing completion;
 scope fail-fast racing Spawn and slot reuse; shielded expired deadlines; no
 pending timer and a truly idle host; saturated generic blocking pool beside
-io_uring; partial SQ acceptance and CQ overflow recovery; ordered write/flush;
+io_uring; partial SQ acceptance and fault-injected CQ overflow flushing; ordered write/flush;
 zero-byte stream EOF versus zero datagram; error capture before ambient error
 state changes; interrupted native waits and exact native start rollback.
 

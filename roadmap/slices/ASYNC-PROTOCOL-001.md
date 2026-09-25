@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | M (Era 3; compiler owners coordinated for A0/A1/B) |
 | Minimum review tier | C |
-| Depends on | ASYNC-THREAD-FREEZE-001 |
+| Depends on | ASYNC-THREAD-FREEZE-001 (may start as soon as the design lands; it needs no Era-3 production work) |
 | Decisions | AT1; existing SB6/SB8/SB11/SB15 |
 | Profile | advanced-concurrency (add exact target/provider lanes before support claims) |
 | Status | queued; accepted design, implementation not started by the design freeze |
@@ -31,6 +31,22 @@ Apply the machinery section-18 matrix: positive, negative, boundary, race,
 cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
+
+### Follow-up self-review acceptance cases
+
+Model the final single-settlement-gate owner, source/transport queue rights,
+Select detach without source unlink, signal membership withdrawal, unknown IO
+progress, post-CAS home lookup, due-timeout versus committed grant, and bounded
+association batches with partial installation. Add mutations for premature
+queue-right retirement, erased unclaimed FIFO position, reading home before
+the CAS, and treating failed normalization's untouched count as zero.
+Before A1 begins, run capability probes against the exact compiler substrate:
+generic callable execution/capture (EXEC-ERGO-001 and GENERIC-EFFECT-001),
+retained/disjoint source relations (RELATION-SOURCE-001 and the roadmap's
+BORROW-FINISH-001 gate), and private-helper source-free loading
+(CAPSULE-PRIVATE-DISPATCH-001 plus the landed import-once work). Record a
+passing probe or the precise upstream blocker for each fact; no unnamed
+"generic/borrow prerequisite" is an acceptable A0 exit artifact.
 
 ## Std use and adoption list
 

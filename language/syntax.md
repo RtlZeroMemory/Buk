@@ -425,7 +425,7 @@ func RunServer(in storage: Allocator) fails ServerRunError
     ) catch { error => fail .Config(error), };
     return RuntimeHost.Run(
         config,
-        |runtime| await Serve(runtime),
+        |runtime| try await Serve(runtime),
         in: storage,
     ) catch { error => fail .Runtime(error), };
 }

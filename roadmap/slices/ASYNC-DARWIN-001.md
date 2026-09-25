@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | M (Era 3; compiler owners coordinated for A0/A1/B) |
 | Minimum review tier | C |
-| Depends on | ASYNC-WORKERS-001; exact Darwin ABI/link/backend prerequisites |
+| Depends on | ASYNC-WORKERS-001; target-admission milestone below before native runtime work |
 | Decisions | AT1; existing SB6/SB8/SB11/SB15 |
 | Profile | advanced-concurrency (add exact target/provider lanes before support claims) |
 | Status | queued; accepted design, implementation not started by the design freeze |
@@ -25,12 +25,29 @@ with [Runtime](../../std/runtime-async.md), [async execution](../../language/asy
 
 ## Acceptance and tests
 
+First complete the target-admission milestone for each claimed Darwin triple:
+target identity/data layout, SDK and linker discovery, Mach-O executable and
+source-free native linking, exact kevent/pthread/mach-time ABI declarations,
+calling conventions, safe Panic/C-callback boundaries, and native Thread/clock
+smoke tests. Compiler and Sys owners retain those contracts; this slice
+coordinates their changes before implementing its kqueue backend. A missing
+milestone blocks that triple explicitly, not the already-qualified platforms.
+
 Exact target layout and linker/loader; source-free native consumer; partial-read edge, EOF with buffered bytes, stale batch, cancellation close, interrupted wait, clock rounding/suspend, scoped Thread borrow/join and cleanup. Both architectures require their own executed lane and receipt.
 
 Apply the machinery section-18 matrix: positive, negative, boundary, race,
 cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
+
+### Follow-up self-review acceptance cases
+
+Use EV_RECEIPT for both association changes, a receipt slot per change and
+zero timeout. Force first-filter success/second-filter failure, uncertain
+installation, Close during association, and a stale copied readiness event.
+Faulted retirement deletes every installed-or-possibly-installed interest;
+no registration slot is reused before event-home retirement. Exercise native
+alias and returned initialized-buffer/progress contracts.
 
 ## Std use and adoption list
 

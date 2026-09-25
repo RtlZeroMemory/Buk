@@ -325,6 +325,18 @@ export struct IoBuffer
     export func AsMutableSpan(change self): MutableSpan[u8];
     @cleanup export func Unregister(take self);
 }
+// Shared shapes for split-phase starts that consume an IoBuffer. Each provider
+// slice declares its concrete Begin* entries with these; starts that consume no
+// buffer (accept, connect) use `fails OperationStartError` like BeginReceive.
+export union IoStart[R]
+{
+    Started(Operation[IoCompletion[R]]),
+    Rejected { Buffer: IoBuffer, Error: OperationStartError },
+}
+export struct IoCompletion[R] { Buffer: IoBuffer; Result: R; }
+// Some(n) is an exact documented transferred prefix; None means unknown.
+// Byte-count requests use IoCompletion[Result[usize, IoTransferError[E]]].
+export struct IoTransferError[E] { Cause: E; Progress: Option[usize]; }
 
 export opaque Instant
 {
@@ -484,7 +496,8 @@ export struct FakeMonotonic
         scoped func take(Runtime[C], change FakeMonotonicClock[C]): R fails E suspends;
     @generative(C)
     export func Run[C,R,E](config: RuntimeConfig,
-        take body: Body[C,R,E], using bodyDischarge: Discharge[Body[C,R,E]],
+        take body: Body[C,R,E], rootFrames: Option[usize] = .None,
+        using bodyDischarge: Discharge[Body[C,R,E]],
         in storage: Allocator): R fails RuntimeRunError[E] suspends;
 }
 export conform[C] FakeMonotonicClock[C] to MonotonicClock
@@ -663,6 +676,7 @@ export struct Scope[E]
 @must_drop
 export struct Child[T,E]
 {
+    export func Index(self): usize;
     export func Join(take self): ChildOutcome[T,E] suspends;
     @cleanup export func DeferToScope(take self);
 }
@@ -671,8 +685,8 @@ export struct Child[T,E]
 export union BlockingSubmit[R,E]
 {
     Submitted(Operation[Result[R,E]]),
-    Capacity { func take(): R fails E Work },
-    Disabled { func take(): R fails E Work },
+    Capacity { Work: func take(): R fails E },
+    Disabled { Work: func take(): R fails E },
 }
 export view struct BlockingExecutor[C]
 {
@@ -715,13 +729,15 @@ export union RuntimeRunError[E]
 {
     Start(RuntimeStartError),
     Body(E),
+    Cancelled(CancellationReason),
     Capacity(RuntimeCapacityError),
-    Panicked(i32),
+    Panicked(PanicReport),
 }
 export enum RuntimeCapacityError
 {
     FrameSlotsExhausted,
     FrameTooLarge,
+    RootFrameBudget,
 }
 export view struct RuntimeMonotonicClock[C] { }
 export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
@@ -731,6 +747,11 @@ export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
     func After(self, duration: Duration): Deadline[C]
         [uses(MonotonicClockRead)];
 }
+// Executor, IoAuthority and Operation also retain their host's generative
+// backing relation even when C is absent from the nominal type spelling.
+// Shield masks task cancellation observation; WithDeadline requests it.
+// Both invoke their committed action once, including an already-due deadline.
+
 export view struct Runtime[C]
 {
     export func Yield(self) suspends always;
@@ -740,7 +761,10 @@ export view struct Runtime[C]
     export func Workers(self): Executor;
     export func Blocking(self): BlockingExecutor[C];
     export func Shield[R,E](self, func take action(): R fails E suspends,
-        using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends;
+        using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends always;
+    export func WithDeadline[R,E](self, deadline: Deadline[C],
+        func take action(): R fails E suspends,
+        using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends always;
 }
 export type RuntimeHostBody[C,R,E] =
     scoped func take(Runtime[C]): R fails E suspends;
@@ -1102,6 +1126,7 @@ export struct Semaphore[C]
         in storage: Allocator): Semaphore[C] fails SyncError;
     export func Acquire(self): Permit[C] suspends;
     export func AcquireUntil(self, deadline: Deadline[C]): DeadlineOutcome[Permit[C]] suspends;
+    export func BeginAcquire(self): Operation[Permit[C]] fails OperationStartError;
     @cleanup export func Release(take self);
 }
 @move_only
@@ -1116,6 +1141,7 @@ export struct ManualResetSignal[C]
     export func Reset(self);
     export func Wait(self) suspends;
     export func WaitUntil(self, deadline: Deadline[C]): DeadlineOutcome[Unit] suspends;
+    export func BeginWait(self): Operation[Unit] fails OperationStartError;
     @cleanup export func Release(take self);
 }
 

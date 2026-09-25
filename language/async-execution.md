@@ -43,12 +43,18 @@ does not need a union result or multiple scopes. A scope cannot finish with an
 undrained child. Supervisor owns long-lived work through
 ServiceHandle[E]. Detached ownerless work does not exist.
 
-Operation[T] is completion data:
+Operation[T] is completion data. RequireSubmitted is an application helper
+that consumes the unstarted Work on a Capacity or Disabled submission:
 
-    let op: Operation[Result[usize, SocketError]] =
-        socket.BeginReceive(buffer);
+    let op: Operation[Result[Digest, HashError]] =
+        RequireSubmitted(runtime.Blocking().Run(|| HashFile(take path)));
     let completion = await op;
-    let count = try completion;
+    let digest = try completion;
+
+Await yields the Result as data. Only the separate `try` converts it into
+typed failure. A split-phase byte-IO start instead takes its IoBuffer and
+returns it inside `IoCompletion` on every terminal outcome (see
+[runtime machinery](../std/runtime-machinery.md)).
 
 Foreign/domain failure is explicit Result data; an adapter may re-enter typed
 failure with try. `Operation[Result[T,E]]` is permanent public semantics, not a
@@ -111,6 +117,16 @@ distinct from cancellation, typed failure, success, panic, and trap. Runtime loc
 channel, semaphore, signal, and timer cancellation requests retain their loans
 and ownership until terminal drain; no race may lose a lock, message, permit,
 or waiter.
+
+Runtime.WithDeadline is the explicit lexical cancellation boundary; Until
+methods instead produce timeout data. Shield masks task cancellation observation
+while its action is active, including requests from nested WithDeadline, and
+never prevents native terminal drain. Both control boundaries remain suspending
+after Direct action specialization and invoke their committed action once.
+Ordinary Direct call/await erasure remains unchanged. Runtime public semantics
+and its declaration inventory own the exact signatures and outcome policies.
+Host-bound values retain generative backing/nonescape relations through aggregates
+and captures even when their nominal type omits the host parameter.
 
 One-shot foreign completion callbacks use Operation/ExternalCompleter. Their
 buffers, context, and registration loans live until terminal completion or

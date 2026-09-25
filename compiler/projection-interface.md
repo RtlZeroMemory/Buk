@@ -379,12 +379,25 @@ downstream-relevant stable abstract lock partitions/order edges. Public runtime/
 executor configuration constructors, fields, and callable contracts project.
 Async companions also preserve closed/open target sets, symbolic frame-demand
 summaries, typed-root/nested layout requirements, operation kind and retained
-producer/consumer/discharge authority when downstream compilation needs them.
+producer/consumer/discharge authority and authenticated cancellation-entry
+policies when downstream compilation needs them.
 The selected native submit entry uses the existing Blocking fact; there is no
 independent SubmissionEffect axis. Generic/source-free instantiation computes
 the same demand and checks the exact target layout as source-present calls.
-Missing or malformed safety facts reject; they never imply finite demand or
-nonblocking submission. See [runtime machinery](../std/runtime-machinery.md).
+Missing, malformed or stale safety facts reject; they never imply finite demand
+or nonblocking submission. See [runtime machinery](../std/runtime-machinery.md).
+Body-derived frame demand and physical layout are digest-bound executable/async
+companion facts. A private body edit invalidates downstream admission plans
+without changing PublicContractHash if its public semantic contract is unchanged;
+an explicit public bound does participate in that contract. Source-free
+non-generic suspending exports need these companions too. Demand accounts for
+generated suspending/drain adapters in the final specialized graph.
+Scope/Child/event-consumer backing and access partitions use BackedBy,
+RetainedUntil, GenerationBound and AccessSummary relations; no spelling-based
+borrow-checker exemption is permitted. Hidden generative host relations on
+Operation/Executor/IoAuthority survive aggregates and captures even without a
+nominal C parameter. Host-exit noescape checks inspect those relations.
+
 Private lock fields, realized worker identities/scheduling state/topology, OS
 mutex layout, and runtime observations are excluded.
 

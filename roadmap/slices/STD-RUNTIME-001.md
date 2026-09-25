@@ -40,8 +40,8 @@ execution leaves that target unadmitted, not the whole completed vertical hidden
 
 ## Std use and adoption list
 
-Restore BlockingExecutor exports removed by STD-PLATFORM-001 only with actual
-worker behavior. Remove every displaced trusted runtime bridge and old polling,
+ASYNC-WORKERS-001 alone restores the BlockingExecutor export removed by
+STD-PLATFORM-001, with actual worker behavior. Remove every displaced trusted runtime bridge and old polling,
 per-call global-capacity, Select-allocation and silent-discharge route in its
 owning vertical. Update primitive inventory, architecture and capability ledgers
 from executed evidence. Source examples and all library/dogfood callers migrate

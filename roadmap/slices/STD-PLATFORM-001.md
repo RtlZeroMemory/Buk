@@ -34,9 +34,13 @@ protocol.
 - `PathView` and `OsStringView` detach through `ToOwned` conformances;
   delete the static stand-ins and migrate callers, including `dogfood/Rift`.
 - Remove the SB6a placeholders from the exports: `BlockingExecutor` in
-  Std.Runtime, whose `Run` completes work in place. STD-RUNTIME-001 implements
-  it later. Trusted runtime bridges (`Scope.Spawn`, `RuntimeHost.Run`) are not
+  Std.Runtime, whose `Run` completes work in place.
+  [ASYNC-WORKERS-001](ASYNC-WORKERS-001.md) implements it later. Trusted runtime bridges (`Scope.Spawn`, `RuntimeHost.Run`) are not
   placeholders and stay.
+- Qualify the existing native Std.Sync mutex/condition/atomic foundation and
+  native Thread start/join/rollback on supported Windows/Linux targets before
+  ASYNC-WAITABLES-001/ASYNC-WORKERS-001 consume it. Reuse existing evidence
+  where contracts are unchanged; missing behavior is repaired at these owners.
 - D5 sweep and dead-code removal.
 - Declare the Memory dependency in Platform, Sync, Thread and Runtime (SB3).
 

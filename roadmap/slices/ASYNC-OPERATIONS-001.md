@@ -15,7 +15,7 @@ Single-worker event-driven parking, intrusive ready queue, Operation/ExternalCom
 
 ## Scope and owners
 
-Permanent task headers, record LeafLock, pre-reserved producer rights, result/control versus quiescence, legal disposal lane, paved borrowed request core versus movable owned backing.
+Permanent task headers, immutable settlement LeafLock, pre-reserved producer rights, result/control versus quiescence, legal disposal lane, paved borrowed request core versus movable owned backing.
 
 The unique contract is [runtime machinery](../../std/runtime-machinery.md),
 with [Runtime](../../std/runtime-async.md), [async execution](../../language/async-execution.md),
@@ -31,6 +31,15 @@ Apply the machinery section-18 matrix: positive, negative, boundary, race,
 cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
+
+### Follow-up self-review acceptance cases
+
+Use one immutable settlement gate, retaining its source through record
+retirement; never nest source and record gates. Exercise queue pop/cancel/final
+release and callback-before-return with dispatcher rights. An unclaimed owned
+buffer still needs one disposition. Copied old hints may fire after retarget;
+the new consumer must recheck. Reject Operation/Executor/IoAuthority escape in
+results, aggregates and captures despite missing nominal C parameters.
 
 ## Std use and adoption list
 

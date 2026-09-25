@@ -15,7 +15,9 @@ Task/Future/Poll/Pin.
 `RuntimeHost.Run` is the production generative containment boundary. It takes
 explicit RuntimeConfig, bounded task/frame and provider capacity, storage, and a
 nonescaping one-shot callback; owned server state may transfer in, while no
-Runtime[C] or domain-bearing value escapes.
+Runtime[C] or domain-bearing value escapes. Operation, Executor and IoAuthority
+retain this host relation even without C in their nominal type spelling;
+aggregates, closure captures and result/error wrappers do not erase it.
 Executable `Main` must be Direct after specialization. It calls RuntimeHost to
 run genuinely suspending work; process startup never supplies an implicit host,
 frame pool, queue, or storage policy.
@@ -50,8 +52,8 @@ All size, alignment and target-limit arithmetic is checked before startup.
 
 Host startup preallocates backing and creates all threads/drivers transactionally.
 Failure discharges the uninvoked body and rolls back acquired resources.
-RuntimeRunError separates Start(RuntimeStartError), Body(E), cleanup-complete
-Capacity and Panicked. Start distinguishes Allocation, Platform and Unsupported.
+RuntimeRunError separates Start(RuntimeStartError), Body(E), Cancelled(reason),
+cleanup-complete Capacity and Panicked. Start distinguishes Allocation, Platform and Unsupported.
 Trap is fatal. No user body runs on a partially initialized host.
 
 Tasks reserve their whole specialized frame demand before starting, including a
@@ -59,8 +61,12 @@ typed root envelope even for Direct spawned work. Completed unobserved results
 retain one root slot and credit. Cyclic/open dispatch needs SpawnBudgeted or an
 explicit host rootFrames budget. Overrun drains and cancels only that task with
 FrameBudget; bounded tasks cannot exhaust frames in nested calls. Root admission
-or overrun becomes host Capacity. There is no hidden heap or hostwide nested
-capacity failure. [Machinery](runtime-machinery.md#2-bounded-storage-and-admission)
+or overrun becomes host Capacity: `FrameSlotsExhausted` when root admission
+cannot reserve its demand, `FrameTooLarge` when a slot or dynamically
+dispatched frame exceeds frameBytes, and `RootFrameBudget` when a budgeted root
+exceeds rootFrames. Zero, above-host-capacity or below-known-finite-demand
+budgets reject before admission commitment. Spawn/Start return Work; Run
+discharges its taken uninvoked body with bodyDischarge. There is no hidden heap or hostwide nested capacity failure. [Machinery](runtime-machinery.md#2-bounded-storage-and-admission)
 owns the demand/layout and reservation equations.
 
 ```rust
@@ -97,24 +103,55 @@ Success T is discharged on a legal lane, while E/status is retained in the
 scope. Next/TryNext/BeginNext consume events in completion-publication order
 and free their slots. There is no duplicate Observed event for joined children.
 Indices are reusable positions, not permanent task identities. Next returns
-None when no live records remain; it does not close a reusable scope.
+None when no deferred child's event is pending or undelivered. Live joinable
+children do not keep it waiting, because their events exist only after a
+later DeferToScope. It does not close a reusable scope.
 
 Finish closes spawning, drains and returns only still-undelivered events in
 queue order. FailFast closes admission on the first non-completed outcome and
 requests sibling cancellation; CollectAll lets siblings continue. Both retain
 secondary failures. Spawn returns unstarted Work on Capacity (Slots, Frames,
-FrameBytes) or Closed. SpawnBudgeted states the task's depth ceiling.
+FrameBytes) or Closed. SpawnBudgeted states the task's depth ceiling. A
+committed child or service body is always invoked on its home lane, even when
+cancellation arrives before its first turn. Cancellation is observed at its
+first suspension point, so its captures leave through ordinary body cleanup.
+Child.Index reports the child's slot index until Join/DeferToScope, matching
+its deferred event's Index.
 Scope captures Discharge[ScopeEvent[E]] and each child Discharge[T]; no-op
 synthesis is restricted to obligation-free payloads. Scoped captures retain
 ordinary borrowing, crossing and disjointness proofs until drain.
 
+Scope's stable control backing and child observation records have projected
+retained-backing/access relations. A Child does not keep a whole-scope Change
+loan alive and prevent later Spawn/Defer. One active event consumer retains the
+event partition; a second BeginNext fails DirectionBusy. Finish/Abandon requires
+all external Child/event-consumer handles to have been settled or transferred
+first. ScopeOutcome owns the backing of the events it returns through iteration
+and discharge; consuming Scope does not leave a dangling iterator.
+
 Cancellation is structured control, observed at await, and complete only after
-terminal drain. Nested matching-domain deadlines use the earlier value;
-shielding invokes its committed action once, defers observation of outer
-cancellation and disposes its result/error through a captured policy if
-cancellation wins at exit. It does not clear the request; elapsed sources
-settle once even while shielded. DeadlineElapsed is distinct from cancellation, typed
-operation failure, and trap.
+terminal drain. Runtime.WithDeadline(deadline, action) supplies the previously
+implicit lexical deadline boundary. It invokes the committed one-shot action
+once, combines matching-domain deadlines by earliest value, and checks time at
+entry, real suspension boundaries and exit. Expiry requests structured
+CancellationReason.DeadlineElapsed. Children/services capture the effective
+deadline value at admission. Leaving the boundary removes its timer contribution
+but does not clear cancellation that already latched.
+
+Shield invokes its action once and masks task cancellation observation while
+active. Requests still latch, including a WithDeadline nested inside Shield.
+Only the outermost shield exit observes a pending request; explicit Until
+timeouts inside it can still return typed DeadlineElapsed. Both boundaries
+are suspends always, including for a Direct action, but cannot preempt a Direct
+loop. FrameBudget still forces drain; shielding cannot suppress resource
+exhaustion. Their authenticated entry plans prevent a caller-side poll from
+skipping the promised mask/action entry. When cancellation wins at their unmasked exit, the captured
+outcomeDischarge owns R/E before propagation. A host root cancellation returns
+RuntimeRunError.Cancelled after drain (FrameBudget retains its Capacity case).
+DeadlineOutcome.DeadlineElapsed is timeout data, distinct from this control,
+typed failure and trap. Timer expiry marks an Until wait due; its consumer
+checks ready/committed work before choosing timeout, so a timer callback cannot
+revoke an already-granted permit or reverse Select's ordered scan.
 
 Operation/ExternalCompleter provide one-shot split completion. Completion may
 be inline/later. Duplicate completion is misuse; cancellation is request-only;
@@ -142,7 +179,11 @@ contained after cleanup; Trap is fatal. Direct cleanup transfers containment.
 
 Movable IO Operations own their IoBuffer. Start rejection returns that buffer;
 terminal completion returns it with Result/status even after cancellation or
-partial completion. Registered means stable backing, not OS page pinning.
+partial completion. Byte-count requests use IoTransferError[E] with Cause and
+Progress: Some(n) is an exact documented prefix, None means unknown progress.
+Returning a buffer does not promise that a failed write transmitted zero bytes.
+IoBuffer's public extent is initialized memory; only documented receive progress
+identifies fresh data. Registered means stable backing, not OS page pinning.
 Paved suspending IO may borrow registered backing, with a request core embedded
 in its stable callee frame and a retained caller loan through native drain.
 It cannot escape as a movable Operation borrowing a temporary. Conflicting

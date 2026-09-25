@@ -7,7 +7,7 @@
 | Depends on | Claude resolution review and owner delegation |
 | Decisions | AT1 |
 | Profile | docs |
-| Status | accepted design; publication uses reviewed docs receipt |
+| Status | completed design freeze; owner ratified direct publication without further checks/reviewers |
 
 ## Goal
 
@@ -25,11 +25,13 @@ and their migration belong to the specified implementation slices.
 
 ## Acceptance and tests
 
-Truth/link/anchor/diff checks with the docs profile; three independent tier-C
-reviews apply both Buk standards and cover semantics/ownership/projection,
-protocols and OS/native/evidence. Review audit scripts expose gaps but are not
-production evidence. A0's checked-in models, memory litmus and mutation gates
-remain mandatory before dependent production work.
+The earlier review/check history is recorded in the
+[review notes](../async-threading-machinery-review-notes.md). After the final
+coordinator repairs, the owner explicitly instructed direct publication to
+origin/main without running any further checks or reviewers. No new review
+clearance or validation receipt is claimed. This publication instruction does
+not waive A0's checked-in models, memory litmus, mutation gates or the later
+implementation/native evidence requirements.
 
 ## Std use and adoption
 

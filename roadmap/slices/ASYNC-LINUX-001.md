@@ -11,7 +11,7 @@
 
 ## Goal
 
-EPOLLET sockets and independently selected Blocking/io_uring files; one explicit pump thread and ring per selected host.
+EPOLLET sockets and independently selected Blocking/io_uring files; one explicit pump thread and ring per selected host. Uses the shared `IoStart`/`IoCompletion` shapes and the same association protocol (section 12), with no Linux-specific variant.
 
 ## Scope and owners
 
@@ -25,12 +25,23 @@ with [Runtime](../../std/runtime-async.md), [async execution](../../language/asy
 
 ## Acceptance and tests
 
-Partial read then select without new edge; EOF/error/EINTR; reused descriptor copied batch; queued cancel; both CQE orders; partial enter/EINTR/EBUSY; overflow flush; unsupported kernel/seccomp; full command/ticket capacity; stalled pump leaves tasks/timers live; prior writes complete before FSYNC; exact filesystem/provider/native/source-free receipts.
+Partial read then select without new edge; native association races and Faulted association code parity; full epoll mask registered once with no MOD; zero-byte stream EOF versus zero-length datagram and datagram truncation; saturated generic BlockingExecutor beside the io_uring pump; error capture before ambient errno changes; EOF/error/EINTR; reused descriptor copied batch; queued cancel; both CQE orders; partial enter/EINTR/EBUSY; fault-injected CQ overflow flush with the invariant check; unsupported kernel/seccomp; full command/ticket capacity; stalled pump leaves tasks/timers live; prior writes complete before FSYNC; exact filesystem/provider/native/source-free receipts.
 
 Apply the machinery section-18 matrix: positive, negative, boundary, race,
 cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
+
+### Follow-up self-review acceptance cases
+
+Qualify shared-registration native alias rules, descriptor reuse with a
+duplicated open-file description, full-mask ADD, and canceled association with
+queued/dequeued cores. Preserve initialized buffer/progress facts and prove
+submission/command queue rights through every cancellation order. Force
+close EINTR/error and descriptor reuse: never retry an already-retired Linux
+descriptor. Blocking file close remains on its selected provider boundary.
+Distinguish startup/probed unsupported capability from a post-submission
+filesystem rejection: the latter is terminal error data and returns backing.
 
 ## Std use and adoption list
 

@@ -32,6 +32,15 @@ cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
 
+### Follow-up self-review acceptance cases
+
+Test that returning an unclaimed loser preserves FIFO/source membership and
+owned input; retarget can race a copied old hint without a lost wake. Signal
+cohort grants retire membership on observation under the same settlement gate.
+Pause a timer before the ordered scan: committed readiness/grants still win
+according to the documented observation order. Drain/cancellation retains all
+queue/native rights and disposes each input once.
+
 ## Std use and adoption list
 
 Delete Select allocation/AllocationRejected and silent loser discharge routes; migrate all callers. Start/Stop/Finish service APIs must have native ownership evidence before export.

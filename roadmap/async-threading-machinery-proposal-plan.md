@@ -62,7 +62,7 @@ design where they differ.
 | Order | Slice | Deliverable | Hard predecessor |
 | --- | --- | --- | --- |
 | A0 | [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) | Executable transition models, invariant inventory, weak-memory and mutation gates; checked declaration fixtures | This accepted design |
-| A1 | [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) | Typed root envelopes, demand reservation, budget exits, trampoline and `.bki` facts | A0; final source/generic/borrow prerequisites |
+| A1 | [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) | Typed root envelopes, demand reservation, budget exits, trampoline and `.bki` facts | A0; EXEC-ERGO-001, GENERIC-EFFECT-001, RELATION-SOURCE-001, CAPSULE-PRIVATE-DISPATCH-001 and named retained-backing probes |
 | B | [ASYNC-OPERATIONS-001](slices/ASYNC-OPERATIONS-001.md) | Single-worker real parking, operation/producer rights, exit-drain and containment | A1 |
 | C | [ASYNC-SCOPES-001](slices/ASYNC-SCOPES-001.md) | Scheduled heterogeneous children, reusable slots, Next, fail-fast and root observation | B |
 | D | [ASYNC-WAITABLES-001](slices/ASYNC-WAITABLES-001.md) | Mutex/semaphore/signal cohorts, channel claim semantics and timers | C; Std.Sync foundation |
@@ -75,7 +75,10 @@ design where they differ.
 | J | [STD-RUNTIME-001](slices/STD-RUNTIME-001.md) | Cross-layer integration, published evidence and removal of displaced bridges | H2; I for Darwin claims |
 
 F/G/I may proceed independently after E with one writer per slice and coordinated
-shared-owner changes. Each publishes a useful tested vertical; do not accumulate
+shared-owner changes. E owns the portable registration, association and retirement
+core and the `IoStart`/`IoCompletion`/`IoTransferError` types (fake-driver tested); F/G/I supply only
+their native backends. A0 may start as soon as this design lands, because it needs
+no Era-3 production work. Each publishes a useful tested vertical; do not accumulate
 one enormous runtime branch. H needs Windows/Linux parity before server claims.
 Darwin remains unadmitted until its exact native receipts exist; Windows/Linux
 delivery need not wait for unavailable Darwin hardware. A1/B still require
@@ -116,6 +119,19 @@ mutation failures, reviewed memory-order arguments and a table mapping every
 invariant to its later native test. A model which explores ten small cases but
 omits lifetime rights does not clear this gate. No production scheduler or OS
 request implementation proceeds while a confirmed model counterexample remains.
+
+## Follow-up review: required vertical regressions
+
+The [self-review record](async-threading-machinery-review-notes.md#coordinator-self-review-after-claudes-final-pass)
+records the remaining contradictions found and patched after Claude's last pass.
+The normative owners now require one immutable settlement gate per request,
+retained dispatch/queue rights, bounded event-home association, partial native
+installation retirement, documented-or-unknown IO progress, explicit lexical
+deadline control and authenticated scope/host relations. These are requirements
+for A0 and the existing verticals, not a second architecture or new review gate.
+Each affected slice names its regressions. A0's capability probe matrix must
+identify an exact owner and blocker before dependent implementation starts;
+no agent is expected to invent an intrinsic to bridge a missing language fact.
 
 ## Every implementation slice's definition of done
 
@@ -180,8 +196,9 @@ native progress evidence. No speculative framework is needed for these limits.
 
 ## Acceptance versus completion
 
-The design is ready to serve as the common implementation contract after its
-publication reviews. The largest known paper-design gaps have explicit repairs
+The owner ratified the reconciled design as the common implementation contract
+and explicitly authorized publication without further checks or reviewers.
+The largest known paper-design gaps have explicit repairs
 and tests assigned. It is not a proof that no gap will be found. When a model
 or native test supplies a counterexample, fix the owning protocol and update
 its evidence before continuing; do not weaken a verifier, guess a fallback,

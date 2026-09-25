@@ -25,12 +25,20 @@ with [Runtime](../../std/runtime-async.md), [async execution](../../language/asy
 
 ## Acceptance and tests
 
-No inline child invocation; Direct/Suspending T variants; borrowed captures; Join versus late Defer; streamed event slot reuse; secondary failures; Next/Finish no duplication; fail-fast versus Spawn; unjoined root fills pool; Panic/cancel cleanup and source-free parity.
+No inline child invocation; Direct/Suspending T variants; borrowed captures; Join versus late Defer; streamed event slot reuse; secondary failures; Next/Finish no duplication; Next with only joinable children live returns None; a child cancelled before its first turn is still invoked and cleans up its captures; Child.Index equals its deferred event's Index; fail-fast versus Spawn; unjoined root fills pool; Panic/cancel cleanup and source-free parity.
 
 Apply the machinery section-18 matrix: positive, negative, boundary, race,
 cleanup and source-free evidence. Record exact tests/targets and remaining
 limitations. Models require A0 mutation sensitivity; native execution cannot
 be replaced by compilation. Do not advance ledgers from design text.
+
+### Follow-up self-review acceptance cases
+
+Check source/source-free retained Child and event-consumer partitions: live
+Children permit Spawn/Defer, only one Next consumer is admitted, and Finish
+cannot invalidate live handles. ScopeOutcome iteration retains event backing
+after consuming Scope. Event publication order is enqueue order after required
+child disposal, not task-start order or a reordered wall-clock history.
 
 ## Std use and adoption list
 
