@@ -45,7 +45,7 @@ Missing today:
 | How slices are reviewed and landed | [slice review policy](development/slice-review-policy.md), [validation policy](development/validation-policy.md), [agent workflow](development/agent-workflow.md) |
 | Why the order changed on 2026-09-24 | [assessment](roadmap/assessments/buk-critical-analysis-2026-09-24.md) |
 
-## Lanes (parallel, one writer each)
+## Lanes (catalogue; delivered one slice at a time, SQ1)
 
 | Lane | Next slice |
 | --- | --- |

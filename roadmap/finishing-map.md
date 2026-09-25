@@ -14,11 +14,11 @@ updates this page in the same change; a deviation needs only that record.
 
 ## Where Buk stands (25 September 2026)
 
-- Wave 1 landed 13 slices: scalars, multi-file packages, text formatting,
-  generic interface methods, diagnostics, harness flow, the bsum flagship.
-- Wave 2 landed 12 slices plus the owner's rulings: literal patterns, view
-  soundness, capsule dispatch, import-once, standard input, the merge train,
-  the Kernel module split.
+- Wave 1 landed scalars, multi-file packages, text formatting, generic
+  interface methods, diagnostics, the harness flow and the bsum flagship.
+- Wave 2 landed its ten slices plus IMPORT-ONCE-001 and the close-out, then
+  the owner's rulings: literal patterns, view soundness, capsule dispatch,
+  import-once, standard input, the merge train, the Kernel module split.
 - Now: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), eleven borrow and ownership fixes, runs alone.
 - Then the roadmap's Delivery order, one slice at a time, towards the Era 1
   finish line.
@@ -41,8 +41,8 @@ Borrow, ownership, verifiers, internal errors.
 | Where | Slices |
 | --- | --- |
 | Landed | view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
-| Delivery order | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items, three wrong-code bugs, now); [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) (step 3); [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) (step 4) |
-| Era 1 | [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
+| Delivery order | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items, three wrong-code bugs, now); [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) (step 3); [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) (step 4); [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) (step 8, before GENERIC-IFACE-001) |
+| Era 1 | [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
 | Era 2 | explain service with failure sites |
 | Era 4 | advanced borrow precision (`BORROW-FINISH-001`; `BKI-INFERENCE-001` frozen, P4) |
 
@@ -64,7 +64,7 @@ Generic interfaces, opaque results, generators.
 | Where | Slices |
 | --- | --- |
 | Landed | [IFACE-GENERIC-001](slices/IFACE-GENERIC-001.md), [IFACE-GENERIC-002](slices/IFACE-GENERIC-002.md), [CAPSULE-PRIVATE-DISPATCH-001](slices/CAPSULE-PRIVATE-DISPATCH-001.md), [ITER-DESIGN-001](slices/ITER-DESIGN-001.md) |
-| Delivery order | [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md) (step 8) |
+| Delivery order | [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md) (step 8, after its prerequisite UNSAFE-CAPSULE-CALL-001) |
 | Era 1 | [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md), [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md), [DEFAULT-SELF-REPR-001](slices/DEFAULT-SELF-REPR-001.md), [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md), [IFACE-GENERIC-DEFAULT-001](slices/IFACE-GENERIC-DEFAULT-001.md), [GENERIC-EFFECT-001](slices/GENERIC-EFFECT-001.md) |
 | Era 2 | [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) |
 | Era 4 | named opaque types (`CORE-NAMED-OPAQUE-001`); HKT and specialization breadth frozen (P4) |
@@ -99,8 +99,7 @@ Execution, runtime, platforms.
 | Where | Slices |
 | --- | --- |
 | Landed | the async compiler core (stackless state machines, execution inference) and the accepted runtime machinery design (decision AT1) |
-| Era 1 | [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) (A0) is eligible now that the design has landed |
-| Era 3 | [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md), [ASYNC-OPERATIONS-001](slices/ASYNC-OPERATIONS-001.md), [ASYNC-SCOPES-001](slices/ASYNC-SCOPES-001.md), [ASYNC-WAITABLES-001](slices/ASYNC-WAITABLES-001.md), [ASYNC-WORKERS-001](slices/ASYNC-WORKERS-001.md), then [ASYNC-WINDOWS-001](slices/ASYNC-WINDOWS-001.md), [ASYNC-LINUX-001](slices/ASYNC-LINUX-001.md), [ASYNC-DARWIN-001](slices/ASYNC-DARWIN-001.md), then [ASYNC-SELECT-001](slices/ASYNC-SELECT-001.md), [STD-SELECT-N-001](slices/STD-SELECT-N-001.md), [STD-RUNTIME-001](slices/STD-RUNTIME-001.md); [ATOMIC-SUB-001](slices/ATOMIC-SUB-001.md); Beacon dogfood |
+| Era 3 | [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) (A0; eligible early as a recorded slot-in, since the design has landed), then [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md), [ASYNC-OPERATIONS-001](slices/ASYNC-OPERATIONS-001.md), [ASYNC-SCOPES-001](slices/ASYNC-SCOPES-001.md), [ASYNC-WAITABLES-001](slices/ASYNC-WAITABLES-001.md), [ASYNC-WORKERS-001](slices/ASYNC-WORKERS-001.md), then [ASYNC-WINDOWS-001](slices/ASYNC-WINDOWS-001.md), [ASYNC-LINUX-001](slices/ASYNC-LINUX-001.md), [ASYNC-DARWIN-001](slices/ASYNC-DARWIN-001.md), then [ASYNC-SELECT-001](slices/ASYNC-SELECT-001.md), [STD-SELECT-N-001](slices/STD-SELECT-N-001.md), [STD-RUNTIME-001](slices/STD-RUNTIME-001.md); [ATOMIC-SUB-001](slices/ATOMIC-SUB-001.md); Beacon dogfood |
 | Era 4 | parallel iteration |
 
 ### Compiler front end and speed
@@ -109,7 +108,7 @@ Queries, verifiers, caches, artifacts.
 
 | Where | Slices |
 | --- | --- |
-| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.5%), capsule sharing, the in-process memo |
+| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo |
 | Delivery order | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (step 5); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 8) |
 | Era 1 | [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md), [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md), [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md), [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md), [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | Era 2 | source-free distribution (`DIST-001`, parked until before a public preview) |

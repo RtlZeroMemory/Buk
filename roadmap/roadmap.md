@@ -32,7 +32,7 @@ re-enables it.
 | 5 | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 | build speed: bsum about 15 s warm, target under 5 s |
 | 6 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) | value `if`, block arms, fallible `Main`, discard |
 | 7 | [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | small and specified; bsum pain points #15 and #16 |
-| 8 | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md), then [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md), then [STD-COLLECT-001](slices/STD-COLLECT-001.md) | structure before growth (three slices in sequence) |
+| 8 | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md), then [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md), then [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md), then [STD-COLLECT-001](slices/STD-COLLECT-001.md) | structure before growth (four slices in sequence; UNSAFE-CAPSULE-CALL-001 is a spec prerequisite of GENERIC-IFACE-001) |
 | then | the Era 1 finish line of the finishing map: [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md), [TRY-MARKER-001](slices/TRY-MARKER-001.md), [FLOAT-001](slices/FLOAT-001.md), [PARSE-001](slices/PARSE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md), [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md), [TEST-001](slices/TEST-001.md), [INTERP-001](slices/INTERP-001.md), [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) | what the flagship's exit criterion names |
 
 Rules:
@@ -44,6 +44,9 @@ Rules:
   inserting a newly found correctness bug (it goes before feature work, P1).
   The slice that deviates, or a docs-only slice, edits this table and the
   finishing map with a one-line reason. Nothing else changes.
+- Each step first pulls in its specs' unmet "Depends on" items (for example
+  PARSE-001 needs IMPORTED-STATIC-MEMBER-001 and TEST-001 needs
+  TEXT-DEBUG-001); pulling one in is recorded like any other deviation.
 - The first real merge train waits until parallel slices exist again.
 - `truth` still checks that the CONTEXT lane table and `nextGoal` name each
   lane's first slice; this table decides which of them runs next.
@@ -117,8 +120,8 @@ found, they are the items of
 The owner's async machinery design (decision AT1, the ASYNC-* specs in lane M,
 Era 3) landed separately and does not change any lane head.
 
-Next wave: MEMORY-SAFETY-001 runs first and alone (owner direction, 25 September
-2026); the other lanes start after it lands. The close-out audit is
+Next: MEMORY-SAFETY-001 runs first and alone (owner direction, 25 September
+2026); delivery then follows the Delivery order above (SQ1). The close-out audit is
 [WAVE2-CLOSE-001](slices/WAVE2-CLOSE-001.md).
 
 ### Owner rulings on the wave-2 decision list (25 September 2026)
@@ -156,8 +159,9 @@ next wave (OD9, amendment 11):
 
 ### Lanes
 
-Lanes run in parallel with one writer each; `origin/main` is the only
-integration point. See [slices/README.md](slices/README.md#lanes) for path
+Lanes are the catalogue of queued work and its path ownership; since SQ1
+they are delivered one slice at a time by the Delivery order above, and
+`origin/main` stays the only integration point. See [slices/README.md](slices/README.md#lanes) for path
 ownership and the slice lifecycle.
 
 | Lane | Order (each item is one slice spec) |
@@ -210,7 +214,7 @@ the affected specs together.
 ### Eras
 
 - **Era 1 (about 6 weeks): ordinary programs.** Lanes L1, L2, S and F as above,
-  with C, G, H and M in parallel (lane G's OPAQUE-RESULT-001 is on the Era 1
+  with C, G, H and M alongside (lane G's OPAQUE-RESULT-001 is on the Era 1
   critical path through ITER-ADAPT-001). The Std architecture and de-shimming
   program (decisions SB1–SB15) runs through lanes S, M and G. Exit criterion: the flagship (at least
   5K lines, multi-file) reads files, parses numbers including floats, groups
