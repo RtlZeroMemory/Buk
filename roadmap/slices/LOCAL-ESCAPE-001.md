@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (wrong code, P1) |
 
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 3); lands only as part of it.
+
 ## Goal
 
 A function whose result borrows one of its own locals (or a temporary it

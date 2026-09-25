@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (builtin identity, projection identity, binder dispatch) |
-| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (lane order) |
+| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed); GENERIC-IFACE-001 (lane order) |
 | Unblocks | STRING-001, ITER-TERMINAL-001 (`Span.Sort`, `BinarySearch` as Kernel source), DECL-CONTAINERS-001, UNICODE-001 |
 | Decisions | SB1, SB11, SB13, P5 |
 | Profile | stdlib-core |

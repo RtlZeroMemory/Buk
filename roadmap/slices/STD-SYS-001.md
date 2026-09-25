@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | M |
 | Minimum review tier | C (`lib/Std.Sys.*`, raw FFI authority) |
-| Depends on | MODULES-002 (module attributes and `extern` declarations in multi-module packages; cross-lane, see the roadmap table) |
+| Depends on | MODULES-002 (landed; module attributes and `extern` declarations in multi-module packages; cross-lane, see the roadmap table) |
 | Unblocks | STD-PLATFORM-001, SYSTEM-ALLOC-001, LINUX-LANE-001 Std coverage |
 | Decisions | SB3, SB4, SB6, SB7, MD2 |
 | Profile | stdlib-core |
@@ -42,6 +42,15 @@ single-module packages (M7), so the base packages become possible.
 - Sys packages depend only on Kernel and the Sys ABI base (SB3); owned data
   belongs in the Platform tier.
 - Migrate every first-party consumer in the same slice (SB7).
+- Unify the extern signatures that differ across today's Sys packages. For
+  example, `ReadFile` takes `handle: NullableMutPtr[C.Void]` in
+  `Std.Sys.Console` but `handle: i64` in `Std.Sys.Files`, and POSIX `read`
+  returns `C.SSize` in Console but `i64` in Files. This is safe today, because
+  each package lowers to its own LLVM module and the types are ABI-equal on
+  x64. Declarations that met in one module would be rejected (ABI011), and
+  after FFI-SYMBOL-LINK-001 SEM372 compares them across packages. STDIN-001's
+  review deferred this here. The one-declaration rule of the ABI base removes
+  it.
 
 ## Out of scope
 

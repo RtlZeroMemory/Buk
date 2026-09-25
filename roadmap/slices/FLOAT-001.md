@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L2 |
 | Minimum review tier | C |
-| Depends on | SCALAR-001 |
+| Depends on | SCALAR-001 (landed) |
 | Unblocks | PARSE-001 (float parse/format), JSON numbers, temporal durations, the data-processing product focus |
 | Decisions | P2 |
 | Profile | stdlib-core |

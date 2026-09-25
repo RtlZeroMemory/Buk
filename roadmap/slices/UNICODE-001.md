@@ -5,7 +5,7 @@
 | Lane | S |
 | Minimum review tier | B |
 | Depends on | DECL-VIEWS-001 (StringView methods in Kernel; cross-lane, see the roadmap table); STRING-001; follows PARSE-001 in lane S |
-| Unblocks | JSON string parsing, byte input decoding, Unicode-aware trimming and case folding |
+| Unblocks | NATIVE-TEXT-001 (`StringView.FromBytes` admission; cross-lane, see the roadmap table), JSON string parsing, byte input decoding, Unicode-aware trimming and case folding |
 | Decisions | SB1, P5 |
 | Profile | stdlib-core |
 | Status | queued |

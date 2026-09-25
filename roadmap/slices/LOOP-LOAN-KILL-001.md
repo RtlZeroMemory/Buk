@@ -5,10 +5,12 @@
 | Lane | C |
 | Minimum review tier | C (borrow solver soundness) |
 | Depends on | none |
-| Unblocks | LENT-TEMPORARY-001 (in lane C: a lent temporary is sound only once loop loans are); any loop that keeps a view of a per-iteration local |
+| Unblocks | LENT-TEMPORARY-001 (MEMORY-SAFETY-001 M4: a lent temporary is sound only once loop loans are); any loop that keeps a view of a per-iteration local |
 | Decisions | P1 (wrong code first), VS4 |
 | Profile | stdlib-core |
 | Status | queued (wrong code, P1) |
+
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 1); lands only as part of it.
 
 ## Goal
 

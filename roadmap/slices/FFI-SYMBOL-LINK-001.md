@@ -54,6 +54,16 @@ reachable in more places, because any module may now declare externs.
   module's file; `@link(<declared key>)` still builds.
 - `verify-ffi-treaties` verifies a treaty for an extern declared in a
   non-primary module (the MODULES-002 treaty path has no dedicated test yet).
+- When a C export sorts first in a symbol group, two later externs with
+  different `@link` keys are still compared on native key and rejected with
+  SEM372 "native key". Today the SEM372 loop in `Binding.fs` compares every
+  declaration with the first one only, and it checks native keys only when
+  that first declaration is an extern. Compare native keys against the first
+  extern of the group. This was a MODULES-002 reviewer's last minor finding.
+  Its impact is low, because the symbol is defined locally and both externs
+  bind to that definition. Regression: an export in `a.buk`, then
+  `@link(system)` and `@link(other)` externs of the same symbol in `b.buk` and
+  `c.buk`, with both native keys declared in the manifest.
 
 ## Documents and ledgers to update
 

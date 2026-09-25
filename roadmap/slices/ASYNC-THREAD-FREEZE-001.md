@@ -7,7 +7,7 @@
 | Depends on | Claude resolution review and owner delegation |
 | Decisions | AT1 |
 | Profile | docs |
-| Status | completed design freeze; owner ratified direct publication without further checks/reviewers |
+| Status | landed (completed design freeze; owner ratified direct publication without further checks/reviewers) |
 
 ## Goal
 

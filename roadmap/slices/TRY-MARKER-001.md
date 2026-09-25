@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C |
-| Depends on | SYNTAX-ERGO-001 (lane order); the diagnostics slices (DIAG-002, DIAG-003) are helpful, not required (roadmap table) |
+| Depends on | SYNTAX-ERGO-001 (lane order); the diagnostics slices (DIAG-002 landed, DIAG-003) are helpful, not required (roadmap table) |
 | Unblocks | readable failure paths; failure-site tooling becomes optional polish |
 | Decisions | D1 |
 | Profile | stdlib-core |

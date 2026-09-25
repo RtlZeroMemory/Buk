@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S (with a small compiler part) |
 | Minimum review tier | C (attribute vocabulary change) |
-| Depends on | TEXT-001 (messages), TEXT-DEBUG-001 (`Debug` for failure values; lane order) |
+| Depends on | TEXT-001 (landed; messages), TEXT-DEBUG-001 (`Debug` for failure values; lane order) |
 | Unblocks | tests written in Buk for Std and the flagship; less F# test scaffolding |
 | Decisions | P2, P5 |
 | Profile | stdlib-core |

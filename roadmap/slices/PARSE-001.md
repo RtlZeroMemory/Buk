@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001; SCALAR-PATTERN-001 for byte and Rune literal patterns; IMPORTED-STATIC-MEMBER-001 (`<int>.Parse` is a static member reached across packages); CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15); FLOAT-001 for the float half (split as PARSE-002 if FLOAT-001 is late). The cross-lane items are in the roadmap table. |
+| Depends on | TEXT-001 (landed); SCALAR-PATTERN-001 (landed) for byte and Rune literal patterns; IMPORTED-STATIC-MEMBER-001 (`<int>.Parse` is a static member reached across packages); CAPSULE-PRIVATE-DISPATCH-001 and IMPORT-ONCE-001 (landed) (capacity rule, SB15); FLOAT-001 for the float half (split into a follow-up spec if FLOAT-001 is late). The cross-lane items are in the roadmap table. |
 | Unblocks | argument/config parsing, JSON numbers, FLAGSHIP-001 input handling |
 | Decisions | P2, P5, SB15 |
 | Profile | stdlib-core |

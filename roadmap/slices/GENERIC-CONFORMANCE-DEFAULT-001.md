@@ -47,6 +47,21 @@ has no end-to-end evidence for generic conformances, whose rows have
   non-concrete owner.
 - Fix it at its owner, with no special case for defaults.
 
+## Out of scope
+
+This slice does not duplicate the other default-method specs of lane G. Each
+has a different defect and a different owner:
+- [DEFAULT-WITNESS-IDENTITY-001](DEFAULT-WITNESS-IDENTITY-001.md): the
+  projected identity of a default witness (BKI217 between dependencies);
+- [DEFAULT-SELF-REPR-001](DEFAULT-SELF-REPR-001.md): one representation of
+  `Self` projections inside default bodies (SEM019);
+- [IFACE-GENERIC-DEFAULT-001](IFACE-GENERIC-DEFAULT-001.md): defaults of
+  method-generic slots, overrides and effect facts (SEM380, the HIR effect
+  crash).
+
+This slice covers only the instantiation of an inherited default for a generic
+conformance (MIR015).
+
 ## Acceptance
 
 - The program above exits 42.

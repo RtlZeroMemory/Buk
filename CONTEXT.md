@@ -20,7 +20,9 @@ Its core semantics:
 - one Iterator protocol.
 
 The semantic core is mature. The ordinary-program surface is not. Packages are
-multi-module (every `.buk` file under `package.root` is a module). Missing today:
+multi-module (every `.buk` file under `package.root` is a module). Literal
+patterns of every integer width and Rune, and standard input, landed in wave 2.
+Missing today:
 - pattern alternatives `a | b` (PATTERN-ALTERNATIVE-001);
 - text constants (TEXT-CONST-001) and `Result` in the prelude
   (PRELUDE-RESULT-001), both ratified on 25 September 2026;
@@ -51,7 +53,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | L2: types and data | [MATCH-LITERAL-JOIN-001](roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [LOOP-LOAN-KILL-001](roadmap/slices/LOOP-LOAN-KILL-001.md) |
+| C: compiler core | [MEMORY-SAFETY-001](roadmap/slices/MEMORY-SAFETY-001.md): runs first and alone in the next wave (MS1) |
 | G: generics and iterator foundation | [GENERIC-CATCH-ARGUMENT-001](roadmap/slices/GENERIC-CATCH-ARGUMENT-001.md) |
 | H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
@@ -98,6 +100,8 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   with one full S3 on the combined tree; a red S3 moves neither main nor the queue (apart from members already ejected). Slices that
   touch `tools/`, the profiles, the validation policy, the code standards or shared
   build definitions land solo ([merge train](development/validation-policy.md#merge-train)).
+  The train exists but has not yet run on real slices; `land -Rebase` stays the
+  default.
 
 - Review tiers (the harness computes the floor from changed paths):
   - A: docs, tests, roadmap; one reviewer.
@@ -135,14 +139,17 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
     `tests/` itself (SB7).
   - A Std stand-in for an unimplemented feature goes on that feature slice's
     adoption list, never in a TODO comment (SB8).
-  - Generic Std code is a thin shell over non-generic cores (SB15). Std slices
-    that add generic code wait for the capacity rule in the roadmap.
+  - Generic Std code is a thin shell over non-generic cores (SB15). The capacity
+    rule no longer gates Std slices that add generic code (both halves landed).
 - **Truth.** Capability `state` changes need passing evidence tests. Designed is
   not implemented. Never claim what did not run.
 - **Tests.**
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
   - The full suite takes about 8 min. Run it at S3, not in the inner loop.
+  - Every new F# test file needs a `development/test-affinity.json` rule. Run
+    `harness-test` before `validate`, because a `stdlib-core` S3 does not run
+    the harness self-test that checks this (until HARNESS-GRANTS-001 lands).
 - **Native builds of Std-dependent programs need an authority grant.** Tests grant
   automatically. `pwsh ./tools/buk.ps1 grants` issues the Std grants a checkout
   needs (the numeric-policy step of `validate` fails without them), and

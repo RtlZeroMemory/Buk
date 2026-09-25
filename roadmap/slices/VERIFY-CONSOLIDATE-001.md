@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | DIAG-002 (classification of user versus internal MIR failures) |
-| Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001 |
+| Depends on | DIAG-002 (landed; classification of user versus internal MIR failures) |
+| Unblocks | cheaper feature slices, faster compiles, HIR-COLLAPSE-001, QUERY-DRIVER-001 |
 | Decisions | P2 |
 | Profile | stdlib-core |
 | Status | queued |

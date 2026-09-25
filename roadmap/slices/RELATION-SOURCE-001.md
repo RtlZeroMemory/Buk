@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow relations, projection) |
-| Depends on | VIEW-SELF-COPY-001 (receiver relations are sound first) |
+| Depends on | VIEW-SELF-COPY-001 (landed; receiver relations are sound first); MEMORY-SAFETY-001 (lane order) |
 | Unblocks | MIGRATE-HEAP-001, MIGRATE-HEAP-002 (Std containers state the same facts as today's builtins) |
 | Decisions | SB11, P5 |
 | Profile | stdlib-core |

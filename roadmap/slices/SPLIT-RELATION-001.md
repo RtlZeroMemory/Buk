@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (correctness first, P1) |
 
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 7); lands only as part of it.
+
 ## Goal
 
 A function may return one half of a `MutableSpan.SplitAtMut` result. The

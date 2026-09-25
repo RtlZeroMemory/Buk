@@ -4,11 +4,13 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (MIR lowering, borrow soundness, Copy sequencing semantics) |
-| Depends on | none across lanes (follows LOCAL-ESCAPE-001 in lane C) |
+| Depends on | none across lanes (MEMORY-SAFETY-001 M3, after LOCAL-ESCAPE-001 in M2) |
 | Unblocks | receiver methods with arguments that return a view of `self` (`buffer.TailFrom(skip)`) when the view is forwarded out of the calling function |
-| Decisions | P1 (wrong code first), VS1, VS5 |
+| Decisions | P1 (wrong code first), VS1, VS5, MS2 |
 | Profile | stdlib-core |
 | Status | queued (wrong code, P1) |
+
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 4); lands only as part of it.
 
 ## Goal
 
@@ -71,15 +73,21 @@ of another place, forwarded. The lent argument last, or alone, already works.
 
 ## Scope
 
-- Design gate: the sequencing owner does not know the callee's passing plan
-  (it is decided from relation facts after lowering). Options: (a) a Look
-  argument whose type can back a view is never snapshotted, and a later
-  argument that writes its place becomes a borrow conflict (a user diagnostic),
-  so Copy Look of an aggregate is a loan during argument evaluation; (b) the
-  snapshot decision moves after relation inference and consults the plan.
-  Recommended: (a), the uniform semantic rule that VS5 already applies to a
-  direct `change` of the lent place; it is a semantic change to Copy
-  sequencing, so it goes to the coordinator first.
+- Design gate, decided by MS2 (25 September 2026). The sequencing owner did
+  not know the callee's passing plan, which is decided from relation facts
+  after lowering. The options were (a) a lent Look argument is never
+  snapshotted, and a later argument that writes its place is a borrow
+  conflict, so a lent Copy aggregate passed as Look counts as a loan during
+  argument evaluation; or (b) the snapshot decision moves after relation
+  inference and consults the plan. The VIEW-SELF-COPY-001 writer recommended
+  (a), the uniform rule that VS5 already applies to a direct `change` of the
+  lent place. MS2 decides it: a Look argument that the callee's relation facts
+  name as a borrow or backing source (a lent argument, VS1) is a loan from the
+  point where it is evaluated. A later argument of the same call that changes
+  or moves any part of that place is rejected with the SEM125 family, and no
+  snapshot copy ever backs a returned view. Copy Look arguments that are not
+  lent keep today's snapshot sequencing. `buffer.TailFrom(2)` is therefore
+  sound, because `2` does not touch `buffer`.
 - Fix the owner, not the call sites; the regression is the first test and must
   fail before the fix.
 
@@ -91,9 +99,10 @@ returning a view of a local (LOCAL-ESCAPE-001).
 ## Acceptance
 
 - The regression and its neighbours exit 42.
-- A later argument that writes the lent place (a nested call taking it as
-  `change`) is rejected with a user diagnostic when the result borrows the lent
-  argument, and keeps Copy sequencing when it does not.
+- A later argument that changes or moves any part of the lent place (a nested
+  call taking it as `change`, or a `take`) is rejected with the SEM125 family
+  when the result borrows the lent argument (MS2), and keeps Copy sequencing
+  when it does not.
 - No existing corpus, native or dogfood test changes behaviour.
 
 ## Tests

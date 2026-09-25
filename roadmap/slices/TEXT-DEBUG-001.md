@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S |
 | Minimum review tier | B |
-| Depends on | TEXT-001; STD-KERNEL-001 (lane order) |
+| Depends on | TEXT-001 (landed); STD-KERNEL-001 (landed) |
 | Unblocks | TEST-001 failure messages that show values unambiguously, DERIVE-001 `Debug` derive |
 | Decisions | P2, P5; the escaping policy is decided in this slice's design gate |
 | Profile | stdlib-core |

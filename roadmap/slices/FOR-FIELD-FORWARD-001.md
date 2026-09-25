@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued (correctness first, P1) |
 
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 6); lands only as part of it.
+
 ## Goal
 
 `total = Combine(total, row.Counts);` inside `for row in rows` (a `Span` of a

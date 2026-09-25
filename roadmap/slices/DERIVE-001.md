@@ -5,7 +5,7 @@
 | Lane | L2 |
 | Minimum review tier | C |
 | Depends on | none |
-| Unblocks | HASH-001, HASHMAP-001 keys, error-union ergonomics, DERIVE-002 (`Clone`, `Format`) |
+| Unblocks | HASH-001, HASHMAP-001 keys, error-union ergonomics, a later derive slice for `Clone` and `Format` (not yet filed) |
 | Decisions | D4 |
 | Profile | stdlib-core |
 | Status | queued |
@@ -52,8 +52,8 @@ already cemented in `language/source-ergonomics.md` §7 and
 
 ## Out of scope
 
-`Clone` (waits for the CLONE-BACKING rule), `Format`/`Debug` (after TEXT-001, as
-DERIVE-002), and user-defined derives (Meta).
+`Clone` (waits for the CLONE-BACKING rule), `Format`/`Debug` (after TEXT-001, in a
+later derive slice that is not yet filed), and user-defined derives (Meta).
 
 ## Design notes and known code sites
 

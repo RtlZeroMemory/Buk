@@ -4,11 +4,13 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow solver, MIR lowering) |
-| Depends on | LOOP-LOAN-KILL-001 (in lane C: a lent temporary is sound only once loop loans are) |
+| Depends on | LOOP-LOAN-KILL-001 (MEMORY-SAFETY-001 M1, earlier in the same slice: a lent temporary is sound only once loop loans are) |
 | Unblocks | the natural `let view = Make().View();` shape for non-Copy values; callable arguments written as function names |
 | Decisions | P1 (correctness bugs first), DG1, VS1, VS3, VS4, VS5 |
 | Profile | stdlib-core |
 | Status | queued (correctness first, P1) |
+
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 5); lands only as part of it.
 
 ## Goal
 

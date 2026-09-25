@@ -50,6 +50,43 @@ DIAG-003 carry the remaining diagnostics work.
 
 The exact delivered scope is recorded in the reconciliation commit messages.
 
+### Landed in wave 2 (25 September 2026)
+
+Ten wave slices landed on `origin/main`:
+- HARNESS-DOCS-001 `c9d14b0`
+- WAVE2-DECISIONS-001 `a36f673`
+- SCALAR-PATTERN-001 `2e66c93`
+- IMPORT-ONCE-001 `260fe06`
+- STDIN-001 `fa35894`
+- HARNESS-TRAIN-001 `2382179`
+- VIEW-SELF-COPY-001 `742d44c`
+- MODULES-002 (part A) `0563305`
+- CAPSULE-PRIVATE-DISPATCH-001 `6e0ccb5`
+- STD-KERNEL-001 `93049ae`
+
+W4 splits and the specs that now own the remainder:
+- MODULES-002 → [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md);
+- VIEW-SELF-COPY-001 → [SEQUENCED-LEND-001](slices/SEQUENCED-LEND-001.md);
+- HARNESS-TRAIN-001 → [HARNESS-TRAIN-002](slices/HARNESS-TRAIN-002.md);
+- STD-KERNEL-001's SB2 part → [STD-COLLECT-001](slices/STD-COLLECT-001.md) and
+  [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md);
+- COMPILER-CACHE-001 → IMPORT-ONCE-001 (landed) and
+  [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (the persistent
+  cache);
+- CAPSULE-PRIVATE-DISPATCH-001's CP3 → [BKI-ENCODING-001](slices/BKI-ENCODING-001.md).
+
+The wave found three wrong-code defects: LOOP-LOAN-KILL-001, LOCAL-ESCAPE-001
+and SEQUENCED-LEND-001. Together with the other borrow and ownership defects it
+found, they are the items of
+[MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (decision MS1).
+
+The owner's async machinery design (decision AT1, the ASYNC-* specs in lane M,
+Era 3) landed separately and does not change any lane head.
+
+Next wave: MEMORY-SAFETY-001 runs first and alone (owner direction, 25 September
+2026); the other lanes start after it lands. The close-out audit is
+[WAVE2-CLOSE-001](slices/WAVE2-CLOSE-001.md).
+
 ### Lanes
 
 Lanes run in parallel with one writer each; `origin/main` is the only
@@ -62,7 +99,7 @@ ownership and the slice lifecycle.
 | **L2: types and data** | [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md) → [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) → [PATTERN-ALTERNATIVE-001](slices/PATTERN-ALTERNATIVE-001.md) → [DERIVE-001](slices/DERIVE-001.md) → [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) → [FLOAT-001](slices/FLOAT-001.md) → [INTERP-001](slices/INTERP-001.md) → [ABI-INTEXT-001](slices/ABI-INTEXT-001.md) (SCALAR-001 and SCALAR-PATTERN-001 landed) |
 | **S: standard library in Buk** | [TEXT-DEBUG-001](slices/TEXT-DEBUG-001.md) → [STD-COLLECT-001](slices/STD-COLLECT-001.md) → [STRING-001](slices/STRING-001.md) → [TEST-001](slices/TEST-001.md) → [ITER-TERMINAL-001](slices/ITER-TERMINAL-001.md) → [PARSE-001](slices/PARSE-001.md) → [UNICODE-001](slices/UNICODE-001.md) → [BYTES-001](slices/BYTES-001.md) → [ITER-ADAPT-001](slices/ITER-ADAPT-001.md) → [HASH-001](slices/HASH-001.md) → [RAWSTORAGE-001](slices/RAWSTORAGE-001.md) → [HASHMAP-001](slices/HASHMAP-001.md) → [ARENA-001](slices/ARENA-001.md) → [MIGRATE-HEAP-001](slices/MIGRATE-HEAP-001.md) → [MIGRATE-HEAP-002](slices/MIGRATE-HEAP-002.md) → [QUEUE-001](slices/QUEUE-001.md) → [CELL-001](slices/CELL-001.md) (TEXT-001, STD-ARCH-001 and STD-KERNEL-001 landed) |
 | **M: Std system layer** | [FILE-ERROR-KIND-001](slices/FILE-ERROR-KIND-001.md) → [STD-SYS-001](slices/STD-SYS-001.md) → [STD-PLATFORM-001](slices/STD-PLATFORM-001.md) → [NATIVE-TEXT-001](slices/NATIVE-TEXT-001.md) → [SYSTEM-ALLOC-001](slices/SYSTEM-ALLOC-001.md); then [STD-TIME-001](slices/STD-TIME-001.md) (Era 2), then the Era-3 async sequence [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) → [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) → [ASYNC-OPERATIONS-001](slices/ASYNC-OPERATIONS-001.md) → [ASYNC-SCOPES-001](slices/ASYNC-SCOPES-001.md) → [ASYNC-WAITABLES-001](slices/ASYNC-WAITABLES-001.md) → [ASYNC-WORKERS-001](slices/ASYNC-WORKERS-001.md) → {[ASYNC-WINDOWS-001](slices/ASYNC-WINDOWS-001.md), [ASYNC-LINUX-001](slices/ASYNC-LINUX-001.md), [ASYNC-DARWIN-001](slices/ASYNC-DARWIN-001.md)} → [ASYNC-SELECT-001](slices/ASYNC-SELECT-001.md) → [STD-SELECT-N-001](slices/STD-SELECT-N-001.md) → [STD-RUNTIME-001](slices/STD-RUNTIME-001.md) (A0 may start once the design lands) (STDIN-001 landed) |
-| **C: compiler core** | [LOOP-LOAN-KILL-001](slices/LOOP-LOAN-KILL-001.md) → [LOCAL-ESCAPE-001](slices/LOCAL-ESCAPE-001.md) → [SEQUENCED-LEND-001](slices/SEQUENCED-LEND-001.md) → [FOR-FIELD-FORWARD-001](slices/FOR-FIELD-FORWARD-001.md) → [LENT-TEMPORARY-001](slices/LENT-TEMPORARY-001.md) → [SPLIT-RELATION-001](slices/SPLIT-RELATION-001.md) → [LOOP-CATCH-LOAN-001](slices/LOOP-CATCH-LOAN-001.md) → [OWNER-REPLACE-001](slices/OWNER-REPLACE-001.md) → [VIEW-WRITE-001](slices/VIEW-WRITE-001.md) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md) → [DIAG-003](slices/DIAG-003.md) → [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md) → [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md) → [RELATION-SOURCE-001](slices/RELATION-SOURCE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md); then [DEBUG-INFO-001](slices/DEBUG-INFO-001.md) in Era 2 (DIAG-002, CONFORM-DIAG-001 and [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md), COMPILER-CACHE-001's former part 1, and [VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md) landed) |
+| **C: compiler core** | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (umbrella of ten borrow and ownership items listed in its spec; runs first and alone in the next wave, MS1) → [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) → [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md) → [DIAG-003](slices/DIAG-003.md) → [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md) → [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md) → [RELATION-SOURCE-001](slices/RELATION-SOURCE-001.md) → [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md) → [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md) → [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md) → [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md) → [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md); then [DEBUG-INFO-001](slices/DEBUG-INFO-001.md) in Era 2 (DIAG-002, CONFORM-DIAG-001 and [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md), COMPILER-CACHE-001's former part 1, and [VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md) landed) |
 | **G: generics and iterator foundation** | [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md) → [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) → [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) → [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) → [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md) → [DECL-VIEWS-001](slices/DECL-VIEWS-001.md) → [IMPORTED-STATIC-MEMBER-001](slices/IMPORTED-STATIC-MEMBER-001.md) → [DEFAULT-WITNESS-IDENTITY-001](slices/DEFAULT-WITNESS-IDENTITY-001.md) → [DECL-CONTAINERS-001](slices/DECL-CONTAINERS-001.md) → [ALLOC-PROTOCOL-001](slices/ALLOC-PROTOCOL-001.md) → [DEFAULT-SELF-REPR-001](slices/DEFAULT-SELF-REPR-001.md) → [OPAQUE-RESULT-001](slices/OPAQUE-RESULT-001.md) → [IFACE-GENERIC-DEFAULT-001](slices/IFACE-GENERIC-DEFAULT-001.md) → [GENERIC-EFFECT-001](slices/GENERIC-EFFECT-001.md); then [CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md) as the first item of Era 2 (IFACE-GENERIC-001, IFACE-GENERIC-002 and CAPSULE-PRIVATE-DISPATCH-001 landed) |
 | **H: harness, tests, tooling** | [HARNESS-GRANTS-001](slices/HARNESS-GRANTS-001.md) → [HARNESS-BUILD-ISOLATION-001](slices/HARNESS-BUILD-ISOLATION-001.md) → [HARNESS-TRAIN-002](slices/HARNESS-TRAIN-002.md) → [NIGHTLY-001](slices/NIGHTLY-001.md) → [STD-LINT-001](slices/STD-LINT-001.md) → [LEDGER-GEN-001](slices/LEDGER-GEN-001.md) → [TEST-PROJECT-SPLIT-001](slices/TEST-PROJECT-SPLIT-001.md) → [REF-ASSEMBLY-001](slices/REF-ASSEMBLY-001.md) → [FUZZ-001](slices/FUZZ-001.md) → [LINUX-LANE-001](slices/LINUX-LANE-001.md) → [FORMAT-001](slices/FORMAT-001.md) → [DOC-LINT-001](slices/DOC-LINT-001.md) (HARNESS-FLOW-001, HARNESS-HARDEN-001, [HARNESS-DOCS-001](slices/HARNESS-DOCS-001.md) and [HARNESS-TRAIN-001](slices/HARNESS-TRAIN-001.md) landed) |
 | **F: flagship application** | [FLAGSHIP-001](slices/FLAGSHIP-001.md), continuous; every Era-1 feature slice lands a use here (P3) |
@@ -74,10 +111,11 @@ the affected specs together.
 
 | Slice | Waits for |
 | --- | --- |
+| The next wave's first slice in every lane other than C | MEMORY-SAFETY-001 (MS1: it runs first and alone in the next wave) |
 | FLOAT-001 | SCALAR-001 (landed) |
 | INTERP-001 | TEXT-001 (landed); CAPSULE-PRIVATE-DISPATCH-001 (landed; `String.Format` is a Std.Memory generic that formats through a private StringBuilder) |
 | Rift reporting through `DisplayFormat` (FLAGSHIP-001) | GENERIC-EFFECT-001 (`noalloc` through generic writers) |
-| Capacity rule (SB15): the Std slices that add generic code (STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001) | CAPSULE-PRIVATE-DISPATCH-001 (CP2 capsule sharing, landed) and [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (import once, landed): both halves are satisfied. TEXT-001 moved the numeric-policy session imports from 58.4% to 73.9% of the limit; IMPORT-ONCE-001 moved them from 73.86% (99,128,198 bytes) to 9.76% (13,093,440 bytes); CAPSULE-PRIVATE-DISPATCH-001 moved them from 9.93% (13,328,433 bytes, after STDIN-001) to 9.43% (12,653,923 bytes) with String Display (73.86% to 73.41% measured before import-once). |
+| Capacity rule (SB15): the Std slices that add generic code (STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001) | No longer a gate: both halves landed, CAPSULE-PRIVATE-DISPATCH-001 (CP2 capsule sharing) and [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (import once). The listed slices wait only on their other prerequisites. History of the numeric-policy session imports: TEXT-001 moved them from 58.4% to 73.9% of the limit; IMPORT-ONCE-001 from 73.86% (99,128,198 bytes) to 9.76% (13,093,440 bytes); CAPSULE-PRIVATE-DISPATCH-001 from 9.93% (13,328,433 bytes, after STDIN-001) to 9.43% (12,653,923 bytes) with String Display (73.86% to 73.41% measured before import-once). |
 | STRING-001 | DECL-VIEWS-001 (SB10: StringView's methods are declared in Kernel, which reshapes STRING-001); SCALAR-PATTERN-001 (landed; Rune patterns for iteration) |
 | ITER-TERMINAL-001 | ERROR-COMPOSE-001; DECL-VIEWS-001 (SB10: `Sort`, `SortBy` and `BinarySearch` are Span methods declared in Kernel) |
 | ITER-ADAPT-001 | ERROR-COMPOSE-001, OPAQUE-RESULT-001 (overrides: IFACE-GENERIC-DEFAULT-001) |

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Depends on | MODULES-001 (per-file parsing), VERIFY-CONSOLIDATE-001 |
+| Depends on | MODULES-001 (landed; per-file parsing), VERIFY-CONSOLIDATE-001 |
 | Unblocks | real incremental builds, parallel codegen, LSP |
 | Decisions | P2 |
 | Profile | stdlib-core |

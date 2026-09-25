@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | S (compiler part reviewed as Lane C) |
 | Minimum review tier | C |
-| Depends on | SCALAR-001 (capacities and sizes), existing `Uninit[T]`/`MutPtr[T]` FFI identities |
+| Depends on | SCALAR-001 (landed; capacities and sizes), existing `Uninit[T]`/`MutPtr[T]` FFI identities |
 | Unblocks | HASHMAP-001, ARENA-001, QUEUE-001 (Deque), MIGRATE-HEAP-001, MIGRATE-HEAP-002 |
 | Decisions | P5 |
 | Profile | stdlib-core |

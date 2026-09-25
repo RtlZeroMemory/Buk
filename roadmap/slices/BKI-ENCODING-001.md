@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (projection format, hostile decoding, source-free transport) |
-| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed first in lane G); IMPORT-ONCE-001 (both change the import decode and admission path; the encoding rewrite goes second) |
+| Depends on | CAPSULE-PRIVATE-DISPATCH-001 (landed first in lane G); IMPORT-ONCE-001 (landed; both change the import decode and admission path; the encoding rewrite goes second) |
 | Unblocks | the next slice that adds projected shapes in lane G (GENERIC-IFACE-001, being specified by lane S; its shapes are then encoded once, in the new format); Std capacity headroom |
 | Decisions | CP3, CP2, SB15 |
 | Profile | stdlib-core |

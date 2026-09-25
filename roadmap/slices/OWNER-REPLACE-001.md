@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 9); lands only as part of it.
+
 ## Goal
 
 Assignment may replace an owner whose old value carries no semantic obligation,

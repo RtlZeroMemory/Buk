@@ -169,17 +169,11 @@ from the coarse anchor to those spans.
     SYN037). Report one diagnostic at the `{` that says a match arm is an
     expression, and resume at the next arm.
 
-22. **Interface methods returning a borrow without relation facts** (found by
-    VIEW-SELF-COPY-001). An interface method whose result can carry a borrow,
-    declared without relation facts, reaches `infrastructure: ConsumerVerification
-    "HIR022 invalid interface or conformance identity: unclassified interface
-    metadata"` once a conformance and a caller exist, for example
-    `interface Tailed { func Tail(self): Span[u8]; }` conformed by a struct with
-    an inline `[u8; 64]` and called through a bound or an `erased Tailed`.
-    Bodyless and interface declarations must provide sufficient facts
-    ([borrowing](../../language/borrowing.md#boundary-relation-algebra)), so this is
-    a user error: report a user diagnostic at the method that names the missing
-    relation, never an infrastructure failure.
+22. **Interface methods returning a borrow** (found by VIEW-SELF-COPY-001).
+    Moved: this internal error on an interface slot without relation facts is a
+    correctness bug (DG1), owned by
+    [IFACE-BORROW-RESULT-001](IFACE-BORROW-RESULT-001.md) inside
+    MEMORY-SAFETY-001. Nothing of it remains here.
 
 23. **Duplicate SEM202 for one write** (found by VIEW-SELF-COPY-001). A write
     to an indexed element of a place while a span borrowed from it is live
@@ -189,6 +183,16 @@ from the coarse anchor to those spans.
     Report one SEM202 whose notes name the borrow and the later use. The corpus
     cases `tests/corpus/fail/views/look-receiver-view-blocks-mutation.buk` and
     `callable-result-borrow-blocks-mutation.buk` then list SEM202 once.
+
+24. **A non-exported member of an imported type** (triaged by WAVE2-CLOSE-001
+    from a CAPSULE-PRIVATE-DISPATCH-001 review). In another package,
+    `holder.Count()` on an imported `export struct Holder[T]` whose member is
+    `func Count(self): i32` without `export` reports `SEM105 type has no
+    constrained interface method 'Count'`. Rejecting it is correct, because
+    members are module-private unless exported. Within one package the same
+    call reports SEM363 (`tests/corpus/fail/modules-private-member`). Report
+    the same visibility diagnostic across packages: name the member, its type
+    and its package, and say that it is not exported.
 
 ## Acceptance
 

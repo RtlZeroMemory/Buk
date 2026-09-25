@@ -1,0 +1,170 @@
+# MEMORY-SAFETY-001: borrow and ownership soundness umbrella
+
+| Field | Value |
+| --- | --- |
+| Lane | C |
+| Minimum review tier | C (borrow solver, MIR lowering, boundary relations, ownership semantics) |
+| Depends on | none (VIEW-SELF-COPY-001 landed) |
+| Unblocks | RELATION-SOURCE-001 and the rest of lane C; every other lane in the next wave (MS1: they start after this lands); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
+| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing), P1, DG1, VS1–VS6 |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+Buk's borrow and ownership guarantees hold for every shape listed below. No
+wrong code, no dangling view, no internal compiler error and no false rejection.
+One worker closes the whole set as one slice, with one S3 run and one landing.
+
+## Why now
+
+Wave 2 (25 September 2026) found three wrong-code defects and seven
+internal-error or false-rejection defects in the borrow and ownership core.
+VIEW-SELF-COPY-001's reviews found most of them, and STDIN-001, FLAGSHIP-001
+and CAPSULE-PRIVATE-DISPATCH-001 found the rest. Several share owners: the loan
+solver, MIR argument sequencing and boundary relation contracts. Fixing them as
+separate slices would reopen the same files ten times, and one fix could hide
+another's defect (VS4 showed this). The owner directed on 25 September 2026
+that they land together, first and alone in the next wave (decision MS1).
+
+## Work items
+
+Each item keeps its own spec, which stays the detailed owner of that item's
+problem, regression and acceptance. Those specs say "Umbrella:
+MEMORY-SAFETY-001 (item N); lands only as part of it", and they are no longer
+separate lane items. The milestones are commit groups in this order. Run the
+focused tests after each group.
+
+| Milestone | Item | Spec | Defect class |
+| --- | --- | --- | --- |
+| M1 loan lifetime across loops | 1 | [LOOP-LOAN-KILL-001](LOOP-LOAN-KILL-001.md) | wrong code: a loan killed on the backedge |
+| M1 | 2 | [LOOP-CATCH-LOAN-001](LOOP-CATCH-LOAN-001.md) | false SEM202: a `catch`/`attempt` join keeps a dead loan (same solver area) |
+| M2 escape | 3 | [LOCAL-ESCAPE-001](LOCAL-ESCAPE-001.md) | wrong code: a returned view of a local dangles |
+| M3 sequencing | 4 | [SEQUENCED-LEND-001](SEQUENCED-LEND-001.md) | wrong code: a dangling view through Copy sequencing (design decided by MS2) |
+| M4 temporaries and forwarding | 5 | [LENT-TEMPORARY-001](LENT-TEMPORARY-001.md) | MIR061/HIR058 internal errors on computed lent arguments |
+| M4 | 6 | [FOR-FIELD-FORWARD-001](FOR-FIELD-FORWARD-001.md) | MIR061 internal error forwarding a loop item's field |
+| M5 boundary relation contracts | 7 | [SPLIT-RELATION-001](SPLIT-RELATION-001.md) | HIR022 on returning a `SplitAtMut` half |
+| M5 | 8 | [IFACE-BORROW-RESULT-001](IFACE-BORROW-RESULT-001.md) | HIR022 on an interface method whose result borrows |
+| M6 owner replacement | 9 | [OWNER-REPLACE-001](OWNER-REPLACE-001.md) | SEM203/SEM149 false rejections and a MIR032 internal error |
+| M7 element writes through views | 10 | [VIEW-WRITE-001](VIEW-WRITE-001.md) | no safe write through `MutView`/`MutableSpan` elements |
+
+Order rationale:
+- M1 comes before M4 because a lent temporary is sound only once loop loans
+  are.
+- M2 and M3 settle what may back a returned view before M4 and M5 extend who
+  may lend.
+- M6 and M7 are the ownership-mutation features that Std needs (LineReader
+  growth, span writes). They come last, on a sound loan core.
+
+## Scope
+
+- Everything in the ten constituent specs' Scope sections. Each fix goes to its
+  owner, and each regression is the first test and must fail before the fix.
+- SEQUENCED-LEND-001 implements the MS2 rule (its design gate is decided).
+- VIEW-WRITE-001's write spelling is public syntax. Record it in the decision
+  log as that spec requires, and send it to the coordinator before
+  implementation (a design gate inside this slice).
+- One shared regression corpus: `tests/corpus/run/memory-safety/` and
+  `tests/corpus/fail/memory-safety/`, one file per shape. The file name starts
+  with the item's slug, for example `loop-loan-kill-named-local.buk`. Existing
+  cases under `tests/corpus/*/views/` stay where they are.
+- Migrate first-party code that a fix makes expressible (SB7): the
+  FOR-FIELD-FORWARD-001 workaround in `dogfood/bsum/src/output.buk`, and the
+  OWNER-REPLACE-001 adoption item below.
+
+## Out of scope
+
+- Diagnostic wording beyond what each item needs (DIAG-003).
+- Builtin relation facts in source (RELATION-SOURCE-001, next in lane C).
+- New relation syntax, or relations inferred for interface slots.
+
+## Acceptance
+
+The union of the constituent acceptances. Each spec's list applies unchanged:
+
+1. LOOP-LOAN-KILL-001: the regression is rejected with a user diagnostic
+   naming `local` and `first`, and the call-result shape is rejected too.
+   Loops that reborrow within one iteration still build.
+2. LOOP-CATCH-LOAN-001: the `catch` and `attempt` loops build and exit 42.
+   Keeping `next` alive into the next iteration is still SEM202.
+3. LOCAL-ESCAPE-001: the regression and its neighbours give user diagnostics
+   (SEM351). Views of parameters, lent receivers, static data and owned heap
+   storage still build.
+4. SEQUENCED-LEND-001: the regression and its neighbours exit 42. A later
+   argument that writes or moves the lent place is rejected (SEM125 family,
+   MS2). Copy sequencing of arguments that are not lent is unchanged.
+5. LENT-TEMPORARY-001: regressions 0–3 build and run or give located user
+   diagnostics. The loop rebinding case is rejected. The async case keeps the
+   lent place in the frame.
+6. FOR-FIELD-FORWARD-001: the program and its neighbours exit 42, the
+   negative case has a located diagnostic, and the bsum workaround is removed.
+7. SPLIT-RELATION-001: the program exits 42 from source and source-free. Using
+   `bytes` while `spare` is live is SEM202. A split half of a local is rejected.
+8. IFACE-BORROW-RESULT-001: a slot without facts gives one user diagnostic at
+   the slot. A slot with facts works through direct, bounded, erased and
+   capsule routes on both paths.
+9. OWNER-REPLACE-001: the three growth shapes build and exit 42 from source
+   and source-free. `@must_drop` replacement and a live span across the
+   replacement are rejected. No MIR032.
+10. VIEW-WRITE-001: the program exits 42. Writes through `Span`/`View` are
+    rejected. Constant out-of-range indexes are compile-time errors, and
+    runtime ones Panic.
+
+Across the whole slice:
+- No existing corpus, native, package or dogfood test changes behaviour except
+  where an item's acceptance says so.
+- None of the listed shapes produces `internal compiler error` or
+  `infrastructure:` text (DG1).
+
+## Tests
+
+- Corpus run and fail cases in the shared directory, for every shape and
+  neighbour the constituent specs list.
+- Package tests for source-free routes (items 7, 8 and 9).
+- The focused tests to run after each milestone: the new `memory-safety`
+  corpus cases so far, `tests/corpus/*/views/`, and the borrow-relation and
+  view native tests (`BorrowRelationNative`, `ViewSelfCopy` and similar;
+  `pwsh ./tools/buk.ps1 test -Affected` lists them).
+- Add a `development/test-affinity.json` rule for every new F# test file.
+
+## Review cadence and round cap (MS1)
+
+- A tier-C pre-review after M1–M2 (a design and owner check of the loan-solver
+  changes).
+- Three reviewers on the full candidate, on distinct surfaces: loan solver and
+  escape (M1–M3); MIR lowering, temporaries and ownership (M4, M6, M7); boundary
+  relations and projection (M5).
+- Owner-directed exception to W4: the whole slice gets at most two full review
+  rounds. A constituent that is not clear after round two is dropped from the
+  landing candidate, its commits are reverted or left out, and it stays queued
+  as its own spec at the head of lane C. The rest lands. There is never a third
+  round.
+
+## Std use
+
+`Std.IO.Buffered` may return its spare suffix from a helper (item 7) and may
+compact with a `MutableSpan` write (item 10). Both are optional cleanups named
+in those specs.
+
+## Adoption list
+
+- `Std.IO.Buffered.LineReader` grows to the longest line: `TooLong` disappears
+  and `Create` keeps `in storage` (OWNER-REPLACE-001, decision SI3b). This
+  changes the Std public API: update `std/platform-io.md` and the adoption
+  entry in ERROR-COMPOSE-001 (`LineError[E]` loses `TooLong`).
+
+## Documents and ledgers to update
+
+`language/borrowing.md`, `language/ownership.md`, `compiler/mir.md`,
+`compiler/borrow-solver.md`, `compiler/projection-interface.md`,
+`std/platform-io.md`, and the ledgers the constituents name
+(`status/language-capabilities.json` `lang.borrow-core` and
+`lang.generics-static-interfaces`; `status/stdlib-capabilities.json` for the
+LineReader change). Mark every constituent spec `Status: landed` (or leave a
+dropped one queued, per the round cap), and update the lane C rows.
+
+## Flagship use
+
+The FOR-FIELD-FORWARD-001 workaround in bsum's `WriteTable`
+(`dogfood/bsum/src/output.buk`) is removed. bsum may read standard input by
+lines through the growing LineReader.
