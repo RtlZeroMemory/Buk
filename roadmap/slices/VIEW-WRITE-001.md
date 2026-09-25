@@ -114,7 +114,7 @@ amendment 2. It adds no grammar.
     `MutableSpan` token by Look, receiver included, is an exclusive reborrow
     for the call; only a token reached through Look access to a containing
     value is a shared downgrade. `types.md` and `borrowing.md` are reconciled
-    to that one rule, on which the admitted field write already follows. The
+    to that one rule, on which the admitted field write relies. The
     span index write keeps its Change requirement, because it writes into the
     span's element region like a fixed-array place, whose owner must be
     mutable, while the MutView methods write the one payload the token
