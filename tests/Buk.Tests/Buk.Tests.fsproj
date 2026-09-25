@@ -96,6 +96,7 @@
     <Compile Include="RangeTests.fs" />
     <Compile Include="NativeCallableTests.fs" />
     <Compile Include="NativeGenericTests.fs" />
+    <Compile Include="CapsuleDispatchTests.fs" />
     <Compile Include="NativeStdTests.fs" />
     <Compile Include="LibraryCompilationMemoTests.fs" />
     <Compile Include="ImportAdmissionTests.fs" />

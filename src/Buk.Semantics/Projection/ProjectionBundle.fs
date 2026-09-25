@@ -862,6 +862,8 @@ module internal ProjectionBundle =
     let publicContract (verified: VerifiedBundle) =
         verified.Admitted.Manifest.PublicContract
 
+    let package (verified: VerifiedBundle) = verified.Admitted.Manifest.Package
+
     let loadedSections (verified: VerifiedBundle) =
         verified.Loaded |> Seq.sort |> Seq.toList
 

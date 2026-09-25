@@ -37,6 +37,7 @@ module internal ProjectionBundle =
     val fixedArrays: VerifiedBundle -> FixedArrayContract list
     val conformances: VerifiedBundle -> ConformanceContract list
     val publicContract: VerifiedBundle -> ContentHash
+    val package: VerifiedBundle -> StableKey
     val loadedSections: VerifiedBundle -> string list
     val targetHashes: VerifiedBundle -> ContentHash list
     val findDeclaration: StableKey -> VerifiedBundle -> DeclarationContract option

@@ -436,6 +436,54 @@ module internal SourceFreeDependencies =
                                                                                         "|"
                                                                                     |> ContentHash.ofString })))))))))))))))))
 
+    // Every identity a selected dependency closure names: its contracts, its conformances and
+    // everything its capsules reach (definitions, bodies, applications and private closure).
+    let compilationReach (compilation: SourceFreeCompilation) =
+        let rec nodeKeys nodes =
+            nodes
+            |> List.collect (fun node -> node.NodeTypeKey :: node.Keys @ nodeKeys node.Children)
+
+        let conformanceKeys (conformance: ConformanceContract) =
+            [ yield conformance.ConformanceKey
+              yield conformance.TargetTypeKey
+              yield conformance.InterfaceKey
+              yield! conformance.InterfaceArguments
+              for binding in conformance.MemberBindings do
+                  yield binding.Slot
+                  yield binding.Target ]
+
+        [ for contract in compilation.Contracts do
+              yield contract.DeclarationKey
+          for conformance in compilation.Conformances do
+              yield! conformanceKeys conformance
+          for capsule in compilation.Generics do
+              yield capsule.DefinitionKey
+              yield! capsule.PrivateClosure
+
+              for definition in capsule.Definitions do
+                  yield definition.DefinitionKey
+                  yield! definition.Parameters |> List.map _.TypeKey
+                  yield definition.ResultType
+                  yield! definition.FailureType |> Option.toList
+
+                  for constraint' in definition.Constraints do
+                      yield constraint'.SubjectTypeKey
+                      yield constraint'.InterfaceKey
+                      yield! constraint'.ArgumentTypeKeys
+
+                  yield! nodeKeys definition.Body
+
+              for application in capsule.Applications do
+                  yield application.ApplicationKey
+                  yield application.TemplateKey
+                  yield! application.ArgumentKeys
+
+              yield! capsule.PrivateDeclarations |> List.map _.DeclarationKey
+
+              for conformance in capsule.PrivateConformances do
+                  yield! conformanceKeys conformance ]
+        |> Set.ofList
+
     let rehydrateSourceFreeDependency initialContext cohort bundle =
         { Bundle = bundle
           Cohort = cohort
@@ -466,7 +514,30 @@ module internal SourceFreeDependencies =
         ImportAdmission.admit work.Imports work.Queries charge trustKey package cohort bundlePath
         |> Result.map (rehydrateSourceFreeDependency context cohort)
 
-    let compileSourceFree requiredDeclarations dependency =
+    // `reached` holds every identity the consumer's selected closures reach across all
+    // dependencies (decision CP1). A capsule dispatches through the conformances of the
+    // types and interfaces it reaches, so this bundle contributes each of its conformances
+    // whose interface and target are reached, whether or not the consumer imported them.
+    // A capsule is shared by its owner (decision CP2): a reached generic declaration this
+    // package owns is loaded from this bundle, never from a dependent's copy.
+    let private selectSourceFree (reached: Set<StableKey>) requiredDeclarations dependency =
+        let package = Projection.package dependency.Bundle
+
+        let requiredDeclarations =
+            let explicit = Set.ofList requiredDeclarations
+
+            let ownerDemands =
+                reached
+                |> Set.filter (fun key ->
+                    not (explicit.Contains key)
+                    && Projection.ownedByPackage package key
+                    && ImportedTypeCatalog.contains key dependency.Catalog
+                    && (Projection.findDeclaration key dependency.Bundle
+                        |> Option.exists _.GenericCapsule.IsSome))
+                |> Set.toList
+
+            requiredDeclarations @ ownerDemands
+
         let representations =
             Projection.opaqueRepresentations dependency.Bundle
             |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
@@ -713,8 +784,13 @@ module internal SourceFreeDependencies =
             let conformances =
                 Projection.conformances dependency.Bundle
                 |> List.filter (fun conformance ->
+                    let targetKeys =
+                        conformance.TargetTypeKey :: declarationKeys conformance.TargetTypeKey
+
                     (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
+                    || (reached.Contains conformance.InterfaceKey
+                        && targetKeys |> List.exists reached.Contains)
                     || conformance.MemberBindings
                        |> List.exists (fun { Slot = contract; Target = bound } ->
                            required.Contains contract || required.Contains bound))
@@ -1355,6 +1431,40 @@ module internal SourceFreeDependencies =
                                                   Generics = generics
                                                   GenericAuthorities = List.rev genericAuthorities
                                                   PublicContract = Projection.publicContract dependency.Bundle })))))))))
+
+    // Dispatch inside a selected capsule resolves through the capsule's closure, not the
+    // consumer's imports (decision CP1). Each round selects every dependency's closure for
+    // the identities the previous round reached; the reach only grows, so the rounds stop at
+    // the first one that reaches nothing new. Results keep the dependencies' order.
+    let compileSourceFreeClosure (dependencies: (StableKey list * SourceFreeDependency) list) =
+        let compileRound reached =
+            dependencies
+            |> List.map (fun (required, dependency) -> selectSourceFree reached required dependency)
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated ->
+                        value |> Result.map (fun compilation -> compilation :: accumulated)))
+                (Ok [])
+            |> Result.map List.rev
+
+        let rec closeReach reached =
+            compileRound reached
+            |> Result.bind (fun compilations ->
+                let next =
+                    compilations
+                    |> List.fold (fun keys compilation -> Set.union keys (compilationReach compilation)) reached
+
+                if next.Count = reached.Count then
+                    Ok compilations
+                else
+                    closeReach next)
+
+        closeReach Set.empty
+
+    let compileSourceFree requiredDeclarations dependency =
+        compileSourceFreeClosure [ requiredDeclarations, dependency ]
+        |> Result.map List.head
 
     let dependencyHover declaration dependency =
         let synthesize contract =

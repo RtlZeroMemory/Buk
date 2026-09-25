@@ -221,14 +221,9 @@ module internal SourceFreeCompilationHost =
                 @ (canonicalDisjointSource |> Option.map _.DeclarationKey |> Option.toList)
 
             dependencies
-            |> List.map (fun (required, dependency) ->
-                compileSourceFree (requiredForDependency required dependency) dependency)
-            |> List.fold
-                (fun state value ->
-                    state
-                    |> Result.bind (fun accumulated ->
-                        value |> Result.map (fun compilation -> compilation :: accumulated)))
-                (Ok [])
+            |> List.map (fun (required, dependency) -> requiredForDependency required dependency, dependency)
+            |> compileSourceFreeClosure
+            |> Result.map List.rev
             |> Result.mapError DependencyFailure
             |> Result.bind (combineSourceFreeCompilations >> Result.mapError DependencyFailure)
             |> Result.bind (fun compilation ->
