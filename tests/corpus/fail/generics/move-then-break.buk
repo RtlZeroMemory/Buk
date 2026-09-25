@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM123 @ 15:5
+// A move on a path that breaks out of the loop reaches the code after the
+// loop, so it still retires the outer binding for the loop rule.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+struct Crate[T] { B: i32; V: T; }
+
+func Spend(take token: Token): i32 { return token.V; }
+
+func Leave(take token: Token): i32
+{   var count = 0;
+    loop { count += 1; if count == 2 { let crate = Crate { B: 1, V: token }; break; } }
+    return Spend(take token);
+}
+
+export func Main(): i32 { return Leave(Token { V: 42 }); }

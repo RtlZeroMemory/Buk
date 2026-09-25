@@ -54,11 +54,11 @@ Review found that the loop rule counted every retirement in a loop body,
 including one on a path that returns, so `if c { return value; }` inside a
 loop became SEM123 once `return value` retires. The loop rule now follows the
 control flow (`language/borrowing.md`): at an `if` join, the retirements of a
-branch that leaves without reaching the join or the loop's backedge (return,
-failure, panic, break, but not `continue`) are not counted, and a loop body
-that always leaves never reaches its backedge. HIR's loop check
-(`HirOwnershipVerification`, HIR027) skips a body that always leaves in the
-same way. This also admits the explicit `return take value` in a loop, which
+branch that leaves the function (return, failure, panic; not `break` or
+`continue`, which reach the loop's exit or backedge) are not counted, and a
+loop body that always leaves the function never reaches its backedge. HIR's
+loop check (`HirOwnershipVerification`, HIR027) skips such a body in the same
+way. This also admits the explicit `return take value` in a loop, which
 was rejected before.
 
 ## Out of scope

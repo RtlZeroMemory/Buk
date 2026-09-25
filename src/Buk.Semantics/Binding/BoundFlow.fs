@@ -478,15 +478,18 @@ module internal BoundFlow =
         | BoundLoop _ -> false
         | _ -> false
 
-    // A branch that leaves through `continue` reaches the current loop's backedge.
-    // Continues of nested loops stay inside those loops.
-    let rec continuesCurrentLoop statement =
+    // A branch that leaves through `continue` reaches the current loop's backedge, and one
+    // that leaves through `break` continues the function after the loop; only a branch
+    // without either leaves the function (return, failure, panic). Continues and breaks of
+    // nested loops stay inside those loops.
+    let rec staysInCurrentLoop statement =
         match statement with
-        | BoundContinue _ -> true
+        | BoundContinue _
+        | BoundBreak _ -> true
         | BoundIf(_, whenTrue, whenFalse, _) ->
-            List.exists continuesCurrentLoop whenTrue
-            || List.exists continuesCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists continuesCurrentLoop statements
+            List.exists staysInCurrentLoop whenTrue
+            || List.exists staysInCurrentLoop whenFalse
+        | BoundBlock(statements, _) -> List.exists staysInCurrentLoop statements
         | BoundWhile _
         | BoundLoop _
         | BoundAwaitFor _ -> false

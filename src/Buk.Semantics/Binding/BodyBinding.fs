@@ -9108,10 +9108,11 @@ module internal BodyBinding =
                             let trueDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundTrue
                             let falseDiverges = BoundFlow.sequenceDivergesWithFacts isNeverType boundFalse
 
-                            // Retirements on a branch that leaves without reaching the join
-                            // or the current loop's backedge do not count for the loop rule.
+                            // Retirements on a branch that leaves the function (return, failure,
+                            // panic) reach neither the join nor the loop's backedge or exit, so
+                            // they do not count for the loop rule.
                             let leaves diverges statements =
-                                diverges && not (List.exists BoundFlow.continuesCurrentLoop statements)
+                                diverges && not (List.exists BoundFlow.staysInCurrentLoop statements)
 
                             initialRetirements
                             |> Map.map (fun name initialCount ->
@@ -9298,11 +9299,11 @@ module internal BodyBinding =
 
                             let afterBody = availability before
 
-                            // A body that always leaves the loop never reaches the backedge.
+                            // A body that always leaves the function never reaches the backedge.
                             let afterBodyRetirements =
                                 if
                                     BoundFlow.sequenceDivergesWithFacts isNeverType boundBody
-                                    && not (List.exists BoundFlow.continuesCurrentLoop boundBody)
+                                    && not (List.exists BoundFlow.staysInCurrentLoop boundBody)
                                 then
                                     afterConditionRetirements
                                 else
@@ -9339,7 +9340,7 @@ module internal BodyBinding =
                     let afterRetirements =
                         if
                             BoundFlow.sequenceDivergesWithFacts isNeverType bound
-                            && not (List.exists BoundFlow.continuesCurrentLoop bound)
+                            && not (List.exists BoundFlow.staysInCurrentLoop bound)
                         then
                             beforeRetirements
                         else

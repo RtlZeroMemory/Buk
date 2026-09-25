@@ -56,8 +56,8 @@ including Copy. Temporaries enter Take directly. Consuming receivers use
 field, tuple element, case payload or fixed-array element copies a Copy value
 and moves any other value, retiring the binding; a MustDrop value still needs
 `take`, and a Look parameter's ownership is never transferred. A move on a
-path that leaves a loop (return, failure, panic, break) does not retire the
-binding for the loop's next iteration. The implementation does not yet apply
+path that leaves the function from inside a loop (return, failure, panic) does
+not retire the binding for the loop's next iteration. The implementation does not yet apply
 the Look-parameter rule to parameters of an unproven generic type: a generic
 body can still copy or move them out.
 

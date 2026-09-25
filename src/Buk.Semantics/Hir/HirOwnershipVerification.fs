@@ -1319,13 +1319,14 @@ module internal HirOwnershipVerification =
         let ownershipSequenceStops = sequenceDivergesWithFacts isNever
         let ownershipStops = statementDivergesWithFacts isNever
 
-        // A loop body that always leaves (return, fail, panic, break) never reaches its
-        // backedge, so what it retires does not bind the next iteration. A `continue`
-        // of this loop does reach it; nested loops keep their own continues.
+        // A loop body that always leaves the function (return, fail, panic) never reaches its
+        // backedge or its exit, so what it retires does not bind the next iteration. A
+        // `continue` or `break` of this loop does reach them; nested loops keep their own.
         let leavesLoop body =
             let rec continues statement =
                 match statement with
-                | HirContinue _ -> true
+                | HirContinue _
+                | HirBreak _ -> true
                 | HirIf(_, whenTrue, whenFalse, _) -> List.exists continues whenTrue || List.exists continues whenFalse
                 | HirBlock(statements, _) -> List.exists continues statements
                 | _ -> false
