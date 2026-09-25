@@ -368,8 +368,12 @@ function Get-DocumentLinkErrors([string] $Root = $script:RepositoryRoot) {
 # Truth is the one gate the docs profile runs, so it owns every check that reads
 # docs-eligible Markdown: the roadmap and CONTEXT.md lane tables, links and
 # anchors, and the agent guides' machine-path check (Get-AgentDefinitionErrors).
+function Get-RepositoryTruthErrors([string] $Root = $script:RepositoryRoot) {
+    return @(Get-TruthErrors $Root) + @(Get-DocumentLinkErrors $Root) + @(Get-AgentDefinitionErrors $Root | ForEach-Object { "agent definitions: $_" })
+}
+
 function Invoke-Truth {
-    $errors = @(Get-TruthErrors) + @(Get-DocumentLinkErrors) + @(Get-AgentDefinitionErrors | ForEach-Object { "agent definitions: $_" })
+    $errors = @(Get-RepositoryTruthErrors)
     if ($errors.Count -gt 0) { throw ($errors -join [Environment]::NewLine) }
     Write-Host 'PASS truth: status ledgers, profiles, agent guides and Markdown links (structure only; review and executed evidence establish sufficiency)'
 }
@@ -1784,7 +1788,9 @@ function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
         $text = [IO.File]::ReadAllText($writer)
         foreach ($required in @('slice-start', 'pwsh ./tools/buk.ps1 grants', 'validate', 'land -Rebase', 'run_in_background: false', 'foreground')) { if (-not $text.Contains($required)) { $errors.Add("buk-lane-writer.md does not describe '$required'") } }
     }
-    $guides = @('CONTEXT.md', 'AGENTS.md', 'CLAUDE.md') + @(foreach ($directory in @('.claude', '.agents')) { if (Test-Path -LiteralPath (Join-Path $Root $directory)) { Get-ChildItem -LiteralPath (Join-Path $Root $directory) -Filter '*.md' -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($Root, $_.FullName).Replace('\', '/') } } })
+    # Guides are repository files (tracked or unignored), never ignored trees such
+    # as .claude/worktrees/<name>, which hold whole checkouts.
+    $guides = @('CONTEXT.md', 'AGENTS.md', 'CLAUDE.md') + @(Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(glob).claude/**/*.md', ':(glob).agents/**/*.md') -Root $Root))
     foreach ($relative in $guides) {
         $path = Join-Path $Root $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
@@ -1793,33 +1799,50 @@ function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
     return $errors
 }
 
-# The live repository check runs in truth (Invoke-Truth); these are its fixtures.
+# The live repository check runs in truth (Get-RepositoryTruthErrors); these are
+# its fixtures, in a Git repository so that an ignored Claude Code worktree under
+# .claude/worktrees/ (a whole checkout naming machine paths) is never read while an
+# unignored guide there is, and truth itself reports a guide violation.
 function Test-AgentDefinitions {
     $root = New-GeneratedDirectory 'buk-harness-agents-'
+    $prepare = {
+        Remove-GeneratedDirectory $root 'buk-harness-agents-*'
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $null = Invoke-HarnessGit @('init', '--quiet') -Root $root
+        foreach ($relative in @('.claude/agents/buk-reviewer.md', '.claude/agents/buk-lane-writer.md', '.claude/skills/buk-slice/SKILL.md', 'CONTEXT.md')) {
+            $destination = Join-Path $root $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+            [IO.File]::WriteAllText($destination, [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $relative)).Replace("`r`n", "`n"))
+        }
+        [IO.File]::WriteAllText((Join-Path $root '.gitignore'), ".claude/worktrees/`n")
+        $ignored = Join-Path $root '.claude/worktrees/other/development/agent-workflow.md'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ignored) | Out-Null
+        [IO.File]::WriteAllText($ignored, "Run pwsh C:\Users\someone\coord\s3-lock.ps1 in F:\Buk.`n")
+        if (@(Get-AgentDefinitionErrors $root).Count) { throw "an unmodified agent fixture was rejected: $(@(Get-AgentDefinitionErrors $root) -join '; ')" }
+    }
     try {
         foreach ($case in @(
             @('.claude/agents/buk-reviewer.md', { param($t) $t.Replace("effort: medium`n", '') }, 'must pin name'),
             @('.claude/agents/buk-lane-writer.md', { param($t) $t.Replace('land -Rebase', 'land') }, "does not describe 'land -Rebase'"),
             @('.claude/agents/buk-lane-writer.md', { param($t) $t.Replace('run_in_background: false', 'run_in_background: true') }, "does not describe 'run_in_background: false'"),
             @('.claude/skills/buk-slice/SKILL.md', { param($t) $t + "`nRun pwsh C:\Users\someone\coord\s3-lock.ps1 acquire.`n" }, 'names a machine path or retired helper'),
+            @('.claude/notes/unignored.md', { param($t) "Work in F:/Buk-worktrees/example.`n" }, '.claude/notes/unignored.md names a machine path'),
             @('CONTEXT.md', { param($t) $t + "`nWork in F:/Buk-worktrees/example.`n" }, 'names a machine path or retired helper')
         )) {
-            Remove-GeneratedDirectory $root 'buk-harness-agents-*'
-            New-Item -ItemType Directory -Path $root | Out-Null
-            foreach ($relative in @('.claude/agents/buk-reviewer.md', '.claude/agents/buk-lane-writer.md', '.claude/skills/buk-slice/SKILL.md', 'CONTEXT.md')) {
-                $destination = Join-Path $root $relative
-                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-                [IO.File]::WriteAllText($destination, [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $relative)).Replace("`r`n", "`n"))
-            }
-            if (@(Get-AgentDefinitionErrors $root).Count) { throw "an unmodified agent fixture was rejected: $(@(Get-AgentDefinitionErrors $root) -join '; ')" }
+            & $prepare
             $target = Join-Path $root $case[0]
-            [IO.File]::WriteAllText($target, (& $case[1] ([IO.File]::ReadAllText($target))))
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            [IO.File]::WriteAllText($target, (& $case[1] $(if (Test-Path -LiteralPath $target) { [IO.File]::ReadAllText($target) } else { '' })))
             if (-not (@(Get-AgentDefinitionErrors $root) -like "*$($case[2])*")) { throw "agent definition check missed: $($case[2]) in $($case[0])" }
         }
+        # truth reports a guide violation (the docs profile runs no other gate).
+        & $prepare
+        $context = Join-Path $root 'CONTEXT.md'
+        [IO.File]::WriteAllText($context, [IO.File]::ReadAllText($context) + "`nWork in C:\x.`n")
+        if (-not (@(Get-RepositoryTruthErrors $root) -like '*agent definitions: CONTEXT.md names a machine path*')) { throw 'truth does not report an agent-guide violation' }
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-agents-*' }
 }
-
 # Lock currency over a fixture repository with the compiler stubbed: a stale lock
 # names the regeneration command, -Apply regenerates and re-verifies it, a library
 # lock and a lock without a manifest are refused, and untracked locks are ignored.

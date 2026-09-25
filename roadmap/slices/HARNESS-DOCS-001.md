@@ -60,6 +60,8 @@ This slice is itself a `tools/` change, so it takes the tier-C route and a
    `CONTEXT.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/`) moves from
    the harness self-test into `truth`, because `CONTEXT.md` and `AGENTS.md`
    are docs-eligible and `truth` is the only gate the `docs` profile runs.
+   The guides are enumerated from Git (tracked or unignored), so an ignored
+   Claude Code worktree under `.claude/worktrees/` is never read.
 
 ## Out of scope
 
@@ -81,7 +83,14 @@ This slice is itself a `tools/` change, so it takes the tier-C route and a
   list), `.claude/` and `.agents/` (floor), `development/agent-workflow.md`
   and `validation-policy.md` as review-lens triggers only, and the slice spec
   heading for `slice-pr` (not a gate). `tests/corpus/README.md` and the
-  `dogfood/` and `lib/` READMEs sit under floor directories.
+  `dogfood/` and `lib/` READMEs sit under floor directories. The harness
+  self-test `Test-TruthDetection` mutates copies of the live roadmap and
+  `CONTEXT.md` lane tables (lanes F and H); a docs candidate cannot change the
+  lanes, because `truth` ties them to `status/project-state.json` `nextGoal`,
+  which is not eligible.
+- Path-list excludes compare ignoring case (`Test-PathRules`, both lists), so
+  a case variant of an excluded standard, which a case-insensitive checkout
+  would write over the hashed file, stays excluded.
 - `tools/harness-state.ps1`: `ConvertFrom-PathRuleBlock`,
   `Get-PublishedPathRules`, `Test-PathRules`, `Test-DocsPath`,
   `Assert-ProfileCoversChanges`, `Test-DocsProfileFixture`.

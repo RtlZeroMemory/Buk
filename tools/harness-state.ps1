@@ -1148,9 +1148,11 @@ function Get-PublishedPathRules([string] $Commit, [string] $Block) {
     return ConvertFrom-PathRuleBlock $text $Block "$relative at $Commit"
 }
 
-# Rule match shared by both lists: an include matches and no exclude does.
+# Rule match shared by both lists: an include matches (case-sensitive) and no
+# exclude does (ignoring case, so a case variant of an excluded file, which a
+# case-insensitive checkout would write over that file, stays excluded).
 function Test-PathRules([string] $Path, $Rules) {
-    if (@($Rules.exclude | Where-Object { $Path -cmatch $_ }).Count) { return $false }
+    if (@($Rules.exclude | Where-Object { $Path -imatch $_ }).Count) { return $false }
     return @($Rules.include | Where-Object { $Path -cmatch $_ }).Count -gt 0
 }
 
@@ -2352,7 +2354,7 @@ function Test-S3SlotFixture {
 function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
     $rules = ConvertFrom-PathRuleBlock ([IO.File]::ReadAllText((Join-Path $Root 'development/validation-policy.md'))) 'buk-inert-paths' 'live list'
     foreach ($path in @('roadmap/plan.md', 'roadmap/slices/X-001.md', 'development/agent-workflow.md', 'CONTEXT.md', 'README.md')) { if (-not (Test-InertPath $path $rules)) { throw "inert path not admitted: $path" } }
-    foreach ($path in @('ROADMAP/plan.md', 'roadmap/plan.MD', 'roadmap/data.json', 'roadmap/compiler-modularization/source-inventory.json', 'development/buk-code-standards.md', 'development/fsharp-code-standards.md',
+    foreach ($path in @('ROADMAP/plan.md', 'roadmap/plan.MD', 'roadmap/data.json', 'development/Buk-Code-Standards.md', 'roadmap/compiler-modularization/source-inventory.json', 'development/buk-code-standards.md', 'development/fsharp-code-standards.md',
         'development/validation-policy.md', 'development/agent-workflow-profiles.json', 'status/compiler-primitives.json', 'language/types.md', 'src/Buk.Mir/README.md', 'SRC/Buk.Mir/README.md',
         'tools/README.md', 'AGENTS.md', 'tests/corpus/README.md', 'lib/Std.IO/README.md', 'lib/Std.Sys.X/include/README.md', 'dogfood/App/README.md')) {
         if (Test-InertPath $path $rules) { throw "non-inert path admitted as inert: $path" }
@@ -2579,7 +2581,8 @@ function Test-DocsProfileFixture([string] $Root) {
     foreach ($path in @('development/validation-policy.md', 'development/buk-code-standards.md', 'development/buk-stdlib-code-standards.md', 'development/fsharp-code-standards.md',
         'development/agent-workflow-profiles.json', 'development/test-affinity.json', 'development/sub/notes.md', 'status/project-state.json', 'status/notes.md', 'tools/README.md',
         'src/Buk.Mir/README.md', 'tests/corpus/README.md', 'lib/Std.IO/README.md', 'dogfood/bsum/README.md', '.claude/agents/buk-reviewer.md', '.claude/skills/buk-slice/SKILL.md',
-        '.agents/skills/buk-stdlib/SKILL.md', 'CLAUDE.md', 'optimization/simd.md', 'roadmap/data.json', 'ROADMAP/plan.md', 'roadmap/plan.MD', 'Language/types.md')) {
+        '.agents/skills/buk-stdlib/SKILL.md', 'CLAUDE.md', 'optimization/simd.md', 'roadmap/data.json', 'ROADMAP/plan.md', 'roadmap/plan.MD', 'Language/types.md',
+        'development/Buk-Code-Standards.md', 'development/FSHARP-code-standards.md')) {
         if (Test-DocsPath $path $rules) { throw "path admitted as docs-eligible: $path" }
     }
     $everything = [pscustomobject]@{ include = @('^.*$'); exclude = @() }
@@ -2603,6 +2606,8 @@ function Test-DocsProfileFixture([string] $Root) {
         Assert-HarnessRejects "docs coverage of $path" "not eligible: $path" { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', $path) $base }
     }
     Assert-HarnessRejects 'docs coverage of compiler source' 'lacks the release-build and tests' { Assert-ProfileCoversChanges 'docs' $docs @('roadmap/plan.md', 'src/Buk.Mir/Mir.fs') $base }
+    # The rule follows the steps, not the name: any profile without build+tests or the harness self-test.
+    Assert-HarnessRejects 'weak profile of another name' "profile 'weak' runs no build, test or harness self-test" { Assert-ProfileCoversChanges 'weak' ([pscustomobject]@{ rootSteps = @('truth') }) @('tools/x.ps1') $base }
     $withTool = New-FixtureCommit (New-FixtureTree "$base^{tree}" @{ 'tools/notes.md' = '# Notes' }) $base 'Tool notes'
     $renamed = New-FixtureTree "$withTool^{tree}" @{ 'roadmap/notes.md' = '# Notes' } @('tools/notes.md')
     if ((@(Get-ChangedPaths $withTool $renamed) -join ',') -cne 'roadmap/notes.md,tools/notes.md') { throw 'the rename fixture does not change both paths' }
@@ -2732,6 +2737,26 @@ function Test-DocsProfileFixture([string] $Root) {
         Assert-HarnessRejects 'land -Rebase after the list dropped a slice path' 'not eligible: language/recheck.md' { Invoke-SliceLand $recheckReceipt -Rebase }
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ceq $recheckHead -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or (Get-RemoteTip 'refs/heads/main') -cne $tip -or
             @($docsLog | Where-Object { $_ -cne 'bind' }).Count) { throw "a docs landing whose path the published list dropped was not refused on the rebased branch: $($docsLog -join ',')" }
+
+        # A docs receipt lands directly; after a non-inert upstream that keeps it
+        # eligible, land -Rebase reruns the whole docs profile (no slot) and lands.
+        foreach ($case in @(@{ name = 'direct'; upstream = $null }, @{ name = 'rerun'; upstream = @{ 'tools/upstream.ps1' = 'exit 0' } })) {
+            & $restoreMain
+            $null = Invoke-HarnessGit @('checkout', '--quiet', '-b', "slice/docs-$($case.name)")
+            $null = Set-FixtureFile "roadmap/docs-$($case.name).md" "# $($case.name)"
+            $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '--quiet', '-m', "Docs $($case.name) fixture")
+            $caseReceipt = Invoke-Profile 'docs' (& $docsReview (Get-CandidateIdentity -Fetch))
+            $tip = if ($case.upstream) { & $advance $case.upstream } else { Update-OriginMain }
+            $docsLog.Clear()
+            Invoke-SliceLand $caseReceipt -Rebase:([bool] $case.upstream)
+            $landed = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+            $expectedLog = if ($case.upstream) { 'bind,truth,diff-check' } else { '' }
+            if ((Get-RemoteTip 'refs/heads/main') -cne $landed -or (Invoke-HarnessGit @('merge-base', 'HEAD', $tip)).Trim() -cne $tip -or ($docsLog -join ',') -cne $expectedLog) { throw "the $($case.name) docs landing did not land as expected: $($docsLog -join ',')" }
+            if ($case.upstream) {
+                $rerun = Read-Json (Join-Path $Root ".buk/receipts/docs/$tip-$(Get-TrackedContentDigest).json")
+                if ($rerun.carryOver.evidence.rule -cne 'rerun' -or @($rerun.results | Where-Object { $_.execution }).Count) { throw 'the docs rerun receipt does not record a fresh full rerun' }
+            }
+        }
     }
     finally {
         $script:ProfileRunner = $productionRunner

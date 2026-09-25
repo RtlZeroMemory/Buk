@@ -332,8 +332,9 @@ decides what carries over.
    profile's `truth`, `architecture` and `diff-check` steps on the rebased
    tree and reuses every other step's recorded evidence. Otherwise `land`
    reruns the full profile on the rebased tree with the carried review,
-   holding the S3 slot. Semantic interactions between disjoint code changes
-   are real, and only tests catch them.
+   holding the S3 slot when the profile has a building step. Semantic
+   interactions between disjoint code changes are real, and only tests catch
+   them.
 5. **Receipts.** The receipt of a rebased candidate records a `carryOver`
    entry naming:
    - the review rule, the reviewed identity and the patch identity;
@@ -354,9 +355,10 @@ decides what carries over.
 **Inert paths** are documents that no build, test or gate reads. They are
 listed in the block below, which the harness reads from `origin/main`: a
 candidate's own edit takes effect only after it lands. Each line is `+` (an
-include) or `-` (an exclude) followed by an anchored, case-sensitive .NET
-regular expression. A path is inert when an include matches it and no exclude
-does.
+include) or `-` (an exclude) followed by an anchored .NET regular
+expression. A path is inert when an include matches it (case-sensitive) and no
+exclude does (ignoring case, so a case variant of an excluded file, which a
+case-insensitive checkout writes over that file, stays excluded).
 
 The harness adds a floor that the list cannot lift: only `.md` paths can be
 inert, and this file never is. `truth` rejects a missing, duplicated or
