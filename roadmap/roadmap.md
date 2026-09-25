@@ -92,8 +92,13 @@ Next wave: MEMORY-SAFETY-001 runs first and alone (owner direction, 25 September
 The owner answered the wave-2 decision list with eleven amendments, recorded as
 OG1, OD1–OD10 and OC1–OC13 in the
 [decision log](../development/decision-log.md#2026-09-25-owner-rulings-on-the-wave-2-decision-list)
-by [OWNER-RULINGS-001](slices/OWNER-RULINGS-001.md). The affected specs and
-owner documents were updated before any dependent implementation. For the
+by [OWNER-RULINGS-001](slices/OWNER-RULINGS-001.md). The last two open items
+were then ratified by [OWNER-RULINGS-002](slices/OWNER-RULINGS-002.md): OD2a as
+option (B) with OD2b (exclusive referent authority of directly held write
+tokens, applied to MutView writes, MutableSpan element writes and
+mutable-subview methods, implemented in VIEW-WRITE-001) and CP6 with the
+wording OC14. The affected specs and owner documents were updated before any
+dependent implementation. For the
 next wave (OD9, amendment 11):
 
 - MEMORY-SAFETY-001 runs first and alone. It now has eleven items: the

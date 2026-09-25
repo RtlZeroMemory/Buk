@@ -41,6 +41,11 @@ those shapes are encoded once.
 
 ## Scope
 
+- **Capsule ownership wording (OC14).** `compiler/projection-interface.md`
+  states CP6 in the owner's words: only the owner publishes and defines a
+  capsule; foreign owner references remain legal; foreign ownership claims and
+  copied definitions are refused (BKI243); an inherited default's application
+  is reconstructed from the conformance.
 - **Encoding.** One canonical raw encoding for every section: manifest,
   declarations, conformances, type applications, fixed arrays, relations, generic
   capsules, target overlays, tooling and native companions. Fields are

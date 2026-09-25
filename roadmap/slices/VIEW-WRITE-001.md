@@ -6,7 +6,7 @@
 | Minimum review tier | C (place semantics) |
 | Depends on | none across lanes. The MutView methods belong to the permanent `MutView[T]` identity (its declaration block in `std/foundation-api.md`); DECL-VIEWS-001 (lane G) later moves the `MutableSpan[T]` declaration into Std.Kernel and carries the span index write with it |
 | Unblocks | span algorithms that write (copy, fill, reverse, sort); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
-| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a (proposed: receiver mode of `Set`/`Replace`; gates implementation until the owner ratifies it), OG1, P1 |
+| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), OG1, P1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -35,7 +35,7 @@ module Main;
 
 func Store(slot: MutView[u8], value: u8) { slot = value; }  // SEM024 cannot assign immutable binding 'slot'
 
-func Fill(change bytes: MutableSpan[u8], value: u8)
+func Fill(bytes: MutableSpan[u8], value: u8)
 {
     var index: usize = 0;
     while index < bytes.Count()
@@ -49,16 +49,16 @@ export func Main(): i32
 {
     var bytes: [u8; 3] = [0; 3];
     var span = bytes.AsMutableSpan();
-    Fill(change span, 14);
+    Fill(span, 14);
     return i32.From(bytes[0]) + i32.From(bytes[1]) + i32.From(bytes[2]);
 }
 ```
 
-Today no spelling can write the element. Under the decided spelling below,
-`Store` becomes `slot.Set(value)`, with `slot` held in the mode the receiver
-gate below decides (a Look parameter under option (B), a `change` parameter
-under option (A)), and `Fill` may write `bytes[index] = value` directly; both
-versions of the program must exit 42. `slot = value` stays a
+Today no spelling can write the element. Under the decided design below,
+`Store` becomes `slot.Set(value)` with `slot` a Look parameter (OD2a (B)), and
+`Fill` may write `bytes[index] = value` directly through its Look-held token
+(OD2b); both versions of the program must exit 42. `Fill` takes the token by
+Look: writing elements does not modify the span descriptor. `slot = value` stays a
 move of the MutView token (SEM024 here, because `slot` is immutable) and never
 means a write through it.
 
@@ -72,8 +72,10 @@ amendment 2. It adds no grammar.
   admits) on a `MutableSpan[T]` place use checked place semantics, exactly like
   a fixed-array index place ([arrays](../../language/arrays.md#indexing-mutation-and-ownership)):
   the index is checked against the span's count, and an out-of-range index
-  Panics. The span expression needs Change authority over the span token
-  (a `var` binding or a `change` parameter).
+  Panics. The write needs only a directly held span token, passed or bound by
+  Look (OD2b): modifying an element does not modify the span descriptor, so no
+  `var` binding or `change` parameter is required for the write itself. A
+  token reached only through shared access to a containing value cannot write.
 - **Single evaluation.** A compound assignment evaluates its destination once:
   the span place and the index expression each run exactly once, left to right,
   then the element is read, combined and written. `span[Next()] += 1` calls
@@ -97,31 +99,30 @@ amendment 2. It adds no grammar.
     caller, for any `T`. It is the route for obligation-bearing payloads.
   A write needs the token's exclusive authority; a shared downgrade of the
   token has no `Set` or `Replace`.
-- **Design gate: the receiver mode of `Set` and `Replace` (decision OD2a,
-  proposed).** The owner's ruling fixes what the methods do, not how the
-  token is held. The canonical documents disagree today: `borrowing.md` says
-  passing a write token "creates an exclusive reborrow", `types.md` says
-  "Look access gives at most a shared downgrade", and the implemented field
-  write through a Look MutView parameter
-  (`func Write(item: MutView[Cell]) { item.Value = 20; }`) relies on the first
-  reading. Options:
-  - **(A) `change self`.** Matches `types.md`, `MutableSpan.GetMutChecked(change
-    self)` and the span write's Change requirement. The field write through a
-    Look MutView parameter becomes a defect this slice closes, and its tests
-    migrate to a `change` parameter (SB7); the slice states whether a pattern
-    binding of the token can be passed as `change`.
-  - **(B) Look receiver (`self`), recommended.** Passing a `MutView` or
-    `MutableSpan` token by Look, receiver included, is an exclusive reborrow
-    for the call; only a token reached through Look access to a containing
-    value is a shared downgrade. `types.md` and `borrowing.md` are reconciled
-    to that one rule, on which the admitted field write relies. The
-    span index write keeps its Change requirement, because it writes into the
-    span's element region like a fixed-array place, whose owner must be
-    mutable, while the MutView methods write the one payload the token
-    addresses, as its field write does.
-  Either option fixes public semantics, so OD2a waits for the owner's
-  ratification before this item is implemented; the conflict rows below hold
-  under both.
+- **Receiver and authority rule (OD2a ratified as (B), amended by OD2b).**
+  - A directly held `MutView[T]` or `MutableSpan[T]` token passed by Look,
+    receiver included, lends exclusive authority over its referent for the
+    call. `Set`, `Replace` and span element writes take the token by Look.
+  - Look passing never permits replacing or consuming the caller's token:
+    replacing the token is assignment/Change of the token, consuming it is Take.
+  - A token reached through shared access to a containing value is a shared
+    downgrade. It cannot regain write authority through forwarding, aliases,
+    generic instantiation, callables or a `.bki` boundary.
+  - Conflicts are tracked by overlapping backing, never by variable spelling:
+    two spellings of one backing conflict, and disjoint exclusive views (for
+    example the two halves of `SplitAtMut`, or elements obtained through
+    `GetDisjointMut`) remain usable together.
+  - The reborrow's lifetime is preserved through returned views and through
+    suspension: a view derived through a Look-lent token keeps the exclusive
+    loan live while it is used, including across `await`.
+  - Mutable-subview methods follow the same distinction: `GetMutChecked`,
+    `SplitAtMut` and sub-span methods on a `MutableSpan` address the referent,
+    so they take the token by Look and return exclusive subviews of its
+    backing; operations that replace or consume the descriptor keep Change or
+    Take.
+  - `language/types.md` ("Look access gives at most a shared downgrade") and
+    `language/borrowing.md` are reconciled to this one rule, on which the
+    admitted field write through a Look MutView parameter already relies.
   The methods reuse the existing authenticated place write that field writes
   through a MutView already use; they add no new compiler primitive. If the
   implementation finds that a primitive is irreducible, it needs an entry in
@@ -137,9 +138,17 @@ amendment 2. It adds no grammar.
 
 ## Scope
 
-- Specify the rules above in the owner documents and implement them at their
-  owners: place checking of index assignment on `MutableSpan`, the MutView
-  methods, and single evaluation of compound destinations.
+- Specify the rules above in every semantic owner (`language/types.md`,
+  `language/borrowing.md`, `language/ownership.md`, `language/arrays.md`,
+  `language/callables.md`, `std/foundation-api.md`) and implement them in the
+  shared compiler mechanisms: the argument-passing owner (Look passing of a
+  directly held write token lends exclusive referent authority), the borrow
+  solver (conflicts by overlapping backing; reborrow lifetime through returned
+  views and suspension; disjoint exclusive views), place checking of index
+  assignment on `MutableSpan`, the MutView methods, single evaluation of
+  compound destinations, and the projected view contracts so a source-free
+  consumer gets identical authority. This is implementation, not only a
+  documentation change (OD2b).
 - Bounds follow fixed-array indexing, qualified by the static-extent rule.
 
 ## Acceptance
@@ -147,7 +156,14 @@ amendment 2. It adds no grammar.
 | Case | Expected |
 | --- | --- |
 | The regression with `slot.Set(value)` | exits 42 (corpus `run`, native) |
-| `Fill` written with `bytes[index] = value` | exits 42 |
+| `Fill` written with `bytes[index] = value`, `bytes` a Look parameter | exits 42 |
+| `span[index] = value` where `span` is a `let` binding of a directly held token | exits 42 (no `var`/`change` needed) |
+| Replacing or consuming the caller's token inside a callee that received it by Look (`slot = other;`, passing it as `take`) | rejected |
+| Write through a token reached via a Look parameter's field (`holder.Slot.Set(v)` with `holder` Look), directly, through an alias, a generic `T` instantiated with the holder, a callable, and a library consumed through `.bki` | rejected on every route |
+| Two spellings of one backing (two bindings of one span, or two overlapping subviews) used for a write and a read in one region | SEM202 (conflict by backing, not by name) |
+| Both halves of `SplitAtMut` (and elements from `GetDisjointMut`) written in the same region | admitted; exits 42 |
+| A view returned from a method called through a Look-lent token, used after later statements, and across `await` in a suspending function | the loan stays live; a conflicting write while it is live is SEM202 |
+| `GetMutChecked`/`SplitAtMut` called on a Look-held `MutableSpan` | admitted; returns exclusive subviews |
 | `span[index] += 2` on a `MutableSpan[u8]` | writes the element; exits 42 |
 | `span[Next()] += 1` where `Next` counts its calls | `Next` runs once; the element changes once |
 | `TakeSpan(change buffer)[0] += 1` where `TakeSpan` counts its calls | `TakeSpan` runs once; the element changes once |
@@ -157,7 +173,7 @@ amendment 2. It adds no grammar.
 | `Set` on a `MutView` of a `@must_drop` payload | rejected, and the diagnostic names `Replace` |
 | `Set` or `Replace` on a MutView reached only through Look access to a containing value (a `MutView` field of a Look parameter) | rejected: a shared downgrade cannot write |
 | `Set` or `Replace` while a view derived from the same MutView's payload is live (`let items = slot.Items.AsSpan(); slot.Set(fresh); Use(items);`) | SEM202 |
-| One call passes the same token twice (`Both(slot, slot)`, in the modes OD2a decides, and a Look/Change pair) where the callee writes through one and reads a payload view of the other | rejected (SEM125 or SEM202) |
+| One call passes the same token twice (`Both(slot, slot)` by Look, and a Look/Change pair) where the callee writes through one and reads a payload view of the other | rejected (SEM125 or SEM202) |
 | `Set` after the last use of every view of the old payload, with an owned payload that counts reclamations | native run: exactly one reclamation, never while a view is live |
 | `Set` on `MutView[T]` in a generic body whose `T` is not proven obligation-free | rejected at the call, naming the obligation requirement |
 | `Get` on `MutView[T]` in a generic body without `T: Copy` proven | rejected |
@@ -178,12 +194,16 @@ amendment 2. It adds no grammar.
 
 ## Documents and ledgers to update
 
-`language/arrays.md` (span element writes and the static-extent rule; stated as
-accepted design by OWNER-RULINGS-001), `language/borrowing.md` (MutView
-methods), `std/foundation-api.md` (the MutView declaration block: `Get`, `Set`,
-`Replace`), `language/types.md` and `language/borrowing.md` (the receiver rule
-OD2a settles), `status/compiler-primitives.json` only if a primitive proves
-irreducible, `status/language-capabilities.json` with executed evidence.
+`language/arrays.md` (span element writes, no Change requirement, and the
+static-extent rule), `language/borrowing.md` and `language/types.md` (the OD2b
+authority rule, replacing "Look access gives at most a shared downgrade" with
+the directly-held/containing-value distinction), `language/ownership.md`
+(Look passing of a write token never replaces or consumes it),
+`language/callables.md` (callables cannot restore write authority to a shared
+downgrade), `std/foundation-api.md` (the MutView declaration block: `Get`,
+`Set`, `Replace`; the MutableSpan subview receivers),
+`status/compiler-primitives.json` only if a primitive proves irreducible,
+`status/language-capabilities.json` with executed evidence.
 
 ## Flagship use
 
