@@ -19,15 +19,29 @@ backing source is lent by reference when its own storage can back a view (an
 aggregate with fields, cases or elements); a view, span or other handle is
 passed as a copy, which lends the same storage. A view the callee derives from
 a lent argument borrows the caller's place, and that loan lasts as long as the
-view, for a Copy value as well: its Look is then a loan, not a copy. The same
-call therefore cannot also receive that place as `change`; such a call is
-rejected, while a call whose result does not borrow the Look argument, or
-whose Look argument is a handle, keeps ordinary Copy sequencing. A call through a callable value or an erased
-interface lends every Look argument whose own storage can back a view by
-reference. When a callable's contract states no ownership or borrow fact about
-its result, the caller treats a result that can carry a borrow as borrowing
-the callable (unless it is invoked with `take`) and every Look or Change
-argument that can be a borrow source. A string literal argument is backed by
+view, for a Copy value as well: its Look is then a loan, not a copy. The loan
+begins where the argument is evaluated, so no hidden copy of the borrowed
+owner ever backs a returned borrow. A later argument of the same call that
+changes, moves or invalidates any overlapping part of the lent place conflicts
+with that loan, and the call is rejected. Later arguments that do not touch
+the lent place are unaffected, and a single Change argument whose result
+borrows it is one exclusive access, not a conflict. A Look argument that is not
+lent (the callee's relations do not name it), or that is a handle, keeps
+ordinary Copy sequencing: its value is read before later arguments are
+evaluated.
+
+A call through a callable value or an erased interface lends every Look
+argument whose own storage can back a view by reference. That is the
+indirect-call passing rule only; what the result borrows comes from the
+callable's result contract, never from how its arguments are passed. A result
+contract keeps exclusive authority and every relevant backing source. When a
+callable's contract states no ownership or borrow fact about its result, the
+caller reads a result that can carry a borrow as depending on the callable's
+environment (unless it is invoked with `take`) and on every Look or Change
+argument that can be a borrow source, each with the authority of its mode;
+where that reading is not sound for the result's shape, the call is rejected
+until the contract states its facts ([callables](callables.md#borrowed-callable-results)).
+A string literal argument is backed by
 static data, so a view of it outlives the call. A computed argument that is
 lent is held in a caller-frame temporary, and a view of it may be used within
 the statement that makes the call.

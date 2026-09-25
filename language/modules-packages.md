@@ -50,7 +50,13 @@ that namespace: a package imports a given name from at most one dependency
 module, although any number of its modules may import that same declaration;
 importing the same name from two different dependency modules is an error that
 names both imports. Both restrictions may be relaxed later without changing the
-meaning of accepted programs.
+meaning of accepted programs. They concern collisions only; they do not decide
+what a module may name. A source name resolves only through the module's own
+declarations, the declarations its own imports resolved, and the prelude. A
+program loads its whole dependency closure, but a declaration loaded only
+because a dependency's contract, conformance or generic body reaches it is a
+semantic identity, not a source name: it is not nameable, including another
+package's private declaration, and it conflicts with no local declaration.
 
 Module attributes apply to their own module, and any module may declare
 `extern` functions. `@link(name)` associates that module's `extern`
@@ -378,6 +384,14 @@ supplied separately. Artifact trust follows
 The prelude is intentionally small: foundational identities such as Unit,
 Never, Option, Result, Span, and StringView. It provides no ambient
 services and does not weaken exact module resolution.
+
+The canonical form omits prelude names. An explicit import member is
+redundant only when it is proven so by resolved identity: it resolves to
+exactly the identity the prelude would supply for that name in that module,
+and removing it changes no resolution in the module. A redundant member is a
+canonical-fix warning, and its fix removes only that member without changing
+any resolved identity. An import that gives a prelude spelling a different
+declaration (a user `Result`) changes meaning and is not redundant.
 
 An executable selects one Main. Minimal programs need no allocator:
 

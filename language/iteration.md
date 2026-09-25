@@ -175,6 +175,24 @@ partial target and residual source;
 otherwise an explicit owned loop is required. No anonymous union,
 implicit conversion, or hidden recursive element destruction is introduced.
 
+`Collect` consumes its source (`take self`). A `use`-bound source may be
+passed: the take-self call disarms the caller's cleanup on that path, as for
+any Take transfer. Before successful call entry the caller keeps
+responsibility for the source; after entry `Collect` owns it on success, typed
+failure, cancellation and Panic, and disposes the residual source exactly once
+on every exit, success included. The residual source and, on every failure
+edge after construction, the partial destination are each disposed through a
+verified existing mechanism for their type: none for an obligation-free type,
+the type's statically known `@cleanup`, or an explicit `Discharge` policy
+(`Discharge[Self]` for the residual source). An item discharge policy lets the
+destination discharge its items; it does not by itself prove that the
+destination is disposed. A source or destination with none of these
+dispositions is rejected at the call. Every item the source yields is
+transferred into the destination before the next failure point, so each item
+is owned by exactly one of them at every point: construction failure,
+reservation failure, source failure, success, Panic and cancellation after
+entry all dispose every owner exactly once.
+
 Adapters are ordinary structs and statically specialized. MIR may fuse them
 only after proving identical item order, invocation count, failure precedence,
 ownership/discharge, backing, execution, and allocation behavior.

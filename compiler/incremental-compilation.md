@@ -23,6 +23,12 @@ the stable payload and rehydrates fresh current-snapshot handles.
 BodyImplementationIdentity covers a canonical body/private template. It changes
 for implementation edits even when public contract does not.
 
+An exported constant's value is part of the public contract, so changing it
+changes PublicContractHash. A private constant is implementation: when its
+value reaches only an exported generic's body, a change alters that generic's
+GenericCapsuleHash and BodyImplementationIdentity and invalidates the
+dependent instances, not PublicContractHash by itself.
+
 CodegenIdentity covers concrete MIR, selectively imported body identities,
 target, ABI, profile, runtime policy, optimizer inputs, and LLVM/toolchain.
 For FFI it also covers the selected C classifier, consumed treaty/lowering
@@ -136,6 +142,30 @@ Persistent caching is a later delivery stage, not current readiness. Before it
 is admitted it must bind all inputs through stable cache keys, hostile-decode
 bounded payloads, authenticate/verify content and compiler cohort, reject
 mismatch/corruption, rehydrate local IDs, and remain explainable.
+
+The persistent artifact cache is authenticated by one per-user local signing
+key. Each entry signs a manifest that binds its cache input identity to the
+exact `.bki` bytes and native-object bytes of that build and to every other
+payload a consumer requires from it, so an interface and an object from
+different entries can never be paired. The input identity is complete: it
+covers everything the in-process library key covers, including full source
+identity, the compiler build and projection cohort, target, profile,
+toolchain and grant scopes, plus the cache schema. Entries are published by
+atomic rename, read once with bounds into an immutable image, and pass the
+ordinary authenticate/verify admission; each consumer then applies its own
+target and authority checks. A producer publishes exactly the bytes it
+verified, never a second read. Corrupt, substituted, foreign-key or
+mismatched entries are rejected and rebuilt.
+
+Key storage: on Windows the key is protected with DPAPI in user scope; on
+Linux it is a user-owned file with mode 0600 in a user-only directory under
+the user's configuration directory, and a group- or world-accessible key or
+directory is refused; on macOS, when that target is admitted, it lives in the
+user's login Keychain. An unreadable or missing store disables the cache for
+the build; it never falls back to unsigned entries. A per-user key is not a
+security boundary against arbitrary code running as the same user, which can
+use the key. Cache trust is separate from distribution trust: a cache hit never
+makes an artifact distributable and never satisfies a producer pin.
 
 Tests edit private/public/docs-only inputs, prove cutoff, rehydrate an unchanged
 product into new snapshot IDs, reject cross-snapshot dense-ID mixing, and prove

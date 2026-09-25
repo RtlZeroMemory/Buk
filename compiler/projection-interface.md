@@ -363,7 +363,14 @@ every consumer with an identical identity. Authority, target and profile are
 not admission inputs. Each consumer applies them to its own handle
 (grant-scoped authenticated keys and FFI/trusted checks, `loadTarget`'s
 overlay-triple check), so a shared admission never lends one consumer's facts
-to another.
+to another. Sharing an admission never shares a consumer's grants and never
+skips a consumer's target or authority checks.
+
+The persistent build cache adds a per-user local trust root for cached
+bundles and objects ([incremental compilation](incremental-compilation.md)).
+It authenticates reuse by the same user on the same machine only: it is not a
+security boundary against same-user code, a cached bundle still passes this
+admission route, and local cache trust never becomes distribution trust.
 
 The ratified distribution target replaces ephemeral-only producer signing
 with persisted explicit public-key pins at this same ProjectionTrust boundary.

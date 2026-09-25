@@ -160,6 +160,13 @@ Iter, Mut, and IntoIter implement the one Iterator protocol with shared
 View[T], exclusive MutView[T], and owned T. Map, Filter, FilterMap, and FlatMap
 are lazy; Collect is the sole general materializer and names `in:` for allocating
 targets. Iterators preserve source provenance and strict failure merging.
+`Collect(take self)` requires the target `C: FromIterator[Self.Item]`; the
+destination owns its construction and captures any item `Discharge` policy.
+Ownership of the source, the partial destination and every item follows the
+[iteration](../language/iteration.md#collection) contract: a `use`-bound source
+may be collected, and after call entry the callee disposes the residual source
+and any partial destination exactly once through verified cleanup or
+`Discharge` mechanisms.
 
 The optional per-operation Error target is an explicitly gated experiment in
 [iteration](../language/iteration.md), scheduled with the first real Map/Collect

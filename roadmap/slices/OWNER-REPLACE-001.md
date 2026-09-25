@@ -107,8 +107,8 @@ become either success or a user diagnostic.
   capacity is returned whole (native run, including a CR LF line and a final
   unterminated line), the buffer is reclaimed once when replaced, a reader
   failure during growth keeps the buffered bytes as `Reader(error)` does today,
-  an allocation failure during growth is reported through the reader's error
-  contract without losing buffered bytes, and `std/platform-io.md` and
+  an allocation failure during growth is a typed failure of `ReadLine` (its
+  failure set gains `AllocError`) that loses no buffered bytes, and `std/platform-io.md` and
   ERROR-COMPOSE-001's adoption entry drop `TooLong`.
 
 ## Flagship use

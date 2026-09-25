@@ -285,10 +285,18 @@ The detailed implementation/acceptance freeze for this inference is
 
 ## Borrowed callable results
 
-CORE-CALLABLE-RELATION-001 is an accepted completion target. The current function
-relation machinery does not yet provide a complete first-class callable type
-contract: CallableContract lacks normalized result relations/access summaries.
-Complete that owner, rather than treating missing relations as independent.
+A callable type's identity carries the same normalized boundary facts as a
+function: its relations, including result relations over named inputs and
+nested result paths, and its access summary. Empty relations mean that no
+result contract was supplied or inferred; they are never an independence
+proof.
+
+Two rules meet at a call through a callable value or an erased interface slot,
+and they stay separate. The indirect-call passing rule lends every Look
+argument whose own storage can back a view by reference, whatever the
+contract says, so one callable type admits every target and coercion between
+callable types never changes the ABI. The result-borrow contract alone says
+what the result borrows; the passing rule never stands in for it.
 
 Callable signatures may publish the existing finite relation presentations for
 named input and nested result paths. Store normalized relation and relevant
@@ -302,13 +310,23 @@ no unconditional SharedFrom(all Look parameters) default. An ambiguous bodyless
 boundary states its finite contract; existing refinement checks include backing,
 invalidation, retention and exclusive authority, not only input-name subsets.
 
+A caller applies a stated result contract exactly: an exclusive borrow stays
+exclusive, and every backing source, including the environment and each nested
+result path, stays a dependency of the result.
+
 A caller cannot read missing facts as independence either. When it invokes a
 callable value whose contract states no ownership or borrow fact about the
-result, and the result can carry a borrow, the caller treats the result as
-borrowing the callable's environment (unless the invocation is `take`) and
-every Look or Change argument that can be a borrow source. This is how the
-caller reads an incomplete contract, not a default added to it: the callable's
-identity gains no facts, and a bodyless declaration still states its contract.
+result, and the result can carry a borrow, the caller reads the result as
+depending on the callable's environment (unless the invocation is `take`) and
+on every Look or Change argument that can be a borrow source, including through
+nested result paths, each with at least the authority of its mode: a Change
+argument yields an exclusive dependency. A shared-borrow reading alone is not
+sufficient for a result that may carry exclusive authority. Where the finite
+relation algebra has no sound reading of the incomplete contract for the
+result's shape, the call, or the coercion that produced the contract, is
+rejected until the contract states its facts. This is how the caller reads an
+incomplete contract, not a default added to it: the callable's identity gains
+no facts, and a bodyless declaration still states its contract.
 
 A borrowed result from a callable environment must be backed by the surviving
 environment and its invocation loan. A func take invocation cannot return a view

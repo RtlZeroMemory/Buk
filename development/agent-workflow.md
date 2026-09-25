@@ -241,6 +241,15 @@ each own one slice in one lane. The session:
 6. reports what landed, the reviewer identities and findings, follow-up specs,
    and the lane's next slice.
 
+Publication goes only through the receipt-enforcing harness workflow:
+`pwsh ./tools/buk.ps1` commands (`slice-pr`, `validate`, `land`, `train`,
+`publish`), which check receipts, leases and fast-forward-only integration.
+Agents do not update `main`, merge or publish with direct Git or GitHub
+commands outside that workflow; the only direct push is the one the harness
+prints for the agent's own `slice/<id>` branch. The owner authorized this workflow for agents without
+repetitive prompts, not a blanket bypass (decision OD10); the permission
+configuration itself is the owner's, and agents never edit it.
+
 It never becomes a second writer in another lane's worktree. A coordinator
 (owner, Astra or a Claude session) may assign several lanes to parallel sessions.
 Lanes coordinate only through `origin/main`, the decision log and slice specs.

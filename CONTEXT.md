@@ -59,7 +59,11 @@ Missing today:
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Next wave: MEMORY-SAFETY-001 runs first and alone. Every other lane, F included,
-starts after it lands (decision MS1).
+starts after it lands (decision MS1). The parallel phase then opens with the
+merge train's first real run on two low-risk slices, with `land -Rebase` as
+the fallback (OD9). The owner's rulings of 25 September 2026 (OG1, OD1–OD10,
+OC1–OC13 in the decision log) are reflected in the specs; read the row for
+your slice.
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
 COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).
@@ -98,6 +102,9 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   path must be docs-eligible
   ([docs profile](development/validation-policy.md#docs-profile)); `validate`,
   `land` and `publish` refuse it otherwise. The review tier is unchanged.
+- **Harness only.** Agents publish only through the receipt-enforcing harness
+  workflow (`pwsh ./tools/buk.ps1 …`: `slice-pr`, `validate`, `land`, `train`),
+  never with direct publication commands (OD10).
 - **Merge train** (when the coordinator runs one): `train-enqueue -Profile <p>`
   `-ReviewReport <review.json>` queues a reviewed slice; `train` lands the queue
   with one full S3 on the combined tree; a red S3 moves neither main nor the queue (apart from members already ejected). Slices that

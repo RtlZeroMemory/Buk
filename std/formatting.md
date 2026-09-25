@@ -36,6 +36,25 @@ writer/builder methods are canonical; there is no parallel Format.Write alias.
 Machine formatting/parsing is deterministic and locale-independent. Width and
 precision are machine-format concepts, never terminal display cells.
 
+Debug is the developer-facing presentation. It writes `StringView` and
+`String` in double quotes and `Rune` in single quotes; integers and bool write
+their Display text. Debug text of a string or Rune, read back as a Buk
+literal, yields the same value byte for byte; Debug makes no round-trip claim
+for any other type. Escaping is deterministic and consults no Unicode data
+tables, so each scalar has exactly one written form on every toolchain:
+
+1. U+005C is always written `\\`.
+2. In a string, U+0022 is written `\"` and U+0027 literally; in a Rune,
+   U+0027 is written `\'` and U+0022 literally.
+3. U+0000 is `\0`, U+0009 `\t`, U+000A `\n` and U+000D `\r`.
+4. These scalars are written `\u{h}`, with `h` the scalar value in lowercase
+   hexadecimal without leading zeros: the other C0 controls U+0001–U+0008,
+   U+000B, U+000C and U+000E–U+001F; DEL U+007F; the C1 controls
+   U+0080–U+009F; and the invisible and bidirectional format scalars U+00AD,
+   U+061C, U+180E, U+200B–U+200F, U+2028–U+202E, U+2060–U+2064,
+   U+2066–U+206F, U+FEFF and U+FFF9–U+FFFB.
+5. Every other scalar is written literally.
+
 DisplayFormat and Debug are typed presentations to TextWriter. Formatter selection,
 format pack, sink, allocation, capture backing, and sink error remain semantic
 HIR/MIR facts until direct-sink lowering; interpolation is never lowered to
