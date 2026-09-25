@@ -310,7 +310,10 @@ module internal BodyBinding =
                 DeclarationCompletion.resolveAssociatedConstant declarationState bindInitializer
 
             let bodyMemberCandidates =
-                DeclarationCompletion.memberCandidates declarationState bindInitializer
+                DeclarationCompletion.memberCandidates declarationState bindInitializer header.Constraints
+
+            let bodyApplyOwnedMember =
+                DeclarationCompletion.applyOwnedMember declarationState bindInitializer header.Constraints
 
             let bodyRetainedCallbackFinishHeaders: unit -> Result<FunctionHeader list, Diagnostic> =
                 (DeclarationCompletion.retainedCallbackFinishHeaders declarationState bindInitializer)
@@ -568,6 +571,9 @@ module internal BodyBinding =
             let bodyMemberCandidates =
                 fun a b c d -> synchronize (fun () -> bodyMemberCandidates a b c d)
 
+            let bodyApplyOwnedMember =
+                fun a b -> synchronize (fun () -> bodyApplyOwnedMember a b)
+
             let bodyFindTypeDefinition =
                 fun a -> synchronize (fun () -> bodyFindTypeDefinition a)
 
@@ -801,7 +807,7 @@ module internal BodyBinding =
             // binds it through the interface route) or no member of that name exists.
             let ownedTarget hasReceiver owner (name: Token) selection =
                 match selection with
-                | MemberBinding.SelectedMember target -> Ok(Some target)
+                | MemberBinding.SelectedMember target -> bodyApplyOwnedMember owner target |> Result.map Some
                 | MemberBinding.InterfaceRouteMember -> Ok None
                 | MemberBinding.InaccessibleMember target ->
                     // Reported by the scope; binding continues with the member so the use
@@ -813,7 +819,7 @@ module internal BodyBinding =
                         name.Text
                         name.Range
 
-                    Ok(Some target)
+                    bodyApplyOwnedMember owner target |> Result.map Some
                 | MemberBinding.NoMember -> bodyResolveOwnedFunction hasReceiver owner name
 
             let resolveOwned hasReceiver owner (name: Token) =
@@ -6409,7 +6415,11 @@ module internal BodyBinding =
                     with
                     | Error problem -> Error problem
                     | Ok definition ->
-                        match resolveOwned false definition.TypeId caseName with
+                        let selection = resolveOwnedSelection false definition.TypeId caseName
+
+                        match selection |> Result.bind (ownedTarget false definition.TypeId caseName) with
+                        | Ok None when selection = Ok MemberBinding.InterfaceRouteMember ->
+                            bindStaticInterfaceSlot definition.TypeId caseName arguments
                         | Ok(Some target) when target.GenericParameters.IsEmpty ->
                             bindCall None caseName target arguments
                         | Ok(Some target) ->

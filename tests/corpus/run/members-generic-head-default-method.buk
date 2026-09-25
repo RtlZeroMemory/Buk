@@ -1,0 +1,23 @@
+// corpus: run
+// A slot that the interface default fulfils in a generic-head conformance is a candidate of the
+// method form on an application; it binds through the interface route (regression pin: this
+// failed with MIR031 before GENERIC-CATCH-ARGUMENT-001).
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface G1
+{
+    func Get(self): i32 { return 42; }
+}
+
+conform[T] Crate[T] to G1;
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return c.Get();
+}

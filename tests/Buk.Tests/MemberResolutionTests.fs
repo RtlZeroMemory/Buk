@@ -111,6 +111,93 @@ type MemberResolutionTests() =
         + "conform Solo to Defaulted;\n\n"
         + "export struct Fab\n{\n    v: i32;\n\n    func Secret(value: i32): Fab { return Fab { v: value }; }\n}\n"
 
+    static let boxes =
+        "module Lib;
+
+"
+        + "export struct Boxed[T]
+{
+    item: T;
+
+    export func Count(self): i32 { return 40; }
+}
+
+"
+        + "export interface Counting
+{
+    func Count(self): i32;
+}
+
+"
+        + "export interface C2
+{
+    func Count(self): i32;
+}
+
+"
+        + "conform[T] Boxed[T] to Counting
+{
+    func Count(self): i32 { return 1000; }
+}
+
+"
+        + "conform Boxed[i32] to C2
+{
+    func Count(self): i32 { return 7; }
+}
+
+"
+        + "export interface Taking
+{
+    func Take(self): i32;
+}
+
+"
+        + "export interface Taking2
+{
+    func Take(self): i32;
+}
+
+"
+        + "conform[T] Boxed[T] to Taking
+{
+    func Take(self): i32 { return 1; }
+}
+
+"
+        + "conform[T] Boxed[T] to Taking2
+{
+    func Take(self): i32 { return 2; }
+}
+
+"
+        + "export interface Reading
+{
+    func Read(self): i32;
+}
+
+"
+        + "conform[T] Boxed[T] to Reading
+{
+    func Read(self): i32 { return 1000; }
+}
+
+"
+        + "conform Boxed[i32] to Reading
+{
+    func Read(self): i32 { return 42; }
+}
+
+"
+        + "export interface Zeroing
+{
+    func Zero(): i32 { return 42; }
+}
+
+"
+        + "conform[T] Boxed[T] to Zeroing;
+"
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``receiverless conformance members of imported types resolve from source and source-free``() =
         let root = Helpers.testArtifactRoot "members-imported-static"
@@ -209,6 +296,71 @@ type MemberResolutionTests() =
             Assert.Equal("SEM390", diagnostic.Id)
             Assert.Contains("Defaulted, SA", diagnostic.Message)
         | other -> failwithf "expected one SEM390, got %A" other
+
+    // MEMBER-RESOLUTION-002: an application of an imported generic type selects under MR3 like a
+    // local one. Boxed[i32].Read() reaches the specializing child (the round-2 attempt ran the
+    // parent silently), also from a generic body; the exported inherent Count shadows the
+    // generic-head and concrete-application Count members; a default-fulfilled generic-head
+    // Zero is called on the application; two generic-head Take members are SEM390 naming both
+    // interfaces. From source and source-free.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``applications of an imported generic type select members like local ones``() =
+        let root = Helpers.testArtifactRoot "members-imported-applications"
+        package root "lib" (library "lib") [ "lib.buk", boxes ]
+
+        let source =
+            "module Main;
+
+import Lib.{Boxed};
+
+func Use[U](boxed: Boxed[U]): i32
+{
+    return boxed.Read();
+}
+
+"
+            + "export func Main(): i32
+{
+    let boxed = Boxed[i32] { item: 1 };
+    let other = Boxed[bool] { item: true };
+"
+            + "    let read = boxed.Read() + other.Read() - 1000 + Use(boxed) - 42 + Use(other) - 1000;
+"
+            + "    return read + boxed.Count() - 40 + Boxed[i32].Zero() - 42;
+}
+"
+
+        package root "app" (executable "app" "lib") [ "main.buk", source ]
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "app" "lib" artifact source)
+
+        let ambiguous =
+            main
+                "import Lib.{Boxed};"
+                "    let boxed = Boxed[bool] { item: true };
+    return boxed.Take();"
+
+        package root "take" (executable "take" "lib") [ "main.buk", ambiguous ]
+
+        match build root "take" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM390", diagnostic.Id)
+            Assert.Contains("provided by Taking, Taking2", diagnostic.Message)
+        | other -> failwithf "expected one SEM390, got %A" other
+
+        let published =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes ambiguous)
+                [ StableKey.create "lib" |> Helpers.get, Path.Combine(root, "out-app", "lib.bki"), true ]
+
+        match published with
+        | Error(ConsumerDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM390", diagnostic.Id)
+            Assert.Contains("provided by Taking, Taking2", diagnostic.Message)
+        | other -> failwithf "expected one source-free SEM390, got %A" other
 
     // A generic capsule that reads the fields of two sealed types, declared in an order that
     // differs from their key order, builds and runs: its opaque-access rows are emitted in key

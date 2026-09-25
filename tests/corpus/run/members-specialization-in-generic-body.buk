@@ -1,0 +1,29 @@
+// corpus: run
+// A member call on Crate[U] inside a generic body reaches the generic-head parent's member
+// through the interface route, so the instantiation Crate[i32] dispatches to the specializing
+// child (42), not to the parent (1000); Crate[bool] still reaches the parent.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface Getting
+{
+    func Get(self): i32;
+}
+
+conform[T] Crate[T] to Getting { func Get(self): i32 { return 1000; } }
+
+conform Crate[i32] to Getting { func Get(self): i32 { return 42; } }
+
+func Use[U](c: Crate[U]): i32
+{
+    return c.Get();
+}
+
+export func Main(): i32
+{
+    return Use(Crate[i32] { item: 1 }) + Use(Crate[bool] { item: true }) - 1000;
+}

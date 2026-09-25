@@ -2855,28 +2855,49 @@ module internal DeclarationCompletion =
             (Ok [])
         |> Result.map List.rev
 
-    // The member candidates of a call on the concrete owner `owner` (decisions MR1-MR3): its
-    // inherent members, and the member of each conformance of `owner` whose interface has a member
-    // of that name and receiver shape. A conformance member is accessible wherever its
-    // conformance is (package-wide in its package; a dependency projects only its public
-    // conformances), whether or not the interface is nameable; an inherent member keeps its own
-    // visibility. A conformance slot bound to an inherent member carries that member's identity,
-    // and selection counts one identity once, as inherent when the inherent member is accessible.
-    // A slot its interface default fulfils has no header. An application of a generic type offers
-    // the members of its concrete-application conformances here; its template's members keep the
-    // generic owner route (resolveOwnedFunction) until MEMBER-RESOLUTION-002.
+    // The member candidates of a call on the owner `owner` (decisions MR1-MR3), for a nominal or
+    // builtin owner and an application of a generic type alike. Tier 1 is the owner's inherent
+    // members: its own, compiler-generated ones and, for an application, its template's members
+    // (applyOwnedMember instantiates the selected one). Tier 2 is one member per conformance the
+    // owner has, local or imported, concrete-application or generic head: among the conformances
+    // to one interface at one interface argument list, sealed specialization keeps the most
+    // specific (a child over its parent) before candidates are counted. A conformance member is
+    // accessible wherever its conformance is (package-wide in its package; a dependency projects
+    // only its public conformances), whether or not the interface is nameable; an inherent member
+    // keeps its own visibility. A conformance slot bound to an inherent member carries that
+    // member's identity, and selection counts one identity once, as inherent when the inherent
+    // member is accessible. A slot its interface default fulfils has no header: the interface
+    // route binds it.
     and memberCandidates
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (constraints: SemanticConstraint list)
         hasReceiver
         owner
         (name: string)
         (range: TextRange)
         =
-        let matches (header: FunctionHeader) =
-            header.OwnerTypeId = Some owner
-            && header.Name = name
-            && header.Syntax.Receiver.IsSome = hasReceiver
+        let shaped (header: FunctionHeader) =
+            header.Name = name && header.Syntax.Receiver.IsSome = hasReceiver
+
+        // A member of the owner itself, or of the template `owner` applies (its owner arguments
+        // infer from `owner`; a bare generic parameter is never an owner).
+        let ownedBy (header: FunctionHeader) =
+            match header.OwnerTypeId with
+            | Some ownerId when ownerId = owner -> true
+            | Some ownerId ->
+                not header.GenericParameters.IsEmpty
+                && not (
+                    header.GenericParameters
+                    |> List.exists (fun parameter -> parameter.TypeId = ownerId)
+                )
+                && (FunctionApplications.inferOwnerArguments
+                        state.Builtins
+                        (DeclarationIndex.applicationsById state.SourceApplications)
+                        header
+                        owner)
+                    .IsSome
+            | None -> false
 
         let identity (header: FunctionHeader) = $"function:{header.FunctionId}"
 
@@ -2917,11 +2938,28 @@ module internal DeclarationCompletion =
         let conformanceMember header source identity =
             MemberBinding.memberCandidate header source identity true
 
+        // The interface arguments of a conformance that applies to `owner` (its head matches the
+        // owner and its prerequisites hold), with the head's parameters substituted.
+        let appliedArguments
+            target
+            (parameters: SemanticGenericParameter list)
+            conformanceConstraints
+            interfaceId
+            (arguments: TypeId list)
+            =
+            if parameters.IsEmpty then
+                if target = owner then Some arguments else None
+            else
+                TypeNormalization.matchPattern state.TypeCatalog target [] interfaceId owner [] interfaceId parameters
+                |> Option.filter (fun bindings ->
+                    (conformancePrerequisitesSatisfied state) constraints bindings conformanceConstraints)
+                |> Option.map (fun bindings -> arguments |> List.map ((substituteType state) bindings Set.empty))
+
         (findDeclaredOwnedHeaders state bindInitializer) hasReceiver owner name
         |> Result.map (fun completed ->
             let localInherent =
                 completed
-                |> List.filter matches
+                |> List.filter (fun header -> header.ConformanceId.IsNone && shaped header && ownedBy header)
                 |> List.map (fun header -> inherent header (visible header))
 
             // Compiler-generated members of the owner (collection cleanups, finite-scalar
@@ -2932,7 +2970,8 @@ module internal DeclarationCompletion =
             let generated =
                 Seq.append state.CollectionCleanupHeaders state.Headers
                 |> Seq.filter (fun header ->
-                    matches header
+                    header.OwnerTypeId = Some owner
+                    && shaped header
                     && header.ConformanceId.IsNone
                     && not (declaredIds.Contains header.FunctionId))
                 |> Seq.distinctBy _.FunctionId
@@ -2956,9 +2995,10 @@ module internal DeclarationCompletion =
             let importedInherent =
                 Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
                 |> Seq.filter (fun header ->
-                    matches header
+                    shaped header
                     && header.ConformanceId.IsNone
-                    && not (explicitImportedTargets.Contains header.FunctionId))
+                    && not (explicitImportedTargets.Contains header.FunctionId)
+                    && ownedBy header)
                 |> Seq.distinctBy _.FunctionId
                 |> Seq.map (fun header -> inherent header true)
                 |> Seq.toList
@@ -2970,41 +3010,112 @@ module internal DeclarationCompletion =
                 | [ candidate ] -> candidate.Header
                 | _ -> None
 
+            // Each applying conformance: its identity, parent, interface, applied interface
+            // arguments and member candidate.
             let localConformances =
                 ConformanceDeclarations.drafts state.ConformanceDeclarations
-                |> Seq.filter (fun draft -> draft.TargetTypeId = owner && draft.Parameters.IsEmpty)
                 |> Seq.choose (fun draft ->
-                    slotOf draft.Interface.InterfaceId draft.InterfaceArguments
-                    |> Option.map (fun (source, _) ->
-                        let explicit =
-                            state.Headers
-                            |> Seq.tryFind (fun header ->
-                                header.ConformanceId = Some draft.ConformanceId && matches header)
+                    let interfaceId = draft.Interface.InterfaceId
 
-                        match explicit |> Option.orElse boundInherent with
-                        | Some header -> conformanceMember (Some header) source (identity header)
-                        | None -> conformanceMember None source $"conformance:{draft.ConformanceId}"))
+                    appliedArguments
+                        draft.TargetTypeId
+                        draft.Parameters
+                        draft.Constraints
+                        interfaceId
+                        draft.InterfaceArguments
+                    |> Option.bind (fun arguments ->
+                        slotOf interfaceId arguments
+                        |> Option.map (fun (source, _) ->
+                            let explicit =
+                                state.Headers
+                                |> Seq.tryFind (fun header ->
+                                    header.ConformanceId = Some draft.ConformanceId && shaped header)
+
+                            let parent =
+                                match
+                                    ConformanceDeclarations.tryParent
+                                        state.ConformanceDeclarations
+                                        draft.ConformanceId
+                                with
+                                | true, parent -> parent
+                                | _ -> None
+
+                            let candidate =
+                                match explicit |> Option.orElse boundInherent with
+                                | Some header -> conformanceMember (Some header) source (identity header)
+                                | None -> conformanceMember None source $"conformance:{draft.ConformanceId}"
+
+                            draft.ConformanceId, parent, interfaceId, arguments, candidate)))
                 |> Seq.toList
 
             let importedConformances =
                 state.Imports.Conformances
-                |> List.filter (fun conformance -> conformance.TargetTypeId = owner && conformance.Parameters.IsEmpty)
                 |> List.choose (fun conformance ->
-                    slotOf conformance.InterfaceId conformance.InterfaceArguments
-                    |> Option.bind (fun (source, method') ->
-                        conformance.MethodBindings
-                        |> List.tryFind (fun binding -> binding.Slot = method'.FunctionId)
-                        |> Option.map (fun binding ->
-                            match binding.Kind, importedHeader binding.Target with
-                            | DefaultFulfillment, _
-                            | _, None -> conformanceMember None source $"conformance:{conformance.ConformanceId}"
-                            | _, Some header -> conformanceMember (Some header) source (identity header))))
+                    appliedArguments
+                        conformance.TargetTypeId
+                        conformance.Parameters
+                        conformance.Constraints
+                        conformance.InterfaceId
+                        conformance.InterfaceArguments
+                    |> Option.bind (fun arguments ->
+                        slotOf conformance.InterfaceId arguments
+                        |> Option.bind (fun (source, method') ->
+                            conformance.MethodBindings
+                            |> List.tryFind (fun binding -> binding.Slot = method'.FunctionId)
+                            |> Option.map (fun binding ->
+                                let candidate =
+                                    match binding.Kind, importedHeader binding.Target with
+                                    | DefaultFulfillment, _
+                                    | _, None ->
+                                        conformanceMember None source $"conformance:{conformance.ConformanceId}"
+                                    | _, Some header -> conformanceMember (Some header) source (identity header)
 
-            localConformances
-            @ importedConformances
-            @ localInherent
-            @ generated
-            @ importedInherent)
+                                conformance.ConformanceId,
+                                conformance.ParentConformanceId,
+                                conformance.InterfaceId,
+                                arguments,
+                                candidate))))
+
+            // A specialized parent's member is reached through the interface route, which
+            // dispatches on the instantiated owner: in a generic body (`Crate[U]`) the child that
+            // specializes the parent for the instantiation (`Crate[i32]`) must still win.
+            let specializedParents =
+                (ConformanceDeclarations.drafts state.ConformanceDeclarations
+                 |> Seq.choose (fun draft ->
+                     match ConformanceDeclarations.tryParent state.ConformanceDeclarations draft.ConformanceId with
+                     | true, parent -> parent
+                     | _ -> None)
+                 |> Set.ofSeq)
+                + (state.Imports.Conformances |> List.choose _.ParentConformanceId |> Set.ofList)
+
+            let dispatched (conformanceId, parent, interfaceId, arguments, candidate: MemberBinding.MemberCandidate) =
+                if specializedParents.Contains conformanceId then
+                    conformanceId, parent, interfaceId, arguments, { candidate with Header = None }
+                else
+                    conformanceId, parent, interfaceId, arguments, candidate
+
+            // Sealed specialization: among the conformances to one interface at one argument
+            // list, the most specific one provides the member.
+            let conformanceCandidates =
+                localConformances @ importedConformances
+                |> List.map dispatched
+                |> List.groupBy (fun (_, _, interfaceId, arguments, _) -> interfaceId, arguments)
+                |> List.collect (fun (_, group) ->
+                    let parents =
+                        group
+                        |> List.map (fun (conformanceId, parent, _, _, _) -> conformanceId, parent)
+                        |> Map.ofList
+
+                    let selected =
+                        Specialization.selectMostSpecific
+                            (fun conformanceId -> Map.tryFind conformanceId parents |> Option.flatten)
+                            (group |> List.map (fun (conformanceId, _, _, _, _) -> conformanceId))
+
+                    group
+                    |> List.filter (fun (conformanceId, _, _, _, _) -> selected |> Option.forall ((=) conformanceId))
+                    |> List.map (fun (_, _, _, _, candidate) -> candidate))
+
+            conformanceCandidates @ localInherent @ generated @ importedInherent)
 
     and validateCleanupGroup
         (state: State)
@@ -5067,6 +5178,23 @@ module internal DeclarationCompletion =
                 |> Result.map Some
             | [ candidate, _ ] -> Ok(Some candidate)
             | _ -> Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
+
+    // A selected member of the owner's template (an inherent member, or a generic-head conformance
+    // member) instantiated for the application `owner`: its owner arguments infer from `owner`,
+    // exactly as the generic owner route does; a member of the owner itself is returned as is.
+    let applyOwnedMember (state: State) bindInitializer constraints actualOwner (target: FunctionHeader) =
+        if target.OwnerTypeId = Some actualOwner || target.GenericParameters.IsEmpty then
+            Ok target
+        else
+            match inferOwnerArguments state target actualOwner with
+            | Some(_, inferred) when
+                target.GenericParameters
+                |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
+                ->
+                target.GenericParameters
+                |> List.map (fun parameter -> inferred[parameter.TypeId])
+                |> requestFunctionApplicationWithConstraints state bindInitializer constraints target
+            | _ -> Ok target
 
     // Explicit method arguments use the same completed candidate source and enclosing constraints.
     let resolveOwnedGenericApplication

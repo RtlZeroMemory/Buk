@@ -1,0 +1,31 @@
+// corpus: fail
+// expect-error: SEM390 @ 30:14
+// A default-fulfilled generic-head slot (G1) is a candidate like an explicit member: beside the
+// concrete-application G2.Get the call is ambiguous (decision MR3). Before, G2 was selected
+// silently.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface G1
+{
+    func Get(self): i32 { return 1000; }
+}
+
+interface G2
+{
+    func Get(self): i32;
+}
+
+conform[T] Crate[T] to G1;
+
+conform Crate[i32] to G2 { func Get(self): i32 { return 42; } }
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return c.Get();
+}

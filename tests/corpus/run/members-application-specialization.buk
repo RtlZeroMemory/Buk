@@ -1,0 +1,38 @@
+// corpus: run
+// A sealed specialization child is selected over its generic-head parent before candidates
+// are counted (decision MR3): Crate[i32] reaches the child (40) and Crate[bool] the parent
+// (1000) in the method, interface-qualified and receiverless static forms, with no SEM390.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface Getting
+{
+    func Get(self): i32;
+    func Make(): i32;
+}
+
+conform[T] Crate[T] to Getting
+{
+    func Get(self): i32 { return 1000; }
+    func Make(): i32 { return 1000; }
+}
+
+conform Crate[i32] to Getting
+{
+    func Get(self): i32 { return 40; }
+    func Make(): i32 { return 40; }
+}
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    let d = Crate[bool] { item: true };
+    let method = c.Get() + d.Get() - 1000;
+    let qualified = Getting.Get(c) + Getting.Get(d) - 1000;
+    let static = Crate[i32].Make() + Crate[bool].Make() - 1000;
+    return method + 2 + qualified - 40 + static - 40;
+}

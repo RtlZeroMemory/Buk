@@ -1,0 +1,15 @@
+module Parts.A;
+
+internal struct Crate[T]
+{
+    item: T;
+
+    func Get(self): i32 { return 42; }
+}
+
+internal interface Getting
+{
+    func Get(self): i32;
+}
+
+conform[T] Crate[T] to Getting;

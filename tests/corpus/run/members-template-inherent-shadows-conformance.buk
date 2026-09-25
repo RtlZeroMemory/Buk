@@ -1,0 +1,25 @@
+// corpus: run
+// A template's accessible inherent member is tier 1 for every application: it shadows a
+// concrete-application conformance member of the same name (decision MR3), 42 rather than 234.
+// The interface-qualified form still reaches the conformance member.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+
+    func Get(self): i32 { return 42; }
+}
+
+interface Getting
+{
+    func Get(self): i32;
+}
+
+conform Crate[i32] to Getting { func Get(self): i32 { return 234; } }
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return c.Get() + Getting.Get(c) - 234;
+}

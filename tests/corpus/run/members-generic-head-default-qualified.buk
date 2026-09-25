@@ -1,0 +1,22 @@
+// corpus: run
+// The interface-qualified form (decision MR4) of a slot that the interface default fulfils in a
+// generic-head conformance (regression pin: this failed with MIR031).
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface G1
+{
+    func Get(self): i32 { return 42; }
+}
+
+conform[T] Crate[T] to G1;
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return G1.Get(c);
+}

@@ -1,0 +1,32 @@
+// corpus: fail
+// expect-error: SEM390 @ 31:14
+// A concrete-application conformance and a generic-head conformance to different interfaces
+// both provide Get on Crate[i32]: the call is ambiguous and lists both (decision MR3). Before,
+// the concrete-application member was selected silently.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface G1
+{
+    func Get(self): i32;
+}
+
+interface G2
+{
+    func Get(self): i32;
+}
+
+conform Crate[i32] to G1 { func Get(self): i32 { return 42; } }
+
+conform[T] Crate[T] to G2 { func Get(self): i32 { return 7; } }
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    let chosen = G1.Get(c);
+    return c.Get() + chosen;
+}

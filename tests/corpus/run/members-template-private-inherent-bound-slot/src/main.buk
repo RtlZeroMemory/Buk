@@ -1,0 +1,13 @@
+// corpus: run
+// The template's Get is private to Parts.A, but it fulfils the package-wide generic-head
+// conformance to Getting, whose member is accessible in every module (decision MR2): the
+// method form on Crate[i32] calls it.
+module Main;
+
+import Parts.A.{Crate};
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return c.Get();
+}

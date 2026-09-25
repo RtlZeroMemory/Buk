@@ -1,0 +1,22 @@
+// corpus: run
+// A receiverless slot that the interface default fulfils in a generic-head conformance is
+// called on the application (`Crate[i32].Zero()`), like the non-generic form; before, it
+// reported SEM056 "unknown case".
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface Zeroing
+{
+    func Zero(): i32 { return 42; }
+}
+
+conform[T] Crate[T] to Zeroing;
+
+export func Main(): i32
+{
+    return Crate[i32].Zero();
+}
