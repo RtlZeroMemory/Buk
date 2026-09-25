@@ -21,14 +21,15 @@ passed as a copy, which lends the same storage. A view the callee derives from
 a lent argument borrows the caller's place, and that loan lasts as long as the
 view, for a Copy value as well: its Look is then a loan, not a copy. The loan
 begins where the argument is evaluated, so no hidden copy of the borrowed
-owner ever backs a returned borrow. A later argument of the same call that
-changes, moves or invalidates any overlapping part of the lent place conflicts
-with that loan, and the call is rejected. Later arguments that do not touch
-the lent place are unaffected, and a single Change argument whose result
-borrows it is one exclusive access, not a conflict. A Look argument that is not
-lent (the callee's relations do not name it), or that is a handle, keeps
-ordinary Copy sequencing: its value is read before later arguments are
-evaluated.
+owner ever backs a returned borrow. Any other argument of the same call,
+before or after it, that changes, moves or invalidates an overlapping part of
+the lent place conflicts with that loan, and the call is rejected. Other
+arguments that only read the lent place, or do not touch it, are unaffected.
+A call whose only access to a place is one Change argument, and whose result
+borrows that argument, is one exclusive access, not a conflict. A Look
+argument that is not lent (the callee's relations do not name it), or that is
+a handle, keeps ordinary Copy sequencing: its value is read before later
+arguments are evaluated.
 
 A call through a callable value or an erased interface lends every Look
 argument whose own storage can back a view by reference. That is the
@@ -37,8 +38,10 @@ callable's result contract, never from how its arguments are passed. A result
 contract keeps exclusive authority and every relevant backing source. When a
 callable's contract states no ownership or borrow fact about its result, the
 caller reads a result that can carry a borrow as depending on the callable's
-environment (unless it is invoked with `take`) and on every Look or Change
-argument that can be a borrow source, each with the authority of its mode;
+environment, with the authority of the invocation (shared for a Look
+invocation, exclusive for a Change invocation, none for a `take` invocation,
+which destroys the environment), and on every Look or Change argument that
+can be a borrow source, each with the authority of its mode;
 where that reading is not sound for the result's shape, the call is rejected
 until the contract states its facts ([callables](callables.md#borrowed-callable-results)).
 A string literal argument is backed by
@@ -105,7 +108,11 @@ success. Cleanup is only the abandonment-safe semantic fallback.
 Every fallible operation accepting a Take owner has one verified disposition
 for that owner on every failure edge: Returned in failure data, Transferred to
 a surviving returned/projected owner, Discharged by an explicit verified
-policy, or Committed before any later failure point. An incomplete or merely
+policy, or Committed before any later failure point. A cleanup registration
+of the taken owner in the callee (`use retained = take incoming;`) discharges
+it by its statically known `@cleanup` on every controlled exit the
+registration covers, and counts as a verified Discharged disposition there.
+An incomplete or merely
 assumed disposition rejects. This law applies equally to generic bodies,
 foreign/generated wrappers, and imported capsules; public projection preserves
 the disposition and diagnostics name the owner on each edge. Change-based

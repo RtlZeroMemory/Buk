@@ -43,15 +43,18 @@ The checker never grants authority. Explicit administration uses
 `bukc authority grant [--target <triple>] <manifest> <package>...`; omission selects
 the admitted host. The existing authenticated grant owner stores each target in
 `.buk/resolved-authority.<escaped-triple>.grant.json` beside the root manifest.
-A grant binds the build environment (target, toolchain and compiler build
-identity), the resolved graph shape, every package manifest, and the full
-content of every package that requests authority and of every package in the
-dependency closure of a requesting package. A package outside every
-requesting closure is bound by its manifest, its position in the graph and its
-native inputs, but not by its Buk source bytes. The requesting set is
-recomputed from the current manifests and source declarations at every
-validation, so a source edit that adds a request is not covered. Compilation
-caches keep full source identity whatever the grant binds. Report inputs record present/absent grants and fallback receipts plus
+Authentication currently binds the actual root, target, snapshots and selected
+packages. The accepted grant scope narrows that binding: a grant binds the
+build environment (target, toolchain and compiler build identity), the
+resolved graph shape, every package manifest, and the full content of every
+package that requests authority and of every package in the dependency
+closure of a requesting package. A package outside every requesting closure is
+bound by its manifest, its position in the graph and its native inputs, but
+not by its Buk source bytes. The requesting set is recomputed from the current
+manifests and source declarations at every validation, so a source edit that
+adds a request is not covered. Compilation caches keep full source identity
+whatever the grant binds.
+Report inputs record present/absent grants and fallback receipts plus
 their authenticated RawFfi/Trusted/CanonicalStd outcomes; they expose no keys.
 
 `verifyNumericPolicyInputsWithPolicy` (and the default `verifyNumericPolicyInputs`)

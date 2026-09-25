@@ -103,8 +103,10 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   ([docs profile](development/validation-policy.md#docs-profile)); `validate`,
   `land` and `publish` refuse it otherwise. The review tier is unchanged.
 - **Harness only.** Agents publish only through the receipt-enforcing harness
-  workflow (`pwsh ./tools/buk.ps1 …`: `slice-pr`, `validate`, `land`, `train`),
-  never with direct publication commands (OD10).
+  workflow (`pwsh ./tools/buk.ps1 …`: `slice-pr`, `validate`, `land`, `train`,
+  `publish` from the main checkout), never with direct publication commands;
+  the one direct push is the one the harness prints for your own `slice/<id>`
+  branch (OD10).
 - **Merge train** (when the coordinator runs one): `train-enqueue -Profile <p>`
   `-ReviewReport <review.json>` queues a reviewed slice; `train` lands the queue
   with one full S3 on the combined tree; a red S3 moves neither main nor the queue (apart from members already ejected). Slices that

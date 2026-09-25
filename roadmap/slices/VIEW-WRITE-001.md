@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (place semantics) |
-| Depends on | none across lanes; relates to DECL-VIEWS-001 (lane G), which declares the view methods in Std.Kernel |
+| Depends on | none across lanes. The MutView methods belong to the permanent `MutView[T]` identity (its declaration block in `std/foundation-api.md`); DECL-VIEWS-001 (lane G) later moves the `MutableSpan[T]` declaration into Std.Kernel and carries the span index write with it |
 | Unblocks | span algorithms that write (copy, fill, reverse, sort); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
 | Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OG1, P1 |
 | Profile | stdlib-core |
@@ -82,25 +82,32 @@ amendment 2. It adds no grammar.
   carrier) is rejected at the assignment with a diagnostic that points to the
   replacement API. This is the rule arrays.md already states for fixed-array
   elements; the old value is never silently abandoned.
-- **MutView methods, declared in Std.Kernel.**
+- **MutView methods.** They are members of the permanent `MutView[T]`
+  identity (`status/compiler-primitives.json` lists View and MutView as
+  permanent substrate), declared in its block of `std/foundation-api.md`.
+  Their receiver is the token by Look (`self`): the write uses the exclusive
+  authority the token itself carries, exactly as the implemented field write
+  through a MutView binding does (`func Write(item: MutView[Cell]) { item.Value = 20; }`).
+  A MutView reached only through Look access to a containing value is a shared
+  downgrade ([types](../../language/types.md)) and has no `Set` or `Replace`.
   - `Get(self): T` exists only when `T` is Copy. It returns a copy of the
     payload and never copies a non-Copy payload; a non-Copy payload is observed
     through field projection or a `View`.
-  - `Set(change self, take value: T)` is admitted only when the old payload
-    carries no semantic obligation: the old value is retired and its storage is
-    reclaimed (StorageReclaim) at the write.
-  - `Replace(change self, take value: T): T` stores `value` and returns the old
-    owner to the caller, for any `T`. It is the route for obligation-bearing
-    payloads.
-  These methods are Std declarations over the compiler's place authority
-  (DECL-VIEWS-001 owns the Std declaration of the view types); no new
-  compiler intrinsic spelling is added for them beyond the authenticated place
-  write they need (OG1).
+  - `Set(self, take value: T)` is admitted only when the old payload carries no
+    semantic obligation: the old value is retired and its storage is reclaimed
+    (StorageReclaim) at the write.
+  - `Replace(self, take value: T): T` stores `value` and returns the old owner
+    to the caller, for any `T`. It is the route for obligation-bearing payloads.
+  The methods reuse the existing authenticated place write that field writes
+  through a MutView already use; they add no new compiler primitive. If the
+  implementation finds that a primitive is irreducible, it needs an entry in
+  `status/compiler-primitives.json` with its semantic reason and verification
+  evidence before it lands (AGENTS.md), never a special-case intrinsic (OG1).
 - **Bounds diagnostics.** A constant out-of-range index is a compile-time
-  diagnostic only where the relevant extent is statically known (a fixed
-  array's `N`). A `MutableSpan`'s count is a runtime value, so a constant index
-  into a span is checked at run time (Panic when out of range), unless the
-  compiler proves the count; it is never a compile-time error based on a guess.
+  diagnostic only where the relevant extent is fixed by the type (a fixed
+  array's `N`). A `MutableSpan`'s count is a runtime value, so an out-of-range
+  index into a span, constant or not, Panics at run time. Acceptance never
+  depends on what an optimizer proves.
 - **Read-only views stay read-only.** `Span[T]` and `View[T]` admit no element
   or payload write, no `Set` and no `Replace`.
 
@@ -119,15 +126,20 @@ amendment 2. It adds no grammar.
 | `Fill` written with `bytes[index] = value` | exits 42 |
 | `span[index] += 2` on a `MutableSpan[u8]` | writes the element; exits 42 |
 | `span[Next()] += 1` where `Next` counts its calls | `Next` runs once; the element changes once |
+| `TakeSpan(change buffer)[0] += 1` where `TakeSpan` counts its calls | `TakeSpan` runs once; the element changes once |
 | `slot.Get()` on `MutView[u8]` | returns the payload |
 | `Get()` on a `MutView` of a non-Copy payload | rejected (no such member), user diagnostic |
 | `Set` on a `MutView` of an obligation-free non-Copy payload (for example an owned buffer) | old value's storage reclaimed once; no leak, no double reclamation (native run with an observable count) |
 | `Set` on a `MutView` of a `@must_drop` payload | rejected, and the diagnostic names `Replace` |
+| `Set` or `Replace` on a MutView reached only through Look access to a containing value (a `MutView` field of a Look parameter) | rejected: a shared downgrade cannot write |
+| `Set` on `MutView[T]` in a generic body whose `T` is not proven obligation-free | rejected at the call, naming the obligation requirement |
+| `Get` on `MutView[T]` in a generic body without `T: Copy` proven | rejected |
+| A generic function writing through `MutableSpan[T]` and `MutView[T]` (with the bounds above) exported by a library and instantiated by a source-free consumer | same results as from source, native execution |
 | `Replace` on a `MutView` of a `@must_drop` payload | returns the old owner; the caller must dispose it (ignoring it is the ordinary unhandled-obligation diagnostic); native run shows exactly one cleanup of each value |
 | `span[index] = value` on a `MutableSpan` of a `@must_drop` element type | rejected with the replacement diagnostic |
 | Write through `Span[u8]`, `View[u8]`, or `Set`/`Replace` on a `View` | rejected (corpus `fail`) |
 | Constant out-of-range index into a fixed array (`bytes[3] = 1` on `[u8; 3]`) | compile-time diagnostic |
-| Constant index into a `MutableSpan` whose count is only known at run time, out of range at run time | builds; Panics at run time |
+| Constant index into a `MutableSpan`, out of range at run time (even where an optimizer could know the count) | builds; Panics at run time |
 | Runtime index out of range | Panics |
 | Span assignment while another loan of the span or its backing is live | SEM202 |
 | The run cases through a source-free consumer of a library that exports a function writing through a `MutableSpan` parameter | same results (package test) |
@@ -141,9 +153,9 @@ amendment 2. It adds no grammar.
 
 `language/arrays.md` (span element writes and the static-extent rule; stated as
 accepted design by OWNER-RULINGS-001), `language/borrowing.md` (MutView
-methods), `std/foundation-api.md` or the Std.Kernel view documentation owned by
-DECL-VIEWS-001 (the MutView method signatures), `status/language-capabilities.json`
-with executed evidence.
+methods), `std/foundation-api.md` (the MutView declaration block: `Get`, `Set`,
+`Replace`), `status/compiler-primitives.json` only if a primitive proves
+irreducible, `status/language-capabilities.json` with executed evidence.
 
 ## Flagship use
 

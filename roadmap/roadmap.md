@@ -97,8 +97,8 @@ owner documents were updated before any dependent implementation. For the
 next wave (OD9, amendment 11):
 
 - MEMORY-SAFETY-001 runs first and alone. It now has eleven items: the
-  owner's amendment 7 added [CALLABLE-BORROW-CONTRACT-001](slices/CALLABLE-BORROW-CONTRACT-001.md)
-  to milestone M5. Its round cap (two full rounds) and its dependency-closed
+  coordinator placed the work that the owner's amendment 7 requires (OC3) in
+  milestone M5 as item 11, [CALLABLE-BORROW-CONTRACT-001](slices/CALLABLE-BORROW-CONTRACT-001.md). Its round cap (two full rounds) and its dependency-closed
   drop rule stay in force.
 - Then the parallel phase starts, and its first landings are the merge
   train's first real run: two low-risk slices from different lanes, reviewed
@@ -113,7 +113,8 @@ next wave (OD9, amendment 11):
   are replaced only through their planned owning mechanisms (OC13, SB6a).
 - Agents run only that harness workflow (`pwsh ./tools/buk.ps1 …`); the owner
   configures the permissions that let them do so without repetitive prompts
-  (OD10), and blanket bypass or direct publication commands are not
+  (OD10; configuration pending, owner action: allow the `pwsh ./tools/buk.ps1`
+  entry point only), and blanket bypass or direct publication commands are not
   authorized.
 
 ### Lanes

@@ -366,7 +366,7 @@ overlay-triple check), so a shared admission never lends one consumer's facts
 to another. Sharing an admission never shares a consumer's grants and never
 skips a consumer's target or authority checks.
 
-The persistent build cache adds a per-user local trust root for cached
+The accepted persistent build cache adds a per-user local trust root for cached
 bundles and objects ([incremental compilation](incremental-compilation.md)).
 It authenticates reuse by the same user on the same machine only: it is not a
 security boundary against same-user code, a cached bundle still passes this

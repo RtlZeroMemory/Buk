@@ -25,12 +25,16 @@ produce an ordinary copy; non-Copy observation remains a loan/place operation.
 the corresponding shared or exclusive place authority.
 
 Assigning to a `MutView[T]` binding moves the token; it never writes through
-it. Writes through a `MutView[T]` use its methods: `Get()` exists only for a
-Copy `T` and returns a copy, so it never copies a non-Copy payload; `Set(take
-value)` is admitted only when the old payload carries no semantic obligation,
-which it retires (its storage is reclaimed by StorageReclaim); `Replace(take
-value): T` stores the new value and returns the old owner, and is the route
-for a payload that may carry an obligation. `View[T]` has no write.
+it. Writes through a `MutView[T]` use its methods, which act with the
+exclusive authority the token itself carries, as a field write through a
+MutView binding does; a MutView reached only through Look access to a
+containing value is a shared downgrade and has no write. `Get()` exists only
+for a Copy `T` and returns a copy, so it never copies a non-Copy payload.
+`Set(take value)` retires the old payload, whose storage StorageReclaim
+reclaims, and is admitted only when that payload carries no semantic
+obligation. `Replace(take value): T` stores the new value and returns the old
+owner, and is the route for a payload that may carry an obligation. `View[T]`
+has no write.
 
 Compatible shared loans may coexist; one exclusive loan conflicts with
 overlapping reads, writes, moves, and invalidations. Places are field-sensitive,
@@ -96,7 +100,7 @@ Body-bearing declarations infer a reducible public summary unless source pins
 it. Bodyless/interface/foreign declarations must provide sufficient facts. A
 bodyless interface method whose result can carry a borrow and whose facts are
 missing, or do not describe the result's sources with the authority it needs,
-is rejected at its declaration. The diagnostic may suggest the relation
+is rejected at its declaration. The diagnostic suggests the relation
 presentations that would be valid, but the compiler never chooses a public
 borrow source and never inserts one. A conformance member must refine its
 slot's contract (see below). An

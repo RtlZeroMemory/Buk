@@ -61,9 +61,11 @@ contract.
 
 ### Key storage policy
 
-- **Windows:** the key is generated once per user and stored protected with
-  DPAPI in user scope (not machine scope), under the user profile, as the
-  authority grants are.
+- **Windows:** the key is generated once per user, stored under the user
+  profile and protected with current-user DPAPI (not machine scope), the same
+  mechanism that signs authority grants. This policy applies to the cache key
+  only; grant signing is unchanged (on non-Windows hosts grants keep their
+  injected signing key).
 - **Linux:** the key is a file under the user's configuration directory
   (`$XDG_CONFIG_HOME/buk/`, or `~/.config/buk/`), created with mode 0600 in a
   directory with mode 0700 and owned by the user. The compiler refuses a key

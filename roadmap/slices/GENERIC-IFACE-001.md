@@ -113,6 +113,10 @@ as `I: Iterator[Item = T]` (OPAQUE-RESULT-001); variance; specialization
   generic conformances whose heads and arguments unify) are rejected with a
   user diagnostic naming both, in one package and across packages (the second
   declared in a dependent package that owns the head).
+- Exact normalized arguments (corpus): `conform Sink to Accept[Count]` with
+  `type Count = i32` next to `conform Sink to Accept[i32]` is rejected as
+  overlap; `conform[T] Box[T] to I[T]` next to `conform Box[i32] to I[bool]`
+  does not overlap and builds, selecting each by argument.
 - Two conformances at distinct arguments in different packages (the interface
   owner declares one, the head owner the other) both select correctly from a
   source-free consumer.

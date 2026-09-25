@@ -125,8 +125,9 @@ belongs to one input, so every call on a reader passes the same input.
 LineReader is not an Iterator: a call after `None` or `Reader(error)` reads the
 input again, and a call after `TooLong` continues after the discarded line.
 The fixed capacity is the current bounded stage, not the final contract: the
-target LineReader grows its buffer to the longest line and has no `TooLong`,
-so callers should treat `TooLong` as temporary.
+target LineReader grows its buffer to the longest line and has no `TooLong`
+(its failure set gains allocation failure instead), so code should not depend
+on `TooLong`.
 Today a loop that recovers from a failure with a value `catch` keeps the line's
 loan across the next iteration ([LOOP-CATCH-LOAN-001](../roadmap/slices/LOOP-CATCH-LOAN-001.md));
 read each line in a helper function until that lands.

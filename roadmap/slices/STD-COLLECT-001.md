@@ -15,6 +15,8 @@
 Kernel never allocates (SB2). `Iterator.Collect[C](take self, in storage)`
 requires `C: FromIterator[Self.Item]`; `FromIterator[T]` is declared in Kernel,
 and List implements it in Std.Memory. Kernel's `Collect` stops naming `List`.
+Today's Kernel `Collect` is `change self` and returns `List[Self.Item]`; this
+slice moves it to SB2's `take self` under the ownership contract below.
 
 ## Why now
 
@@ -67,8 +69,10 @@ DECL-CONTAINERS-001 declares List in Std.Memory, where Kernel's current
 SB2's `take self` must satisfy the fallible-Take law
 ([ownership](../../language/ownership.md), [constitution](../../language/constitution.md)):
 every fallible operation that takes an owner has a verified Returned,
-Transferred, Discharged or Committed disposition for it on every failure edge.
-The STD-KERNEL-001 prototype was rejected with `SEM174 fallible Take owner
+Transferred, Discharged or Committed disposition for it on every failure edge;
+a callee's cleanup registration of its taken owner (`use retained = take
+incoming;`) is a verified Discharged disposition on every exit it covers
+(stated in ownership.md by OWNER-RULINGS-001). The STD-KERNEL-001 prototype was rejected with `SEM174 fallible Take owner
 'self' has no Returned, Transferred, Discharged, or Committed disposition on
 this failure edge`. The owner chose option (a) on 25 September 2026, corrected
 by amendment 5:
@@ -132,9 +136,28 @@ by amendment 5:
   changes IT5's `Self.Error | AllocError`) and `Collect(change self)` (which
   reverses SB2); both were not chosen.
 
-The exact spelling of the residual policy parameter and of the destination's
-disposition requirement is settled inside these constraints and recorded in
-the decision log.
+### Design gate: how one generic body selects the disposal mechanism
+
+`Collect` is one generic Kernel body; the three mechanisms above are selected
+per instantiated source type and per destination type. No bound expresses
+"has a `@cleanup`" today, so the selection is a mechanism question, not a
+spelling question. Constraints:
+- The mechanism is general language machinery that any generic body can use
+  (for example a compiler-owned, cleanup-backed witness that satisfies a
+  disposal bound, or a verified generic `use` registration of a type
+  parameter checked at every instantiation), never a Collect-specific
+  intrinsic or a specialization on the source type (P4, OG1).
+- The ownership law's disposition for a cleanup registration
+  ([ownership](../../language/ownership.md): a callee's registration of its
+  taken owner is a verified Discharged disposition) applies unchanged.
+- A generic caller (`func F[I](take it: I) … it.Collect(…)`) gets its
+  diagnostic at its own call when the mechanism cannot be established from its
+  bounds, and its own contract states the bound it needs; a concrete caller
+  gets it at the `Collect` call.
+- The chosen mechanism and its public spelling (the residual policy parameter,
+  the destination's disposition requirement) are recorded in the decision log;
+  a choice that fixes public semantics is a `proposed` entry that waits for the
+  owner's ratification before it lands.
 
 ## Out of scope
 
@@ -160,13 +183,27 @@ destinations (`language/arrays.md` keeps them out of unknown-cardinality Collect
   | reservation failure (`ReserveNext` fails after k items) | `@cleanup` source, MustDrop items | k items discharged once through the destination's disposition; source cleaned once; no item lost or discharged twice |
   | source failure (`Next` fails after k items) | `@cleanup` source (`FailingResources` shape), MustDrop items | as above; the failure propagates as `Self.Error` |
   | source failure | source with an explicit residual `Discharge[Self]` policy and no `@cleanup` | policy runs once on the residual source |
+  | reservation failure on the first `ReserveNext` (k = 0) | `@cleanup` source | empty destination disposed once; source cleaned once |
+  | source failure after k items | user destination disposed by its own `@cleanup` | destination cleanup runs once; its items are disposed by it; source cleaned once |
+  | source failure after k items | user destination disposed by an explicit `Discharge[C]` policy | the policy runs once on the partial destination; source cleaned once |
   | Panic in `Next` after k items | `@cleanup` source | source and partial destination disposed once each through frame cleanup |
+  | Panic in `AddNext`, and Panic in another destination member, after k items | `@cleanup` source, MustDrop items | the item passed to `AddNext` is owned by the destination (or its member) and disposed by the destination's disposition; source and partial destination disposed once each |
   | cancellation of a suspending source after entry | `@cleanup` source | source and partial destination disposed once each |
   | failing argument evaluation before entry | `use`-bound source | the caller's `use` cleans the source; the callee never runs |
+  | Panic during argument evaluation before entry | `use`-bound source | the caller's `use` cleans the source during frame cleanup; the callee never runs |
   | MustDrop source with no `@cleanup` and no residual policy | — | rejected at the call, naming the missing disposition |
   | destination type with obligations but no verified disposition | — | rejected, naming the destination |
 
 - Every migrated caller produces the same values and exit codes as before.
+- Panic rows are observed through a containment boundary (for example the
+  Panicked outcome of a thread scope), with the shared counters read after the
+  boundary; the source, each item and the destination each have their own
+  counter. The NativeConcurrencyTests source types gain a source close
+  counter for this (today `Resources.Close` only releases its state), without
+  changing the test's existing assertions.
+- The source-free route covers a dependency's `@cleanup` source and a
+  dependency's destination type (its own `@cleanup` and a `Discharge[C]`
+  policy), with the same counts as from source.
 - Numeric-policy session imports recorded before and after (SB15).
 
 ## Tests

@@ -86,8 +86,10 @@ explicit callable result relation follows `language/callables.md`.
   - the caller preserves sufficient exact facts: the fallback sources carry the
     authority of their argument mode, so a Change argument that can be a borrow
     source yields at least an exclusive dependency and a Look argument a shared
-    one, the environment is included unless the invocation is `take`, and nested borrow
-    paths of the result are included;
+    one; the environment is a dependency with the authority of the invocation
+    (shared for a Look invocation, exclusive for a Change invocation, none for
+    a `take` invocation, whose result cannot borrow the environment it
+    destroys); and nested borrow paths of the result are included;
   - where the finite relation algebra has no sound reading (for example an
     exclusive result that could come from either of two Change arguments,
     which needs alternative exclusive sources; borrowing.md forbids reading
@@ -95,7 +97,9 @@ explicit callable result relation follows `language/callables.md`.
     coercion that produces the incomplete contract is rejected with a user
     diagnostic that asks for explicit result facts. The slice's design check
     decides, per shape, whether the conservative reading is sound or the shape
-    is rejected, and records each rejected shape in the decision log.
+    is rejected, and records each rejected shape in the decision log as a
+    `proposed` entry under the decision rules (public semantics: owner
+    ratification before the rejection becomes permanent).
   The fallback remains the caller's reading of an incomplete contract; it never
   adds facts to the callable's identity.
 - **Environments and consuming escapes.** A result borrowed from an
@@ -127,6 +131,8 @@ explicit callable result relation follows `language/callables.md`.
 | --- | --- |
 | Regression 1: exclusive result of a Change argument through a contract without result facts, then a read of the source while the result is live | SEM202 (corpus `fail`) |
 | Same callable with an explicit exclusive result fact | same SEM202; with the conflicting read removed, exits 42 natively |
+| Regression 1's callable with the incomplete contract, `bytes` used only after `tail`'s last use | builds, exits 42 natively (the sound single-source reading is admitted, not over-rejected) |
+| A Change-invoked closure that captures a buffer by `change` and returns a `MutableSpan` of it through an incomplete contract; the callable is invoked again, or the capture's place used, while the result is live | SEM202; the valid use exits 42 |
 | Look argument, incomplete contract, result read after a later shared read of the source | builds, exits 42 |
 | Look argument, incomplete contract, source changed or moved while the result is live | SEM202 |
 | Regression 2: nested borrowed result (`Option[Span[u8]]`, view struct field) through an incomplete contract | the nested borrow is tracked: conflicting use is SEM202; valid use exits 42 |

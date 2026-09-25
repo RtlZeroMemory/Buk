@@ -317,8 +317,10 @@ result path, stays a dependency of the result.
 A caller cannot read missing facts as independence either. When it invokes a
 callable value whose contract states no ownership or borrow fact about the
 result, and the result can carry a borrow, the caller reads the result as
-depending on the callable's environment (unless the invocation is `take`) and
-on every Look or Change argument that can be a borrow source, including through
+depending on the callable's environment with the authority of the invocation
+(shared for a Look invocation, exclusive for a Change invocation; a `take`
+invocation destroys the environment, so the result cannot borrow it) and on
+every Look or Change argument that can be a borrow source, including through
 nested result paths, each with at least the authority of its mode: a Change
 argument yields an exclusive dependency. A shared-borrow reading alone is not
 sufficient for a result that may carry exclusive authority. Where the finite

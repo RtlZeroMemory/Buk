@@ -331,9 +331,11 @@ interface at several distinct arguments (`conform Sink to Accept[i32]` and
 `conform Sink to Accept[bool]`). Selection uses the exact normalized interface
 argument; when neither the bound nor the expected types determine it, the use
 is ambiguous and diagnosed. Two conformances whose heads and interface
-arguments unify overlap and are rejected, including a generic conformance
-next to a concrete one at the same head; overlap across interface arguments
-is never resolved by specialization.
+arguments unify overlap and are rejected, for example a generic
+`conform[T] X to I[T]` next to `conform X to I[i32]`. Overlap across interface
+arguments is never resolved by specialization: the sealed specialization
+hierarchy above does not apply to it.
+
 The package DAG cannot replace overlap checks, including generic declarations
 within one package. No negative/open-ended constraint search proves separation.
 A conformance is published only in its declaring package's interface artifact;
@@ -347,8 +349,9 @@ package; the consumer's import scope plays no part. Visibility governs source
 names, not instantiation: a closure-only type stays unnameable in the
 consumer's source. A program loads its whole dependency closure, and the
 declarations a closure reaches are semantic identities, instantiated,
-dispatched and verified by identity; they never enter source name resolution
-and never conflict with a source name. An exported generic may be bounded by a non-exported
+dispatched and verified by identity; apart from the prelude's authenticated
+identities, they never enter source name resolution and never conflict with a
+source name. An exported generic may be bounded by a non-exported
 (private or `internal`) interface; such a bound is called a sealed bound.
 Consumers cannot name the interface, yet they instantiate the generic with any
 type that conforms to it, because those conformances travel with the generic's

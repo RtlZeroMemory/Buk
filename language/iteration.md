@@ -169,11 +169,10 @@ expected target type removes redundant explicit target arguments where unique.
 S11 admits Copy-item List Collect. Omitted Collect failure is MergeFailure of
 iterator Error and List construction/growth AllocError, with Never/E reductions.
 The design name CollectError refers to that merge; this slice does not introduce
-a distinct public `CollectError` type. For MustDrop items, Collect requires
-reviewed Direct, infallible, panic-free/trap-free discharge policies for both
-partial target and residual source;
-otherwise an explicit owned loop is required. No anonymous union,
-implicit conversion, or hidden recursive element destruction is introduced.
+a distinct public `CollectError` type. The partial target and the residual
+source are disposed as the next paragraph states; every mechanism it admits is
+Direct, infallible, panic-free and trap-free. No anonymous union, implicit
+conversion, or hidden recursive element destruction is introduced.
 
 `Collect` consumes its source (`take self`). A `use`-bound source may be
 passed: the take-self call disarms the caller's cleanup on that path, as for

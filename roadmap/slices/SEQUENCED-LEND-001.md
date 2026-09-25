@@ -92,8 +92,9 @@ of another place, forwarded. The lent argument last, or alone, already works.
     owner, on any route (direct, method receiver, generic instantiation,
     capsule, source-free).
   - Overlapping conflicting accesses in one call are rejected with the SEM125
-    family: a later argument that changes, moves (`take`) or invalidates any
-    part of the lent place, directly or through a nested call.
+    family: any other argument of the call, before or after the lent one, that
+    changes, moves (`take`) or invalidates an overlapping part of the lent
+    place, directly or through a nested call.
   - Unrelated arguments are admitted (`buffer.TailFrom(2)`, a disjoint
     `change start`), and so is a valid single-Change operation that mutates its
     argument and then returns a borrow of it (`buffer.Grow(extra)` returning a
@@ -126,6 +127,11 @@ forwards the view out of an enclosing function and reads it after stack churn
 | Later argument takes the lent place, or a field of it, as `change` | SEM125 family at the later argument, naming the lent place |
 | Later argument moves the lent place (`take buffer`) or a non-Copy field of it | SEM125 family |
 | Later argument changes the lent place through a nested call (`f(buffer, g(change buffer.Start))`) | SEM125 family |
+| Earlier argument takes the lent place, or a field of it, as `change` (`Pick(change buffer.Start, buffer)` whose result borrows `buffer`) | SEM125 family |
+| Later argument invalidates the lent place's backing through a nested Change call (growing a `List` field of the lent aggregate) | SEM125 family |
+| Two-phase boundary: `buffer.Grow(buffer.Start)` with `Grow(change self, extra: usize): MutableSpan[u8]` | builds (a shared read during the Change reservation), exits 42 |
+| A later argument that fails (`try`) after the lent loan began, handled by the caller's `catch` | the loan ends with the abandoned call; the place is writable in the `catch` arm and after it; exits 42 |
+| The regression shape through a callable value (`let tail = pick(buffer, 2);` with a `func(Buffer, usize): Span[u8]` that states its result facts) and through an erased interface slot | exits 42, natively; the conflict rows are rejected on both routes |
 | The same shapes through a bounded generic call and through an imported generic's capsule, from source and source-free (package tests) | the run rows exit 42; the conflict rows are rejected at the same argument |
 | Copy Look argument that is not lent (the callee's result does not borrow it) followed by a `change` of its place | builds; the callee sees the value as it was before the later argument (snapshot sequencing unchanged) |
 | Lent argument last, or alone | unchanged (exits 42) |

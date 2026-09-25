@@ -246,7 +246,8 @@ Publication goes only through the receipt-enforcing harness workflow:
 `publish`), which check receipts, leases and fast-forward-only integration.
 Agents do not update `main`, merge or publish with direct Git or GitHub
 commands outside that workflow; the only direct push is the one the harness
-prints for the agent's own `slice/<id>` branch. The owner authorized this workflow for agents without
+prints for the agent's own `slice/<id>` branch.
+The owner authorized this workflow for agents without
 repetitive prompts, not a blanket bypass (decision OD10); the permission
 configuration itself is the owner's, and agents never edit it.
 
