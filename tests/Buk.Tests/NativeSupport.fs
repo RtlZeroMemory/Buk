@@ -1,7 +1,9 @@
 // What this file is:
-// NativeSupport owns published-consumer linking and Windows native probe compilation.
+// NativeSupport owns published-consumer linking, Windows native probe compilation and
+// launching a native executable without a standard-input handle.
 // What it does:
-// Links a Buk object with extra native objects and compiles clang/llvm-lib probes.
+// Links a Buk object with extra native objects, compiles clang/llvm-lib probes, and
+// starts a child whose standard input is closed (POSIX `<&-`, Windows a NULL handle).
 // Why and how:
 // Native execution tests share this host-side machinery; keeping it out of any one
 // test class lets those classes run as separate xUnit collections without copying
@@ -11,13 +13,112 @@ namespace Buk.Tests
 open System
 open System.Diagnostics
 open System.IO
+open System.Runtime.InteropServices
+open System.Text
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Xunit
 
+// Win32 STARTUPINFOW and PROCESS_INFORMATION, for starting a child with NULL
+// standard handles; .NET Process always supplies inherited handles instead.
+[<Struct; StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)>]
+type internal NativeStartupInfo =
+    val mutable Size: int
+    val mutable Reserved: nativeint
+    val mutable Desktop: nativeint
+    val mutable Title: nativeint
+    val mutable X: int
+    val mutable Y: int
+    val mutable Width: int
+    val mutable Height: int
+    val mutable CharacterWidth: int
+    val mutable CharacterHeight: int
+    val mutable FillAttribute: int
+    val mutable Flags: int
+    val mutable ShowWindow: int16
+    val mutable ReservedCount: int16
+    val mutable ReservedBytes: nativeint
+    val mutable StandardInput: nativeint
+    val mutable StandardOutput: nativeint
+    val mutable StandardError: nativeint
+
+[<Struct; StructLayout(LayoutKind.Sequential)>]
+type internal NativeProcessInformation =
+    val mutable Process: nativeint
+    val mutable Thread: nativeint
+    val mutable ProcessId: int
+    val mutable ThreadId: int
+
+module internal NativeProcessApi =
+    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
+    extern bool CreateProcessW(
+        string applicationName,
+        StringBuilder commandLine,
+        nativeint processAttributes,
+        nativeint threadAttributes,
+        bool inheritHandles,
+        uint32 creationFlags,
+        nativeint environment,
+        string currentDirectory,
+        NativeStartupInfo& startupInfo,
+        NativeProcessInformation& processInformation
+    )
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern uint32 WaitForSingleObject(nativeint handle, uint32 milliseconds)
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool GetExitCodeProcess(nativeint handle, uint32& exitCode)
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool CloseHandle(nativeint handle)
+
 module internal NativeSupport =
+    // Runs an argument-free executable with its standard input closed and returns
+    // its exit code; its output handles are closed too.
+    let runWithClosedStandardInput (executable: string) =
+        if OperatingSystem.IsWindows() then
+            let useStandardHandles = 0x100
+            let infinite = 0xFFFFFFFFu
+            let mutable startup = NativeStartupInfo()
+            startup.Size <- Marshal.SizeOf<NativeStartupInfo>()
+            startup.Flags <- useStandardHandles
+            let mutable information = NativeProcessInformation()
+            let commandLine = StringBuilder("\"" + executable + "\"")
+
+            let created =
+                NativeProcessApi.CreateProcessW(
+                    executable,
+                    commandLine,
+                    0n,
+                    0n,
+                    false,
+                    0u,
+                    0n,
+                    null,
+                    &startup,
+                    &information
+                )
+
+            Assert.True(created, $"CreateProcessW failed: {Marshal.GetLastWin32Error()}")
+
+            try
+                NativeProcessApi.WaitForSingleObject(information.Process, infinite) |> ignore
+                let mutable exitCode = 0u
+                Assert.True(NativeProcessApi.GetExitCodeProcess(information.Process, &exitCode))
+                int exitCode
+            finally
+                NativeProcessApi.CloseHandle information.Thread |> ignore
+                NativeProcessApi.CloseHandle information.Process |> ignore
+        else
+            let start = ProcessStartInfo("/bin/sh", UseShellExecute = false)
+            [ "-c"; "exec \"$0\" <&-"; executable ] |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            child.WaitForExit()
+            child.ExitCode
+
     let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) additionalObjects directory =
         Directory.CreateDirectory directory |> ignore
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"

@@ -463,6 +463,7 @@ export func Main(in storage: Allocator): i32
             [ "Std.IO"
               "Std.Platform"
               "Std.Kernel"
+              "Std.Memory"
               "Std.Sys.Arguments"
               "Std.Sys.Console"
               "Std.Sys.Environment"
@@ -727,3 +728,243 @@ path = "vendor/probe.lib"
                                 fun diagnostic -> diagnostic.Id = "SEM117" && diagnostic.Stage = "binding"
                             )
                         | result -> failwithf "retired %s owner was not rejected: %A" owner result
+
+    // STDIN-001: a native executable reads piped standard input on both targets, as
+    // bytes (Std.IO Copy into Output) and as LineReader byte lines, built from source
+    // and source-free. Pipes deliver CRLF, invalid UTF-8, NUL, a final unterminated
+    // line, empty input, a writer that closes mid-line after short writes, and more
+    // bytes than one read. A closed standard input reports InputError.Unavailable.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "StdCore")>]
+    member _.``STDIN-001 standard input reads piped bytes and lines on both targets``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "stdin-lines"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let source =
+            """module Main;
+
+import Std.IO.{Copy, CopyError, LineError, LineReader};
+import Std.Kernel.{DisplayFormat, Hex, Option};
+import Std.Platform.{Args, ConsoleError, Input, InputError, Output};
+
+const LineCapacity: usize = 64;
+const CopyBufferBytes: usize = 4096;
+const FirstPrintable: u8 = 32;
+const AsciiDelete: u8 = 127;
+const Success: i32 = 42;
+const Unavailable: i32 = 90;
+const NativeFailure: i32 = 91;
+const OutputFailure: i32 = 92;
+const CopyFailure: i32 = 93;
+const CopyMode: usize = 2;
+
+func Show(change output: Output, line: Span[u8]) fails ConsoleError
+{
+    output.Write("[");
+    for byte in line
+    {
+        let value: u8 = byte;
+        if value >= FirstPrintable and value < AsciiDelete
+        {
+            let single: [u8; 1] = [value];
+            output.WriteBytes(single.AsSpan());
+        }
+        else
+        {
+            output.Write("<");
+            Hex(value).Display(change output);
+            output.Write(">");
+        }
+    }
+    output.Write("]\n");
+}
+
+union Outcome { Line, TooLong, End, Failed(InputError) }
+
+func Record(change outcome: Outcome, value: Outcome): Option[Span[u8]]
+{
+    outcome = value;
+    return .None;
+}
+
+// One ReadLine per call, so each line's borrow ends inside this function.
+func Step(change lines: LineReader, change input: Input, change output: Output): Outcome fails ConsoleError
+{
+    var outcome = Outcome.End;
+    let next = lines.ReadLine(change input) catch
+    {
+        .TooLong => Record(change outcome, .TooLong),
+        .Reader(error) => Record(change outcome, .Failed(error)),
+    };
+    if next is .Some(line)
+    {
+        Show(change output, line);
+        return .Line;
+    }
+    return outcome;
+}
+
+func Failure(error: InputError): i32
+{
+    return match error { .Unavailable => Unavailable, .Native(_) => NativeFailure, };
+}
+
+func Lines(in storage: Allocator): i32 fails ConsoleError
+{
+    var input = Input.Standard;
+    var output = Output.Standard;
+    var lines = LineReader.Create(LineCapacity) catch { _ => panic, };
+    loop
+    {
+        let outcome = Step(change lines, change input, change output);
+        if outcome is .End
+        {
+            output.WriteLine("end");
+            return Success;
+        }
+        if outcome is .TooLong { output.WriteLine("too long"); }
+        if outcome is .Failed(error) { return Failure(error); }
+    }
+}
+
+func CopyAll(): i32
+{
+    var input = Input.Standard;
+    var output = Output.Standard;
+    var bytes: [u8; CopyBufferBytes] = [0; CopyBufferBytes];
+    var buffer = bytes.AsMutableSpan();
+    let copied = Copy(change input, change output, change buffer) catch
+    {
+        .Reader(error) => panic,
+        _ => panic,
+    };
+    return Success;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    if Args.Current().Count() == CopyMode { return CopyAll(); }
+    return Lines() catch { _ => OutputFailure, };
+}
+"""
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let dependencies =
+            [ "io", "Std.IO"; "platform", "Std.Platform"; "kernel", "Std.Kernel" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"stdin-lines\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+
+        // Writes and flushes each chunk, so the reader sees short reads, then closes
+        // the pipe: the writer's close is the reader's end of input.
+        let run executable (arguments: string list) (chunks: byte array list) =
+            let start =
+                ProcessStartInfo(
+                    executable,
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            arguments |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            use collected = new MemoryStream()
+            let reader = child.StandardOutput.BaseStream.CopyToAsync collected
+            let errors = child.StandardError.ReadToEndAsync()
+
+            for chunk in chunks do
+                child.StandardInput.BaseStream.Write(chunk, 0, chunk.Length)
+                child.StandardInput.BaseStream.Flush()
+
+            child.StandardInput.Close()
+            reader.Wait()
+            child.WaitForExit()
+            child.ExitCode, collected.ToArray(), errors.Result
+
+        let lines executable chunks =
+            let exitCode, bytes, standardError = run executable [] chunks
+            Assert.Equal("", standardError)
+            exitCode, Encoding.ASCII.GetString bytes
+
+        let large =
+            Array.init 200000 (fun index -> byte ((index * 7919 + index / 251) % 256))
+
+        let verify executable =
+            Assert.Equal((42, "[ab]\n[cd]\n[]\n[]\n[last]\nend\n"), lines executable [ "ab\r\ncd\n\n\r\nlast"B ])
+            Assert.Equal((42, "end\n"), lines executable [])
+
+            Assert.Equal(
+                (42, "[<ff><fe><80>]\n[<0><c3>]\nend\n"),
+                lines executable [ [| 0xFFuy; 0xFEuy; 0x80uy; 10uy; 0uy; 0xC3uy |] ]
+            )
+
+            // Short writes split a CR LF pair and the writer closes mid-line: the
+            // unterminated remainder is the final line.
+            Assert.Equal(
+                (42, "[alpha]\n[beta]\n[gam]\nend\n"),
+                lines executable [ "alp"B; "ha\r"B; "\nbeta\n"B; "g"B; "am"B ]
+            )
+
+            // 65 content bytes and an LF exceed the 64-byte capacity; the next line reads.
+            Assert.Equal((42, "too long\n[ok]\nend\n"), lines executable [ Array.create 65 (byte 'x'); "\nok\n"B ])
+
+            let exitCode, copied, standardError =
+                run executable [ "copy" ] [ large.[..99999]; large.[100000..] ]
+
+            Assert.Equal((42, ""), (exitCode, standardError))
+            Assert.Equal<byte>(large, copied)
+
+            Assert.Equal(90, NativeSupport.runWithClosedStandardInput executable)
+
+        verify artifact.ExecutablePath
+
+        File.Delete sourcePath
+
+        let publishedPackages =
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.IO.bki"),
+              [ "Copy"; "CopyError"; "LineError"; "LineReader" ]
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.Kernel.bki"),
+              [ "DisplayFormat"; "Hex"; "Option" ]
+              StableKey.create "Buk.Std.Platform" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.Platform.bki"),
+              [ "Args"; "ConsoleError"; "Input"; "InputError"; "Output" ] ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 811)
+                (Encoding.UTF8.GetBytes source)
+                publishedPackages
+            |> Helpers.get
+
+        verify (
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+        )

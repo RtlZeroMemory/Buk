@@ -549,13 +549,16 @@ path = "vendor/short{extension}"
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.Kernel", [ "DisplayFormat"; "From"; "Result"; "TextWriter"; "TryFrom"; "WriteRune" ]
+            [ "Buk.Std.IO", [ "Reader" ]
+              "Buk.Std.Kernel", [ "DisplayFormat"; "From"; "Result"; "TextWriter"; "TryFrom"; "WriteRune" ]
               "Buk.Std.Platform",
               [ "Args"
                 "ConsoleError"
                 "ErrorOutput"
                 "File"
                 "FileError"
+                "Input"
+                "InputError"
                 "OsStringView"
                 "Output"
                 "PathView" ] ]
@@ -631,11 +634,13 @@ path = "vendor/short{extension}"
         write "blanks.csv" "\n\n"
         Directory.CreateDirectory(Path.Combine(inputs, "folder")) |> ignore
 
-        let runOne executable arguments =
+        // Standard input is always a pipe: the given bytes, then the writer's close.
+        let runOne executable (input: byte array) arguments =
             let start =
                 ProcessStartInfo(
                     executable,
                     UseShellExecute = false,
+                    RedirectStandardInput = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     WorkingDirectory = inputs,
@@ -645,20 +650,24 @@ path = "vendor/short{extension}"
 
             arguments |> List.iter start.ArgumentList.Add
             use child = Process.Start start
-            let standardOutput = child.StandardOutput.ReadToEnd()
-            let standardError = child.StandardError.ReadToEnd()
+            let standardOutput = child.StandardOutput.ReadToEndAsync()
+            let standardError = child.StandardError.ReadToEndAsync()
+            child.StandardInput.BaseStream.Write(input, 0, input.Length)
+            child.StandardInput.Close()
             child.WaitForExit()
-            child.ExitCode, standardOutput, standardError
+            child.ExitCode, standardOutput.Result, standardError.Result
 
-        let run arguments =
-            let expected = runOne artifact.ExecutablePath arguments
-            Assert.Equal<int * string * string>(expected, runOne sourceFreeExecutable arguments)
+        let runWith input arguments =
+            let expected = runOne artifact.ExecutablePath input arguments
+            Assert.Equal<int * string * string>(expected, runOne sourceFreeExecutable input arguments)
             expected
+
+        let run arguments = runWith [||] arguments
 
         let lines (rows: string list) =
             String.concat "" (rows |> List.map (fun row -> row + "\n"))
 
-        let usage = "usage: bsum [--csv | --tsv | --lines] <file>...\n"
+        let usage = "usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n"
 
         Assert.Equal(
             (0,
@@ -840,15 +849,11 @@ path = "vendor/short{extension}"
         Assert.Equal((0, usage, ""), run [ "--bogus"; "--help" ])
         Assert.Equal((0, usage, ""), run [ "--csv"; "--tsv"; "--help"; "x" ])
         Assert.Equal((0, usage, ""), run [ "-"; "-h" ])
-        Assert.Equal((2, "", "bsum: no input files\n" + usage), run [])
-        Assert.Equal((2, "", "bsum: no input files\n" + usage), run [ "--tsv" ])
         Assert.Equal((2, "", "bsum: unknown option '--sum'\n" + usage), run [ "--sum"; "sales.csv" ])
         // Control characters in a name print as '?', like non-ASCII units.
         Assert.Equal((2, "", "bsum: unknown option '--a?b'\n" + usage), run [ "--a\tb"; "sales.csv" ])
         // Without `--help`, the first problem in argument order is the one reported.
         Assert.Equal((2, "", "bsum: unknown option '--x'\n" + usage), run [ "--x"; "-" ])
-
-        Assert.Equal((2, "", "bsum: reading standard input is not supported yet\n" + usage), run [ "sales.csv"; "-" ])
 
         Assert.Equal((2, "", "bsum: conflicting mode '--lines'\n" + usage), run [ "--tsv"; "x"; "--lines" ])
 
@@ -860,6 +865,81 @@ path = "vendor/short{extension}"
              ""),
             run [ "--tsv"; "--tsv"; "data.tsv" ]
         )
+
+        // Standard input (STDIN-001, decision SI4): `-` and no input argument both
+        // read it, the row is named `-`, and each `-` reads from the current
+        // position, so a second `-` after the pipe drained counts nothing.
+        let sales = bytesOf "sales.csv"
+        let crlf = bytesOf "crlf.csv"
+
+        Assert.Equal(
+            (0, lines [ "lines  bytes  blank  min  max  file"; "    5     68      1    2    3  -" ], ""),
+            runWith sales []
+        )
+
+        Assert.Equal(
+            (0, lines [ "lines  bytes  blank  min  max  file"; "    4     15      1    1    1  -" ], ""),
+            runWith crlf [ "--tsv" ]
+        )
+
+        Assert.Equal(
+            (0, lines [ "lines  bytes  blank  min  max  file"; "    0      0      0    0    0  -" ], ""),
+            run []
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  min  max  file"
+                   "    5     68      1    2    3  sales.csv"
+                   "    5     68      1    2    3  -"
+                   "   10    136      2    2    3  total" ],
+             ""),
+            runWith sales [ "sales.csv"; "-" ]
+        )
+
+        Assert.Equal(
+            (0,
+             lines
+                 [ "lines  bytes  blank  file"
+                   "    4     15      1  -"
+                   "    0      0      0  -"
+                   "    4     15      1  total" ],
+             ""),
+            runWith crlf [ "-"; "--lines"; "-" ]
+        )
+
+        // A CR LF pair straddling the 4096-byte read boundary arrives through the pipe too.
+        Assert.Equal(
+            (0, lines [ "lines  bytes  blank  min  max  file"; " 1001   5002      0    1    2  -" ], ""),
+            runWith (bytesOf "chunked.csv") [ "-" ]
+        )
+
+        // A file failure beside standard input still prints the standard-input row.
+        Assert.Equal(
+            (1,
+             lines [ "lines  bytes  blank  min  max  file"; "    4     15      1    1    2  -" ],
+             "bsum: cannot read 'missing.csv': native error 2\n"),
+            runWith crlf [ "missing.csv"; "-" ]
+        )
+
+        // A closed standard input is an input failure (exit 1) with its own message.
+        // Linux closes only the input descriptor; the Windows NULL-handle launch also
+        // has no stderr, so there only Input.Unavailable itself is exercised (NativeIoTests).
+        if OperatingSystem.IsLinux() then
+            for executable in [ artifact.ExecutablePath; sourceFreeExecutable ] do
+                let start =
+                    ProcessStartInfo("/bin/sh", UseShellExecute = false, RedirectStandardError = true)
+
+                [ "-c"; "exec \"$0\" <&-"; executable ] |> List.iter start.ArgumentList.Add
+                use child = Process.Start start
+                let standardError = child.StandardError.ReadToEnd()
+                child.WaitForExit()
+
+                Assert.Equal(
+                    (1, "bsum: cannot read standard input: standard input is unavailable\n"),
+                    (child.ExitCode, standardError)
+                )
 
         let solution = File.ReadAllText(Path.Combine(repository, "Buk.sln"))
 

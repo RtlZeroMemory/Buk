@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.IO, Std.Kernel, Std.Platform
+// expect-exit: 42
+// The corpus runner gives the program empty standard input. The first read of a
+// nonempty buffer reports end of input, a later read reports it again, an empty
+// buffer reads nothing, and a LineReader over standard input ends at once.
+module Main;
+
+import Std.IO.{LineError, LineReader, ReadUpTo};
+import Std.Platform.{Input, InputError};
+
+func ReadAll(in storage: Allocator): i32 fails InputError
+{
+    var input = Input.Standard;
+    var bytes: [u8; 16] = [7; 16];
+    var buffer = bytes.AsMutableSpan();
+    if input.Read(change buffer) != 0 { return 1; }
+    if input.Read(change buffer) != 0 { return 2; }
+    var empty: [u8; 0] = [];
+    var nothing = empty.AsMutableSpan();
+    if input.Read(change nothing) != 0 { return 3; }
+    if ReadUpTo(change input, change buffer) != 0 { return 4; }
+    // A read that reports end of input leaves the buffer as it was.
+    if bytes[0] != 7 { return 5; }
+    return 42;
+}
+
+func Lines(in storage: Allocator): i32 fails LineError[InputError]
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(8) catch { _ => panic, };
+    let next = lines.ReadLine(change input);
+    if next is .Some(_) { return 6; }
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let read = ReadAll() catch { _ => 10, };
+    if read != 42 { return read; }
+    return Lines() catch { _ => 11, };
+}

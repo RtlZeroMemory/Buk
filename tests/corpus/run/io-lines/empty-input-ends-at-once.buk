@@ -1,0 +1,132 @@
+// corpus: run
+// deps: Std.IO, Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: end
+// expect-stdout: end
+// expect-stdout:
+// Empty input ends at once. The reader is not an Iterator: a later call reads the input again,
+// which still reports end of input.
+module Main;
+
+import Std.IO.{LineError, LineReader, Reader};
+import Std.Kernel.{DisplayFormat, Hex, Option, TextWriter};
+import Std.Platform.{ConsoleError, Output};
+
+union ScriptError { Broken }
+
+// Serves Source in reads of at most Step bytes. The read that would start at
+// FailAt fails once instead.
+struct Script
+{
+    Source: Span[u8];
+    Offset: usize;
+    Step: usize;
+    FailAt: usize;
+    Failed: bool;
+}
+
+func CopyInto(change buffer: MutableSpan[u8], source: Span[u8])
+{
+    unsafe "the source count was bounded by the destination count"
+    {
+        var index: usize = 0;
+        while index < source.Count()
+        {
+            buffer.AsPointer().Offset(index).Write(source.AsPointer().Offset(index).Read());
+            index += 1;
+        }
+    }
+}
+
+conform Script to Reader
+{
+    type Error = ScriptError;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails ScriptError
+    {
+        if self.Offset == self.FailAt and not self.Failed
+        {
+            self.Failed = true;
+            fail ScriptError.Broken;
+        }
+        var count = self.Source.Count() - self.Offset;
+        if count > self.Step { count = self.Step; }
+        if count > buffer.Count() { count = buffer.Count(); }
+        CopyInto(change buffer, self.Source[self.Offset..self.Offset + count]);
+        self.Offset += count;
+        return count;
+    }
+}
+
+func Chunks(source: Span[u8], step: usize): Script
+{
+    return Script { Source: source, Offset: 0, Step: step, FailAt: source.Count() + 1, Failed: false };
+}
+
+// Printable ASCII as itself, every other byte as <hex>.
+func Show(change output: Output, line: Span[u8]) fails ConsoleError
+{
+    output.Write("[");
+    for byte in line
+    {
+        let value: u8 = byte;
+        if value >= 32 and value < 127
+        {
+            let single: [u8; 1] = [value];
+            output.WriteBytes(single.AsSpan());
+        }
+        else
+        {
+            output.Write("<");
+            Hex(value).Display(change output);
+            output.Write(">");
+        }
+    }
+    output.Write("]\n");
+}
+
+// Records which failure ended a ReadLine call.
+func Failed(change failure: i32, code: i32): Option[Span[u8]]
+{
+    failure = code;
+    return .None;
+}
+
+// Reads and prints one line; false at end of input. TooLong and reader
+// failures print their name.
+func Step(change lines: LineReader, change input: Script, change output: Output): bool fails ConsoleError
+{
+    var failure = 0;
+    let next = lines.ReadLine(change input) catch
+    {
+        .TooLong => Failed(change failure, 1),
+        .Reader(_) => Failed(change failure, 2),
+    };
+    if failure == 1 { output.WriteLine("too long"); }
+    if failure == 2 { output.WriteLine("reader failed"); }
+    if next is .Some(line) { Show(change output, line); }
+    return failure != 0 or next is .Some(_);
+}
+
+// Every line until end of input; failures are printed and reading continues.
+func Drain(change lines: LineReader, change input: Script) fails ConsoleError
+{
+    var output = Output.Standard;
+    var remaining = 64;
+    while remaining > 0 and Step(change lines, change input, change output) { remaining -= 1; }
+    output.WriteLine("end");
+}
+
+func Run(in storage: Allocator): i32 fails ConsoleError
+{
+    let text = "";
+    var input = Chunks(text.AsBytes(), 64);
+    var lines = LineReader.Create(16) catch { _ => panic, };
+    Drain(change lines, change input);
+    Drain(change lines, change input);
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 1, };
+}

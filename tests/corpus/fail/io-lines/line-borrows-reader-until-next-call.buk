@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.IO, Std.Kernel, Std.Platform
+// expect-error: SEM202 @ 21:18
+// A line borrows its LineReader: reading the next line while the previous one is
+// still used is rejected.
+module Main;
+
+import Std.IO.{LineError, LineReader};
+import Std.Platform.{Input, InputError};
+
+func Count(line: Option[Span[u8]]): usize
+{
+    return match line { .None => 0, .Some(bytes) => bytes.Count(), };
+}
+
+func Run(in storage: Allocator): usize fails LineError[InputError]
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(8) catch { _ => panic, };
+    let first = lines.ReadLine(change input);
+    let second = lines.ReadLine(change input);
+    return Count(first) + Count(second);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let count = Run() catch { _ => 0, };
+    return i32.Truncate(count);
+}
