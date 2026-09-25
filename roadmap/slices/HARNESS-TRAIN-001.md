@@ -56,10 +56,11 @@ the flake quarantine, the richer entry gate and the metrics summary.
    process holds the S3 slot from stacking to landing. Before the S3 the train
    issues the combined tree's Std grants when its profile has a numeric-policy
    step (HT5). If the S3 is green and every member's truth claims executed, the
-   train writes the train receipt and lands: each member's branch copy (absent
-   or an earlier version of its queued head, checked before the S3) moves to
-   its stack commit by a lease pinned to that copy, then `main` fast-forwards to
-   the stack top, with every commit preserved. If it is red, nothing moves and
+   train writes the train receipt and lands in one atomic push: each member's
+   branch copy (absent or an earlier version of its queued head, checked at
+   enqueue and before the S3) moves to its stack commit by a lease pinned to
+   that copy, and `main` fast-forwards to the stack top, with every commit
+   preserved. If it is red, nothing moves and
    the queue is unchanged apart from members already ejected before the S3; the
    train stays blocked until a member leaves or is fixed.
 4. **Composition (HT2).**
@@ -146,3 +147,7 @@ later wave.
 - `development/decision-log.md`: HT1–HT5.
 - `CONTEXT.md`, the `buk-slice` skill and `.claude/agents/buk-lane-writer.md`.
 - The roadmap lane H row and the slices README.
+- `development/test-affinity.json`: the rule for
+  `tests/Buk.Tests/ImportAdmissionTests.fs`, which fixes main's harness-test
+  regression from IMPORT-ONCE-001 (the gate gap itself belongs to
+  HARNESS-GRANTS-001).

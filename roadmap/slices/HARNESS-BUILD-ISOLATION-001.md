@@ -63,7 +63,10 @@ impossible, not merely unlikely.
 2. **One root per invocation.**
    - `buk.ps1` refuses to run when the current directory lies inside a different
      Git worktree of the clone than its own root, and names the right command
-     (the worktree's own `tools/buk.ps1`).
+     (the worktree's own `tools/buk.ps1`). The worktree of the current directory
+     is decided by Git (`git rev-parse --show-toplevel`), never by a path
+     prefix: worktrees nest inside other checkouts' directories (for example
+     `.claude/worktrees/`).
    - Harness-internal hand-offs set the child's working directory to the target
      root. These are the `land -Rebase` continuation, the train continuation and
      `profile-step`.

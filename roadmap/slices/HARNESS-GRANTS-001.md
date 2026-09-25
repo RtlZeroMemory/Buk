@@ -1,4 +1,4 @@
-# HARNESS-GRANTS-001: `grants` fails closed
+# HARNESS-GRANTS-001: fail-closed gates (`grants` and test-affinity coverage)
 
 | Field | Value |
 | --- | --- |
@@ -54,12 +54,23 @@ self-tests.
   parsable command. The failure names the first underlying diagnostic (ID,
   file, message).
 - Keep the existing grant-command refusal rules (`ConvertTo-GrantArguments`).
+- **Test-affinity coverage fails closed in every profile that can change
+  `tests/`.** The check that every test file has a narrowing rule in
+  `development/test-affinity.json` (`Test-TestAffinity`) runs only inside the
+  harness self-test, so a `stdlib-core` slice can add an unmapped test file and
+  land, and every later `foundation` S3 then fails. IMPORT-ONCE-001 did exactly
+  that with `tests/Buk.Tests/ImportAdmissionTests.fs`; HARNESS-TRAIN-001 added
+  the missing rule. Move the live coverage check into `truth` or `check` (and so
+  into every profile that can change `tests/`), keeping its fixtures in the
+  harness self-test.
 
 ## Acceptance (hostile harness self-tests with the compiler stubbed)
 
 - A non-PRJ032 error diagnostic (as in the repro) fails `grants`, naming it,
   whatever the exit code.
 - Malformed output (not JSON, JSON without `diagnostics`, truncated) fails.
+- A new test file without an affinity rule makes `check` fail, and the
+  `stdlib-core` profile fail, not only the harness self-test.
 - A PRJ032 plus another diagnostic issues the grant, then fails on the rest.
 - A zero-grant run that really is clean passes with "0 grant pass(es)".
 - On the real tree: `grants -Manifest dogfood/bsum/buk.toml` either issues
@@ -67,5 +78,5 @@ self-tests.
 
 ## Documents and ledgers to update
 
-`development/validation-policy.md` (the grants section), `CONTEXT.md` (the
-grant rule that bites).
+`development/validation-policy.md` (the grants section and the checks `truth`/
+`check` own), `CONTEXT.md` (the grant rule that bites).

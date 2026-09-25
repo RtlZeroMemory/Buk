@@ -161,9 +161,10 @@ each stack position: a member's attestation carries over when no path changed
 between its reviewed base and the stack below it (upstream or an earlier
 member) collides with its paths, and the stack with the member has the member's
 patch identity relative to the stack below it. The train re-admits the review
-snapshot taken at enqueue. Otherwise the train ejects the member, which then needs a manual rebase and new reports. Truth claims are
-checked per member: each member's attestation maps the claims its own position
-adds, to tests that passed in the train's one S3.
+snapshot taken at enqueue. Otherwise the train ejects the member, which then
+needs a manual rebase and new reports. Truth claims are checked per member:
+each member's attestation maps the claims its own position adds, to tests that
+passed in the train's one S3.
 
 When a capability state or evidence ID is new relative to the base, an
 `evidenceClaims` entry must name exact test names that passed in that S3 (see

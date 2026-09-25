@@ -405,7 +405,8 @@ after the combined tree passed.
     docs member.
 
   Keep the branch where it is until the slice lands; a moved branch is ejected.
-  Its remote copy may be absent or any earlier version of the queued head.
+  Its remote copy may be absent or any earlier version of the queued head;
+  enqueue refuses any other remote copy.
   `train-leave` removes an entry (it warns when a running train has already read
   the queue), and `train-status` lists the queue and the recent ejections.
 - **Solo paths.** A slice that changes `tools/`, the profiles, this file, the
@@ -427,7 +428,10 @@ after the combined tree passed.
 - **Run.** One train runs at a time per clone. `train` holds the train lock
   (`buk-train/train.lock`, an exclusive operating-system handle) for its whole
   life, so a second `train` refuses before it touches anything. It binds its
-  process tree first, so stopping `train` stops the whole run. It prepares the
+  process tree first, so stopping `train` stops the whole run; the train
+  worktree runs a train only for that process (a token in
+  `buk-train/train.owner` and the child's environment), never one typed inside
+  it. It prepares the
   train worktree (`Buk-worktrees/.train`, a name no slice can take; detached at
   the freshly fetched `origin/main`, leftover cherry-pick state cleared) and
   hands the run to a fresh harness process there, which holds the S3 slot for
@@ -453,10 +457,10 @@ after the combined tree passed.
   5. It runs the full profile once on the combined tree, then checks every
      member's truth claims at its own stack position against that run.
   6. On success it writes the train receipt under `.buk/receipts/train/` and
-     lands: every member's branch copy moves to its stack commit by a lease
-     pinned to the remote copy checked in step 2 (or is created when there was
-     none), then `main` fast-forwards to the stack top. Landed entries leave
-     the queue.
+     lands in one atomic push: every member's branch copy moves to its stack
+     commit by a lease pinned to the remote copy checked in step 2 (or is created
+     when there was none), and `main` fast-forwards to the stack top. The remote
+     applies all of it or nothing. Landed entries leave the queue.
 - **Red.** A failing S3 (or an unexecuted truth claim) moves neither `main`,
   nor a branch copy, nor the queue; only the members already ejected in step 3
   stay ejected. The train stays blocked until the operator reads the combined
@@ -479,9 +483,9 @@ after the combined tree passed.
   the combined tree; the test and numeric-policy evidence. It requires
   `origin/main` at the receipt base; if `main` advanced during the run, nothing
   lands and the queue is kept. `land -Receipt <train receipt>` from the train
-  worktree, holding the train lock and the S3 slot, retries an unconfirmed push
-  of the same stack (a copy already moved is skipped); a train receipt is never
-  rebased.
+  worktree, holding the train lock and the S3 slot, retries the same stack (a
+  copy already at its stack commit is left out of the atomic push); a train
+  receipt is never rebased.
 
 ## Conditional lanes
 

@@ -1095,6 +1095,7 @@ function Assert-ReceiptProfileRun($Receipt) {
     if ($Receipt.toolchainIdentity -cne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
     return $profileData
 }
+
 # Receipt verification shared by publish and land: exact successful steps of the
 # unchanged profile, unchanged toolchain, intact TRX and numeric-policy evidence,
 # an unchanged review re-admitted against the receipt identity, and executed
