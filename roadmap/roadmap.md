@@ -22,7 +22,7 @@ tracks and four eras. The lane rows further down stay the catalogue of queued
 work and its path ownership. Since decision SQ2 (25 September 2026) the owner
 has re-enabled parallel work: a wave runs several independent slices of this
 order at once, each with its own worktree, review set, S3 run and landing.
-Wave 3 runs the four rows marked "now" in parallel.
+Wave 3 runs the four rows marked "now" in parallel and starts nothing else.
 
 | Step | Slice (a bundle lands as one slice) | Why here |
 | --- | --- | --- |
@@ -141,15 +141,17 @@ tokens, applied to MutView writes, MutableSpan element writes and
 mutable-subview methods, implemented in VIEW-WRITE-001) and CP6 with the
 wording OC14. The affected specs and owner documents were updated before any
 dependent implementation. For the
-next wave (OD9, amendment 11):
+next wave (OD9, amendment 11) the rulings set this course, which SQ2 later
+amended as the fourth bullet says:
 
-- MEMORY-SAFETY-001 runs first and alone. It now has eleven items: the
+- MEMORY-SAFETY-001 was to run first and alone. It now has eleven items: the
   coordinator placed the work that the owner's amendment 7 requires (OC3) in
   milestone M5 as item 11, [CALLABLE-BORROW-CONTRACT-001](slices/CALLABLE-BORROW-CONTRACT-001.md). Its round cap (two full rounds) and its dependency-closed
   drop rule stay in force.
-- Then delivery continues one slice at a time by the Delivery order above
-  (decision SQ1, which supersedes the parallel phase and the first merge train
-  of OD9; the first real train waits until parallel slices exist again).
+- Delivery was then to continue one slice at a time by the Delivery order
+  above (decision SQ1, which superseded the parallel phase and the first merge
+  train of OD9; the first real train was to wait until parallel slices existed
+  again).
 - Decision SQ2 (owner, 25 September 2026) then re-enabled parallel work for
   wave 3: MS1's "first and alone" and SQ1's one-slice-at-a-time mode no longer
   hold. The Delivery order stays the priority order, and the review cap, the
