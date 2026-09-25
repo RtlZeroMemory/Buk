@@ -208,9 +208,12 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
     - before IMPORT-ONCE-001 (base 5cb0635 and 2e66c93): 99,128,198 bytes
       (73.86% of the 134,217,728 limit) before, 98,534,089 bytes (73.41%) after;
     - after IMPORT-ONCE-001 charges each bundle once (base 260fe06):
-      13,093,440 bytes (9.76%) before, 12,418,930 bytes (9.25%) after.
-  - MIR work is 6,449,255 before and 6,479,743 after (+0.5%), on either base;
-    import-once does not change it.
+      13,093,440 bytes (9.76%) before, 12,418,930 bytes (9.25%) after;
+    - at the landing base fa35894 (after STDIN-001 added Std.IO.Buffered):
+      13,328,433 bytes (9.93%) before, 12,653,923 bytes (9.43%) after.
+  - MIR work is 6,449,255 before and 6,479,743 after at 260fe06 (import-once
+    does not change it), and 6,810,856 before and 6,850,168 after at fa35894
+    (+0.6%).
   - `Buk.Std.Memory.bki` grows from 185,501 to 199,654 bytes with String Display;
     before CP2 the same conformance carried private copies of Kernel's Display
     capsules (0.77 MB).
