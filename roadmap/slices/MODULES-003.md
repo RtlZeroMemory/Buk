@@ -50,13 +50,17 @@ diagnostic without any location note.
   the same package, and a consumer package, dispatch through it on the source
   and source-free paths. It works by probe after MODULES-001 but no test
   pins it.
+- **FFI tooling in multi-module packages.** `bukc explain ffi` rows name each
+  extern's declaring module (any module may declare externs since MODULES-002),
+  and `bukc unsafe-map` reports member `file:line` positions instead of
+  package-space offsets.
 - **Architecture guard.** Extend the synthetic-origin scanner in
   `CompilerPrimitiveInventoryTests` to multi-line `TextRange.create` calls and
   suffixed literals.
 
 ## Out of scope
 
-Match-coverage cascades (DIAG-003 item 17); per-module namespaces (MODULES-002).
+Match-coverage cascades (DIAG-003 item 17); per-module namespaces ([MODULES-NAMESPACE-001](MODULES-NAMESPACE-001.md)).
 
 ## Acceptance
 

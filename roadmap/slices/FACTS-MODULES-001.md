@@ -49,15 +49,13 @@ The exit code is a second defect in the same owner: an error-severity
 diagnostic must give exit 1 (the CLI exit-code rule in
 `compiler/services-tooling.md`: 1 for source diagnostics).
 
-MODULES-002 (in flight) changes module name resolution. Its writer checked
-the repro on the MODULES-002 candidate: it persists (SEM010 at start 729,
-length 12, because MODULES-002 adds a private constant to `main.buk`; exit code
-still 0). After MODULES-002, a source name resolves only through its module's
-declarations, imports and the prelude, and an unimported dependency declaration
-reports SEM373. Once the facts route loads Std.Platform's target-selected
-members, bsum's explicit `import Std.Platform.{…ConsoleError…}` should bind.
-After MODULES-002 lands, re-run the repro before starting; if it is fixed, this
-slice reduces to the exit code and the agreement test.
+The MODULES-002 writer checked the repro on its candidate: it persists (SEM010,
+exit code still 0). MODULES-002 as landed changes only FFI and module
+attributes in multi-module packages and dependency-import collisions, not name
+resolution; strict import visibility (SEM373) comes later with
+[MODULES-NAMESPACE-001](MODULES-NAMESPACE-001.md). Re-run the repro before
+starting; if it is fixed, this slice reduces to the exit code and the agreement
+test.
 
 ## Acceptance
 

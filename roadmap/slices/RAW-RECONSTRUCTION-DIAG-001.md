@@ -65,3 +65,16 @@ missing proof, with exit 1.
 - Corpus fail cases for each missing proof (provenance, backing,
   initialization, alignment, change access, extent) and a run case where the
   extent is proved.
+
+## Acceptance
+
+- The program above is rejected with exit 1 and one located diagnostic at
+  `View.FromRaw`, naming the missing extent proof; no internal compiler error.
+- One corpus fail case per missing proof, each with exactly one diagnostic.
+- A run case where a nonempty extent is proved builds and runs.
+
+## Documents and ledgers to update
+
+`compiler/diagnostics.md` or the owning diagnostics catalogue if MIR-sourced
+codes are listed there; `status/language-capabilities.json` evidence for the
+unsafe-FFI capability.

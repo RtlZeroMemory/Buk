@@ -28,9 +28,11 @@ per-module import model, and both need a design fix with fresh reviews:
   an imported signature, so ill-typed programs ran.
 - Pattern qualifiers were compared by spelling.
 
-The full implementation is on the local branch `backup/modules-002-full`
-(reference material, not merged). Its review reports are
-`.buk/reviews/modules-002/r*-r1.md` and `r*-r2.md` in the MODULES-002 worktree.
+The full implementation is reference material, not merged: commit
+`811186458aaf20c5807fe5a936e400845acc2958`, kept on the local branch
+`backup/modules-002-full` of the coordinator's clone. The acceptance below
+restates every repro from its six review reports, so the spec does not depend
+on them.
 
 ## Scope
 
@@ -76,34 +78,117 @@ Aliased module imports, qualified paths, workspaces.
 
 ## Acceptance
 
-- Every repro in the MODULES-002 review reports becomes a test with the stated
-  outcome.
-  - Round 1:
-    - cross-kind leaks p1, p2, p3, p5 and p19;
-    - the alias/struct miscompile p17;
-    - the dependency-type key collision.
-  - Round 2:
-    - a named import against a same-named declaration reached through a
-      signature, for types, generic types and interfaces, in one package and
-      across two packages;
-    - the inverse library case;
-    - pattern qualifiers q16, q22, q29, q11 and q17;
-    - prelude `Option` beside a sibling module's explicit import;
-    - a transitive-only SEM373 suggestion;
-    - published-host parity for SEM211, SEM367 and SEM371 file names.
-  - The CAPSULE-PRIVATE-DISPATCH-001 handoff: a dependency's private function
-    reached through a capsule is not callable, and a same-named local
-    declaration does not conflict with it.
-- `run/modules-same-private-name`: two modules each declare a private function,
-  constant, type, alias, enum and interface of the same names, and both are
-  used.
-- Same-named exported declarations in two modules of a library project under
-  distinct `<package>/<module>` keys. Each is importable by module path from a
-  source consumer and a source-free consumer, including two modules of one
-  consumer importing different ones.
+Each case below becomes a corpus case or a `ModulePackageTests` case with the
+stated outcome. Packages are written as `file: source`; `A`, `B`, `Main` are
+member modules unless a package name is given.
+
+Per-module namespaces (M8):
+
+- `run/modules-same-private-name`: two modules each declare a private
+  function, constant, type, alias, enum and interface of the same names, and
+  both sets are used (exit 42).
+- Cross-kind names never stand in for each other:
+  - `Main` declares `struct Helper`, and `A` has a private
+    `func Helper(): i32 { return 42; }`. Calling `Helper()` in `Main` is
+    rejected with SEM017.
+  - `Main` does `import B.{Foo}`, where `Foo` is an internal struct of `B`, and
+    `A` has a private `func Foo()`. Calling `Foo()` in `Main` is rejected.
+  - `Main` declares `func Limit()`, and `A` has a private `const Limit`. Using
+    `Limit` as a value in `Main` is SEM015.
+  - `Main` declares `func Crate()`, and `A` has a private `struct Crate`.
+    `func Keep(c: Crate): Crate` in `Main` is rejected.
+  - `Main` declares `struct Shape`, and `A` has a private `interface Shape`.
+    `requires T: Shape` in `Main` is rejected.
+- Former miscompile and false rejection:
+  - `A` has `internal struct Other { a: i32; internal func Get(self): i32 { return self.a; } }`
+    and a private `type Pair = Other;`. `B` has
+    `struct Pair { a: i32; func Get(self): i32 { return self.a + 100; } }` and
+    returns `Pair { a: 1 }.Get()` to `Main`. The program exits 101.
+  - `A` has a private `type Cell = i64;`, and `B` has `struct Cell { value: i32; }`
+    with a conformance. `B` constructs and uses its `Cell`, and the program
+    builds.
+- A name bound twice in one module is SEM370 naming both files:
+  - an own declaration plus an import of that name;
+  - imports of it from two package modules;
+  - an import from a package module plus one from a dependency module.
+- An unimported use of a name declared privately by `A` and internally by `B`
+  is SEM363 suggesting `import B.{Helper};`.
+- Pattern qualifiers resolve by identity:
+  - `Main` declares `enum Kind { Second, First }` and imports only
+    `Mem.{Classify}`, which returns `Mem.Kind`. `Classify(1) is Kind.First` is
+    rejected.
+  - The same holds for a product pattern `MakeBuilder() is Builder { Total: 1 }`
+    against `Main`'s own `struct Builder`.
+  - The same holds in one package: `Main`'s private `enum Color` against
+    `Parts.Paint`'s `internal enum Color` returned by `Pick()`.
+  - `is Kind.Second` with `Kind` never imported is SEM373.
+  - `is Color.Red`, where `Main` never imports `Parts.Paint.Color`, is SEM363.
+- `@export(.C)` of one name in two modules is SEM372 naming both files (this is
+  SEM366 while one namespace remains).
+- Every lower table keyed by name:
+  - Two library modules export same-named structs of different layouts, generic
+    functions, generic types and interfaces with conformances.
+  - A consumer importing each module's declarations, both from source and
+    source-free, gets the right runtime values.
+  - The bki carries distinct `<package>/<module>` keys.
+  - Canonical fixes pair two same-named interfaces by module.
+
+Strict import visibility (M10):
+
+- A named import binds to the declaration it names, not to a same-named
+  declaration reached through a signature.
+  - Library `g2` has `G2.A`: `export struct Point { value: i32; }` and
+    `G2.B`: `export struct Point { value: i32; }` with
+    `export func Scaled(p: Point): i32 { return p.value * 10; }`.
+  - The consumer `import G2.A.{Point}; import G2.B.{Scaled};` calling
+    `Scaled(Point { value: 4 })` is rejected (SEM019). A field set that exists
+    only in `G2.B.Point` is rejected under `import G2.A.{Point}`.
+  - The same holds for an interface and a generic type (`G.A`/`G.B` each
+    exporting `interface Measure` and `struct Crate[T]`, with `G.B` exporting
+    `Total[M] requires M: Measure` and `Open(c: Crate[i32])`).
+  - The same holds across two packages (`ga.GA.Point` against `gb.GB.Point`
+    with `Scaled`).
+  - A consumer library whose `Mid.A` returns `Geo.A.Point` while `Mid.B` uses
+    `Geo.B` functions builds.
+- A loaded but unimported dependency declaration is not nameable:
+  - `Mem` exports `Builder` and `Render2[T]` whose body uses `Builder`.
+  - `import Mem.{Render2}` plus `Builder { Total: 1 }` is SEM373 suggesting
+    `import Mem.{Builder};`.
+  - With `import Mem.{Render2, Builder}` it builds (exit 42).
+  - Importing only `Render2` and never naming `Builder` builds (this needs
+    CAPSULE-PRIVATE-DISPATCH-001).
+- A dependency's private function reached through a capsule
+  (`func Hidden(): i32` behind `export func UseHidden[T]`) is not callable
+  (SEM373). A same-named local `func Hidden()` builds, with no SEM187 or
+  SEM188.
+- A type reached only through an imported signature does not conflict with a
+  same-named local declaration.
+- SEM373's suggestion names a module only for a direct dependency. For a
+  transitive-only declaration it says the package must be added.
+- The prelude needs no import: `Option` used in `Main` while `Lib.X` imports
+  `Std.Kernel.{Option}` explicitly builds (no SEM364).
+
+One import owner (MD6):
+
+- The published source-free host and a build agree:
+  - a consumer declaring its own module `Model.A` while a dependency exports
+    `Model.A` is SEM367;
+  - `import Model.P.{Hidden}` of a private declaration is SEM212, not SEM211;
+  - a name imported twice into one module is SEM370, with member file names.
+- No `names` argument remains in the host API. The migration keeps every
+  assertion.
+
+Per-module dependency-import namespaces (relaxes M9):
+
 - Two modules importing `MonotonicNow` from `Std.Platform` and from
   `Std.Runtime` each call their own. This replaces
   `fail/modules-dependency-same-name`.
+- Two local packages `p` and `q` each export `Helper` (40 and 2). `Main`
+  imports `P.{Helper}` and `App.Other` imports `Q.{Helper}`, and the program
+  exits 42, from source and source-free.
+
+Out of this slice: C-symbol agreement with a dependency's externs is owned by
+[FFI-SYMBOL-LINK-001](FFI-SYMBOL-LINK-001.md).
 
 ## Documents and ledgers to update
 

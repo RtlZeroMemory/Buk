@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | L1 |
 | Minimum review tier | C (source syntax and meaning, projected contract) |
-| Depends on | none across lanes (follows MODULES-002 in lane L1) |
+| Depends on | none across lanes (follows MODULES-NAMESPACE-001 in lane L1) |
 | Unblocks | PRELUDE-RESULT-001 (lane order only); FLAGSHIP-001 (bsum column headings, pain point 15) |
 | Decisions | F2 (ratified by the owner, 2026-09-25), SC3, M6 |
 | Profile | stdlib-core |

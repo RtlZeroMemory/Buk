@@ -75,8 +75,23 @@ block must keep its existing source diagnostic.
 
 ## Scope
 
-- Find where the instantiated capsule's unsafe-call evidence and its target
-  disagree (the evidence's target identity versus the imported application's
-  identity) and repair that owner.
-- Native tests for the source and source-free consumers, and the negative
-  neighbor.
+- Find where the unsafe-call evidence of a generic application and its target
+  disagree (the evidence's target identity versus the application's identity,
+  for a local generic and for an imported capsule) and repair that owner.
+- Native tests for a local caller and for source and source-free consumers, and
+  the negative neighbor.
+
+## Acceptance
+
+- The consumer above builds and exits 42, from source and source-free; the same
+  with `ReadAt` declared in the executable itself.
+- The generic declared in a non-primary module of the library (`ULib.B` beside
+  a primary `ULib.A`): the consumer instantiation verifies, and the projected
+  capsule's unsafe evidence names `ULib.B` (decision MD7; MODULES-002 could
+  assert only the in-package half).
+- A call outside an `unsafe` block keeps its source diagnostic.
+
+## Documents and ledgers to update
+
+`status/language-capabilities.json` (the unsafe-FFI capability evidence), and
+`language/unsafe-ffi.md` only if the contract text changes.

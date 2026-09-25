@@ -55,9 +55,10 @@ meaning of accepted programs.
 Module attributes apply to their own module, and any module may declare
 `extern` functions. `@link(name)` associates that module's `extern`
 declarations with the manifest's native key; an `extern` function's identity
-and RawFfi authority use its declaring module. C symbols are one namespace:
-two modules cannot both export a function to C under the same name, and every
-`extern` declaration or C export of one symbol agrees on its signature.
+and RawFfi authority use its declaring module. Within a package, C symbols are
+one namespace: every `extern` declaration or C export of one symbol agrees on
+its signature and calling convention, and `extern` declarations of one symbol
+agree on their native key.
 
 Resolution is exact. Wildcard lookup and suffix matching are not supported.
 Local scope, current module, explicit imports, qualified paths, and the small

@@ -1098,10 +1098,17 @@ name = "{sdkName}"
     static member CSymbolCases: obj array seq =
         [ [| box "identical"; box "" |]
           [| box "different-result"; box "SEM372" |]
+          [| box "different-callconv"; box "SEM372" |]
+          [| box "different-link"; box "SEM372" |]
           [| box "export"; box "SEM372" |] ]
 
     [<Theory; MemberData(nameof ModulePackageTests.CSymbolCases); Trait("Category", "Native")>]
     member _.``one C symbol in two modules must agree on its signature``(variant: string, expected: string) =
+        // The WinApi convention is a Windows convention.
+        if variant <> "different-callconv" || OperatingSystem.IsWindows() then
+            ModulePackageTests.CSymbolCase variant expected
+
+    static member private CSymbolCase (variant: string) (expected: string) =
         let target = Target.admittedHost () |> Helpers.get
 
         let symbol, resultType, sdkName =
@@ -1116,6 +1123,10 @@ name = "{sdkName}"
                 $"@link(system)\nmodule Lib.Two;\n\n@extern_name({symbol})\nexport extern unsafe func SecondId(): {resultType};\n"
             | "different-result" ->
                 $"@link(system)\nmodule Lib.Two;\n\n@extern_name({symbol})\nexport extern unsafe func SecondId(): i64;\n"
+            | "different-callconv" ->
+                $"@link(system)\nmodule Lib.Two;\n\n@extern_name({symbol})\n@callconv(.WinApi)\nexport extern unsafe func SecondId(): {resultType};\n"
+            | "different-link" ->
+                $"@link(other)\nmodule Lib.Two;\n\n@extern_name({symbol})\nexport extern unsafe func SecondId(): {resultType};\n"
             | _ ->
                 $"module Lib.Two;\n\n@export(.C)\nexport func {symbol}(value: i32): i32 [noalloc, no_panic, no_trap] {{ return value; }}\n"
 
@@ -1140,7 +1151,38 @@ name = "{sdkName}"
 
             for part in [ "module Lib.One (src/one.buk)"; "module Lib.Two (src/two.buk)" ] do
                 Assert.Contains(part, diagnostic.Message)
+
+            // The message names what differs.
+            let difference =
+                match variant with
+                | "different-callconv" -> "calling convention"
+                | "different-link" -> "native key"
+                | _ -> "signature"
+
+            Assert.Contains($"with a different {difference}", diagnostic.Message)
         | other, _ -> failwithf "C symbol %s: unexpected %A" variant other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an extern and a C export of one symbol that agree build and link``() =
+        let target = Target.admittedHost () |> Helpers.get
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "c"
+
+        let root =
+            writePackage
+                "modules-c-symbol-agree"
+                (executable
+                 + $"[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\", \"Lib.One\"]\n\n[native.system]\n\n[native.system.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.system.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n")
+                [ "src/main.buk",
+                  "module Main;\n\nimport Lib.One.{FirstAnswer};\n\nexport func Main(): i32\n{\n    unsafe \"the exported answer function has no preconditions\" { return FirstAnswer(42); }\n}\n"
+                  "src/one.buk",
+                  "@link(system)\nmodule Lib.One;\n\n@extern_name(BukProbeAnswer)\nexport extern unsafe func FirstAnswer(value: i32): i32;\n"
+                  "src/two.buk",
+                  "module Lib.Two;\n\n@export(.C)\nexport func BukProbeAnswer(value: i32): i32 [noalloc, no_panic, no_trap] { return value; }\n" ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+        Service.grantResolvedAuthority manifest [ "modules" ] |> Helpers.get |> ignore
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``an unsafe site belongs to the module that declares its function``() =
@@ -1210,6 +1252,19 @@ name = "{sdkName}"
                   "src/other.buk" ] do
                 Assert.Contains(part, diagnostic.Message)
         | other -> failwithf "expected one SEM371, got %A" other
+
+        // One module importing the name from both dependency modules is rejected the same way.
+        write
+            "app/src/main.buk"
+            "module Main;\n\nimport P.{Helper};\nimport Q.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
+
+        write "app/src/other.buk" "module App.Other;\n\ninternal func Two(): i32\n{\n    return 2;\n}\n"
+
+        match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out-one")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM371", diagnostic.Id)
+            Assert.Contains("dependency module Q (src/main.buk)", diagnostic.Message)
+        | other -> failwithf "expected one SEM371 for one module, got %A" other
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``localization keeps same-member related spans and notes the others and the package``() =

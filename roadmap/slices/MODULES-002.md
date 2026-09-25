@@ -35,9 +35,10 @@ packages (SEM365), which blocks splitting FFI-bearing Std packages such as
 - RawFfi authority per exact module (MD2): the declaring module, and every
   module that imports a raw FFI function from a dependency or from another
   module of its package; dependency importers are matched by import path.
-- C symbols are one namespace (SEM372): two C exports of one name in different
-  modules, or externs/exports of one symbol that disagree on signature, calling
-  convention or native key.
+- Within a package, C symbols are one namespace (SEM372): externs or C exports
+  of one symbol that disagree on signature, calling convention or native key are
+  rejected, naming what differs. (Two C exports of one name are already one name
+  declared twice, SEM366 across modules.)
 - Names imported from dependencies share the package's one namespace (M9): one
   name imported from two dependency modules is rejected (SEM371). This fixes a
   pre-existing miscompile in which the binder silently bound both imports to
@@ -59,12 +60,13 @@ cross-package `internal`, re-exports and glob imports.
   `internal` wrapper; authority on another module only is SEM236 in the
   extern's file; `@link` on another module is SEM239 in the extern's file.
 - A module importing another module's extern needs its own RawFfi authority.
-- One C symbol declared by two modules builds when the declarations agree and
-  is SEM372 naming both files when they do not (extern against extern, extern
-  against C export).
-- Two modules importing `Helper` from two different dependency modules is
-  SEM371 naming both imports and both files (the former miscompile); two
-  modules importing the same declaration build.
+- One C symbol declared by two modules builds when the declarations agree
+  (identical externs; an extern and a C export) and is SEM372 naming both files
+  and what differs when they do not (signature, calling convention, native key;
+  extern against C export).
+- Importing `Helper` from two different dependency modules, by two modules or
+  by one, is SEM371 naming both imports and both files (the former miscompile);
+  two modules importing the same declaration build.
 - An unsafe reconstruction in a non-primary module lowers and verifies under
   its declaring module.
 
@@ -73,7 +75,8 @@ cross-package `internal`, re-exports and glob imports.
 - Tests: `ModulePackageTests` ("an extern in a non-primary module follows its
   own module's link and authority", "a module importing another module's extern
   needs its own RawFfi authority", "one C symbol in two modules must agree on
-  its signature", "one name imported from two dependency modules is rejected
+  its signature", "an extern and a C export of one symbol that agree build and
+  link", "one name imported from two dependency modules is rejected
   naming both imports", "an unsafe site belongs to the module that declares its
   function"); corpus `fail/modules-dependency-same-name`,
   `run/modules-dependency-same-declaration`, and `fail/modules-structure`
@@ -82,7 +85,10 @@ cross-package `internal`, re-exports and glob imports.
   [RAW-RECONSTRUCTION-DIAG-001](RAW-RECONSTRUCTION-DIAG-001.md) (MIR083 raw
   reconstruction rejections surface as internal compiler errors) and
   [UNSAFE-CAPSULE-CALL-001](UNSAFE-CAPSULE-CALL-001.md) (calling an `unsafe`
-  generic function fails HIR080).
+  generic function fails HIR080), and [FFI-SYMBOL-LINK-001](FFI-SYMBOL-LINK-001.md)
+  (a local extern disagreeing with a dependency's extern of one C symbol crashes
+  with ABI011; undeclared `@link` keys and unknown module attributes are
+  accepted).
 
 ## Documents and ledgers to update
 

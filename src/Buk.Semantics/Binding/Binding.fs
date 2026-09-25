@@ -568,11 +568,17 @@ module Binding =
                     importedFunctions
                     |> List.filter _.Ffi.IsSome
                     |> List.iter (fun imported ->
-                        // A dependency declaration key is `<package>/<module>/<kind>/<name>`.
+                        // A dependency declaration key is `<package>/<module>/<kind>/<name>`; any other
+                        // key is matched by name alone, so no importer escapes the check.
                         let importers =
                             match imported.DeclarationKey.Split('/') with
                             | [| _; path; _; _ |] -> importersOf path imported.Name
-                            | _ -> []
+                            | _ ->
+                                tree.Modules
+                                |> List.filter (fun module' ->
+                                    module'.Imports
+                                    |> List.exists (fun import' ->
+                                        import'.Members |> List.exists (fun member' -> member'.Text = imported.Name)))
 
                         let message =
                             $"import of raw FFI function '{imported.Name}' requires authenticated RawFfi authority"
@@ -905,10 +911,11 @@ module Binding =
                                 None)
                         |> Seq.toList
 
-                    // C symbols share one namespace, whichever modules declare them. A symbol is
-                    // defined by at most one C export (a duplicate within one module is SEM003), and
-                    // every extern or export naming it agrees on its signature, calling convention
-                    // and (between externs) native key.
+                    // C symbols share one namespace, whichever modules of the package declare them:
+                    // every extern or C export naming one symbol agrees on its signature, calling
+                    // convention and (between externs) native key. Two C exports of one name are
+                    // already one top-level name declared twice (SEM003 in one module, SEM366 across
+                    // modules), because a C export's symbol is its name.
                     let externHeaders =
                         headers
                         |> Seq.filter (fun header ->
@@ -941,24 +948,27 @@ module Binding =
 
                     for symbol, declarations in symbols |> List.groupBy (fun (symbol, _, _, _, _) -> symbol) do
                         match declarations |> List.sortBy (fun (_, range: TextRange, _, _, _) -> range.Start) with
-                        | (_, firstRange, firstExport, firstSignature, firstDependency) :: rest ->
-                            for _, range, export, signature, dependency in rest do
-                                let twoDefinitions =
-                                    firstExport && export && not (ModuleScope.sameModule scope firstRange range)
+                        | (_, firstRange, _, (firstModes, firstTypes, firstResult, firstConvention), firstDependency) :: rest ->
+                            for _, range, _, (modes, types, result, convention), dependency in rest do
+                                let differences =
+                                    [ if modes <> firstModes || types <> firstTypes || result <> firstResult then
+                                          "signature"
+                                      if convention <> firstConvention then
+                                          "calling convention"
+                                      if
+                                          firstDependency.IsSome && dependency.IsSome && dependency <> firstDependency
+                                      then
+                                          "native key" ]
 
-                                let disagree =
-                                    signature <> firstSignature
-                                    || (firstDependency.IsSome && dependency.IsSome && dependency <> firstDependency)
+                                if not differences.IsEmpty then
+                                    let described = String.concat ", " differences
 
-                                let difference = if twoDefinitions then "" else " with a different signature"
-
-                                if twoDefinitions || (disagree && not (firstExport && export)) then
                                     errors.Add(
                                         diagnostic
                                             "SEM372"
                                             tree
                                             range
-                                            $"C symbol '{symbol}' is declared by {ModuleScope.describeAt scope range} and by {ModuleScope.describeAt scope firstRange}{difference}; C symbols share one namespace"
+                                            $"C symbol '{symbol}' is declared by {ModuleScope.describeAt scope range} and by {ModuleScope.describeAt scope firstRange} with a different {described}; C symbols share one namespace"
                                     )
                         | [] -> ()
 

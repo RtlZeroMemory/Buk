@@ -451,10 +451,12 @@ module internal HirLowering =
 
             { BodyId = function'.BodyId
               FunctionId = function'.FunctionId
-              // The declaring module the binder recorded (MD1); unsafe sites are keyed by it.
+              // The declaring module the binder recorded (MD1); unsafe sites are keyed by it. A missing
+              // record is an invariant failure, never a primary-module guess.
               ModuleName =
-                Map.tryFind function'.FunctionId program.Module.Modules.Functions
-                |> Option.defaultValue program.Module.Name
+                match Map.tryFind function'.FunctionId program.Module.Modules.Functions with
+                | Some module' -> module'
+                | None -> invalidOp $"no declaring module is recorded for function {function'.Name}"
               Name = function'.Name
               OwnerTypeId = function'.OwnerTypeId
               HasReceiver = function'.HasReceiver
