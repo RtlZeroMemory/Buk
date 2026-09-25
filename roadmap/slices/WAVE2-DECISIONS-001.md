@@ -47,7 +47,9 @@ writer can pick them up.
     GRANT-SCOPE-001 → DIAG-003 → …
   - There is no cross-lane prerequisite, so the cross-lane table is unchanged.
 - Specs whose lane-order notes or references change: SYNTAX-ERGO-001 (now
-  follows PRELUDE-RESULT-001) and DIAG-003 item 19 (narrowed by PR1).
+  follows PRELUDE-RESULT-001), DIAG-003 item 19 (narrowed by PR1) and
+  LOCK-PORTABLE-001 (grants bind the authority scope identity of
+  GRANT-SCOPE-001, not the snapshot/build identity).
 - `CONTEXT.md` where it lists what is missing and describes the grant loop. The
   first slice of every lane is unchanged, so the CONTEXT lane table and
   `status/project-state.json` `nextGoal` stay valid.

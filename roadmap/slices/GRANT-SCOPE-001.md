@@ -37,7 +37,10 @@ which grants automatically, every edit costs a manual grant.
 One owner, in `Buk.Project`, computes the **authority scope identity** of a
 resolved graph. It is distinct from the snapshot/build identity that
 compilation caches and the in-process memo still use (LP1), and the grant
-binds it instead of the recursive `authorityIdentity`. The authority scope
+binds it instead of the recursive `authorityIdentity`. After this slice only
+caches bind the snapshot/build identity. The LP1 rationale that "authority
+grants bind it" is superseded for grants by F3 and this spec, and
+[LOCK-PORTABLE-001](LOCK-PORTABLE-001.md) carries the same note. The authority scope
 identity covers exactly these facts:
 
 1. **Build environment:** target triple, toolchain identity and compiler build
@@ -46,22 +49,33 @@ identity covers exactly these facts:
    the optimization profile stays out, so one grant serves the baseline and the
    opt-in LLVM profiles. Any profile fact that today's identity does hash stays
    bound.
-2. **Resolved package graph:** every package's identity (name, version and the
-   host-independent lock identity) and source kind (path, registry, git,
-   workspace), and every dependency edge (from-package, alias, to-package).
+2. **Resolved package graph:** every package's name, version, source kind
+   (path, registry, git, workspace) and normalized resolved location, and every
+   dependency edge (from-package, alias, to-package). Nothing in item 2 is
+   derived from source bytes. In particular, it does not include the
+   host-independent lock identity of LP1 or the snapshot identity, because both
+   hash sources. That is also why this slice does not depend on
+   LOCK-PORTABLE-001.
 3. **Every manifest:** the complete manifest bytes of every package in the
    graph, requesting or not. Authority requests (`unsafe.raw_ffi_modules`,
    `unsafe.reasons`, trusted and canonical requests) and dependency
    declarations live there.
 4. **Requesting packages and their closure:** for every package that requests
    authority (raw FFI modules, trusted primitives or canonical Std semantics),
-   its full snapshot identity with sources, native inputs, runtime payloads and
-   native resources included. The same applies to every package in the
-   dependency closure of a requesting package.
-5. **Non-requesting packages outside every requesting closure:** only their
-   manifest (item 3) and their position in the graph (item 2), **not their
-   source bytes**. This is typically the application root, and also
-   intermediate libraries above Std that request nothing.
+   all the content today's `authorityIdentity` hashes: manifest, Buk sources,
+   native inputs and their order, runtime payloads and native resources. The
+   same applies to every package in the dependency closure of a requesting
+   package. This is the snapshot's content, not the snapshot/build identity
+   value, so the optimization profile stays out, as item 1 says.
+5. **Non-requesting packages outside every requesting closure:** their
+   manifest (item 3), their position in the graph (item 2) and their native
+   facts (native inputs and their order, runtime payloads, native resources,
+   with their content identities, as today's `authorityIdentity` hashes them),
+   but **not their Buk source bytes**. This is typically the application root,
+   and also intermediate libraries above Std that request nothing. Native facts
+   stay bound because they are not edited in the ordinary edit-build loop, and
+   the manifest hash alone does not cover the file content behind them. The
+   only fact F3 removes is Buk source.
 
 Whether a package *requests* authority is computed from its current manifest
 **and** its current source declarations (trusted declarations and canonical
@@ -117,6 +131,7 @@ one change, and builds again without re-granting.
 | --- | --- |
 | Edit the application's source (non-requesting root): body, new function, new module | Build succeeds with the same grant (the F3 point, PAIN-POINTS #20) |
 | Edit a non-requesting intermediate library outside every requesting closure | Build succeeds with the same grant |
+| A non-requesting package's native input, runtime payload or native resource file bytes change | PRJ032 |
 | The application manifest adds an authority request (`raw_ffi_modules`, trusted or canonical) | PRJ032 |
 | Any other manifest byte changes in any package (for example a dependency declaration or an `unsafe.reasons` value) | PRJ032 |
 | The application source adds `extern`, a `@trusted` declaration, a canonical semantic or a raw FFI import without a manifest request | Rejected: PRJ032, or the per-module authority check. Never admitted. |

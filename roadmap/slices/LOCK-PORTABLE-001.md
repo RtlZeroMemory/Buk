@@ -43,9 +43,12 @@ anywhere else.
    Buk.Project computes the lock identity from manifest, source, dependency
    lock identities and host-independent native facts. It is a separate value
    from the snapshot/build identity, which keeps hashing target, profile and
-   toolchain: authority grants (decision F3) and compilation caches
-   (LibraryCompilationMemo) bind that identity and must keep invalidating on
-   a toolchain change.
+   toolchain: compilation caches (LibraryCompilationMemo) bind that identity
+   and must keep invalidating on a toolchain change. Authority grants bind the
+   separate authority scope identity of
+   [GRANT-SCOPE-001](GRANT-SCOPE-001.md) (decision F3), which hashes target
+   and toolchain itself and excludes the Buk source of non-requesting
+   packages. Neither identity is the lock identity.
 
    Toolchain and host facts move to the build cache and the S3 receipt, where
    they already belong for evidence: the linker SHA-256, the dotnet and LLVM

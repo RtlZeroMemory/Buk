@@ -94,10 +94,17 @@ The implementation lags that text for `Result`.
   the value matches with `.Ok`/`.Err` and runs. Assigning it to a binding
   annotated with the user `Result` type is a type mismatch that names both
   identities.
+- A module that imports a user `Result` from another package by name uses
+  that type by the name, and `attempt f()` in it still yields the canonical
+  Std.Kernel `Result`.
 - A module that explicitly imports `Std.Kernel.{Result}` behaves exactly like
   one that relies on the prelude, and like an explicit `Option` import.
 - A source-free consumer uses prelude `Result` (a signature and `attempt`)
   against a dependency consumed from its `.bki`.
+- An exported generic function whose body uses `attempt` without a `Result`
+  import, instantiated by a source-free consumer that declares its own
+  `Result`, yields the canonical Std.Kernel `Result` (PR1 holds through capsule
+  instantiation).
 - No first-party module still carries an import that the chosen idiom rule
   makes non-canonical.
 
@@ -109,7 +116,8 @@ The implementation lags that text for `Result`.
 - Corpus fail cases: the type mismatch between a user `Result` and the
   canonical one, and a graph without Std.Kernel where the prelude is unavailable
   (if the research shows that case is reachable).
-- F# test: the source-free consumer.
+- F# tests: the source-free consumer, the imported user `Result` from another
+  package, and the source-free generic `attempt` instantiation.
 
 ## Std use
 

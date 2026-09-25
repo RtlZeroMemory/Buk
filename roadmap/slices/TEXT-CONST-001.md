@@ -50,7 +50,9 @@ recurring workaround before the Era 1 flagship grows.
   `internal` package-wide, `export` projected under its module-qualified
   identity. An exported inherent constant requires an exported owner. Inherent
   constants share the member namespace with fields, cases and methods and are
-  selected as `Type.Name`.
+  selected as `Type.Name`. Generic owners are admitted: a text constant does
+  not depend on the owner's parameters, so every application (`Box[i32].Label`,
+  or the same constant through an alias) sees the same literal.
 - **Initializer.** Exactly one string literal, with the SC3 escape set. There is
   no constant evaluation over text: no concatenation, no reference to another
   text constant, no call, no conditional. Any other initializer of a
@@ -79,6 +81,8 @@ recurring workaround before the Era 1 flagship grows.
 
 ## Out of scope
 
+- Byte-string initializers (`b"..."`). They are rejected, because the declared
+  type is `StringView`.
 - Local text constants (`const` in a statement block). They stay rejected, and
   the diagnostic says that text constants are admitted at module and inherent
   scope. This can be relaxed later without changing accepted programs.
@@ -121,20 +125,28 @@ recurring workaround before the Era 1 flagship grows.
   a user diagnostic (exit 1) at the initializer, and the message says what is
   admitted.
 - A local `const X: StringView = "a";` is rejected with the scope message.
+- A `b"a"` initializer is rejected. An interface associated requirement
+  `const Name: StringView;` and a conformance member that supplies one stay
+  rejected with a user diagnostic (guard for the out-of-scope case).
+- A generic owner `struct Box[T] { const Label: StringView = "x"; }` is
+  selected as `Box[i32].Label` and through an alias, and both print `x`.
 - A source-free consumer (a dependency consumed from its `.bki` only) uses an
   exported text constant and prints the same bytes.
 - A generic function whose body uses a private text constant, instantiated from
   another package, prints the literal.
 - Changing the literal of an exported constant changes the package's public
-  contract hash. Changing a private constant that no exported body uses does
-  not.
+  contract hash, and so does changing a private constant that an exported
+  generic body uses. Changing a private constant that no exported body uses
+  does not.
 
 ## Tests
 
 - Corpus run cases (`tests/corpus/run/`): module constant, inherent constant,
-  escapes and non-ASCII, return/store/pass, use inside a generic body.
-- Corpus fail cases (`tests/corpus/fail/`): each negative initializer, wrong
-  declared type, missing annotation, local text constant, private and internal
+  generic-owner constant (applied and through an alias), escapes and
+  non-ASCII, return/store/pass, use inside a generic body.
+- Corpus fail cases (`tests/corpus/fail/`): each negative initializer
+  (including `b"..."`), wrong declared type, missing annotation, local text
+  constant, associated `StringView` requirement and conformance member, private and internal
   visibility violations, exported member on a private owner.
 - F# tests: the source-free consumer and cross-package generic instantiation
   (the corpus runner cannot express a `.bki`-only dependency), and the contract
