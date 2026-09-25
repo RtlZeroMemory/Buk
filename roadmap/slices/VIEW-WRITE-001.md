@@ -55,8 +55,10 @@ export func Main(): i32
 ```
 
 Today no spelling can write the element. Under the decided spelling below,
-`Store` becomes `slot.Set(value)` and `Fill` may write `bytes[index] = value`
-directly; both versions of the program must exit 42. `slot = value` stays a
+`Store` becomes `slot.Set(value)`, with `slot` held in the mode the receiver
+gate below decides (a Look parameter under option (B), a `change` parameter
+under option (A)), and `Fill` may write `bytes[index] = value` directly; both
+versions of the program must exit 42. `slot = value` stays a
 move of the MutView token (SEM024 here, because `slot` is immutable) and never
 means a write through it.
 
@@ -85,19 +87,41 @@ amendment 2. It adds no grammar.
 - **MutView methods.** They are members of the permanent `MutView[T]`
   identity (`status/compiler-primitives.json` lists View and MutView as
   permanent substrate), declared in its block of `std/foundation-api.md`.
-  Their receiver is the token by Look (`self`): the write uses the exclusive
-  authority the token itself carries, exactly as the implemented field write
-  through a MutView binding does (`func Write(item: MutView[Cell]) { item.Value = 20; }`).
-  A MutView reached only through Look access to a containing value is a shared
-  downgrade ([types](../../language/types.md)) and has no `Set` or `Replace`.
-  - `Get(self): T` exists only when `T` is Copy. It returns a copy of the
-    payload and never copies a non-Copy payload; a non-Copy payload is observed
-    through field projection or a `View`.
-  - `Set(self, take value: T)` is admitted only when the old payload carries no
+  - `Get(): T` exists only when `T` is Copy. It returns a copy of the payload
+    and never copies a non-Copy payload; a non-Copy payload is observed through
+    field projection or a `View`.
+  - `Set(take value: T)` is admitted only when the old payload carries no
     semantic obligation: the old value is retired and its storage is reclaimed
     (StorageReclaim) at the write.
-  - `Replace(self, take value: T): T` stores `value` and returns the old owner
-    to the caller, for any `T`. It is the route for obligation-bearing payloads.
+  - `Replace(take value: T): T` stores `value` and returns the old owner to the
+    caller, for any `T`. It is the route for obligation-bearing payloads.
+  A write needs the token's exclusive authority; a shared downgrade of the
+  token has no `Set` or `Replace`.
+- **Design gate: the receiver mode of `Set` and `Replace` (decision OD2a,
+  proposed).** The owner's ruling fixes what the methods do, not how the
+  token is held. The canonical documents disagree today: `borrowing.md` says
+  passing a write token "creates an exclusive reborrow", `types.md` says
+  "Look access gives at most a shared downgrade", and the implemented field
+  write through a Look MutView parameter
+  (`func Write(item: MutView[Cell]) { item.Value = 20; }`) relies on the first
+  reading. Options:
+  - **(A) `change self`.** Matches `types.md`, `MutableSpan.GetMutChecked(change
+    self)` and the span write's Change requirement. The field write through a
+    Look MutView parameter becomes a defect this slice closes, and its tests
+    migrate to a `change` parameter (SB7); the slice states whether a pattern
+    binding of the token can be passed as `change`.
+  - **(B) Look receiver (`self`), recommended.** Passing a `MutView` or
+    `MutableSpan` token by Look, receiver included, is an exclusive reborrow
+    for the call; only a token reached through Look access to a containing
+    value is a shared downgrade. `types.md` and `borrowing.md` are reconciled
+    to that one rule, which the implemented field write already follows. The
+    span index write keeps its Change requirement, because it writes into the
+    span's element region like a fixed-array place, whose owner must be
+    mutable, while the MutView methods write the one payload the token
+    addresses, as its field write does.
+  Either option fixes public semantics, so OD2a waits for the owner's
+  ratification before this item is implemented; the conflict rows below hold
+  under both.
   The methods reuse the existing authenticated place write that field writes
   through a MutView already use; they add no new compiler primitive. If the
   implementation finds that a primitive is irreducible, it needs an entry in
@@ -132,6 +156,9 @@ amendment 2. It adds no grammar.
 | `Set` on a `MutView` of an obligation-free non-Copy payload (for example an owned buffer) | old value's storage reclaimed once; no leak, no double reclamation (native run with an observable count) |
 | `Set` on a `MutView` of a `@must_drop` payload | rejected, and the diagnostic names `Replace` |
 | `Set` or `Replace` on a MutView reached only through Look access to a containing value (a `MutView` field of a Look parameter) | rejected: a shared downgrade cannot write |
+| `Set` or `Replace` while a view derived from the same MutView's payload is live (`let items = slot.Items.AsSpan(); slot.Set(fresh); Use(items);`) | SEM202 |
+| One call passes the same token twice (`Both(slot, slot)`, in the modes OD2a decides, and a Look/Change pair) where the callee writes through one and reads a payload view of the other | rejected (SEM125 or SEM202) |
+| `Set` after the last use of every view of the old payload, with an owned payload that counts reclamations | native run: exactly one reclamation, never while a view is live |
 | `Set` on `MutView[T]` in a generic body whose `T` is not proven obligation-free | rejected at the call, naming the obligation requirement |
 | `Get` on `MutView[T]` in a generic body without `T: Copy` proven | rejected |
 | A generic function writing through `MutableSpan[T]` and `MutView[T]` (with the bounds above) exported by a library and instantiated by a source-free consumer | same results as from source, native execution |
@@ -154,7 +181,8 @@ amendment 2. It adds no grammar.
 `language/arrays.md` (span element writes and the static-extent rule; stated as
 accepted design by OWNER-RULINGS-001), `language/borrowing.md` (MutView
 methods), `std/foundation-api.md` (the MutView declaration block: `Get`, `Set`,
-`Replace`), `status/compiler-primitives.json` only if a primitive proves
+`Replace`), `language/types.md` and `language/borrowing.md` (the receiver rule
+OD2a settles), `status/compiler-primitives.json` only if a primitive proves
 irreducible, `status/language-capabilities.json` with executed evidence.
 
 ## Flagship use

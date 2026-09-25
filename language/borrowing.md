@@ -25,11 +25,10 @@ produce an ordinary copy; non-Copy observation remains a loan/place operation.
 the corresponding shared or exclusive place authority.
 
 Assigning to a `MutView[T]` binding moves the token; it never writes through
-it. Writes through a `MutView[T]` use its methods, which act with the
-exclusive authority the token itself carries, as a field write through a
-MutView binding does; a MutView reached only through Look access to a
-containing value is a shared downgrade and has no write. `Get()` exists only
-for a Copy `T` and returns a copy, so it never copies a non-Copy payload.
+it. Writes through a `MutView[T]` use its methods and need the token's
+exclusive authority; a shared downgrade of the token has no write. `Get()`
+exists only for a Copy `T` and returns a copy, so it never copies a non-Copy
+payload.
 `Set(take value)` retires the old payload, whose storage StorageReclaim
 reclaims, and is admitted only when that payload carries no semantic
 obligation. `Replace(take value): T` stores the new value and returns the old

@@ -72,8 +72,8 @@ every fallible operation that takes an owner has a verified Returned,
 Transferred, Discharged or Committed disposition for it on every failure edge;
 a callee's cleanup registration of its taken owner (`use retained = take
 incoming;`) is a verified Discharged disposition on every exit it covers
-(stated in ownership.md by OWNER-RULINGS-001). The STD-KERNEL-001 prototype was rejected with `SEM174 fallible Take owner
-'self' has no Returned, Transferred, Discharged, or Committed disposition on
+(stated in ownership.md by OWNER-RULINGS-001). The STD-KERNEL-001 prototype
+was rejected with `SEM174 fallible Take owner 'self' has no Returned, Transferred, Discharged, or Committed disposition on
 this failure edge`. The owner chose option (a) on 25 September 2026, corrected
 by amendment 5:
 
@@ -187,7 +187,7 @@ destinations (`language/arrays.md` keeps them out of unknown-cardinality Collect
   | source failure after k items | user destination disposed by its own `@cleanup` | destination cleanup runs once; its items are disposed by it; source cleaned once |
   | source failure after k items | user destination disposed by an explicit `Discharge[C]` policy | the policy runs once on the partial destination; source cleaned once |
   | Panic in `Next` after k items | `@cleanup` source | source and partial destination disposed once each through frame cleanup |
-  | Panic in `AddNext`, and Panic in another destination member, after k items | `@cleanup` source, MustDrop items | the item passed to `AddNext` is owned by the destination (or its member) and disposed by the destination's disposition; source and partial destination disposed once each |
+  | Panic in `AddNext`, and Panic in another destination member, after k items | `@cleanup` source, MustDrop items | the item passed to `AddNext` is disposed exactly once, by `AddNext`'s frame cleanup if it was not yet stored, otherwise by the destination's disposition; source and partial destination disposed once each |
   | cancellation of a suspending source after entry | `@cleanup` source | source and partial destination disposed once each |
   | failing argument evaluation before entry | `use`-bound source | the caller's `use` cleans the source; the callee never runs |
   | Panic during argument evaluation before entry | `use`-bound source | the caller's `use` cleans the source during frame cleanup; the callee never runs |

@@ -331,10 +331,12 @@ interface at several distinct arguments (`conform Sink to Accept[i32]` and
 `conform Sink to Accept[bool]`). Selection uses the exact normalized interface
 argument; when neither the bound nor the expected types determine it, the use
 is ambiguous and diagnosed. Two conformances whose heads and interface
-arguments unify overlap and are rejected, for example a generic
-`conform[T] X to I[T]` next to `conform X to I[i32]`. Overlap across interface
-arguments is never resolved by specialization: the sealed specialization
-hierarchy above does not apply to it.
+arguments unify overlap and are rejected, apart from the sealed
+specialization hierarchy between heads at identical interface arguments. For
+example, `conform[T] X to I[T]` next to `conform X to I[i32]` overlaps through
+the interface argument and is rejected: overlap across interface arguments is
+never resolved by specialization, and the sealed specialization hierarchy
+above does not apply to it.
 
 The package DAG cannot replace overlap checks, including generic declarations
 within one package. No negative/open-ended constraint search proves separation.
