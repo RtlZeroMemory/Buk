@@ -935,6 +935,282 @@ export func Main(in storage: Allocator): i32
             Assert.Contains("private to module Parts.Local", diagnostic.Message)
         | other -> failwithf "a private declaration was reached through a dependency import: %A" other
 
+    // raw_ffi_modules, the module holding `@link`, and the expected diagnostic (empty: builds).
+    static member NonPrimaryExternCases: obj array seq =
+        [ [| box "Lib.Native"; box "native"; box "" |]
+          [| box "Lib.Api"; box "native"; box "SEM236" |]
+          [| box "Lib.Native"; box "api"; box "SEM239" |] ]
+
+    [<Theory; MemberData(nameof ModulePackageTests.NonPrimaryExternCases); Trait("Category", "Native")>]
+    member _.``an extern in a non-primary module follows its own module's link and authority``
+        (authorized: string, linked: string, expected: string)
+        =
+        let root = Helpers.testArtifactRoot "modules-extern"
+        let library = Path.Combine(root, "lib")
+        let app = Path.Combine(root, "app")
+        let target = Target.admittedHost () |> Helpers.get
+
+        let symbol, resultType, sdkName =
+            if OperatingSystem.IsWindows() then
+                "GetCurrentProcessId", "C.UInt", "Kernel32.lib"
+            else
+                "getpid", "i32", "c"
+
+        let write (path: string) (text: string) =
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        let link module' =
+            if linked = module' then "@link(system)\n" else ""
+
+        let apiLink, nativeLink = link "api", link "native"
+
+        // `src/api.buk` sorts first; the extern lives in Lib.Native, reached from Lib.Api through
+        // an internal wrapper.
+        write
+            (Path.Combine(library, "src", "api.buk"))
+            $"{apiLink}module Lib.Api;\n\nimport Lib.Native.{{ProcessId}};\n\nexport func Answer(): i32\n{{\n    ProcessId();\n    return 42;\n}}\n"
+
+        write
+            (Path.Combine(library, "src", "native.buk"))
+            $"{nativeLink}module Lib.Native;\n\nexport extern unsafe func {symbol}(): {resultType};\n\ninternal func ProcessId(): {resultType}\n{{\n    unsafe \"the process identity query has no preconditions\" {{ return {symbol}(); }}\n}}\n"
+
+        let libraryManifest = Path.Combine(library, "buk.toml")
+
+        write
+            libraryManifest
+            $"""[package]
+name = "raw_modules"
+version = "1.0.0"
+kind = "library"
+root = "src"
+
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["{authorized}"]
+
+[native.system]
+
+[native.system.targets."{target.Triple}"]
+order = [{{ input = "system" }}]
+
+[native.system.targets."{target.Triple}".inputs.system]
+kind = "system-library"
+name = "{sdkName}"
+"""
+
+        if expected = "" then
+            write
+                (Path.Combine(app, "src", "main.buk"))
+                "module Main;\n\nimport Lib.Api.{Answer};\n\nexport func Main(): i32\n{\n    return Answer();\n}\n"
+
+            let manifest = Path.Combine(app, "buk.toml")
+
+            write
+                manifest
+                "[package]\nname = \"extern_app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nraw = { path = \"../lib\", version = \"1.0.0\" }\n"
+
+            Service.grantResolvedAuthority manifest [ "raw_modules" ]
+            |> Helpers.get
+            |> ignore
+
+            let output = Path.Combine(root, "out")
+            let artifact = Service.build manifest output |> Helpers.get
+            Assert.Equal(42, run artifact.ExecutablePath)
+
+            // The extern projects under its declaring module.
+            let text =
+                System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(output, "raw_modules.bki")))
+
+            Assert.Contains($"raw_modules/Lib.Native/ffi/{symbol}", text)
+            Assert.DoesNotContain($"raw_modules/Lib.Api/ffi/", text)
+        else
+            Service.grantResolvedAuthority libraryManifest [ "raw_modules" ]
+            |> Helpers.get
+            |> ignore
+
+            match Service.build libraryManifest (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics diagnostics) ->
+                let diagnostic =
+                    diagnostics
+                    |> List.filter (fun diagnostic -> diagnostic.Id = expected)
+                    |> List.exactlyOne
+
+                let native =
+                    Service.rootDiagnosticSource libraryManifest
+                    |> List.find (fun source -> source.SourceFile.EndsWith("native.buk"))
+
+                Assert.Equal(Some(Text.fileId native.Content), diagnostic.FileId)
+            | other -> failwithf "expected %s in native.buk, got %A" expected other
+
+    // raw_ffi_modules of a package whose Lib.Native declares an extern that Main imports directly.
+    static member SiblingExternCases: obj array seq =
+        [ [| box "Lib.Native"; box "SEM236" |]
+          [| box "Lib.Native\", \"Main"; box "" |] ]
+
+    [<Theory; MemberData(nameof ModulePackageTests.SiblingExternCases); Trait("Category", "Native")>]
+    member _.``a module importing another module's extern needs its own RawFfi authority``
+        (modules: string, expected: string)
+        =
+        let target = Target.admittedHost () |> Helpers.get
+
+        let symbol, resultType, sdkName =
+            if OperatingSystem.IsWindows() then
+                "GetCurrentProcessId", "C.UInt", "Kernel32.lib"
+            else
+                "getpid", "i32", "c"
+
+        let root =
+            writePackage
+                (if expected = "" then
+                     "modules-sibling-extern"
+                 else
+                     "modules-sibling-extern-denied")
+                (executable
+                 + $"[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"{modules}\"]\n\n[native.system]\n\n[native.system.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.system.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n")
+                [ "src/main.buk",
+                  $"module Main;\n\nimport Lib.Native.{{{symbol}}};\n\nexport func Main(): i32\n{{\n    unsafe \"the process identity query has no preconditions\" {{ {symbol}(); }}\n    return 42;\n}}\n"
+                  "src/native.buk",
+                  $"@link(system)\nmodule Lib.Native;\n\nexport extern unsafe func {symbol}(): {resultType};\n" ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+        Service.grantResolvedAuthority manifest [ "modules" ] |> Helpers.get |> ignore
+
+        match Service.build manifest (Path.Combine(root, "out")), expected with
+        | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
+        | Error(UserDiagnostics diagnostics), id when id <> "" ->
+            let diagnostic =
+                diagnostics
+                |> List.filter (fun diagnostic -> diagnostic.Id = id)
+                |> List.exactlyOne
+
+            let main =
+                Service.rootDiagnosticSource manifest
+                |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
+
+            Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
+            Assert.Contains("module Main imports raw FFI function", diagnostic.Message)
+        | other, _ -> failwithf "RawFfi for [%s]: unexpected %A" modules other
+
+    // The second module's declaration of the shared C symbol (a package has one top-level
+    // namespace, so the externs differ in Buk name and share the symbol through @extern_name),
+    // and the expected diagnostic.
+    static member CSymbolCases: obj array seq =
+        [ [| box "identical"; box "" |]
+          [| box "different-result"; box "SEM372" |]
+          [| box "export"; box "SEM372" |] ]
+
+    [<Theory; MemberData(nameof ModulePackageTests.CSymbolCases); Trait("Category", "Native")>]
+    member _.``one C symbol in two modules must agree on its signature``(variant: string, expected: string) =
+        let target = Target.admittedHost () |> Helpers.get
+
+        let symbol, resultType, sdkName =
+            if OperatingSystem.IsWindows() then
+                "GetCurrentProcessId", "C.UInt", "Kernel32.lib"
+            else
+                "getpid", "i32", "c"
+
+        let second =
+            match variant with
+            | "identical" ->
+                $"@link(system)\nmodule Lib.Two;\n\n@extern_name({symbol})\nexport extern unsafe func SecondId(): {resultType};\n"
+            | "different-result" ->
+                $"@link(system)\nmodule Lib.Two;\n\n@extern_name({symbol})\nexport extern unsafe func SecondId(): i64;\n"
+            | _ ->
+                $"module Lib.Two;\n\n@export(.C)\nexport func {symbol}(value: i32): i32 [noalloc, no_panic, no_trap] {{ return value; }}\n"
+
+        let root =
+            writePackage
+                $"modules-c-symbol-{variant}"
+                (executable
+                 + $"[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\", \"Lib.One\", \"Lib.Two\"]\n\n[native.system]\n\n[native.system.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.system.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n")
+                [ "src/main.buk",
+                  $"module Main;\n\nimport Lib.One.{{FirstId}};\n\nexport func Main(): i32\n{{\n    unsafe \"the process identity query has no preconditions\" {{ FirstId(); }}\n    return 42;\n}}\n"
+                  "src/one.buk",
+                  $"@link(system)\nmodule Lib.One;\n\n@extern_name({symbol})\nexport extern unsafe func FirstId(): {resultType};\n"
+                  "src/two.buk", second ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+        Service.grantResolvedAuthority manifest [ "modules" ] |> Helpers.get |> ignore
+
+        match Service.build manifest (Path.Combine(root, "out")), expected with
+        | Ok artifact, "" -> Assert.Equal(42, run artifact.ExecutablePath)
+        | Error(UserDiagnostics [ diagnostic ]), id when id <> "" ->
+            Assert.Equal(id, diagnostic.Id)
+
+            for part in [ "module Lib.One (src/one.buk)"; "module Lib.Two (src/two.buk)" ] do
+                Assert.Contains(part, diagnostic.Message)
+        | other, _ -> failwithf "C symbol %s: unexpected %A" variant other
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``an unsafe site belongs to the module that declares its function``() =
+        // `src/a.buk` is the primary member of this library; the unsafe reconstruction is in Lib.B.
+        let root =
+            writePackage
+                "modules-unsafe-site"
+                "[package]\nname = \"unsafesite\"\nkind = \"library\"\nroot = \"src\"\n"
+                [ "src/a.buk", "module Lib.A;\n\nexport func Seed(): i32\n{\n    return 1;\n}\n"
+                  "src/b.buk",
+                  "module Lib.B;\n\nexport unsafe func ReadAt(pointer: Ptr[i32]): i32 [noalloc, no_panic, no_trap]\n{\n    unsafe \"the caller proves one initialized aligned readable element\"\n    {\n        let value = View.FromRaw(pointer);\n        return value;\n    }\n}\n" ]
+
+        let tree = Parser.parsePackage (load root).Sources
+
+        let bound =
+            Binding.bindModule (SemanticContext.create ()) tree
+            |> Result.mapError (List.map Diagnostics.render >> String.concat "\n")
+            |> Helpers.get
+
+        let hir = Hir.lower { Module = bound; Main = None }
+        let body = hir.Bodies |> List.find (fun body -> body.Name = "ReadAt")
+        Assert.Equal("Lib.B", body.ModuleName)
+        // The recorded evidence names the same module, so the verifier admits the site.
+        Hir.verifyLibrary (SemanticContext.builtins bound.Context) hir
+        |> Helpers.get
+        |> ignore
+
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``one name imported from two dependency modules is rejected naming both imports``() =
+        // Before this rule, Main's `Helper` silently bound to Q's declaration (the last one loaded)
+        // and the program exited 4 instead of 42.
+        let root = Helpers.testArtifactRoot "modules-dependency-name"
+
+        let write (relative: string) (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        for name, module', value in [ "p", "P", 40; "q", "Q", 2 ] do
+            write $"{name}/buk.toml" $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
+
+            write
+                $"{name}/src/{name}.buk"
+                $"module {module'};\n\nexport func Helper(): i32\n{{\n    return {value};\n}}\n"
+
+        write
+            "app/buk.toml"
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\np = { path = \"../p\" }\nq = { path = \"../q\" }\n"
+
+        write
+            "app/src/main.buk"
+            "module Main;\n\nimport P.{Helper};\nimport App.Other.{Two};\n\nexport func Main(): i32\n{\n    return Helper() + Two();\n}\n"
+
+        write
+            "app/src/other.buk"
+            "module App.Other;\n\nimport Q.{Helper};\n\ninternal func Two(): i32\n{\n    return Helper();\n}\n"
+
+        match Service.build (Path.Combine(root, "app", "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM371", diagnostic.Id)
+
+            for part in
+                [ "dependency module P"
+                  "dependency module Q"
+                  "src/main.buk"
+                  "src/other.buk" ] do
+                Assert.Contains(part, diagnostic.Message)
+        | other -> failwithf "expected one SEM371, got %A" other
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``localization keeps same-member related spans and notes the others and the package``() =
         let files =

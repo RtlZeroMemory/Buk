@@ -1,0 +1,8 @@
+module Parts.Local;
+
+import Std.Kernel.{Max};
+
+internal func Twenty(): i32
+{
+    return Max(20, 3);
+}

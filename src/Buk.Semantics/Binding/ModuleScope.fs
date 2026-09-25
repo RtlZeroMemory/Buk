@@ -72,14 +72,20 @@ module internal ModuleScope =
 
     let isComposite scope = scope.Modules.Length > 1
 
+    /// The member module containing `range`, with its file, for messages.
+    let describeAt scope (range: TextRange) =
+        match indexAt scope.Modules range.Start with
+        | Some index -> describe scope.Modules[index]
+        | None -> "the package"
+
     /// True when both ranges lie in the same member module (always true in a one-module package).
     let sameModule scope (left: TextRange) (right: TextRange) =
         not (isComposite scope)
         || indexAt scope.Modules left.Start = indexAt scope.Modules right.Start
 
     /// Builds the scope and reports module-graph problems: duplicate module names, top-level
-    /// names shared by two modules, invalid intra-package imports and FFI shapes that a
-    /// multi-module package does not yet admit.
+    /// names shared by two modules and invalid intra-package imports. Module attributes and
+    /// `extern` declarations are admitted in any member module and apply to that module.
     let create (tree: SyntaxTree) =
         let modules = tree.Modules |> List.toArray
         let names = modules |> Array.map moduleName
@@ -142,31 +148,6 @@ module internal ModuleScope =
                             $"top-level name '{name}' is declared by {describe modules[earlier.Module]} and {describe modules[later.Module]}; a package has one top-level namespace"
                     )
                 | _ -> ()
-
-            for value in modules do
-                for attribute in value.Attributes do
-                    problems.Add(
-                        diagnostic
-                            "SEM365"
-                            tree
-                            attribute.Range
-                            $"module attributes are admitted only in a single-module package ({describe value})"
-                    )
-
-            for function' in tree.Functions do
-                match
-                    function'.Attributes
-                    |> List.tryFind (fun attribute -> attribute.Text = "extern")
-                with
-                | Some token ->
-                    problems.Add(
-                        diagnostic
-                            "SEM365"
-                            tree
-                            token.Range
-                            "extern declarations are admitted only in a single-module package"
-                    )
-                | None -> ()
 
         let importedBy = Array.create modules.Length Set.empty
         let dependencyImportedBy = Array.create modules.Length Set.empty

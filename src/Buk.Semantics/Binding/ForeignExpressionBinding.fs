@@ -44,11 +44,16 @@ module internal ForeignExpressionBinding =
                   Authority = None
                   Origin = range }
 
-    // Construct only after the driver records the admitted reconstruction site.
+    // Construct only after the driver records the admitted reconstruction site. The site belongs
+    // to the module that declares the enclosing function (the primary module for a synthesized
+    // declaration), the module its lowered body and projected capsule carry.
     let reconstructionEvidence (tree: SyntaxTree) (header: FunctionHeader) range reason =
         { Site =
             UnsafeSiteId.create
-                (tree.ModulePath |> List.map _.Text |> String.concat ".")
+                (if SyntheticOrigin.isSynthetic header.Syntax.Range then
+                     tree.ModulePath |> List.map _.Text |> String.concat "."
+                 else
+                     PackageModules.nameAt tree header.Syntax.Range)
                 header.Name
                 RawViewReconstruction
                 range

@@ -451,7 +451,10 @@ module internal HirLowering =
 
             { BodyId = function'.BodyId
               FunctionId = function'.FunctionId
-              ModuleName = program.Module.Name
+              // The declaring module the binder recorded (MD1); unsafe sites are keyed by it.
+              ModuleName =
+                Map.tryFind function'.FunctionId program.Module.Modules.Functions
+                |> Option.defaultValue program.Module.Name
               Name = function'.Name
               OwnerTypeId = function'.OwnerTypeId
               HasReceiver = function'.HasReceiver

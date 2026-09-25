@@ -476,10 +476,8 @@ module TreatyVerifier =
                             module'.ImportedFunctions
                             |> List.filter (fun function' ->
                                 function'.LinkName = treaty.Symbol
-                                && function'.DeclarationKey.StartsWith(
-                                    $"ffi/{module'.Name}/",
-                                    StringComparison.Ordinal
-                                )
+                                // A local extern: its declaring module is recorded by the binder.
+                                && module'.Modules.Functions.ContainsKey function'.FunctionId
                                 && (function'.Ffi
                                     |> Option.exists (fun ffi ->
                                         ffi.NativeDependency = dependency && ffi.RawFfiAuthenticated)))

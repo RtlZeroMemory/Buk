@@ -1,0 +1,8 @@
+module Parts.Clock;
+
+import Std.Runtime.{MonotonicNow};
+
+internal func Tick(): i32
+{
+    return 42;
+}

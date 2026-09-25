@@ -1267,7 +1267,7 @@ module internal ProjectionDeclarations =
         boundModule.ImportedFunctions
         |> List.filter (fun function' ->
             function'.Ffi.IsSome
-            && function'.DeclarationKey.StartsWith($"ffi/{boundModule.Name}/", StringComparison.Ordinal))
+            && boundModule.Modules.Functions.ContainsKey function'.FunctionId)
         |> List.map (fun function' ->
             List.zip
                 function'.ParameterNames
@@ -1284,8 +1284,9 @@ module internal ProjectionDeclarations =
                 resolveType function'.ResultType
                 |> Result.map (fun resultType ->
                     { DeclarationKey = functionKeys[function'.FunctionId]
-                      // Extern declarations exist only in single-module packages (SEM365).
-                      ModuleKey = ProjectionSourceIndex.moduleKey (source.Prefixes.Package + "/" + boundModule.Name)
+                      ModuleKey =
+                        ProjectionSourceIndex.functionPrefix source.Prefixes function'.FunctionId
+                        |> ProjectionSourceIndex.moduleKey
                       Name = function'.Name
                       ConstantParameters = []
                       ConstructorParameters = []

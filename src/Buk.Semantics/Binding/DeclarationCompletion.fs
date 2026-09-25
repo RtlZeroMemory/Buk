@@ -41,12 +41,12 @@ module internal DeclarationCompletion =
           Tree: SyntaxTree
           Builtins: BuiltinTypes
           RawFfiPackage: string
-          ModuleName: string
           Scope: ModuleScope.Scope
           ModuleAt: TextRange -> string
           // Generative domain -> the declaration range of the function whose body allocated it.
           GenerativeDomainOrigins: Dictionary<TypeId, TextRange>
-          RawFfiAuthorized: bool
+          // RawFfi authority of the member module containing a declaration.
+          RawFfiAuthorizedAt: TextRange -> bool
           CanonicalStdAuthority: CanonicalStdAuthority option
           TrustedAuthority: TrustedAuthority option
           Names: DeclarationIndex.Names
@@ -78,7 +78,8 @@ module internal DeclarationCompletion =
           FiniteScalarFunctions: ResizeArray<BoundFunction>
           SyntheticTypes: ResizeArray<SemanticTypeDefinition>
           InterfaceCompletions: InterfaceBinding.State
-          ModuleLink: string option
+          // The `@link` native key of the member module containing a declaration.
+          ModuleLinkAt: TextRange -> string option
           BoundaryContracts: DeclarationContracts.BoundaryState
           FunctionDeclarations: FunctionDeclaration list
           FunctionDeclarationsByName: Map<string, FunctionDeclaration>
@@ -2301,7 +2302,7 @@ module internal DeclarationCompletion =
             declaration.FunctionId, declaration.BodyId
 
         let trusted = (declarationTrustedPrimitive state) declaration
-        FunctionSignatures.validateDeclaration draft state.RawFfiAuthorized trusted
+        FunctionSignatures.validateDeclaration draft (state.RawFfiAuthorizedAt declaration.Syntax.Range) trusted
 
         let resolveResultType constraints syntax =
             FunctionSignatures.prepareResultType state.Tree parameters.IsEmpty syntax
@@ -2617,7 +2618,9 @@ module internal DeclarationCompletion =
         =
         let firstProblem = state.Errors.Count
 
-        DeclarationContracts.externHeaderProblems state.Tree state.ModuleLink header
+        let declaring = header.Syntax.Range
+
+        DeclarationContracts.externHeaderProblems state.Tree (state.ModuleLinkAt declaring) header
         |> state.Errors.AddRange
 
         for index, parameterType in header.ParameterTypes |> List.indexed do
@@ -2635,7 +2638,11 @@ module internal DeclarationCompletion =
         |> Option.iter state.Errors.Add
 
         let bound =
-            FunctionSignatures.externHeader state.ModuleName state.ModuleLink state.RawFfiAuthorized header
+            FunctionSignatures.externHeader
+                (state.ModuleAt declaring)
+                (state.ModuleLinkAt declaring)
+                (state.RawFfiAuthorizedAt declaring)
+                header
 
         if state.Errors.Count = firstProblem then
             Ok bound

@@ -463,7 +463,6 @@ module internal ProjectionSourceIndex =
         (boundModule: BoundModule)
         =
         let stable value = key value
-        let prefix = StableKey.value package + "/" + boundModule.Name
 
         let prefixes =
             { Package = StableKey.value package
@@ -1162,13 +1161,12 @@ module internal ProjectionSourceIndex =
                 |> Result.bind (fun _ ->
                     importedFunctions
                     |> List.map (fun function' ->
-                        let localFfiPrefix = $"ffi/{boundModule.Name}/"
-
+                        // A local extern projects under its declaring module.
                         (if
                              function'.Ffi.IsSome
-                             && function'.DeclarationKey.StartsWith(localFfiPrefix, StringComparison.Ordinal)
+                             && boundModule.Modules.Functions.ContainsKey function'.FunctionId
                          then
-                             stable $"{prefix}/ffi/{function'.Name}"
+                             stable $"{functionPrefix prefixes function'.FunctionId}/ffi/{function'.Name}"
                          else
                              stable function'.DeclarationKey)
                         |> Result.map (fun key -> functionKeyValues.Add(function'.FunctionId, key)))

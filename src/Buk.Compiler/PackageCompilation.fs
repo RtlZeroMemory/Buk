@@ -808,7 +808,45 @@ module internal PackageCompilation =
                 let names = packages |> List.map (sprintf "'%s'") |> String.concat ", "
                 problem "SEM367" $"import path '{path}' is ambiguous: it names a module of packages {names}"
 
-        match tree.Imports |> List.choose importProblem with
+        // Dependency imports share one package namespace: a name imported from two different
+        // dependency modules, by one module or by two, is rejected at each later import that
+        // names it. Importing the same declaration in several modules stays valid.
+        let dependencyNameProblems =
+            let memberFile (token: Token) =
+                PackageSources.tryMemberAt token.Range.Start snapshot.Sources
+                |> Option.map _.RelativePath
+                |> Option.defaultValue "buk.toml"
+
+            tree.Modules
+            |> List.collect (fun module' ->
+                module'.Imports
+                |> List.choose (fun import' ->
+                    let path = importPathText import'
+
+                    match Map.tryFind path owners with
+                    | Some owner when owner <> snapshot.Manifest.Name -> Some(path, import')
+                    | _ -> None)
+                |> List.collect (fun (path, import') -> import'.Members |> List.map (fun member' -> path, member')))
+            |> List.sortBy (fun (_, member') -> member'.Range.Start)
+            |> List.groupBy (fun (_, member') -> member'.Text)
+            |> List.collect (fun (name, uses) ->
+                match uses with
+                | (firstPath, firstMember) :: rest ->
+                    rest
+                    |> List.filter (fun (path, _) -> path <> firstPath)
+                    |> List.map (fun (path, member') ->
+                        { Id = "SEM371"
+                          Category = Semantic
+                          Stage = "import"
+                          FileId = Some(Text.fileId (PackageSources.text snapshot.Sources))
+                          Range = Some member'.Range
+                          Message =
+                            $"'{name}' is imported from dependency module {firstPath} ({memberFile firstMember}) and from dependency module {path} ({memberFile member'}); a package imports each dependency name from one module"
+                          Related = []
+                          Notes = [] })
+                | [] -> [])
+
+        match (tree.Imports |> List.choose importProblem) @ dependencyNameProblems with
         | _ :: _ as problems -> Error(UserDiagnostics problems)
         | [] ->
             dependencies

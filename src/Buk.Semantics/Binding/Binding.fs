@@ -61,8 +61,8 @@ module Binding =
             | modulePath ->
                 let moduleName = modulePath |> List.map _.Text |> String.concat "."
 
-                // RawFfi authority is module-exact: the module that declares an extern (only the
-                // module of a single-module package) or imports a raw FFI function needs it.
+                // RawFfi authority is module-exact: the module that declares an extern or imports
+                // a raw FFI function needs it.
                 let moduleAuthorized module' =
                     rawFfiAuthority |> Option.exists (Ffi.authorizeModule rawFfiPackage module')
 
@@ -305,7 +305,13 @@ module Binding =
 
                 let crossingState = Concurrency.createCrossingState ()
 
-                let moduleLink = DeclarationContracts.attributeArgument "link" tree.ModuleAttributes
+                // Module attributes apply to their own module: `@link(name)` associates that
+                // module's extern declarations with the manifest's native key.
+                let moduleLinks =
+                    tree.Modules
+                    |> List.map (fun module' ->
+                        PackageModules.name module', DeclarationContracts.attributeArgument "link" module'.Attributes)
+                    |> Map.ofList
 
                 let boundaryContracts = DeclarationContracts.createBoundaries ()
 
@@ -363,11 +369,10 @@ module Binding =
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
-                      ModuleName = moduleName
                       Scope = scope
                       ModuleAt = moduleAt
                       GenerativeDomainOrigins = Dictionary()
-                      RawFfiAuthorized = rawFfiAuthorized
+                      RawFfiAuthorizedAt = fun range -> moduleAuthorized (moduleAt range)
                       CanonicalStdAuthority = canonicalStdAuthority
                       TrustedAuthority = trustedAuthority
                       Names = names
@@ -399,7 +404,7 @@ module Binding =
                       FiniteScalarFunctions = finiteScalarFunctions
                       SyntheticTypes = syntheticTypes
                       InterfaceCompletions = interfaceCompletions
-                      ModuleLink = moduleLink
+                      ModuleLinkAt = fun range -> moduleLinks[moduleAt range]
                       BoundaryContracts = boundaryContracts
                       FunctionDeclarations = functionDeclarations
                       FunctionDeclarationsByName = functionDeclarationsByName
@@ -535,36 +540,46 @@ module Binding =
                         | Ok header -> headers.Add header
                         | Error problems -> errors.AddRange problems
 
-                    // Each importing module needs its own RawFfi authority; each unauthorized
-                    // importer is reported at its own import.
+                    // Each module that imports a raw FFI function (from a dependency module, or an
+                    // extern of another module of this package) needs its own RawFfi authority;
+                    // each unauthorized importer is reported at its own import.
+                    let importersOf (path: string) (name: string) =
+                        tree.Modules
+                        |> List.filter (fun module' ->
+                            module'.Imports
+                            |> List.exists (fun import' ->
+                                (import'.Path |> List.map _.Text |> String.concat ".") = path
+                                && import'.Members |> List.exists (fun member' -> member'.Text = name)))
+
+                    let requireImporterAuthority (importers: ModuleSyntax list) (name: string) =
+                        for importer in importers do
+                            let importerName = PackageModules.name importer
+
+                            if not (moduleAuthorized importerName) then
+                                errors.Add(
+                                    importStatementDiagnostic
+                                        "SEM236"
+                                        tree
+                                        importer
+                                        name
+                                        $"module {importerName} imports raw FFI function '{name}' and requires authenticated RawFfi authority"
+                                )
+
                     importedFunctions
                     |> List.filter _.Ffi.IsSome
                     |> List.iter (fun imported ->
+                        // A dependency declaration key is `<package>/<module>/<kind>/<name>`.
                         let importers =
-                            tree.Modules
-                            |> List.filter (fun module' ->
-                                module'.Imports
-                                |> List.exists (fun import' ->
-                                    import'.Members |> List.exists (fun member' -> member'.Text = imported.Name)))
+                            match imported.DeclarationKey.Split('/') with
+                            | [| _; path; _; _ |] -> importersOf path imported.Name
+                            | _ -> []
 
                         let message =
                             $"import of raw FFI function '{imported.Name}' requires authenticated RawFfi authority"
 
                         match importers with
                         | [] when not rawFfiAuthorized -> errors.Add(packageDiagnostic "SEM236" message)
-                        | _ ->
-                            for importer in importers do
-                                let importerName = PackageModules.name importer
-
-                                if not (moduleAuthorized importerName) then
-                                    errors.Add(
-                                        importStatementDiagnostic
-                                            "SEM236"
-                                            tree
-                                            importer
-                                            imported.Name
-                                            $"module {importerName} imports raw FFI function '{imported.Name}' and requires authenticated RawFfi authority"
-                                    ))
+                        | _ -> requireImporterAuthority importers imported.Name)
 
                     for KeyValue(name, _) in importedFunctionHeadersByName do
                         match Map.tryFind name functionDeclarationsByName with
@@ -889,6 +904,73 @@ module Binding =
                                 errors.AddRange problems
                                 None)
                         |> Seq.toList
+
+                    // C symbols share one namespace, whichever modules declare them. A symbol is
+                    // defined by at most one C export (a duplicate within one module is SEM003), and
+                    // every extern or export naming it agrees on its signature, calling convention
+                    // and (between externs) native key.
+                    let externHeaders =
+                        headers
+                        |> Seq.filter (fun header ->
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "extern"))
+                        |> Seq.map (fun header -> header.FunctionId, header)
+                        |> Map.ofSeq
+
+                    let symbols =
+                        [ for extern' in localExternFunctions do
+                              match Map.tryFind extern'.FunctionId externHeaders, extern'.Ffi with
+                              | Some header, Some ffi ->
+                                  yield
+                                      extern'.LinkName,
+                                      header.Syntax.Range,
+                                      false,
+                                      (extern'.ParameterModes,
+                                       extern'.ParameterTypes,
+                                       extern'.ResultType,
+                                       ffi.Convention),
+                                      Some ffi.NativeDependency
+                              | _ -> ()
+                          for header in headers |> Seq.filter _.CExported do
+                              yield
+                                  header.Name,
+                                  header.Syntax.Range,
+                                  true,
+                                  (header.ParameterModes, header.ParameterTypes, header.ResultType, C),
+                                  None ]
+
+                    for symbol, declarations in symbols |> List.groupBy (fun (symbol, _, _, _, _) -> symbol) do
+                        match declarations |> List.sortBy (fun (_, range: TextRange, _, _, _) -> range.Start) with
+                        | (_, firstRange, firstExport, firstSignature, firstDependency) :: rest ->
+                            for _, range, export, signature, dependency in rest do
+                                let twoDefinitions =
+                                    firstExport && export && not (ModuleScope.sameModule scope firstRange range)
+
+                                let disagree =
+                                    signature <> firstSignature
+                                    || (firstDependency.IsSome && dependency.IsSome && dependency <> firstDependency)
+
+                                let difference = if twoDefinitions then "" else " with a different signature"
+
+                                if twoDefinitions || (disagree && not (firstExport && export)) then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM372"
+                                            tree
+                                            range
+                                            $"C symbol '{symbol}' is declared by {ModuleScope.describeAt scope range} and by {ModuleScope.describeAt scope firstRange}{difference}; C symbols share one namespace"
+                                    )
+                        | [] -> ()
+
+                    // A local extern imported by another module of the package.
+                    for header in headers do
+                        if
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "extern")
+                        then
+                            requireImporterAuthority
+                                (importersOf (moduleAt header.Syntax.Range) header.Name)
+                                header.Name
 
                     let allImportedFunctions = importedFunctions @ localExternFunctions
 
@@ -1387,7 +1469,10 @@ module Binding =
                                                 Some(function'.FunctionId, function'.Name)
                                             else
                                                 None)
-                                      NativeDependencies = moduleLink |> Option.toList
+                                      NativeDependencies =
+                                        tree.Modules
+                                        |> List.choose (fun module' -> moduleLinks[PackageModules.name module'])
+                                        |> List.distinct
                                       UnsafeOperations = unsafeOperations |> Seq.toList
                                       Types =
                                         (ordinaryTypes
@@ -1550,12 +1635,22 @@ module Binding =
                                         | _, Some owner when types.ContainsKey owner -> types[owner]
                                         | _ -> declaredAt function'.Origin
 
+                                    // Extern declarations belong to the module that declares them.
+                                    let externModules =
+                                        headers
+                                        |> Seq.filter (fun header ->
+                                            header.Syntax.Attributes
+                                            |> List.exists (fun attribute -> attribute.Text = "extern"))
+                                        |> Seq.map (fun header -> header.FunctionId, moduleAt header.Syntax.Range)
+                                        |> Seq.toList
+
                                     { bound with
                                         Modules =
                                             { Functions =
-                                                bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
-                                                |> List.map (fun function' ->
-                                                    function'.FunctionId, functionModule function')
+                                                (bound.Functions @ (bound.FunctionTemplates |> List.map _.Function)
+                                                 |> List.map (fun function' ->
+                                                     function'.FunctionId, functionModule function'))
+                                                @ externModules
                                                 |> Map.ofList
                                               Types = types
                                               Interfaces =

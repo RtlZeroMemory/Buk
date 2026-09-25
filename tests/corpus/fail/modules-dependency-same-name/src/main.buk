@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Platform, Std.Runtime
+// expect-error: SEM371 @ 9:22
+// Dependency imports share one package namespace: two modules importing `MonotonicNow` from two
+// different dependency modules would bind two declarations to one name, so the later import is
+// rejected, naming both dependency modules and both files.
+module Main;
+
+import Std.Platform.{MonotonicNow};
+import Parts.Clock.{Tick};
+
+export func Main(): i32
+{
+    MonotonicNow();
+    return Tick();
+}

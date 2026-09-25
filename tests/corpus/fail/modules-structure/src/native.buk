@@ -1,4 +1,3 @@
-@link(system)
 module Parts.Native;
 
-extern unsafe func Probe(): i32;
+internal const Unused: i32 = 1;

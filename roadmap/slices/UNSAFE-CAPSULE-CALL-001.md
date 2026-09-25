@@ -1,0 +1,80 @@
+# UNSAFE-CAPSULE-CALL-001: calling an imported `unsafe` generic function
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | B |
+| Depends on | none |
+| Unblocks | Std and user libraries that export `unsafe` generic functions |
+| Decisions | P1 (correctness bugs first) |
+| Profile | stdlib-core |
+| Status | queued |
+
+## Goal
+
+A consumer can call an exported `unsafe` generic function of a dependency from
+inside a reasoned `unsafe` block.
+
+## Why now
+
+Found by MODULES-002 while writing an unsafe-site regression. It fails the same
+way for a single-module library, so it is independent of multi-module
+packages.
+
+## Problem and regression
+
+Library `ulib` (single module):
+
+```
+module ULib.B;
+
+export unsafe func ReadAt[T](pointer: Ptr[i32], marker: T): i32 [noalloc, no_panic, no_trap]
+{
+    unsafe "the caller proves one initialized aligned readable element"
+    {
+        let value = View.FromRaw(pointer);
+        return value;
+    }
+}
+```
+
+Executable depending on it:
+
+```
+module Main;
+
+import ULib.B.{ReadAt};
+
+func First(values: Span[i32]): i32
+{
+    unsafe "the span proves one initialized aligned readable element"
+    {
+        return ReadAt(values.AsPointer(), true);
+    }
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[i32].Create(1);
+    values.AddReserved(42);
+    return First(values.AsSpan());
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}
+```
+
+`bukc build` fails with
+`infrastructure: ConsumerVerification "HIR080 unsafe call evidence does not match its target"`.
+The call must build and run (exit 42), from source and source-free consumers,
+and a call outside an `unsafe` block must keep its existing source diagnostic.
+
+## Scope
+
+- Find where the instantiated capsule's unsafe-call evidence and its target
+  disagree (the evidence's target identity versus the imported application's
+  identity) and repair that owner.
+- Native tests for the source and source-free consumers, and the negative
+  neighbor.

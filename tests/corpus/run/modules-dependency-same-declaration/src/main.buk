@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Two modules import the same dependency declaration under the same name; that is one
+// declaration, not a collision.
+module Main;
+
+import Std.Kernel.{Max};
+import Parts.Local.{Twenty};
+
+export func Main(): i32
+{
+    return Max(22, 1) + Twenty();
+}
