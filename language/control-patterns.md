@@ -74,6 +74,39 @@ Closed domains require coverage; open or unbounded domains require an
 unconditioned fallback. Match-arm conditions do not provide unconditional
 coverage.
 
+### Scalar literal patterns
+
+A scalar subject (any ordinary integer width or `Rune`) matches literal and
+range patterns:
+
+- A literal is an integer literal, written with `-` for a negative value of a
+  signed subject, a Rune literal `'A'` for a `Rune` subject, or a byte literal
+  `b'A'` for a `u8` subject. Each literal is checked against the subject type
+  with the rules for literal expressions: an integer outside the subject's
+  range, a negative literal for an unsigned subject, an invalid character
+  literal and a literal of another family (a Rune literal in a `u8` match, an
+  integer literal in a `Rune` match) are rejected.
+- `lower..=upper` matches the inclusive range and `lower..upper` excludes the
+  upper bound; both bounds are literals of the subject's family. The exclusive
+  upper bound of a `Rune` range steps over the surrogate gap, so
+  `'\0'..'\u{E000}'` ends at `'\u{D7FF}'`. An empty range (`5..5`, `9..=1`, an
+  exclusive range ending at the type's minimum) is rejected.
+- Signed subjects compare signed; unsigned subjects and `Rune` compare
+  unsigned (Rune by scalar value).
+- Coverage is by value. A scalar match is exhaustive when its unconditioned
+  arms together cover every value of the subject type (for `Rune`, every
+  Unicode scalar value), so `0..=255` covers `u8` and `-128..=-1` with
+  `0..=127` covers `i8`; otherwise it needs a fallback arm. Arms may overlap,
+  and the first matching arm wins. An unconditioned arm whose values are all
+  covered by earlier unconditioned arms, including a wildcard after complete
+  coverage, is unreachable.
+
+The implemented pattern subset is wildcard, binding leaves (with `take`),
+Boolean and scalar literals, scalar ranges, cases, tuples and products with
+one rest. Alternatives (`|`) and `name @ pattern` are specified below but not
+yet implemented; until they are, a class of several ranges takes one arm per
+range.
+
 The final [local inference rules](inference.md#expected-structure-and-anchored-matches)
 pass known result context to every arm. Without outer context, agreeing explicit
 solved nominal arms may anchor contextual arms in either source order. No global

@@ -275,3 +275,16 @@ each spec is the record of its design. Recorded by
 | ID | Decision | Status | Implementation slice |
 | --- | --- | --- | --- |
 | PR1 | `attempt` always materializes the authenticated Std.Kernel `Result` identity, whatever the spelling `Result` means in scope. A user-declared `Result` only changes what the name means in type annotations. The name-based lookup of `Result` at the `attempt` site is deleted, and SEM132 then covers only a graph where the canonical `Result` is unavailable ([DIAG-003](../roadmap/slices/DIAG-003.md) item 19 narrows to that wording). Rationale: language constructs bind by semantic identity, not by local names, as `for` binds the Iterator protocol. One owner replaces the name-based path. | decided under the owner's delegation (2026-09-25); owner notified | [PRELUDE-RESULT-001](../roadmap/slices/PRELUDE-RESULT-001.md) |
+
+## 2026-09-25 SCALAR-PATTERN-001 pattern decisions
+
+Decided under the owner's delegation (2026-09-25) by the coordinator acting as
+architect, on the SCALAR-PATTERN-001 lane writer's recommendation; owner
+notified. The normative text lives in
+[control flow and patterns](../language/control-patterns.md).
+
+| ID | Decision | Status | Implementation slice |
+| --- | --- | --- | --- |
+| SP1 | One scalar pattern form, from binding through HIR and projection: an inclusive interval `ScalarPattern(type, lower, upper)` over an integer or Rune subject. A literal is the interval with lower = upper; an exclusive `a..b` normalizes to `a..=pred(b)`, where the Rune predecessor skips the surrogate gap. Bounds are carried as int64 for signed and uint64 for unsigned integers and Rune, so the HIR verifier rejects a forged type, carrier signedness, out-of-domain bound or reversed order. Empty ranges (`a..a`, `a..=b` with a > b, an exclusive range ending at the domain minimum) are SEM074, reported at the source range. MIR has no pattern form: lowering compares with constants of the subject type, so the comparison order follows the type. | decided under the owner's delegation (2026-09-25); owner notified | [SCALAR-PATTERN-001](../roadmap/slices/SCALAR-PATTERN-001.md) |
+| SP2 | Exhaustiveness and unreachability of scalar patterns use interval coverage for every integer width and Rune (whose domain is the Unicode scalar values, without surrogates). Unconditioned arms whose union covers the domain are exhaustive without a fallback; conditioned arms never count. An unconditioned arm fully covered by earlier unconditioned arms, including a wildcard after full coverage, is SEM062. Partial overlap is allowed; the first matching arm wins. | decided under the owner's delegation (2026-09-25); owner notified | [SCALAR-PATTERN-001](../roadmap/slices/SCALAR-PATTERN-001.md) |
+| SP3 | Pattern alternatives (`a \| b`) are split out of SCALAR-PATTERN-001 into [PATTERN-ALTERNATIVE-001](../roadmap/slices/PATTERN-ALTERNATIVE-001.md) in lane L2, after MATCH-LITERAL-JOIN-001. They concern every pattern kind (binding-name and mode agreement, coverage), not only scalars; PARSE-001 and STRING-001 do not wait for them. | decided under the owner's delegation (2026-09-25); owner notified | [PATTERN-ALTERNATIVE-001](../roadmap/slices/PATTERN-ALTERNATIVE-001.md) |

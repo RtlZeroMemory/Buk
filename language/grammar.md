@@ -186,7 +186,7 @@ scratch_stmt    = "scratch", expression, "as", name, block ;
 pattern         = or_pattern ;
 or_pattern      = bind_pattern, { "|", bind_pattern } ;
 bind_pattern    = [ name, "@" ], primary_pattern ;
-primary_pattern = "_" | binding_pattern | literal | tuple_pattern |
+primary_pattern = "_" | binding_pattern | pattern_literal | tuple_pattern |
                   case_path, [ product_pattern | tuple_pattern ] |
                   range_pattern ;
 binding_pattern = [ "take" ], name ;
@@ -243,7 +243,8 @@ assign_op       = "=" | "+=" | "-=" | "*=" | "/=" | "%=" |
 tuple_pattern   = "(", pattern, { ",", pattern }, ")" ;
 product_pattern = "{", [ field_pattern, { ",", field_pattern } ], "}" ;
 field_pattern   = name, [ ":", pattern ] | ".." ;
-range_pattern   = literal, ( ".." | "..=" ), literal ;
+range_pattern   = pattern_literal, ( ".." | "..=" ), pattern_literal ;
+pattern_literal = [ "-" ], integer | literal ;
 tuple_or_group  = "(", expression,
                   [ ",", expression, { ",", expression }, [ "," ] ], ")" ;
 product_literal = case_path, { postfix_bracket },

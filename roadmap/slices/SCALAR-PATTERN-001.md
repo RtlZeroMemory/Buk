@@ -6,9 +6,9 @@
 | Minimum review tier | C |
 | Depends on | SCALAR-001 |
 | Unblocks | PARSE-001 (byte and Rune patterns), STRING-001 (Rune iteration and classification) |
-| Decisions | SC8 |
+| Decisions | SC8, SP1, SP2, SP3 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -56,7 +56,9 @@ already shows the `b'0'..=b'9'` form as current design.
 
 ## Out of scope
 
-Float patterns (FLOAT-001), string patterns, i128/u128 (SCALAR-002).
+Float patterns (FLOAT-001), string patterns, i128/u128 (SCALAR-002), pattern
+alternatives such as the Goal's `b'a'..=b'z' | b'A'..=b'Z'`
+([PATTERN-ALTERNATIVE-001](PATTERN-ALTERNATIVE-001.md), decision SP3).
 
 ## Acceptance
 

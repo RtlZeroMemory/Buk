@@ -21,7 +21,7 @@ Its core semantics:
 
 The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Missing today:
-- literal patterns beyond i32 (SCALAR-PATTERN-001);
+- pattern alternatives `a | b` (PATTERN-ALTERNATIVE-001);
 - text constants (TEXT-CONST-001) and `Result` in the prelude
   (PRELUDE-RESULT-001), both ratified on 25 September 2026;
 - floats;
@@ -49,7 +49,7 @@ multi-module (every `.buk` file under `package.root` is a module). Missing today
 | Lane | Next slice |
 | --- | --- |
 | L1: language surface and packages | [MODULES-002](roadmap/slices/MODULES-002.md) |
-| L2: types and data | [SCALAR-PATTERN-001](roadmap/slices/SCALAR-PATTERN-001.md) |
+| L2: types and data | [MATCH-LITERAL-JOIN-001](roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | S: standard library in Buk | [STD-KERNEL-001](roadmap/slices/STD-KERNEL-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [STDIN-001](roadmap/slices/STDIN-001.md) |
 | C: compiler core | [VIEW-SELF-COPY-001](roadmap/slices/VIEW-SELF-COPY-001.md) |
