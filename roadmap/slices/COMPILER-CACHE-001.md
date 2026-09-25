@@ -65,6 +65,11 @@ Recommended: a **per-user local trust root**.
 - Add the missing in-process memo test: the post-compile authority bracket
   ("authority inputs changed during library compilation") fails closed and
   retains nothing.
+- From IMPORT-ONCE-001's review: the producer retains the bytes it read before
+  verification and compares them with a second read (`verifiedBundleBytes` in
+  `PackageCompilation`), so a change A→B→A during verification would verify B
+  and retain A. Retain exactly the admitted image, or check its identity,
+  before a cache entry can outlive the process.
 
 ## Acceptance
 

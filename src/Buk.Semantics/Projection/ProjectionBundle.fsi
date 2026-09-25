@@ -22,9 +22,7 @@ type SelectedGenericDefinition
 module internal ProjectionBundle =
     val emit: ProjectionSigner -> string -> ProjectionInput -> Result<ContentHash, BkiError>
     val readImage: string -> Result<BundleImage, BkiError>
-    val imageIdentity: BundleImage -> ContentHash
     val imageLength: BundleImage -> int64
-    val openImage: BundleImage -> Result<ParsedBundle, BkiError>
     val openBundle: string -> Result<ParsedBundle, BkiError>
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>

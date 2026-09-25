@@ -37,9 +37,10 @@ defect is FACTS-MODULES-001; `facts check` exiting 0 on an error diagnostic
 belongs to it too. The harness then sees no PRJ032, treats the run as
 satisfied and prints PASS. `facts check` also never reaches the authority step
 for a program whose check fails earlier, so it cannot find a missing build
-grant at all. The numeric-policy branch (`grants` without `-Manifest`) has the
-same shape: any non-compliant report that names no grant goes to `remaining`,
-but a report the reader cannot interpret must fail as well.
+grant at all. The numeric-policy branch (`grants` without `-Manifest`) already
+fails closed: a missing report throws, and a non-compliant report that names no
+grant goes to `remaining` and fails. It keeps that behavior and gains hostile
+self-tests.
 
 ## Scope
 

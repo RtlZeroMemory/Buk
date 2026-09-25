@@ -415,13 +415,15 @@ module internal ProjectionBundle =
                 use stream =
                     new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read)
 
-                if stream.Length > maxArchiveBytes then
+                if not stream.CanSeek then
+                    Error(Malformed "BKI125 bundle is not a regular file")
+                elif stream.Length > maxArchiveBytes then
                     Error(Malformed "BKI127 bundle exceeds size limit")
                 else
                     let bytes = readExact stream (int stream.Length)
 
                     if stream.ReadByte() <> -1 then
-                        Error(Malformed "BKI134 truncated bundle")
+                        Error(Malformed "BKI134 bundle changed length while it was read")
                     else
                         Ok
                             { Bytes = bytes
@@ -430,8 +432,6 @@ module internal ProjectionBundle =
         | :? EndOfStreamException -> Error(Malformed "BKI134 truncated bundle")
         | :? IOException as problem -> Error(Malformed $"BKI125 {problem.Message}")
         | :? UnauthorizedAccessException as problem -> Error(Malformed $"BKI125 {problem.Message}")
-
-    let imageIdentity (image: BundleImage) = image.Identity
 
     let imageLength (image: BundleImage) = int64 image.Bytes.Length
 

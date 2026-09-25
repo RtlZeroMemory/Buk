@@ -1821,6 +1821,80 @@ type QueryTests() =
             | Error(QueryError.Capacity capacity) -> Assert.Equal("imported-bytes", capacity.Limit)
             | other -> failwithf "expected the evaluation to keep the latched capacity, got %A" other
 
+        // A distinct charge inside a nested capture reaches the outer trace and never joins a unit
+        // run (adjacent unit runs of one limit still coalesce), and a replay in the same request
+        // dedupes against the inner charge.
+        let nested = QueryExecutor()
+        let mutable inner = []
+        let mutable outer = []
+
+        run nested "nested" (fun () ->
+            let (), outerCharges =
+                nested.CaptureWork(fun () ->
+                    let (), innerCharges =
+                        nested.CaptureWork(fun () ->
+                            nested.CheckWork(CancellationToken.None, "mir-work", 100)
+                            nested.CheckWork(CancellationToken.None, "mir-work", 100)
+                            nested.ChargeDistinctWork("imported-bytes", 1000, "a", 100L) |> ignore
+                            nested.CheckWork(CancellationToken.None, "mir-work", 100))
+
+                    inner <- innerCharges
+                    nested.ReplayWork(CancellationToken.None, innerCharges) |> ignore)
+
+            outer <- outerCharges
+            Ok 0)
+        |> Helpers.get
+        |> ignore
+
+        let distinctA =
+            { Limit = "imported-bytes"
+              Maximum = 1000
+              Amount = 100L
+              Calls = 1L
+              Distinct = Some "a" }
+
+        let mirRun calls =
+            { Limit = "mir-work"
+              Maximum = 100
+              Amount = calls
+              Calls = calls
+              Distinct = None }
+
+        Assert.Equal<WorkCharge list>([ mirRun 2L; distinctA; mirRun 1L ], inner)
+        Assert.Equal<WorkCharge list>([ mirRun 2L; distinctA; mirRun 3L; distinctA; mirRun 1L ], outer)
+        Assert.Equal(Some 100L, nested.Statistics().RequestWork |> Map.tryFind "imported-bytes")
+        Assert.Equal(Some 6L, nested.Statistics().RequestWork |> Map.tryFind "mir-work")
+
+        // A replayed distinct charge crosses capacity where the original charge would, and a
+        // repeated identity in the same replay reports the latched crossing.
+        let replayCapacity prefix replay =
+            let queries = QueryExecutor()
+
+            let result =
+                run queries "replay-capacity" (fun () ->
+                    prefix queries
+
+                    if replay then
+                        queries.ReplayWork(CancellationToken.None, [ distinctA; distinctA ])
+                        |> Result.map (fun () -> 0)
+                        |> Result.mapError string
+                    else
+                        [ distinctA; distinctA ]
+                        |> List.iter (fun _ -> queries.ChargeDistinctWork("imported-bytes", 1000, "a", 100L) |> ignore)
+
+                        Ok 0)
+
+            match result with
+            | Error(QueryError.Capacity capacity) -> capacity
+            | other -> failwithf "expected capacity, got %A" other
+
+        let nearlyFull (queries: QueryExecutor) =
+            queries.ChargeWork("imported-bytes", 1000, 950L) |> ignore
+
+        let recomputedCrossing = replayCapacity nearlyFull false
+        Assert.Equal(recomputedCrossing, replayCapacity nearlyFull true)
+        Assert.Equal(1050L, recomputedCrossing.Observed)
+
         let negative = QueryExecutor()
 
         run negative "negative" (fun () ->

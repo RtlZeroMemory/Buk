@@ -1,9 +1,11 @@
 // What this file is:
 // SourceFreeDependencies.
 // What it does:
-// Checked dependency identity selection and lazy loading
+// Checked dependency identity selection, library import admission and lazy section loading
 // Why and how:
-// Rejects conflicting claims before map construction and retains the existing lazy section and imported-byte accounting route.
+// Rejects conflicting claims before map construction. Library imports admit through the session's
+// ImportAdmission, which charges imported bytes once per distinct admission; lazy relation reads keep
+// their own charged route.
 namespace Buk.Compiler
 
 open System
@@ -441,10 +443,9 @@ module internal SourceFreeDependencies =
           AuthenticatedTypeKeys = Set.empty }
 
     let loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context =
-        Projection.openBundle bundlePath
-        |> Result.bind (Projection.authenticate trustKey package cohort)
-        |> Result.bind Projection.verify
-        |> Result.map (rehydrateSourceFreeDependency context cohort)
+        Projection.readImage bundlePath
+        |> Result.bind (Projection.admissionInputs trustKey package cohort >> Projection.admit)
+        |> Result.map (Projection.consume >> rehydrateSourceFreeDependency context cohort)
 
     let loadSourceFreeDependency trustKey package cohort bundlePath =
         loadSourceFreeDependencyWithContext trustKey package cohort bundlePath (SemanticContext.create ())

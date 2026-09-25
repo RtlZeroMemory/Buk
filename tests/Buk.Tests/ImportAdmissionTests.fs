@@ -318,6 +318,10 @@ type ImportAdmissionTests() =
                 for earlier in 0 .. later - 1 do
                     Assert.False(obj.ReferenceEquals(handles[later], handles[earlier]))
 
+            // ...and every handle continues from the one published admission.
+            for handle in handles do
+                Assert.True(obj.ReferenceEquals(Projection.admission handle, Projection.admission handles[0]))
+
             let hash = ImportAdmissionFixture.capsule handles[0]
             let before = Projection.loadedSections handles[1]
 
@@ -326,6 +330,89 @@ type ImportAdmissionTests() =
             |> ignore
 
             Assert.Equal<string list>(before, Projection.loadedSections handles[1]))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``a rejected identity is rejected once per session and charged once``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let session = ImportAdmission.create ()
+            let queries = ImportAdmissionFixture.queries ()
+
+            ProjectionFixture.rewriteSection bundlePath "declarations" (fun bytes ->
+                bytes[0] <- bytes[0] ^^^ 0x20uy
+                bytes)
+            |> ignore
+
+            let charge identity bytes =
+                queries.ChargeDistinctWork("imported-bytes", QueryLimits.defaults.MaxImportedBytes, identity, bytes)
+                |> CompilerFailure.ofQueryResult
+
+            let admit () =
+                ImportAdmission.admit
+                    session
+                    queries
+                    charge
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    bundlePath
+
+            let outcomes =
+                queries.Evaluate(
+                    QueryKey.create<string list> "rejections",
+                    CancellationToken.None,
+                    (fun () ->
+                        [ admit (); admit () ]
+                        |> List.map (function
+                            | Error(InfrastructureFailure message) -> message
+                            | result -> failwithf "a rewritten bundle was admitted: %A" result)
+                        |> Ok),
+                    fun values -> ContentHash.ofString (String.concat "|" values)
+                )
+                |> Helpers.get
+
+            // The second consumer receives the first rejection without admitting the bytes again,
+            // and the session charges the rejected identity once.
+            Assert.Equal(1, List.distinct outcomes |> List.length)
+            Assert.Contains("BKI302", outcomes.Head)
+            Assert.Equal(1L, ImportAdmissionFixture.misses queries)
+            Assert.Equal(1L, ImportAdmissionFixture.hits queries)
+            Assert.Equal(0, ImportAdmission.count session)
+
+            Assert.Equal(
+                Some(FileInfo(bundlePath).Length),
+                queries.Statistics().RequestWork |> Map.tryFind "imported-bytes"
+            ))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``a refused charge admits nothing``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let session = ImportAdmission.create ()
+            let queries = ImportAdmissionFixture.queries ()
+
+            let refused =
+                { Key = "imports"
+                  Limit = "imported-bytes"
+                  Maximum = 0
+                  Observed = FileInfo(bundlePath).Length }
+
+            let refuse (_: string) (_: int64) = Error(CompilationCapacity refused)
+
+            match
+                ImportAdmission.admit
+                    session
+                    queries
+                    refuse
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    bundlePath
+            with
+            | Error(CompilationCapacity capacity) -> Assert.Equal(refused, capacity)
+            | result -> failwithf "a refused charge still admitted the bundle: %A" result
+
+            Assert.Equal(0L, ImportAdmissionFixture.misses queries)
+            Assert.Equal(0L, ImportAdmissionFixture.hits queries)
+            Assert.Equal(0, ImportAdmission.count session))
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
     member _.``an aggregate session charges each distinct admission once``() =
@@ -440,6 +527,51 @@ type ImportAdmissionTests() =
         // The process memo is warm now; replayed traces charge the same distinct admissions.
         let warm = report ()
         Assert.Equal(cold, warm)
+
+        // The same through an isolated memo, so the second session provably replays: the
+        // replayed traces charge exactly the admissions the cold session charged.
+        let memo = LibraryCompilationMemo.create 16
+        let host = Target.admittedHost () |> Helpers.get
+
+        let session aggregate =
+            let manifest = Path.Combine(root, "top", "buk.toml")
+
+            let snapshot =
+                NumericPolicyService.loadNumericPolicyTarget
+                    CancellationToken.None
+                    QueryLimits.defaults
+                    toolchain
+                    manifest
+                    host.Triple
+                |> fst
+                |> Helpers.get
+
+            let work =
+                { CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true with
+                    BoundAggregateWork = aggregate }
+
+            let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
+            Directory.CreateDirectory output |> ignore
+            let _, _, compile = PackageCompilation.libraryCompiler memo work snapshot output
+            compile snapshot |> Helpers.get |> ignore
+
+            let hits =
+                work.Queries.PhaseRecords()
+                |> List.filter (fun phase -> phase.Name = "library-cache-hit")
+                |> List.sumBy _.CallCount
+
+            hits, work.Queries.Statistics().RequestWork |> Map.tryFind "imported-bytes"
+
+        let coldHits, coldBytes = session true
+        let warmHits, warmBytes = session true
+        Assert.Equal(0L, coldHits)
+        Assert.Equal(4L, warmHits)
+        Assert.True(coldBytes.IsSome)
+        Assert.Equal(coldBytes, warmBytes)
+
+        // An ordinary (non-aggregate) session admits the same bundles and charges nothing.
+        let _, ordinaryBytes = session false
+        Assert.Equal(None, ordinaryBytes)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
     member _.``a shared session never lends one root's authority to another root``() =

@@ -121,7 +121,8 @@ Within one compilation session (one `CompilationWork`), `ImportAdmission`
 admits each imported bundle once. The session keys admissions by admission
 identity (image bytes, trust key, package and cohort; see the projection
 interface), serves an identical identity to every later consumer as a new
-handle, admits changed bytes afresh and never retains a failure. An aggregate
+handle, admits changed bytes afresh and reports a rejected identity's first
+rejection to its later consumers without admitting it again. An aggregate
 session charges `imported-bytes` once per distinct admission identity through
 distinct request-work charges. The memo's traces record those charges, and
 replay applies the same once-per-identity rule, so a session's charged bytes

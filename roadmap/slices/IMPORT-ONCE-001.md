@@ -6,13 +6,15 @@
 | Minimum review tier | C (projection trust, import admission) |
 | Depends on | the in-process library memo from the 2026-09-24 reconciliation (landed) |
 | Unblocks | the Std slices that add generic code (capacity rule, SB15: STRING-001, ITER-TERMINAL-001, PARSE-001, ITER-ADAPT-001, HASH-001, HASHMAP-001, QUEUE-001, together with CAPSULE-PRIVATE-DISPATCH-001); COMPILER-CACHE-001 (persistent cache) |
-| Decisions | CC1, CC2, CC3; SB15, P2; CO1 (process) |
+| Decisions | CC1, CC2, CC3; SB15, P2 |
 | Profile | stdlib-core |
 | Status | landed |
 
 Split out of [COMPILER-CACHE-001](COMPILER-CACHE-001.md) as its part 1
-("Import once"). By coordinator decision CO1 this slice ran concurrently with
-VIEW-SELF-COPY-001 (lane C's other writer); the paths are disjoint.
+("Import once"). By coordinator decision CO1 (a wave-2 process decision kept
+in the coordinator's record, not in the decision log) this slice ran
+concurrently with VIEW-SELF-COPY-001 (lane C's other writer); the paths are
+disjoint.
 
 ## Goal
 
@@ -65,10 +67,13 @@ wait on this part under the capacity rule (SB15).
   holds one table per `CompilationWork`. `SourceFreeDependencies.loadLibraryDependency`
   is the single library-import route: producer verification, dependency
   loading and published-package consumers. It admits through that table, so
-  there is no second cache route. A retained admission is served only for an
-  identical identity. Different bytes are admitted afresh, and failures are
-  never retained. Concurrent consumers of one identity may race to admit it;
-  all continue from the first published admission.
+  there is no second cache route. The one-shot test loader
+  (`loadSourceFreeDependency`) composes the same `admit`. An identity is
+  admitted at most once per session: its outcome, a shared admission or its
+  rejection, is served to every later consumer of that identity, and only
+  successes count as retained admissions. Different bytes are admitted afresh.
+  Concurrent consumers of one identity may race to admit it; all continue
+  from the first published outcome.
 - **Accounting (CC2).** `QueryExecutor.ChargeDistinctWork` charges an amount
   at most once per request for a given limit and identity. Every call is
   recorded in active `CaptureWork` traces, so `LibraryCompilationMemo` traces
@@ -79,9 +84,11 @@ wait on this part under the capacity rule (SB15).
 
 ## Meaning of the numeric-policy limit
 
-`MaxImportedBytes` (128 MiB) now bounds the distinct bundle bytes one session
-admits. That is the decode and verify work the session actually performs, and
-also the memory its admission table retains. It still bounds real work, now
+In the numeric-policy session, an aggregate session that is a single request,
+`MaxImportedBytes` (128 MiB) now bounds the distinct bundle image bytes the
+session admits. That is the decode and verify work the session actually
+performs, and it bounds proportionally the admissions its table retains.
+Ordinary builds charge no imported bytes, as before. It still bounds real work, now
 per distinct bundle rather than per consumer. It no longer counts a consumer's
 rehydration of an already admitted bundle into its own semantic context. That
 work stays proportional to the per-bundle limits (16 MiB archive, 4 MiB
@@ -115,31 +122,43 @@ OS file cache and JIT warmth.
 - Hostile inputs: a byte flipped after the first admission, a section rewritten
   with a recomputed hash, a bundle signed by a foreign key, and a different
   trust key, package or cohort. Each is admitted afresh and rejected, never
-  served from the shared admission, and nothing is retained.
+  served from the shared admission. A rejected identity is rejected once per
+  session and charged once, and a refused charge admits nothing.
 - Concurrent consumers of one session share one admission and keep separate
   handles and observation sets.
 - A consumer for another target that reuses a shared admission is still
   refused the other target's overlay (BKI501), exactly as without sharing.
 - An ungranted root in the same session as a granted one still gets PRJ032.
 - Replayed and recomputed distinct charges agree from any starting request,
-  and a latched capacity crossing is still reported.
+  through nested captures, and a latched capacity crossing is still reported,
+  including through a replay.
+- A second aggregate session over a warm isolated memo replays every library
+  and charges exactly what the cold session charged; an ordinary session
+  charges no imported bytes.
 
 ## Tests
 
-- `tests/Buk.Tests/ImportAdmissionTests.fs` (8): sharing and per-consumer
+- `tests/Buk.Tests/ImportAdmissionTests.fs` (10): sharing and per-consumer
   handles, bytes changed after admission, trust/package/cohort separation and
   forged bundles, target isolation on a shared admission, concurrent
-  consumers, distinct charging, the numeric-policy session end to end, and
-  authority isolation in a shared session.
+  consumers continuing from one admission, a rejected identity rejected and
+  charged once, a refused charge, distinct charging, the numeric-policy
+  session end to end (cold and warm process memo, and an isolated warm memo
+  with asserted replays and an uncharged ordinary session), and authority
+  isolation in a shared session.
 - `tests/Buk.Tests/QueryTests.fs` (1 new): distinct request work under charge,
-  replay, per-limit identity, new requests, capacity latching and negative
-  amounts.
+  replay, per-limit identity, new requests, capacity latching, nested
+  captures, replayed capacity crossings and negative amounts.
 - No corpus cases: no language or Std behavior changes.
 
 ## Carried over
 
 The post-compile authority bracket test for the in-process memo stays with
-COMPILER-CACHE-001: this slice does not change `LibraryCompilationMemo`.
+COMPILER-CACHE-001: this slice does not change `LibraryCompilationMemo`. So
+does the producer's retained-bytes check (`verifiedBundleBytes` compares the
+bytes read before and after verification, not the verified image itself). The
+staging directory is process-owned, and a persistent cache must retain exactly
+the admitted image.
 
 ## Documents and ledgers updated
 

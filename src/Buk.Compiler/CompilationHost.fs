@@ -1,7 +1,8 @@
 // What this file is:
 // CompilationHost.
 // What it does:
-// Compiler request and process trust setup, including measured CompilationWork admission.
+// Compiler request and process trust setup, including measured CompilationWork admission; each
+// CompilationWork owns its session's ImportAdmission table.
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.

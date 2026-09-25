@@ -46,7 +46,8 @@ MODULES-001's multi-module packages did not migrate. Greenfield: one resolution
 route for both commands, not a special case for target files.
 
 The exit code is a second defect in the same owner: an error-severity
-diagnostic must give exit 1 (DG1).
+diagnostic must give exit 1 (the CLI exit-code rule in
+`compiler/services-tooling.md`: 1 for source diagnostics).
 
 MODULES-002 (in flight) changes module name resolution. Its writer has the
 repro. After it lands, re-run the repro before starting; if it is fixed, this

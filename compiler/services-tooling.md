@@ -25,9 +25,11 @@ and library contracts, stopping before executable-entry selection, linking or
 execution. MIR work and imported BKI bytes accumulate across the entire request,
 including all package/target checks. Imported bytes count each distinct bundle
 admission once per request, because the session admits a bundle once and every
-later consumer or replayed library trace reuses that admission. `MaxImportedBytes`
-therefore bounds the distinct bundle bytes the session decodes, verifies and
-retains, not the number of qualifications that import them. Capacity and cancellation retain typed
+later consumer or replayed library trace reuses that admission. In this aggregate
+session, which is a single request, `MaxImportedBytes` therefore bounds the
+distinct bundle image bytes the session decodes, verifies and retains (the
+decoded contracts it retains are proportional to them), not the number of
+qualifications that import them. Capacity and cancellation retain typed
 failures. Native byte/entry/depth limits remain per loader invocation; the
 reported counters do not measure total compiler work, memory or general binder
 recursion. Cross-target compilation is not target execution evidence.
