@@ -36,7 +36,7 @@ Missing today:
 
 | Question | Owner |
 | --- | --- |
-| What to work on next | [roadmap/roadmap.md](roadmap/roadmap.md) (lanes) and [roadmap/slices/](roadmap/slices/README.md) (one spec per slice) |
+| What to work on next | [roadmap/roadmap.md](roadmap/roadmap.md) (Delivery order, then lanes), [roadmap/finishing-map.md](roadmap/finishing-map.md) (big picture) and [roadmap/slices/](roadmap/slices/README.md) (one spec per slice) |
 | Has this been decided? | [development/decision-log.md](development/decision-log.md) |
 | What the language means | `language/*.md` ([constitution](language/constitution.md) first) |
 | What is implemented and evidenced | `status/*.json` (capability ledgers, architecture, primitives) |
@@ -58,12 +58,14 @@ Missing today:
 | H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
-Next wave: MEMORY-SAFETY-001 runs first and alone. Every other lane, F included,
-starts after it lands (decision MS1). The parallel phase then opens with the
-merge train's first real run on two low-risk slices, with `land -Rebase` as
-the fallback (OD9). The owner's rulings of 25 September 2026 (OG1, OD1–OD10,
-OC1–OC13 in the decision log) are reflected in the specs; read the row for
-your slice.
+Delivery mode: one slice at a time, by the Delivery order in the
+[roadmap](roadmap/roadmap.md), with the [finishing map](roadmap/finishing-map.md)
+as the big picture (decision SQ1). Now: MEMORY-SAFETY-001 (alone, MS1); next:
+MODULES-NAMESPACE-001 with FACTS-MODULES-001. The table above names each
+lane's first queued slice; lanes do not run in parallel unless the owner
+re-enables it. A deviation from the order is recorded in the roadmap table and
+the finishing map. The owner's rulings of 25 September 2026 (OG1, OD1–OD10,
+OC1–OC14, OD2b, SQ1) are reflected in the specs; read the row for your slice.
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),
 COMPILER-PERF-001 scorecard (see the roadmap's "Parked and frozen" table).

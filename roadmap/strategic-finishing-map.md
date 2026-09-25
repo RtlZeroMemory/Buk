@@ -2,6 +2,10 @@
 
 Status: strategic planning owner, ratified 2026-09-06; corrected 2026-09-24.
 
+The current big picture is the [finishing map](finishing-map.md), and the live
+delivery order is the roadmap's Delivery order (decision SQ1, 25 September
+2026). This document keeps the long-term strategy and the maturity estimates.
+
 **24 September 2026 correction.** The [assessment](assessments/buk-critical-analysis-2026-09-24.md)
 found ordinary-program foundations missing that the estimates below understate:
 single-file packages, no floats, no `u64`, no formatting or parsing, no HashMap

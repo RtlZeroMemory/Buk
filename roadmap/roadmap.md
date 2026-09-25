@@ -14,6 +14,40 @@ semantic dependency depth. Correctness bugs still come first. Precision lanes
 are frozen to bug fixes (P4). Measurement and qualification are nightly output,
 not slices (P6).
 
+### Delivery order (default since 25 September 2026)
+
+Buk is delivered one slice at a time, in the order below (decision SQ1). The
+[finishing map](finishing-map.md) shows where each slice sits among the eight
+tracks and four eras. The lane rows further down stay the catalogue of queued
+work and its path ownership; lanes do not run in parallel unless the owner
+re-enables it.
+
+| Step | Slice (a bundle lands as one slice) | Why here |
+| --- | --- | --- |
+| now | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items) | three wrong-code bugs on main; runs alone (MS1) |
+| 1 | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md), [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) | the last known spec violation (unimported names are accepted); binder-wide, best done alone |
+| 2 | [HARNESS-GRANTS-001](slices/HARNESS-GRANTS-001.md), [HARNESS-BUILD-ISOLATION-001](slices/HARNESS-BUILD-ISOLATION-001.md) | fail-closed gates under every later landing |
+| 3 | [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) | compiler crashes on valid generic code |
+| 4 | [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) | wrong literal typing and false non-exhaustiveness |
+| 5 | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 | build speed: bsum about 15 s warm, target under 5 s |
+| 6 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) | value `if`, block arms, fallible `Main`, discard |
+| 7 | [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | small and specified; bsum pain points #15 and #16 |
+| 8 | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md), then [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md), then [STD-COLLECT-001](slices/STD-COLLECT-001.md) | structure before growth (three slices in sequence) |
+| then | the Era 1 finish line of the finishing map: [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md), [TRY-MARKER-001](slices/TRY-MARKER-001.md), [FLOAT-001](slices/FLOAT-001.md), [PARSE-001](slices/PARSE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md), [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md), [TEST-001](slices/TEST-001.md), [INTERP-001](slices/INTERP-001.md), [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) | what the flagship's exit criterion names |
+
+Rules:
+- A bundle is one slice: one worktree, one review set, one S3 run and one
+  landing. Each member spec keeps its own acceptance and is marked landed.
+- Deviations are allowed and only need recording: pulling a feature forward,
+  reordering, slotting in a small independent item (for example
+  TEXT-DEBUG-001, FILE-ERROR-KIND-001, STD-SYS-001 or ASYNC-PROTOCOL-001), or
+  inserting a newly found correctness bug (it goes before feature work, P1).
+  The slice that deviates, or a docs-only slice, edits this table and the
+  finishing map with a one-line reason. Nothing else changes.
+- The first real merge train waits until parallel slices exist again.
+- `truth` still checks that the CONTEXT lane table and `nextGoal` name each
+  lane's first slice; this table decides which of them runs next.
+
 ### Landed in the 24 September reconciliation
 
 The governance, harness and tooling reconciliation (decision W6) was reviewed at
@@ -105,11 +139,9 @@ next wave (OD9, amendment 11):
   coordinator placed the work that the owner's amendment 7 requires (OC3) in
   milestone M5 as item 11, [CALLABLE-BORROW-CONTRACT-001](slices/CALLABLE-BORROW-CONTRACT-001.md). Its round cap (two full rounds) and its dependency-closed
   drop rule stay in force.
-- Then the parallel phase starts, and its first landings are the merge
-  train's first real run: two low-risk slices from different lanes, reviewed
-  and validated as usual, landed together by `train`. `land -Rebase` is the
-  fallback if the train refuses or goes red, and stays the route for every
-  other slice until the coordinator schedules more trains.
+- Then delivery continues one slice at a time by the Delivery order above
+  (decision SQ1, which supersedes the parallel phase and the first merge train
+  of OD9; the first real train waits until parallel slices exist again).
 - The safety-first order holds: correctness and soundness slices before
   feature work in each lane (P1), soundness dependencies close over drops,
   review rounds stay capped (W4, MS1), and every landing goes through the
@@ -118,8 +150,8 @@ next wave (OD9, amendment 11):
   are replaced only through their planned owning mechanisms (OC13, SB6a).
 - Agents run only that harness workflow (`pwsh ./tools/buk.ps1 …`); the owner
   configures the permissions that let them do so without repetitive prompts
-  (OD10; configuration pending, owner action: allow the `pwsh ./tools/buk.ps1`
-  entry point only), and blanket bypass or direct publication commands are not
+  (OD10; the owner configured narrow harness allow rules on 25 September
+  2026), and blanket bypass or direct publication commands are not
   authorized.
 
 ### Lanes
