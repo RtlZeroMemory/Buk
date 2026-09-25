@@ -27,7 +27,15 @@ decision, its rationale and its implementation slice.
   entry. The owner confirmed this rule on 24 September 2026. On 25 September
   2026 the owner extended this delegation to the wave-2 Claude coordinator
   session (recorded by
-  [WAVE2-DECISIONS-001](../roadmap/slices/WAVE2-DECISIONS-001.md)).
+  [WAVE2-DECISIONS-001](../roadmap/slices/WAVE2-DECISIONS-001.md)). On the
+  same day the owner gave the wave-3 orchestrator session full architectural
+  authority under this rule, including public semantics, with the instruction
+  to decide ambiguous design questions itself, choose the variant that fits
+  Buk best, correct slice scope where needed, and report every decision at
+  the end of the wave (recorded by
+  [WAVE3-DELEGATION-001](../roadmap/slices/WAVE3-DELEGATION-001.md)). Entries
+  decided by that session or by its lane writers on its rulings carry the
+  status above.
 - A ratified decision is implemented by the slice named in its entry. Until that
   slice lands, current source and current evidence keep their existing meaning:
   "ratified design" is not "implemented".
