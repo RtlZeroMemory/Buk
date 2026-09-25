@@ -66,7 +66,8 @@ module internal ImportAdmission =
         Projection.readImage path
         |> Result.mapError admissionFailure
         |> Result.bind (fun image ->
-            let identity = Projection.admissionIdentity trust package cohort image
+            let inputs = Projection.admissionInputs trust package cohort image
+            let identity = Projection.admissionIdentity inputs
 
             charge ("bki-admission:" + ContentHash.value identity) (Projection.imageLength image)
             |> Result.bind (fun () ->
@@ -76,7 +77,7 @@ module internal ImportAdmission =
                     queries.Measure(
                         "import-admission-miss",
                         fun () ->
-                            Projection.admit trust package cohort image
+                            Projection.admit inputs
                             |> Result.mapError admissionFailure
                             |> Result.map (publish session identity >> Projection.consume)
                     )))

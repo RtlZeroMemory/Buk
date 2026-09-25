@@ -240,7 +240,8 @@ type ImportAdmissionTests() =
             let identity trust package cohort =
                 Projection.readImage bundlePath
                 |> Helpers.get
-                |> Projection.admissionIdentity trust package cohort
+                |> Projection.admissionInputs trust package cohort
+                |> Projection.admissionIdentity
 
             let baseline =
                 identity ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
@@ -250,6 +251,49 @@ type ImportAdmissionTests() =
                   identity ProjectionFixture.verifier (ProjectionFixture.key "other") ProjectionFixture.cohort
                   identity ProjectionFixture.verifier ProjectionFixture.package "other-cohort" ] do
                 Assert.NotEqual(baseline, variant))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a consumer for another target is still rejected by its own overlay check on a shared admission``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let session = ImportAdmission.create ()
+            let queries = ImportAdmissionFixture.queries ()
+            let host = Target.admittedHost () |> Helpers.get
+
+            let other =
+                Target.admittedTargets |> List.find (fun target -> target.Triple <> host.Triple)
+
+            let hostConsumer =
+                ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get
+
+            let otherConsumer =
+                ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get
+
+            Assert.Equal(1L, ImportAdmissionFixture.hits queries)
+
+            // The fixture bundle carries only the host overlay. Target is a consumer-side fact:
+            // the host consumer selects it, while the other target's consumer of the same shared
+            // admission is refused by loadTarget exactly as it would be without sharing.
+            let hash = Projection.targetHashes hostConsumer |> List.exactlyOne
+            Projection.loadTarget hash host.Triple hostConsumer |> Helpers.get |> ignore
+
+            match Projection.loadTarget hash other.Triple otherConsumer with
+            | Error(WrongTarget message) -> Assert.Contains("BKI501", message)
+            | result -> failwithf "a shared admission lent the host overlay to %s: %A" other.Triple result
+
+            let fresh =
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Helpers.get
+
+            match Projection.loadTarget hash other.Triple fresh with
+            | Error(WrongTarget _) -> ()
+            | result -> failwithf "an unshared admission accepted %s: %A" other.Triple result)
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``concurrent consumers of one session share one admission and keep their own handles``() =

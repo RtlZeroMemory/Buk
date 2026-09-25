@@ -13,6 +13,7 @@ open Buk.Base
 type BundleImage
 type ParsedBundle
 type AuthenticatedBundle
+type AdmissionInputs
 type AdmittedBundle
 type VerifiedBundle
 type VerifiedGenericCapsule
@@ -29,8 +30,9 @@ module internal ProjectionBundle =
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>
     val admission: VerifiedBundle -> AdmittedBundle
     val consume: AdmittedBundle -> VerifiedBundle
-    val admissionIdentity: ProjectionTrust -> StableKey -> string -> BundleImage -> ContentHash
-    val admit: ProjectionTrust -> StableKey -> string -> BundleImage -> Result<AdmittedBundle, BkiError>
+    val admissionInputs: ProjectionTrust -> StableKey -> string -> BundleImage -> AdmissionInputs
+    val admissionIdentity: AdmissionInputs -> ContentHash
+    val admit: AdmissionInputs -> Result<AdmittedBundle, BkiError>
     val declarations: VerifiedBundle -> DeclarationContract list
     val opaqueRepresentations: VerifiedBundle -> DeclarationContract list
     val typeApplications: VerifiedBundle -> TypeApplicationContract list

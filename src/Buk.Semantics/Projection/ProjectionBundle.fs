@@ -39,6 +39,15 @@ type BundleImage =
         { Bytes: byte array
           Identity: ContentHash }
 
+// Everything admission reads besides the running compiler build. admit and admissionIdentity
+// both take this one value, so the shared-admission key cannot omit an input admission uses.
+type AdmissionInputs =
+    private
+        { Image: BundleImage
+          Trust: ProjectionTrust
+          Package: StableKey
+          Cohort: string }
+
 type ParsedBundle =
     private
         { Directory: BundleDirectory
@@ -813,27 +822,34 @@ module internal ProjectionBundle =
         { Admitted = admitted
           Loaded = HashSet<string>(admitted.AdmissionSections, StringComparer.Ordinal) }
 
-    /// Content identity of admitting image as package/cohort under trust. Admission reads
-    /// nothing else: open, authenticate and verify are functions of the image bytes, the trust
-    /// key, the expected package and cohort, and the compiler build that runs them.
-    let admissionIdentity (trust: ProjectionTrust) (package: StableKey) (cohort: string) (image: BundleImage) =
+    /// The complete input of one admission.
+    let admissionInputs trust package cohort image =
+        { Image = image
+          Trust = trust
+          Package = package
+          Cohort = cohort }
+
+    /// Content identity of one admission's inputs. It hashes every AdmissionInputs field, and
+    /// admit reads nothing but those fields, so an input admission comes to read must become
+    /// a field and therefore part of this identity.
+    let admissionIdentity (inputs: AdmissionInputs) =
         let text = StringBuilder()
 
         for field in
             [ "buk.bki-admission.v1"
-              ContentHash.value image.Identity
-              ContentHash.value trust.Authority
-              ContentHash.value (ContentHash.ofBytes trust.PublicKey)
-              StableKey.value package
-              cohort ] do
+              ContentHash.value inputs.Image.Identity
+              ContentHash.value inputs.Trust.Authority
+              ContentHash.value (ContentHash.ofBytes inputs.Trust.PublicKey)
+              StableKey.value inputs.Package
+              inputs.Cohort ] do
             text.Append(field.Length).Append(':').Append(field).Append('\n') |> ignore
 
         ContentHash.ofString (text.ToString())
 
     /// Opens, authenticates and verifies one image, returning the shareable admission.
-    let admit trust package cohort image =
-        openImage image
-        |> Result.bind (authenticate trust package cohort)
+    let admit (inputs: AdmissionInputs) =
+        openImage inputs.Image
+        |> Result.bind (authenticate inputs.Trust inputs.Package inputs.Cohort)
         |> Result.bind verify
         |> Result.map admission
 

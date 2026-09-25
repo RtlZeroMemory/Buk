@@ -221,6 +221,7 @@ module Projection =
     let verify = ProjectionBundle.verify
     let admission = ProjectionBundle.admission
     let consume = ProjectionBundle.consume
+    let admissionInputs = ProjectionBundle.admissionInputs
     let admissionIdentity = ProjectionBundle.admissionIdentity
     let admit = ProjectionBundle.admit
     let declarations = ProjectionBundle.declarations
