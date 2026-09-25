@@ -1790,7 +1790,7 @@ function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
     }
     # Guides are repository files (tracked or unignored), never ignored trees such
     # as .claude/worktrees/<name>, which hold whole checkouts.
-    $guides = @('CONTEXT.md', 'AGENTS.md', 'CLAUDE.md') + @(Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(glob).claude/**/*.md', ':(glob).agents/**/*.md') -Root $Root))
+    $guides = @('CONTEXT.md', 'AGENTS.md', 'CLAUDE.md') + @(Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(glob,icase).claude/**/*.md', ':(glob,icase).agents/**/*.md') -Root $Root))
     foreach ($relative in $guides) {
         $path = Join-Path $Root $relative
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
@@ -1804,6 +1804,9 @@ function Get-AgentDefinitionErrors([string] $Root = $script:RepositoryRoot) {
 # .claude/worktrees/ (a whole checkout naming machine paths) is never read while an
 # unignored guide there is, and truth itself reports a guide violation.
 function Test-AgentDefinitions {
+    $fixture = $script:HarnessFixture
+    # Fixture Git runs without the user's global or system configuration.
+    $script:HarnessFixture = $true
     $root = New-GeneratedDirectory 'buk-harness-agents-'
     $prepare = {
         Remove-GeneratedDirectory $root 'buk-harness-agents-*'
@@ -1815,6 +1818,10 @@ function Test-AgentDefinitions {
             [IO.File]::WriteAllText($destination, [IO.File]::ReadAllText((Join-Path $script:RepositoryRoot $relative)).Replace("`r`n", "`n"))
         }
         [IO.File]::WriteAllText((Join-Path $root '.gitignore'), ".claude/worktrees/`n")
+        # The guides are tracked, as in the repository; case files add untracked ones.
+        foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'), @('core.autocrlf', 'false'))) { $null = Invoke-HarnessGit (@('config') + $setting) -Root $root }
+        $null = Invoke-HarnessGit @('add', '--all') -Root $root
+        $null = Invoke-HarnessGit @('commit', '--quiet', '-m', 'Agent fixture') -Root $root
         $ignored = Join-Path $root '.claude/worktrees/other/development/agent-workflow.md'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ignored) | Out-Null
         [IO.File]::WriteAllText($ignored, "Run pwsh C:\Users\someone\coord\s3-lock.ps1 in F:\Buk.`n")
@@ -1827,6 +1834,7 @@ function Test-AgentDefinitions {
             @('.claude/agents/buk-lane-writer.md', { param($t) $t.Replace('run_in_background: false', 'run_in_background: true') }, "does not describe 'run_in_background: false'"),
             @('.claude/skills/buk-slice/SKILL.md', { param($t) $t + "`nRun pwsh C:\Users\someone\coord\s3-lock.ps1 acquire.`n" }, 'names a machine path or retired helper'),
             @('.claude/notes/unignored.md', { param($t) "Work in F:/Buk-worktrees/example.`n" }, '.claude/notes/unignored.md names a machine path'),
+            @('.claude/notes/upper.MD', { param($t) "Work in F:/Buk-worktrees/example.`n" }, '.claude/notes/upper.MD names a machine path'),
             @('CONTEXT.md', { param($t) $t + "`nWork in F:/Buk-worktrees/example.`n" }, 'names a machine path or retired helper')
         )) {
             & $prepare
@@ -1841,8 +1849,9 @@ function Test-AgentDefinitions {
         [IO.File]::WriteAllText($context, [IO.File]::ReadAllText($context) + "`nWork in C:\x.`n")
         if (-not (@(Get-RepositoryTruthErrors $root) -like '*agent definitions: CONTEXT.md names a machine path*')) { throw 'truth does not report an agent-guide violation' }
     }
-    finally { Remove-GeneratedDirectory $root 'buk-harness-agents-*' }
+    finally { $script:HarnessFixture = $fixture; Remove-GeneratedDirectory $root 'buk-harness-agents-*' }
 }
+
 # Lock currency over a fixture repository with the compiler stubbed: a stale lock
 # names the regeneration command, -Apply regenerates and re-verifies it, a library
 # lock and a lock without a manifest are refused, and untracked locks are ignored.

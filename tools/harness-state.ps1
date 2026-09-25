@@ -2684,6 +2684,14 @@ function Test-DocsProfileFixture([string] $Root) {
         $ledgerReceipt = & $handReceipt (Get-CandidateIdentity)
         Assert-HarnessRejects 'publish docs receipt over a ledger' 'not eligible: status/project-state.json' { Invoke-ReviewedPublish $ledgerReceipt 'Must not publish' }
         & $restoreMain
+        # publish (main-checkout route) accepts a validated docs receipt.
+        $null = Set-FixtureFile 'roadmap/docs-publish.md' '# Published docs'
+        $publishReceipt = Invoke-Profile 'docs' (& $docsReview (Get-CandidateIdentity -Fetch))
+        Invoke-ReviewedPublish $publishReceipt 'Docs publish fixture'
+        if ((Get-RemoteTip 'refs/heads/main') -cne (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -or (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -cne (Read-Json $publishReceipt).treeIdentity) { throw 'the docs receipt was not published' }
+        $null = Update-OriginMain
+        $docsLog.Clear()
+        & $restoreMain
 
         # A docs slice validates without the slot and records exactly its steps.
         $null = Invoke-HarnessGit @('checkout', '--quiet', '-b', 'slice/docs')
