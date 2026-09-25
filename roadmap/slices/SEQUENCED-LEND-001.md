@@ -6,7 +6,7 @@
 | Minimum review tier | C (MIR lowering, borrow soundness, Copy sequencing semantics) |
 | Depends on | none across lanes (MEMORY-SAFETY-001 M3, after LOCAL-ESCAPE-001 in M2) |
 | Unblocks | receiver methods with arguments that return a view of `self` (`buffer.TailFrom(skip)`) when the view is forwarded out of the calling function |
-| Decisions | P1 (wrong code first), VS1, VS5, MS2 |
+| Decisions | P1 (wrong code first), VS1, VS5, MS2; OD1 and OC4 (owner rulings, 2026-09-25, amendment 1), OG1 |
 | Profile | stdlib-core |
 | Status | queued (wrong code, P1) |
 
@@ -73,23 +73,36 @@ of another place, forwarded. The lent argument last, or alone, already works.
 
 ## Scope
 
-- Design gate, decided by MS2 (25 September 2026). The sequencing owner did
-  not know the callee's passing plan, which is decided from relation facts
-  after lowering. The options were (a) a lent Look argument is never
-  snapshotted, and a later argument that writes its place is a borrow
-  conflict, so a lent Copy aggregate passed as Look counts as a loan during
-  argument evaluation; or (b) the snapshot decision moves after relation
-  inference and consults the plan. The VIEW-SELF-COPY-001 writer recommended
-  (a), the uniform rule that VS5 already applies to a direct `change` of the
-  lent place. MS2 decides it: a Look argument that the callee's relation facts
-  name as a borrow or backing source (a lent argument, VS1) is a loan from the
-  point where it is evaluated. A later argument of the same call that changes
-  or moves any part of that place is rejected with the SEM125 family, and no
-  snapshot copy ever backs a returned view. Copy Look arguments that are not
-  lent keep today's snapshot sequencing. `buffer.TailFrom(2)` is therefore
-  sound, because `2` does not touch `buffer`.
+- Design gate, decided by MS2 and ratified with amendment 1 by the owner on
+  25 September 2026 (OD1, OC4). The sequencing owner did not know the callee's
+  passing plan, which is decided from relation facts after lowering. The
+  options were (a) a lent Look argument is never snapshotted, and a later
+  argument that writes its place is a borrow conflict, so a lent Copy aggregate
+  passed as Look counts as a loan during argument evaluation; or (b) the
+  snapshot decision moves after relation inference and consults the plan. The
+  owner chose (a), with these requirements:
+  - Argument sequencing uses the existing relation-driven passing owner (VS1,
+    one owner that maps a signature's modes, types and relations to by-value or
+    by-address passing). Sequencing consults that owner; it does not compute a
+    second classification.
+  - A Look argument that the callee's relation facts name as a borrow or
+    backing source (a lent argument) is a loan from the point where it is
+    evaluated, and the callee receives the caller's place.
+  - A returned borrow is never backed by a hidden snapshot of the borrowed
+    owner, on any route (direct, method receiver, generic instantiation,
+    capsule, source-free).
+  - Overlapping conflicting accesses in one call are rejected with the SEM125
+    family: a later argument that changes, moves (`take`) or invalidates any
+    part of the lent place, directly or through a nested call.
+  - Unrelated arguments are admitted (`buffer.TailFrom(2)`, a disjoint
+    `change start`), and so is a valid single-Change operation that mutates its
+    argument and then returns a borrow of it (`buffer.Grow(extra)` returning a
+    `MutableSpan[u8]` of `buffer` from `change self`): one exclusive access is
+    no conflict.
+  - Copy Look arguments that are not lent keep today's snapshot sequencing.
 - Fix the owner, not the call sites; the regression is the first test and must
-  fail before the fix.
+  fail before the fix. No second sequencing path, no special case for receivers
+  and no weakened MIR verifier (OG1).
 
 ## Out of scope
 
@@ -98,23 +111,41 @@ returning a view of a local (LOCAL-ESCAPE-001).
 
 ## Acceptance
 
-- The regression and its neighbours exit 42.
-- A later argument that changes or moves any part of the lent place (a nested
-  call taking it as `change`, or a `take`) is rejected with the SEM125 family
-  when the result borrows the lent argument (MS2), and keeps Copy sequencing
-  when it does not.
+Each row is a corpus case unless it names another route. Every run case
+forwards the view out of an enclosing function and reads it after stack churn
+(the regression's `Churn`), so a dangling view cannot pass by accident.
+
+| Case | Expected |
+| --- | --- |
+| The regression (`buffer.TailFrom(2)` forwarded out of `Outer`) | exits 42, natively |
+| Free function with the lent argument first (`TailFrom(buffer, 2)`) | exits 42 |
+| Lent argument followed by a disjoint `change` argument (`TailWith(buffer, change start)`) | exits 42 |
+| Method with a `change` argument of another place, forwarded | exits 42 |
+| Lent argument followed by a Look of the same place (two shared accesses) | exits 42 |
+| Single-Change operation that mutates and returns a borrow of its argument (`change self` returning `MutableSpan[u8]` of `self.Bytes`) | exits 42; the result keeps exclusive authority, so a use of the place while it is live is SEM202 |
+| Later argument takes the lent place, or a field of it, as `change` | SEM125 family at the later argument, naming the lent place |
+| Later argument moves the lent place (`take buffer`) or a non-Copy field of it | SEM125 family |
+| Later argument changes the lent place through a nested call (`f(buffer, g(change buffer.Start))`) | SEM125 family |
+| The same shapes through a bounded generic call and through an imported generic's capsule, from source and source-free (package tests) | the run rows exit 42; the conflict rows are rejected at the same argument |
+| Copy Look argument that is not lent (the callee's result does not borrow it) followed by a `change` of its place | builds; the callee sees the value as it was before the later argument (snapshot sequencing unchanged) |
+| Lent argument last, or alone | unchanged (exits 42) |
+
 - No existing corpus, native or dogfood test changes behaviour.
+- None of these cases produces `internal compiler error` or `infrastructure:`
+  text (DG1).
 
 ## Tests
 
-Corpus run cases in `tests/corpus/run/memory-safety/`, the umbrella's shared
-directory, for each neighbour, forwarded through an enclosing function and read
-after stack churn; a corpus fail case for the writing later argument.
+Corpus run and fail cases in `tests/corpus/{run,fail}/memory-safety/`, the
+umbrella's shared directory, one file per row; package tests for the generic,
+capsule and source-free rows. Run cases execute natively.
 
 ## Documents and ledgers to update
 
-`language/ownership.md` (Copy sequencing of lent arguments), `compiler/mir.md`,
-`status/language-capabilities.json` (`lang.borrow-core`).
+`language/ownership.md` (the sequencing rule is already stated as accepted
+design; confirm it matches what landed), `compiler/mir.md`,
+`status/language-capabilities.json` (`lang.borrow-core`: remove the
+SEQUENCED-LEND-001 blocker only with executed evidence).
 
 ## Adoption
 

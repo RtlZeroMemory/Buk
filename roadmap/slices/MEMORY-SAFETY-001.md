@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow solver, MIR lowering, boundary relations, ownership semantics) |
 | Depends on | none (VIEW-SELF-COPY-001 landed) |
 | Unblocks | RELATION-SOURCE-001 and the rest of lane C; every other lane in the next wave (MS1: they start after this lands); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
-| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing), P1, DG1, VS1–VS6 |
+| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -19,8 +19,10 @@ One worker closes the whole set as one slice, with one S3 run and one landing.
 ## Why now
 
 The borrow and ownership core has three wrong-code defects (items 1, 3 and 4),
-six internal-error or false-rejection defects (items 2, 5, 6, 7, 8 and 9) and
-one missing capability that Std needs (item 10, safe element writes). Wave 2
+six internal-error or false-rejection defects (items 2, 5, 6, 7, 8 and 9), one
+missing capability that Std needs (item 10, safe element writes) and one
+unsound reading of incomplete callable result contracts (item 11, added by the
+owner's amendment 7 of 25 September 2026). Wave 2
 (25 September 2026) found all of them except item 6. VIEW-SELF-COPY-001's
 reviews found most of them, and STDIN-001 and CAPSULE-PRIVATE-DISPATCH-001
 found the rest. FLAGSHIP-001 filed item 6 on 24 September. Several share owners: the loan
@@ -47,6 +49,7 @@ focused tests after each group.
 | M4 | 6 | [FOR-FIELD-FORWARD-001](FOR-FIELD-FORWARD-001.md) | MIR061 internal error forwarding a loop item's field |
 | M5 boundary relation contracts | 7 | [SPLIT-RELATION-001](SPLIT-RELATION-001.md) | HIR022 on returning a `SplitAtMut` half |
 | M5 | 8 | [IFACE-BORROW-RESULT-001](IFACE-BORROW-RESULT-001.md) | HIR022 on an interface method whose result borrows |
+| M5 | 11 | [CALLABLE-BORROW-CONTRACT-001](CALLABLE-BORROW-CONTRACT-001.md) | callable result contracts: the SharedBorrow fallback loses exclusive authority, and the indirect-call ABI is not separated from the result contract (OC3) |
 | M6 owner replacement | 9 | [OWNER-REPLACE-001](OWNER-REPLACE-001.md) | SEM203/SEM149 false rejections and a MIR032 internal error |
 | M7 element writes through views | 10 | [VIEW-WRITE-001](VIEW-WRITE-001.md) | no safe write through `MutView`/`MutableSpan` elements |
 
@@ -54,18 +57,34 @@ Order rationale:
 - M1 comes before M4 because a lent temporary is sound only once loop loans
   are.
 - M2 and M3 settle what may back a returned view before M4 and M5 extend who
-  may lend.
+  may lend. Item 11 sits in M5 because it is a boundary relation contract, like
+  items 7 and 8, and its erased-slot cases use item 8's slot facts.
 - M6 and M7 are the ownership-mutation features that Std needs (LineReader
   growth, span writes). They come last, on a sound loan core.
 
 ## Scope
 
-- Everything in the ten constituent specs' Scope sections. Each fix goes to its
-  owner, and each regression is the first test and must fail before the fix.
-- SEQUENCED-LEND-001 implements the MS2 rule (its design gate is decided).
-- VIEW-WRITE-001's write spelling is public syntax. Record it in the decision
-  log as that spec requires, and send it to the coordinator before
-  implementation (a design gate inside this slice).
+- Everything in the eleven constituent specs' Scope sections. Each fix goes to
+  its owner, and each regression is the first test and must fail before the
+  fix.
+- **The owner's general rule (OG1).** No parallel compiler paths, special-case
+  Std intrinsics, hidden ownership workarounds or weakened verifiers. A gap in
+  an owner is repaired in that owner.
+- SEQUENCED-LEND-001 implements the MS2 rule as ratified and amended by OD1:
+  the relation-driven passing owner decides lending during argument
+  sequencing, no hidden snapshot backs a returned borrow, overlapping
+  conflicting accesses are rejected, and unrelated arguments and valid
+  single-Change operations are admitted.
+- VIEW-WRITE-001's write spelling is decided (OD2): checked
+  `span[index] = value` with single evaluation of compound destinations, and
+  the `MutView` methods `Get` (Copy payloads only), `Set` (obligation-free old
+  values only) and `Replace`. No further design gate.
+- IFACE-BORROW-RESULT-001 follows OD3: reject missing or insufficient facts at
+  the declaration, check conformance refinement, suggest annotations and never
+  insert a guessed source.
+- CALLABLE-BORROW-CONTRACT-001 follows OC3: separate the indirect-call ABI from
+  result contracts, keep exclusive authority and all backing, and reject an
+  incomplete contract that cannot be handled soundly.
 - One shared regression corpus: `tests/corpus/run/memory-safety/` and
   `tests/corpus/fail/memory-safety/`, one file per shape. The file name starts
   with the item's slug, for example `loop-loan-kill-named-local.buk`. Existing
@@ -95,9 +114,11 @@ differ, the constituent wins and the index is corrected.
 3. LOCAL-ESCAPE-001: the regression and its neighbours give user diagnostics
    (SEM351). Views of parameters, lent receivers, static data and owned heap
    storage still build.
-4. SEQUENCED-LEND-001: the regression and its neighbours exit 42. A later
-   argument that writes or moves the lent place is rejected (SEM125 family,
-   MS2). Copy sequencing of arguments that are not lent is unchanged.
+4. SEQUENCED-LEND-001: the regression and its neighbours exit 42, including a
+   single-Change operation that returns a borrow of its argument. A later
+   argument that writes, moves or invalidates the lent place is rejected
+   (SEM125 family, OD1). Copy sequencing of arguments that are not lent is
+   unchanged.
 5. LENT-TEMPORARY-001: regressions 0–3 build and run or give located user
    diagnostics. The loop rebinding case is rejected. The async case keeps the
    lent place in the frame.
@@ -105,28 +126,43 @@ differ, the constituent wins and the index is corrected.
    negative case has a located diagnostic, and the bsum workaround is removed.
 7. SPLIT-RELATION-001: the program exits 42 from source and source-free. Using
    `bytes` while `spare` is live is SEM202. A split half of a local is rejected.
-8. IFACE-BORROW-RESULT-001: a slot without facts gives one user diagnostic at
-   the slot. A slot with facts works through direct, bounded, erased and
+8. IFACE-BORROW-RESULT-001: a slot without facts, or with insufficient facts,
+   gives one user diagnostic at the slot that suggests annotations and offers
+   no machine-applicable fix. A conformance member that does not refine its
+   slot is rejected at the member. A slot with facts works through direct, bounded, erased and
    capsule routes on both paths, and a conflicting use of the borrowed source
    while the result is live is SEM202 on every route.
 9. OWNER-REPLACE-001: the three growth shapes build and exit 42 from source
    and source-free. `@must_drop` replacement and a live span across the
    replacement are rejected. No MIR032.
-10. VIEW-WRITE-001: the program exits 42. Writes through `Span`/`View` are
-    rejected. Constant out-of-range indexes are compile-time errors, and
-    runtime ones Panic.
+10. VIEW-WRITE-001: the program exits 42 with `slot.Set(value)` and with
+    `bytes[index] = value`. Compound assignment evaluates its destination once.
+    `Get` is Copy-only, `Set` rejects an obligation-bearing payload and names
+    `Replace`, and `Replace` returns the old owner. Writes through
+    `Span`/`View` are rejected. A constant out-of-range index is a
+    compile-time error only where the extent is statically known (fixed
+    arrays); otherwise an out-of-range index Panics at run time.
+11. CALLABLE-BORROW-CONTRACT-001: an exclusive result through an incomplete
+    callable contract keeps exclusive authority (a conflicting use is SEM202);
+    the environment, nested-result and consuming-escape cases behave as its
+    matrix says, from source and source-free; an incomplete contract with no
+    sound reading is rejected with a user diagnostic.
 
 Across the whole slice:
 - No existing corpus, native, package or dogfood test changes behaviour except
   where an item's acceptance says so.
 - None of the listed shapes produces `internal compiler error` or
   `infrastructure:` text (DG1).
+- Tests are contract-focused (OG1): every constituent covers positive,
+  negative, boundary and failure cases, source-free routes wherever a
+  projected contract is involved, and actual native execution wherever
+  behavior is claimed. Compilation alone proves no runtime or cleanup claim.
 
 ## Tests
 
 - Corpus run and fail cases in the shared directory, for every shape and
   neighbour the constituent specs list.
-- Package tests for source-free routes (items 7, 8 and 9).
+- Package tests for source-free routes (items 4, 7, 8, 9, 10 and 11).
 - The focused tests to run after each milestone: the new `memory-safety`
   corpus cases so far, `tests/corpus/*/views/`, and the borrow-relation and
   view native tests (`BorrowRelationNative`, `ViewSelfCopy` and similar;
@@ -136,10 +172,10 @@ Across the whole slice:
 ## Review cadence and round cap (MS1)
 
 - A tier-C pre-review after M1–M2 (a design and owner check of the loan-solver
-  changes).
+  changes). It also confirms the drop-closure edges of item 11.
 - Three reviewers on the full candidate, on distinct surfaces: loan solver and
   escape (M1–M3); MIR lowering, temporaries and ownership (M4, M6, M7); boundary
-  relations and projection (M5).
+  relations and projection (M5: items 7, 8 and 11).
 - Owner-directed exception to W4: the whole slice gets at most two full review
   rounds. A constituent that is not clear after round two is dropped from the
   landing candidate, its commits are reverted or left out, and it stays queued
@@ -157,7 +193,12 @@ Across the whole slice:
     the Copy-snapshot dangling view reachable on routes that fail today);
   - item 3 (local escape) → item 8 as well, unless the round-one review
     confirms that item 8's refinement check alone rejects a conformance member
-    that returns a view of its own local.
+    that returns a view of its own local;
+  - item 3 (local escape) → item 11 (a closure result backed by an environment
+    that does not survive);
+  - item 4 (lent-argument sequencing) → item 11 (calls through callable values
+    lend Look arguments by reference next to other arguments);
+  - item 8 (interface slot facts) → item 11 (its erased-slot cases).
 
   The pre-review after M1–M2 confirms or extends this list. The umbrella
   records any new edge before round one.
@@ -178,13 +219,16 @@ in those specs.
 ## Adoption list
 
 - `Std.IO.Buffered.LineReader` grows to the longest line: `TooLong` disappears
-  and `Create` keeps `in storage` (OWNER-REPLACE-001, decision SI3b). This
-  changes the Std public API: update `std/platform-io.md` and the adoption
-  entry in ERROR-COMPOSE-001 (`LineError[E]` loses `TooLong`).
+  and `Create` keeps `in storage` (OWNER-REPLACE-001, decision SI3b). The owner
+  ruled that the fixed-capacity reader is the landed bounded stage, not the
+  final design, and that the growing reader is the target (OC8). This changes
+  the Std public API: update `std/platform-io.md` and the adoption entry in
+  ERROR-COMPOSE-001 (`LineError[E]` loses `TooLong`).
 
 ## Documents and ledgers to update
 
-`language/borrowing.md`, `language/ownership.md`, `compiler/mir.md`,
+`language/borrowing.md`, `language/ownership.md`, `language/callables.md`,
+`language/arrays.md`, `compiler/mir.md`,
 `compiler/borrow-solver.md`, `compiler/projection-interface.md`,
 `std/platform-io.md`, and the ledgers the constituents name
 (`status/language-capabilities.json` `lang.borrow-core` and

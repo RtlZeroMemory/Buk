@@ -6,7 +6,7 @@
 | Minimum review tier | C (boundary relation contracts, HIR interface metadata, projection) |
 | Depends on | none |
 | Unblocks | Std and user interfaces with view-returning methods (`Span[u8]`, `StringView`), across packages and through bounds |
-| Decisions | DG1 (never an internal error on a user program), P1 (correctness first) |
+| Decisions | OD3 (owner ruling, 2026-09-25, amendment 3), OG1, DG1 (never an internal error on a user program), P1 (correctness first) |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -43,8 +43,10 @@ Probed on 25 September 2026 with the landed compiler (tree 93049ae):
    conformance identity: unclassified interface metadata"`
    (`src/Buk.Semantics/Hir/HirCallContracts.fs`, the `None, None` fallback near
    line 3724). It must instead report one user diagnostic at `Tail` in the
-   interface that names the missing result relation and shows the
-   `[relation result = .SharedFrom(self)]` form.
+   interface that names the missing result relation and suggests the relation
+   annotations that would be valid (here `[relation result = .SharedFrom(self)]`).
+   The suggestion is text for the author: the compiler does not choose a
+   borrow source and does not insert one (OD3).
 
    ```buk
    module Main;
@@ -103,10 +105,26 @@ Probed on 25 September 2026 with the landed compiler (tree 93049ae):
   boundary-fact requirement for interface slots, and the projection of slot
   relation metadata. Do not relax the HIR check. First make its fallback name
   the field that failed to classify.
-- Missing or insufficient facts on an interface slot give a user diagnostic at
-  the slot in the declaring package. A conformance member whose inferred
-  relation does not refine the slot's declared relation gives a user diagnostic
-  at the member.
+- Decided by the owner on 25 September 2026 (OD3, option (a) with
+  amendment 3):
+  - Missing or insufficient facts on a bodyless interface slot whose result can
+    carry a borrow are rejected at the declaration, with one located user
+    diagnostic in the declaring package. Insufficient means the stated facts do
+    not describe where the result's borrow comes from with the authority it
+    needs (for example a slot returning `MutableSpan[u8]` that states only a
+    shared source, or a relation that names a parameter that cannot be a
+    borrow source).
+  - The diagnostic suggests relation annotations: it lists the borrow-capable
+    sources of the slot (`self` and each Look or Change parameter that can be a
+    borrow source) with the normal presentation for each. It carries no
+    machine-applicable fix, and no canonical-fix tool inserts a source. The
+    compiler never guesses a public borrow source and never adds one
+    automatically, in the declaring package or in a consumer.
+  - Conformance refinement is checked with the existing refinement owner
+    ([borrowing](../../language/borrowing.md#refinement-and-joins)): a member
+    whose inferred or stated contract does not refine the slot's (an extra
+    backing source, a stronger authority, a missing guarantee) is rejected at
+    the member with a user diagnostic.
 - Slots with facts work through direct calls, bounded generic calls, `erased`
   interface values and capsules, from source and source-free.
 
@@ -135,7 +153,15 @@ DIAG-003 item 24. Nothing of it belongs here.
 
 - Case 1 and case 2 each report exactly one located user diagnostic at the
   interface slot, exit 1, and no `infrastructure:` or `internal compiler error`
-  text (corpus `fail` for case 1; a package test for case 2).
+  text (corpus `fail` for case 1; a package test for case 2). The diagnostic
+  lists the suggested annotations, and `bukc facts` reports no
+  machine-applicable fix for it (a test asserts the absence).
+- Insufficient facts are rejected at the slot too: a slot returning
+  `MutableSpan[u8]` from `change self` that states only
+  `.SharedFrom(self)`, and a slot whose relation names a scalar parameter
+  (corpus `fail`).
+- A private interface and a slot whose result borrows another parameter
+  without facts give the same diagnostic (corpus `fail`).
 - Case 3 exits 42 on the source and source-free paths (package tests)
   through each of these routes:
   - a direct call;
@@ -152,8 +178,15 @@ DIAG-003 item 24. Nothing of it belongs here.
   fix that projects the facts but loses them at one call site must fail here.
 - A slot that borrows from a non-receiver parameter
   (`[relation result = .SharedFrom(pair)]`) behaves the same.
-- A conformance member that returns a view of something the slot does not name
-  is rejected at the member with a user diagnostic.
+- Conformance refinement (corpus `fail`, and a package test with the
+  interface and the conformance in different packages):
+  - a member that returns a view of something the slot does not name is
+    rejected at the member;
+  - a member that returns an exclusive borrow where the slot promises a shared
+    one, or adds a backing source the slot does not name, is rejected at the
+    member;
+  - a member that uses fewer sources than the slot names builds (a member may
+    be narrower than its slot).
 - A slot returning a non-borrowing type (`usize`) is unchanged.
 - DIAG-003 item 22 now points here.
 
@@ -165,7 +198,8 @@ cross-package and source-free routes.
 
 ## Documents and ledgers to update
 
-`language/borrowing.md` (only if the diagnostic's rule needs a sentence),
+`language/borrowing.md` (the interface rule is stated as accepted design by
+OWNER-RULINGS-001; confirm it matches what landed),
 `compiler/projection-interface.md` (slot relation metadata),
 `status/language-capabilities.json` (`lang.borrow-core`,
 `lang.generics-static-interfaces` blockers).
