@@ -194,6 +194,8 @@ Out of this slice: C-symbol agreement with a dependency's externs is owned by
 
 - `language/modules-packages.md`
 - `status/language-capabilities.json`: the `lang.multi-file-packages` blocker
-- `development/decision-log.md`: M7 part (1) superseded; M9's rule relaxed
+- `development/decision-log.md`: M7 part (1) superseded; M9's rule relaxed;
+  MD5's note that two C exports of one name across modules are SEM366 (they
+  become SEM372)
 - `dogfood/bsum/PAIN-POINTS.md`: row 18
 - `roadmap/slices/DIAG-003.md`: item 20

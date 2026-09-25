@@ -1130,11 +1130,18 @@ name = "{sdkName}"
             | _ ->
                 $"module Lib.Two;\n\n@export(.C)\nexport func {symbol}(value: i32): i32 [noalloc, no_panic, no_trap] {{ return value; }}\n"
 
+        // Every native key a module links is declared, so only the symbol's disagreement is reported.
+        let native key =
+            $"[native.{key}]\n\n[native.{key}.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.{key}.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n"
+
         let root =
             writePackage
                 $"modules-c-symbol-{variant}"
                 (executable
-                 + $"[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\", \"Lib.One\", \"Lib.Two\"]\n\n[native.system]\n\n[native.system.targets.\"{target.Triple}\"]\norder = [{{ input = \"system\" }}]\n\n[native.system.targets.\"{target.Triple}\".inputs.system]\nkind = \"system-library\"\nname = \"{sdkName}\"\n")
+                 + "[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\", \"Lib.One\", \"Lib.Two\"]\n\n"
+                 + native "system"
+                 + "\n"
+                 + native "other")
                 [ "src/main.buk",
                   $"module Main;\n\nimport Lib.One.{{FirstId}};\n\nexport func Main(): i32\n{{\n    unsafe \"the process identity query has no preconditions\" {{ FirstId(); }}\n    return 42;\n}}\n"
                   "src/one.buk",
@@ -1183,6 +1190,19 @@ name = "{sdkName}"
         Service.grantResolvedAuthority manifest [ "modules" ] |> Helpers.get |> ignore
         let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
         Assert.Equal(42, run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``two C exports of one name in one module are one duplicate name``() =
+        let root =
+            writePackage
+                "modules-c-export-duplicate"
+                executable
+                [ "src/main.buk",
+                  "module Main;\n\n@export(.C)\nexport func Probe(value: i32): i32 [noalloc, no_panic, no_trap] { return value; }\n\n@export(.C)\nexport func Probe(value: i64): i64 [noalloc, no_panic, no_trap] { return value; }\n\nexport func Main(): i32 { return 0; }\n" ]
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM003" ], diagnostics |> List.map _.Id)
+        | other -> failwithf "duplicate C export: unexpected %A" other
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``an unsafe site belongs to the module that declares its function``() =

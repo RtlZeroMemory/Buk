@@ -948,8 +948,14 @@ module Binding =
 
                     for symbol, declarations in symbols |> List.groupBy (fun (symbol, _, _, _, _) -> symbol) do
                         match declarations |> List.sortBy (fun (_, range: TextRange, _, _, _) -> range.Start) with
-                        | (_, firstRange, _, (firstModes, firstTypes, firstResult, firstConvention), firstDependency) :: rest ->
-                            for _, range, _, (modes, types, result, convention), dependency in rest do
+                        | (_,
+                           firstRange,
+                           firstExport,
+                           (firstModes, firstTypes, firstResult, firstConvention),
+                           firstDependency) :: rest ->
+                            // Two C exports are compared by SEM003/SEM366 as one name declared twice.
+                            for _, range, _, (modes, types, result, convention), dependency in
+                                rest |> List.filter (fun (_, _, export, _, _) -> not (firstExport && export)) do
                                 let differences =
                                     [ if modes <> firstModes || types <> firstTypes || result <> firstResult then
                                           "signature"
