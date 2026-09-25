@@ -171,7 +171,13 @@ implicit conversion.
 
 Copy is a compiler-known structural property, never an interface or derive.
 It is forbidden when fields carry MoveOnly, MustDrop, capability, or unique
-identity obligations. Clone is explicit duplication with visible storage and
+identity obligations. Generic code states that it copies a value of a type
+parameter with the bound `requires T: Copy` (combined as `requires T: Ord +
+Copy`). In bound position `Copy` is the builtin predicate
+`buk.builtin/predicate/Copy`, supplied by the prelude: nothing conforms to it
+and nothing derives it. Satisfaction is structural and checked from the
+signature wherever the bound applies, with a located diagnostic (SEM095);
+without the bound a type parameter is never Copy. Clone is explicit duplication with visible storage and
 failure. Native-array Copy/MoveOnly/MustDrop facts account for the normalized
 length and element facts; zero-length arrays carry no initialized element
 obligation.

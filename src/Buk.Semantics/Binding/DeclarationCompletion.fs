@@ -2396,7 +2396,20 @@ module internal DeclarationCompletion =
                             state.Context <- next
                             result)))
 
-        match (resolveConstraints state bindInitializer) substitution syntax.Constraints with
+        // A member of a generic type relies on the type's own bounds (decision GC5): every
+        // value of the owner's application was constructed under them.
+        let ownerConstraints =
+            match owner with
+            | Some owner when not owner.Syntax.Constraints.IsEmpty ->
+                (resolveConstraints state bindInitializer) explicitSubstitution owner.Syntax.Constraints
+            | _ -> Ok []
+
+        match
+            ownerConstraints
+            |> Result.bind (fun implied ->
+                (resolveConstraints state bindInitializer) substitution syntax.Constraints
+                |> Result.map (fun own -> implied @ own))
+        with
         | Error problem -> FunctionSignatures.addProblem draft problem
         | Ok constraints ->
             let constraints = FunctionSignatures.withCapabilityConstraints draft constraints

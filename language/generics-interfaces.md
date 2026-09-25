@@ -41,6 +41,20 @@ deliberately conservative: a chain that would end only because a more
 specific conformance is selected at a larger type, or a constant argument that
 grows before it cycles, is rejected too.
 
+A bound constrains a type parameter by nominal interfaces and, with `Copy`, by
+the structural Copy predicate (`requires T: Ord + Copy`). The predicate is a
+compiler builtin identity supplied by the prelude in bound position (decision
+GC4): it has no members, nothing conforms to it and nothing derives it, an
+interface cannot require it, and it applies to a generic parameter of the
+declaration that states it. Functions, generic structs and unions, and
+conformances may state it. Every bound is checked from the signature: at each
+call (SEM095 at the call, also for a generic caller that forwards an unbound
+parameter), at each literal of a generic type that declares bounds, and at
+each conformance selection, where a conformance whose bound its argument does
+not satisfy does not match. There are no errors after monomorphization. Look
+operands of an unproven type parameter are borrowed (see
+[ownership](ownership.md)); a body copies them out only under the Copy bound.
+
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
 Static interface calls on those parameters retain their constrained dispatch,

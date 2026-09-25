@@ -159,6 +159,24 @@ its last step. Semantic index verification refuses a package declaration key
 outside this grammar (BKI249). Compiler-owned `buk.*` identities keep their
 compiler-produced spelling; no package may take the `buk.` root.
 
+Builtin bounds are ordinary constraint rows whose interface key is a
+compiler-owned identity, not a declaration. Two exist: the Allocator protocol,
+keyed `buk.builtin/Allocator`, and the structural Copy predicate, keyed
+`buk.builtin/predicate/Copy` (decision GC4). Each reserves one session-local
+interface ID (0 and 1; declared interfaces start at 2), and only the key is
+projected, so the reservation changes no projected identity. One table
+(`BuiltinBoundIdentity`) maps these IDs to keys for the projector and the
+importers. A predicate row names one of its declaration's own generic
+parameters and takes no arguments; verification refuses any other predicate row
+(BKI201 for a conformance prerequisite, the declaration check for a function or
+method constraint). No declaration, conformance, derive or capsule claim may
+target a predicate key: the keys are reserved identity claims, and a conformance
+whose interface key has no interface declaration is refused. A capsule
+application that instantiates a Copy-bound parameter with a type that is not
+structurally Copy is refused, and a consumer re-verifies an admitted capsule
+body against its projected bounds, so a body that copies an unbound parameter
+out of borrowed storage is refused rather than instantiated.
+
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the
 normalized compile-time `usize` N. Source aliases do not perturb that identity:

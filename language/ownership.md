@@ -61,10 +61,16 @@ path that leaves the function from inside a loop (return, failure, panic, a
 on a path that breaks out of the loop is still counted against the loop,
 conservatively. A `while` body that always leaves the function never reaches
 its backedge, so the loop exits only where its condition first fails and a
-binding the body moved is still available after the loop. The
-implementation does not yet apply the borrowed-value rule to values of an
-unproven generic type (a Look parameter, a field reached through one, or a
-Change place): a generic body can still copy or move them out.
+binding the body moved is still available after the loop.
+
+A value of an unproven generic type `T` in borrowed storage (a Look parameter,
+a field reached through Look `self` or another Look place, or a Change place)
+is borrowed exactly like a concrete non-Copy value: copying or moving it out is
+SEM207 at the use. `requires T: Copy` makes `T` proven-Copy in the body, and a
+generic that returns or stores one of its inputs either declares that bound or
+takes the input with `take` (decision GC4). A Change parameter whose value is
+not proven Copy may be moved out only when the place is restored before every
+exit; an exit that leaves it moved out is SEM207 at that exit.
 
 MustDrop is a transitive semantic obligation, not destruction or memory
 reclamation. A value must be transferred, returned, stored in another

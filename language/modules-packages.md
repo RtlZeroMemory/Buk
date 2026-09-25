@@ -406,8 +406,11 @@ supplied separately. Artifact trust follows
 [projection](../compiler/projection-interface.md), never an embedded key alone.
 
 The prelude is intentionally small: foundational identities such as Unit,
-Never, Option, Result, Span, and StringView. It provides no ambient
-services and does not weaken exact module resolution.
+Never, Option, Result, Span, and StringView. In bound position it also
+supplies the structural predicate `Copy` (`requires T: Copy`), a compiler
+builtin identity rather than a declaration (decision GC4); a module's own
+declaration named `Copy` shadows it like any prelude name. It provides no
+ambient services and does not weaken exact module resolution.
 
 The canonical form omits prelude names. An explicit import member is
 redundant only when it is proven so by resolved identity: it resolves to
