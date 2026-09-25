@@ -391,7 +391,10 @@ export func Main(): i32 {
                   [ "Transfer" ]
                   StableKey.create "Buk.Std.Platform" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Platform.bki"),
-                  [ "Args"; "File"; "FileError"; "Output"; "PathView" ] ]
+                  [ "Args"; "File"; "FileError"; "Output"; "PathView" ]
+                  // The adapter's capsule references Std.IO's Copy; its owner ships
+                  // the capsule (decision CP4).
+                  StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), [] ]
             |> Helpers.get
 
         NativeSupport.linkPublishedConsumer

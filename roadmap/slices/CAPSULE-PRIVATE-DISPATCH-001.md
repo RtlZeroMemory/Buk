@@ -187,7 +187,7 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
   dependency never enters source name resolution, whether it comes from the
   transitive bundle or from a copy republished by a direct dependency. A direct
   dependency's declaration that no import names is still nameable; that
-  predates this slice and MODULES-002 fixes it.
+  predates this slice and MODULES-NAMESPACE-001 fixes it.
 - **Found along the way and fixed here.**
   - A republished interface now carries the interfaces its method bounds name
     (BKI201 before).

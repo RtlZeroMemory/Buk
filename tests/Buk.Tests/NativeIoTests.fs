@@ -695,7 +695,10 @@ path = "vendor/probe.lib"
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "Path"; "File"; "Directory"; "FileError" ] ]
+                      [ "Args"; "Path"; "File"; "Directory"; "FileError" ]
+                      // Directory inherits Kernel's Iterator defaults; Kernel ships their
+                      // capsules (decision CP4).
+                      StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), [] ]
                 |> Helpers.get
 
             run (
@@ -719,7 +722,10 @@ path = "vendor/probe.lib"
                                 (Encoding.UTF8.GetBytes negative)
                                 [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                                   Path.Combine(output, "Buk.Std.Platform.bki"),
-                                  [ owner ] ]
+                                  [ owner ]
+                                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                                  [] ]
                         with
                         | Error(ConsumerDiagnostics diagnostics) ->
                             Assert.Contains(
