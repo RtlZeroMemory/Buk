@@ -81,6 +81,25 @@ Readings approved by the coordinator where the ruling left a detail open:
 - OD7: the fixed escape list that consults no Unicode tables.
 - CP6 is not covered by C5 and stays open for the owner.
 
+Readings the writer made while fixing round-1 review findings (listed for the
+owner):
+- OD2: the MutView methods take the token as a Look receiver and write with
+  the exclusive authority the token carries, as the implemented field write
+  through a MutView binding does; a MutView reached only through Look access to
+  a containing value cannot write. Compile-time bounds diagnostics need an
+  extent fixed by the type, never an optimizer proof.
+- OD1/OC4: the conflict rule is independent of argument order (an earlier
+  `change` of the lent place conflicts too).
+- OC3: the environment dependency of an incomplete callable contract carries
+  the invocation's authority (exclusive for a Change invocation).
+- OD6: `language/ownership.md` states that a callee's cleanup registration of
+  its taken owner is a verified Discharged disposition, which the ruling's
+  "existing cleanup/Discharge mechanisms" relies on; how one generic body
+  selects the mechanism is a design gate inside STD-COLLECT-001 whose public
+  choice waits for owner ratification.
+- MEMORY-SAFETY-001 item 11 was placed in M5 by the coordinator; the MS1 row
+  records the extension.
+
 ## Acceptance
 
 - Every D1–D10 and C1–C13 ruling and every amendment has a decision-log row
