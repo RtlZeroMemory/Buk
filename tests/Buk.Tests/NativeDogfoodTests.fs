@@ -959,7 +959,7 @@ path = "vendor/short{extension}"
         let source =
             """module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, ErrorOutput, Output};
 
 func Emit[W](change writer: W, value: i64) fails W.Error requires W: TextWriter

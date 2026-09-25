@@ -369,14 +369,7 @@ type ProjectionExecutionTests() =
             for directory in [ library; tool; kernel ] do
                 Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
 
-            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-
-            File.Copy(
-                Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
-                Path.Combine(kernel, "src", "kernel.buk")
-            )
-
-            File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+            Helpers.copyStdPackage "Std.Kernel" kernel
 
             File.WriteAllText(
                 Path.Combine(library, "src", "aggregate.buk"),
@@ -1613,14 +1606,7 @@ export func Main(): i32 { return 42; }
         for directory in [ library; tool; kernel ] do
             Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
 
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
-            Path.Combine(kernel, "src", "kernel.buk")
-        )
-
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+        Helpers.copyStdPackage "Std.Kernel" kernel
 
         File.WriteAllText(
             Path.Combine(library, "src", "small.buk"),

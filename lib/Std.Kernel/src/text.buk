@@ -1,0 +1,98 @@
+// Text views compared byte by byte, and the Unicode scalar values a Rune holds.
+module Std.Kernel.Text;
+
+import Std.Kernel.{From, NumericConversionError, TryFrom};
+
+// A Rune is one Unicode scalar value. Its u32 bits are exact; a u32 is admitted only
+// outside the surrogate block and at most the last scalar value.
+const RuneFirstSurrogate: u32 = 0xD800;
+const RuneLastSurrogate: u32 = 0xDFFF;
+const RuneLastScalar: u32 = 0x10FFFF;
+
+conform u32 to From[Rune]
+{
+    func From(take value: Rune): u32 { return u32.From(value); }
+}
+
+conform Rune to TryFrom[u32]
+{
+    func TryFrom(value: u32): Rune fails NumericConversionError
+    {
+        if value > RuneLastScalar { fail NumericConversionError.OutOfRange; }
+        if value >= RuneFirstSurrogate and value <= RuneLastSurrogate
+        {
+            fail NumericConversionError.OutOfRange;
+        }
+        unsafe "the checks above admit exactly the Unicode scalar values"
+        {
+            return Rune.FromTrustedScalar(value);
+        }
+    }
+}
+
+func TextMatchesAt(text: StringView, value: StringView, start: usize): bool
+{
+    var index: usize = 0;
+    while index < value.ByteLength()
+    {
+        let expected = value.GetByteChecked(index);
+        let actual = text.GetByteChecked(start + index);
+        let equal = match expected
+        {
+            .None => false,
+            .Some(expectedByte) => match actual
+            {
+                .None => false,
+                .Some(actualByte) => expectedByte == actualByte,
+            },
+        };
+        if not equal
+        {
+            return false;
+        }
+        index = index + 1;
+    }
+    return true;
+}
+
+export func TextEquals(left: StringView, right: StringView): bool
+{
+    if left.ByteLength() != right.ByteLength()
+    {
+        return false;
+    }
+    return TextMatchesAt(left, right, 0);
+}
+
+export func TextStartsWith(text: StringView, prefix: StringView): bool
+{
+    if prefix.ByteLength() > text.ByteLength()
+    {
+        return false;
+    }
+    return TextMatchesAt(text, prefix, 0);
+}
+
+export func TextContains(text: StringView, needle: StringView): bool
+{
+    if needle.ByteLength() == 0
+    {
+        return true;
+    }
+    if needle.ByteLength() > text.ByteLength()
+    {
+        return false;
+    }
+
+    var start: usize = 0;
+    let limit = text.ByteLength() - needle.ByteLength();
+    while start <= limit
+    {
+        if TextMatchesAt(text, needle, start)
+        {
+            return true;
+        }
+        start = start + 1;
+    }
+    return false;
+}

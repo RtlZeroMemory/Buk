@@ -1,6 +1,7 @@
 module Main;
 
-import Std.Kernel.{From, Option, TryFrom, WriteRune};
+import Std.Kernel.{From, Option, TryFrom};
+import Std.Kernel.Format.{WriteRune};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, OsStringView, Output};
 
 const GraphNodeCount: usize = 8;

@@ -8,7 +8,7 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
-        'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
+        'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
         'measure', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
@@ -80,6 +80,7 @@ $script:CommandHelp = @(
     @{ group = 'gates'; command = 'train'; text = 'Stack the queue on origin/main, run one full S3 on the combined tree and land the stack (holds the S3 slot).'; example = 'train [-WaitMinutes 240]' }
     @{ group = 'gates'; command = 'slot'; text = "Show who holds this clone's S3 slot (validate of a building profile waits for it)."; example = 'slot' }
     @{ group = 'gates'; command = 'locks'; text = 'Verify every tracked buk.lock against its resolved graph (-Apply regenerates stale ones).'; example = 'locks [-Apply]' }
+    @{ group = 'gates'; command = 'scalars'; text = 'Verify lib/Std.Kernel/src/scalars.buk against tools/generate-scalars.ps1 (-Apply regenerates it).'; example = 'scalars [-Apply]' }
     @{ group = 'gates'; command = 'grants'; text = 'Issue the PRJ032 authority grants for lib (strict numeric policy) or one tracked manifest.'; example = 'grants [-Manifest dogfood/Rift/buk.toml]' }
     @{ group = 'maintenance'; command = 'truth'; text = 'Check status ledgers, profiles and Markdown links/anchors.'; example = 'truth' }
     @{ group = 'maintenance'; command = 'doctor'; text = 'Check PowerShell, SDK pin, NuGet sources, git and linker.'; example = 'doctor' }
@@ -397,6 +398,7 @@ function Invoke-Check {
     Ensure-ReleaseBuild
     Test-Architecture
     Invoke-LockCheck
+    Invoke-ScalarsCheck
     Invoke-DiffCheck
     Write-Host 'PASS check (tests are not included; run test -Affected)'
 }
@@ -680,6 +682,23 @@ function Invoke-LockCheck([switch] $Apply) {
     if ($stale.Count) { $problems.Add("stale tracked locks (regenerate with: pwsh ./tools/buk.ps1 locks -Apply): $($stale -join ', ')") }
     if ($problems.Count) { throw ($problems -join [Environment]::NewLine) }
     Write-Host "PASS lock-check: $($locks.Count) tracked lock(s) current"
+}
+
+# Std.Kernel.Scalars is generated (decision SB5): the tracked module must equal the
+# output of tools/generate-scalars.ps1, which runs in a child pwsh so that its
+# exact stdout is compared. -Apply rewrites a stale module. STD-LINT-001 moves this
+# freshness check into `truth`.
+function Invoke-ScalarsCheck([switch] $Apply) {
+    $generator = Join-Path $script:RepositoryRoot 'tools/generate-scalars.ps1'
+    $module = Join-Path $script:RepositoryRoot 'lib/Std.Kernel/src/scalars.buk'
+    $output = @(& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $generator)
+    if ($LASTEXITCODE -ne 0) { throw "tools/generate-scalars.ps1 failed with exit $LASTEXITCODE" }
+    $expected = ($output -join "`n") + "`n"
+    $actual = if (Test-Path -LiteralPath $module -PathType Leaf) { [IO.File]::ReadAllText($module) } else { $null }
+    if ($actual -ceq $expected) { Write-Host 'PASS scalars: lib/Std.Kernel/src/scalars.buk is current'; return }
+    if (-not $Apply) { throw 'lib/Std.Kernel/src/scalars.buk is stale (regenerate with: pwsh ./tools/buk.ps1 scalars -Apply)' }
+    [IO.File]::WriteAllText($module, $expected, [Text.UTF8Encoding]::new($false))
+    Write-Host 'SCALARS regenerated lib/Std.Kernel/src/scalars.buk'
 }
 
 # One tracked lock through `bukc resolve --locked`: current, stale (only PRJ023
@@ -2238,6 +2257,7 @@ try {
         'slot' { Write-Output "S3 slot $(Get-S3SlotStatus)" }
         'grants' { $null = Invoke-Grants $Manifest }
         'locks' { Invoke-LockCheck -Apply:$Apply }
+        'scalars' { Invoke-ScalarsCheck -Apply:$Apply }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'truth' { Invoke-Truth }
         'doctor' { Invoke-Doctor }

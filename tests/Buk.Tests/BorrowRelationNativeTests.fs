@@ -127,6 +127,34 @@ type BorrowRelationNativeTests() =
         Assert.Equal(2022, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``canonical GetDisjointMut is keyed by its declaring module, not the primary module``() =
+        // MD1: a member file that sorts before every Kernel file makes another module the
+        // package's primary module; the canonical function must still be found in Std.Kernel.
+        let source =
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let kernel = Path.Combine(Path.GetDirectoryName root, "Std.Kernel")
+        let primary = Path.Combine(kernel, "src", "0-primary.buk")
+
+        File.WriteAllText(
+            primary,
+            "module Std.Kernel.Primary;\n\ninternal func PrimaryMarker(): i32\n{\n    return 0;\n}\n"
+        )
+
+        Assert.Equal(primary, List.head (Helpers.packageSourceFiles kernel))
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(2022, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``native fixed array GetDisjointMut forwards through MutableSpan``() =
         let source =
             "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"

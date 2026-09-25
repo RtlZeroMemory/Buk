@@ -1,0 +1,25 @@
+// Small generic and scalar helper functions.
+module Std.Kernel.Functions;
+
+export func Identity[T](take value: T): T
+{
+    return take value;
+}
+
+export func Min(left: i32, right: i32): i32
+{
+    if left < right
+    {
+        return left;
+    }
+    return right;
+}
+
+export func Max(left: i32, right: i32): i32
+{
+    if left > right
+    {
+        return left;
+    }
+    return right;
+}

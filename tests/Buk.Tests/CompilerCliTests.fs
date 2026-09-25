@@ -74,18 +74,11 @@ type CompilerCliTests() =
           Notes = notes }
 
     let kernelApplication (source: string) =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let root = Helpers.testArtifactRoot "cli-authority"
         let app = Path.Combine(root, "App")
         let kernel = Path.Combine(root, "Std.Kernel")
         Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
-        Directory.CreateDirectory(Path.Combine(kernel, "src")) |> ignore
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
-            Path.Combine(kernel, "src", "kernel.buk")
-        )
+        Helpers.copyStdPackage "Std.Kernel" kernel
 
         let manifest = Path.Combine(app, "buk.toml")
 
@@ -616,16 +609,9 @@ type CompilerCliTests() =
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``an ungranted canonical owner that binds correctly does not fail the build``() =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let root, manifest = kernelApplication kernelMain
         let memory = Path.Combine(root, "Std.Memory")
-        Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
-        File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
-            Path.Combine(memory, "src", "memory.buk")
-        )
+        Helpers.copyStdPackage "Std.Memory" memory
 
         File.AppendAllText(manifest, "memory = { path = \"../Std.Memory\" }\n")
 

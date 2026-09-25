@@ -35,7 +35,7 @@ builds and runs, and so does the same call inside a non-generic body.
 ```buk
 module Main;
 
-import Std.Kernel.{TextWriter};
+import Std.Kernel.Format.{TextWriter};
 import Std.Platform.{ConsoleError, Output};
 
 union Bad { Value }

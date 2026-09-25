@@ -10,7 +10,7 @@
 // Every unsigned width displays zero and its maximum in decimal with no sign or padding.
 module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 
 func Row[T](change output: Output, zero: T, maximum: T) fails ConsoleError

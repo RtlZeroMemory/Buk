@@ -4,7 +4,7 @@
 // Imports are per module: a dependency name imported by one module is not visible in another.
 module Main;
 
-import Std.Kernel.{Max, Min};
+import Std.Kernel.Functions.{Max, Min};
 import Parts.Limits.{Cap};
 
 export func Main(): i32

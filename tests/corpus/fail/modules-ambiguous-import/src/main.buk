@@ -5,7 +5,7 @@
 // ambiguous.
 module Main;
 
-import Std.Kernel.{Min};
+import Std.Kernel.Functions.{Min};
 
 export func Main(): i32
 {

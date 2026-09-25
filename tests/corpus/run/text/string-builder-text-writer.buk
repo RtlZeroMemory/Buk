@@ -7,8 +7,8 @@
 // returns exactly that text.
 module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
-import Std.Memory.{StringBuilder};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
+import Std.Memory.Text.{StringBuilder};
 import Std.Platform.{Output};
 
 const ExpectedByteLength: usize = 14;

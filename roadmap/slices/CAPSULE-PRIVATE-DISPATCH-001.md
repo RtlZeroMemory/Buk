@@ -118,9 +118,9 @@ TEXT-001's formatter restructuring brings it to 69.8% (baseline 46.6%).
   the source and the source-free paths. Regression (found by TEXT-001; fails
   today with `HIR023 invalid generic type application metadata: associated
   constraint …`):
-  - CfLib: `import Std.Kernel.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, "name"); } }`
+  - CfLib: `import Std.Kernel.Format.{DisplayFormat, TextWriter}; export struct Name { Value: i32; } conform Name to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { W.Write(change writer, "name"); } }`
   - App: `import CfLib.{Name}; export func Main(): i32 { let n = Name { Value: 1 }; return 42; }`
-    exits 42. Today it builds only with `import Std.Kernel.{DisplayFormat};`;
+    exits 42. Today it builds only with `import Std.Kernel.Format.{DisplayFormat};`;
     importing only `TextWriter` still fails.
 - Hostile: a forged private conformance in a capsule (wrong target, or a member
   that does not satisfy the slot) is still rejected.

@@ -7,7 +7,7 @@
 // two writes allowed the rune fails, with one allowed the integer's Display fails.
 module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{Output};
 
 const RuneFailureCode: i32 = 20;

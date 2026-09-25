@@ -1,0 +1,80 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Every Std.Kernel and Std.Memory concern module is imported by its own path and
+// then called (the root vocabulary with the Iterator adapters, Text, Format, Functions, and
+// Memory's Text and Collections). The scalar conformances of Std.Kernel.Scalars need no import.
+module Main;
+
+import Std.Kernel.{From, Iterator, MapIterator, Never, Option, TryFrom};
+import Std.Kernel.Format.{DisplayFormat, Hex, WriteRune};
+import Std.Kernel.Functions.{Identity, Max, Min};
+import Std.Kernel.Text.{TextContains, TextEquals, TextStartsWith};
+import Std.Memory.{BoundsError};
+import Std.Memory.Collections.{StringMap};
+import Std.Memory.Text.{String, StringBuilder};
+
+struct Counter
+{
+    Remaining: i32;
+
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        let value = self.Remaining;
+        self.Remaining = value - 1;
+        return .Some(value);
+    }
+}
+
+conform Counter to Iterator;
+
+func First(take mapped: MapIterator[Counter, i32, Never, Never]): i32
+{
+    var source = mapped;
+    return match (await source.Next()) { .None => 0, .Some(value) => value, };
+}
+
+func Written(in storage: Allocator): bool fails AllocError
+{
+    var builder = StringBuilder.Create(0);
+    WriteRune(change builder, 'k');
+    let digits: u8 = 255;
+    Hex(digits).Display(change builder);
+    let value: u16 = 300;
+    value.Display(change builder);
+    let text = builder.Build();
+    return TextEquals(text.AsView(), "kff300");
+}
+
+func Ignore() { return; }
+
+func Mapped(in storage: Allocator): bool fails AllocError
+{
+    var map = StringMap[i32].Create(1);
+    let key = String.ToOwned("answer");
+    map.Add(take key, 42) catch { _ => Ignore(), };
+    return match map.Get("answer") { .None => false, .Some(value) => value == 42, };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var counter = Counter { Remaining: 3 };
+    if await First(counter.Map(|value| value * 10)) != 30 { return 1; }
+    if not Written() { return 2; }
+    if not Mapped() { return 3; }
+    if not TextStartsWith("kernel", "ker") { return 4; }
+    if not TextContains("kernel", "rne") { return 5; }
+    let byte: u8 = 1;
+    let wide: i64 = i64.From(Identity(byte));
+    let narrow: i8 = i8.TryFrom(wide) catch { _ => 0, };
+    if narrow != 1 { return 6; }
+    let bounds = BoundsError.OutOfBounds;
+    if bounds is .OutOfBounds { return Min(Max(41 + i32.From(narrow), 0), 42); }
+    return 7;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return await Run() catch { _ => 8, };
+}

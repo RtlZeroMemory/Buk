@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM212 @ 8:20
+// Std.Memory's root module does not re-export Std.Memory.Text: String is imported
+// from its owning module only.
+module Main;
+
+import Std.Memory.{String};
+
+export func Main(): i32
+{
+    return 42;
+}

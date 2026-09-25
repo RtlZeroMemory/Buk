@@ -6,7 +6,8 @@
 // generic body instantiates with the consumer's conversion.
 module Main;
 
-import Std.Kernel.{Binary, DisplayFormat, From, Hex, TextWriter, WriteRune};
+import Std.Kernel.{From};
+import Std.Kernel.Format.{Binary, DisplayFormat, Hex, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 
 struct Meters { Value: u32; }

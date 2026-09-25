@@ -1,4 +1,4 @@
-module Std.Kernel;
+module Std.Kernel.Functions;
 
 internal func Min(left: i32, right: i32): i32
 {

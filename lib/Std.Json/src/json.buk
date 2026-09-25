@@ -1,7 +1,7 @@
 module Std.Json;
 
-import Std.Kernel.{TextEquals};
-import Std.Memory.{ByteBuilder, OwnedBytes};
+import Std.Kernel.Text.{TextEquals};
+import Std.Memory.Text.{ByteBuilder, OwnedBytes};
 
 const DecimalDigitRadix: u8 = 10;
 const DecimalDigitAsciiOffset: u8 = 48;

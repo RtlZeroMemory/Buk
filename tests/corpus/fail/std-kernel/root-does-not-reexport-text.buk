@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM212 @ 8:20
+// A root module does not re-export its concern modules: TextEquals is declared in
+// Std.Kernel.Text, so importing it from Std.Kernel is rejected.
+module Main;
+
+import Std.Kernel.{TextEquals};
+
+export func Main(): i32
+{
+    if TextEquals("a", "a") { return 42; }
+    return 0;
+}

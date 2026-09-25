@@ -795,8 +795,9 @@ type NativeGenericTests() =
     member _.``consuming From preserves allocated diagnostic backing``(reuseSource: bool) =
         let source =
             """module Main;
-import Std.Kernel.{From,TextEquals};
-import Std.Memory.{String};
+import Std.Kernel.{From};
+import Std.Kernel.Text.{TextEquals};
+import Std.Memory.Text.{String};
 struct AppError { Message: String; }
 conform AppError to From[String] {
     func From(take value: String): AppError { return AppError { Message: take value }; }
@@ -825,15 +826,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 )
 
         let root = Helpers.tempKernelSourcePackage source
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let memory = Path.Combine(Path.GetDirectoryName root, "Std.Memory")
-        Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
-        File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
-            Path.Combine(memory, "src", "memory.buk")
-        )
+        Helpers.copyStdPackage "Std.Memory" memory
 
         let manifest = Path.Combine(root, "buk.toml")
         File.AppendAllText(manifest, "memory = { path = \"../Std.Memory\" }\n")
@@ -1155,10 +1149,10 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        let kernelSource =
-            Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk")
+        let kernelSources =
+            Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel"))
 
-        for path in [ librarySource; Path.Combine(root, "src", "main.buk"); kernelSource ] do
+        for path in [ librarySource; Path.Combine(root, "src", "main.buk") ] @ kernelSources do
             Assert.StartsWith(
                 Path.GetFullPath(Path.GetDirectoryName root)
                 + string Path.DirectorySeparatorChar,
@@ -1238,10 +1232,10 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        let kernelSource =
-            Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk")
+        let kernelSources =
+            Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel"))
 
-        for path in [ librarySource; Path.Combine(root, "src", "main.buk"); kernelSource ] do
+        for path in [ librarySource; Path.Combine(root, "src", "main.buk") ] @ kernelSources do
             File.Delete path
             Assert.False(File.Exists path)
 

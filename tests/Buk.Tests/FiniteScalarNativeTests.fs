@@ -502,7 +502,10 @@ export func Main(): i32 {
         Assert.Equal(3, Helpers.run artifact.ExecutablePath)
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
-        File.Delete(Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
         Assert.False(File.Exists librarySource)
 
         let consumer =
@@ -558,7 +561,9 @@ export func Main(): i32 {
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
-        File.Delete(Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
 
         let compiled =
             Service.compilePublishedSourceFree

@@ -35,13 +35,9 @@ module internal ResidualPayloadCases =
           Common: string }
 
     let private createFixture root =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        for package, source in [ "Std.Kernel", "kernel.buk"; "Std.Memory", "memory.buk" ] do
-            let target = Path.Combine(root, package)
-            Directory.CreateDirectory(Path.Combine(target, "src")) |> ignore
-            File.Copy(Path.Combine(repository, "lib", package, "buk.toml"), Path.Combine(target, "buk.toml"))
-            File.Copy(Path.Combine(repository, "lib", package, "src", source), Path.Combine(target, "src", source))
+        for package in [ "Std.Kernel"; "Std.Memory" ] do
+            Helpers.copyStdPackage package (Path.Combine(root, package))
 
         let rawOutput, nativeManifest =
             if OperatingSystem.IsWindows() then
@@ -1310,10 +1306,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
         Assert.Equal(firstExpected, run published.ExecutablePath)
 
         for path in
-            [ modelSource
-              appSource
-              Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
-              Path.Combine(root, "Std.Memory", "src", "memory.buk") ] do
+            [ modelSource; appSource ]
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel"))
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Memory")) do
             Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
             File.Delete path
             Assert.False(File.Exists path)

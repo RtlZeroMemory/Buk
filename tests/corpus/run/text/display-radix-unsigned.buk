@@ -15,7 +15,7 @@
 // after the caller chooses that meaning with Truncate.
 module Main;
 
-import Std.Kernel.{Binary, BinaryText, DisplayFormat, Hex, HexText, TextWriter, WriteRune};
+import Std.Kernel.Format.{Binary, BinaryText, DisplayFormat, Hex, HexText, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 
 func Row(change output: Output, hex: HexText, binary: BinaryText) fails ConsoleError

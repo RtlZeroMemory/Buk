@@ -1,7 +1,8 @@
 module Std.Platform;
 
 import Std.IO.{Reader, Writer};
-import Std.Kernel.{From, Iterator, Option, TextWriter};
+import Std.Kernel.{From, Iterator, Option};
+import Std.Kernel.Format.{TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{ReadStandardInput, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};

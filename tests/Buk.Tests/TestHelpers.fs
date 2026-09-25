@@ -314,14 +314,23 @@ module internal Helpers =
 
         result
 
-    let private stdPackageSources =
-        lazy
-            let repository = repositoryRoot AppContext.BaseDirectory
+    /// The source files of a package root (every .buk under src), in ordinal path order.
+    let packageSourceFiles (packageRoot: string) =
+        Directory.GetFiles(Path.Combine(packageRoot, "src"), "*.buk", SearchOption.AllDirectories)
+        |> Array.sortWith (fun left right -> String.CompareOrdinal(left, right))
+        |> Array.toList
 
-            {| KernelToml = File.ReadAllText(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"))
-               KernelSource = File.ReadAllText(Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"))
-               MemoryToml = File.ReadAllText(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"))
-               MemorySource = File.ReadAllText(Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk")) |}
+    /// Copies the manifest and every source file of the lib/ Std package `package`
+    /// (for example "Std.Kernel") to `destination`; Std packages are multi-module.
+    let copyStdPackage (package: string) (destination: string) =
+        let source = Path.Combine(repositoryRoot AppContext.BaseDirectory, "lib", package)
+        Directory.CreateDirectory destination |> ignore
+        File.Copy(Path.Combine(source, "buk.toml"), Path.Combine(destination, "buk.toml"), true)
+
+        for file in packageSourceFiles source do
+            let target = Path.Combine(destination, Path.GetRelativePath(source, file))
+            Directory.CreateDirectory(Path.GetDirectoryName target) |> ignore
+            File.Copy(file, target, true)
 
     let tempPackage value =
         let source = $"module Main; export func Main(): i32 {{ return {value}; }}"
@@ -362,16 +371,10 @@ module internal Helpers =
         let memory = Path.Combine(root, "Std.Memory")
         let includeMemory = source.Contains("BoundsError")
         Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
-        Directory.CreateDirectory(Path.Combine(kernel, "src")) |> ignore
-
-        let packages = stdPackageSources.Value
-        File.WriteAllText(Path.Combine(kernel, "buk.toml"), packages.KernelToml)
-        File.WriteAllText(Path.Combine(kernel, "src", "kernel.buk"), packages.KernelSource)
+        copyStdPackage "Std.Kernel" kernel
 
         if includeMemory then
-            Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
-            File.WriteAllText(Path.Combine(memory, "buk.toml"), packages.MemoryToml)
-            File.WriteAllText(Path.Combine(memory, "src", "memory.buk"), packages.MemorySource)
+            copyStdPackage "Std.Memory" memory
 
         let declarations =
             [ @"\s*union\s+Option\[T\]\s*\{\s*None\s*,\s*Some\(T\)\s*\}"

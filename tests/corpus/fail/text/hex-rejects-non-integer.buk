@@ -6,7 +6,7 @@
 // such conversion.
 module Main;
 
-import Std.Kernel.{Binary, Hex};
+import Std.Kernel.Format.{Binary, Hex};
 
 export func Main(): i32
 {

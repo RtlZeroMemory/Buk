@@ -9,7 +9,7 @@
 // order, WriteLine appends exactly one newline, and ErrorOutput text never reaches stdout.
 module Main;
 
-import Std.Kernel.{TextWriter, WriteRune};
+import Std.Kernel.Format.{TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, ErrorOutput, Output};
 
 func Emit[W](change writer: W, text: StringView) fails W.Error requires W: TextWriter

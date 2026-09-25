@@ -21,9 +21,13 @@ open Xunit
 [<Trait("Slice", "semantics")>]
 type SemanticClosureTests() =
 
-    let kernelSource () =
-        Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "src", "kernel.buk")
-        |> File.ReadAllText
+    // The merged tree of every Std.Kernel member module, as the package loader sees it.
+    let kernelTree () =
+        let manifest =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "buk.toml")
+
+        (Loader.load manifest Helpers.target "release" "test" |> Helpers.get).Sources
+        |> Parser.parsePackage
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``interface boundary keywords remain lossless typed syntax``() =
@@ -83,13 +87,11 @@ type SemanticClosureTests() =
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``canonical Std Kernel source binds and runs through an executable package``() =
-        let source = kernelSource ()
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
         let module' =
-            source
-            |> Helpers.parse
+            kernelTree ()
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 None
@@ -98,7 +100,33 @@ type SemanticClosureTests() =
                 context
             |> Helpers.get
 
-        Assert.Equal("Std.Kernel", module'.Name)
+        // Kernel is split by concern (SB5, SB14): the canonical declarations stay in the root
+        // module, the scalar families are the generated Std.Kernel.Scalars.
+        let moduleOf (declarations: Map<'Id, string>) id = Map.find id declarations
+
+        Assert.Equal<string list>(
+            [ "Std.Kernel"
+              "Std.Kernel.Format"
+              "Std.Kernel.Functions"
+              "Std.Kernel.Scalars"
+              "Std.Kernel.Text" ],
+            (module'.Modules.Types
+             |> Map.values
+             |> Seq.append (Map.values module'.Modules.Functions))
+            |> Seq.append (Map.values module'.Modules.Conformances)
+            |> Seq.distinct
+            |> Seq.sort
+            |> Seq.toList
+        )
+
+        for interface' in module'.Interfaces do
+            let expected =
+                if interface'.Name = "TextWriter" || interface'.Name = "DisplayFormat" then
+                    "Std.Kernel.Format"
+                else
+                    "Std.Kernel"
+
+            Assert.Equal(expected, moduleOf module'.Modules.Interfaces interface'.InterfaceId)
 
         let actualTypes =
             (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))
@@ -147,13 +175,15 @@ type SemanticClosureTests() =
         let from =
             module'.Interfaces |> List.find (fun interface' -> interface'.Name = "From")
 
-        // 62 checked integer pairs plus Rune.TryFrom(u32).
-        Assert.Equal(
-            63,
+        // 62 checked integer pairs, generated into Std.Kernel.Scalars, plus Rune.TryFrom(u32)
+        // in Std.Kernel.Text.
+        let tryFromModules =
             module'.Conformances
             |> List.filter (fun conformance -> conformance.InterfaceId = tryFrom.InterfaceId)
-            |> List.length
-        )
+            |> List.countBy (fun conformance -> moduleOf module'.Modules.Conformances conformance.ConformanceId)
+            |> List.sort
+
+        Assert.Equal<(string * int) list>([ "Std.Kernel.Scalars", 62; "Std.Kernel.Text", 1 ], tryFromModules)
 
         let ordinary =
             [ builtins.I8
@@ -240,7 +270,7 @@ type SemanticClosureTests() =
         Assert.Empty(RelationDescriptor.relations iterator.Methods.Head.Relations)
 
         let executableSource =
-            "module Main; import Std.Kernel.{Max, Min}; export func Main(): i32 { return Min(41, 42) + Max(1, 0); }"
+            "module Main; import Std.Kernel.Functions.{Max, Min}; export func Main(): i32 { return Min(41, 42) + Max(1, 0); }"
 
         let root = Helpers.tempKernelSourcePackage executableSource
 

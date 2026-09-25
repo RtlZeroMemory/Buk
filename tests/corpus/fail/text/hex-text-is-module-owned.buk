@@ -5,7 +5,7 @@
 // construct one from its representation.
 module Main;
 
-import Std.Kernel.{HexText};
+import Std.Kernel.Format.{HexText};
 
 export func Main(): i32
 {

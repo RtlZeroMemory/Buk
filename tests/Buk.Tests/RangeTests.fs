@@ -1606,7 +1606,10 @@ export func Main(in storage: Allocator): i32 {
 
         File.Delete librarySource
         File.Delete(Path.Combine(root, "src", "main.buk"))
-        File.Delete(Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
         Assert.False(File.Exists librarySource)
 
         let compiled =

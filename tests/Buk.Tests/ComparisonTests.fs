@@ -305,9 +305,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         for path in
-            [ modelSource
-              Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
-              Path.Combine(app, "src", "main.buk") ] do
+            [ modelSource; Path.Combine(app, "src", "main.buk") ]
+            @ Helpers.packageSourceFiles (Path.Combine(root, "Std.Kernel")) do
             File.Delete path
             Assert.False(File.Exists path)
 

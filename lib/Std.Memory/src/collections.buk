@@ -1,0 +1,70 @@
+// Collections implemented in Std.
+module Std.Memory.Collections;
+
+import Std.Kernel.{Option, Rejected};
+import Std.Kernel.Text.{TextEquals};
+import Std.Memory.Text.{String};
+
+@move_only export struct StringMapEntry[V]
+{
+    Key: String;
+    Value: V;
+}
+
+export union StringMapAddError
+{
+    DuplicateKey,
+    Allocation(AllocError),
+}
+
+@move_only export opaque StringMap[V]: List[StringMapEntry[V]]
+{
+    export func Create(capacity: usize, in storage: Allocator): StringMap[V] fails AllocError
+    {
+        return StringMap[V] { Value: List[StringMapEntry[V]].Create(capacity) };
+    }
+
+    export func Count(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func Get(self, key: StringView): Option[View[V]]
+    {
+        for entry in self.Value
+        {
+            if TextEquals(entry.Key.AsView(), key)
+            {
+                return Option[View[V]].Some(entry.Value);
+            }
+        }
+        return Option[View[V]].None;
+    }
+
+    export func Reserve(change self, additional: usize) fails AllocError
+    {
+        self.Value.Reserve(additional);
+    }
+
+    export func Add(change self, take key: String, take value: V)
+        fails Rejected[StringMapEntry[V], StringMapAddError]
+    {
+        if self.Get(key.AsView()) is .Some(_)
+        {
+            fail Rejected[StringMapEntry[V], StringMapAddError]
+            {
+                Value: StringMapEntry[V] { Key: take key, Value: take value },
+                Error: StringMapAddError.DuplicateKey,
+            };
+        }
+        self.Value.Reserve(1) catch
+        {
+            error => fail Rejected[StringMapEntry[V], StringMapAddError]
+            {
+                Value: StringMapEntry[V] { Key: take key, Value: take value },
+                Error: StringMapAddError.Allocation(error),
+            },
+        };
+        self.Value.AddReserved(StringMapEntry[V] { Key: take key, Value: take value });
+    }
+}

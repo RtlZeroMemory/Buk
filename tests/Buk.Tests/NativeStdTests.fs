@@ -388,17 +388,8 @@ export func Main(in storage: Allocator): i32
         let root =
             Path.Combine(Path.GetTempPath(), "buk-std-core-" + Guid.NewGuid().ToString("N"))
 
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-
-        for package, source in
-            [ "Std.Kernel", "kernel.buk"
-              "Std.Memory", "memory.buk"
-              "Std.Json", "json.buk"
-              "Std.Testing", "testing.buk" ] do
-            let target = Path.Combine(root, "lib", package)
-            Directory.CreateDirectory(Path.Combine(target, "src")) |> ignore
-            File.Copy(Path.Combine(repository, "lib", package, "buk.toml"), Path.Combine(target, "buk.toml"))
-            File.Copy(Path.Combine(repository, "lib", package, "src", source), Path.Combine(target, "src", source))
+        for package in [ "Std.Kernel"; "Std.Memory"; "Std.Json"; "Std.Testing" ] do
+            Helpers.copyStdPackage package (Path.Combine(root, "lib", package))
 
         let buildTool (name: string) (dependency: string) (source: string) =
             let tool = Path.Combine(root, name)
@@ -434,7 +425,7 @@ export func Main(in storage: Allocator): i32
             buildTool
                 "memory-tool"
                 "Std.Memory"
-                "module Main; import Std.Memory.{ByteBuilder, OwnedBytes, String, StringBuilder, StringMap}; struct Cell { Value: i32; } func Ignore() { return; } func Mark(change value: bool) { value = true; return; } func Run(in storage: Allocator): i32 fails AllocError { var bytes = List[u8].Create(1); bytes.AddReserved(42); var byteBuilder = ByteBuilder.Create(1); byteBuilder.AppendByte(42); let ownedBytes = byteBuilder.Build(); var text = StringBuilder.Create(0); text.Append(\"Buk\"); let builtText = text.Build(); var map = StringMap[Cell].Create(0); let key = String.ToOwned(\"answer\"); map.Add(take key, Cell { Value: 42 }) catch { _ => Ignore(), }; var duplicate = false; let duplicateKey = String.ToOwned(\"answer\"); map.Add(take duplicateKey, Cell { Value: 0 }) catch { _ => Mark(change duplicate), }; let found = map.Get(\"answer\"); if duplicate { if bytes.Count() == 1 { if ownedBytes.Count() == 1 { if builtText.ByteLength() == 3 { if map.Count() == 1 { return match found { .None => 0, .Some(item) => item.Value, }; } } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Memory.Collections.{StringMap}; import Std.Memory.Text.{ByteBuilder, OwnedBytes, String, StringBuilder}; struct Cell { Value: i32; } func Ignore() { return; } func Mark(change value: bool) { value = true; return; } func Run(in storage: Allocator): i32 fails AllocError { var bytes = List[u8].Create(1); bytes.AddReserved(42); var byteBuilder = ByteBuilder.Create(1); byteBuilder.AppendByte(42); let ownedBytes = byteBuilder.Build(); var text = StringBuilder.Create(0); text.Append(\"Buk\"); let builtText = text.Build(); var map = StringMap[Cell].Create(0); let key = String.ToOwned(\"answer\"); map.Add(take key, Cell { Value: 42 }) catch { _ => Ignore(), }; var duplicate = false; let duplicateKey = String.ToOwned(\"answer\"); map.Add(take duplicateKey, Cell { Value: 0 }) catch { _ => Mark(change duplicate), }; let found = map.Get(\"answer\"); if duplicate { if bytes.Count() == 1 { if ownedBytes.Count() == 1 { if builtText.ByteLength() == 3 { if map.Count() == 1 { return match found { .None => 0, .Some(item) => item.Value, }; } } } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         Assert.Equal(42, Helpers.run json.ExecutablePath)
         Assert.Equal(42, Helpers.run testing.ExecutablePath)
@@ -451,18 +442,11 @@ export func Main(in storage: Allocator): i32
         for directory in [ kernel; tool ] do
             Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
 
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
-            Path.Combine(kernel, "src", "kernel.buk")
-        )
-
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+        Helpers.copyStdPackage "Std.Kernel" kernel
 
         File.WriteAllText(
             Path.Combine(tool, "src", "main.buk"),
-            """module Main; import Std.Kernel.{CapacityError, Min, Option, Rejected, TextContains, TextEquals, TextStartsWith}; struct Cell { Value: i32; } @move_only struct Token { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Ignore() { return; } func Recover(take failure: Rejected[Token,CapacityError], change value: i32) { value = failure.Value.Value; return; } func Bounded(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; var tokens = SmallList[Token, 1].Create(); tokens.Add(Token { Value: 7 }) catch { _ => Ignore(), }; var rejected = 0; tokens.Add(Token { Value: 23 }) catch { failure => Recover(take failure, change rejected), }; if rejected != 23 { return 0; } if tokens.Count() != 1 { return 0; } let original = match tokens.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if original != 7 { return 0; } return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => Ignore(), }; values.Add(Cell { Value: 22 }) catch { _ => Ignore(), }; let second = values.GetChecked(1); return match second { .None => 0, .Some(value) => value.Value + 20, }; } export func Main(in storage: Allocator): i32 { let value = Run() catch { _ => 0, }; if TextEquals("Buk", "Buk") { if TextStartsWith("Buk alpha", "Buk") { if TextContains("useful core alpha", "core") { return Min(value, Bounded()); } } } return 0; }"""
+            """module Main; import Std.Kernel.{CapacityError, Option, Rejected}; import Std.Kernel.Functions.{Min}; import Std.Kernel.Text.{TextContains, TextEquals, TextStartsWith}; struct Cell { Value: i32; } @move_only struct Token { Value: i32; } func Shape(item: Option[View[Cell]]): i32 { return 0; } func Ignore() { return; } func Recover(take failure: Rejected[Token,CapacityError], change value: i32) { value = failure.Value.Value; return; } func Bounded(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; var tokens = SmallList[Token, 1].Create(); tokens.Add(Token { Value: 7 }) catch { _ => Ignore(), }; var rejected = 0; tokens.Add(Token { Value: 23 }) catch { failure => Recover(take failure, change rejected), }; if rejected != 23 { return 0; } if tokens.Count() != 1 { return 0; } let original = match tokens.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if original != 7 { return 0; } return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => Ignore(), }; values.Add(Cell { Value: 22 }) catch { _ => Ignore(), }; let second = values.GetChecked(1); return match second { .None => 0, .Some(value) => value.Value + 20, }; } export func Main(in storage: Allocator): i32 { let value = Run() catch { _ => 0, }; if TextEquals("Buk", "Buk") { if TextStartsWith("Buk alpha", "Buk") { if TextContains("useful core alpha", "core") { return Min(value, Bounded()); } } } return 0; }"""
         )
 
         File.WriteAllText(

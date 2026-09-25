@@ -438,15 +438,9 @@ type NumericPolicyTests() =
     [<Fact>]
     member _.``numeric policy qualifies canonical usize range Start zero end to end``() =
         let root = temporaryInventory ()
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let packageRoot = Path.Combine(root, "Std.Kernel")
-        let sourceRoot = Path.Combine(packageRoot, "src")
-        Directory.CreateDirectory sourceRoot |> ignore
-
         let manifest = Path.Combine(packageRoot, "buk.toml")
-        let source = Path.Combine(sourceRoot, "kernel.buk")
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), manifest)
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"), source)
+        Helpers.copyStdPackage "Std.Kernel" packageRoot
 
         for target in Target.admittedTargets do
             Service.grantResolvedAuthorityForTarget target.Triple manifest [ "Buk.Std.Kernel" ]

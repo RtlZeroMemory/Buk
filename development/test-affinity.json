@@ -36,6 +36,7 @@
     { "pattern": "^tests/Buk\\.Tests/ImportAdmissionTests\\.fs$", "filters": ["Slice=projection", "Category=Projection"] },
     { "pattern": "^tests/Buk\\.Tests/QueryTests\\.fs$", "filters": ["Slice=query"] },
     { "pattern": "^tests/Buk\\.Tests/CompilerCliTests\\.fs$", "filters": ["Slice=cli"] },
+    { "pattern": "^(tests/Buk\\.Tests/ScalarsGeneratorTests\\.fs|tools/generate-scalars\\.ps1)$", "filters": ["Slice=architecture"] },
     { "pattern": "^tests/Buk\\.Tests/StructuralFingerprintTests\\.fs$", "filters": ["Slice=fingerprint"] },
     { "pattern": "^tests/Buk\\.Tests/LibraryCompilationMemoTests\\.fs$", "filters": ["Category=Query", "Category=Projection"] },
     { "pattern": "^tests/(Buk\\.Tests/CorpusTests\\.fs$|corpus/)", "filters": ["Category=Corpus"] },

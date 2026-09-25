@@ -1,11 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM187 @ 8:25
+// expect-error: SEM187 @ 8:20
 // An imported name that another module of the package declares conflicts; the diagnostic sits
 // on the import and names the conflicting declaration.
 module Main;
 
-import Std.Kernel.{Max, Ordering};
+import Std.Kernel.{Ordering};
+import Std.Kernel.Functions.{Max};
 
 export func Main(): i32
 {

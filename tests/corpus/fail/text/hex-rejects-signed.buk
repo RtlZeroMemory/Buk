@@ -5,7 +5,7 @@
 // the meaning (for example Truncate for the bit pattern) before formatting.
 module Main;
 
-import Std.Kernel.{Hex};
+import Std.Kernel.Format.{Hex};
 
 export func Main(): i32
 {

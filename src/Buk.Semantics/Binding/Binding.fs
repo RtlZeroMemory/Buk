@@ -1422,8 +1422,11 @@ module Binding =
                                             (AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType)
                                     )
 
-                                if authorized && moduleName = "Std.Kernel" then
-                                    let canonicalKey = Ffi.trustedFunctionKey rawFfiPackage moduleName "GetDisjointMut"
+                                // The canonical function is keyed by its own declaring module (MD1),
+                                // never by the package's primary module.
+                                if authorized then
+                                    let canonicalKey =
+                                        Ffi.trustedFunctionKey rawFfiPackage "Std.Kernel" "GetDisjointMut"
 
                                     let canonicalSourceIds =
                                         functionDeclarations

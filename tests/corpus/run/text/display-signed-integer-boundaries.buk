@@ -12,7 +12,7 @@
 // minimum needs no wider magnitude. Digit-count edges (9, 10, -10, 100) have no padding.
 module Main;
 
-import Std.Kernel.{DisplayFormat, TextWriter, WriteRune};
+import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{ConsoleError, Output};
 
 func Row[T](change output: Output, minimum: T, maximum: T, zero: T, minusOne: T) fails ConsoleError

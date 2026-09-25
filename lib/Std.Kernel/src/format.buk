@@ -1,0 +1,301 @@
+// Text output: the TextWriter sink, DisplayFormat and the canonical machine text
+// of the scalars, built by non-generic cores into caller-owned stack buffers.
+module Std.Kernel.Format;
+
+import Std.Kernel.{From};
+
+// Text sinks receive valid UTF-8 and report failure through their own error.
+// Formatting writes directly to the sink; it never allocates or buffers.
+export interface TextWriter
+{
+    type Error;
+    func Write(change self, text: StringView) fails Self.Error;
+}
+
+// Display writes the value's canonical machine text straight to the writer:
+// deterministic and locale-free. Only the writer's own error escapes.
+export interface DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter;
+}
+
+// UTF-8 encodes one scalar value in 1 to 4 bytes: a lead byte marks the
+// sequence length and each continuation byte carries 6 payload bits.
+const Utf8MaximumSequenceBytes: usize = 4;
+const Utf8ThreeByteSequence: usize = 3;
+const Utf8FourthByteIndex: usize = 3;
+const Utf8OneByteLimit: u32 = 0x80;
+const Utf8TwoByteLimit: u32 = 0x800;
+const Utf8ThreeByteLimit: u32 = 0x10000;
+const Utf8TwoByteLead: u32 = 0xC0;
+const Utf8ThreeByteLead: u32 = 0xE0;
+const Utf8FourByteLead: u32 = 0xF0;
+const Utf8ContinuationMarker: u32 = 0x80;
+const Utf8ContinuationPayloadMask: u32 = 0x3F;
+const Utf8ContinuationPayloadBits: u32 = 6;
+const Utf8ThirdPayloadShift: u32 = 12;
+const Utf8FourthPayloadShift: u32 = 18;
+
+// Integer text is built right to left in a fixed stack buffer. The longest
+// text is the 64 binary digits of u64.MAX; decimal needs at most 20 bytes
+// (u64.MAX, or a sign and 19 digits for i64.MIN).
+const IntegerTextCapacity: usize = 64;
+// Base ten at the three widths its arithmetic uses. The constant evaluator
+// admits no From conversion, so each width names its own literal.
+const DecimalDigitCount: u8 = 10;
+const DecimalRadix: u64 = 10;
+const SignedDecimalRadix: i64 = 10;
+const HexadecimalRadix: u64 = 16;
+const BinaryRadix: u64 = 2;
+const MinusSign: u8 = b'-';
+const FirstDecimalDigit: u8 = b'0';
+const FirstLetterDigit: u8 = b'a';
+
+// Formatting is non-generic: each builder writes a value's text into the
+// caller's fixed stack buffer and returns the view of the bytes it wrote. The
+// generic Display members and WriteRune are thin shells that hand that view to
+// the writer in one Write.
+func TrustedText(bytes: Span[u8]): StringView
+{
+    unsafe "the builders below write only ASCII digits and sign or one complete UTF-8 sequence"
+    {
+        return StringView.FromTrustedUtf8(bytes);
+    }
+}
+
+func Utf8ContinuationByte(bits: u32): u8
+{
+    return u8.Truncate(Utf8ContinuationMarker | (bits & Utf8ContinuationPayloadMask));
+}
+
+func RuneText(rune: Rune, change buffer: [u8; Utf8MaximumSequenceBytes]): StringView
+{
+    let scalar = u32.From(rune);
+    var count: usize = 1;
+    if scalar < Utf8OneByteLimit
+    {
+        buffer[0] = u8.Truncate(scalar);
+    }
+    else if scalar < Utf8TwoByteLimit
+    {
+        buffer[0] = u8.Truncate(Utf8TwoByteLead | (scalar >> Utf8ContinuationPayloadBits));
+        buffer[1] = Utf8ContinuationByte(scalar);
+        count = 2;
+    }
+    else if scalar < Utf8ThreeByteLimit
+    {
+        buffer[0] = u8.Truncate(Utf8ThreeByteLead | (scalar >> Utf8ThirdPayloadShift));
+        buffer[1] = Utf8ContinuationByte(scalar >> Utf8ContinuationPayloadBits);
+        buffer[2] = Utf8ContinuationByte(scalar);
+        count = Utf8ThreeByteSequence;
+    }
+    else
+    {
+        buffer[0] = u8.Truncate(Utf8FourByteLead | (scalar >> Utf8FourthPayloadShift));
+        buffer[1] = Utf8ContinuationByte(scalar >> Utf8ThirdPayloadShift);
+        buffer[2] = Utf8ContinuationByte(scalar >> Utf8ContinuationPayloadBits);
+        buffer[Utf8FourthByteIndex] = Utf8ContinuationByte(scalar);
+        count = Utf8MaximumSequenceBytes;
+    }
+    return TrustedText(buffer.AsSpan()[..count]);
+}
+
+func DigitByte(digit: u8): u8
+{
+    if digit < DecimalDigitCount { return FirstDecimalDigit + digit; }
+    return FirstLetterDigit + (digit - DecimalDigitCount);
+}
+
+func UnsignedText(value: u64, radix: u64, change buffer: [u8; IntegerTextCapacity]): StringView
+{
+    var start = IntegerTextCapacity;
+    var remaining = value;
+    loop
+    {
+        start = start - 1;
+        buffer[start] = DigitByte(u8.Truncate(remaining % radix));
+        remaining = remaining / radix;
+        if remaining == 0 { break; }
+    }
+    return TrustedText(buffer.AsSpan()[start..]);
+}
+
+// Negative values keep negative remainders, so i64.MIN needs no wider magnitude.
+func SignedText(value: i64, change buffer: [u8; IntegerTextCapacity]): StringView
+{
+    var start = IntegerTextCapacity;
+    var remaining = value;
+    loop
+    {
+        start = start - 1;
+        var digit = remaining % SignedDecimalRadix;
+        if digit < 0 { digit = -digit; }
+        buffer[start] = DigitByte(u8.Truncate(digit));
+        remaining = remaining / SignedDecimalRadix;
+        if remaining == 0 { break; }
+    }
+    if value < 0
+    {
+        start = start - 1;
+        buffer[start] = MinusSign;
+    }
+    return TrustedText(buffer.AsSpan()[start..]);
+}
+
+// Writes one Unicode scalar value as its UTF-8 sequence in a single sink write.
+export func WriteRune[W](change writer: W, rune: Rune) fails W.Error
+    requires W: TextWriter
+{
+    var buffer: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
+    W.Write(change writer, RuneText(rune, change buffer));
+}
+
+conform bool to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        if self { W.Write(change writer, "true"); } else { W.Write(change writer, "false"); }
+    }
+}
+
+conform StringView to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        W.Write(change writer, self);
+    }
+}
+
+conform Rune to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
+        W.Write(change writer, RuneText(self, change buffer));
+    }
+}
+
+conform i8 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, SignedText(i64.From(self), change buffer));
+    }
+}
+
+conform i16 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, SignedText(i64.From(self), change buffer));
+    }
+}
+
+conform i32 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, SignedText(i64.From(self), change buffer));
+    }
+}
+
+conform i64 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, SignedText(self, change buffer));
+    }
+}
+
+conform isize to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, SignedText(i64.From(self), change buffer));
+    }
+}
+
+conform u8 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+    }
+}
+
+conform u16 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+    }
+}
+
+conform u32 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+    }
+}
+
+conform u64 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(self, DecimalRadix, change buffer));
+    }
+}
+
+conform usize to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(u64.From(self), DecimalRadix, change buffer));
+    }
+}
+
+// Radix presentations of unsigned integers: lowercase digits with no prefix,
+// padding or sign, and "0" for zero. Signed values choose their meaning
+// explicitly first (for example `u32.Truncate(value)` for the bit pattern).
+// The digits' u64 source stays module-owned: only Hex and Binary construct them.
+export opaque HexText: u64;
+export opaque BinaryText: u64;
+
+export func Hex[T](take value: T): HexText requires u64: From[T]
+{
+    return HexText { Value: u64.From(take value) };
+}
+
+export func Binary[T](take value: T): BinaryText requires u64: From[T]
+{
+    return BinaryText { Value: u64.From(take value) };
+}
+
+conform HexText to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(self.Value, HexadecimalRadix, change buffer));
+    }
+}
+
+conform BinaryText to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        W.Write(change writer, UnsignedText(self.Value, BinaryRadix, change buffer));
+    }
+}

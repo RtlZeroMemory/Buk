@@ -1,0 +1,156 @@
+// Owned text and bytes: String and OwnedBytes with their builders.
+module Std.Memory.Text;
+
+import Std.Kernel.Format.{TextWriter};
+import Std.Kernel.Text.{TextContains, TextStartsWith};
+
+func TrustedUtf8View(bytes: Span[u8]): StringView
+{
+    unsafe "the caller only supplies storage assembled from valid UTF-8 text"
+    {
+        return StringView.FromTrustedUtf8(bytes);
+    }
+}
+
+func AppendText(change bytes: List[u8], text: StringView) fails AllocError
+{
+    bytes.Reserve(text.ByteLength());
+    for value in text.AsBytes()
+    {
+        bytes.AddReserved(value);
+    }
+}
+
+func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocError
+{
+    destination.Reserve(source.Count());
+    for value in source
+    {
+        destination.AddReserved(value);
+    }
+}
+
+@move_only export opaque String: List[u8]
+{
+    export func ToOwned(value: StringView, in storage: Allocator): String fails AllocError
+    {
+        var bytes = List[u8].Create(value.ByteLength());
+        AppendText(change bytes, value);
+        return String { Value: take bytes };
+    }
+
+    export func ByteLength(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsView(self): StringView
+    {
+        return TrustedUtf8View(self.Value.AsSpan());
+    }
+
+    export func AsBytes(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+
+    export func Clone(self, in storage: Allocator): String fails AllocError
+    {
+        return String.ToOwned(self.AsView());
+    }
+
+    export func StartsWith(self, prefix: StringView): bool
+    {
+        return TextStartsWith(self.AsView(), prefix);
+    }
+
+    export func Contains(self, needle: StringView): bool
+    {
+        return TextContains(self.AsView(), needle);
+    }
+}
+
+@move_only export opaque StringBuilder: List[u8]
+{
+    export func Create(capacity: usize, in storage: Allocator): StringBuilder fails AllocError
+    {
+        return StringBuilder { Value: List[u8].Create(capacity) };
+    }
+
+    export func ByteLength(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsView(self): StringView
+    {
+        return TrustedUtf8View(self.Value.AsSpan());
+    }
+
+    export func Append(change self, text: StringView) fails AllocError
+    {
+        AppendText(change self.Value, text);
+    }
+
+    export func Build(take self): String
+    {
+        return String { Value: take self.Value };
+    }
+}
+
+// Builder growth uses the storage captured at Create; allocation failure is the sink error.
+conform StringBuilder to TextWriter
+{
+    type Error = AllocError;
+    func Write(change self, text: StringView) fails AllocError
+    {
+        self.Append(text);
+    }
+}
+
+@move_only export opaque OwnedBytes: List[u8]
+{
+    export func Count(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsSpan(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+}
+
+@move_only export opaque ByteBuilder: List[u8]
+{
+    export func Create(capacity: usize, in storage: Allocator): ByteBuilder fails AllocError
+    {
+        return ByteBuilder { Value: List[u8].Create(capacity) };
+    }
+
+    export func AsSpan(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+
+    export func AppendByte(change self, byte: u8) fails AllocError
+    {
+        self.Value.Reserve(1);
+        self.Value.AddReserved(byte);
+    }
+
+    export func AppendText(change self, text: StringView) fails AllocError
+    {
+        AppendText(change self.Value, text);
+    }
+
+    export func Append(change self, bytes: Span[u8]) fails AllocError
+    {
+        AppendBytes(change self.Value, bytes);
+    }
+
+    export func Build(take self): OwnedBytes
+    {
+        return OwnedBytes { Value: take self.Value };
+    }
+}
