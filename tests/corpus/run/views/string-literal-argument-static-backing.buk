@@ -1,4 +1,5 @@
 // corpus: run
+// deps: Std.Kernel
 // expect-exit: 42
 // A string literal's bytes are static: a view a call returns from a literal
 // argument, directly or through a callable value, outlives the call.
