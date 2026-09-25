@@ -1848,7 +1848,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Generic; func Private[T](value: T): T { return value; } export func Map[T](value: T): T { return Private[T](value); }")
+                    "module Model.Generic; func Private[T](value: T): T requires T: Copy { return value; } export func Map[T](value: T): T requires T: Copy { return Private[T](value); }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -1898,15 +1898,15 @@ type ProjectionFormatTests() =
             [ 0..depth ]
             |> List.map (fun index ->
                 if index = depth then
-                    $"func Private{index}[T](value: T): T {{ return value; }}"
+                    $"func Private{index}[T](value: T): T requires T: Copy {{ return value; }}"
                 else
-                    $"func Private{index}[T](value: T): T {{ return Private{index + 1}[T](value); }}")
+                    $"func Private{index}[T](value: T): T requires T: Copy {{ return Private{index + 1}[T](value); }}")
             |> String.concat " "
 
         let context = SemanticContext.create ()
 
         let bound =
-            $"module Model.Generic; {helpers} export func Map[T](value: T): T {{ return Private0[T](value); }}"
+            $"module Model.Generic; {helpers} export func Map[T](value: T): T requires T: Copy {{ return Private0[T](value); }}"
             |> Encoding.UTF8.GetBytes
             |> Text.admit (SourceFileId.create 907)
             |> ProjectionFixture.get

@@ -6724,6 +6724,7 @@ module internal BodyBinding =
                                     synchronize (fun () ->
                                         DeclarationCompletion.hasNominalConformance
                                             declarationState
+                                            bindInitializer
                                             header.Constraints
                                             subjectType
                                             reference.InterfaceId

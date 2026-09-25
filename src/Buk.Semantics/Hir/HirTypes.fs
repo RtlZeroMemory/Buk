@@ -2858,7 +2858,9 @@ module internal HirTypes =
             |> Set.ofList
 
         let copyBoundTypes =
-            (program.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+            (program.FunctionTemplates
+             |> List.collect _.Constraints
+             |> GenericBounds.copyBoundSubjects)
             + (program.Conformances
                |> List.collect _.Constraints
                |> List.filter (fun constraint' ->

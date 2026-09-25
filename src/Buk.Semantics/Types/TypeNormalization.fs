@@ -77,7 +77,10 @@ module TypeNormalization =
               mutable Reconstruction: Reconstruction option
               mutable AssociatedReady: bool
               mutable FromInterfaceId: InterfaceId option
-              mutable NeverType: TypeId option }
+              mutable NeverType: TypeId option
+              // The structural Copy predicate (decision GC4), supplied by the binder that owns
+              // type definitions; without it a Copy row holds only where a bound proves it.
+              mutable CopyProof: (SemanticConstraint list -> TypeId -> bool) option }
 
     let create catalog =
         { Catalog = catalog
@@ -92,7 +95,8 @@ module TypeNormalization =
           Reconstruction = None
           AssociatedReady = false
           FromInterfaceId = None
-          NeverType = None }
+          NeverType = None
+          CopyProof = None }
 
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
@@ -273,6 +277,8 @@ module TypeNormalization =
         state.FromInterfaceId <- Some interfaceId
 
     let registerNeverType state typeId = state.NeverType <- Some typeId
+
+    let registerCopyProof state proof = state.CopyProof <- Some proof
 
     let neverType state = state.NeverType
 
@@ -1150,7 +1156,16 @@ module TypeNormalization =
                     subject = source || neverType = Some source
                 | _ -> false
 
+            let predicateHolds =
+                match requirement with
+                | subject, interfaceId, [] when BuiltinPredicateIdentity.isPredicate interfaceId ->
+                    GenericBounds.provesCopy expanded subject
+                    || (run.State.CopyProof
+                        |> Option.exists (fun proof -> proof availableConstraints subject))
+                | _ -> false
+
             fromHolds
+            || predicateHolds
             || (expanded
                 |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement))
 

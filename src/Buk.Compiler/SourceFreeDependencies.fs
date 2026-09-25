@@ -170,9 +170,9 @@ module internal SourceFreeDependencies =
         // Builtin type keys and the structural predicate keys are compiler-owned: no projected
         // declaration may claim one.
         let builtinKeys =
-            (BuiltinTypeIdentity.all
-             |> List.map (fst >> BuiltinTypeIdentity.stableKey))
-            @ (BuiltinPredicateIdentity.all |> List.map (fst >> BuiltinPredicateIdentity.stableKey))
+            (BuiltinTypeIdentity.all |> List.map (fst >> BuiltinTypeIdentity.stableKey))
+            @ (BuiltinPredicateIdentity.all
+               |> List.map (fst >> BuiltinPredicateIdentity.stableKey))
             |> List.choose (StableKey.create >> Result.toOption)
 
         let descriptors =
@@ -868,7 +868,10 @@ module internal SourceFreeDependencies =
             conformances
             |> List.collect (fun conformance ->
                 [ conformance.InterfaceKey ]
-                @ (conformance.Constraints |> List.map _.InterfaceKey)
+                // A structural predicate prerequisite names a compiler-owned identity, no declaration.
+                @ (conformance.Constraints
+                   |> List.map _.InterfaceKey
+                   |> List.filter (StableKey.value >> BuiltinPredicateIdentity.isPredicateKey >> not))
                 @ (conformance.MemberBindings
                    |> List.map (fun { Target = target } ->
                        Map.tryFind target inheritedTemplates

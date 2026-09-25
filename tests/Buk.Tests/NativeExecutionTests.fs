@@ -945,7 +945,7 @@ export func Main(): i32 {{
 
         File.WriteAllText(
             librarySource,
-            "module Shapes; export struct Pair[A,B] { Left: A; Right: B; } export union Choice[T] { None, Some(T) } export struct Crate[T] { Value: T; export func Create(value: T): Crate[T] { return Crate[T] { Value: value }; } export func IsReady(value: T): bool { return true; } }"
+            "module Shapes; export struct Pair[A,B] { Left: A; Right: B; } export union Choice[T] { None, Some(T) } export struct Crate[T] { Value: T; export func Create(value: T): Crate[T] requires T: Copy { return Crate[T] { Value: value }; } export func IsReady(value: T): bool { return true; } }"
         )
 
         File.WriteAllText(

@@ -752,7 +752,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Identity[i32](42); }"
         )
 
         let repairLimits =
@@ -1038,7 +1038,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``single file repair rechecks equivalence and rejects stale conflicting or changed intent``() =
         let source =
-            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -1086,7 +1086,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``document repair commits once and preserves intervening edits``() =
         let source =
-            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")

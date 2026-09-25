@@ -619,7 +619,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``erased dispatch metadata and pack origin are authenticated``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } struct A[T] { Value: T; } struct B[U] { Value: U; } conform File to Reader; func ReadDynamic(reader: erased Reader): i32 { return reader.Read(); } func Identity[T](value: T): T { return value; } func Other[U](value: U): U { return value; } export func Main(): i32 { let unused = A[i32] { Value: 0 }; let file = File { Value: 42 }; return ReadDynamic(file); }"
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } struct A[T] { Value: T; } struct B[U] { Value: U; } conform File to Reader; func ReadDynamic(reader: erased Reader): i32 { return reader.Read(); } func Identity[T](value: T): T requires T: Copy { return value; } func Other[U](value: U): U requires U: Copy { return value; } export func Main(): i32 { let unused = A[i32] { Value: 0 }; let file = File { Value: 42 }; return ReadDynamic(file); }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context

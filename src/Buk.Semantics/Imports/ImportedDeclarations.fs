@@ -38,6 +38,16 @@ module ImportedDeclarations =
             Error $"BKI229 authenticated generic definition is unavailable: {StableKey.value definition.DefinitionKey}"
         )
 
+    // The interface a projected constraint row names: a compiler-reserved builtin bound (the
+    // Allocator protocol or a structural predicate, decision GC4) or a rehydrated interface.
+    let private constraintInterface (catalog: ImportedCatalog) (key: StableKey) =
+        match BuiltinBoundIdentity.tryInterface (StableKey.value key) with
+        | Some builtin -> Some builtin
+        | None ->
+            match Map.tryFind key catalog.LocalDeclarations with
+            | Some(RehydratedInterface interfaceId) -> Some interfaceId
+            | _ -> None
+
     let prepare
         (catalog: ImportedCatalog)
         (compilation: ImportedContractSet)
@@ -146,21 +156,11 @@ module ImportedDeclarations =
                 match contract.Shape, Map.tryFind contract.DeclarationKey catalog.LocalDeclarations with
                 | InterfaceDeclaration interface', Some(RehydratedInterface interfaceId) ->
                     let constraintFor (constraint': ConstraintContract) : SemanticConstraint option =
-                        let builtinBound =
-                            BuiltinBoundIdentity.tryInterface (StableKey.value constraint'.InterfaceKey)
-
-                        match builtinBound, Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations with
-                        | Some builtinId, _ ->
-                            Some
-                                { Subject = resolveType constraint'.SubjectTypeKey
-                                  InterfaceId = builtinId
-                                  Arguments = [] }
-                        | None, Some(RehydratedInterface requiredId) ->
-                            Some
-                                { Subject = resolveType constraint'.SubjectTypeKey
-                                  InterfaceId = requiredId
-                                  Arguments = constraint'.ArgumentTypeKeys |> List.map resolveType }
-                        | _ -> None
+                        constraintInterface catalog constraint'.InterfaceKey
+                        |> Option.map (fun requiredId ->
+                            { Subject = resolveType constraint'.SubjectTypeKey
+                              InterfaceId = requiredId
+                              Arguments = constraint'.ArgumentTypeKeys |> List.map resolveType })
 
                     let constraints: SemanticConstraint list =
                         interface'.Constraints |> List.choose constraintFor
@@ -438,9 +438,9 @@ module ImportedDeclarations =
                             |> List.map (fun value ->
                                 { Subject = resolveType value.SubjectTypeKey
                                   InterfaceId =
-                                    (match Map.tryFind value.InterfaceKey catalog.LocalDeclarations with
-                                     | Some(RehydratedInterface id) -> id
-                                     | _ -> invalidOp "authenticated conformance prerequisite interface is missing")
+                                    (match constraintInterface catalog value.InterfaceKey with
+                                     | Some id -> id
+                                     | None -> invalidOp "authenticated conformance prerequisite interface is missing")
                                   Arguments = value.ArgumentTypeKeys |> List.map resolveType })
                           InterfaceId = interfaceId
                           InterfaceArguments = conformance.InterfaceArguments |> List.map resolveType
@@ -671,25 +671,14 @@ module ImportedDeclarations =
                     let constraints: SemanticConstraint list option =
                         definition.Constraints
                         |> List.map (fun constraint' ->
-                            let builtinBound =
-                                BuiltinBoundIdentity.tryInterface (StableKey.value constraint'.InterfaceKey)
-
                             match
                                 resolveDefinitionType definition constraint'.SubjectTypeKey,
-                                builtinBound,
-                                Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations,
+                                constraintInterface catalog constraint'.InterfaceKey,
                                 constraint'.ArgumentTypeKeys
                                 |> List.map (resolveDefinitionType definition)
                                 |> resolveAll
                             with
-                            | Some subject, Some builtinId, _, Some [] ->
-                                Some(
-                                    { Subject = subject
-                                      InterfaceId = builtinId
-                                      Arguments = [] }
-                                    : SemanticConstraint
-                                )
-                            | Some subject, None, Some(RehydratedInterface interfaceId), Some arguments ->
+                            | Some subject, Some interfaceId, Some arguments ->
                                 Some(
                                     { Subject = subject
                                       InterfaceId = interfaceId
@@ -864,10 +853,7 @@ module ImportedDeclarations =
                                 catalog.Context <- next
                                 value
 
-                            let resolveInterface key =
-                                match Map.tryFind key catalog.LocalDeclarations with
-                                | Some(RehydratedInterface interfaceId) -> Some interfaceId
-                                | _ -> None
+                            let resolveInterface key = constraintInterface catalog key
 
                             let takeFailureDispositions =
                                 resolveTakeFailureDispositions definition header.Function.ParameterTypes

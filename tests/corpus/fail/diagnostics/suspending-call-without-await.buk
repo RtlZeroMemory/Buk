@@ -4,7 +4,7 @@
 // application, which the diagnostic still names by its source name.
 module Main;
 
-func Value[T](value: T): T suspends
+func Value[T](take value: T): T suspends
 {
     return value;
 }

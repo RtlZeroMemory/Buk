@@ -35,7 +35,7 @@ module private LibraryMemoFixture =
         write
             root
             "base/src/base.buk"
-            "module Memo.Base; func Keep[T](value: T): T { return value; } export func Base(): i32 { return Keep(40); }"
+            "module Memo.Base; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(40); }"
 
         write
             root

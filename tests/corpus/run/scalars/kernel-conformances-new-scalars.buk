@@ -7,7 +7,7 @@ module Main;
 
 import Std.Kernel.{Eq, From, Ord, Ordering};
 
-func Larger[T](left: T, right: T): T requires T: Ord
+func Larger[T](left: T, right: T): T requires T: Ord + Copy
 {
     if T.Compare(left, right) is .Less { return right; }
     return left;

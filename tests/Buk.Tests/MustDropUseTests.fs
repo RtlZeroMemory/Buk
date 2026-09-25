@@ -146,7 +146,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic defer thunk follows its enclosing application``() =
         let source =
-            "module Main; func Identity[T](input: T): T { return input; } func Deferred[T](input: T): T { var marker = 0; defer { marker = Identity[i32](marker); } return input; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
+            "module Main; func Identity[T](input: T): T requires T: Copy { return input; } func Deferred[T](input: T): T requires T: Copy { var marker = 0; defer { marker = Identity[i32](marker); } return input; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 

@@ -358,7 +358,7 @@ type OptimizationTests() =
 
         File.WriteAllText(
             Path.Combine(library, "src", "lib.buk"),
-            "module Lib; export func Identity[T](value: T): T { return value; } export func Answer(): i32 { let values: [i32; 2] = [20, 22]; return Identity[i32](values[0] + values[1]); }"
+            "module Lib; export func Identity[T](value: T): T requires T: Copy { return value; } export func Answer(): i32 { let values: [i32; 2] = [20, 22]; return Identity[i32](values[0] + values[1]); }"
         )
 
         File.WriteAllText(

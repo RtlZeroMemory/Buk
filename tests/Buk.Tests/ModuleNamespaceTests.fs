@@ -426,7 +426,7 @@ type ModuleNamespaceTests() =
         let model (path: string) (value: int) (limit: int) (extra: string) =
             let picked = if value = 40 then "first" else "second"
 
-            $"module {path};\n\nexport type Count = i32;\n\nexport const Limit: Count = {limit};\n\nexport interface Sized\n{{\n    func Size(self): i32;\n}}\n\nexport struct Cell\n{{\n    value: i32;{extra}\n}}\n\nconform Cell to Sized\n{{\n    func Size(self): i32 {{ return {value}; }}\n}}\n\nexport struct Holder[T]\n{{\n    item: T;\n    tag: i32;\n}}\n\nexport func Pick[T](first: T, second: T): T\n{{\n    return {picked};\n}}\n\nfunc Helper(): i32\n{{\n    return {value};\n}}\n\nexport func Value(): i32\n{{\n    return Helper();\n}}\n"
+            $"module {path};\n\nexport type Count = i32;\n\nexport const Limit: Count = {limit};\n\nexport interface Sized\n{{\n    func Size(self): i32;\n}}\n\nexport struct Cell\n{{\n    value: i32;{extra}\n}}\n\nconform Cell to Sized\n{{\n    func Size(self): i32 {{ return {value}; }}\n}}\n\nexport struct Holder[T]\n{{\n    item: T;\n    tag: i32;\n}}\n\nexport func Pick[T](first: T, second: T): T requires T: Copy\n{{\n    return {picked};\n}}\n\nfunc Helper(): i32\n{{\n    return {value};\n}}\n\nexport func Value(): i32\n{{\n    return Helper();\n}}\n"
 
         package
             root

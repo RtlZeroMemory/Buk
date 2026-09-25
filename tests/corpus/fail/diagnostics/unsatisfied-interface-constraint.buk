@@ -1,7 +1,7 @@
 // corpus: fail
-// expect-error: SEM095 @ 12:1
-// A type argument that does not conform to a required interface is rejected, and the
-// message names the interface by its source name.
+// expect-error: SEM095 @ 19:12
+// A type argument that does not conform to a required interface is rejected at the
+// call, and the message names the interface by its source name.
 module Main;
 
 interface Shape

@@ -366,7 +366,7 @@ type SemanticFoundationOwnershipTests() =
 
         let consumedCandidate =
             Helpers.tempSourcePackage
-                "module Main; func Route[T](take consumed: T, using storage: T): T { return storage; } func Pick[T](using first: T, using second: T): T { return Route[T](take first); } export func Main(): i32 { return Pick[i32](first: 0, second: 42); }"
+                "module Main; func Route[T](take consumed: T, using storage: T): T requires T: Copy { return storage; } func Pick[T](using first: T, using second: T): T requires T: Copy { return Route[T](take first); } export func Main(): i32 { return Pick[i32](first: 0, second: 42); }"
 
         let candidateArtifact =
             Service.build (Path.Combine(consumedCandidate, "buk.toml")) (Path.Combine(consumedCandidate, "out"))

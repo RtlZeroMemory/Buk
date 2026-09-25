@@ -66,7 +66,7 @@ type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
     member _.``MIR materialization capacity interrupts the existing codegen request``() =
         let source =
-            "module Main; func Identity[T](value: T): T { return value; } export func Echo(value: StringView): StringView { let copied = value; return copied; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Echo(value: StringView): StringView { let copied = value; return copied; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
 

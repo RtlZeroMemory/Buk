@@ -162,7 +162,8 @@ type ResourceConstructionTests() =
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "Native")>]
     [<InlineData("struct Holder { Value: i32; func Read(self): i32 { return self.Value; } }", "Read()")>]
-    [<InlineData("struct Holder { Value: i32; func Echo[T](self, value: T): T { return value; } }", "Echo(42)")>]
+    [<InlineData("struct Holder { Value: i32; func Echo[T](self, value: T): T requires T: Copy { return value; } }",
+                 "Echo(42)")>]
     [<InlineData("interface Reader { func Read(self): i32; } struct Holder { Value: i32; } conform Holder to Reader { func Read(self): i32 { return self.Value; } }",
                  "Read()")>]
     member _.``general method receiver binds its consuming operand once``(declarations: string, methodCall: string) =

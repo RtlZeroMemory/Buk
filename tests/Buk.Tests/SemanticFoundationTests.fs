@@ -753,7 +753,7 @@ type SemanticFoundationTests() =
 
         let program =
             Helpers.parse
-                "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+                "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Identity[i32](42); }"
             |> Binding.bindModule context
             |> Helpers.get
 

@@ -296,6 +296,8 @@ module BuiltinPredicateIdentity =
         all
         |> List.tryPick (fun (identity, _) -> if stableKey identity = key then Some identity else None)
 
+    let isPredicateKey key = tryParseStableKey key |> Option.isSome
+
     /// The reserved interface ID of the Copy predicate; declared interfaces start after it.
     let copyInterfaceId = InterfaceId.create 1
 

@@ -1,7 +1,8 @@
 // corpus: fail
-// expect-error: SEM117 @ 12:18
-// The reported repro: a generic parameter stored in a literal is moved there,
-// and a later use is rejected at that use instead of failing in MIR.
+// expect-error: SEM207 @ 12:60
+// The reported repro: a Look generic parameter stored in a literal would give
+// away a value it only borrows. It is rejected at the store (decision GC4), not
+// at a later use and never in MIR.
 module Main;
 
 struct Crate[T] { B: i32; V: T; }

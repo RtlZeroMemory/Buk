@@ -194,7 +194,7 @@ type ProjectionHostileTests() =
             let signer, verifier = ProjectionAuthority.createEphemeral ()
 
             let bound =
-                "module Aggregate.Api; export sealed union Choice[T] { Some(T), Empty } export func MakeChoice[T](value: T): Choice[T] { return Choice[T].Some(value); } export func Forward[T](value: T): Choice[T] { return MakeChoice[T](value); } export func Consume[T](take value: Choice[T]): T { return match value { .Some(take item) => item, .Empty => panic, }; }"
+                "module Aggregate.Api; export sealed union Choice[T] { Some(T), Empty } export func MakeChoice[T](take value: T): Choice[T] { return Choice[T].Some(value); } export func Forward[T](take value: T): Choice[T] { return MakeChoice[T](take value); } export func Consume[T](take value: Choice[T]): T { return match value { .Some(take item) => item, .Empty => panic, }; }"
                 |> Helpers.parse
                 |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
                 |> ProjectionFixture.get

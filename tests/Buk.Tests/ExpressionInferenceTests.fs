@@ -103,7 +103,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``static owner equations preserve partial pins and another result family``() =
         verify
-            "module Main; struct Other[T] { Value: T; } struct Owner[A,B] { func Make(first: A, second: B): Other[B] { return Other[B] { Value: second }; } } export func Main(): i32 { let value: Other[bool] = Owner[A:i32].Make(42, true); return 42; }"
+            "module Main; struct Other[T] { Value: T; } struct Owner[A,B] { func Make(first: A, take second: B): Other[B] { return Other[B] { Value: second }; } } export func Main(): i32 { let value: Other[bool] = Owner[A:i32].Make(42, true); return 42; }"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -134,7 +134,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``conflicting whole call evidence points to the call with a conflict reason``() =
         let source =
-            "module Main; func Same[T](first: T, last: T): T { return first; } export func Main(): i32 { return Same(42, true); }"
+            "module Main; func Same[T](first: T, last: T): T requires T: Copy { return first; } export func Main(): i32 { return Same(42, true); }"
 
         match Helpers.bind source with
         | Ok _ -> failwith "conflict admitted"
@@ -329,7 +329,7 @@ type ExpressionInferenceTests() =
     [<InlineData("func Probe(): i32 { let value = Holder { Value: Identity(Empty()) }; return 42; }")>]
     member _.``expected structure reaches selected nested calls without relay locals``(declaration: string) =
         let source =
-            "module Main; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; struct Holder { Value: Option[i32]; } func Empty[T](): Option[T] { return .None; } func Identity[T](value: T): T { return value; } "
+            "module Main; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; struct Holder { Value: Option[i32]; } func Empty[T](): Option[T] { return .None; } func Identity[T](value: T): T requires T: Copy { return value; } "
             + declaration
             + " export func Main(): i32 { return 42; }"
 
@@ -393,7 +393,7 @@ type ExpressionInferenceTests() =
     [<InlineData("let value: Crate[i32] = Crate.Create(42);")>]
     member _.``selected nominal products cases and factories reuse local equations``(body: string) =
         let source =
-            "module Main; struct Pair[A,B] { First: A; Second: B; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } struct Crate[T] { Value: T; func Create(value: T): Crate[T] { return Crate[T] { Value: value }; } } export func Main(): i32 { "
+            "module Main; struct Pair[A,B] { First: A; Second: B; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } struct Crate[T] { Value: T; func Create(take value: T): Crate[T] { return Crate[T] { Value: value }; } } export func Main(): i32 { "
             + body
             + " return 42; }"
 

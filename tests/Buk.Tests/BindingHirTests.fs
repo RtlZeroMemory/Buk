@@ -167,7 +167,7 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "Semantics")>]
     member _.``members generic parameters and locals may still be named C``() =
         let admitted =
-            [ "module Main; enum Choice { A, B, C } struct Row { C: i32; } struct Cell { Value: i32; func C(self): i32 { return self.Value; } } func Same[C](value: C): C { return value; } export func Main(): i32 { let row = Row { C: 1 }; let cell = Cell { Value: 1 }; let C = Same(40); return C + row.C + cell.C(); }"
+            [ "module Main; enum Choice { A, B, C } struct Row { C: i32; } struct Cell { Value: i32; func C(self): i32 { return self.Value; } } func Same[C](value: C): C requires C: Copy { return value; } export func Main(): i32 { let row = Row { C: 1 }; let cell = Cell { Value: 1 }; let C = Same(40); return C + row.C + cell.C(); }"
               "module Tools.C; export func Main(): i32 { return 0; }" ]
 
         for source in admitted do
@@ -266,7 +266,7 @@ type BindingHirTests() =
         let builtins = Helpers.builtins context
 
         let module' =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick[T](ignored: T, value: i32): i32 { return value; } func Wrap[T](value: T): T { let atomic = Atomic[i32].Create(Pick[T](value, 1)); return value; } func Suspend(waiter: erased Waiter): i32 { let atomic = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return Wrap[i32](42); }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick[T](ignored: T, value: i32): i32 { return value; } func Wrap[T](value: T): T requires T: Copy { let atomic = Atomic[i32].Create(Pick[T](value, 1)); return value; } func Suspend(waiter: erased Waiter): i32 { let atomic = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return Wrap[i32](42); }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Helpers.get
@@ -1158,7 +1158,7 @@ type BindingHirTests() =
 
         let generic =
             Helpers.parse
-                "module Main; func Consume[T](take value: T): T { return value; } func Forward[T](value: T): T { return Consume[T](take value); } export func Main(): i32 { return Forward[i32](42); }"
+                "module Main; func Consume[T](take value: T): T { return value; } func Forward[T](take value: T): T { return Consume[T](take value); } export func Main(): i32 { return Forward[i32](42); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get

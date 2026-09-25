@@ -1,7 +1,8 @@
 // corpus: run
 // expect-exit: 42
 // A generic conformance whose parameter is its associated Item inherits a
-// default that returns and passes Self.Item, for two instantiations.
+// default that returns and passes Self.Item, for two instantiations. Get copies
+// the Look field out, so the conformance states `requires T: Copy`.
 module Main;
 
 interface Source
@@ -14,7 +15,7 @@ interface Source
 
 struct Cell[T] { Value: T; }
 
-conform[T] Cell[T] to Source
+conform[T] Cell[T] to Source requires T: Copy
 {
     type Item = T;
     func Get(self): T { return self.Value; }

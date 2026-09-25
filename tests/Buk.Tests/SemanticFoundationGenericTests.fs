@@ -34,7 +34,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic interface typed using is lexical deterministic and explicitly overridable``() =
         let source =
-            "module Main; interface Consumer[T] { func Consume(take value: T); } struct Stateful { Base: i32; } conform Stateful to Consumer[i32] { func Consume(take value: i32) { return; } } func Through(using consumer: Consumer[i32]): i32 { return 42; } func Echo[T](value: T, using consumer: Consumer[i32]): T { return value; } func Forward(using first: Stateful, using second: Stateful): i32 { return Through(consumer: second) + Echo[i32](0, consumer: second); } export func Main(): i32 { let first = Stateful { Base: 1 }; let second = Stateful { Base: 40 }; return Forward(first: first, second: second); }"
+            "module Main; interface Consumer[T] { func Consume(take value: T); } struct Stateful { Base: i32; } conform Stateful to Consumer[i32] { func Consume(take value: i32) { return; } } func Through(using consumer: Consumer[i32]): i32 { return 42; } func Echo[T](value: T, using consumer: Consumer[i32]): T requires T: Copy { return value; } func Forward(using first: Stateful, using second: Stateful): i32 { return Through(consumer: second) + Echo[i32](0, consumer: second); } export func Main(): i32 { let first = Stateful { Base: 1 }; let second = Stateful { Base: 40 }; return Forward(first: first, second: second); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -130,13 +130,13 @@ type SemanticFoundationGenericTests() =
     [<InlineData("module Main; func Inspect(in value: Allocator): i32 { return 42; } export func Main(in storage: Allocator): i32 { return Inspect(value: storage); }")>]
     [<InlineData("module Main; func Inspect(using value: i32): i32 { return value; } export func Main(): i32 { return Inspect(42); }")>]
     [<InlineData("module Main; func Use(in value: Allocator): i32 { return 42; } export func Main(in storage: Allocator): i32 { let duplicate = storage; return Use(in: storage) + Use(in: duplicate) - 42; }")>]
-    [<InlineData("module Main; func Identity[T](value: T): T { return value; } export func Main(in storage: Allocator): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
+    [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(in storage: Allocator): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
     [<InlineData("module Main; struct Holder { Storage: Allocator; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; struct Holder { Storage: Box[i32]; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Run(in storage: Allocator): i32 fails AllocError { let box = Box[Allocator].Create(storage); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
     [<InlineData("module Main; func Observe(box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Replace(change box: Box[i32]): i32 { return 42; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; func Identity[T](value: T): T { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
+    [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }")>]
     [<InlineData("module Main; func Echo(take box: Box[i32]): Box[i32] { return match true { true => box, false => box, }; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Fail(take box: Box[i32]): i32 fails Box[i32] { fail box; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface Bad { func Fail(value: Self): i32 fails Box[i32]; } export func Main(): i32 { return 42; }")>]
@@ -192,7 +192,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic function applications instantiate distinct bodies``() =
         let source =
-            "module Main; func Identity[T](value: T): T { return value; } func Through[T](value: T): T { return Identity[T](value); } export func Main(): i32 { let flag = Through[bool](true); if flag { return Through[i32](42); } return 0; }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Through[T](value: T): T requires T: Copy { return Identity[T](value); } export func Main(): i32 { let flag = Through[bool](true); if flag { return Through[i32](42); } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -205,7 +205,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic function substitutes product identities``() =
         let source =
-            "module Main; struct Crate[T] { Value: T; } func Unbox[T](box: Crate[T]): T { return box.Value; } export func Main(): i32 { return Unbox[i32](Crate[i32] { Value: 42 }); }"
+            "module Main; struct Crate[T] { Value: T; } func Unbox[T](box: Crate[T]): T requires T: Copy { return box.Value; } export func Main(): i32 { return Unbox[i32](Crate[i32] { Value: 42 }); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -218,7 +218,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nested generic call arguments discover every application``() =
         let source =
-            "module Main; func Identity[T](value: T): T { return value; } func Outer[T](value: T): T { return value; } func Compose[T](value: T): T { return Outer[T](Identity[T](value)); } export func Main(): i32 { return Compose[i32](42); }"
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Outer[T](value: T): T requires T: Copy { return value; } func Compose[T](value: T): T requires T: Copy { return Outer[T](Identity[T](value)); } export func Main(): i32 { return Compose[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -231,7 +231,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``principal generic calls infer arguments receiver and expected result``() =
         let source =
-            "module Main; union Option[T] { None, Some(T) } struct Holder { Value: i32; func Keep[T](self, value: T): T { return value; } } func Identity[T](value: T): T { return value; } func Empty[T](): Option[T] { return Option[T].None; } func Convert[S,T](value: S): Option[T] { value; return Option[T].None; } export func Main(): i32 { let direct = Identity(40); let empty: Option[i32] = Empty(); let converted: Option[bool] = Convert(42); empty; converted; let holder = Holder { Value: 0 }; return direct + holder.Keep(2); }"
+            "module Main; union Option[T] { None, Some(T) } struct Holder { Value: i32; func Keep[T](self, value: T): T requires T: Copy { return value; } } func Identity[T](value: T): T requires T: Copy { return value; } func Empty[T](): Option[T] { return Option[T].None; } func Convert[S,T](value: S): Option[T] { value; return Option[T].None; } export func Main(): i32 { let direct = Identity(40); let empty: Option[i32] = Empty(); let converted: Option[bool] = Convert(42); empty; converted; let holder = Holder { Value: 0 }; return direct + holder.Keep(2); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -244,7 +244,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
     member _.``integer defaults wait for peer array and callback evidence``() =
         let source =
-            "module Main; const ByteConst: u8 = 42; func Pair[T](first: T, second: T): T { second; return first; } func Same[T](seed: T, func map(T): T): T { return map(seed); } func Bridge[T,U](first: T, second: U, func map(T): U): U { first; second; return map(first); } func Cascade[T,R](seed: T, func map(T): R): R { return map(seed); } func Pick[T,R](seed: T, func map(T): R, fallback: R): R { fallback; return map(seed); } func Make[T](func make(): T): T { return make(); } func Identity[T](value: T): T { return value; } export func Main(): i32 { let byte: u8 = 42; let first = Pair(0, byte); let second = Pair(byte, 0); let fromConst = Pair(0, ByteConst); let forward = [0, byte]; let reverse = [byte, 0]; let constantArray = [0, ByteConst]; let nested = [Same(0, |item| item), byte]; let same = Same(0, |item| item); let merged = Bridge(0, 0, |item| item); let typedSeed: i32 = 0; let seeded = Pick(typedSeed, |item| byte, 0); let expected: u8 = Pick(0, |item| byte, 0); let made = Make(|| { let value = 42; return value; }); let mixed = Make(|| { if false { return 0; } return byte; }); let later = Cascade(0, |item| { item; return 42; }); let tuple = Identity((42, true)); tuple; merged; later; if first == 0 { if second == byte { if fromConst == 0 { if forward[1] == byte { if reverse[0] == byte { if constantArray[1] == byte { if nested[1] == byte { if same == 0 { if seeded == byte { if expected == byte { if mixed == byte { return made; } } } } } } } } } } } return 0; }"
+            "module Main; const ByteConst: u8 = 42; func Pair[T](first: T, second: T): T requires T: Copy { second; return first; } func Same[T](seed: T, func map(T): T): T { return map(seed); } func Bridge[T,U](first: T, second: U, func map(T): U): U { first; second; return map(first); } func Cascade[T,R](seed: T, func map(T): R): R { return map(seed); } func Pick[T,R](seed: T, func map(T): R, fallback: R): R { fallback; return map(seed); } func Make[T](func make(): T): T { return make(); } func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let byte: u8 = 42; let first = Pair(0, byte); let second = Pair(byte, 0); let fromConst = Pair(0, ByteConst); let forward = [0, byte]; let reverse = [byte, 0]; let constantArray = [0, ByteConst]; let nested = [Same(0, |item| item), byte]; let same = Same(0, |item| item); let merged = Bridge(0, 0, |item| item); let typedSeed: i32 = 0; let seeded = Pick(typedSeed, |item| byte, 0); let expected: u8 = Pick(0, |item| byte, 0); let made = Make(|| { let value = 42; return value; }); let mixed = Make(|| { if false { return 0; } return byte; }); let later = Cascade(0, |item| { item; return 42; }); let tuple = Identity((42, true)); tuple; merged; later; if first == 0 { if second == byte { if fromConst == 0 { if forward[1] == byte { if reverse[0] == byte { if constantArray[1] == byte { if nested[1] == byte { if same == 0 { if seeded == byte { if expected == byte { if mixed == byte { return made; } } } } } } } } } } } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -257,7 +257,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference"); Trait("Category", "Const")>]
     member _.``lexical constants keep precedence over module constants during delayed inference``() =
         let source =
-            "module Main; const Width: u8 = 42; func Pair[T](first: T, second: T): T { second; return first; } func Make[T](func make(): T): T { return make(); } export func Main(): i32 { const Width: i32 = 42; let local = Pair(0, Width); let inherited = Make(|| Pair(0, Width)); if local == 0 { if inherited == 0 { return 42; } } return 0; }"
+            "module Main; const Width: u8 = 42; func Pair[T](first: T, second: T): T requires T: Copy { second; return first; } func Make[T](func make(): T): T { return make(); } export func Main(): i32 { const Width: i32 = 42; let local = Pair(0, Width); let inherited = Make(|| Pair(0, Width)); if local == 0 { if inherited == 0 { return 42; } } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -288,7 +288,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
     member _.``named argument order does not choose an integer width``() =
         let source =
-            "module Main; func Same[T](first: T, second: T): T { second; return first; } export func Main(): i32 { let byte: u8 = 42; let value = Same(second: byte, first: 0); let checked: u8 = value; checked; return 42; }"
+            "module Main; func Same[T](first: T, second: T): T requires T: Copy { second; return first; } export func Main(): i32 { let byte: u8 = 42; let value = Same(second: byte, first: 0); let checked: u8 = value; checked; return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -314,7 +314,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``partial generic calls combine positional labeled and inferred arguments``() =
         let source =
-            "module Main; func Pick[T,U](value: T, selected: U): T { selected; return value; } export func Main(): i32 { return Pick[i32](20, true) + Pick[U: bool](22, true); }"
+            "module Main; func Pick[T,U](value: T, selected: U): T requires T: Copy { selected; return value; } export func Main(): i32 { return Pick[i32](20, true) + Pick[U: bool](22, true); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -327,9 +327,9 @@ type SemanticFoundationGenericTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union Option[T] { None, Some(T) } func Empty[T](): Option[T] { return Option[T].None; } export func Main(): i32 { Empty(); return 0; }",
                  "SEM083")>]
-    [<InlineData("module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { let value: bool = Identity(42); value; return 0; }",
+    [<InlineData("module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let value: bool = Identity(42); value; return 0; }",
                  "SEM083")>]
-    [<InlineData("module Main; interface Marker { } func Keep[T](value: T): T requires T: Marker { return value; } export func Main(): i32 { return Keep(42); }",
+    [<InlineData("module Main; interface Marker { } func Keep[T](value: T): T requires T: Marker + Copy { return value; } export func Main(): i32 { return Keep(42); }",
                  "SEM095")>]
     [<InlineData("module Main; func Pick[T,U](left: T, right: U): T { right; return left; } export func Main(): i32 { return Pick[Missing: i32](42, true); }",
                  "SEM229")>]
@@ -362,7 +362,7 @@ type SemanticFoundationGenericTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``explicit conformance binds associated items and adaptation body``() =
         let source =
-            "module Main; interface Valued { type Item; const Default: i32; func Value(input: Self): Self.Item; } struct Cell { Value: i32; } conform Cell to Valued { type Item = i32; const Default: i32 = 42; func Value(input: Cell): i32 { return input.Value; } } func Keep[T](value: T): T requires T: Valued { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }"
+            "module Main; interface Valued { type Item; const Default: i32; func Value(input: Self): Self.Item; } struct Cell { Value: i32; } conform Cell to Valued { type Item = i32; const Default: i32 = 42; func Value(input: Cell): i32 { return input.Value; } } func Keep[T](value: T): T requires T: Valued + Copy { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }"
 
         let root = Helpers.tempSourcePackage source
 

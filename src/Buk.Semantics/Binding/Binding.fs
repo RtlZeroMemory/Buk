@@ -418,6 +418,12 @@ module Binding =
                     let run = BodyBinding.prepareInitializer bodyModule bindInitializer request
                     run ()
 
+                // Associated-type selection proves a conformance's Copy prerequisite by the
+                // same structural check the bound checker uses.
+                TypeNormalization.registerCopyProof
+                    normalization
+                    (DeclarationCompletion.isStructurallyCopy declarationState bindInitializer)
+
                 let resolveLocalAlias =
                     DeclarationCompletion.resolveLocalAlias declarationState bindInitializer
 

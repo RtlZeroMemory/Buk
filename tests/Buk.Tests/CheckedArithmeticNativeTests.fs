@@ -46,7 +46,7 @@ type CheckedArithmeticNativeTests() =
     member _.``named type extents execute through fields returns and generic arguments``() =
         let artifact =
             build
-                "module Main; const Capacity: usize = 2 + 1; struct Holder { const Capacity: usize = 3; Values: [i32; Holder.Capacity]; } func Make(): [i32; Capacity] { return [14, 14, 14]; } func Accept[T](value: T): T { return value; } func Sum(values: [i32; Capacity]): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let holder = Holder { Values: Make() }; let values = Accept[[i32; Capacity]](holder.Values); return Sum(values); }"
+                "module Main; const Capacity: usize = 2 + 1; struct Holder { const Capacity: usize = 3; Values: [i32; Holder.Capacity]; } func Make(): [i32; Capacity] { return [14, 14, 14]; } func Accept[T](value: T): T requires T: Copy { return value; } func Sum(values: [i32; Capacity]): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let holder = Holder { Values: Make() }; let values = Accept[[i32; Capacity]](holder.Values); return Sum(values); }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -97,7 +97,7 @@ type CheckedArithmeticNativeTests() =
     member _.``generic inherent constants preserve lexical type names in sibling declarations``() =
         let artifact =
             build
-                "module Main; type T = i32; type Alias[T] = T; func Identity[T](value: T): T { return value; } export func Main(): i32 { let value: Alias[bool] = true; if Identity(value) { return 42; } return 1; }"
+                "module Main; type T = i32; type Alias[T] = T; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let value: Alias[bool] = true; if Identity(value) { return 42; } return 1; }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -232,7 +232,7 @@ type CheckedArithmeticNativeTests() =
                 "Owner.Read(42)"
 
         let source =
-            $"module Main; struct Owner {{ func Read[T](value: T): T {{ return value; }} }} struct Holder {{ Value: i32; func Read[T](self, value: T): T {{ return value; }} }} export func Main(): i32 {{ let Owner = Holder {{ Value: 1 }}; return {call}; }}"
+            $"module Main; struct Owner {{ func Read[T](value: T): T requires T: Copy {{ return value; }} }} struct Holder {{ Value: i32; func Read[T](self, value: T): T requires T: Copy {{ return value; }} }} export func Main(): i32 {{ let Owner = Holder {{ Value: 1 }}; return {call}; }}"
 
         if explicitArguments then
             match Helpers.bind source with
@@ -369,17 +369,17 @@ type CheckedArithmeticNativeTests() =
 struct Pair {{ First: i32; Second: i32; }}
 @move_only struct Token {{ Value: i32; }}
 struct Holder[T] {{ Value: T; }}
-func ReplaceField[T](change current: Holder[T], next: T): i32 {{ current = Holder[T] {{ Value: next }}; return 1 + 1; }}
-func FieldFirst[T](initial: T, next: T): T
+func ReplaceField[T](change current: Holder[T], next: T): i32 requires T: Copy {{ current = Holder[T] {{ Value: next }}; return 1 + 1; }}
+func FieldFirst[T](initial: T, next: T): T requires T: Copy
 {{
     var current = Holder[T] {{ Value: initial }};
     return Select(current.Value, ReplaceField(change current, next));
 }}
-func Replace[T](change current: T, next: T): i32 {{ current = next; return 1 + 1; }}
-func Select[T](first: T, ignored: i32): T {{ return first; }}
+func Replace[T](change current: T, next: T): i32 requires T: Copy {{ current = next; return 1 + 1; }}
+func Select[T](first: T, ignored: i32): T requires T: Copy {{ return first; }}
 func Observe[T](first: T, second: i32): i32 {{ return second; }}
 func Borrow[T](value: T): i32 {{ return Observe(value, 1 + 1); }}
-func First[T](initial: T, next: T): T
+func First[T](initial: T, next: T): T requires T: Copy
 {{
     var current = initial;
     return Select(current, Replace(change current, next));

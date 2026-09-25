@@ -44,7 +44,7 @@ type GenericCallbackContextTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "SemanticCore")>]
     member _.``generic callback context can start from the expected result``() =
         Helpers.bind
-            "module Main; struct Cell { Value: i32; } func Choose[T](func action(T): i32, value: T): T { action(value); return value; } func Expected(): Cell { return Choose(|item| item.Value, Cell { Value: 42 }); } export func Main(): i32 { return Expected().Value; }"
+            "module Main; struct Cell { Value: i32; } func Choose[T](func action(T): i32, value: T): T requires T: Copy { action(value); return value; } func Expected(): Cell { return Choose(|item| item.Value, Cell { Value: 42 }); } export func Main(): i32 { return Expected().Value; }"
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))

@@ -221,6 +221,21 @@ module ImportedGenericHir =
         Map.tryFind NeverType hir.AuthenticatedTypes
         |> Option.iter (TypeNormalization.registerNeverType normalization)
 
+        // A conformance prerequisite `requires T: Copy` holds by the shape of the completed
+        // representation, including the types this completion generates.
+        TypeNormalization.registerCopyProof normalization (fun available typeId ->
+            let definitions =
+                Seq.append hir.Types generatedTypes
+                |> Seq.map (fun definition -> definition.TypeId, definition)
+                |> Map.ofSeq
+
+            HirTypes.dispositionCopyUnderWithFacts
+                (SemanticContext.builtins program.Module.Context,
+                 fixedArrays |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
+                 definitions,
+                 GenericBounds.copyBoundSubjects available)
+                typeId)
+
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
         // on that imported slot; without the producer interface here, selection
         // misses and interned App(ItemSlot, Directory) has no projection owner.

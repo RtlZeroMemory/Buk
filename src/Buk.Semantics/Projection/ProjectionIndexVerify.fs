@@ -1615,6 +1615,11 @@ module internal ProjectionIndexVerify =
 
         let validConstraint declaration (constraint': ConstraintContract) =
             match Map.tryFind constraint'.InterfaceKey byKey with
+            // A structural predicate row bounds one of the declaration's own generic parameters
+            // and takes no arguments (decision GC4); it never names a concrete type.
+            | None when BuiltinPredicateIdentity.isPredicateKey (StableKey.value constraint'.InterfaceKey) ->
+                genericParameter declaration constraint'.SubjectTypeKey
+                && constraint'.ArgumentTypeKeys.IsEmpty
             | Some { Shape = InterfaceDeclaration interface' } ->
                 let kindMatches parameter argument =
                     match Map.tryFind parameter constructorParameterArities with
@@ -3022,6 +3027,13 @@ module internal ProjectionIndexVerify =
                                     && (match Map.tryFind prerequisite.InterfaceKey byKey with
                                         | Some { Shape = InterfaceDeclaration required } ->
                                             required.GenericParameters.Length = prerequisite.ArgumentTypeKeys.Length
+                                        // A structural predicate row takes no arguments (decision GC4).
+                                        | None when
+                                            BuiltinPredicateIdentity.isPredicateKey (
+                                                StableKey.value prerequisite.InterfaceKey
+                                            )
+                                            ->
+                                            prerequisite.ArgumentTypeKeys.IsEmpty
                                         | _ -> false)))
 
                         let interfaceArgumentsValid =

@@ -34,7 +34,7 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Numbers; const Seed = 20; struct Self { const Seed = 99; } struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { Payload: i32; const Seed = 42; } export struct Flag { Payload: bool; } conform Number to Valued { type Item = i32; const Value: i32 = Self.Seed; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](value: T): T requires T: Valued { return value; }"
+            "module Numbers; const Seed = 20; struct Self { const Seed = 99; } struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { Payload: i32; const Seed = 42; } export struct Flag { Payload: bool; } conform Number to Valued { type Item = i32; const Value: i32 = Self.Seed; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](value: T): T requires T: Valued + Copy { return value; }"
         )
 
         File.WriteAllText(
@@ -1198,7 +1198,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](first: T, second: T): T { first; return second; } export func Probe[T,S,D](marker: T, value: S): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
+            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](first: T, second: T): T requires T: Copy { first; return second; } export func Probe[T,S,D](marker: T, value: S): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
         )
 
         File.WriteAllText(

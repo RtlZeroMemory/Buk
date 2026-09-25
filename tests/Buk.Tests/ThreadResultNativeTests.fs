@@ -38,7 +38,7 @@ type ThreadResultNativeTests() =
                 ".Completed(value) => " + completed + ", .Failed(error) => 0"
 
         let source =
-            $"module Main; import Std.Thread.{{Spawn}}; func Identity[T](value: T): T {{ return value; }} func Bool(func action(): bool): bool {{ return action(); }} func Increment(change count: i32): i32 {{ count = count + 1; return count; }} export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; func Identity[T](value: T): T requires T: Copy {{ return value; }} func Bool(func action(): bool): bool {{ return action(); }} func Increment(change count: i32): i32 {{ count = count + 1; return count; }} export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         let artifact =
             RuntimeSupport.buildThread "thread-block-result-neighbors" source |> Helpers.get

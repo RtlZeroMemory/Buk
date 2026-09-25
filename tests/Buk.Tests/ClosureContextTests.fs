@@ -74,9 +74,9 @@ type ClosureContextTests() =
         |> ignore
 
     [<Theory; Trait("Category", "Callable")>]
-    [<InlineData("Read(take value); return 42;", "HIR027")>]
-    [<InlineData("Read(take value); fail E.Bad;", "HIR027")>]
-    [<InlineData("value = Panics(take value); return 42;", "MIR032")>]
+    [<InlineData("Read(take value); return 42;", "Change parameter 'value' was moved out and is not restored")>]
+    [<InlineData("Read(take value); fail E.Bad;", "Change parameter 'value' was moved out and is not restored")>]
+    [<InlineData("value = Panics(take value); return 42;", "MIR032 borrowed non-Copy parameter")>]
     member _.``Change owner must be restored on controlled exits``(body: string, expected: string) =
         let source =
             $"module Main; union E {{ Bad }} @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Read(take value: Resource): i32 {{ value.Close(); return 42; }} func Panics(take value: Resource): Resource {{ value.Close(); panic; }} func Update(change value: Resource): i32 fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
@@ -98,7 +98,7 @@ type ClosureContextTests() =
             |> Result.bind MirText.codegenReady
 
         match result with
-        | Error problem -> Assert.Contains(expected + " borrowed non-Copy parameter", problem)
+        | Error problem -> Assert.Contains(expected, problem)
         | Ok _ -> failwith "Change owner escaped without restoration"
 
     [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]

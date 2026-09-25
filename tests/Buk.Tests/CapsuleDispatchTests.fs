@@ -646,7 +646,7 @@ type CapsuleDispatchTests() =
               CapsuleChains.library
                   "cpd-gdmid"
                   [ "cpd-gdshape" ]
-                  "module Mid; import Shape.{Score, Source}; export struct Crate[T] { B: i32; V: T; } conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } } export struct Cell[T] { Value: T; } conform[T] Cell[T] to Source { type Item = T; func Get(self): T { return self.Value; } } export func Run(): i32 { let c = Crate { B: 5, V: 1 }; return c.Total(); }"
+                  "module Mid; import Shape.{Score, Source}; export struct Crate[T] { B: i32; V: T; } conform[T] Crate[T] to Score { func Base(self): i32 { return self.B; } } export struct Cell[T] { Value: T; } conform[T] Cell[T] to Source requires T: Copy { type Item = T; func Get(self): T { return self.Value; } } export func Run(): i32 { let c = Crate { B: 5, V: 1 }; return c.Total(); }"
               CapsuleChains.library
                   "cpd-gdbin"
                   [ "cpd-gdshape" ]
@@ -865,7 +865,7 @@ type CapsuleDispatchTests() =
               CapsuleChains.library
                   "cpd-tmid"
                   [ "cpd-tkern" ]
-                  "module Mid; import Kern.{Show, Wrap}; func Use[U](value: U): i32 requires U: Show { return value.Show(); } export func GetG[T](value: T): Wrap[T] { return Wrap { V: value, N: 20 }; } export func Inner[T](value: T): T { let w = Wrap { V: value, N: 0 }; return w.V; } export func Render[T](value: T): i32 { let w = Wrap { V: value, N: 12 }; return Use(w); }" ]
+                  "module Mid; import Kern.{Show, Wrap}; func Use[U](value: U): i32 requires U: Show { return value.Show(); } export func GetG[T](take value: T): Wrap[T] { return Wrap { V: value, N: 20 }; } export func Inner[T](value: T): T requires T: Copy { let w = Wrap { V: value, N: 0 }; return w.V; } export func Render[T](value: T): i32 requires T: Copy { let w = Wrap { V: value, N: 12 }; return Use(w); }" ]
 
         let consumer =
             "module Main; import Mid.{GetG, Inner, Render}; export func Main(): i32 { let w = GetG(1); return w.N + w.V + Inner(9) + Render(true); }"

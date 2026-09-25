@@ -2836,8 +2836,9 @@ module internal DeclarationCompletion =
         typeId
         =
         match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-        | true, { Template = DeclaredTemplate templateId
-                  Arguments = arguments } ->
+        | true,
+          { Template = DeclaredTemplate templateId
+            Arguments = arguments } ->
             let bounds =
                 match (tryDeclaredTemplate state) templateId with
                 | Some header when not header.Syntax.Constraints.IsEmpty ->
@@ -5062,7 +5063,11 @@ module internal DeclarationCompletion =
         let constraintMatches =
             constraints
             |> List.choose (fun constraint' ->
-                if constraint'.Subject <> subjectType then
+                // A structural predicate row supplies no members.
+                if
+                    constraint'.Subject <> subjectType
+                    || BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
+                then
                     None
                 else
                     matchMethod

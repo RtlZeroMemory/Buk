@@ -90,7 +90,7 @@ type SourceErgonomicsPolicyTests() =
     [<Fact>]
     member _.``finite effects and Blocking infer through calls and callables``() =
         let source =
-            "module Main; func Leaf(): i32 [uses(Thread), Blocking] { return 42; } func Caller(): i32 { return Leaf(); } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } func Generic[T](value: T): T [uses(Thread), Blocking] { return value; } func GenericCaller(): i32 { return Generic[i32](42); } export func Main(): i32 { return Caller() + Apply(Leaf) + GenericCaller() - 84; }"
+            "module Main; func Leaf(): i32 [uses(Thread), Blocking] { return 42; } func Caller(): i32 { return Leaf(); } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } func Generic[T](value: T): T [uses(Thread), Blocking] requires T: Copy { return value; } func GenericCaller(): i32 { return Generic[i32](42); } export func Main(): i32 { return Caller() + Apply(Leaf) + GenericCaller() - 84; }"
 
         let program = Helpers.bind source |> Helpers.get
 

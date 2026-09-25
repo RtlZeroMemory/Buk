@@ -677,7 +677,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``SemanticGeneric cleanup facts honor generic Look and Change authority``() =
         let source =
-            "module Main; func Observe[T](value: T): T { return value; } func Edit[T](change value: T): T { return value; } export func Main(): i32 { return 42; }"
+            "module Main; func Observe[T](value: T): T requires T: Copy { return value; } func Edit[T](change value: T): T requires T: Copy { return value; } export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -2583,7 +2583,7 @@ type MirVerifierTests() =
 
         let generic =
             Helpers.parse
-                "module Main; view struct TestView { Value: i32; } func Identity[T](value: T): T { return value; } export func Main(): i32 { let value = Identity[TestView](TestView { Value: 42 }); return value.Value; }"
+                "module Main; view struct TestView { Value: i32; } func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let value = Identity[TestView](TestView { Value: 42 }); return value.Value; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
