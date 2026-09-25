@@ -114,8 +114,7 @@ it by its statically known `@cleanup` on every controlled exit the
 registration covers, and counts as a verified Discharged disposition there;
 an API contract that requires returning the owner (fallible container
 insertion) still applies, and a cleanup registration does not satisfy it. An
-incomplete or merely
-assumed disposition rejects. This law applies equally to generic bodies,
+incomplete or merely assumed disposition rejects. This law applies equally to generic bodies,
 foreign/generated wrappers, and imported capsules; public projection preserves
 the disposition and diagnostics name the owner on each edge. Change-based
 `Allocator.Resize` preserves the old Allocation on failure. Inserting values

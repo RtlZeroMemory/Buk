@@ -6,7 +6,7 @@
 | Minimum review tier | C (place semantics) |
 | Depends on | none across lanes. The MutView methods belong to the permanent `MutView[T]` identity (its declaration block in `std/foundation-api.md`); DECL-VIEWS-001 (lane G) later moves the `MutableSpan[T]` declaration into Std.Kernel and carries the span index write with it |
 | Unblocks | span algorithms that write (copy, fill, reverse, sort); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
-| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OG1, P1 |
+| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a (proposed: receiver mode of `Set`/`Replace`; gates implementation until the owner ratifies it), OG1, P1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -114,7 +114,7 @@ amendment 2. It adds no grammar.
     `MutableSpan` token by Look, receiver included, is an exclusive reborrow
     for the call; only a token reached through Look access to a containing
     value is a shared downgrade. `types.md` and `borrowing.md` are reconciled
-    to that one rule, which the implemented field write already follows. The
+    to that one rule, on which the admitted field write already follows. The
     span index write keeps its Change requirement, because it writes into the
     span's element region like a fixed-array place, whose owner must be
     mutable, while the MutView methods write the one payload the token

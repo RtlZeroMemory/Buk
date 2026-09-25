@@ -74,8 +74,8 @@ a callee's cleanup registration of its taken owner (`use retained = take
 incoming;`) is a verified Discharged disposition on every exit it covers
 (stated in ownership.md by OWNER-RULINGS-001). The STD-KERNEL-001 prototype
 was rejected with `SEM174 fallible Take owner 'self' has no Returned,
-Transferred, Discharged, or Committed disposition on this failure edge`. The owner chose option (a) on 25 September 2026, corrected
-by amendment 5:
+Transferred, Discharged, or Committed disposition on this failure edge`. The
+owner chose option (a) on 25 September 2026, corrected by amendment 5:
 
 - **`use` and Take are compatible.** A source bound with `use` may be passed to
   `Collect(take self)`: ownership.md already says that a Take, return, storage

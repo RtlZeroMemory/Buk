@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow solver, MIR lowering, boundary relations, ownership semantics) |
 | Depends on | none (VIEW-SELF-COPY-001 landed) |
 | Unblocks | RELATION-SOURCE-001 and the rest of lane C; every other lane in the next wave (MS1: they start after this lands); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
-| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
+| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes; receiver mode: proposed OD2a, awaiting the owner), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -78,7 +78,9 @@ Order rationale:
 - VIEW-WRITE-001's write spelling is decided (OD2): checked
   `span[index] = value` with single evaluation of compound destinations, and
   the `MutView` methods `Get` (Copy payloads only), `Set` (obligation-free old
-  values only) and `Replace`. No further design gate.
+  values only) and `Replace`. The receiver mode of `Set` and `Replace` is the
+  proposed decision OD2a, which fixes public semantics and waits for the
+  owner's ratification before item 10 implements it.
 - IFACE-BORROW-RESULT-001 follows OD3: reject missing or insufficient facts at
   the declaration, check conformance refinement, suggest annotations and never
   insert a guessed source.
@@ -135,8 +137,8 @@ differ, the constituent wins and the index is corrected.
 9. OWNER-REPLACE-001: the three growth shapes build and exit 42 from source
    and source-free. `@must_drop` replacement and a live span across the
    replacement are rejected. No MIR032.
-10. VIEW-WRITE-001: the program exits 42 with `slot.Set(value)` and with
-    `bytes[index] = value`. Compound assignment evaluates its destination once.
+10. VIEW-WRITE-001: the program exits 42 with `slot.Set(value)` (with `slot`
+    held in the mode OD2a decides) and with `bytes[index] = value`. Compound assignment evaluates its destination once.
     `Get` is Copy-only, `Set` rejects an obligation-bearing payload and names
     `Replace`, and `Replace` returns the old owner. Writes through
     `Span`/`View` are rejected. A constant out-of-range index is a
