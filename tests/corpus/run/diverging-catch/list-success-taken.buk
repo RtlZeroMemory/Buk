@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 101
+// The same diverging handler over a List success type runs when the allocator
+// refuses the request: the panic exits with 101.
+module Main;
+
+func Give(in storage: Allocator, size: usize): List[u32] fails AllocError
+{
+    var values = List[u32].Create(size) catch { error => fail error, };
+    return values;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let values = Give(1152921504606846975) catch { _ => panic, };
+    if values.Capacity() == 0 { return 1; }
+    return 42;
+}

@@ -46,6 +46,24 @@ type CoverageSpace =
     | ProductSpace of name: string * isTuple: bool * fields: CoverageField list
     | OpenSpace
 
+/// The shape facts a phase supplies about one type definition; the space policy that
+/// reads them lives in `PatternCoverage.space`, so the binder and the HIR verifier map
+/// their own definitions into this view and never decide coverage spaces themselves.
+type CoverageKind =
+    | SumKind
+    | FlagsKind
+    | StructKind
+    | TupleKind
+    | OpaqueKind of visible: bool
+    | ViewKind of payload: TypeId
+    | OtherKind
+
+type CoverageDefinition =
+    { Name: string
+      Kind: CoverageKind
+      Fields: CoverageField list
+      Cases: CoverageCase list }
+
 [<RequireQualifiedAccess>]
 module PatternCoverage =
     let rec ofBound pattern =
@@ -65,44 +83,61 @@ module PatternCoverage =
         | Some _ -> ScalarSpace((typeId = builtins.Rune), ScalarPattern.domain builtins typeId)
         | None -> OpenSpace
 
-    /// The space of a type from its definition. A view matches the cases and fields of
-    /// its payload. Flags values combine atoms, so their cases are not a partition; a
-    /// foreign opaque type exposes no representation (`localOpaque` says which opaque
-    /// types the matching module may destructure).
-    let rec definitionSpace
-        (builtins: BuiltinTypes)
-        (definition: TypeId -> SemanticTypeDefinition option)
-        (localOpaque: TypeId -> bool)
-        typeId
-        =
+    /// The one coverage-space policy. A view matches the cases and fields of its
+    /// payload. Unions and enums are their cases (an empty one is uninhabited); flags
+    /// values combine atoms, so their cases are not a partition and the space is open.
+    /// Structs, tuples and an opaque type whose representation the matching code may
+    /// see are products; everything else (generic parameters, foreign opaque types) is
+    /// open.
+    let rec space (builtins: BuiltinTypes) (definition: TypeId -> CoverageDefinition option) typeId =
         match scalarSpace builtins typeId with
         | OpenSpace when typeId = builtins.Bool -> BooleanSpace
         | OpenSpace ->
-            let fields (owner: SemanticTypeDefinition) =
+            match definition typeId with
+            | Some { Kind = ViewKind payload } -> space builtins definition payload
+            | Some { Kind = SumKind; Cases = cases } -> CaseSpace cases
+            | Some({ Kind = TupleKind } as owner) -> ProductSpace(owner.Name, true, owner.Fields)
+            | Some({ Kind = StructKind } as owner)
+            | Some({ Kind = OpaqueKind true } as owner) -> ProductSpace(owner.Name, false, owner.Fields)
+            | _ -> OpenSpace
+        | scalar -> scalar
+
+    /// The binder's view of its semantic definitions (`localOpaque` says which opaque
+    /// types the matching module may destructure).
+    let definitionSpace
+        (builtins: BuiltinTypes)
+        (definition: TypeId -> SemanticTypeDefinition option)
+        (localOpaque: TypeId -> bool)
+        =
+        let view (owner: SemanticTypeDefinition) =
+            { Name = owner.Name
+              Kind =
+                match owner.Kind with
+                | ViewType payload
+                | MutViewType payload -> ViewKind payload
+                | FlagsEnumType -> FlagsKind
+                | UnionType
+                | EnumType -> SumKind
+                | TupleType _ -> TupleKind
+                | StructType
+                | ViewStructType -> StructKind
+                | OpaqueType _ -> OpaqueKind(localOpaque owner.TypeId)
+                | _ when not owner.Cases.IsEmpty -> SumKind
+                | _ -> OtherKind
+              Fields =
                 owner.Fields
                 |> List.map (fun field ->
                     { FieldId = field.FieldId
                       Name = field.Name
                       Type = field.Type })
-
-            match definition typeId with
-            | Some { Kind = ViewType payload }
-            | Some { Kind = MutViewType payload } -> definitionSpace builtins definition localOpaque payload
-            | Some owner when owner.Kind = FlagsEnumType -> OpenSpace
-            | Some owner when not owner.Cases.IsEmpty ->
+              Cases =
                 owner.Cases
                 |> List.map (fun case ->
                     { CaseId = case.CaseId
                       Name = case.Name
-                      Payload = case.Fields |> List.map _.Type })
-                |> CaseSpace
-            | Some({ Kind = TupleType _ } as owner) -> ProductSpace(owner.Name, true, fields owner)
-            | Some owner when owner.Kind = StructType || owner.Kind = ViewStructType ->
-                ProductSpace(owner.Name, false, fields owner)
-            | Some({ Kind = OpaqueType _ } as owner) when localOpaque owner.TypeId ->
-                ProductSpace(owner.Name, false, fields owner)
-            | _ -> OpenSpace
-        | space -> space
+                      Payload = case.Fields |> List.map _.Type }) }
+
+        space builtins (definition >> Option.map view)
 
     // One constructor of a column: a scalar piece, a Boolean, a case or the single
     // product constructor. Pieces come from splitting, so containment is all-or-nothing.
@@ -206,6 +241,39 @@ module PatternCoverage =
     // tried per column times the rows, so `checkWork` (charged per row visited) bounds
     // hostile inputs.
     let private useful checkWork (space: TypeId -> CoverageSpace) =
+        // Whether a type has a value: a case whose payload is all inhabited, every field
+        // of a product, any scalar, Boolean or open type. A type reached again through
+        // its own payload counts as empty on that path (the least fixed point), so
+        // `union Loop { A(Loop) }` is uninhabited and the search always terminates.
+        // Results are memoized per type: an inhabited answer holds under any
+        // assumption about the types being visited, and an answer computed from an
+        // empty visiting set is final, so each type is decided at most once.
+        let known = System.Collections.Generic.Dictionary<TypeId, bool>()
+
+        let rec inhabited (visiting: Set<TypeId>) typeId =
+            checkWork ()
+
+            match known.TryGetValue typeId with
+            | true, answer -> answer
+            | _ when visiting.Contains typeId -> false
+            | _ ->
+                let nested = visiting.Add typeId
+
+                let answer =
+                    match space typeId with
+                    | ScalarSpace(_, domain) -> not domain.IsEmpty
+                    | BooleanSpace
+                    | OpenSpace -> true
+                    | CaseSpace cases ->
+                        cases
+                        |> List.exists (fun case -> case.Payload |> List.forall (inhabited nested))
+                    | ProductSpace(_, _, fields) -> fields |> List.forall (fun field -> inhabited nested field.Type)
+
+                if answer || visiting.IsEmpty then
+                    known[typeId] <- answer
+
+                answer
+
         let rec go (types: TypeId list) (rows: CoveragePattern list list) (vector: CoveragePattern list) =
             // One unit per row a node visits, so the budget tracks the list work below.
             checkWork ()
@@ -241,8 +309,13 @@ module PatternCoverage =
                         | _ -> None)
 
                 if head = CoverAny && heads |> List.forall ((=) CoverAny) then
-                    go restTypes (rows |> List.map List.tail) tail
-                    |> Option.map (fun witness -> "_" :: witness)
+                    // An uninhabited column has no value to escape the rows; with no
+                    // rows that is the only way a wildcard is not useful.
+                    if rows.IsEmpty && not (inhabited Set.empty columnType) then
+                        None
+                    else
+                        go restTypes (rows |> List.map List.tail) tail
+                        |> Option.map (fun witness -> "_" :: witness)
                 else
                     match space columnType with
                     | ScalarSpace(isRune, domain) ->

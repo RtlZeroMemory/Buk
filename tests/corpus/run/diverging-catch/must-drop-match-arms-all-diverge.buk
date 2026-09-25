@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// The catch handler is a match whose arms all diverge; a MustDrop result that no
+// arm produces declares no join owner, beside a catch arm that does produce one.
+module Main;
+
+union Problem { Bad, Worse, }
+
+@must_drop
+struct Cell
+{
+    Value: i32;
+
+    @cleanup
+    func Close(take self)
+    {
+        return;
+    }
+}
+
+func Make(flag: bool, value: i32): Cell fails Problem
+{
+    if flag { fail Problem.Worse; }
+    return Cell { Value: value };
+}
+
+export func Main(): i32
+{
+    use kept = Make(false, 40) catch { .Bad => panic, .Worse => trap, };
+    use replaced = Make(true, 1) catch { .Bad => panic, .Worse => Cell { Value: 2 }, };
+    return kept.Value + replaced.Value;
+}

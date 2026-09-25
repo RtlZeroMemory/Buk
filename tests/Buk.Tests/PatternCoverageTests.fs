@@ -35,6 +35,11 @@ type PatternCoverageTests() =
         TypeId.create 9,
         TypeId.create 10
 
+    // An empty union (Never), a union reachable only through itself, and a union
+    // whose one inhabited case has no payload.
+    let emptyType, loopType, holderType =
+        TypeId.create 11, TypeId.create 12, TypeId.create 13
+
     let wrap, other, a, b =
         CaseId.create 1, CaseId.create 2, CaseId.create 3, CaseId.create 4
 
@@ -88,6 +93,21 @@ type PatternCoverageTests() =
                     Name = "Y"
                     Type = boolType } ]
             )
+        elif typeId = emptyType then
+            CaseSpace []
+        elif typeId = loopType then
+            CaseSpace
+                [ { CaseId = CaseId.create 10
+                    Name = "Again"
+                    Payload = [ loopType ] } ]
+        elif typeId = holderType then
+            CaseSpace
+                [ { CaseId = CaseId.create 11
+                    Name = "Held"
+                    Payload = [ emptyType ] }
+                  { CaseId = CaseId.create 12
+                    Name = "Vacant"
+                    Payload = [] } ]
         else
             OpenSpace
 
@@ -164,6 +184,21 @@ type PatternCoverageTests() =
         )
 
     [<Fact>]
+    member _.``zero rows are exhaustive exactly over an uninhabited type``() =
+        Assert.Equal(None, missing emptyType [])
+        Assert.Equal(None, missing loopType [])
+        Assert.Equal(Some "_", missing holderType [])
+        Assert.Equal(Some "_", missing u8Type [])
+        Assert.Equal(Some "_", missing boolType [])
+        Assert.Equal(Some "_", missing openType [])
+        // A case whose payload is uninhabited needs no arm.
+        Assert.Equal(None, missing holderType [ CoverCase(CaseId.create 12, []) ])
+
+        Assert.False(
+            reachable holderType [ CoverCase(CaseId.create 12, []) ] (CoverCase(CaseId.create 11, [ CoverAny ]))
+        )
+
+    [<Fact>]
     member _.``an open space is covered only by a wildcard``() =
         Assert.Equal(Some "_", missing openType [ CoverCase(a, []) ])
         Assert.Equal(None, missing openType [ CoverCase(a, []); CoverAny ])
@@ -206,25 +241,40 @@ type PatternCoverageTests() =
         | Ok _ -> Assert.Fail "expected SEM065"
 
     // Rewrites the arms of the match that `Probe` returns, then re-verifies the HIR.
-    member private _.verifyForged source (rewrite: HirMatchArm list -> HirMatchArm list) =
-        let bound = Helpers.bind source |> Helpers.get
+    member private this.verifyForged source (rewrite: HirMatchArm list -> HirMatchArm list) =
+        this.verifyForgedMatch false source (fun _ _ subject arms -> subject, rewrite arms)
+
+    // Rewrites the subject and arms of the match that `Probe` returns, given the
+    // builtins, then re-verifies the HIR.
+    member private _.verifyForgedMatch
+        kernel
+        source
+        (rewrite: BuiltinTypes -> HirBody -> HirExpression -> HirMatchArm list -> HirExpression * HirMatchArm list)
+        =
+        let bound =
+            if kernel then
+                Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
+            else
+                Helpers.bind source |> Helpers.get
+
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound
         hir |> Hir.verify builtins |> Helpers.get |> ignore
         let mutable rewritten = false
 
-        let rec statement item =
+        let rec statement body item =
             match item with
             | HirReturn(local, ({ Kind = HirMatch(subject, subjectLocal, arms, resultLocal) } as value), range) ->
                 rewritten <- true
+                let subject, arms = rewrite builtins body subject arms
 
                 HirReturn(
                     local,
                     { value with
-                        Kind = HirMatch(subject, subjectLocal, rewrite arms, resultLocal) },
+                        Kind = HirMatch(subject, subjectLocal, arms, resultLocal) },
                     range
                 )
-            | HirBlock(items, range) -> HirBlock(List.map statement items, range)
+            | HirBlock(items, range) -> HirBlock(List.map (statement body) items, range)
             | item -> item
 
         let bodies =
@@ -232,7 +282,7 @@ type PatternCoverageTests() =
             |> List.map (fun body ->
                 if body.Name = "Probe" then
                     { body with
-                        Statements = List.map statement body.Statements }
+                        Statements = List.map (statement body) body.Statements }
                 else
                     body)
 
@@ -327,6 +377,49 @@ type PatternCoverageTests() =
         | Error problem -> Assert.Contains("HIR085", string problem)
         | Ok _ -> Assert.Fail "a forged Rune arm that leaves U+E000 uncovered must be refused"
 
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData("u8")>]
+    [<InlineData("bool")>]
+    [<InlineData("union")>]
+    [<InlineData("pretender")>]
+    member this.``a match without arms is admitted only over an uninhabited subject``(subjectKind: string) =
+        // Probe returns a Never call converted to i32: a match with no arms over it.
+        // Bound as Std.Kernel so its empty `Never` is the authenticated Never.
+        let source =
+            "module Main; export union Never { } union Maybe { None, Some(i32) } union Pretender { Only } func Stop(): Never { panic; } func Probe(maybe: Maybe, pretender: Pretender): i32 { return Stop(); } export func Main(): i32 { return 42; }"
+
+        Assert.True(Result.isOk (this.verifyForgedMatch true source (fun _ _ subject arms -> subject, arms)))
+
+        let forged =
+            this.verifyForgedMatch true source (fun builtins body subject arms ->
+                Assert.Empty arms
+
+                let replacement =
+                    match subjectKind with
+                    | "u8" ->
+                        { subject with
+                            Kind = HirUnsignedConstant 3UL
+                            Type = builtins.U8 }
+                    | "bool" ->
+                        { subject with
+                            Kind = HirBooleanConstant true
+                            Type = builtins.Bool }
+                    | _ ->
+                        // An inhabited union parameter in place of the Never value.
+                        let parameter = body.Parameters[if subjectKind = "union" then 0 else 1]
+
+                        { subject with
+                            Kind = HirLocal parameter.LocalId
+                            Type = parameter.Type }
+
+                replacement, arms)
+
+        let expected = if subjectKind = "u8" then "HIR085" else "HIR086"
+
+        match forged with
+        | Error problem -> Assert.Contains(expected, string problem)
+        | Ok _ -> Assert.Fail $"a match without arms over a {subjectKind} subject must be refused"
+
     [<Fact>]
     member _.``arm diagnostics keep source order when arms bind out of order``() =
         // The catch arm is invisible to discovery, so it binds first and anchors the
@@ -393,7 +486,7 @@ type PatternCoverageNativeTests() =
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``diverging arms and catch discovery survive a source-deleted import``() =
+    member _.``Never arms and catch discovery survive a source-deleted import``() =
         let source =
             "module Main; import Bottom.{Outer,Depth,Listed}; export func Main(): i32 { if Depth(Outer[bool].Wrap(true), 40) != 40 { return 1; } if Listed(true, 0) != 7 { return 2; } return 42; }"
 
@@ -404,7 +497,7 @@ type PatternCoverageNativeTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Bottom; enum Problem { Bad } export union Outer[E] { Wrap(E), Other } func Check(value: u32): u32 fails Problem { if value == 0 { fail Problem.Bad; } return value; } export func Depth[T](value: Outer[T], delimiters: usize): usize { let fields = match value { .Other => panic, .Wrap(_) => delimiters, }; return fields; } export func Listed[T](witness: T, value: u32): u32 { let items = [Check(value) catch { _ => 3, }, 4]; return items[0] + items[1]; }"
+            "module Bottom; import Std.Kernel.{Never}; enum Problem { Bad } export union Outer[E] { Wrap(E), Other } func Stop(): Never { panic; } func Check(value: u32): u32 fails Problem { if value == 0 { fail Problem.Bad; } return value; } export func Depth[T](value: Outer[T], delimiters: usize): usize { let fields = match value { .Other => Stop(), .Wrap(_) => delimiters, }; return fields; } export func Listed[T](witness: T, value: u32): u32 { let items = [Check(value) catch { _ => 3, }, 4]; return items[0] + items[1]; }"
         )
 
         File.WriteAllText(

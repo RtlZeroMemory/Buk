@@ -1,0 +1,51 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Never call statement, a `let` of a Never value and a statement match whose arms
+// all diverge end their block: nothing after them is reachable, so a function may
+// end there and a Take owner moved before them stays moved.
+module Main;
+
+import Std.Kernel.{Never};
+
+enum Mode { A, B }
+
+@must_drop struct Token
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Stop(): Never { panic; }
+func Spend(take token: Token): i32 { let value = token.Value; token.Close(); return value; }
+
+func Ends(flag: bool): i32
+{
+    if flag { return 42; }
+    Stop();
+}
+
+func Bound(flag: bool): i32
+{
+    if flag { return 42; }
+    let never = Stop();
+}
+
+func Matched(flag: bool, mode: Mode): i32
+{
+    if flag { return 42; }
+    match mode { .A => Stop(), .B => Stop(), };
+}
+
+func Spent(flag: bool, take token: Token): i32
+{
+    if flag { Spend(take token); Stop(); }
+    return Spend(take token);
+}
+
+export func Main(): i32
+{
+    if Ends(true) != 42 or Bound(true) != 42 or Matched(true, Mode.A) != 42 { return 1; }
+    return Spent(false, Token { Value: 42 });
+}

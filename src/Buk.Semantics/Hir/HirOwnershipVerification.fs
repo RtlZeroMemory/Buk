@@ -1598,6 +1598,11 @@ module internal HirOwnershipVerification =
                                     Error "HIR046 MustDrop loop payload escapes an iteration"
                                 elif not (leavesLoop body) && not (Set.isSubset afterCondition afterBody) then
                                     Error "HIR027 loop body retires outer local"
+                                elif leavesLoop body then
+                                    // A body that always leaves the function never reaches the
+                                    // backedge: the loop exits only where the condition first
+                                    // fails, with the condition's availability (as the binder).
+                                    Ok(locals, Set.intersect available afterCondition)
                                 else
                                     Ok(locals, Set.intersect available afterBody)))
                 | HirLoop(body, _) ->

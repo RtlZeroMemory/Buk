@@ -25,6 +25,7 @@ module internal MirLowering =
         (allocateLocal: unit -> LocalId)
         (unresolvedTypes: Set<TypeId>)
         (builtins: BuiltinTypes)
+        (isNeverType: TypeId -> bool)
         (fixedArrays: Map<TypeId, HirFixedArray>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (typeApplications: Map<TypeId, HirTypeApplication>)
@@ -201,6 +202,24 @@ module internal MirLowering =
             addSourcePoint origin block
 
             block.Instructions.Add instruction
+
+        // A join result local (of a match or catch) is declared before its arms are
+        // lowered; when no arm reaches the join, the local is never stored, so its
+        // declaration is taken back: an owned or MustDrop result that no path produces
+        // has no owner to account for. Source points after it shift with it.
+        let retractJoinDeclaration (block: BlockDraft) index local =
+            match block.Instructions[index] with
+            | MirDeclareLocal(declared, _, _) when declared = local ->
+                block.Instructions.RemoveAt index
+
+                for point in 0 .. sourcePoints.Count - 1 do
+                    let current = sourcePoints[point]
+
+                    if current.BlockId = block.Id && current.Index > index then
+                        sourcePoints[point] <-
+                            { current with
+                                Index = current.Index - 1 }
+            | _ -> invalidOp "join result declaration moved before its retraction"
 
         let boolValue value =
             { Kind = MirBooleanConstant value
@@ -2482,6 +2501,7 @@ module internal MirLowering =
                     | Some value -> value
                     | None -> invalidOp "catch HIR has no stable captured failure type"
 
+                let resultDeclaration = block.Instructions.Count
                 block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
                 block.Instructions.Add(MirDeclareLocal(errorLocal, false, failureType))
                 let failureBlock, joinBlock = createBlock (), createBlock ()
@@ -2504,6 +2524,7 @@ module internal MirLowering =
                     handlerEnd.Terminator <- Some(MirGoto joinBlock.Id)
 
                 if not hasSuccess then
+                    retractJoinDeclaration block resultDeclaration resultLocal
                     joinBlock.Terminator <- Some MirUnreachable
 
                 joinBlock,
@@ -2604,6 +2625,16 @@ module internal MirLowering =
                     block,
                     { observedSubject with
                         Type = expression.Type }
+                elif arms.IsEmpty then
+                    // A match with no arms is admitted only over an uninhabited subject
+                    // (HIR086): the subject is evaluated, the block is unreachable after it,
+                    // and no subject or result local is declared.
+                    block.Instructions.Add(MirEvaluate observedSubject)
+                    block.Terminator <- Some MirUnreachable
+
+                    block,
+                    { observedSubject with
+                        Type = expression.Type }
                 else
                     block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 
@@ -2639,6 +2670,7 @@ module internal MirLowering =
                             { Kind = MirLoadLocal subjectLocal
                               Type = observedSubject.Type }
 
+                    let resultDeclaration = block.Instructions.Count
                     block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
                     let joinBlock = createBlock ()
                     let mutable testBlock = block
@@ -2723,6 +2755,7 @@ module internal MirLowering =
                     testBlock.Terminator <- Some MirUnreachable
 
                     if not hasSuccess then
+                        retractJoinDeclaration block resultDeclaration resultLocal
                         joinBlock.Terminator <- Some MirUnreachable
 
                     joinBlock,
@@ -2809,7 +2842,13 @@ module internal MirLowering =
                         else
                             addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
                             addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
-                            Some block, nextActive
+
+                            // A Never initializer never produced a value: the rest is dead.
+                            if isNeverType value.Type then
+                                block.Terminator <- Some MirUnreachable
+                                None, nextActive
+                            else
+                                Some block, nextActive
                     | HirAssignment(local, expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
@@ -2877,7 +2916,14 @@ module internal MirLowering =
                                 addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
                             | _ -> addSourceInstruction origin block (MirEvaluate value)
 
-                            Some block, nextActive
+                            // A statement of type Never (a call that does not return, or a
+                            // match whose arms all diverge) ends its block: the code after
+                            // it is unreachable, as the binder and HIR already treat it.
+                            if isNeverType expression.Type then
+                                block.Terminator <- Some MirUnreachable
+                                None, nextActive
+                            else
+                                Some block, nextActive
                     | HirReturn(returnLocal, expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
@@ -3578,6 +3624,7 @@ module internal MirLowering =
                           |> List.filter (fun application -> not application.Concrete)
                           |> List.map _.TypeId ])
                 builtins
+                (fun typeId -> Map.tryFind NeverType hir.AuthenticatedTypes = Some typeId)
                 fixedArrays
                 typeDefinitions
                 applications

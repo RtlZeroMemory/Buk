@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A handled call whose success type is Never is the bottom of the catch join: the
+// catch takes the handler's type, alone, in a match arm and as an array element.
+module Main;
+
+import Std.Kernel.{Never};
+
+enum Mode { A, B }
+enum Problem { Bad }
+
+func Boom(): Never fails Problem { fail Problem.Bad; }
+
+func Stop(): Never { panic; }
+
+func Pick(mode: Mode, count: u16): u16
+{
+    let value = match mode { .A => Boom() catch { _ => 3, }, .B => count, };
+    return value;
+}
+
+export func Main(): i32
+{
+    let alone = Boom() catch { _ => 30, };
+    let listed = [Boom() catch { _ => 4, }, 5];
+    let matched = [match Mode.B { .A => Stop(), .B => 7, }, 0];
+    if Pick(Mode.A, 9) != 3 or Pick(Mode.B, 9) != 9 { return 1; }
+    let total: i32 = alone + listed[0] + listed[1] + matched[0] - 4;
+    return total;
+}

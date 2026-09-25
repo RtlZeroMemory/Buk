@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// Reaching a Never call statement runs it: the function panics there (101).
+module Main;
+
+import Std.Kernel.{Never};
+
+func Stop(): Never { panic; }
+
+func Ends(flag: bool): i32
+{
+    if flag { return 42; }
+    Stop();
+}
+
+export func Main(): i32
+{
+    return Ends(false);
+}

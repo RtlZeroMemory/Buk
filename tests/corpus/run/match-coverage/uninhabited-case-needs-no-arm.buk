@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A case whose payload is uninhabited has no value, so a match need not cover it.
+module Main;
+
+import Std.Kernel.{Never};
+
+union Wrap { A(Never), B(i32) }
+
+func Amount(value: Wrap): i32
+{
+    return match value { .B(amount) => amount, };
+}
+
+export func Main(): i32
+{
+    return Amount(Wrap.B(42));
+}

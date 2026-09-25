@@ -1,0 +1,31 @@
+// corpus: run
+// expect-exit: 101
+// The diverging handler over a MustDrop success type runs on failure: the
+// panic exits with 101 and no Cell is ever produced on that path.
+module Main;
+
+union Problem { Bad, }
+
+@must_drop
+struct Cell
+{
+    Value: i32;
+
+    @cleanup
+    func Close(take self)
+    {
+        return;
+    }
+}
+
+func Make(flag: bool): Cell fails Problem
+{
+    if flag { fail Problem.Bad; }
+    return Cell { Value: 42 };
+}
+
+export func Main(): i32
+{
+    use cell = Make(true) catch { _ => panic, };
+    return cell.Value;
+}

@@ -1,0 +1,64 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Never value is accepted at every position with an expected type: a typed let,
+// return, a call argument (Look and take), a field and array element, an assignment
+// and a match arm. None of these paths is taken here, so the program returns 42.
+module Main;
+
+import Std.Kernel.{Never};
+
+struct Pair { Left: i32; Right: i32; }
+
+func Stop(): Never { panic; }
+func Add(left: i32, right: i32): i32 { return left + right; }
+func Keep(take pair: Pair): i32 { return pair.Left; }
+
+func Typed(flag: bool): i32
+{
+    if flag { let value: i32 = Stop(); return value; }
+    return 1;
+}
+
+func Returned(flag: bool): i32
+{
+    if flag { return Stop(); }
+    return 2;
+}
+
+func Argument(flag: bool): i32
+{
+    if flag { return Add(Stop(), 1); }
+    return 3;
+}
+
+func Taken(flag: bool): i32
+{
+    if flag { return Keep(take Stop()); }
+    return 4;
+}
+
+func Field(flag: bool): i32
+{
+    if flag { let pair = Pair { Left: Stop(), Right: 0 }; return pair.Left; }
+    return 5;
+}
+
+func Element(flag: bool): i32
+{
+    if flag { let values = [1, Stop()]; return values[0]; }
+    return 6;
+}
+
+func Assigned(flag: bool): i32
+{
+    var value = 7;
+    if flag { value = Stop(); }
+    return value;
+}
+
+export func Main(): i32
+{
+    let total = Typed(false) + Returned(false) + Argument(false) + Taken(false) + Field(false) + Element(false) + Assigned(false);
+    return total + 14;
+}

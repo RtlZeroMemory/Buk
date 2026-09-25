@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// Taking a Never arm runs the call, which panics: the arm is not skipped.
+module Main;
+
+import Std.Kernel.{Never};
+
+enum Mode { A, B }
+
+func Stop(): Never { panic; }
+
+func Count(mode: Mode, delimiters: usize): usize
+{
+    let fields = match mode { .A => Stop(), .B => delimiters, };
+    return fields;
+}
+
+export func Main(): i32
+{
+    if Count(Mode.B, 5) != 5 { return 1; }
+    let taken = Count(Mode.A, 5);
+    return 2;
+}

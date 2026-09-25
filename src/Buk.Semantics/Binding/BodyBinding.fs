@@ -1067,14 +1067,40 @@ module internal BodyBinding =
                 let states = BodyState.leaveCaptured bodyState scope
                 result, states
 
+            // Never is the bottom type. A Never value (a call that does not return)
+            // converts to any concrete type as a match with no arms over it: zero arms
+            // are exhaustive exactly when the subject is uninhabited, which the one
+            // coverage owner proves again in HIR verification, and lowering evaluates
+            // the subject and then reaches an unreachable edge. This helper is the only
+            // producer of that form; the match keeps the value's source origin.
+            let coerceNever target (value: BoundExpression) =
+                let subjectLocal, next = SemanticContext.addLocal bodyState.Context
+                bodyState.Context <- next
+                let resultLocal, next = SemanticContext.addLocal bodyState.Context
+                bodyState.Context <- next
+
+                { Kind = BoundMatch(value, subjectLocal, [], resultLocal)
+                  Type = target
+                  Origin = value.Origin }
+
+            let neverTypeId = Map.tryFind NeverType authenticatedTypes
+
             // Expected-value adaptation is independent of syntax evaluation so an
-            // already-bound receiver keeps the same proven Copy conversion.
+            // already-bound receiver keeps the same proven Copy conversion. A Never
+            // value adapts to any concrete expected type; an expected type that still
+            // holds an inference variable is left to inference.
             let adaptExpected expected (value: BoundExpression) =
                 match tryDefinition value.Type with
                 | Some { Kind = ViewType payload } when payload = expected && isCopy Set.empty expected ->
                     { Kind = BoundUnary(BoundViewRead, value)
                       Type = expected
                       Origin = value.Origin }
+                | _ when
+                    neverTypeId = Some value.Type
+                    && expected <> value.Type
+                    && not (bodyContainsInferenceType bodyState.InferenceTypes expected)
+                    ->
+                    coerceNever expected value
                 | _ -> value
 
             let withExpectedOrigin origin action =
@@ -5194,6 +5220,19 @@ module internal BodyBinding =
 
                             handler
                             |> Result.bind (fun handler ->
+                                // A handled call whose success type is Never has no success
+                                // value: it is the bottom of the catch join and converts to the
+                                // handler's type.
+                                let operand =
+                                    if
+                                        isNeverType operand.Type
+                                        && handler.Type <> operand.Type
+                                        && not (isNeverType handler.Type)
+                                    then
+                                        coerceNever handler.Type operand
+                                    else
+                                        operand
+
                                 let operand = FailureBinding.catchOperand bodyState.ExpectedType operand handler
 
                                 // A diverging handler never introduces a second Box owner.
@@ -7509,12 +7548,15 @@ module internal BodyBinding =
                         let queries = discoveryQueries ()
                         let locals = discoveryLocals ()
 
+                        // Never is the bottom of the element join: a Never element anchors
+                        // nothing and converts to the element type.
                         let discover discoverExpression =
                             values
                             |> List.choose (fun value ->
                                 discoverExpression queries locals None value
                                 |> Result.toOption
                                 |> Option.flatten)
+                            |> List.filter (fun typeId -> neverTypeId <> Some typeId)
                             |> List.distinct
 
                         let anchors =
@@ -8208,13 +8250,55 @@ module internal BodyBinding =
                             let problem = bodyState.Errors[bodyState.Errors.Count - 1]
                             bodyState.Errors.RemoveAt(bodyState.Errors.Count - 1)
                             Error problem
+                        elif arms.IsEmpty then
+                            // `match value {}` is exhaustive exactly when the subject is
+                            // uninhabited: the same rule, and the same form, as the Never
+                            // conversion.
+                            match
+                                PatternCoverage.missing
+                                    declarationState.CheckInferenceWork
+                                    coverageSpace
+                                    subject.Type
+                                    []
+                            with
+                            | Some witness ->
+                                Error(diagnostic "SEM065" bodyTree range $"match is not exhaustive: missing {witness}")
+                            | None ->
+                                let target =
+                                    bodyState.ExpectedType
+                                    |> Option.orElse neverTypeId
+                                    |> Option.defaultValue subject.Type
+
+                                Ok
+                                    { coerceNever target subject with
+                                        Origin = range }
+                        elif boundArms.Count = 0 && unreachableArms.Count > 0 then
+                            // Every arm was unreachable (an uninhabited subject); SEM062
+                            // already says so, so the match is the zero-arm form.
+                            let target =
+                                bodyState.ExpectedType
+                                |> Option.orElse neverTypeId
+                                |> Option.defaultValue subject.Type
+
+                            Ok
+                                { coerceNever target subject with
+                                    Origin = range }
                         elif boundArms.Count = 0 then
                             Error(diagnostic "SEM063" bodyTree range "match must have at least one valid arm")
                         else
+                            // Never is the bottom of the join: an arm whose value has type
+                            // Never (a call that does not return) contributes no type and is
+                            // converted to the result; the result is the first other arm's
+                            // type, else the anchor, else Never itself when every arm
+                            // diverges (panic arms and Never calls alike).
+                            let neverArm (arm: BoundMatchArm) = isNeverType arm.Value.Type
+
                             let resultType =
                                 boundArms
-                                |> Seq.tryFind (fun arm -> not (terminalRoot arm.Value))
+                                |> Seq.tryFind (fun arm -> not (terminalRoot arm.Value) && not (neverArm arm))
                                 |> Option.map (fun arm -> arm.Value.Type)
+                                |> Option.orElse inferredArmType
+                                |> Option.orElse neverTypeId
                                 |> Option.defaultValue boundArms[0].Value.Type
 
                             let resultArms =
@@ -8223,6 +8307,9 @@ module internal BodyBinding =
                                     if terminalRoot arm.Value then
                                         { arm with
                                             Value = { arm.Value with Type = resultType } }
+                                    elif neverArm arm && resultType <> arm.Value.Type then
+                                        { arm with
+                                            Value = coerceNever resultType arm.Value }
                                     else
                                         arm)
                                 |> Seq.toList
@@ -9683,14 +9770,17 @@ module internal BodyBinding =
                                     body
                                     range
 
-                            let afterBody = availability before
+                            // A body that always leaves the function never reaches the backedge,
+                            // so the loop exits only where the condition first fails: neither its
+                            // retirements nor its availability reach the code after the loop.
+                            let bodyLeaves =
+                                BoundFlow.sequenceDivergesWithFacts isNeverType boundBody
+                                && not (List.exists BoundFlow.staysInCurrentLoop boundBody)
 
-                            // A body that always leaves the function never reaches the backedge.
+                            let afterBody = if bodyLeaves then beforeCondition else availability before
+
                             let afterBodyRetirements =
-                                if
-                                    BoundFlow.sequenceDivergesWithFacts isNeverType boundBody
-                                    && not (List.exists BoundFlow.staysInCurrentLoop boundBody)
-                                then
+                                if bodyLeaves then
                                     afterConditionRetirements
                                 else
                                     retirements before

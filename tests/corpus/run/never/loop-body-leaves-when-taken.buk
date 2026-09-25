@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// Entering a `while` body that moves an outer owner and then calls a Never
+// function panics: the owner was consumed before the call, so nothing is left
+// to clean up.
+module Main;
+
+import Std.Kernel.{Never};
+
+@must_drop struct Token
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Stop(): Never { panic; }
+func Spend(take token: Token): i32 { let value = token.Value; token.Close(); return value; }
+
+func Stopped(flag: bool, take token: Token): i32
+{
+    while flag { Spend(take token); Stop(); }
+    return Spend(take token);
+}
+
+export func Main(): i32
+{
+    return Stopped(true, Token { Value: 42 });
+}

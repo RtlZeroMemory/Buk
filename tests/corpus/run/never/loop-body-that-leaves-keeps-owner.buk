@@ -1,0 +1,44 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A `while` body that always leaves the function (a Never call, `panic` or
+// `return` after moving an outer owner) never reaches the backedge: the loop
+// exits only where its condition first fails, so the owner is still available
+// after the loop.
+module Main;
+
+import Std.Kernel.{Never};
+
+@must_drop struct Token
+{
+    Value: i32;
+
+    @cleanup func Close(take self) { return; }
+}
+
+func Stop(): Never { panic; }
+func Spend(take token: Token): i32 { let value = token.Value; token.Close(); return value; }
+
+func Stopped(flag: bool, take token: Token): i32
+{
+    while flag { Spend(take token); Stop(); }
+    return Spend(take token);
+}
+
+func Panicked(flag: bool, take token: Token): i32
+{
+    while flag { Spend(take token); panic; }
+    return Spend(take token);
+}
+
+func Returned(flag: bool, take token: Token): i32
+{
+    while flag { return Spend(take token); }
+    return Spend(take token);
+}
+
+export func Main(): i32
+{
+    return Stopped(false, Token { Value: 20 }) + Panicked(false, Token { Value: 20 })
+        + Returned(true, Token { Value: 1 }) + Returned(false, Token { Value: 1 });
+}

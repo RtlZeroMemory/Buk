@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// A catch whose handler only panics keeps its List success value: the handler
+// arm ends in its own terminator and the owned result flows on unchanged.
+module Main;
+
+func Give(in storage: Allocator, size: usize): List[u32] fails AllocError
+{
+    var values = List[u32].Create(size) catch { error => fail error, };
+    return values;
+}
+
+func Capacity(in storage: Allocator): usize
+{
+    return (Give(4) catch { _ => panic, }).Capacity();
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var values = Give(4) catch { _ => panic, };
+    values.Reserve(8) catch { _ => panic, };
+    if values.Capacity() < 8 { return 1; }
+    if Capacity() < 4 { return 2; }
+    return 42;
+}

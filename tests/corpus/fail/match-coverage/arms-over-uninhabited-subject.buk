@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM062 @ 17:27
+// expect-error: SEM062 @ 22:26
+// An arm over an uninhabited subject or case matches no value: it is unreachable,
+// without a further "no valid arm" diagnostic.
+module Main;
+
+import Std.Kernel.{Never};
+
+union Wrap { A(Never), B(i32) }
+
+func Stop(): Never { panic; }
+
+func Over(): i32
+{
+    return match Stop() { _ => 1, };
+}
+
+func Case(value: Wrap): i32
+{
+    return match value { .A(_) => 1, .B(amount) => amount, };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

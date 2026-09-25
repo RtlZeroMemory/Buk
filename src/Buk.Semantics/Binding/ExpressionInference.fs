@@ -643,6 +643,7 @@ module internal ExpressionInference =
                 | Some _ -> expected
                 | None ->
                     expression false locals None operand
+                    |> Option.filter (isNever >> not)
                     |> Option.orElseWith (fun () ->
                         arms
                         |> List.tryPick (fun arm ->
@@ -679,23 +680,23 @@ module internal ExpressionInference =
                     let discover allow expected =
                         arms |> List.map (fun arm -> expression allow (armScope arm) expected arm.Value)
 
-                    // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
-                    // in the binder's join.
-                    let diverges (arm: MatchArmSyntax) =
+                    // Never is the bottom of the join, as in the binder: a `fail`, `panic`
+                    // or `trap` arm and an arm of type Never supply no type and need none.
+                    let diverges (arm: MatchArmSyntax) result =
                         match arm.Value with
                         | FailExpression _
                         | PanicExpression _
                         | TrapExpression _ -> true
-                        | _ -> false
+                        | _ -> result |> Option.exists isNever
 
                     let candidates results =
                         List.zip arms results
-                        |> List.choose (fun (arm, result) -> if diverges arm then None else result)
+                        |> List.choose (fun (arm, result) -> if diverges arm result then None else result)
                         |> List.distinct
 
                     let visible results =
                         List.zip arms results
-                        |> List.forall (fun (arm, result) -> diverges arm || Option.isSome result)
+                        |> List.forall (fun (arm, result) -> diverges arm result || Option.isSome result)
 
                     let initial = discover false None
 
@@ -705,7 +706,7 @@ module internal ExpressionInference =
 
                         if
                             List.zip arms completed
-                            |> List.forall (fun (arm, result) -> diverges arm || result = Some anchor)
+                            |> List.forall (fun (arm, result) -> diverges arm result || result = Some anchor)
                         then
                             Some anchor
                         else
@@ -713,11 +714,13 @@ module internal ExpressionInference =
                     | [] when allowIntegerDefault ->
                         // The default batch types the match only when every arm is visible
                         // here; an arm known only once bound may anchor the literals, so the
-                        // binder's own join decides instead of a premature i32.
+                        // binder's own join decides instead of a premature i32. A match whose
+                        // arms all diverge has type Never.
                         let defaulted = discover true None
 
                         match candidates defaulted with
                         | [ result ] when visible defaulted -> Some result
+                        | [] when visible defaulted -> Map.tryFind NeverType queries.AuthenticatedTypes
                         | _ -> None
                     | _ -> None
             | _ -> None

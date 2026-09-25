@@ -1,12 +1,16 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// A match with panic arms keeps its typed arm's type as an array element (both
-// orders) and as a catch arm over a call solved from a literal.
+// A match with a Never or panic arm keeps its typed arm's type as an array element
+// (both orders) and as a catch arm over a call solved from a literal.
 module Main;
+
+import Std.Kernel.{Never};
 
 enum Mode { A, B, C }
 enum Problem { Bad }
+
+func Stop(): Never { panic; }
 
 func Pass[T](value: T, ok: bool): T fails Problem
 {
@@ -16,9 +20,9 @@ func Pass[T](value: T, ok: bool): T fails Problem
 
 func Sum(mode: Mode, count: usize): usize
 {
-    let first = [match mode { .C => panic, .A => count, .B => count, }, 0];
-    let last = [0, match mode { .A => count, .B => panic, .C => panic, }];
-    let caught = Pass(0, false) catch { _ => match mode { .A => count, .B => panic, .C => panic, }, };
+    let first = [match mode { .C => Stop(), .A => count, .B => count, }, 0];
+    let last = [0, match mode { .A => count, .B => panic, .C => Stop(), }];
+    let caught = Pass(0, false) catch { _ => match mode { .A => count, .B => Stop(), .C => panic, }, };
     return first[0] + last[1] + caught;
 }
 

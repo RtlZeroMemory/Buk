@@ -1,0 +1,58 @@
+// corpus: run
+// expect-exit: 42
+// A catch whose handler arms all diverge (panic, trap, a failure plus a panic)
+// over a MustDrop success type: the result keeps its MustDrop provenance into
+// `use`, `return`, a `take` argument and a generic instantiation.
+module Main;
+
+union Problem { Bad, Worse, }
+
+@must_drop
+struct Cell
+{
+    Value: i32;
+
+    @cleanup
+    func Close(take self)
+    {
+        return;
+    }
+}
+
+func Make(flag: bool): Cell fails Problem
+{
+    if flag { fail Problem.Bad; }
+    return Cell { Value: 10 };
+}
+
+func Returned(flag: bool): Cell
+{
+    return Make(flag) catch { _ => panic, };
+}
+
+func Forwarded(flag: bool): Cell fails Problem
+{
+    return Make(flag) catch { .Bad => fail Problem.Worse, .Worse => panic, };
+}
+
+func Eat(take cell: Cell): i32
+{
+    let value = cell.Value;
+    cell.Close();
+    return value;
+}
+
+func Pass[T](take value: T): T
+{
+    return value;
+}
+
+export func Main(): i32
+{
+    use first = Make(false) catch { _ => panic, };
+    use second = Returned(false);
+    let third = Eat(take (Make(false) catch { _ => trap, }));
+    use fourth = Forwarded(false) catch { _ => panic, };
+    use fifth = Pass(Make(false) catch { _ => panic, });
+    return first.Value + second.Value + third + fourth.Value + fifth.Value - 8;
+}
