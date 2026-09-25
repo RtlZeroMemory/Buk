@@ -2,9 +2,13 @@
 
 This document owns the minimum signature-level Foundation surface. Detailed
 semantics remain in the linked Std topic owners; implementations do not add
-aliases or hidden defaults.
+aliases or hidden defaults. Async declarations below describe AT1
+accepted target design; their implementation/evidence status remains in the
+capability ledgers. [Runtime machinery](runtime-machinery.md) owns transitions.
+Optional zero provider counts explicitly disable a capability; they do not
+select an ambient allocator, pool or backend.
 
-```buk
+```rust
 export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
@@ -290,7 +294,7 @@ export struct CallableBox
         using callableDischarge: Discharge[F]): Box[erased F] fails AllocError;
 }
 
-export enum CancellationReason { Requested, ParentFailed, DeadlineElapsed }
+export enum CancellationReason { Requested, ParentFailed, DeadlineElapsed, FrameBudget }
 export opaque PanicReport: i32 { }
 export union CancellationOutcome[T]
 {
@@ -300,6 +304,7 @@ export union CancellationOutcome[T]
 }
 export view struct IoAuthority { }
 export view struct Executor { }
+export enum OperationStartError { Disabled, Capacity, RecordTooLarge, DirectionBusy, Closed, Unsupported }
 
 @move_only
 @must_drop
@@ -506,7 +511,7 @@ export struct SystemTimeZone
 }
 ```
 
-```buk
+```rust
 export interface Reader { type Error; func Read(change self, change into: MutableSpan[u8]): usize fails Self.Error; }
 export interface Writer { type Error; func Write(change self, bytes: Span[u8]): usize fails Self.Error; }
 
@@ -603,6 +608,7 @@ export union FileOperationError[E]
 }
 
 export enum ScopePolicy { FailFast, CollectAll }
+export enum SpawnLimit { Slots, Frames, FrameBytes }
 export union ChildOutcome[T,E]
 {
     Completed(T),
@@ -612,7 +618,6 @@ export union ChildOutcome[T,E]
 }
 export union ScopeEvent[E]
 {
-    Observed { Index: usize },
     DeferredCompleted { Index: usize },
     DeferredFailed { Index: usize, Error: E },
     DeferredCancelled { Index: usize, Reason: CancellationReason },
@@ -624,7 +629,8 @@ export type ChildWork[T,E] = scoped func take(): T fails E suspends;
 export union ScopeSpawn[T,E]
 {
     Started(Child[T,E]),
-    Capacity { ChildWork[T,E] Work },
+    Capacity { Work: ChildWork[T,E], Limit: SpawnLimit },
+    Closed { Work: ChildWork[T,E] },
 }
 @move_only
 @must_drop
@@ -641,6 +647,11 @@ export struct Scope[E]
         in storage: Allocator, using eventDischarge: Discharge[ScopeEvent[E]]): Scope[E] fails AllocError;
     export func Spawn[T](change self, take work: ChildWork[T,E],
         using childDischarge: Discharge[T]): ScopeSpawn[T,E];
+    export func SpawnBudgeted[T](change self, frames: usize, take work: ChildWork[T,E],
+        using childDischarge: Discharge[T]): ScopeSpawn[T,E];
+    export func Next(change self): Option[ScopeEvent[E]] suspends;
+    export func TryNext(change self): Option[ScopeEvent[E]];
+    export func BeginNext(change self): Operation[Option[ScopeEvent[E]]] fails OperationStartError;
     export func Finish(take self): ScopeOutcome[E] suspends;
     @cleanup export func Abandon(take self);
 }
@@ -661,35 +672,48 @@ export union BlockingSubmit[R,E]
 {
     Submitted(Operation[Result[R,E]]),
     Capacity { func take(): R fails E Work },
+    Disabled { func take(): R fails E Work },
 }
 export view struct BlockingExecutor[C]
 {
     export func Run[R,E](self, func take work(): R fails E,
+        using workDischarge: Discharge[func take(): R fails E],
         using resultDischarge: Discharge[Result[R,E]]): BlockingSubmit[R,E];
 }
 
+export enum RuntimeFileProvider { Disabled, Blocking, WindowsOverlapped, LinuxIoUring }
 export opaque RuntimeConfig
 {
-    export func Create(workers: usize, queueCapacity: usize,
-        frameCapacity: usize, frameBytes: usize): RuntimeConfig fails RuntimeConfigError;
+    export func Create(workers: usize, frameCapacity: usize, frameBytes: usize,
+        workerStackBytes: usize = 0,
+        operationCapacity: usize = 0, operationBytes: usize = 0,
+        handleCapacity: usize = 0,
+        blockingWorkers: usize = 0, blockingStackBytes: usize = 0,
+        blockingCapacity: usize = 0, fileProvider: RuntimeFileProvider = .Disabled,
+        uringTickets: usize = 0, uringStackBytes: usize = 0): RuntimeConfig fails RuntimeConfigError;
 }
-export enum RuntimeConfigError
+export enum RuntimeConfigField
 {
-    ZeroWorkers,
-    ZeroQueueCapacity,
-    ZeroFrameCapacity,
-    ZeroFrameBytes,
-    UnsupportedWorkerCount,
-    UnsupportedQueueCapacity,
-    UnsupportedFrameCapacity,
-    UnsupportedFrameBytes,
-    QueueBelowFrameCapacity,
+    Workers, FrameCapacity, FrameBytes, WorkerStackBytes,
+    OperationCapacity, OperationBytes, HandleCapacity,
+    BlockingWorkers, BlockingStackBytes, BlockingCapacity,
+    FileProvider, UringTickets, UringStackBytes,
+}
+export enum RuntimeConfigProblem { Zero, Unsupported, Alignment, Inconsistent, StackBelowTargetMinimum }
+export struct RuntimeConfigError { Field: RuntimeConfigField; Problem: RuntimeConfigProblem; }
+export enum RuntimeBackend { WindowsIocp, LinuxEpoll, LinuxIoUring, DarwinKqueue, Blocking }
+export enum RuntimeCapability { SocketEvents, OverlappedFiles, IoUringFiles, BlockingWorkers, MonotonicClock }
+export union RuntimeStartError
+{
+    Allocation(AllocError),
+    Platform { Backend: RuntimeBackend, Code: i32 },
+    Unsupported { Capability: RuntimeCapability },
 }
 export opaque IoOpenError;
 export opaque ReadAllError;
 export union RuntimeRunError[E]
 {
-    Start(AllocError),
+    Start(RuntimeStartError),
     Body(E),
     Capacity(RuntimeCapacityError),
     Panicked(i32),
@@ -709,11 +733,14 @@ export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
 }
 export view struct Runtime[C]
 {
-    export func Yield(self);
+    export func Yield(self) suspends always;
     export func Monotonic(self): RuntimeMonotonicClock[C];
     export func Io(self): IoAuthority;
+    export func Local(self): Executor;
     export func Workers(self): Executor;
     export func Blocking(self): BlockingExecutor[C];
+    export func Shield[R,E](self, func take action(): R fails E suspends,
+        using outcomeDischarge: Discharge[Result[R,E]]): R fails E suspends;
 }
 export type RuntimeHostBody[C,R,E] =
     scoped func take(Runtime[C]): R fails E suspends;
@@ -721,7 +748,7 @@ export struct RuntimeHost
 {
     @generative(C)
     export func Run[C,R,E](config: RuntimeConfig,
-        take body: RuntimeHostBody[C,R,E],
+        take body: RuntimeHostBody[C,R,E], rootFrames: Option[usize] = .None,
         using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]],
         in storage: Allocator): R fails RuntimeRunError[E];
 }
@@ -756,11 +783,18 @@ export union SelectOutcome[A,B]
     Second(B),
     DeadlineElapsed,
 }
+export union LoserOutcome[T]
+{
+    Completed(T),
+    Unclaimed(Operation[T]),
+    Cancelled(CancellationReason),
+    Panicked(PanicReport),
+}
 @move_only
 @must_drop
-export struct DrainSet
+export struct DrainSet[A,B]
 {
-    export func Finish(take self) suspends;
+    export func Finish(take self): (Option[LoserOutcome[A]], Option[LoserOutcome[B]]) suspends;
     export func DeferTo[E](take self, change scope: Scope[E]);
     @cleanup export func DeferToRuntime(take self);
 }
@@ -768,30 +802,17 @@ export struct Select
 {
     export func Two[A,B,C](take first: Operation[A], take second: Operation[B],
         deadline: Deadline[C], using runtime: Runtime[C],
-        in storage: Allocator, using firstDischarge: Discharge[A],
-        using secondDischarge: Discharge[B]): SelectResult[A,B] suspends;
+        using firstDischarge: Discharge[A], using secondDischarge: Discharge[B]): SelectResult[A,B] suspends;
     export func TwoAndDrain[A,B,C](take first: Operation[A], take second: Operation[B],
         deadline: Deadline[C], using runtime: Runtime[C],
-        in storage: Allocator, using firstDischarge: Discharge[A],
-        using secondDischarge: Discharge[B]): SelectAndDrainResult[A,B] suspends;
+        using firstDischarge: Discharge[A], using secondDischarge: Discharge[B]): SelectAndDrainResult[A,B] suspends;
 }
-export union SelectResult[A,B]
+export struct SelectResult[A,B] { Outcome: SelectOutcome[A,B]; Draining: DrainSet[A,B]; }
+export struct SelectAndDrainResult[A,B]
 {
-    Selected { SelectOutcome[A,B] Outcome, DrainSet Draining },
-    AllocationRejected {
-        Operation[A] First,
-        Operation[B] Second,
-        AllocError Error,
-    },
-}
-export union SelectAndDrainResult[A,B]
-{
-    Selected(SelectOutcome[A,B]),
-    AllocationRejected {
-        Operation[A] First,
-        Operation[B] Second,
-        AllocError Error,
-    },
+    Outcome: SelectOutcome[A,B];
+    First: Option[LoserOutcome[A]];
+    Second: Option[LoserOutcome[B]];
 }
 
 @move_only
@@ -813,22 +834,44 @@ export struct Receiver[T,C]
 {
     export func Receive(self): Option[T] fails ReceiveError suspends;
     export func ReceiveUntil(self, deadline: Deadline[C]): DeadlineOutcome[Option[T]] fails ReceiveError suspends;
-    export func BeginReceive(self): Operation[Result[Option[T],ReceiveError]];
+    export func BeginReceive(self): Operation[Result[Option[T],ReceiveError]] fails OperationStartError;
     export func Drain(change self, func change consumer(take T) [no_panic, no_trap]);
     export func Finish(take self);
     @cleanup export func Abandon(take self);
 }
 
+export union ServiceEvent[E]
+{
+    Completed,
+    Failed(E),
+    Cancelled(CancellationReason),
+    Panicked(PanicReport),
+}
+export type ServiceWork[E] = func take() fails E suspends;
+export union ServiceStart[E]
+{
+    Started(ServiceHandle[E]),
+    Capacity { Work: ServiceWork[E], Limit: SpawnLimit },
+    Closed { Work: ServiceWork[E] },
+}
+@move_only
+@must_drop
 export struct Supervisor
 {
-    export func Start[E](change self, func take service() fails E suspends): ServiceHandle[E];
+    export func Create(executor: Executor, capacity: usize,
+        in storage: Allocator): Supervisor fails AllocError;
+    export func Start[E](change self, take service: ServiceWork[E],
+        using eventDischarge: Discharge[ServiceEvent[E]]): ServiceStart[E];
+    export func StartBudgeted[E](change self, frames: usize, take service: ServiceWork[E],
+        using eventDischarge: Discharge[ServiceEvent[E]]): ServiceStart[E];
+    export func Finish(take self) suspends;
+    @cleanup export func Abandon(take self);
 }
-
 @move_only
 @must_drop
 export struct ServiceHandle[E]
 {
-    export func Stop(take self) fails E suspends;
+    export func Stop(take self): ServiceEvent[E] suspends;
     @cleanup export func Abandon(take self);
 }
 
@@ -925,7 +968,7 @@ export view struct ThreadScope[E]
 }
 ```
 
-```buk
+```rust
 module Std.Sync;
 
 export union InnerState[T] { Healthy(T), Poisoned(T) }
@@ -1025,7 +1068,7 @@ export struct Atomic[T] requires T: AtomicValue
 }
 ```
 
-```buk
+```rust
 module Std.Runtime;
 
 export struct RuntimeMutexStartFailure[T] { Value: T; Std.SyncError: .LockCreateError; }
@@ -1110,15 +1153,15 @@ Abandon transfers terminal completion plus every loan to runtime containment.
 outcome data; `try` is the explicit conversion from Result data to typed failure
 control and owns any required Result consumption.
 
-`Select` accepts a fixed set of Operation/channel alternatives plus explicit
-storage. `Two` exposes a ready typed source-tagged winner together with a
-MustDrop DrainSet that owns every undrained loser and retained loan. Finish
-waits for terminal drain; DeferTo/DeferToRuntime transfers that obligation to
-authenticated containment. `TwoAndDrain` is the explicit strict convenience
-that drains before returning. `Deadline` is monotonic, domain-typed, and
-combines by earliest matching-domain value.
-`BlockingExecutor.Run` requires a
-bounded executor, take callable, result/failure types, and explicit drain policy.
+`Select` accepts owned Operations. Two exposes a typed winner and
+DrainSet[A,B]; Finish returns each loser outcome, including live Unclaimed
+Operations. Only pending completion losers are cancel-requested. DeferTo and
+DeferToRuntime transfer observation and discharge to authenticated containment.
+TwoAndDrain returns winner plus loser data after drain. Any uses positive static
+N and inline source-indexed loser storage. No Select allocation/rejection path
+exists. Deadline is monotonic, domain-typed, and combines by earliest matching
+domain. BlockingExecutor requires explicit provisioned capacity, uninvoked Work
+discharge and result/error discharge. See [Runtime](runtime-async.md).
 
 Collections expose Create/Count/Capacity/GetChecked/Add/Set/Remove/Reserve and
 the Iterator trio defined in [collections](collections.md). Text, byte cursors,
@@ -1127,7 +1170,7 @@ documents and use the same failure/storage conventions.
 
 ## Raw C and external completion substrate
 
-```buk
+```rust
 export opaque Ptr[T];
 export opaque MutPtr[T];
 export opaque NullablePtr[T];
@@ -1153,6 +1196,11 @@ export struct ExternalCompleter[T]
 {
     export func Complete(take self, take value: T);
     export func AbandonAfterDrain(take self, reason: CancellationReason);
+}
+export struct ExternalCompletion
+{
+    export func Create[T,C](using runtime: Runtime[C],
+        using resultDischarge: Discharge[T]): (Operation[T], ExternalCompleter[T]) fails OperationStartError;
 }
 ```
 
@@ -1239,7 +1287,7 @@ text Append; formatted append still needs its consumer's executable evidence.
 
 Rejected ownership transfer can be shown with this application fragment:
 
-```buk
+```rust
 // rejected has an already known Rejected[T, E] type.
 // HandleRejected is the application's consumer of both owned fields.
 match take rejected

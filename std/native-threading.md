@@ -144,3 +144,11 @@ match Spawn(|| Run(take state), in: threads)
 
 The principal closure inference rules are normative in
 [`roadmap/principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
+
+## Async integration
+
+[Runtime machinery](runtime-machinery.md) fixes provider/execution-thread
+ownership and the target-specific native mapping. These threads do not replace
+Thread.Scope/Spawn, weaken scoped borrow proof, or make Join nonblocking.
+Existing native evidence stays bounded to its executed target and contracts;
+Darwin admission requires new exact-target evidence.

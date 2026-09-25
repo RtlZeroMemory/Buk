@@ -25,7 +25,7 @@ frame/scheduler machinery. Runtime-erased Selectable dispatch is rejected.
 
 An executable `Main` must be Direct after specialization. Genuinely suspending
 work enters through an explicit `RuntimeHost` with caller-selected storage and
-bounded frame/queue configuration; executable startup never synthesizes a
+bounded task/frame and provider configuration; executable startup never synthesizes a
 hidden scheduler or allocator. Source-free and library functions may remain
 Suspending.
 
@@ -59,20 +59,26 @@ Cancellation is structured diverging control, not typed failure. Catch and
 attempt do not intercept it. A request is followed by terminal drain; loans,
 buffers, children, and registrations remain live until drain completes.
 
-Select chooses source-order priority for an identical ready set. It requests
-loser cancellation, then transfers every still-undrained loser Operation and
-retained loan into a MoveOnly/MustDrop `DrainSet` so the winner becomes
-observable even when a loser never completes. `DrainSet.Finish(take self)`
-waits for terminal drain; `DeferTo(change scope)` may transfer it only to an
-authenticated surviving containment owner whose backing lifetime suffices.
-`Select.TwoAndDrain` is the explicit strict convenience that waits before
-return. Fair rotation is explicit. Queues, channels, scope tracking, select,
-and drain storage are bounded by default; no ownerless loser exists.
+Select uses source-order decision scans, with ready completion/claim before
+deadline at each scan. Only in-flight completion losers are cancel-requested.
+Uncommitted claim and ungranted grant losers remain live Operations; no message
+or stream bytes are consumed merely by losing. A typed MoveOnly/MustDrop
+`DrainSet` owns every loser and retained loan. Finish returns each loser's
+outcome, including `Unclaimed(operation)`, and waits only for pending native
+completion. The winner is observable before that drain. DeferTo transfers
+observation/disposition to authenticated surviving containment whose backing
+suffices; TwoAndDrain explicitly waits and returns both winner and loser data.
+Two and static positive-N Any need no extra allocation. Their captured
+discharge policies are used for abandonment/defer/shutdown, not silent disposal
+of otherwise observable losing results. Queues and storage remain bounded.
 
 Pending operations retain typed loans. Conflicting access, owner movement,
 finalization, arena reset/rewind/drop, and invalid crossings are rejected.
-Raw stack/frame views cannot remain live across await; registered IoBuffer is
-the crossing surface.
+A movable Operation owns its buffer or retains independently owned backing.
+Caller-borrowed IO is allowed only through a paved suspending call whose stable
+callee request and caller loan remain retained until native drain. Raw
+stack/frame views without that retained-backing proof cannot cross await.
+Registered IoBuffer is the stable-backing surface, not a promise of OS pinning.
 
 Local execution is NoSend by default. NoSend forbids relocation to another
 execution context but may survive local suspension when the executor preserves
@@ -80,8 +86,9 @@ that context. ThreadLocal instead means native OS-thread affinity and may cross
 suspension only under a same-thread-resume guarantee. Cross-context movement
 requires Send.
 Worker topology is runtime configuration, not language semantics. Blocking
-foreign work uses explicit BlockingExecutor; no native async call falls back
-to it.
+foreign work uses explicit BlockingExecutor; selected audited native-provider
+pumps may isolate native submission under the same existing Blocking facts.
+No provider silently falls back or runs unknown/blocking submission on a worker.
 
 Native OS threads are distinct structured resources. Thread.Scope joins all
 scoped children; unscoped Thread.Spawn accepts only owned independent crossing
@@ -108,7 +115,7 @@ or waiter.
 One-shot foreign completion callbacks use Operation/ExternalCompleter. Their
 buffers, context, and registration loans live until terminal completion or
 cancellation drain. A raw C call is Direct even when its independent Blocking
-fact requires explicit BlockingExecutor policy.
+fact requires explicit BlockingExecutor or selected audited provider-pump policy.
 Operation is MoveOnly/MustDrop. Await consumes after terminal drain;
 CancelAndDrain requests cancellation then consumes after drain. Direct
 infallible Abandon transfers completion ownership and every pending loan to a
@@ -175,3 +182,14 @@ scheduling, not persistent iterator state. Pending Next reuses this owner's
 resume ABI, operation loans, cancellation/drain and containment law; it cannot
 free a parked frame while a child still owns its backing. This is designed
 future integration, not broader async implementation evidence.
+
+## Accepted machinery and evidence boundary
+
+[Runtime machinery](../std/runtime-machinery.md) fixes task/root lifetimes,
+pre-commit frame-demand reservation, task-local FrameBudget exits, permanent
+notification headers, producer/consumer quiescence, bounded LeafLock regions,
+registration retirement and platform providers. AT1 accepts this contract;
+capability ledgers continue to distinguish implemented slices from design.
+Scope slots recycle after Join or deferred event delivery. NoSend/ThreadLocal
+cleanup remains on a proven legal lane through containment. A0 protocol models
+and per-target native qualification are mandatory before implementation claims.

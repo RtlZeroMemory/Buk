@@ -377,6 +377,14 @@ synchronization and atomic requirements, parallel reduction mode, callback
 thread policy, public access/disjointness needed for scoped partitions, and only
 downstream-relevant stable abstract lock partitions/order edges. Public runtime/
 executor configuration constructors, fields, and callable contracts project.
+Async companions also preserve closed/open target sets, symbolic frame-demand
+summaries, typed-root/nested layout requirements, operation kind and retained
+producer/consumer/discharge authority when downstream compilation needs them.
+The selected native submit entry uses the existing Blocking fact; there is no
+independent SubmissionEffect axis. Generic/source-free instantiation computes
+the same demand and checks the exact target layout as source-present calls.
+Missing or malformed safety facts reject; they never imply finite demand or
+nonblocking submission. See [runtime machinery](../std/runtime-machinery.md).
 Private lock fields, realized worker identities/scheduling state/topology, OS
 mutex layout, and runtime observations are excluded.
 

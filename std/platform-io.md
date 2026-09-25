@@ -187,7 +187,13 @@ threads are owned by [native threading](native-threading.md). Deadlines use
 monotonic time.
 
 Platform owns safe socket/address handles and Direct operations. Runtime wraps
-those handles in completion-owned Operation without duplicating socket policy.
+those handles in paved suspending calls or owned split-phase Operations without
+duplicating socket policy. [Runtime machinery](runtime-machinery.md) fixes
+readiness/claim versus native completion, exact event retirement, explicit file
+provider selection and cancellation lifetime. An asynchronous completion API
+may have Blocking/unknown submission; the selected provider must isolate that
+through an explicitly provisioned executor or pump. No task worker receives a
+silent blocking fallback.
 
 CStr is a borrowed NUL-terminated C view; CString is its owned storage. Neither
 is StringView, PathView, or OsString. `CString.ToOwned(value, in: storage)` rejects

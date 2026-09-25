@@ -44,6 +44,13 @@ LTO/PGO, general Meta (Era 4).
 
 ## Slice lifecycle
 
+Era 3 runtime delivery follows the accepted
+[async implementation sequence](../async-threading-machinery-proposal-plan.md):
+ASYNC-PROTOCOL-001 → ASYNC-FRAMES-001 → ASYNC-OPERATIONS-001 → ASYNC-SCOPES-001 →
+ASYNC-WAITABLES-001 → ASYNC-WORKERS-001 → Windows/Linux provider verticals →
+ASYNC-SELECT-001 → STD-SELECT-N-001 → STD-RUNTIME-001 integration. Darwin admission
+is a separate exact-target gate. This does not change the current lane head.
+
 ```text
 pwsh ./tools/buk.ps1 slice-start -Slice <ID>      # new worktree + branch slice/<id> from origin/main
   read CONTEXT.md, this spec, the canonical owners it names

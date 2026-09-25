@@ -1,5 +1,14 @@
 # Advanced-concurrency completion inventory — ADV-CONC-003 continuation
 
+**AT1 reconciliation, 2026-09-25:** accepted internal protocols now live in
+[Runtime machinery](../std/runtime-machinery.md), with execution ordered by
+[the async implementation slices](async-threading-machinery-proposal-plan.md).
+This inventory retains historical evidence and unaffected acceptance, not an
+alternative protocol. Its earlier queueCapacity/per-call hostwide exhaustion,
+Select allocation/silent-loser-disposal and provider assumptions are superseded
+by those canonical owners. A0 is an uncompleted implementation gate, not a
+qualification claim made by the design freeze.
+
 **Scheduling update, 2026-09-06:** this file retains unfinished acceptance and
 historical checkpoints. The [roadmap](roadmap.md) now owns execution order and
 the [autonomous executor goal](autonomous-product-execution-goal.md) owns the

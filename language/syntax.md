@@ -109,7 +109,7 @@ nominal Eq/Hash, explicit enum representation and bounded const case tables at
 the numeric lane, with strict raw ingress and declared bits. Designed examples
 below do not establish current parser or target support.
 
-```buk
+```rust
 export enum Color { Red, Green, Blue }
 export open union Message { Text(String), Quit }
 export flags enum Access: u32 { Read = 1, Write = 2 }
@@ -180,7 +180,7 @@ the native-array production. `<` and `>` are only comparison operators.
 
 Native array literals use the same deliberate `[]` family:
 
-```buk
+```rust
 let magic: [u8; 4] = [0x42, 0x55, 0x4B, 0x21];
 let zeroes: [u8; 64] = [0; 64];
 let inferred = [1, 2, 3];
@@ -247,7 +247,7 @@ semantics are owned by the linked language and Std documents.
 
 ### A. CLI and file loading
 
-```buk
+```rust
 func InputArgument(): Option[OsStringView]
 {
     return Args.Current().Get(1);
@@ -276,7 +276,7 @@ func Load(path: Path, in storage: Allocator): Config fails LoadError
 
 ### B. Parser surface
 
-```buk
+```rust
 export union Primary
 {
     Integer(i64),
@@ -320,7 +320,7 @@ export struct Parser
 
 ### C. Higher-kinded generic algorithm
 
-```buk
+```rust
 export interface Functor
 {
     func Map[A,B](value: Self[A], func map(item: A): B): Self[B];
@@ -335,7 +335,7 @@ requires F: Functor
 
 ### D. Iterator-generic algorithm
 
-```buk
+```rust
 func ProcessAll[I](take iterator: I) fails I.Error
 requires I: Iterator
 {
@@ -357,7 +357,7 @@ func ActiveIds(users: Span[User], in storage: Allocator): List[UserId]
 
 ### E. Typed derive
 
-```buk
+```rust
 export meta func Json(
     input: DeriveInput,
     options: JsonOptions = JsonOptions {},
@@ -373,7 +373,7 @@ export struct User
 
 ### F. Raw FFI and safe wrapper
 
-```buk
+```rust
 @link(database)
 module Bindings.Database.Raw;
 
@@ -381,7 +381,7 @@ export opaque DatabaseHandle;
 export extern unsafe func database_destroy(database: Ptr[DatabaseHandle]);
 ```
 
-```buk
+```rust
 module Bindings.Database;
 import Bindings.Database.Raw as Raw;
 
@@ -408,7 +408,7 @@ struct Database
 
 ### G. TCP runtime service
 
-```buk
+```rust
 union ServerRunError
 {
     Config(RuntimeConfigError),
@@ -419,9 +419,9 @@ func RunServer(in storage: Allocator) fails ServerRunError
 {
     let config = RuntimeConfig.Create(
         workers: 1,
-        queueCapacity: 1024,
         frameCapacity: 1024,
         frameBytes: 2048,
+        handleCapacity: 1024,
     ) catch { error => fail .Config(error), };
     return RuntimeHost.Run(
         config,
@@ -433,7 +433,7 @@ func RunServer(in storage: Allocator) fails ServerRunError
 
 ### H. Scope and heterogeneous children
 
-```buk
+```rust
 union AppError
 {
     Allocation(AllocError),
@@ -452,20 +452,22 @@ func LoadDashboard[C](runtime: Runtime[C], in storage: Allocator)
     use profile = match scope.Spawn(|| GetProfile())
     {
         .Started(child) => child,
-        .Capacity { Work } =>
+        .Capacity { Work, Limit } =>
         {
-            PresentProfile(take (await Work()));
+            RejectProfile(take Work, Limit);
             fail .ScopeCapacity;
         },
+        .Closed { Work } => { RejectClosed(take Work); fail .ScopeCapacity; },
     };
     use activity = match scope.Spawn(|| GetActivity())
     {
         .Started(child) => child,
-        .Capacity { Work } =>
+        .Capacity { Work, Limit } =>
         {
-            PresentActivity(take (await Work()));
+            RejectActivity(take Work, Limit);
             fail .ScopeCapacity;
         },
+        .Closed { Work } => { RejectClosed(take Work); fail .ScopeCapacity; },
     };
 
     let profileOutcome: ChildOutcome[Profile,AppError] = await profile.Join();
@@ -481,7 +483,7 @@ func LoadDashboard[C](runtime: Runtime[C], in storage: Allocator)
 
 ### I. Mutex and bounded channel
 
-```buk
+```rust
 func Publish[C](
     mutex: Std.Runtime.Mutex[State,C],
     sender: Sender[Message,C],
@@ -500,7 +502,7 @@ func Publish[C](
 
 ### J. Temporal and DST mapping
 
-```buk
+```rust
 func ResolveMeeting(
     zones: TimeZoneDatabase,
     zoneId: TimeZoneId,
@@ -525,7 +527,7 @@ func ResolveMeeting(
 
 ### K. Portable SIMD kernel
 
-```buk
+```rust
 export func AddEight(
     change output: MutableSpan[i32],
     left: Span[i32],
@@ -544,7 +546,7 @@ export func AddEight(
 
 ### L. Direct C export
 
-```buk
+```rust
 @export(.C)
 export func Hash(data: Ptr[u8], length: C.Size): u64
 {

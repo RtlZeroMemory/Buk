@@ -175,22 +175,29 @@ it is not converted into a universal destructor table. There is no runtime
 semantic cleanup armed flag. Trap lowers as a fatal terminator without a cleanup
 successor.
 
-Suspending lowering uses one stackless resume ABI. Every live local at an await
-point is stored in the function's verified continuation-frame layout; the frame
-also carries the resume state and exactly one in-flight child continuation.
-Direct specialization deletes this ABI completely. Suspending calls allocate a
-slot only from the active RuntimeHost frame pool and return control to its
-scheduler when the child is not terminal. Callable and interface dispatch carry
-the same verified frame-size/resume contract; they do not select a second async
-ABI.
+Suspending lowering uses one stackless resume ABI and a worker trampoline.
+A verified frame holds the invocation state and at most one child continuation;
+resume never recursively calls another resume. Root envelopes also contain
+task/capture/result storage and exist even for Direct spawned work. Nested
+completion copies its parent before release; root publication transfers its
+envelope to the observation owner before reclamation. Direct specialization
+deletes the suspension ABI for that call.
 
-RuntimeConfig names both a continuation-slot count and a per-slot byte ceiling.
-RuntimeHost allocates the complete aligned pool from its caller-selected `in:`
-storage before invoking the body. Allocation/overflow is therefore a startup
-failure. A later lack of a free slot or a function frame larger than the
-configured ceiling cancels and drains active work, runs ordinary frame cleanup,
-and returns the typed Runtime capacity outcome. There is no System fallback,
-unbounded heap growth, native-stack retention, or fatal allocation path.
+After specialization, closed call graphs project finite FrameDemand and
+MaxSlotBytes (including typed root output); cyclic/open dispatch requires an
+explicit task budget. Admission reserves the entire demand before invocation.
+Bounded tasks cannot exhaust frames in nested calls. Budget overrun drains and
+cancels only that task with FrameBudget; root admission/overrun becomes host
+Capacity. A terminal unobserved root retains one slot and credit. RuntimeHost
+preallocates aligned storage; no hidden heap, native-stack retention or
+hostwide nested-capacity cancellation remains in the accepted design.
+
+Exit-drain states retain all loan targets before Direct cleanup on failure,
+cancellation and Panic. LeafLock regions and native producer rights are verified
+before CodegenReady. The exact transition owner is
+[runtime machinery](../std/runtime-machinery.md). These are accepted target
+requirements; current bounded lowering evidence does not establish their full
+implementation. ASYNC-FRAMES-001 replaces the old per-call route in one slice.
 
 CodegenReady contains only verified primitive operations and fresh proof facts.
 Only it reaches ABI/layout and backend. For fixed arrays it contains target-

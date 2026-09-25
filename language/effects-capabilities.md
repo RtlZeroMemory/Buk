@@ -122,7 +122,12 @@ conservatively unknown unless exact audited evidence strengthens it; an unknown
 extern cannot satisfy a `noalloc` ceiling. Raw declaration/call authority is a
 separate resolved-graph permission that `unsafe` never supplies. Blocking is
 orthogonal to Direct/Suspending and is nonblocking, blocking, or conservatively
-unknown.
+unknown. Asynchronous completion does not prove nonblocking submission.
+Blocking/unknown submit entries execute only through an explicit BlockingExecutor
+or selected audited provider pump. The verified runtime-only LeafLock exception
+permits bounded metadata contention, never application-controlled waits, user
+callbacks, nested gates or syscalls while held; public Std.Sync remains Blocking.
+[Runtime machinery](../std/runtime-machinery.md) owns that narrow protocol.
 Foreign-thread callbacks use normal affinity and Send/Share/Sync crossing.
 Unsafe never suppresses an effect, capability, allocation, or crossing fact.
 

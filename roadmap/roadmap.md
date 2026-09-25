@@ -121,7 +121,12 @@ the affected specs together.
   Operation/Select/Channel, retire trusted runtime bridges
   ([STD-RUNTIME-001](slices/STD-RUNTIME-001.md)),
   [ATOMIC-SUB-001](slices/ATOMIC-SUB-001.md) (atomic `FetchSub`/`Decrement`),
-  Beacon. Driven by flagship needs.
+  Beacon. Driven by flagship needs. The accepted
+  [async machinery sequence](async-threading-machinery-proposal-plan.md) starts
+  with ASYNC-PROTOCOL-001 (A0), then frames, operations, scopes, waitables,
+  workers, Windows/Linux providers, lossless selection/services and exact
+  Darwin admission. STD-RUNTIME-001 is its final integration umbrella; design
+  acceptance does not advance implementation evidence or current lane heads.
 - **Era 4: advanced power.** General Meta/CTFE (re-implement DERIVE-001 in user
   meta, then delete the compiler derives), Smart FFI, named opaque, Pool, open
   sums, OPT-GEN-002+, SIMD, LTO/PGO.
@@ -259,6 +264,12 @@ Keep one query engine and no default unbounded alternate route for accepted
 request APIs. Public/library changes still require source-free identity evidence.
 
 ### Concurrency continuation
+
+AT1 accepts [Runtime machinery](../std/runtime-machinery.md) and its
+[ordered slices](async-threading-machinery-proposal-plan.md). That contract
+replaces earlier provisional runtime mechanisms. A0 executable protocol,
+weak-memory and mutation gates precede dependent production work. Exact-target
+native receipts remain necessary for implementation and support claims.
 
 [The completion inventory](advanced-concurrency-production-completion-plan.md)
 retains all obligations. Reuse Thread's published native work. Finish native

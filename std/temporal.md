@@ -50,7 +50,7 @@ zone/database identity matches before remapping civil time. Exact movement uses
 Equal endpoints form an empty interval; reversed endpoints fail. Adjacent
 intervals do not overlap.
 
-```buk
+```rust
 let exact = instant.Add(Duration.Hours(24));
 let next = date.Add(Period.Months(1), adjustment: .Clamp);
 let window = Interval.Create(start, end);
@@ -58,7 +58,7 @@ let window = Interval.Create(start, end);
 
 LocalDateTime cannot implicitly become Instant. Diagnostics require one of:
 
-```buk
+```rust
 let instant = clock.Now();
 let local = LocalDateTime.Create(
     year: 2026,
@@ -87,7 +87,7 @@ perform no OS, network, package, or global-state reads.
 ZoneInterval is a half-open Instant interval with one Offset and optional
 display abbreviation. Local mapping preserves all information:
 
-```buk
+```rust
 union ZoneMapping
 {
     Unique(ZonedDateTime),
@@ -106,7 +106,7 @@ Ambiguous values are ordered by Instant. `ZoneResolver` has
 Reject/Reject; Lenient is Earlier/ShiftForward. Shift policies add/subtract the
 gap duration from the requested local value rather than snapping to an edge.
 
-```buk
+```rust
 let zone = match zones.Get(TimeZoneId.Parse("Europe/Vienna"))
 {
     .Some(value) => value,
@@ -146,13 +146,21 @@ global monkeypatching or sleep.
 
 Monotonic time is a separate nominal domain:
 
-```buk
+```rust
 interface MonotonicClock
 {
     type Domain;
     func Now(self): MonotonicInstant[Self.Domain];
 }
 ```
+
+Runtime deadlines use active monotonic time excluding machine suspend, with
+no early expiry and no portable bound on late scheduling. Windows uses
+QueryUnbiasedInterruptTimePrecise (the explicitly qualified older alternative
+is QueryUnbiasedInterruptTime), Linux CLOCK_MONOTONIC, and Darwin
+mach_absolute_time. Native wait rounding is upward and expiry rechecks the
+semantic clock. [Runtime machinery](runtime-machinery.md) owns one-shot
+deadline settlement, shielding and the embedded per-task timer.
 
 MonotonicInstant[C] compares/subtracts only within the same C, has no wall/civil
 conversion, and is not durable data. Deadline[C] uses that domain. Domain is
@@ -164,7 +172,7 @@ failure, stored state, or escaping capture. Repeated and concurrent invocations
 therefore share neither type authority nor mutable global state. The fake
 implements MonotonicClock with Domain=C and may advance but never move backward.
 
-```buk
+```rust
 union FakeTimeTestError
 {
     Config(RuntimeConfigError),
@@ -175,7 +183,6 @@ func TestFakeTime(in storage: Allocator) fails FakeTimeTestError
 {
     let config = RuntimeConfig.Create(
         workers: 1,
-        queueCapacity: 16,
         frameCapacity: 16,
         frameBytes: 2048,
     ) catch { error => fail .Config(error), };
@@ -201,7 +208,7 @@ timeouts use monotonic Deadline. A duration overload captures a deadline at
 operation start; `*Until` accepts a matching Deadline. Wall-clock correction
 cannot affect it.
 
-```buk
+```rust
 let deadline = runtime.Monotonic().After(Duration.Seconds(5));
 await receiver.ReceiveUntil(deadline: deadline);
 ```
@@ -219,7 +226,7 @@ specifier. Foundation has no general dynamic temporal-pattern language.
 Strict RFC3339 is a separately named codec and rejects unsupported year/offset
 precision rather than rounding.
 
-```buk
+```rust
 let instant = Instant.ParseIso(text);
 writer.Write($"{instant:iso}");
 let owned = String.Format($"{instant:iso}", in: arena);
@@ -227,7 +234,7 @@ let owned = String.Format($"{instant:iso}", in: arena);
 
 Human presentation uses explicit Globalization data:
 
-```buk
+```rust
 Globalization.FormatDateTime(
     zoned,
     locale: german,

@@ -1,68 +1,54 @@
-# STD-RUNTIME-001: Runtime internals and evidence
+# STD-RUNTIME-001: final runtime integration and evidence
 
 | Field | Value |
 | --- | --- |
 | Lane | M (Era 3) |
-| Minimum review tier | C (runtime, trusted bridges) |
-| Depends on | STD-PLATFORM-001; the Era 3 runtime work (waiter queues, multi-worker host) |
-| Unblocks | the Channel surface, Beacon dogfood, removal of trusted runtime bridges |
-| Decisions | SB6, SB6a, SB11 |
-| Profile | stdlib-core |
-| Status | queued (Era 3) |
+| Minimum review tier | C |
+| Depends on | ASYNC-PROTOCOL-001 through ASYNC-SELECT-001; STD-SELECT-N-001; ASYNC-DARWIN-001 for Darwin claims |
+| Unblocks | Beacon qualification and production async/runtime claims |
+| Decisions | AT1, SB6, SB6a, SB8, SB11, SB15 |
+| Profile | advanced-concurrency plus each exact target/provider qualification lane |
+| Status | queued (Era 3 integration umbrella) |
 
 ## Goal
 
-Std.Runtime's synchronization shares one mutex implementation, and every
-exported Runtime API has executable evidence or is removed from the exports.
+Integrate the [accepted async sequence](../async-threading-machinery-proposal-plan.md)
+and qualify the complete bounded runtime on each claimed target. Implement
+through those vertical slices, not one monolithic Runtime branch. Existing
+native Thread and compiler evidence is reused only for unchanged contracts.
 
-## Why now
+## Scope and acceptance
 
-At 45a7873 no test references `Channel`, `Sender`, `Receiver`, `Semaphore`,
-`Permit`, `ManualResetSignal`, `DrainSet`, `BlockingExecutor` or
-`ExternalCompleter`. `BlockingExecutor.Run` completes the work in place
-instead of running it; STD-PLATFORM-001 removes it from the exports (SB6a) and
-this slice implements it. `Scope.Spawn` and `RuntimeHost.Run` are trusted
-runtime bridges: their Std bodies are stubs or source adapters that the compiler
-lowers, and they have native evidence. SB6 requires that the public surface does
-not promise behavior that does not exist.
-
-## Scope
-
-- Shared mutex internals for Runtime `Mutex`, `Semaphore`, `ManualResetSignal`
-  and channels.
-- Tests for Channel, Semaphore, Select and Signal: success, cancellation,
-  capacity and ownership outcomes.
-- Implement `BlockingExecutor` on a real worker and export it again (SB6a).
-- Retire trusted runtime bridges whose Buk implementation lands (SB11).
-
-## Out of scope
-
-Supervisor and ServiceHandle breadth.
-
-## Acceptance
-
-- Every exported Runtime function is referenced by at least one passing test,
-  or it is not exported.
-- The trusted-runtime-bridges family in `status/compiler-primitives.json`
-  shrinks by each bridge this slice retires.
+The owners are [runtime machinery](../../std/runtime-machinery.md),
+[Runtime](../../std/runtime-async.md), [async execution](../../language/async-execution.md),
+[native Thread](../../std/native-threading.md), [synchronization](../../std/synchronization.md),
+[MIR](../../compiler/mir.md) and [projection](../../compiler/projection-interface.md).
+Every exported API has behavioral/native evidence or is not exported (SB6).
+Shared runtime wait machinery, real BlockingExecutor, Operations, channels,
+typed lossless selection and service containment have one owning route.
 
 ## Tests
 
-Native runtime tests on the admitted host.
+Run the complete section-18 machinery matrix through the harness: deterministic
+models/fake IO/time, compiler and hostile source-free facts, native providers,
+allocation/handle counts, capacity/admission pressure and realistic bounded
+server load. Verify graceful shutdown, partial IO, cancellation/Panic cleanup,
+retained loser outcomes and thread-affine disposition across layers. Record
+performance and memory budgets without converting observations to guarantees.
+Windows/Linux receipts do not qualify Darwin or ARM64. Unavailable exact-target
+execution leaves that target unadmitted, not the whole completed vertical hidden.
 
-## Std use
+## Std use and adoption list
 
-This slice is Std use.
+Restore BlockingExecutor exports removed by STD-PLATFORM-001 only with actual
+worker behavior. Remove every displaced trusted runtime bridge and old polling,
+per-call global-capacity, Select-allocation and silent-discharge route in its
+owning vertical. Update primitive inventory, architecture and capability ledgers
+from executed evidence. Source examples and all library/dogfood callers migrate
+with each public change; final integration checks no stale owner remains.
 
-## Adoption list
+## Publication
 
-- `BlockingExecutor` (removed from the exports by STD-PLATFORM-001).
-
-## Documents and ledgers to update
-
-`std/runtime-async.md`, `std/synchronization.md`,
-`status/compiler-primitives.json`, `status/stdlib-capabilities.json`.
-
-## Flagship use
-
-None in Era 1.
+Tier-C reviews and exact S3 receipts per vertical. This umbrella closes only
+when all claimed features/targets have corresponding evidence and open blockers
+are explicitly bounded. AT1 design acceptance itself is not runtime completion.
