@@ -177,11 +177,9 @@ export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}
 
         if failAt = 2 || (readExact && expectedExit = 42) then
             let publishedPackages =
-                [ "Buk.Std.IO", [ "Reader"; "ReadUpTo"; "ReadExact"; "ReadExactError" ]
-                  "Buk.Std.Kernel", [ "Result" ]
-                  "Buk.Std.Platform", [ "Args"; "File"; "FileError"; "PathView" ] ]
-                |> List.map (fun (name, declarations) ->
-                    StableKey.create name |> Helpers.get, Path.Combine(root, "out", name + ".bki"), declarations)
+                [ "Buk.Std.IO", true; "Buk.Std.Kernel", true; "Buk.Std.Platform", true ]
+                |> List.map (fun (name, direct) ->
+                    StableKey.create name |> Helpers.get, Path.Combine(root, "out", name + ".bki"), direct)
 
             let compiled =
                 Service.compilePublishedSourceFree

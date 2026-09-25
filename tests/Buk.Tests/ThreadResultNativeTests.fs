@@ -116,10 +116,7 @@ type ThreadResultNativeTests() =
                      |> List.map (fun package ->
                          Buk.Semantics.StableKey.create package |> Helpers.get,
                          Path.Combine(isolated, package + ".bki"),
-                         (if package = "Buk.Std.Thread" then
-                              [ "Spawn"; "ThreadHandle" ]
-                          else
-                              [])))
+                         package = "Buk.Std.Thread"))
                 |> Helpers.get
 
             let consumerObject = Path.Combine(isolated, "consumer.obj")

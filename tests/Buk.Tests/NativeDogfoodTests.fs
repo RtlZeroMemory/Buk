@@ -343,25 +343,11 @@ path = "vendor/short{extension}"
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.IO", [ "Reader"; "ReadUpTo" ]
-              "Buk.Std.Kernel", [ "From" ]
-              "Buk.Std.Platform",
-              [ "Args"
-                "ConsoleError"
-                "Directory"
-                "DirectoryEntry"
-                "ErrorOutput"
-                "File"
-                "FileError"
-                "JoinEntry"
-                "OsStringView"
-                "Output"
-                "Path"
-                "PathView" ] ]
-            |> List.map (fun (name, declarations) ->
+            [ "Buk.Std.IO", true; "Buk.Std.Kernel", true; "Buk.Std.Platform", true ]
+            |> List.map (fun (name, direct) ->
                 let bundle = Path.Combine(sourceFree, name + ".bki")
                 File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
-                StableKey.create name |> Helpers.get, bundle, declarations)
+                StableKey.create name |> Helpers.get, bundle, direct)
 
         // Rift is a multi-module package; its source-free compilation reads every member file.
         let riftSources =
@@ -485,13 +471,11 @@ path = "vendor/short{extension}"
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.IO", [ "Reader" ]
-              "Buk.Std.Kernel", [ "From"; "Option"; "TryFrom"; "WriteRune" ]
-              "Buk.Std.Platform", [ "Args"; "ConsoleError"; "ErrorOutput"; "OsStringView"; "Output" ] ]
-            |> List.map (fun (name, declarations) ->
+            [ "Buk.Std.IO", true; "Buk.Std.Kernel", true; "Buk.Std.Platform", true ]
+            |> List.map (fun (name, direct) ->
                 let bundle = Path.Combine(sourceFree, name + ".bki")
                 File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
-                StableKey.create name |> Helpers.get, bundle, declarations)
+                StableKey.create name |> Helpers.get, bundle, direct)
 
         Service.compilePublishedSourceFree
             (Buk.Project.Target.admittedHost () |> Helpers.get)
@@ -568,23 +552,11 @@ path = "vendor/short{extension}"
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.IO", [ "Reader" ]
-              "Buk.Std.Kernel", [ "DisplayFormat"; "From"; "Result"; "TextWriter"; "TryFrom"; "WriteRune" ]
-              "Buk.Std.Platform",
-              [ "Args"
-                "ConsoleError"
-                "ErrorOutput"
-                "File"
-                "FileError"
-                "Input"
-                "InputError"
-                "OsStringView"
-                "Output"
-                "PathView" ] ]
-            |> List.map (fun (name, declarations) ->
+            [ "Buk.Std.IO", true; "Buk.Std.Kernel", true; "Buk.Std.Platform", true ]
+            |> List.map (fun (name, direct) ->
                 let bundle = Path.Combine(sourceFree, name + ".bki")
                 File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
-                StableKey.create name |> Helpers.get, bundle, declarations)
+                StableKey.create name |> Helpers.get, bundle, direct)
 
         let bsumSources =
             let source = Path.GetDirectoryName manifest

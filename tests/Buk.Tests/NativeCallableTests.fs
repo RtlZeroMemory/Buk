@@ -328,19 +328,7 @@ type NativeCallableTests() =
                 host
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "closuremodel" |> Helpers.get,
-                  Path.Combine(output, "closuremodel.bki"),
-                  [ "Set"
-                    "ApplyChange"
-                    "Through"
-                    "Mutate"
-                    "Cell"
-                    "Snapshot"
-                    "Compose"
-                    "NestedCall"
-                    "ThroughUse"
-                    "Changing"
-                    "RepeatChange" ] ]
+                [ StableKey.create "closuremodel" |> Helpers.get, Path.Combine(output, "closuremodel.bki"), true ]
             |> Helpers.get
 
         for rejectedSource, diagnosticId in
@@ -351,19 +339,7 @@ type NativeCallableTests() =
                     host
                     (SourceFileId.create 2)
                     (Encoding.UTF8.GetBytes rejectedSource)
-                    [ StableKey.create "closuremodel" |> Helpers.get,
-                      Path.Combine(output, "closuremodel.bki"),
-                      [ "Set"
-                        "ApplyChange"
-                        "Through"
-                        "Mutate"
-                        "Cell"
-                        "Snapshot"
-                        "Compose"
-                        "NestedCall"
-                        "ThroughUse"
-                        "Changing"
-                        "RepeatChange" ] ]
+                    [ StableKey.create "closuremodel" |> Helpers.get, Path.Combine(output, "closuremodel.bki"), true ]
             with
             | Error(ConsumerDiagnostics diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
@@ -699,7 +675,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
                 (Encoding.UTF8.GetBytes(consumer "Second" 42))
                 [ StableKey.create "inference-pipeline" |> Helpers.get,
                   Path.Combine(output, "inference-pipeline.bki"),
-                  [ "Transform" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -757,9 +733,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "environmentmodel" |> Helpers.get,
-                  Path.Combine(output, "environmentmodel.bki"),
-                  [ "Observe"; "Work" ] ]
+                [ StableKey.create "environmentmodel" |> Helpers.get, Path.Combine(output, "environmentmodel.bki"), true ]
             |> Helpers.get
 
         let executable =

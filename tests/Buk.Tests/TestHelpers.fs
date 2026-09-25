@@ -389,12 +389,35 @@ module internal Helpers =
             declarations
             |> List.fold (fun current pattern -> Regex.Replace(current, pattern, " ")) source
             |> fun current ->
+                // A module binds each name once (SEM370): import only the names the source does not
+                // already import from that module.
+                let imported path =
+                    Regex.Matches(current, @"import\s+" + Regex.Escape(path: string) + @"\.\{([^}]*)\}")
+                    |> Seq.collect (fun m -> m.Groups[1].Value.Split(',') |> Seq.map _.Trim())
+                    |> Set.ofSeq
+
+                let importLine path names =
+                    match names |> List.filter (fun name -> not ((imported path).Contains name)) with
+                    | [] -> ""
+                    | missing ->
+                        let members = String.concat ", " missing
+                        $" import {path}.{{{members}}};"
+
                 current.Replace(
                     "module Main;",
-                    if includeMemory then
-                        "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; import Std.Memory.{BoundsError};"
-                    else
-                        "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result};"
+                    "module Main;"
+                    + importLine
+                        "Std.Kernel"
+                        [ "CapacityError"
+                          "DisjointIndexError"
+                          "Never"
+                          "Option"
+                          "Rejected"
+                          "Result" ]
+                    + if includeMemory then
+                          importLine "Std.Memory" [ "BoundsError" ]
+                      else
+                          ""
                 )
 
         File.WriteAllText(

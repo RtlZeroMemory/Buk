@@ -846,12 +846,8 @@ export func Main(in storage: Allocator): i32
         File.Delete sourcePath
 
         let publishedPackages =
-            [ (StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-               Path.Combine(output, "Buk.Std.Kernel.bki"),
-               [ "From"; "Iterator" ])
-              (StableKey.create "Buk.Std.Platform" |> Helpers.get,
-               Path.Combine(output, "Buk.Std.Platform.bki"),
-               [ "File"; "FileError"; "Path"; "PathFromTextError"; "PathView" ]) ]
+            [ (StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true)
+              (StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true) ]
 
         let compiled =
             Service.compilePublishedSourceFree

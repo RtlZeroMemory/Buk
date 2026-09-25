@@ -84,15 +84,15 @@ module internal CapsuleChains =
         File.Delete consumerPath
         Assert.False(File.Exists consumerPath)
 
-    // Compiles the consumer against the named published bundles, each with only the names the
-    // consumer imports from it.
-    let sourceFree output (bundles: (string * string list) list) (consumer: string) =
+    // Compiles the consumer against the named published bundles; a direct bundle is a declared
+    // dependency the consumer's imports name, the others are loaded only for their capsules.
+    let sourceFree output (bundles: (string * bool) list) (consumer: string) =
         Service.compilePublishedSourceFree
             (Target.admittedHost () |> Helpers.get)
             (SourceFileId.create 1)
             (Encoding.UTF8.GetBytes consumer)
-            [ for package, names in bundles ->
-                  StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names ]
+            [ for package, direct in bundles ->
+                  StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct ]
 
     // The shape builds and exits 42 on the source path, then again with every source deleted.
     let assertBothPathsWith libraries consumer consumerDependencies grants bundles =
@@ -216,7 +216,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-mem" ] [ "cpd-kern", []; "cpd-mem", [ "Render2" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-mem" ] [ "cpd-kern", false; "cpd-mem", true ]
         |> ignore
 
     // HIR022 before CP1: the intermediate library's members dispatch the
@@ -242,7 +242,7 @@ type CapsuleDispatchTests() =
             libraries
             consumer
             [ "cpd-shape"; "cpd-mid" ]
-            [ "cpd-shape", [ "One" ]; "cpd-mid", [ "Render"; "Sum"; "Text" ] ]
+            [ "cpd-shape", true; "cpd-mid", true ]
         |> ignore
 
     // MIR006 before CP1: a public generic calls a private helper bounded by
@@ -258,7 +258,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Helper.{Entry}; export func Main(): i32 { return Entry(1); }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-helper" ] [ "cpd-helper", [ "Entry" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-helper" ] [ "cpd-helper", true ]
         |> ignore
 
     // The same package: a public conformance of a public type is dispatched
@@ -276,7 +276,7 @@ type CapsuleDispatchTests() =
             let consumer =
                 "module Main; import Lib.{G}; export func Main(): i32 { return G(1); }"
 
-            CapsuleChains.assertBothPaths libraries consumer [ name ] [ name, [ "G" ] ]
+            CapsuleChains.assertBothPaths libraries consumer [ name ] [ name, true ]
             |> ignore
 
     // A type of an intermediate library inherits a producer default whose
@@ -302,7 +302,7 @@ type CapsuleDispatchTests() =
             libraries
             consumer
             [ "cpd-dshape"; "cpd-dmid" ]
-            [ "cpd-dshape", []; "cpd-dmid", [ "Run" ] ]
+            [ "cpd-dshape", false; "cpd-dmid", true ]
         |> ignore
 
         // The same default inherited by the consumer's own type.
@@ -313,7 +313,7 @@ type CapsuleDispatchTests() =
             [ CapsuleChains.library "cpd-dshape" [] producer ]
             direct
             [ "cpd-dshape" ]
-            [ "cpd-dshape", [ "Score" ] ]
+            [ "cpd-dshape", true ]
         |> ignore
 
     // A library conforms its own type to an imported generic-method interface.
@@ -335,7 +335,7 @@ type CapsuleDispatchTests() =
             consumer
             [ "cpd-cflib"; "Std.Kernel" ]
             [ "Buk.Std.Kernel" ]
-            [ "Buk.Std.Kernel", []; "cpd-cflib", [ "Name" ] ]
+            [ "Buk.Std.Kernel", false; "cpd-cflib", true ]
         |> ignore
 
     // Loading a transitive dependency confers no names (CP4): a consumer that
@@ -371,13 +371,13 @@ type CapsuleDispatchTests() =
 
         rejected
             "module Main; import Mem.{Render2}; func Accept[T](value: T): i32 requires T: Sink { return 0; } export func Main(): i32 { return Render2(4) + 37; }"
-            "SEM086"
+            "SEM373"
 
         CapsuleChains.assertBothPaths
             libraries
             "module Main; import Mem.{Render2}; export func Main(): i32 { return Render2(4) + 37; }"
             [ "cpd-nmem" ]
-            [ "cpd-nkern", []; "cpd-nmem", [ "Render2" ] ]
+            [ "cpd-nkern", false; "cpd-nmem", true ]
         |> ignore
 
         // The consumer's own Poke and Sink are ordinary local declarations.
@@ -385,7 +385,7 @@ type CapsuleDispatchTests() =
             libraries
             "module Main; import Mem.{Render2}; struct Sink { V: i32; } func Poke(value: Sink): i32 { return value.V; } export func Main(): i32 { return Render2(4) + Poke(Sink { V: 37 }); }"
             [ "cpd-nmem" ]
-            [ "cpd-nkern", []; "cpd-nmem", [ "Render2" ] ]
+            [ "cpd-nkern", false; "cpd-nmem", true ]
         |> ignore
 
     // An exported generic bounded by a private interface is a sealed bound:
@@ -402,7 +402,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Sealed.{Map, Cell}; export func Main(): i32 { return Map(Cell { V: 40 }); }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-sealed" ] [ "cpd-sealed", [ "Map"; "Cell" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-sealed" ] [ "cpd-sealed", true ]
         |> ignore
 
     // A dependent's bundle does not grow with its dependencies' capsule
@@ -433,11 +433,7 @@ type CapsuleDispatchTests() =
                 $"module Main; import Mem.{{Render2, Run}}; export func Main(): i32 {{ return Render2(4) + Run() - {2 * padding} + 36; }}"
 
             let _, output =
-                CapsuleChains.assertBothPaths
-                    libraries
-                    consumer
-                    [ "cpd-gmem" ]
-                    [ "cpd-gkern", []; "cpd-gmem", [ "Render2"; "Run" ] ]
+                CapsuleChains.assertBothPaths libraries consumer [ "cpd-gmem" ] [ "cpd-gkern", false; "cpd-gmem", true ]
 
             let mem = CapsuleChains.load output "cpd-gmem" |> Helpers.get
 
@@ -481,7 +477,7 @@ type CapsuleDispatchTests() =
                     [ CapsuleChains.library "cpd-wide" [] producer ]
                     consumer
                     [ "cpd-wide" ]
-                    [ "cpd-wide", [ "Format"; "Fixed"; "Tally"; "Use1" ] ]
+                    [ "cpd-wide", true ]
 
             let bundle = CapsuleChains.load output "cpd-wide" |> Helpers.get
 
@@ -611,7 +607,7 @@ type CapsuleDispatchTests() =
                 libraries
                 "module Main; import Mid.{Run}; export func Main(): i32 { return Run(); }"
                 [ "cpd-fmid" ]
-                [ "cpd-fshape", []; "cpd-fmid", [ "Run" ] ]
+                [ "cpd-fshape", false; "cpd-fmid", true ]
 
         let mid = CapsuleChains.load output "cpd-fmid" |> Helpers.get
 
@@ -650,9 +646,7 @@ type CapsuleDispatchTests() =
             consumer
             [ "cpd-describe"; "Std.Kernel"; "Std.Memory" ]
             [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
-            [ "Buk.Std.Kernel", []
-              "Buk.Std.Memory", [ "String" ]
-              "cpd-describe", [ "Describe" ] ]
+            [ "Buk.Std.Kernel", false; "Buk.Std.Memory", true; "cpd-describe", true ]
         |> ignore
 
     // A library republishes an imported generic-method interface whose method
@@ -680,7 +674,7 @@ type CapsuleDispatchTests() =
             privateWriter
             "module Main; import Lib.{Describe}; export func Main(): i32 { let v = Describe(37) catch { _ => 1, }; return v + 5; }"
             [ "cpd-bkern"; "cpd-blib" ]
-            [ "cpd-bkern", []; "cpd-blib", [ "Describe" ] ]
+            [ "cpd-bkern", false; "cpd-blib", true ]
         |> ignore
 
         let thirdPackageWriter =
@@ -698,7 +692,7 @@ type CapsuleDispatchTests() =
             thirdPackageWriter
             "module Main; import Mem.{Builder}; import Free.{Describe}; export func Main(): i32 { var b = Builder { Total: 5 }; Describe(37, change b) catch { _ => panic, }; return b.Total; }"
             [ "cpd-bkern"; "cpd-bmem"; "cpd-bfree" ]
-            [ "cpd-bkern", []; "cpd-bmem", [ "Builder" ]; "cpd-bfree", [ "Describe" ] ]
+            [ "cpd-bkern", false; "cpd-bmem", true; "cpd-bfree", true ]
         |> ignore
 
     // A transitive package's generic type template and generic conformance stay
@@ -719,11 +713,7 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Mid.{GetG, Inner, Render}; export func Main(): i32 { let w = GetG(1); return w.N + w.V + Inner(9) + Render(true); }"
 
-        CapsuleChains.assertBothPaths
-            libraries
-            consumer
-            [ "cpd-tmid" ]
-            [ "cpd-tkern", []; "cpd-tmid", [ "GetG"; "Inner"; "Render" ] ]
+        CapsuleChains.assertBothPaths libraries consumer [ "cpd-tmid" ] [ "cpd-tkern", false; "cpd-tmid", true ]
         |> ignore
 
     // A hidden transitive function never masks a direct import of the same
@@ -746,7 +736,7 @@ type CapsuleDispatchTests() =
                 libraries
                 "module Main; import Alpha.{G}; import Beta.{Helper}; export func Main(): i32 { return Helper() + G(1) + 1; }"
                 [ "cpd-alpha"; "cpd-beta" ]
-                [ hidden, []; "cpd-alpha", [ "G" ]; "cpd-beta", [ "Helper" ] ]
+                [ hidden, false; "cpd-alpha", true; "cpd-beta", true ]
             |> ignore
 
     // A source-free consumer that omits the bundle owning a generic its
@@ -770,7 +760,7 @@ type CapsuleDispatchTests() =
         built |> Helpers.get |> ignore
         CapsuleChains.deleteSources root libraries
 
-        match CapsuleChains.sourceFree output [ "cpd-omem", [ "Render2" ] ] consumer with
+        match CapsuleChains.sourceFree output [ "cpd-omem", true ] consumer with
         | Error failure -> Assert.Contains("BKI244", sprintf "%A" failure)
         | Ok _ -> failwith "a consumer without the owner bundle compiled"
 
@@ -778,7 +768,7 @@ type CapsuleDispatchTests() =
         match
             CapsuleChains.sourceFree
                 output
-                [ "cpd-okern", []; "cpd-omem", [ "Render2" ] ]
+                [ "cpd-okern", false; "cpd-omem", true ]
                 "module Main; import Mem.{Render2, Builder}; export func Main(): i32 { var b = Builder { Total: 0 }; Poke(change b); return Render2(4) + 37 + b.Total; }"
         with
         | Error failure -> Assert.Contains("SEM373", sprintf "%A" failure)
@@ -802,9 +792,7 @@ type CapsuleDispatchTests() =
             consumer
             [ "cpd-measure"; "Std.Kernel"; "Std.Memory" ]
             [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
-            [ "Buk.Std.Kernel", []
-              "Buk.Std.Memory", [ "String" ]
-              "cpd-measure", [ "Measure" ] ]
+            [ "Buk.Std.Kernel", false; "Buk.Std.Memory", true; "cpd-measure", true ]
         |> ignore
 
     // Capsule ownership and private-conformance forgeries are refused when a

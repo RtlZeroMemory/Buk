@@ -224,7 +224,7 @@ type ModulePackageTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (System.Text.Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "model" |> Helpers.get, bundle, [ "Square"; "Area"; "Make" ] ]
+                [ StableKey.create "model" |> Helpers.get, bundle, true ]
             |> Helpers.get
 
         let sourceFree =
@@ -251,7 +251,7 @@ type ModulePackageTests() =
             Service.compilePublishedPackageSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (consumerSources helper)
-                [ StableKey.create "model" |> Helpers.get, bundle, [ "Square"; "Area"; "Make" ] ]
+                [ StableKey.create "model" |> Helpers.get, bundle, true ]
 
         let packaged =
             compilePackage "module App.Help;\n\ninternal func Six(): i32\n{\n    return 6;\n}\n"
@@ -643,8 +643,8 @@ type ModulePackageTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (System.Text.Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "plib" |> Helpers.get, plib, [ "Measured"; "Plain"; "Parcel"; "Reader" ]
-                  StableKey.create "mid" |> Helpers.get, mid, [ "Total" ] ]
+                [ StableKey.create "plib" |> Helpers.get, plib, true
+                  StableKey.create "mid" |> Helpers.get, mid, true ]
             |> Helpers.get
 
         let sourceFree =
@@ -1166,7 +1166,7 @@ name = "{sdkName}"
                   "module Main;\n\n@export(.C)\nexport func Probe(value: i32): i32 [noalloc, no_panic, no_trap] { return value; }\n\n@export(.C)\nexport func Probe(value: i64): i64 [noalloc, no_panic, no_trap] { return value; }\n\nexport func Main(): i32 { return 0; }\n" ]
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM003" ], diagnostics |> List.map _.Id)
+        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ "SEM370" ], diagnostics |> List.map _.Id)
         | other -> failwithf "duplicate C export: unexpected %A" other
 
     // HIR verification keys type names by declaring module (MD1 records): the same name in two

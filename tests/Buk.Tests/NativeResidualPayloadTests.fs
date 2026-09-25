@@ -1314,11 +1314,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             Assert.False(File.Exists path)
 
         let packages =
-            [ "Buk.Std.Kernel", [ "CapacityError"; "From"; "Option"; "Rejected" ]
-              "Buk.Std.Memory", [ "BoundsError" ]
-              "resourcemodel", [ "Resource"; "ResourceDischarge"; "WriteMarker"; "Recover" ] ]
-            |> List.map (fun (package, names) ->
-                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+            [ "Buk.Std.Kernel", true; "Buk.Std.Memory", true; "resourcemodel", true ]
+            |> List.map (fun (package, direct) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
 
         let host = Target.admittedHost () |> Helpers.get
 

@@ -54,10 +54,9 @@ type SemanticFoundationNativeTests() =
         Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get |> ignore
 
         let packages =
-            [ "Buk.Std.Kernel", [ "CapacityError"; "Never"; "Option"; "Rejected"; "Result" ]
-              "Buk.Std.Memory", [ "BoundsError" ] ]
-            |> List.map (fun (package, names) ->
-                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+            [ "Buk.Std.Kernel", true; "Buk.Std.Memory", true ]
+            |> List.map (fun (package, direct) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
 
         let compiled =
             Service.compilePublishedSourceFree

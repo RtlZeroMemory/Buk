@@ -518,10 +518,8 @@ export func Main(): i32 {
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "finite-scalar-colors" |> Helpers.get,
                   Path.Combine(output, "finite-scalar-colors.bki"),
-                  [ "Color"; "Probe"; "Same" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "NumericConversionError"; "Eq" ] ]
+                  true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
             |> Helpers.get
 
         let executable =
@@ -572,10 +570,8 @@ export func Main(): i32 {
                 (Encoding.UTF8.GetBytes source)
                 [ StableKey.create "finite-scalar-hash" |> Helpers.get,
                   Path.Combine(output, "finite-scalar-hash.bki"),
-                  [ "Color"; "Probe" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "Hash"; "HashState" ] ]
+                  true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
             |> Helpers.get
 
         let executable =
@@ -631,7 +627,7 @@ export func Main(): i32 {
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "finite-scalar-accesses" |> Helpers.get,
                   Path.Combine(output, "finite-scalar-accesses.bki"),
-                  [ "Access"; "Probe" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =

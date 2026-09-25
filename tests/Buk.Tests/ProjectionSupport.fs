@@ -357,6 +357,7 @@ module internal ProjectionFixture =
     let input () =
         { Package = package
           Cohort = cohort
+          Modules = [ key "model/core" ]
           Declarations = declarations relation.Hash generic.Hash
           OpaqueRepresentations = []
           TypeApplications = []

@@ -466,7 +466,7 @@ module internal SourceFreeCompilationHost =
 
                 ({ Package = package
                    Contracts = contracts
-                   Modules = []
+                   Modules = DependencyImports.projectedModules package (Projection.modules dependency.Bundle)
                    CompilerKnown =
                      DependencyImports.compilerKnownKeys (fun identity ->
                          contracts
@@ -488,7 +488,7 @@ module internal SourceFreeCompilationHost =
                 dependency),
             selection.Names)
 
-    let compileSourceFreeModule requireExecutable package target fileId source (_: StableKey list) dependency =
+    let compileSourceFreeModule requireExecutable package target fileId source dependency =
         let work =
             compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
 
@@ -513,8 +513,8 @@ module internal SourceFreeCompilationHost =
                         sources
                 ))
 
-    let compileSourceFreeConsumer target fileId source (required: StableKey list) dependency =
-        compileSourceFreeModule true None target fileId source required dependency
+    let compileSourceFreeConsumer target fileId source dependency =
+        compileSourceFreeModule true None target fileId source dependency
 
     // Compiles a consumer package (one or more member files) against published bundles only. Each
     // package is (identity, bundle path, direct): a direct bundle is a declared dependency whose
@@ -532,8 +532,7 @@ module internal SourceFreeCompilationHost =
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
-                | (package, path, (names: string list)) :: rest ->
-                    let direct = not names.IsEmpty
+                | (package, path, direct) :: rest ->
 
                     loadLibraryDependency work localProjectionTrust package projectionCohort path context
                     |> Result.mapError consumerFailure

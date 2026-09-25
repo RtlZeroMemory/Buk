@@ -237,6 +237,8 @@ type ProjectionHostileTests() =
 
             let foreign =
                 { projected with
+                    // The forged module is a listed member, so verification reaches the capsule.
+                    Modules = foreignModule :: projected.Modules
                     Declarations =
                         projected.Declarations
                         |> List.map (fun declaration ->
@@ -364,6 +366,7 @@ type ProjectionHostileTests() =
 
             let foreignPattern =
                 { projected with
+                    Modules = foreignModule :: projected.Modules
                     Declarations =
                         projected.Declarations
                         |> List.map (fun declaration ->
@@ -572,8 +575,7 @@ type ProjectionHostileTests() =
                         host
                         (SourceFileId.create 41)
                         (Encoding.UTF8.GetBytes
-                            "module Main; export func Main(): i32 { let wide: u32 = 42; Narrow(false, wide); return 42; }")
-                        [ owner.DeclarationKey ]
+                            "module Main; import model.{Narrow}; export func Main(): i32 { let wide: u32 = 42; Narrow(false, wide); return 42; }")
                         dependency
                     |> Result.mapError (sprintf "%A")
 
@@ -738,8 +740,8 @@ type ProjectionHostileTests() =
                     Service.compileSourceFreeConsumer
                         host
                         (SourceFileId.create 41)
-                        (Encoding.UTF8.GetBytes $"module Main; export func Main(): i32 {{ {call} }}")
-                        [ owner.DeclarationKey ]
+                        (Encoding.UTF8.GetBytes
+                            $"module Main; import model.{{{ownerName}}}; export func Main(): i32 {{ {call} }}")
                         dependency
                     |> Result.mapError (sprintf "%A")
 
@@ -1653,7 +1655,6 @@ type ProjectionHostileTests() =
                 (SourceFileId.create 2)
                 (Encoding.UTF8.GetBytes
                     "module Main; import Model.Raw.{Rebuild}; export func Main(): i32 { let values = [40, 2]; let span = values.AsSpan(); if Rebuild(span) == 2 { return 42; } return 0; }")
-                [ rebuild.DeclarationKey ]
                 dependency
 
         try

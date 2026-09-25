@@ -99,7 +99,6 @@ type NativeAdmissionTests() =
                     host
                     (SourceFileId.create 1)
                     (Encoding.UTF8.GetBytes source)
-                    names
                     dependency
             with
             | Error(ConsumerVerification problem) when size = 16 ->

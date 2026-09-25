@@ -135,10 +135,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 8, }; }
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "OsString"; "OsStringView" ]
-                      StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                      Path.Combine(output, "Buk.Std.Kernel.bki"),
-                      [ "Option" ] ]
+                      true
+                      StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
                 |> Helpers.get
 
             run (
@@ -389,13 +387,9 @@ path = "probe/vendor/probe.lib"
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "OsString"; "OsStringView" ]
-                      StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                      Path.Combine(output, "Buk.Std.Kernel.bki"),
-                      [ "Option" ]
-                      StableKey.create "argument-probe" |> Helpers.get,
-                      Path.Combine(output, "argument-probe.bki"),
-                      [ "MarkMain"; "MutateProbeBacking"; "CountFromLibrary" ] ]
+                      true
+                      StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                      StableKey.create "argument-probe" |> Helpers.get, Path.Combine(output, "argument-probe.bki"), true ]
                 |> Helpers.get
 
             run (

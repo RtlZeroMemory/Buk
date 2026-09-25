@@ -632,7 +632,7 @@ type NumericPolicyTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 source
-                [ Buk.Semantics.StableKey.create "missing" |> Helpers.get, missing, [] ]
+                [ Buk.Semantics.StableKey.create "missing" |> Helpers.get, missing, false ]
 
         match result with
         | Error(ConsumerVerification message) -> Assert.Contains("BKI126", message)

@@ -396,7 +396,7 @@ type OptimizationTests() =
                     Helpers.target
                     (SourceFileId.create 1)
                     consumerSource
-                    [ package, Path.Combine(output, "lib.bki"), [ "Answer"; "Identity" ] ]
+                    [ package, Path.Combine(output, "lib.bki"), true ]
                 |> Helpers.get
 
             let consumerObject = Path.Combine(output, $"{profile}-source-free.obj")

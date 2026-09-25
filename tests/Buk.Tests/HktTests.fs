@@ -387,11 +387,7 @@ type HktTests() =
                     target
                     (SourceFileId.create 91)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { let value = Pick[Fallible[_]](Outcome[i32,bool].Success(42)); return match value { .Failure(_) => 0, .Success(result) => result, }; }")
-                    [ outcome.DeclarationKey
-                      fallible.DeclarationKey
-                      preserve.DeclarationKey
-                      pick.DeclarationKey ]
+                        "module Main; import Hkt.{Fallible, Outcome, Pick}; export func Main(): i32 { let value = Pick[Fallible[_]](Outcome[i32,bool].Success(42)); return match value { .Failure(_) => 0, .Success(result) => result, }; }")
                     dependency
                 |> Helpers.get
 

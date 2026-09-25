@@ -168,18 +168,12 @@ type SpecializationTests() =
             let dependency =
                 Service.loadSourceFreeDependency verifier package "test" path |> Helpers.get
 
-            let holder = projection.Declarations |> List.find (_.Name >> (=) "Holder")
-            let readable = projection.Declarations |> List.find (_.Name >> (=) "Readable")
-            let get = projection.Declarations |> List.find (_.Name >> (=) "Get")
-            let roots = [ holder.DeclarationKey; readable.DeclarationKey; get.DeclarationKey ]
-
             let compiled =
                 Service.compileSourceFreeConsumer
                     target
                     (SourceFileId.create 92)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { return Get[Holder[i32]](Holder[i32] { Value: 42 }); }")
-                    roots
+                        "module Main; import Library.{Get, Holder}; export func Main(): i32 { return Get[Holder[i32]](Holder[i32] { Value: 42 }); }")
                     dependency
                 |> Helpers.get
 
@@ -194,8 +188,7 @@ type SpecializationTests() =
                     target
                     (SourceFileId.create 93)
                     (Encoding.UTF8.GetBytes
-                        "module Main; conform Holder[bool] to Readable { func Read(value: Holder[bool]): i32 { return 0; } } export func Main(): i32 { return 0; }")
-                    roots
+                        "module Main; import Library.{Holder, Readable}; conform Holder[bool] to Readable { func Read(value: Holder[bool]): i32 { return 0; } } export func Main(): i32 { return 0; }")
                     dependency
 
             match foreign with

@@ -109,18 +109,18 @@ type ThreadBoundaryTests() =
         // Reuse the build's authenticated interfaces through the existing source-free
         // compiler. A raw session query does not import these package declarations.
         let packages =
-            [ "Buk.Std.Kernel", [ "Option" ]
-              "Buk.Std.Sys.Threading", []
-              "Buk.Std.Sys.Sync.Mutex", []
-              "Buk.Std.Sys.Sync.RwLock", []
-              "Buk.Std.Sync", []
-              "Buk.Std.Memory", []
-              "Buk.Std.Sys.Time", []
-              "Buk.Std.Sys.Scheduling", []
-              "Buk.Std.Runtime", []
-              "Buk.Std.Thread", [ "Scope"; "ThreadScope"; "ThreadScopeOutcome" ] ]
-            |> List.map (fun (package, names) ->
-                Buk.Semantics.StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+            [ "Buk.Std.Kernel", true
+              "Buk.Std.Sys.Threading", false
+              "Buk.Std.Sys.Sync.Mutex", false
+              "Buk.Std.Sys.Sync.RwLock", false
+              "Buk.Std.Sync", false
+              "Buk.Std.Memory", false
+              "Buk.Std.Sys.Time", false
+              "Buk.Std.Sys.Scheduling", false
+              "Buk.Std.Runtime", false
+              "Buk.Std.Thread", true ]
+            |> List.map (fun (package, direct) ->
+                Buk.Semantics.StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
 
         let consumer =
             Buk.Compiler.Service.compilePublishedSourceFree

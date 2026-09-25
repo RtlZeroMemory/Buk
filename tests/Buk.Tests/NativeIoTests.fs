@@ -243,22 +243,9 @@ export func Main(in storage: Allocator): i32
         File.Delete sourcePath
 
         let publishedPackages =
-            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.IO.bki"),
-              [ "Copy"; "CopyError"; "Reader"; "Writer"; "WriteAll"; "WriteAllError" ]
-              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), [ "From" ]
-              StableKey.create "Buk.Std.Platform" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.Platform.bki"),
-              [ "Args"
-                "File"
-                "FileError"
-                "FileFinishError"
-                "FileOperationError"
-                "FileWriter"
-                "FinishFileFailure"
-                "Path"
-                "PathFromTextError"
-                "PathView" ] ]
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+              StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true ]
 
         let compiled =
             Service.compilePublishedSourceFree
@@ -414,12 +401,8 @@ export func Main(in storage: Allocator): i32
                 target
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "From" ]
-                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Platform.bki"),
-                  [ "File"; "FileError"; "Path"; "PathFromTextError"; "PathView" ] ]
+                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true ]
             |> Helpers.get
 
         run (
@@ -438,12 +421,8 @@ export func Main(in storage: Allocator): i32
                 target
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes escaping)
-                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "From" ]
-                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Platform.bki"),
-                  [ "Path"; "PathFromTextError"; "PathView" ] ]
+                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true ]
         with
         | Error(ConsumerDiagnostics diagnostics) ->
             Assert.Contains(
@@ -695,10 +674,12 @@ path = "vendor/probe.lib"
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "Path"; "File"; "Directory"; "FileError" ]
+                      true
                       // Directory inherits Kernel's Iterator defaults; Kernel ships their
                       // capsules (decision CP4).
-                      StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), [] ]
+                      StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                      Path.Combine(output, "Buk.Std.Kernel.bki"),
+                      false ]
                 |> Helpers.get
 
             run (
@@ -722,10 +703,10 @@ path = "vendor/probe.lib"
                                 (Encoding.UTF8.GetBytes negative)
                                 [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                                   Path.Combine(output, "Buk.Std.Platform.bki"),
-                                  [ owner ]
+                                  true
                                   StableKey.create "Buk.Std.Kernel" |> Helpers.get,
                                   Path.Combine(output, "Buk.Std.Kernel.bki"),
-                                  [] ]
+                                  false ]
                         with
                         | Error(ConsumerDiagnostics diagnostics) ->
                             Assert.Contains(
@@ -964,18 +945,12 @@ export func Main(in storage: Allocator): i32
         File.Delete sourcePath
 
         let publishedPackages =
-            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.IO.bki"),
-              [ "Copy"; "CopyError" ]
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true
               StableKey.create "Buk.Std.IO.Buffered" |> Helpers.get,
               Path.Combine(output, "Buk.Std.IO.Buffered.bki"),
-              [ "LineError"; "LineReader" ]
-              StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.Kernel.bki"),
-              [ "DisplayFormat"; "Hex"; "Option" ]
-              StableKey.create "Buk.Std.Platform" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.Platform.bki"),
-              [ "Args"; "ConsoleError"; "Input"; "InputError"; "Output" ] ]
+              true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+              StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true ]
 
         let compiled =
             Service.compilePublishedSourceFree

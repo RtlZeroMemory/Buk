@@ -81,7 +81,7 @@ type NativeExecutionTests() =
                         (Encoding.UTF8.GetBytes source)
                         [ StableKey.create ("Buk.Std.Sys." + package) |> Helpers.get,
                           Path.Combine(output, "Buk.Std.Sys." + package + ".bki"),
-                          [ operation; handle ] ],
+                          true ],
                     expected
                 with
                 | Error(ConsumerDiagnostics diagnostics), Some id ->
@@ -350,10 +350,8 @@ path = "probe/vendor/probe.lib"
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "Process"; "ProcessError" ]
-                      StableKey.create "process-probe" |> Helpers.get,
-                      Path.Combine(output, "process-probe.bki"),
-                      [ "VerifyProcessHandles" ] ]
+                      true
+                      StableKey.create "process-probe" |> Helpers.get, Path.Combine(output, "process-probe.bki"), true ]
                 |> Helpers.get
 
             let executable =
@@ -794,7 +792,7 @@ export func Main(): i32
                 (Encoding.UTF8.GetBytes(consumer deletedBody))
                 [ StableKey.create "const-dependent-arrays" |> Helpers.get,
                   Path.Combine(output, "const-dependent-arrays.bki"),
-                  [ importedName ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -973,9 +971,7 @@ export func Main(): i32 {{
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes(consumer "Second"))
-                [ StableKey.create "inference-shapes" |> Helpers.get,
-                  Path.Combine(output, "inference-shapes.bki"),
-                  [ "Pair"; "Choice"; "Crate" ] ]
+                [ StableKey.create "inference-shapes" |> Helpers.get, Path.Combine(output, "inference-shapes.bki"), true ]
             |> Helpers.get
 
         let executable =

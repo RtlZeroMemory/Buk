@@ -2183,9 +2183,7 @@ export func Main(): i32 {
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "viewsbuffer" |> Helpers.get,
-                  Path.Combine(output, "viewsbuffer.bki"),
-                  [ "Apply"; "Buffer"; "Fill"; "Holder"; "MarkOf" ] ]
+                [ StableKey.create "viewsbuffer" |> Helpers.get, Path.Combine(output, "viewsbuffer.bki"), true ]
             |> Helpers.get
 
         let executable =

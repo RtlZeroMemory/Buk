@@ -1617,21 +1617,8 @@ export func Main(in storage: Allocator): i32 {
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "ranges" |> Helpers.get,
-                  Path.Combine(output, "ranges.bki"),
-                  [ "DefaultRangeOwner"
-                    "RangeDefaults"
-                    "Probe"
-                    "ProbeArray"
-                    "ProbeInclusive"
-                    "ProbeComposed"
-                    "ProbeMutable"
-                    "ProbeReturned"
-                    "ProbeSpan"
-                    "ProbeGenericRange" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "Option"; "Range"; "RangeInclusive"; "RangeIter" ] ]
+                [ StableKey.create "ranges" |> Helpers.get, Path.Combine(output, "ranges.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
             |> Helpers.get
 
         let executable =

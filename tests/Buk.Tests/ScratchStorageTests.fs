@@ -183,7 +183,7 @@ type ScratchStorageTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 907)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "s07-scratch" |> Helpers.get, Path.Combine(output, "s07-scratch.bki"), [ "Probe" ] ]
+                [ StableKey.create "s07-scratch" |> Helpers.get, Path.Combine(output, "s07-scratch.bki"), true ]
             |> Helpers.get
 
         Assert.NotEmpty(compiled.Artifact.ObjectBytes)

@@ -447,18 +447,12 @@ type SharedWeakTests() =
             let dependency =
                 Service.loadSourceFreeDependency verifier package "test" path |> Helpers.get
 
-            let cell = projection.Declarations |> List.find (_.Name >> (=) "Cell")
-            let read = projection.Declarations |> List.find (_.Name >> (=) "Read")
-
-            let downgrade = projection.Declarations |> List.find (_.Name >> (=) "Downgrade")
-
             let compiled =
                 Service.compileSourceFreeConsumer
                     target
                     (SourceFileId.create 92)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func ConsumeWeak(take weak: Weak[Cell]): i32 { weak.Release(); return 42; } func Run(in storage: Allocator): i32 fails AllocError { use value = Shared[Cell].Create(Cell { Value: 42 }); return ConsumeWeak(take Downgrade(value)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }")
-                    [ cell.DeclarationKey; read.DeclarationKey; downgrade.DeclarationKey ]
+                        "module Main; import SharedApi.{Cell, Downgrade}; func ConsumeWeak(take weak: Weak[Cell]): i32 { weak.Release(); return 42; } func Run(in storage: Allocator): i32 fails AllocError { use value = Shared[Cell].Create(Cell { Value: 42 }); return ConsumeWeak(take Downgrade(value)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }")
                     dependency
                 |> Helpers.get
 
@@ -474,15 +468,14 @@ type SharedWeakTests() =
 
             for sourceFile, source in
                 [ 93,
-                  "module Main; func Drop(take value: Shared[Payload]) { value.Release(); return; } export func Main(): i32 { return 42; }"
+                  "module Main; import SharedApi.{Payload}; func Drop(take value: Shared[Payload]) { value.Release(); return; } export func Main(): i32 { return 42; }"
                   94,
-                  "module Main; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }" ] do
+                  "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }" ] do
                 let payloadConsumer =
                     Service.compileSourceFreeConsumer
                         target
                         (SourceFileId.create sourceFile)
                         (Encoding.UTF8.GetBytes source)
-                        [ payloadKey ]
                         dependency
                     |> Helpers.get
 

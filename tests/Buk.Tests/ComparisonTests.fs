@@ -311,10 +311,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             Assert.False(File.Exists path)
 
         let packages =
-            [ "Buk.Std.Kernel", [ "Eq"; "Ord"; "Ordering" ]
-              "comparisonmodel", [ "Key"; "Same"; "Ordered" ] ]
-            |> List.map (fun (package, names) ->
-                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+            [ "Buk.Std.Kernel", true; "comparisonmodel", true ]
+            |> List.map (fun (package, direct) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), direct)
 
         let host = Buk.Project.Target.admittedHost () |> Helpers.get
 

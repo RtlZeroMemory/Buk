@@ -412,15 +412,11 @@ path = "vendor/counter{extension}"
                 (SourceFileId.create 79)
                 (Encoding.UTF8.GetBytes source)
                 [ if operation <> 6 then
-                      StableKey.create "Buk.Std.IO" |> Helpers.get,
-                      Path.Combine(root, "out", "Buk.Std.IO.bki"),
-                      [ "Reader"; "Writer"; "WriteAll"; "WriteAllError"; "Copy"; "CopyError" ]
-                  StableKey.create "io-counter" |> Helpers.get,
-                  Path.Combine(root, "out", "io-counter.bki"),
-                  [ "Mark"; "GetCount"; "GetCode" ]
+                      StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), true
+                  StableKey.create "io-counter" |> Helpers.get, Path.Combine(root, "out", "io-counter.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Kernel.bki"),
-                  [ "Option" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -602,15 +598,11 @@ path = "vendor/counter{extension}"
                 target
                 (SourceFileId.create 79)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
-                  [ "Writer"; "WriteAll"; "WriteAllError" ]
-                  StableKey.create "io-counter" |> Helpers.get,
-                  Path.Combine(root, "out", "io-counter.bki"),
-                  [ "InvalidateOutput"; "TouchNative"; "NativeCalls" ]
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), true
+                  StableKey.create "io-counter" |> Helpers.get, Path.Combine(root, "out", "io-counter.bki"), true
                   StableKey.create "Buk.Std.Platform" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Platform.bki"),
-                  [ "Output"; "ConsoleError" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =

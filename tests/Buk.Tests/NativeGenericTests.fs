@@ -63,7 +63,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "associated-constant-values" |> Helpers.get,
                   Path.Combine(output, "associated-constant-values.bki"),
-                  [ "Number"; "Flag"; "Valued"; "Policy"; "Keep" ] ]
+                  true ]
             |> Helpers.get
 
         let builtins = Helpers.builtins compiled.Bound.Context
@@ -143,7 +143,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes(source.Replace("Answer(true)", "Answer(17)")))
                 [ StableKey.create "constant-repeat-counts" |> Helpers.get,
                   Path.Combine(output, "constant-repeat-counts.bki"),
-                  [ "Answer"; "Capacity" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -202,7 +202,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "local-constant-values" |> Helpers.get,
                   Path.Combine(output, "local-constant-values.bki"),
-                  [ "Answer" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -252,7 +252,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes(consumer: string))
                 [ StableKey.create "generic-inherent-values" |> Helpers.get,
                   Path.Combine(output, "generic-inherent-values.bki"),
-                  [ "Owner"; "Other"; "Read" ] ]
+                  true ]
 
         let consumer = source.Replace("[i32]", "[bool]").Replace("Read(17)", "Read(true)")
         let compiled = compile consumer |> Helpers.get
@@ -309,7 +309,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "inherent-constant-values" |> Helpers.get,
                   Path.Combine(output, "inherent-constant-values.bki"),
-                  [ "Answer"; "Other" ] ]
+                  true ]
 
         let compiled = compile source |> Helpers.get
 
@@ -363,9 +363,7 @@ type NativeGenericTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "constant-values" |> Helpers.get,
-                  Path.Combine(output, "constant-values.bki"),
-                  [ "Answer"; "Floor"; "Limit"; "Enabled" ] ]
+                [ StableKey.create "constant-values" |> Helpers.get, Path.Combine(output, "constant-values.bki"), true ]
             |> Helpers.get
 
         let executable =
@@ -392,10 +390,11 @@ type NativeGenericTests() =
                     (Encoding.UTF8.GetBytes conflicting)
                     [ StableKey.create "constant-values" |> Helpers.get,
                       Path.Combine(output, "constant-values.bki"),
-                      [ "Answer" ] ]
+                      true ]
             with
+            // A declaration and an import of one name bind it twice in one module (SEM370, MN2).
             | Error(ConsumerDiagnostics diagnostics) ->
-                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM326")
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM370")
             | result -> failwithf "imported constant collision was not rejected by binding: %A" result
 
         match
@@ -403,12 +402,12 @@ type NativeGenericTests() =
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes "module Main; import Numbers.{Half}; export func Main(): i32 { return Half; }")
-                [ StableKey.create "constant-values" |> Helpers.get,
-                  Path.Combine(output, "constant-values.bki"),
-                  [ "Half" ] ]
+                [ StableKey.create "constant-values" |> Helpers.get, Path.Combine(output, "constant-values.bki"), true ]
         with
+        // The published host resolves the import exactly as a build does (MD6): the private constant
+        // is not exported, so the import itself is rejected.
         | Error(ConsumerDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM015" && diagnostic.Stage = "binding")
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM212" && diagnostic.Stage = "import")
         | result -> failwithf "private constant crossed the published contract: %A" result
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
@@ -462,9 +461,7 @@ type NativeGenericTests() =
                 host
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "readermodel" |> Helpers.get,
-                  Path.Combine(output, "readermodel.bki"),
-                  [ "Reader"; "ReadOne" ] ]
+                [ StableKey.create "readermodel" |> Helpers.get, Path.Combine(output, "readermodel.bki"), true ]
             |> Helpers.get
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
@@ -562,7 +559,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes(consumer 42 43))
                 [ StableKey.create "const-associated-recipes" |> Helpers.get,
                   Path.Combine(output, "const-associated-recipes.bki"),
-                  [ "Owner"; "Policy" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -645,7 +642,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "constrained-associated-values" |> Helpers.get,
                   Path.Combine(output, "constrained-associated-values.bki"),
-                  [ "First"; "Second"; "Valued"; "Read" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -728,7 +725,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes(consumer 41 42))
                 [ StableKey.create "dependent-inherent-values" |> Helpers.get,
                   Path.Combine(output, "dependent-inherent-values.bki"),
-                  [ "Owner"; "Forward" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -780,7 +777,7 @@ type NativeGenericTests() =
                 (Encoding.UTF8.GetBytes(consumer "18446744073709551615"))
                 [ StableKey.create "const-default-overflow" |> Helpers.get,
                   Path.Combine(output, "const-default-overflow.bki"),
-                  [ "Owner"; "Policy" ] ]
+                  true ]
         with
         | Error(ConsumerDiagnostics diagnostics) ->
             Assert.Contains(
@@ -1019,9 +1016,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "echomodel" |> Helpers.get,
-                  Path.Combine(output, "echomodel.bki"),
-                  [ "Echo"; "Owner"; "GenericOwner"; "Through" ] ]
+                [ StableKey.create "echomodel" |> Helpers.get, Path.Combine(output, "echomodel.bki"), true ]
             |> Helpers.get
 
         Assert.Equal(
@@ -1085,9 +1080,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "selectionmodel" |> Helpers.get,
-                  Path.Combine(output, "selectionmodel.bki"),
-                  [ "Reader"; "Unused"; "Owner"; "ReadOne" ] ]
+                [ StableKey.create "selectionmodel" |> Helpers.get, Path.Combine(output, "selectionmodel.bki"), true ]
             |> Helpers.get
 
         Assert.Equal(
@@ -1109,9 +1102,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 2)
                 (Encoding.UTF8.GetBytes hiddenDefault)
-                [ StableKey.create "selectionmodel" |> Helpers.get,
-                  Path.Combine(output, "selectionmodel.bki"),
-                  [ "Reader"; "Unused"; "Owner"; "ReadOne" ] ]
+                [ StableKey.create "selectionmodel" |> Helpers.get, Path.Combine(output, "selectionmodel.bki"), true ]
 
         Assert.Contains("SEM017", sprintf "%A" hiddenResult)
     // Same-process source deletion and host-native execution only; this does
@@ -1170,12 +1161,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 904)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "s04-conversion" |> Helpers.get,
-                  Path.Combine(output, "s04-conversion.bki"),
-                  [ "Probe" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "From" ] ]
+                [ StableKey.create "s04-conversion" |> Helpers.get, Path.Combine(output, "s04-conversion.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
             |> Helpers.get
 
         let executable =
@@ -1195,9 +1182,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 905)
                 (Encoding.UTF8.GetBytes privateConsumer)
-                [ StableKey.create "s04-conversion" |> Helpers.get,
-                  Path.Combine(output, "s04-conversion.bki"),
-                  [ "Low" ] ]
+                [ StableKey.create "s04-conversion" |> Helpers.get, Path.Combine(output, "s04-conversion.bki"), true ]
             |> Result.isError
         )
 
@@ -1247,12 +1232,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 906)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "s05-numeric" |> Helpers.get,
-                  Path.Combine(output, "s05-numeric.bki"),
-                  [ "Pair"; "Probe" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "From"; "NumericConversionError"; "TryFrom" ] ]
+                [ StableKey.create "s05-numeric" |> Helpers.get, Path.Combine(output, "s05-numeric.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
             |> Helpers.get
 
         let executable =
@@ -1330,7 +1311,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "interface-generic-shapes" |> Helpers.get,
                   Path.Combine(output, "interface-generic-shapes.bki"),
-                  [ "Full"; "Sink"; "Render"; "Counter"; "Point"; "RenderAll" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -1381,7 +1362,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "interface-generic-builtins" |> Helpers.get,
                   Path.Combine(output, "interface-generic-builtins.bki"),
-                  [ "Sink"; "Render"; "Point"; "RenderAll" ] ]
+                  true ]
             |> Helpers.get
 
         let executable =
@@ -1563,12 +1544,8 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "iface-kern" |> Helpers.get,
-                  Path.Combine(output, "iface-kern.bki"),
-                  [ "Two"; "Three" ]
-                  StableKey.create "iface-mem" |> Helpers.get,
-                  Path.Combine(output, "iface-mem.bki"),
-                  [ "Render"; "Sum"; "Text" ] ]
+                [ StableKey.create "iface-kern" |> Helpers.get, Path.Combine(output, "iface-kern.bki"), true
+                  StableKey.create "iface-mem" |> Helpers.get, Path.Combine(output, "iface-mem.bki"), true ]
             |> Helpers.get
 
         let executable =

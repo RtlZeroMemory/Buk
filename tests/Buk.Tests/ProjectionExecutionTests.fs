@@ -332,9 +332,7 @@ type ProjectionExecutionTests() =
             File.Delete(Path.Combine(library, "src", "access.buk"))
 
             let published =
-                [ ProjectionFixture.key "access-api",
-                  Path.Combine(root, "out", "access-api.bki"),
-                  [ "Adapter"; "Reader"; "Through" ] ]
+                [ ProjectionFixture.key "access-api", Path.Combine(root, "out", "access-api.bki"), true ]
 
             let sourceFree =
                 Service.compilePublishedSourceFree
@@ -549,51 +547,8 @@ type ProjectionExecutionTests() =
             File.Delete(Path.Combine(library, "src", "aggregate.buk"))
 
             let publishedPackages =
-                [ ProjectionFixture.key "aggregate-api",
-                  Path.Combine(root, "out", "aggregate-api.bki"),
-                  [ "MakePublic"
-                    "IncrementPublic"
-                    "ParsePublic"
-                    "ParseAndRead"
-                    "ParseHeader"
-                    "ParseHiddenHeader"
-                    "ParseError"
-                    "EchoPublic"
-                    "ValidatePublic"
-                    "BorrowPublic"
-                    "ReadPublic"
-                    "UpdatePublic"
-                    "MakeMovePublic"
-                    "EchoMovePublic"
-                    "MovePublic"
-                    "MakeGenericPublic"
-                    "MakeGenericChoice"
-                    "MakePayloadChoice"
-                    "PayloadChoice"
-                    "Payload"
-                    "ConsumeGenericChoice"
-                    "MakeExplicit"
-                    "MakeRepresented"
-                    "MakeHidden"
-                    "ReadHiddenView"
-                    "UpdateHiddenView"
-                    "MakeMoveHidden"
-                    "EchoMoveHidden"
-                    "MakeDropHidden"
-                    "ConsumeDropHidden"
-                    "MakeGenericHidden"
-                    "Hidden"
-                    "MoveHidden"
-                    "DropHidden"
-                    "Explicit"
-                    "Represented"
-                    "Marker"
-                    "HiddenStorage"
-                    "GenericHidden"
-                    "GenericChoice"
-                    "MakeLegacy"
-                    "Legacy" ]
-                  ProjectionFixture.key "Buk.Std.Kernel", Path.Combine(root, "out", "Buk.Std.Kernel.bki"), [ "Option" ] ]
+                [ ProjectionFixture.key "aggregate-api", Path.Combine(root, "out", "aggregate-api.bki"), true
+                  ProjectionFixture.key "Buk.Std.Kernel", Path.Combine(root, "out", "Buk.Std.Kernel.bki"), true ]
 
             let sourceFree =
                 Service.compilePublishedSourceFree
@@ -667,9 +622,7 @@ type ProjectionExecutionTests() =
             File.Delete(Path.Combine(library, "src", "aggregate.buk"))
 
             let published =
-                [ ProjectionFixture.key "aggregate-api",
-                  Path.Combine(root, "out", "aggregate-api.bki"),
-                  [ "Choice"; "MakeChoice" ] ]
+                [ ProjectionFixture.key "aggregate-api", Path.Combine(root, "out", "aggregate-api.bki"), true ]
 
             let sourceFree =
                 Service.compilePublishedSourceFree
@@ -1531,9 +1484,7 @@ export func Main(in storage: Allocator): i32
             (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
             (SourceFileId.create 905)
             (Encoding.UTF8.GetBytes consumer)
-            [ ProjectionFixture.key "Buk.Collections.Api",
-              Path.Combine(output, "Buk.Collections.Api.bki"),
-              [ "Fixed"; "Lens"; "Owned" ] ]
+            [ ProjectionFixture.key "Buk.Collections.Api", Path.Combine(output, "Buk.Collections.Api.bki"), true ]
         |> ProjectionFixture.get
         |> ignore
 
@@ -1590,7 +1541,7 @@ export func Main(): i32 { return 42; }
             (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
             (SourceFileId.create 906)
             (Encoding.UTF8.GetBytes consumer)
-            [ ProjectionFixture.key "Buk.Carriers.Api", Path.Combine(output, "Buk.Carriers.Api.bki"), [ "Carriers" ] ]
+            [ ProjectionFixture.key "Buk.Carriers.Api", Path.Combine(output, "Buk.Carriers.Api.bki"), true ]
         |> ProjectionFixture.get
         |> ignore
 
@@ -1643,7 +1594,7 @@ export func Main(): i32 { return 42; }
             (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
             (SourceFileId.create 904)
             (Encoding.UTF8.GetBytes consumer)
-            [ ProjectionFixture.key "Buk.Small.Api", Path.Combine(output, "Buk.Small.Api.bki"), [ "Sum" ] ]
+            [ ProjectionFixture.key "Buk.Small.Api", Path.Combine(output, "Buk.Small.Api.bki"), true ]
         |> ProjectionFixture.get
         |> ignore
 
@@ -1801,23 +1752,6 @@ export func Snapshot[T](ignored: T): i32
             input.Declarations
             |> List.find (fun declaration -> declaration.Name = "Identity")
 
-        let pairContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Pair")
-
-        let wrapperContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "Wrapper")
-
-        let unwrapContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Unwrap")
-
-        let emptyContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Empty")
-
-        let disposeThenFailContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "DisposeThenFail")
-
         let disposerContract =
             input.Declarations
             |> List.find (fun declaration -> declaration.Name = "Disposer")
@@ -1839,9 +1773,6 @@ export func Snapshot[T](ignored: T): i32
 
         let readContract =
             input.Declarations |> List.find (fun declaration -> declaration.Name = "Read")
-
-        let guardContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Guard")
 
         let forwardContract =
             input.Declarations
@@ -1896,34 +1827,6 @@ export func Snapshot[T](ignored: T): i32
         let addReservedContract =
             input.Declarations
             |> List.find (fun declaration -> declaration.Name = "AddReserved")
-
-        let sharedContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Shared")
-
-        let borrowContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Borrow")
-
-        let borrowFallibleContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "BorrowFallible")
-
-        let resourceContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "Resource")
-
-        let cleanupContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Close")
-
-        let exclusiveContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "Exclusive")
-
-        let sliceContract =
-            input.Declarations |> List.find (fun declaration -> declaration.Name = "Slice")
-
-        let mutableContract =
-            input.Declarations
-            |> List.find (fun declaration -> declaration.Name = "Mutable")
 
         let bumpContract =
             input.Declarations
@@ -2072,10 +1975,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 22)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); var work = 0; state.Primitive(take work); return Shared(borrowed); }")
-                    [ primitiveContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      sharedContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, Cell, Counter, Shared, State}; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); var work = 0; state.Primitive(take work); return Shared(borrowed); }")
                     primitiveDependency
             with
             | Error(ConsumerDiagnostics [ diagnostic ]) ->
@@ -2105,8 +2005,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 10)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { let pair = Pair[i32,bool] { Left: 42, Right: true }; if pair.Right { return pair.Left; } return 0; }")
-                    [ pairContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Pair}; export func Main(): i32 { let pair = Pair[i32,bool] { Left: 42, Right: true }; if pair.Right { return pair.Left; } return 0; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2117,8 +2016,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 20)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 0 }, Counter: 0 }; BumpState(change state); return state.Counter; }")
-                    [ bumpContract.DeclarationKey ]
+                        "module Main; import Model.Core.{BumpState, Cell, Counter, State}; export func Main(): i32 { var state = State { Config: Cell { Value: 0 }, Counter: 0 }; BumpState(change state); return state.Counter; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2129,10 +2027,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 21)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); NoopState(change state); return Shared(borrowed); }")
-                    [ noopContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      sharedContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, Cell, Counter, NoopState, Shared, State}; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); NoopState(change state); return Shared(borrowed); }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2143,8 +2038,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 23)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 0 }, Counter: 0 }; BumpGeneric[i32](change state, 42); return state.Counter; }")
-                    [ bumpGenericContract.DeclarationKey ]
+                        "module Main; import Model.Core.{BumpGeneric, Cell, Counter, State}; export func Main(): i32 { var state = State { Config: Cell { Value: 0 }, Counter: 0 }; BumpGeneric[i32](change state, 42); return state.Counter; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2241,8 +2135,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 11)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { let wrapped = Wrapper[i32] { Inner: GenericCell[i32] { Value: 42 } }; return wrapped.Inner.Value; }")
-                    [ wrapperContract.DeclarationKey ]
+                        "module Main; import Model.Core.{GenericCell, Wrapper}; export func Main(): i32 { let wrapped = Wrapper[i32] { Inner: GenericCell[i32] { Value: 42 } }; return wrapped.Inner.Value; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2253,8 +2146,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 12)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { let wrapped = Wrapper[i32] { Inner: GenericCell[i32] { Value: 42 } }; return Unwrap(wrapped); }")
-                    [ unwrapContract.DeclarationKey ]
+                        "module Main; import Model.Core.{GenericCell, Unwrap, Wrapper}; export func Main(): i32 { let wrapped = Wrapper[i32] { Inner: GenericCell[i32] { Value: 42 } }; return Unwrap(wrapped); }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2265,8 +2157,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 14)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { if false { let empty: GenericCell[i32] = Empty(); return empty.Value; } return 42; }")
-                    [ emptyContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Empty, GenericCell}; export func Main(): i32 { if false { let empty: GenericCell[i32] = Empty(); return empty.Value; } return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2293,8 +2184,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 13)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(take value: Resource): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
-                    [ disposeThenFailContract.DeclarationKey ]
+                        "module Main; import Model.Core.{DisposeThenFail, E, Resource}; func Probe(take value: Resource): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2305,8 +2195,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 23)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(take value: Resource): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
-                    [ forwardContract.DeclarationKey ]
+                        "module Main; import Model.Core.{E, Forward, Resource}; func Probe(take value: Resource): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2317,26 +2206,22 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 25)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(): i32 fails E { return CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
-                    [ copyTakeContract.DeclarationKey ]
+                        "module Main; import Model.Core.{CopyTake, E}; func Probe(): i32 fails E { return CopyTake[i32](take 42, 0); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
             Assert.NotEmpty copyTakeConsumer.Artifact.ObjectBytes
 
-            for fileId, source, contract in
+            for fileId, source in
                 [ 26,
-                  "module Main; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }",
-                  copyArrayContract
+                  "module Main; import Model.Core.{CopyArray, E}; func Probe(): i32 fails E { let value: [i32; 1] = [42]; return CopyArray[i32](take value, 0); } export func Main(): i32 { return 42; }"
                   27,
-                  "module Main; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }",
-                  emptyOwnedArrayContract ] do
+                  "module Main; import Model.Core.{E, EmptyOwnedArray}; func Probe(): i32 fails E { let value: [Box[i32]; 0] = []; return EmptyOwnedArray[i32](take value, 0); } export func Main(): i32 { return 42; }" ] do
                 let fixedArrayConsumer =
                     Service.compileSourceFreeConsumer
                         (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                         (SourceFileId.create fileId)
                         (Encoding.UTF8.GetBytes source)
-                        [ contract.DeclarationKey ]
                         dependency
                     |> ProjectionFixture.get
 
@@ -2347,8 +2232,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 24)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(change value: State) { BumpGeneric(change value, 0); return; } export func Main(): i32 { return 42; }")
-                    [ bumpGenericContract.DeclarationKey ]
+                        "module Main; import Model.Core.{BumpGeneric, State}; func Probe(change value: State) { BumpGeneric(change value, 0); return; } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2380,19 +2264,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 2)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Value[T](value: T): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { let cell = Cell { Value: Identity(41) }; var cursor = Cursor { Current: TestView { Value: 42 } }; let item = cursor.Next(); let read = Read(2) catch { .Bad => 0, }; let guarded = Guard(cell, 2) catch { .Bad => 0, }; return Map(cell) + guarded + item.Value + read - 85; }")
-                    [ cellContract.DeclarationKey
-                      identityContract.DeclarationKey
-                      readContract.DeclarationKey
-                      guardContract.DeclarationKey
-                      forwardContract.DeclarationKey
-                      mapContract.DeclarationKey
-                      sharedContract.DeclarationKey
-                      exclusiveContract.DeclarationKey
-                      sliceContract.DeclarationKey
-                      cursorContract.DeclarationKey
-                      viewContract.DeclarationKey
-                      iteratorContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Cell, Cursor, Guard, Identity, Map, Read, TestView, Valued}; func Value[T](value: T): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { let cell = Cell { Value: Identity(41) }; var cursor = Cursor { Current: TestView { Value: 42 } }; let item = cursor.Next(); let read = Read(2) catch { .Bad => 0, }; let guarded = Guard(cell, 2) catch { .Bad => 0, }; return Map(cell) + guarded + item.Value + read - 85; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2408,13 +2280,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 4)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
-                    [ cellContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      sharedContract.DeclarationKey
-                      exclusiveContract.DeclarationKey
-                      sliceContract.DeclarationKey
-                      mutableContract.DeclarationKey ]
+                        "module Main; import Model.Core.{AddReserved, Cell, Exclusive, Mutable, Shared, Slice}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2425,10 +2291,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 5)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(Borrow(input)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
-                    [ cellContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      sharedContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, Cell, Shared}; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(Borrow(input)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2439,11 +2302,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 7)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(BorrowFallible(input, 1)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
-                    [ cellContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      borrowFallibleContract.DeclarationKey
-                      sharedContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Shared}; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(BorrowFallible(input, 1)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2454,8 +2313,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 8)
                     (Encoding.UTF8.GetBytes
-                        "module Main; export func Main(): i32 { use resource = Resource { Value: 42 }; let result = resource.Value; return result; }")
-                    [ resourceContract.DeclarationKey; cleanupContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Resource}; export func Main(): i32 { use resource = Resource { Value: 42 }; let result = resource.Value; return result; }")
                     dependency
                 |> ProjectionFixture.get
 
@@ -2466,10 +2324,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 6)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
-                    [ cellContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      exclusiveContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
             | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
@@ -2480,11 +2335,7 @@ export func Snapshot[T](ignored: T): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 9)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
-                    [ cellContract.DeclarationKey
-                      borrowContract.DeclarationKey
-                      borrowFallibleContract.DeclarationKey
-                      exclusiveContract.DeclarationKey ]
+                        "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
             | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
@@ -2671,8 +2522,7 @@ export func Snapshot[T](ignored: T): i32
                         host
                         (SourceFileId.create fileNumber)
                         (Encoding.UTF8.GetBytes
-                            $"module Main; export func Main(): i32 {{ return Read({argument}) catch {{ .Bad => 42, }}; }}")
-                        [ readContract.DeclarationKey ]
+                            $"module Main; import Model.Core.{{Read}}; export func Main(): i32 {{ return Read({argument}) catch {{ .Bad => 42, }}; }}")
                         dependency
                     |> ProjectionFixture.get
 
@@ -2681,60 +2531,39 @@ export func Snapshot[T](ignored: T): i32
             linkedRead 4 "failure" 0 42
             linkedRead 5 "panic" 1 101
 
-            let snapshot = input.Declarations |> List.find (_.Name >> (=) "Snapshot")
-            let earlier = input.Declarations |> List.find (_.Name >> (=) "Earlier")
-            let negate32 = input.Declarations |> List.find (_.Name >> (=) "Negate32")
-            let negate64 = input.Declarations |> List.find (_.Name >> (=) "Negate64")
-            let booleanProof = input.Declarations |> List.find (_.Name >> (=) "BooleanProof")
-            let booleanAnd = input.Declarations |> List.find (_.Name >> (=) "BooleanAnd")
-            let booleanOr = input.Declarations |> List.find (_.Name >> (=) "BooleanOr")
-            let patternOwner = input.Declarations |> List.find (_.Name >> (=) "PatternOwner")
-
-            for stem, source, required, expected in
+            for stem, source, expected in
                 [ "pattern-owner",
-                  "module Main; export func Main(): i32 { if PatternOwner(true) != 42 { return 0; } return PatternOwner(1); }",
-                  [ patternOwner.DeclarationKey ],
+                  "module Main; import Model.Core.{PatternOwner}; export func Main(): i32 { if PatternOwner(true) != 42 { return 0; } return PatternOwner(1); }",
                   42
                   "boolean-short-circuit",
-                  "module Main; export func Main(): i32 { if BooleanAnd(false) { return 1; } if not BooleanOr(true) { return 2; } return BooleanProof(1); }",
-                  [ booleanProof.DeclarationKey
-                    booleanAnd.DeclarationKey
-                    booleanOr.DeclarationKey ],
+                  "module Main; import Model.Core.{BooleanAnd, BooleanOr, BooleanProof}; export func Main(): i32 { if BooleanAnd(false) { return 1; } if not BooleanOr(true) { return 2; } return BooleanProof(1); }",
                   42
                   "boolean-and-panic",
-                  "module Main; export func Main(): i32 { let ignored = BooleanAnd(true); return 0; }",
-                  [ booleanAnd.DeclarationKey ],
+                  "module Main; import Model.Core.{BooleanAnd}; export func Main(): i32 { let ignored = BooleanAnd(true); return 0; }",
                   101
                   "boolean-or-panic",
-                  "module Main; export func Main(): i32 { let ignored = BooleanOr(false); return 0; }",
-                  [ booleanOr.DeclarationKey ],
+                  "module Main; import Model.Core.{BooleanOr}; export func Main(): i32 { let ignored = BooleanOr(false); return 0; }",
                   101
                   "negation",
-                  "module Main; export func Main(): i32 { let wide: i64 = -42; if Negate64(wide) != 42 { return 1; } return Negate32(-42); }",
-                  [ negate32.DeclarationKey; negate64.DeclarationKey ],
+                  "module Main; import Model.Core.{Negate32, Negate64}; export func Main(): i32 { let wide: i64 = -42; if Negate64(wide) != 42 { return 1; } return Negate32(-42); }",
                   42
                   "negation-minimum32",
-                  "module Main; export func Main(): i32 { return Negate32(-2147483648); }",
-                  [ negate32.DeclarationKey ],
+                  "module Main; import Model.Core.{Negate32}; export func Main(): i32 { return Negate32(-2147483648); }",
                   101
                   "negation-minimum64",
-                  "module Main; export func Main(): i32 { let minimum: i64 = -9223372036854775808; let ignored = Negate64(minimum); return 0; }",
-                  [ negate64.DeclarationKey ],
+                  "module Main; import Model.Core.{Negate64}; export func Main(): i32 { let minimum: i64 = -9223372036854775808; let ignored = Negate64(minimum); return 0; }",
                   101
                   "snapshots",
-                  "module Main; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
-                  [ snapshot.DeclarationKey; earlier.DeclarationKey ],
+                  "module Main; import Model.Core.{Earlier, Snapshot}; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
                   42
                   "reservation-panic",
-                  "module Main; func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
-                  [ addReservedContract.DeclarationKey ],
+                  "module Main; import Model.Core.{AddReserved}; func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
                   101 ] do
                 let compiled =
                     Service.compileSourceFreeConsumer
                         host
                         (SourceFileId.create 31)
                         (Encoding.UTF8.GetBytes source)
-                        required
                         dependency
                     |> ProjectionFixture.get
 
@@ -2889,7 +2718,6 @@ export func Snapshot[T](ignored: T): i32
                             (SourceFileId.create 906)
                             (Encoding.UTF8.GetBytes
                                 "module Main; import Model.Core.{ProbeTake}; export func Main(): i32 { return ProbeTake[i32](0); }")
-                            [ probeTake.DeclarationKey ]
                             forgedDependency
                     with
                     | Error(ConsumerVerification message) -> Assert.Contains("BKI229", message)
@@ -2943,7 +2771,6 @@ export func Snapshot[T](ignored: T): i32
                 (SourceFileId.create 905)
                 (Encoding.UTF8.GetBytes
                     "module Main; import Model.Core.{Maybe, Probe, ProbeTake, Token}; export func Main(): i32 { if Probe[i32](Maybe.None, 0) and not Probe[i32](Maybe.Some(Token { Value: 42 }), 0) and ProbeTake[i32](0) { return 42; } return 0; }")
-                [ probe.DeclarationKey; probeTake.DeclarationKey ]
                 dependency
             |> ProjectionFixture.get
             |> fun compiled ->
@@ -3028,6 +2855,7 @@ export func Snapshot[T](ignored: T): i32
                   "declarations"
                   "fixed-arrays"
                   "manifest"
+                  "modules"
                   $"native/{ContentHash.value ProjectionFixture.native.Hash}"
                   "opaque-representations"
                   $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
@@ -3054,6 +2882,7 @@ export func Snapshot[T](ignored: T): i32
                   "declarations"
                   "fixed-arrays"
                   "manifest"
+                  "modules"
                   $"native/{ContentHash.value ProjectionFixture.native.Hash}"
                   "opaque-representations"
                   $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
@@ -3215,8 +3044,7 @@ export func Snapshot[T](ignored: T): i32
             Service.compileSourceFreeConsumer
                 host
                 (SourceFileId.create 901)
-                (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                [ digest ]
+                (Encoding.UTF8.GetBytes "module Main; import core.{Digest}; export func Main(): i32 { return 42; }")
                 dependency
             |> ProjectionFixture.get
             |> ignore
@@ -3422,8 +3250,8 @@ export func Snapshot[T](ignored: T): i32
                 Service.compileSourceFreeConsumer
                     host
                     (SourceFileId.create 903)
-                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                    [ packetKey; packetUseKey ]
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import core.{Packet, PacketUse}; export func Main(): i32 { return 42; }")
                     symbolicDependency
                 |> ProjectionFixture.get
 
@@ -3467,8 +3295,8 @@ export func Snapshot[T](ignored: T): i32
                 Service.compileSourceFreeConsumer
                     host
                     (SourceFileId.create 904)
-                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                    [ packetKey; packetUseKey ]
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import core.{Packet, PacketUse}; export func Main(): i32 { return 42; }")
                     reservedDependency
             with
             | Error(ConsumerVerification message) -> Assert.Equal("HIR011 duplicate type identity", message)
@@ -3543,8 +3371,7 @@ export func Snapshot[T](ignored: T): i32
                 Service.compileSourceFreeConsumer
                     host
                     (SourceFileId.create 902)
-                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                    [ zeroKey ]
+                    (Encoding.UTF8.GetBytes "module Main; import core.{Zero}; export func Main(): i32 { return 42; }")
                     zeroDependency
             with
             | Error(ConsumerVerification message) -> Assert.Contains("ABI011", message)
@@ -3612,8 +3439,7 @@ export func Snapshot[T](ignored: T): i32
             |> Service.compileSourceFreeConsumer
                 host
                 (SourceFileId.create 904)
-                (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                [ recursiveKey ]
+                (Encoding.UTF8.GetBytes "module Main; import core.{Recursive}; export func Main(): i32 { return 42; }")
             |> function
                 | Error(ConsumerVerification message) -> Assert.Contains("HIR012", message)
                 | result -> failwithf "expected zero-length recursive array rejection, got %A" result

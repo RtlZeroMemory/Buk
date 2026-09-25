@@ -207,15 +207,13 @@ export func Main(): i32 {{
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 803)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
-                  [ "Reader"; "Writer"; "Copy"; "CopyError" ]
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Kernel.bki"),
-                  [ "Result" ]
+                  true
                   StableKey.create "Buk.Std.Platform" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Platform.bki"),
-                  [ "Args"; "File"; "FileError"; "Output"; "ErrorOutput"; "PathView" ] ]
+                  true ]
             |> Helpers.get
 
         NativeSupport.linkPublishedConsumer
@@ -386,15 +384,13 @@ export func Main(): i32 {
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 804)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "s03-adapter" |> Helpers.get,
-                  Path.Combine(root, "out", "s03-adapter.bki"),
-                  [ "Transfer" ]
+                [ StableKey.create "s03-adapter" |> Helpers.get, Path.Combine(root, "out", "s03-adapter.bki"), true
                   StableKey.create "Buk.Std.Platform" |> Helpers.get,
                   Path.Combine(root, "out", "Buk.Std.Platform.bki"),
-                  [ "Args"; "File"; "FileError"; "Output"; "PathView" ]
+                  true
                   // The adapter's capsule references Std.IO's Copy; its owner ships
                   // the capsule (decision CP4).
-                  StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), [] ]
+                  StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), false ]
             |> Helpers.get
 
         NativeSupport.linkPublishedConsumer
@@ -514,9 +510,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let packages =
-            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.IO.bki"),
-              [ "Writer"; "WriteAll"; "WriteAllError" ] ]
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true ]
 
         let compile text =
             Service.compilePublishedSourceFree

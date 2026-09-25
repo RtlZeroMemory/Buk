@@ -186,29 +186,17 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         File.Delete librarySource
         Assert.False(File.Exists librarySource)
 
-        let adapterImports =
-            if scenario = "implied" then
-                [ "Adapter"; "Token"; "Gate"; "Strong"; "Readable" ]
-            elif scenario = "recursive" then
-                [ "Adapter"; "Token" ]
-            else
-                [ "Adapter" ]
-
         let compile (source: string) =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.IO.bki"),
-                  [ "Reader"; "ReadUpTo" ]
-                  StableKey.create "reader-model" |> Helpers.get,
-                  Path.Combine(output, "reader-model.bki"),
-                  adapterImports
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true
+                  StableKey.create "reader-model" |> Helpers.get, Path.Combine(output, "reader-model.bki"), true
                   if scenario = "bytes" then
                       StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "File"; "FileError"; "PathView" ] ]
+                      true ]
 
         if scenario = "implied" then
             match compile (source.Replace("requires T: Strong", "requires T: Gate")) with
@@ -324,15 +312,9 @@ export func Main(): i32 {{
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes(text: string))
-                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.IO.bki"),
-                  [ "Reader"; "ReadUpTo" ]
-                  StableKey.create "borrow-model" |> Helpers.get,
-                  Path.Combine(output, "borrow-model.bki"),
-                  [ "Outer"; "Wrap" ]
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
-                  Path.Combine(output, "Buk.Std.Kernel.bki"),
-                  [ "Option" ] ]
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true
+                  StableKey.create "borrow-model" |> Helpers.get, Path.Combine(output, "borrow-model.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
 
         let compiled = compile positive |> Helpers.get
 
@@ -402,9 +384,7 @@ export func Main(): i32 {{
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let packages =
-            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-              Path.Combine(output, "Buk.Std.IO.bki"),
-              [ "Reader"; "ReadUpTo" ] ]
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(output, "Buk.Std.IO.bki"), true ]
 
         let compile text =
             Service.compilePublishedSourceFree
@@ -581,12 +561,8 @@ path = "vendor/counter{extension}"
                 target
                 (SourceFileId.create 79)
                 (Encoding.UTF8.GetBytes source)
-                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
-                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
-                  [ "Reader"; "ReadExact"; "ReadExactError" ]
-                  StableKey.create "io-counter" |> Helpers.get,
-                  Path.Combine(root, "out", "io-counter.bki"),
-                  [ "Mark"; "GetCount"; "GetCode" ] ]
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get, Path.Combine(root, "out", "Buk.Std.IO.bki"), true
+                  StableKey.create "io-counter" |> Helpers.get, Path.Combine(root, "out", "io-counter.bki"), true ]
             |> Helpers.get
 
         let executable =
