@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SYN050 @ 10:13
+// A range bound is a literal, not a name; the arm still recovers at '=>'.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        1..=flag => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

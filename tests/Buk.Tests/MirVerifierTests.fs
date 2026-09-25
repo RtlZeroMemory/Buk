@@ -198,33 +198,54 @@ type MirVerifierTests() =
         Assert.Equal(admitted, Hir.verify builtins forgedHir |> Result.isOk)
 
     // MIR has no pattern form: a scalar pattern lowers to comparisons with constants of
-    // the subject type, so the MIR verifier owns the width of every compared constant.
+    // the subject type, so the MIR verifier owns the width and carrier of every compared
+    // constant: another type, a signed carrier on an unsigned type, an out-of-width value
+    // or a surrogate Rune is rejected.
     [<Theory;
-      InlineData("u8", true);
-      InlineData("i8", false);
-      InlineData("u16", false);
-      InlineData("i32", false);
+      InlineData("u8", "u", "48", "u8", true);
+      InlineData("u8", "u", "48", "i8", false);
+      InlineData("u8", "u", "48", "u16", false);
+      InlineData("u8", "i32", "48", "i32", false);
+      InlineData("u8", "s", "48", "u8", false);
+      InlineData("u8", "u", "256", "u8", false);
+      InlineData("i8", "s", "-128", "i8", true);
+      InlineData("i8", "s", "128", "i8", false);
+      InlineData("i8", "u", "0", "i8", false);
+      InlineData("Rune", "u", "97", "Rune", true);
+      InlineData("Rune", "u", "55296", "Rune", false);
+      InlineData("Rune", "i32", "97", "Rune", false);
       Trait("Category", "MIR")>]
     member _.``MIR scalar pattern comparisons use constants of the subject type``
-        (constantName: string, admitted: bool)
+        (subjectName: string, carrier: string, value: string, constantName: string, admitted: bool)
         =
+        let lower, upper =
+            match subjectName with
+            | "u8" -> "b'0'", "b'9'"
+            | "i8" -> "-128", "-1"
+            | _ -> "'a'", "'z'"
+
         let source =
-            "module Main; func Probe(value: u8): i32 { return match value { b'0'..=b'9' => 1, _ => 0, }; } export func Main(): i32 { return 42; }"
+            $"module Main; func Probe(value: {subjectName}): i32 {{ return match value {{ {lower}..={upper} => 1, _ => 0, }}; }} export func Main(): i32 {{ return 42; }}"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
 
-        let constantType =
-            match constantName with
+        let typeOf name =
+            match name with
             | "u8" -> builtins.U8
             | "i8" -> builtins.I8
             | "u16" -> builtins.U16
+            | "Rune" -> builtins.Rune
             | _ -> builtins.I32
 
+        let subjectType = typeOf subjectName
+        let constantType = typeOf constantName
+
         let constantKind =
-            if constantType = builtins.I32 then MirInt32Constant 48
-            elif constantType = builtins.I8 then MirInt64Constant 48L
-            else MirUnsignedConstant 48UL
+            match carrier with
+            | "i32" -> MirInt32Constant(System.Int32.Parse value)
+            | "s" -> MirInt64Constant(System.Int64.Parse value)
+            | _ -> MirUnsignedConstant(System.UInt64.Parse value)
 
         let instantiated =
             Hir.lower bound
@@ -238,7 +259,7 @@ type MirVerifierTests() =
 
         let rec forge (value: MirValue) =
             match value.Kind with
-            | MirBinary(subject, MirGreaterEqual, { Kind = MirUnsignedConstant 48UL }) when subject.Type = builtins.U8 ->
+            | MirBinary(subject, MirGreaterEqual, _) when subject.Type = subjectType ->
                 replaced <- replaced + 1
 
                 { value with

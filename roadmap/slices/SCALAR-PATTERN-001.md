@@ -37,7 +37,7 @@ already shows the `b'0'..=b'9'` form as current design.
 ## Scope
 
 - Pattern syntax accepts integer, Rune and byte literal tokens, and ranges
-  between two literals of the same kind (`..` exclusive, `..=` inclusive).
+  between two literals of the subject's family (`..` exclusive, `..=` inclusive).
   Negative literal bounds for signed subjects.
 - Binding checks each literal against the subject type with the same range
   rules as expressions: SEM006 for an out-of-range integer, SEM209 for an

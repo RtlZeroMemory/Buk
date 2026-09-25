@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM062 @ 11:9
+// A scalar arm after a leading wildcard is unreachable.
+module Main;
+
+func Probe(value: u16, flag: bool): i32
+{
+    return match value
+    {
+        _ => 0,
+        7 => 1,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

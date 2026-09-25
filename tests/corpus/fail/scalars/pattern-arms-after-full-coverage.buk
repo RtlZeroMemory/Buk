@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM062 @ 13:9
+// expect-error: SEM062 @ 14:9
+// After arms that cover all of u8, a conditioned arm and a binding arm are unreachable.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        0..=127 => 1,
+        128..=255 => 2,
+        0 if flag => 3,
+        other => 4,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

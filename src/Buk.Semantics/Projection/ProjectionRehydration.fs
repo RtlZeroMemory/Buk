@@ -281,8 +281,17 @@ module internal ProjectionRehydration =
                 |> Result.map (fun typeId ->
                     HirScalarPattern(typeId, SignedPatternValue lower, SignedPatternValue upper))
             | "pattern.scalar-unsigned", [ typeKey ], [], [], [ lower; upper ], [] ->
+                // Only the canonical decimal spelling the producer writes is admitted.
                 let decimal (text: string) =
-                    UInt64.TryParse(text, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture)
+                    match
+                        UInt64.TryParse(
+                            text,
+                            Globalization.NumberStyles.None,
+                            Globalization.CultureInfo.InvariantCulture
+                        )
+                    with
+                    | true, value when string value = text -> true, value
+                    | _ -> false, 0UL
 
                 match decimal lower, decimal upper with
                 | (true, lower), (true, upper) ->

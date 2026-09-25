@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM049 @ 9:16
+// An is test checks its literal against the subject: a Rune literal is not a u8.
+module Main;
+
+export func Main(): i32
+{
+    let byte: u8 = 97;
+    if byte is 'a' { return 1; }
+    return 42;
+}

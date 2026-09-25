@@ -2138,6 +2138,20 @@ module Parser =
                                       Message = "expected a literal after range operator" }
                                 )
 
+                                // A non-literal bound is still one pattern operand; skip it
+                                // so the arm recovers at its '=>'.
+                                if
+                                    not (
+                                        at FatArrow
+                                        || at Comma
+                                        || at RightBrace
+                                        || at RightParen
+                                        || at IfKeyword
+                                        || at EndOfFile
+                                    )
+                                then
+                                    advance () |> ignore
+
                                 None
 
                         ScalarRangePattern(lower, upper, inclusive, rangeFrom start)

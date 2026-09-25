@@ -136,8 +136,15 @@ module internal PatternBinding =
         | _ ->
             match NumericBinding.integerWidth builtins subjectType, IntegerLiteral.tryValue literal.Token.Text with
             | None, _ -> wrongType builtins.I32
-            | Some _, _ when literal.Negative && NumericBinding.isUnsignedInteger builtins subjectType ->
-                Error(diagnostic "SEM016" tree literal.Range "negation requires a signed integer")
+            // Like `-N` in an expression, the magnitude binds at the subject type first;
+            // only an in-range magnitude reports the missing negation.
+            | Some _, magnitude when literal.Negative && NumericBinding.isUnsignedInteger builtins subjectType ->
+                match magnitude |> Option.bind (bigint >> ScalarPattern.value builtins subjectType) with
+                | Some _ -> Error(diagnostic "SEM016" tree literal.Range "negation requires a signed integer")
+                | None ->
+                    Error(
+                        NumericBinding.outOfRangeText tree literal.Token.Range literal.Token.Text builtins subjectType
+                    )
             | Some _, magnitude ->
                 let text =
                     if literal.Negative then

@@ -1,0 +1,40 @@
+// corpus: run
+// expect-exit: 42
+// Arms that cover a 64-bit domain are exhaustive without a fallback: u64 split at its
+// signed midpoint, i64 split at zero, and usize as one full range.
+module Main;
+
+func Half(value: u64): i32
+{
+    return match value
+    {
+        0..9223372036854775808 => 1,
+        9223372036854775808..=18446744073709551615 => 2,
+    };
+}
+
+func Sign(value: i64): i32
+{
+    return match value
+    {
+        -9223372036854775808..0 => 1,
+        0..=9223372036854775807 => 2,
+    };
+}
+
+func Any(value: usize): i32
+{
+    return match value
+    {
+        0..=18446744073709551615 => 1,
+    };
+}
+
+export func Main(): i32
+{
+    if Half(9223372036854775807) != 1 or Half(9223372036854775808) != 2 { return 1; }
+    if Half(18446744073709551615) != 2 or Half(0) != 1 { return 2; }
+    if Sign(-1) != 1 or Sign(0) != 2 or Sign(-9223372036854775808) != 1 { return 3; }
+    if Any(18446744073709551615) != 1 { return 4; }
+    return 42;
+}

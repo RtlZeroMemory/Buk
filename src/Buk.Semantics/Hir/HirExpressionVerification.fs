@@ -2972,7 +2972,38 @@ module internal HirExpressionVerification =
                 && not (Map.containsKey subjectLocal locals)
                 && not (Map.containsKey resultLocal locals)
                 ->
+                // A scalar match without an unconditioned fallback lowers its last
+                // test to an unreachable edge, so its unconditioned intervals must
+                // cover the whole domain, as the binder proved for source.
+                let scalarCoverage () =
+                    let unconditioned =
+                        arms |> List.filter (fun arm -> arm.Condition.IsNone) |> List.map _.Pattern
+
+                    let fallback =
+                        unconditioned
+                        |> List.exists (function
+                            | HirWildcard
+                            | HirBinding _ -> true
+                            | _ -> false)
+
+                    let intervals =
+                        unconditioned
+                        |> List.choose (function
+                            | HirScalarPattern(_, lower, upper) ->
+                                Some(ScalarPattern.key lower, ScalarPattern.key upper)
+                            | _ -> None)
+
+                    if
+                        (ScalarPattern.shape builtins subject.Type).IsNone
+                        || fallback
+                        || ScalarPattern.exhausts builtins subject.Type intervals
+                    then
+                        Ok()
+                    else
+                        Error "HIR085 scalar match does not cover its subject domain"
+
                 verifyExpression locals subject
+                |> Result.bind scalarCoverage
                 |> Result.bind (fun () ->
                     arms
                     |> List.map (fun arm ->

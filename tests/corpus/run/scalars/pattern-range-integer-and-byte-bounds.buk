@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// Both bounds of a u8 range are u8 literals, so an integer bound and a byte bound may
+// share one range.
+module Main;
+
+func Low(byte: u8): i32
+{
+    return match byte
+    {
+        0..=b'9' => 1,
+        b'a'..123 => 2,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Low(0) != 1 or Low(b'9') != 1 or Low(b':') != 0 { return 1; }
+    if Low(b'z') != 2 or Low(b'{') != 0 { return 2; }
+    return 42;
+}

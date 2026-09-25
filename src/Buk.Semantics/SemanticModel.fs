@@ -486,13 +486,16 @@ module ScalarPattern =
         | SignedPatternValue value -> bigint value
         | UnsignedPatternValue value -> bigint value
 
-    /// The integer shape of a pattern subject: ordinary integers and Rune (unsigned 32).
+    /// The integer shape of a pattern subject: the ordinary integers and Rune, with
+    /// width and signedness from the IntegerConversion owner.
     let shape (builtins: BuiltinTypes) typeId =
-        IntegerConversion.admitted builtins typeId
-        |> Option.orElseWith (fun () -> if typeId = builtins.Rune then Some(32, false) else None)
+        if IntegerConversion.isPrimitiveScalar builtins typeId then
+            IntegerConversion.shape builtins typeId
+        else
+            None
 
-    /// The full value domain as ascending, disjoint inclusive intervals; Rune excludes
-    /// the surrogate gap.
+    /// The full value domain as ascending, disjoint inclusive intervals, for coverage;
+    /// Rune excludes the surrogate gap.
     let domain (builtins: BuiltinTypes) typeId =
         if typeId = builtins.Rune then
             [ 0I, bigint BuiltinTypeIdentity.firstSurrogate - 1I
@@ -503,17 +506,15 @@ module ScalarPattern =
             | Some(bits, false) -> [ 0I, bigint.Pow(2I, bits) - 1I ]
             | None -> []
 
-    /// A bound admitted for its type: the carrier matches the signedness and the value
-    /// lies in the type's domain.
+    /// A bound admitted for its type follows the constant rules of the type: the
+    /// carrier matches the signedness and the value fits the width (a Rune bound is a
+    /// Unicode scalar value). i32 bounds use the int64 carrier within the i32 range.
     let fits (builtins: BuiltinTypes) typeId value =
-        match shape builtins typeId, value with
-        | Some(_, true), SignedPatternValue _
-        | Some(_, false), UnsignedPatternValue _ ->
-            let position = key value
-
-            domain builtins typeId
-            |> List.exists (fun (lower, upper) -> lower <= position && position <= upper)
-        | _ -> false
+        match value with
+        | SignedPatternValue value when typeId = builtins.I32 ->
+            value >= int64 System.Int32.MinValue && value <= int64 System.Int32.MaxValue
+        | SignedPatternValue value -> IntegerConversion.signedConstantFits builtins typeId value
+        | UnsignedPatternValue value -> IntegerConversion.unsignedConstantFits builtins typeId value
 
     /// A well-formed inclusive interval: both bounds fit and lower <= upper.
     let admits builtins typeId lower upper =

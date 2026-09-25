@@ -1,0 +1,53 @@
+// corpus: run
+// expect-exit: 42
+// Scalar literal and range patterns nest in tuple elements, case payloads and product
+// fields.
+module Main;
+
+union Token { Letter(Rune), Number(u8), End }
+
+struct Holder
+{
+    Byte: u8;
+    Flag: bool;
+}
+
+func Pair(byte: u8, flag: bool): i32
+{
+    return match (byte, flag)
+    {
+        (b'a', true) => 1,
+        (0..=9, _) => 2,
+        _ => 0,
+    };
+}
+
+func Kind(token: Token): i32
+{
+    return match token
+    {
+        .Letter('a'..='z') => 1,
+        .Letter(_) => 2,
+        .Number(200..=255) => 3,
+        .Number(_) => 4,
+        .End => 5,
+    };
+}
+
+func Field(holder: Holder): i32
+{
+    return match holder
+    {
+        Holder { Byte: 0..=9, .. } => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if Pair(b'a', true) != 1 or Pair(b'a', false) != 0 or Pair(9, false) != 2 or Pair(10, true) != 0 { return 1; }
+    if Kind(Token.Letter('q')) != 1 or Kind(Token.Letter('Q')) != 2 { return 2; }
+    if Kind(Token.Number(200)) != 3 or Kind(Token.Number(199)) != 4 or Kind(Token.End) != 5 { return 3; }
+    if Field(Holder { Byte: 9, Flag: true }) != 1 or Field(Holder { Byte: 10, Flag: true }) != 0 { return 4; }
+    return 42;
+}

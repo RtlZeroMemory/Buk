@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM062 @ 11:9
+// A repeated nested scalar tuple arm is unreachable.
+module Main;
+
+func Probe(byte: u8, flag: bool): i32
+{
+    return match (byte, flag)
+    {
+        (b'a', true) => 1,
+        (b'a', true) => 2,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

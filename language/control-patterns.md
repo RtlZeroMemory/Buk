@@ -99,7 +99,9 @@ range patterns:
   `0..=127` covers `i8`; otherwise it needs a fallback arm. Arms may overlap,
   and the first matching arm wins. An unconditioned arm whose values are all
   covered by earlier unconditioned arms, including a wildcard after complete
-  coverage, is unreachable.
+  coverage, is unreachable. Value coverage applies to a scalar subject; a scalar
+  pattern nested in a tuple, case payload or product field is covered only by an
+  irrefutable sibling arm or a fallback.
 
 The implemented pattern subset is wildcard, binding leaves (with `take`),
 Boolean and scalar literals, scalar ranges, cases, tuples and products with

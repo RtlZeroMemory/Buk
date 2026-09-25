@@ -601,6 +601,212 @@ type ProjectionHostileTests() =
 
             Assert.True(load ("numeric-mode-forged-" + hostileKind) (replace forged) |> Result.isError))
 
+    // Scalar pattern bounds travel in generic capsules as signed numbers or canonical
+    // unsigned decimal texts under a type key. A rehashed capsule whose pattern forges
+    // the width, carrier, spelling or order, or shrinks the coverage of a match that has
+    // no fallback, is refused by rehydration or the HIR verifier at the consumer.
+    [<Theory;
+      InlineData("Digit", "none");
+      InlineData("Digit", "out-of-width");
+      InlineData("Digit", "reversed");
+      InlineData("Digit", "negative-text");
+      InlineData("Digit", "overflow-text");
+      InlineData("Digit", "space-text");
+      InlineData("Digit", "leading-zero");
+      InlineData("Digit", "signed-carrier");
+      InlineData("Digit", "wider-type");
+      InlineData("Sign", "none");
+      InlineData("Sign", "coverage-shrink");
+      InlineData("Sign", "unsigned-carrier");
+      Trait("Category", "Projection")>]
+    member _.``projected scalar patterns reject hostile bounds and coverage``(ownerName: string, mutation: string) =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module model; export func Digit[T](marker: T, value: u8): i32 { marker; return match value { b'0'..=b'9' => 1, _ => 0, }; } export func Sign[T](marker: T, value: i8): i32 { marker; return match value { -128..=-1 => 1, 0..=127 => 2, }; }"
+                |> Binding.bindPackageModule "model" None None None context
+                |> Helpers.get
+
+            let preliminary =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
+            let target =
+                Projection.publicAbiTypeKeys
+                    preliminary.Declarations
+                    preliminary.TypeApplications
+                    preliminary.FixedArrays
+                |> Set.toList
+                |> List.map (fun key ->
+                    let name = StableKey.value key
+
+                    key,
+                    if
+                        name.EndsWith("/u8", StringComparison.Ordinal)
+                        || name.EndsWith("/i8", StringComparison.Ordinal)
+                        || name.EndsWith("/bool", StringComparison.Ordinal)
+                    then
+                        { Size = 1; Alignment = 1 }
+                    elif name.EndsWith("/i32", StringComparison.Ordinal) then
+                        { Size = 4; Alignment = 4 }
+                    else
+                        { Size = 0; Alignment = 1 })
+                |> Projection.targetOverlay host.Triple 64
+
+            let input =
+                { preliminary with
+                    Targets = [ target ] }
+
+            let owner =
+                input.Declarations
+                |> List.find (fun declaration -> declaration.Name = ownerName)
+
+            let capsule =
+                input.Generics
+                |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+            let rec scalarNodes (node: GenericHirNode) =
+                [ if node.Kind.StartsWith("pattern.scalar-", StringComparison.Ordinal) then
+                      yield node
+                  yield! node.Children |> List.collect scalarNodes ]
+
+            let patterns =
+                capsule.Definitions
+                |> List.collect (fun definition -> definition.Body |> List.collect scalarNodes)
+
+            if ownerName = "Digit" then
+                let digit = Assert.Single patterns
+                Assert.Equal("pattern.scalar-unsigned", digit.Kind)
+                Assert.Equal<string list>([ "48"; "57" ], digit.Texts)
+            else
+                Assert.Equal(2, patterns.Length)
+
+                patterns
+                |> List.iter (fun node -> Assert.Equal("pattern.scalar-signed", node.Kind))
+
+            let replace (capsule: GenericCapsule) =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = owner.DeclarationKey then
+                                { declaration with
+                                    GenericCapsule = Some capsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        input.Generics
+                        |> List.map (fun existing ->
+                            if Some existing.Hash = owner.GenericCapsule then
+                                capsule
+                            else
+                                existing) }
+
+            let call =
+                if ownerName = "Digit" then
+                    "let byte: u8 = 55; return Digit(false, byte) + 41;"
+                else
+                    "let value: i8 = 127; return Sign(false, value) + 40;"
+
+            let load name input =
+                let path = Path.Combine(root, name + ".bki")
+
+                Projection.emit ProjectionFixture.trust path input
+                |> ProjectionFixture.get
+                |> ignore
+
+                match
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path
+                with
+                | Error problem -> Error(sprintf "%A" problem)
+                | Ok dependency ->
+                    Service.compileSourceFreeConsumer
+                        host
+                        (SourceFileId.create 41)
+                        (Encoding.UTF8.GetBytes $"module Main; export func Main(): i32 {{ {call} }}")
+                        [ owner.DeclarationKey ]
+                        dependency
+                    |> Result.mapError (sprintf "%A")
+
+            let retype (key: StableKey) =
+                (StableKey.value key).Replace("/u8", "/u16")
+                |> StableKey.create
+                |> Result.toOption
+                |> Option.get
+
+            let mutable forgedNodes = 0
+
+            let rec forge (node: GenericHirNode) =
+                let node =
+                    { node with
+                        Children = node.Children |> List.map forge }
+
+                let mutate (node: GenericHirNode) =
+                    forgedNodes <- forgedNodes + 1
+
+                    match mutation with
+                    | "out-of-width" -> { node with Texts = [ "48"; "256" ] }
+                    | "reversed" -> { node with Texts = [ "57"; "48" ] }
+                    | "negative-text" -> { node with Texts = [ "-1"; "57" ] }
+                    | "overflow-text" ->
+                        { node with
+                            Texts = [ "18446744073709551616"; "57" ] }
+                    | "space-text" -> { node with Texts = [ " 48"; "57" ] }
+                    | "leading-zero" -> { node with Texts = [ "048"; "57" ] }
+                    | "signed-carrier" ->
+                        { node with
+                            Kind = "pattern.scalar-signed"
+                            Numbers = [ 48L; 57L ]
+                            Texts = [] }
+                    | "wider-type" ->
+                        { node with
+                            Keys = node.Keys |> List.map retype }
+                    | "coverage-shrink" -> { node with Numbers = [ 0L; 126L ] }
+                    | "unsigned-carrier" ->
+                        { node with
+                            Kind = "pattern.scalar-unsigned"
+                            Numbers = []
+                            Texts = [ "0"; "127" ] }
+                    | _ -> node
+
+                match mutation, node.Kind, node.Numbers with
+                | "none", _, _ -> node
+                | ("coverage-shrink" | "unsigned-carrier"), "pattern.scalar-signed", [ 0L; 127L ] -> mutate node
+                | _, "pattern.scalar-unsigned", _ -> mutate node
+                | _ -> node
+
+            let forged =
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map forge }) }
+                |> Projection.rehashGenericCapsule
+
+            let result = load ($"scalar-pattern-{ownerName}-{mutation}") (replace forged)
+
+            if mutation = "none" then
+                result |> ProjectionFixture.get |> ignore
+            else
+                Assert.Equal(1, forgedNodes)
+                Assert.True(result |> Result.isError, $"forged {mutation} capsule was admitted"))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``projection rejects impossible sealed and opaque shape flags``() =
         let root =

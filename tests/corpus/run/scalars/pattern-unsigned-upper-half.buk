@@ -1,0 +1,60 @@
+// corpus: run
+// expect-exit: 42
+// Unsigned ranges that cross the signed midpoint of their width compare unsigned at
+// every width, and signed ranges compare signed.
+module Main;
+
+func U16(value: u16): i32
+{
+    return match value
+    {
+        100..=40000 => 1,
+        _ => 0,
+    };
+}
+
+func U32(value: u32): i32
+{
+    return match value
+    {
+        5..=3000000000 => 1,
+        _ => 0,
+    };
+}
+
+func U64(value: u64): i32
+{
+    return match value
+    {
+        0..=9223372036854775808 => 1,
+        _ => 0,
+    };
+}
+
+func USize(value: usize): i32
+{
+    return match value
+    {
+        1..18446744073709551615 => 1,
+        _ => 0,
+    };
+}
+
+func ISize(value: isize): i32
+{
+    return match value
+    {
+        -9223372036854775808..=-1 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    if U16(40000) != 1 or U16(40001) != 0 or U16(99) != 0 or U16(100) != 1 { return 1; }
+    if U32(3000000000) != 1 or U32(3000000001) != 0 or U32(4) != 0 { return 2; }
+    if U64(9223372036854775808) != 1 or U64(9223372036854775809) != 0 or U64(0) != 1 { return 3; }
+    if USize(18446744073709551614) != 1 or USize(18446744073709551615) != 0 or USize(0) != 0 { return 4; }
+    if ISize(-1) != 1 or ISize(0) != 0 or ISize(-9223372036854775808) != 1 { return 5; }
+    return 42;
+}

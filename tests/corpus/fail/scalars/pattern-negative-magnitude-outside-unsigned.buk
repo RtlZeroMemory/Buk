@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM006 @ 10:10
+// As in an expression, the magnitude of -300 binds at u8 first and is outside u8.
+module Main;
+
+func Probe(value: u8, flag: bool): i32
+{
+    return match value
+    {
+        -300 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

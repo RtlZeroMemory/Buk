@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM074 @ 10:9
+// An exclusive range ending at the i8 minimum is empty.
+module Main;
+
+func Probe(value: i8, flag: bool): i32
+{
+    return match value
+    {
+        -128..-128 => 1,
+        _ => 0,
+    };
+}
+
+export func Main(): i32
+{
+    return 42;
+}
