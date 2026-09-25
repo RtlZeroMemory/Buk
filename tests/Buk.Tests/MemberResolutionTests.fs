@@ -78,6 +78,46 @@ type MemberResolutionTests() =
                 (Path.Combine(root, name + "-source-free"))
             |> Helpers.run
 
+    // A manifest whose dependencies are the sibling packages `dependencies`.
+    static let manifestWith (kind: string) (name: string) (dependencies: string list) =
+        let entry =
+            if kind = "executable" then
+                "kind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+            else
+                "version = \"1.0.0\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        let rows =
+            dependencies
+            |> List.map (fun dependency -> $"{dependency} = {{ path = \"../{dependency}\", version = \"1.0.0\" }}\n")
+            |> String.concat ""
+
+        $"[package]\nname = \"{name}\"\n{entry}\n[dependencies]\n{rows}"
+
+    // Compiles `source` source-free against the bundles `libraries` published by the build `name`.
+    static let compilePublished (root: string) (name: string) (libraries: string list) (source: string) =
+        Service.compilePublishedSourceFree
+            (Target.admittedHost () |> Helpers.get)
+            (SourceFileId.create 1)
+            (Encoding.UTF8.GetBytes source)
+            [ for library in libraries ->
+                  StableKey.create library |> Helpers.get, Path.Combine(root, "out-" + name, library + ".bki"), true ]
+
+    static let runPublishedAll root name libraries (artifact: BuildArtifact) source =
+        compilePublished root name libraries source
+        |> Helpers.get
+        |> fun compiled ->
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, name + "-source-free"))
+            |> Helpers.run
+
+    static let publishedDiagnostics result =
+        match result with
+        | Error(ConsumerDiagnostics diagnostics) -> diagnostics
+        | other -> failwithf "expected source-free diagnostics, got %A" other
+
     static let shapes =
         "module Lib;\n\n"
         + "export interface Maker\n{\n    func Make(value: i32): Self;\n}\n\n"
@@ -383,6 +423,101 @@ func Use[U](boxed: Boxed[U]): i32
             Assert.Equal("SEM390", diagnostic.Id)
             Assert.Contains("provided by Taking, Taking2", diagnostic.Message)
         | other -> failwithf "expected one source-free SEM390, got %A" other
+
+    // Decision MR5: a dependency's conformances are candidates whatever the consumer imports.
+    // Lib conforms i32 to Tripler and Tripler2, both with Triple: `x.Triple()` is SEM390 whether
+    // the consumer imports neither interface, one, or (in a sibling module) the other, from
+    // source and source-free; the interface-qualified call selects one and runs.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``conformances of a builtin head are candidates whatever the package imports``() =
+        let root = Helpers.testArtifactRoot "members-admission-imports"
+
+        package
+            root
+            "lib"
+            (library "lib")
+            [ "lib.buk",
+              "module Lib;\n\nexport interface Tripler\n{\n    func Triple(self): i32;\n}\n\n"
+              + "export interface Tripler2\n{\n    func Triple(self): i32;\n}\n\n"
+              + "conform i32 to Tripler\n{\n    func Triple(self): i32 { return self * 3; }\n}\n\n"
+              + "conform i32 to Tripler2\n{\n    func Triple(self): i32 { return self * 30; }\n}\n\n"
+              + "export func Seven(): i32\n{\n    return 7;\n}\n" ]
+
+        let call = "    let x: i32 = 14;\n    return x.Triple();"
+
+        let ambiguous (diagnostics: Diagnostic list) =
+            match diagnostics with
+            | [ diagnostic ] ->
+                Assert.Equal("SEM390", diagnostic.Id)
+                Assert.Contains("provided by Tripler, Tripler2", diagnostic.Message)
+            | other -> failwithf "expected one SEM390, got %A" other
+
+        let qualified =
+            main "import Lib.{Tripler};" "    let x: i32 = 14;\n    return Tripler.Triple(x);"
+
+        package root "qualified" (executable "qualified" "lib") [ "main.buk", qualified ]
+        let artifact = build root "qualified" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "qualified" "lib" artifact qualified)
+
+        for name, imports in [ "none", "import Lib.{Seven};"; "one", "import Lib.{Tripler};" ] do
+            let source = main imports call
+            package root name (executable name "lib") [ "main.buk", source ]
+            build root name |> diagnostics |> ambiguous
+
+            compilePublished root "qualified" [ "lib" ] source
+            |> publishedDiagnostics
+            |> ambiguous
+
+        package
+            root
+            "sibling"
+            (executable "sibling" "lib")
+            [ "main.buk", main "import Lib.{Tripler};" call
+              "other.buk",
+              "module Other;\n\nimport Lib.{Tripler2};\n\nfunc Unused(value: i32): i32\n{\n    return Tripler2.Triple(value);\n}\n" ]
+
+        build root "sibling" |> diagnostics |> ambiguous
+
+    // A dependency's conformance of a third package's type (Lib declares `conform Base.Pt to
+    // Lib.Doubler`) is projected by Lib and reachable by the method, interface-qualified and bound
+    // forms, from source and source-free, and without importing the interface.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a dependency's conformance of a third package's type is reachable``() =
+        let root = Helpers.testArtifactRoot "members-foreign-head"
+
+        package
+            root
+            "base"
+            (library "base")
+            [ "base.buk",
+              "module Base;\n\nexport struct Pt\n{\n    v: i32;\n}\n\nexport func MakePt(): Pt\n{\n    return Pt { v: 21 };\n}\n" ]
+
+        package
+            root
+            "lib"
+            (manifestWith "library" "lib" [ "base" ])
+            [ "lib.buk",
+              "module Lib;\n\nimport Base.{Pt};\n\nexport interface Doubler\n{\n    func Double(self): i32;\n}\n\n"
+              + "conform Pt to Doubler\n{\n    func Double(self): i32 { return self.v * 2; }\n}\n\n"
+              + "export func Twice[T](value: T): i32 requires T: Doubler\n{\n    return value.Double();\n}\n" ]
+
+        let forms =
+            main
+                "import Base.{MakePt};\nimport Lib.{Doubler, Twice};"
+                "    return MakePt().Double() + Doubler.Double(MakePt()) - 42 + Twice(MakePt()) - 42;"
+
+        package root "app" (manifestWith "executable" "app" [ "base"; "lib" ]) [ "main.buk", forms ]
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublishedAll root "app" [ "base"; "lib" ] artifact forms)
+
+        // The method form needs no import of the interface or of Lib.
+        let method = main "import Base.{MakePt};" "    return MakePt().Double();"
+        package root "method" (manifestWith "executable" "method" [ "base"; "lib" ]) [ "main.buk", method ]
+        let methodArtifact = build root "method" |> Helpers.get
+        Assert.Equal(42, Helpers.run methodArtifact.ExecutablePath)
+        Assert.Equal(42, runPublishedAll root "method" [ "base"; "lib" ] methodArtifact method)
 
     // A generic capsule that reads the fields of two sealed types, declared in an order that
     // differs from their key order, builds and runs: its opaque-access rows are emitted in key
