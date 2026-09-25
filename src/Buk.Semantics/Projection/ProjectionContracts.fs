@@ -357,6 +357,9 @@ type NativeCompanion =
 type ProjectionInput =
     { Package: StableKey
       Cohort: string
+      // Every member module of the package after target selection, as `<package>/<module>`
+      // keys, whether or not it exports anything: import paths resolve against this list.
+      Modules: StableKey list
       Declarations: DeclarationContract list
       OpaqueRepresentations: DeclarationContract list
       TypeApplications: TypeApplicationContract list

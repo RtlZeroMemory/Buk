@@ -2195,6 +2195,23 @@ module internal ProjectionCodec =
                     | _ -> Error(Malformed "BKI146 invalid type application"))
                 |> collect)
 
+    // The projected member-module list: one canonical row per `<package>/<module>` key.
+    let encodeModules (values: StableKey list) =
+        values |> List.map StableKey.value |> canonicalRows |> utf8.GetBytes
+
+    let decodeModules (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> (rows
+                    |> List.distinct
+                    |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)))
+            then
+                Error(Malformed "BKI161 module list is noncanonical")
+            else
+                rows |> List.map key |> collect)
+
     let encodeFixedArrays (values: FixedArrayContract list) =
         values
         |> List.map (fun value ->

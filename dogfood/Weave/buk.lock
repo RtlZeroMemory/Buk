@@ -339,14 +339,14 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "4a94abf8a6960a23dd22233e19a8f56b8f7198ba5e59880ca76dfd12f9eb3a03",
-      "sourceHash": "c179799da2cb86a8d80259edbb1374ac556b0d8efb051e6916c6bcf398f219d7",
+      "sourceHash": "158f6e441f4a1af060251e2d0f6a6d6732665dc50e6d2d1f7cff0c33df6e5a98",
       "sources": [
         {
           "path": "src/main.buk",
-          "hash": "cdc204b14cf165908e026b98f2ebaafa8c94a2c8b8487747d28de8438ef256ad"
+          "hash": "abf1a602f8b1ea32fecf17c27df86c8537f6c9ce4eb4fdd844787565d7d44d5e"
         }
       ],
-      "identity": "56e87742261428bb075aed2c8a53f0fbaa515dbfe8bdf9aef9c6577ba3bc70ae",
+      "identity": "11ce60451ead7062dc892f833d1b95a3fbe9fe82e48e78bc0e7c4a36cf6992c5",
       "dependencies": [
         {
           "alias": "kernel",

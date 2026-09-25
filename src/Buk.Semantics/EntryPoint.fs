@@ -56,8 +56,8 @@ module EntryPoint =
                           module'
                           module'.ModuleOrigin
                           $"entry module {module'.Name} has no Main function" ]
-            | _ :: second :: _ ->
-                Error [ diagnostic "SEM003" module' second.Origin "entry module has duplicate Main functions" ]
+            // Two `Main` functions in one module bind one name twice (SEM370 at binding).
+            | _ :: _ :: _ -> invalidOp "binding admitted two Main functions in the entry module"
             | [ main ] when not main.Exported ->
                 Error [ diagnostic "SEM002" module' main.Origin "Main must be exported" ]
             | [ main ] when

@@ -63,6 +63,7 @@ type AdmittedBundle =
     private
         { Directory: BundleDirectory
           Manifest: BundleManifest
+          Modules: StableKey list
           Declarations: DeclarationContract list
           OpaqueRepresentations: DeclarationContract list
           TypeApplications: TypeApplicationContract list
@@ -381,7 +382,8 @@ module internal ProjectionBundle =
             let conformances = encodeConformances input.Conformances
 
             let payloads =
-                [ yield "declarations", declarations
+                [ yield "modules", encodeModules input.Modules
+                  yield "declarations", declarations
                   yield "opaque-representations", encodeDeclarations input.OpaqueRepresentations
                   yield "type-applications", typeApplications
                   yield "fixed-arrays", fixedArrays
@@ -585,251 +587,296 @@ module internal ProjectionBundle =
                 Error(AuthenticationFailed "BKI405 manifest signature verification failed")
 
     let verify (AuthenticatedBundle parsed) =
-        loadSection parsed "declarations"
-        |> Result.bind decodeDeclarations
-        |> Result.bind (fun declarations ->
-            loadSection parsed "type-applications"
-            |> Result.bind decodeTypeApplications
-            |> Result.bind (fun typeApplications ->
-                loadSection parsed "fixed-arrays"
-                |> Result.bind decodeFixedArrays
-                |> Result.bind (fun fixedArrays ->
-                    loadSection parsed "conformances"
-                    |> Result.bind decodeConformances
-                    |> Result.bind (fun conformances ->
-                        let duplicateKeys values =
-                            values |> List.countBy id |> List.exists (snd >> (<) 1)
+        loadSection parsed "modules"
+        |> Result.bind decodeModules
+        |> Result.bind (fun modules ->
+            let prefix = StableKey.value parsed.Manifest.Package + "/"
+            let listed = Set.ofList modules
 
-                        let declarationKeys = declarations |> List.map _.DeclarationKey
-                        let conformanceKeys = conformances |> List.map _.ConformanceKey
+            if
+                modules
+                |> List.exists (fun module' ->
+                    not ((StableKey.value module').StartsWith(prefix, StringComparison.Ordinal)))
+            then
+                Error(VerificationFailed "BKI245 projected module list names another package's module")
+            else
+                Ok(modules, listed))
+        |> Result.bind (fun (modules, listed) ->
+            loadSection parsed "declarations"
+            |> Result.bind decodeDeclarations
+            |> Result.bind (fun declarations ->
+                loadSection parsed "type-applications"
+                |> Result.bind decodeTypeApplications
+                |> Result.bind (fun typeApplications ->
+                    loadSection parsed "fixed-arrays"
+                    |> Result.bind decodeFixedArrays
+                    |> Result.bind (fun fixedArrays ->
+                        loadSection parsed "conformances"
+                        |> Result.bind decodeConformances
+                        |> Result.bind (fun conformances ->
+                            let duplicateKeys values =
+                                values |> List.countBy id |> List.exists (snd >> (<) 1)
 
-                        let duplicateTargetTriples =
-                            parsed.Manifest.Sections
-                            |> List.choose (fun (name, _) ->
-                                let parts = name.Split('/')
+                            let declarationKeys = declarations |> List.map _.DeclarationKey
+                            let conformanceKeys = conformances |> List.map _.ConformanceKey
 
-                                if parts.Length = 3 && parts[0] = "targets" then
-                                    Some parts[1]
-                                else
-                                    None)
-                            |> List.countBy id
-                            |> List.exists (snd >> (<) 1)
+                            let duplicateTargetTriples =
+                                parsed.Manifest.Sections
+                                |> List.choose (fun (name, _) ->
+                                    let parts = name.Split('/')
 
-                        let nativeRequirements =
-                            parsed.Manifest.Sections
-                            |> List.choose (fun (name, _) ->
-                                if name.StartsWith("native/", StringComparison.Ordinal) then
-                                    name.Substring("native/".Length) |> ContentHash.tryParse
-                                else
-                                    None)
-                            |> List.map (fun hash ->
-                                loadSection parsed $"native/{ContentHash.value hash}"
-                                |> Result.bind (decodeNative hash))
-                            |> List.fold
-                                (fun state value ->
-                                    state
-                                    |> Result.bind (fun accumulated ->
-                                        value
-                                        |> Result.map (fun companion -> companion.Requirements @ accumulated)))
-                                (Ok [])
+                                    if parts.Length = 3 && parts[0] = "targets" then
+                                        Some parts[1]
+                                    else
+                                        None)
+                                |> List.countBy id
+                                |> List.exists (snd >> (<) 1)
 
-                        let ffiRequirement (contract: DeclarationContract) =
-                            match contract.Shape with
-                            | FunctionDeclaration { Ffi = Some ffi } ->
-                                if
-                                    not ffi.RawFfiAuthenticated || String.IsNullOrWhiteSpace ffi.NativeDependency
-                                then
-                                    Error(VerificationFailed "BKI239 projected FFI authority is invalid")
-                                else
-                                    let owner =
-                                        StableKey.value contract.ModuleKey |> fun value -> value.Split('/')[0]
+                            let nativeRequirements =
+                                parsed.Manifest.Sections
+                                |> List.choose (fun (name, _) ->
+                                    if name.StartsWith("native/", StringComparison.Ordinal) then
+                                        name.Substring("native/".Length) |> ContentHash.tryParse
+                                    else
+                                        None)
+                                |> List.map (fun hash ->
+                                    loadSection parsed $"native/{ContentHash.value hash}"
+                                    |> Result.bind (decodeNative hash))
+                                |> List.fold
+                                    (fun state value ->
+                                        state
+                                        |> Result.bind (fun accumulated ->
+                                            value
+                                            |> Result.map (fun companion -> companion.Requirements @ accumulated)))
+                                    (Ok [])
 
-                                    StableKey.create $"{owner}/native/{ffi.NativeDependency}"
-                                    |> Result.mapError (fun _ ->
-                                        VerificationFailed "BKI239 projected FFI native identity is invalid")
-                                    |> Result.map Some
-                            | _ -> Ok None
+                            let ffiRequirement (contract: DeclarationContract) =
+                                match contract.Shape with
+                                | FunctionDeclaration { Ffi = Some ffi } ->
+                                    if
+                                        not ffi.RawFfiAuthenticated
+                                        || String.IsNullOrWhiteSpace ffi.NativeDependency
+                                    then
+                                        Error(VerificationFailed "BKI239 projected FFI authority is invalid")
+                                    else
+                                        let owner =
+                                            StableKey.value contract.ModuleKey |> fun value -> value.Split('/')[0]
 
-                        let ffiRequirements =
-                            declarations
-                            |> List.map ffiRequirement
-                            |> List.fold
-                                (fun state value ->
-                                    state
-                                    |> Result.bind (fun accumulated ->
-                                        value
-                                        |> Result.map (Option.fold (fun values key -> key :: values) accumulated)))
-                                (Ok [])
+                                        StableKey.create $"{owner}/native/{ffi.NativeDependency}"
+                                        |> Result.mapError (fun _ ->
+                                            VerificationFailed "BKI239 projected FFI native identity is invalid")
+                                        |> Result.map Some
+                                | _ -> Ok None
 
-                        if duplicateTargetTriples then
-                            Error(VerificationFailed "BKI207 duplicate target triple")
-                        elif duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
-                            Error(VerificationFailed "BKI203 duplicate semantic identity")
-                        // A bundle publishes only the conformances its package
-                        // declares. A dependency's conformance stays in the
-                        // dependency's bundle; a consumer reaches it there.
-                        elif
-                            conformanceKeys
-                            |> List.exists (ProjectionIdentity.ownedByPackage parsed.Manifest.Package >> not)
-                        then
-                            Error(VerificationFailed "BKI242 conformance is not declared by this package")
-                        else
-                            nativeRequirements
-                            |> Result.bind (fun nativeRequirements ->
-                                ffiRequirements
-                                |> Result.bind (fun ffiRequirements ->
-                                    let available = Set.ofList nativeRequirements
+                            let ffiRequirements =
+                                declarations
+                                |> List.map ffiRequirement
+                                |> List.fold
+                                    (fun state value ->
+                                        state
+                                        |> Result.bind (fun accumulated ->
+                                            value
+                                            |> Result.map (
+                                                Option.fold (fun values key -> key :: values) accumulated
+                                            )))
+                                    (Ok [])
 
-                                    match ffiRequirements |> List.tryFind (available.Contains >> not) with
-                                    | Some missing ->
-                                        Error(
-                                            VerificationFailed
-                                                $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
+                            // Every module this package's declarations name is a listed member.
+                            let unlistedModule =
+                                declarations
+                                |> List.tryFind (fun declaration ->
+                                    ProjectionIdentity.ownedByPackage
+                                        parsed.Manifest.Package
+                                        declaration.DeclarationKey
+                                    && (StableKey.value declaration.ModuleKey)
+                                        .StartsWith(
+                                            StableKey.value parsed.Manifest.Package + "/",
+                                            StringComparison.Ordinal
                                         )
-                                    | None ->
-                                        parsed.Directory.Entries.Keys
-                                        |> Seq.choose (fun name ->
-                                            if name.StartsWith("generics/", StringComparison.Ordinal) then
-                                                name.Substring("generics/".Length) |> ContentHash.tryParse
-                                            else
-                                                None)
-                                        |> Seq.map (fun hash -> peekGenericApplicationKeys parsed hash)
-                                        |> Seq.fold
-                                            (fun state value ->
-                                                state
-                                                |> Result.bind (fun accumulated ->
-                                                    value |> Result.map (fun keys -> keys @ accumulated)))
-                                            (Ok [])
-                                        |> Result.map Set.ofList
-                                        |> Result.bind (fun knownApplications ->
-                                            conformanceApplicationKeys
-                                                (loadGenericSection (loadSection parsed))
-                                                declarations
-                                                conformances
-                                                knownApplications)
-                                        |> Result.bind (fun applications ->
-                                            (loadSection parsed "opaque-representations"
-                                             |> Result.bind decodeDeclarations)
-                                            |> Result.bind (fun representations ->
-                                                verifySemanticIndex
-                                                    parsed.Manifest.Package
-                                                    (fun hash ->
-                                                        let name = $"relations/{ContentHash.value hash}"
+                                    && not (listed.Contains declaration.ModuleKey))
 
-                                                        loadSection parsed name
-                                                        |> Result.bind decodeRelation
-                                                        |> Result.bind (fun descriptor ->
-                                                            let actual =
-                                                                encodeRelation
-                                                                    { Hash = hash; Descriptor = descriptor }
-                                                                |> ContentHash.ofBytes
+                            if duplicateTargetTriples then
+                                Error(VerificationFailed "BKI207 duplicate target triple")
+                            elif unlistedModule.IsSome then
+                                Error(
+                                    VerificationFailed
+                                        $"BKI246 module '{StableKey.value unlistedModule.Value.ModuleKey}' of a declaration is not in the projected module list"
+                                )
+                            elif duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
+                                Error(VerificationFailed "BKI203 duplicate semantic identity")
+                            // A bundle publishes only the conformances its package
+                            // declares. A dependency's conformance stays in the
+                            // dependency's bundle; a consumer reaches it there.
+                            elif
+                                conformanceKeys
+                                |> List.exists (ProjectionIdentity.ownedByPackage parsed.Manifest.Package >> not)
+                            then
+                                Error(VerificationFailed "BKI242 conformance is not declared by this package")
+                            else
+                                nativeRequirements
+                                |> Result.bind (fun nativeRequirements ->
+                                    ffiRequirements
+                                    |> Result.bind (fun ffiRequirements ->
+                                        let available = Set.ofList nativeRequirements
 
-                                                            if actual <> hash then
-                                                                Error(
-                                                                    HashMismatch
-                                                                        $"BKI303 relation identity mismatch for '{name}'"
-                                                                )
-                                                            else
-                                                                Ok { Hash = hash; Descriptor = descriptor }))
-                                                    (fun hash ->
-                                                        parsed.Directory.Entries.ContainsKey
-                                                            $"relations/{ContentHash.value hash}")
-                                                    (fun hash ->
-                                                        parsed.Directory.Entries.ContainsKey
-                                                            $"generics/{ContentHash.value hash}")
-                                                    Set.empty
-                                                    applications
-                                                    (semanticDeclarations declarations representations)
-                                                    typeApplications
-                                                    fixedArrays
-                                                    conformances))))
-                            |> Result.bind (fun () ->
-                                let relationReferences =
-                                    ProjectionCompanions.declarationRelationHashes declarations
-                                    @ (conformances
-                                       |> List.collect (fun conformance ->
-                                           conformance.AssociatedItems
-                                           |> List.choose (function
-                                               | _, AssociatedRelationContract hash -> Some hash
-                                               | _,
-                                                 (AssociatedTypeContract _ | AssociatedConstructorContract _ | AssociatedConstContract _) ->
-                                                   None)))
-
-                                let missingRelation =
-                                    relationReferences
-                                    |> List.distinct
-                                    |> List.tryFind (fun relationHash ->
-                                        not (
-                                            parsed.Directory.Entries.ContainsKey
-                                                $"relations/{ContentHash.value relationHash}"
-                                        ))
-
-                                let actualPublicContract =
-                                    publicContractHash
-                                        declarations
-                                        typeApplications
-                                        fixedArrays
-                                        (encodeConformances conformances)
-                                        relationReferences
-
-                                match missingRelation with
-                                | Some relation -> Error(MissingSection $"relations/{ContentHash.value relation}")
-                                | None when actualPublicContract <> parsed.Manifest.PublicContract ->
-                                    Error(HashMismatch "BKI308 public contract identity mismatch")
-                                | None ->
-                                    loadSection parsed "opaque-representations"
-                                    |> Result.bind decodeDeclarations
-                                    |> Result.bind (fun representations ->
-                                        let publicByKey =
-                                            declarations
-                                            |> List.map (fun declaration ->
-                                                declaration.DeclarationKey, declaration)
-                                            |> Map.ofList
-
-                                        let invalid =
-                                            representations
-                                            |> List.exists (fun representation ->
-                                                match
-                                                    representation.Shape,
-                                                    Map.tryFind representation.DeclarationKey publicByKey
-                                                with
-                                                | TypeDeclaration { Kind = OpaqueInlineContract },
-                                                  Some publicDeclaration ->
-                                                    let redacted =
-                                                        match representation.Shape with
-                                                        | TypeDeclaration shape ->
-                                                            { representation with
-                                                                Shape =
-                                                                    TypeDeclaration { shape with Fields = [] } }
-                                                        | _ -> representation
-
-                                                    redacted <> publicDeclaration
-                                                | _ -> true)
-
-                                        if
-                                            invalid
-                                            || (representations
-                                                |> List.map _.DeclarationKey
-                                                |> List.distinct
-                                                |> List.length)
-                                               <> representations.Length
-                                        then
+                                        match ffiRequirements |> List.tryFind (available.Contains >> not) with
+                                        | Some missing ->
                                             Error(
                                                 VerificationFailed
-                                                    "BKI229 invalid opaque representation companion"
+                                                    $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
                                             )
-                                        else
-                                            Ok
-                                                { Admitted =
-                                                    { Directory = parsed.Directory
-                                                      Manifest = parsed.Manifest
-                                                      Declarations = declarations
-                                                      OpaqueRepresentations = representations
-                                                      TypeApplications = typeApplications
-                                                      FixedArrays = fixedArrays
-                                                      Conformances = conformances
-                                                      AdmissionSections = parsed.Loaded |> Seq.sort |> Seq.toList }
-                                                  Loaded = parsed.Loaded }))))))
+                                        | None ->
+                                            parsed.Directory.Entries.Keys
+                                            |> Seq.choose (fun name ->
+                                                if name.StartsWith("generics/", StringComparison.Ordinal) then
+                                                    name.Substring("generics/".Length) |> ContentHash.tryParse
+                                                else
+                                                    None)
+                                            |> Seq.map (fun hash -> peekGenericApplicationKeys parsed hash)
+                                            |> Seq.fold
+                                                (fun state value ->
+                                                    state
+                                                    |> Result.bind (fun accumulated ->
+                                                        value |> Result.map (fun keys -> keys @ accumulated)))
+                                                (Ok [])
+                                            |> Result.map Set.ofList
+                                            |> Result.bind (fun knownApplications ->
+                                                conformanceApplicationKeys
+                                                    (loadGenericSection (loadSection parsed))
+                                                    declarations
+                                                    conformances
+                                                    knownApplications)
+                                            |> Result.bind (fun applications ->
+                                                (loadSection parsed "opaque-representations"
+                                                 |> Result.bind decodeDeclarations)
+                                                |> Result.bind (fun representations ->
+                                                    verifySemanticIndex
+                                                        parsed.Manifest.Package
+                                                        (fun hash ->
+                                                            let name = $"relations/{ContentHash.value hash}"
+
+                                                            loadSection parsed name
+                                                            |> Result.bind decodeRelation
+                                                            |> Result.bind (fun descriptor ->
+                                                                let actual =
+                                                                    encodeRelation
+                                                                        { Hash = hash
+                                                                          Descriptor = descriptor }
+                                                                    |> ContentHash.ofBytes
+
+                                                                if actual <> hash then
+                                                                    Error(
+                                                                        HashMismatch
+                                                                            $"BKI303 relation identity mismatch for '{name}'"
+                                                                    )
+                                                                else
+                                                                    Ok
+                                                                        { Hash = hash
+                                                                          Descriptor = descriptor }))
+                                                        (fun hash ->
+                                                            parsed.Directory.Entries.ContainsKey
+                                                                $"relations/{ContentHash.value hash}")
+                                                        (fun hash ->
+                                                            parsed.Directory.Entries.ContainsKey
+                                                                $"generics/{ContentHash.value hash}")
+                                                        Set.empty
+                                                        applications
+                                                        (semanticDeclarations declarations representations)
+                                                        typeApplications
+                                                        fixedArrays
+                                                        conformances))))
+                                |> Result.bind (fun () ->
+                                    let relationReferences =
+                                        ProjectionCompanions.declarationRelationHashes declarations
+                                        @ (conformances
+                                           |> List.collect (fun conformance ->
+                                               conformance.AssociatedItems
+                                               |> List.choose (function
+                                                   | _, AssociatedRelationContract hash -> Some hash
+                                                   | _,
+                                                     (AssociatedTypeContract _ | AssociatedConstructorContract _ | AssociatedConstContract _) ->
+                                                       None)))
+
+                                    let missingRelation =
+                                        relationReferences
+                                        |> List.distinct
+                                        |> List.tryFind (fun relationHash ->
+                                            not (
+                                                parsed.Directory.Entries.ContainsKey
+                                                    $"relations/{ContentHash.value relationHash}"
+                                            ))
+
+                                    let actualPublicContract =
+                                        publicContractHash
+                                            modules
+                                            declarations
+                                            typeApplications
+                                            fixedArrays
+                                            (encodeConformances conformances)
+                                            relationReferences
+
+                                    match missingRelation with
+                                    | Some relation ->
+                                        Error(MissingSection $"relations/{ContentHash.value relation}")
+                                    | None when actualPublicContract <> parsed.Manifest.PublicContract ->
+                                        Error(HashMismatch "BKI308 public contract identity mismatch")
+                                    | None ->
+                                        loadSection parsed "opaque-representations"
+                                        |> Result.bind decodeDeclarations
+                                        |> Result.bind (fun representations ->
+                                            let publicByKey =
+                                                declarations
+                                                |> List.map (fun declaration ->
+                                                    declaration.DeclarationKey, declaration)
+                                                |> Map.ofList
+
+                                            let invalid =
+                                                representations
+                                                |> List.exists (fun representation ->
+                                                    match
+                                                        representation.Shape,
+                                                        Map.tryFind representation.DeclarationKey publicByKey
+                                                    with
+                                                    | TypeDeclaration { Kind = OpaqueInlineContract },
+                                                      Some publicDeclaration ->
+                                                        let redacted =
+                                                            match representation.Shape with
+                                                            | TypeDeclaration shape ->
+                                                                { representation with
+                                                                    Shape =
+                                                                        TypeDeclaration
+                                                                            { shape with Fields = [] } }
+                                                            | _ -> representation
+
+                                                        redacted <> publicDeclaration
+                                                    | _ -> true)
+
+                                            if
+                                                invalid
+                                                || (representations
+                                                    |> List.map _.DeclarationKey
+                                                    |> List.distinct
+                                                    |> List.length)
+                                                   <> representations.Length
+                                            then
+                                                Error(
+                                                    VerificationFailed
+                                                        "BKI229 invalid opaque representation companion"
+                                                )
+                                            else
+                                                Ok
+                                                    { Admitted =
+                                                        { Directory = parsed.Directory
+                                                          Manifest = parsed.Manifest
+                                                          Modules = modules
+                                                          Declarations = declarations
+                                                          OpaqueRepresentations = representations
+                                                          TypeApplications = typeApplications
+                                                          FixedArrays = fixedArrays
+                                                          Conformances = conformances
+                                                          AdmissionSections =
+                                                            parsed.Loaded |> Seq.sort |> Seq.toList }
+                                                      Loaded = parsed.Loaded })))))))
 
     /// The immutable admission behind a consumer handle.
     let admission (verified: VerifiedBundle) = verified.Admitted
@@ -872,6 +919,7 @@ module internal ProjectionBundle =
         |> Result.map admission
 
     let declarations (verified: VerifiedBundle) = verified.Admitted.Declarations
+    let modules (verified: VerifiedBundle) = verified.Admitted.Modules
     let opaqueRepresentations (verified: VerifiedBundle) = verified.Admitted.OpaqueRepresentations
     let typeApplications (verified: VerifiedBundle) = verified.Admitted.TypeApplications
     let fixedArrays (verified: VerifiedBundle) = verified.Admitted.FixedArrays

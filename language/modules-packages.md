@@ -44,19 +44,35 @@ declares an `extern` function, or imports a raw FFI function from a dependency
 or from another module of its package, needs it. A package-level problem
 without a source location is reported against the package manifest.
 
-A package is one top-level declaration namespace: two modules of one package
-cannot declare the same top-level name. Names imported from dependencies share
-that namespace: a package imports a given name from at most one dependency
-module, although any number of its modules may import that same declaration;
-importing the same name from two different dependency modules is an error that
-names both imports. Both restrictions may be relaxed later without changing the
-meaning of accepted programs. They concern collisions only; they do not decide
-what a module may name. A source name resolves only through the module's own
-declarations, the declarations its own imports resolved, and the prelude. A
-program loads its whole dependency closure, but a declaration loaded only
-because a dependency's contract, conformance or generic body reaches it is a
-semantic identity, not a source name: it is not nameable, including another
-package's private declaration, and it conflicts with no local declaration.
+Every member module has its own top-level namespace. Two modules of one package
+may declare the same name at any visibility, and each module binds each
+top-level name once: its own declaration of that name, or one import of it.
+Declaring a name twice (as the same kind of declaration or two kinds, such as a
+type and a function), declaring a name and importing it, or importing one name
+twice in one module is an error that names both bindings, their kinds and their
+files. A dependency import
+conflicts only with a declaration of the module that imports it, so two modules
+may import different declarations under one name.
+
+A source name resolves only through the module's own declarations, then the
+names that module imports (from other modules of its package, then from
+dependency modules), then the prelude. A dependency declaration becomes a source
+name in a module only as the exact declaration that one of that module's own
+imports names; it is never found by its spelling among the declarations the
+program has loaded. A program loads its whole dependency closure, but a
+declaration loaded only because a dependency's signature, contract, conformance
+or generic body reaches it is a semantic identity, not a source name: it is not
+nameable, including another package's private declaration, and it conflicts
+with no local declaration. A use of such a name reports how it could become
+nameable: an import of the direct dependency module that exports it, or the
+package that must be added as a dependency; a declaration its package does not
+export can never be named. Pattern qualifiers (`value is Kind.Case`,
+`value is Point { ... }`) are source names like any other: the qualifier
+resolves in the pattern's module and must name the matched value's type by
+identity, never a same-spelled declaration of another module or package.
+Values the compiler produces for a construct, such as the `Option` of a range
+iteration, have the canonical identity of that type, whatever the construct's
+module declares under the same name.
 
 Module attributes apply to their own module, and any module may declare
 `extern` functions. `@link(name)` associates that module's `extern`
@@ -73,7 +89,9 @@ exactly one module among the current package's modules and its direct
 dependencies' exported modules (modules that export at least one declaration);
 a path that names a module of more than one of them is ambiguous. A dependency
 module without exports is resolved only when nothing else has its path, so that
-importing from it reports its names as internal to that dependency. An import of another module of the same package lists the imported
+importing from it reports its names as internal to that dependency. A package's
+interface lists all its member modules, so a source-free consumer resolves the
+same import paths as a build. An import of another module of the same package lists the imported
 names (`import Accounts.Users.{UserId};`).
 This order resolves explicit names only; implicit `using` candidate enumeration
 never leaves lexical `using` parameters.

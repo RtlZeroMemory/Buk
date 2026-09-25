@@ -35,7 +35,6 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | 15 | No text constants (`SEM322 constants require an admitted integer or Boolean type`). | `Heading(column)` returns the column headings. | decision [F2](../../development/decision-log.md#2026-09-24-flagship-001-bsum-decisions) (proposed) |
 | 16 | `attempt` needs `import Std.Kernel.{Result}`; without it the error is `SEM132 attempt requires an ordinary Result[success,failure] union application`, which does not mention the import. | The import in `src/main.buk`. | decision [F4](../../development/decision-log.md#2026-09-24-flagship-001-bsum-decisions) (proposed); diagnostic: [DIAG-003](../../roadmap/slices/DIAG-003.md) item 19 |
 | 17 | `StringView` members work only on a local: `"lines".ByteLength()` is `SEM105 type has no constrained interface method 'ByteLength'`, a misleading message. | `HeadingWidth` binds the heading to a `let` first. | [DECL-VIEWS-001](../../roadmap/slices/DECL-VIEWS-001.md) (view methods declared in Kernel) and [STRING-001](../../roadmap/slices/STRING-001.md) (filed under its flagship feedback) |
-| 18 | One top-level namespace per package (M7): private constants such as `FirstArgument` collide across modules, and each collision reports two diagnostics (`SEM326` and `SEM366`). | `FirstArgument` is `internal` in `Bsum.Cli` and imported by `Main`; the native-code message moved into `Bsum.Output`. | [MODULES-NAMESPACE-001](../../roadmap/slices/MODULES-NAMESPACE-001.md); duplicate report: [DIAG-003](../../roadmap/slices/DIAG-003.md) item 20 |
 
 ## Tooling
 

@@ -159,10 +159,10 @@ from the coarse anchor to those spans.
     unavailable: name that cause. If this slice lands first, the message says
     what is missing today and PRELUDE-RESULT-001 narrows it.
 
-20. **One report per cross-module name collision** (bsum pain point 18). Two
-    modules of one package declaring the same private constant report both
-    `SEM326 duplicate constant` and `SEM366 top-level name … is declared by
-    module … and module …` at the same span. Report SEM366 only.
+20. **One report per cross-module name collision** (bsum pain point 18).
+    Resolved by MODULES-NAMESPACE-001: two modules of one package may declare
+    the same private constant (each module has its own namespace), SEM366 is
+    removed, and a name bound twice within one module is one SEM370 report.
 
 21. **Block arms in `match`** (bsum pain point 12). `.Help => { return .Help; },`
     reports about six syntax diagnostics per arm (SYN019, SYN035, SYN038,

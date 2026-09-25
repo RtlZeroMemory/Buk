@@ -187,7 +187,7 @@ func LetterId(unit: u16): Option[u8]
     }
 }
 
-func Node(value: OsStringView): Option[u8]
+func ParseNode(value: OsStringView): Option[u8]
 {
     if value.CodeUnitCount() != NodeNameLength { return .None; }
     return LetterId(value.CodeUnit(FirstCodeUnit));
@@ -310,7 +310,7 @@ func Run(in storage: Allocator): i32 fails WeaveError
     return match arguments.Get(RootArgument)
     {
         .None => Usage(),
-        .Some(value) => match Node(value)
+        .Some(value) => match ParseNode(value)
         {
             .None => Usage(),
             .Some(root) => Analyze(root, edges.AsSpan()),

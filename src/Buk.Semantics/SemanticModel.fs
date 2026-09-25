@@ -1361,7 +1361,10 @@ type ExpressionInferenceFact =
 // interface's and generative domains the module of the function whose body allocates them.
 // Consumers read this record; a missing entry is an invariant failure.
 type DeclarationModuleTable =
-    { Functions: Map<FunctionId, string>
+    { // Every member module of the package after target selection, whether or not it declares
+      // anything; the projected module list (decision MN9).
+      Members: string list
+      Functions: Map<FunctionId, string>
       Types: Map<TypeId, string>
       Interfaces: Map<InterfaceId, string>
       Conformances: Map<ConformanceId, string>

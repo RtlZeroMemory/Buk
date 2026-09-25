@@ -28,8 +28,9 @@ module internal DependencyImports =
         { Package: string
           // Its projected public declarations.
           Contracts: DeclarationContract list
-          // Every module path it has; a source-free dependency lists the modules its bundle
-          // exports. A module without exports resolves an import path only as a last resort.
+          // Every module path it has, from its projected module list (decision MN9), so a build and
+          // a source-free consumer resolve the same paths. A module without exports resolves an
+          // import path only as a last resort.
           Modules: string list
           // Declarations it supplies whatever the imports name (compilerKnownKeys).
           CompilerKnown: StableKey list
@@ -50,6 +51,19 @@ module internal DependencyImports =
     /// A dependency's compiler-known declarations, each authenticated by the caller's route.
     let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
         compilerKnown |> List.choose authenticate
+
+    /// The module paths of a dependency's projected module list (`<package>/<module>` keys).
+    let projectedModules (package: string) (modules: StableKey list) =
+        let prefix = package + "/"
+
+        modules
+        |> List.choose (fun key ->
+            let value = StableKey.value key
+
+            if value.StartsWith(prefix, StringComparison.Ordinal) then
+                Some(value.Substring prefix.Length)
+            else
+                None)
 
     let pathText (import': ImportSyntax) =
         import'.Path |> List.map _.Text |> String.concat "."

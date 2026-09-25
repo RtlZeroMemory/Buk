@@ -246,43 +246,9 @@ module internal DeclarationIndex =
 
         (aliasHeaders |> Seq.toList), currentContext, (errors |> Seq.toList)
 
-    // Run after alias IDs are allocated: duplicate diagnostics preserve the
-    // second declaration's range and the existing type-before-alias order.
-    // Names are unique within their declaring module; two modules may declare the same name.
-    let checkTypeNames scope tree (typeHeaders: TypeHeader list) (aliasHeaders: TypeAliasHeader list) =
-        let errors = ResizeArray<Diagnostic>()
-
-        let duplicateTypes =
-            typeHeaders
-            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
-            |> Seq.filter (fun (_, values) -> Seq.length values > 1)
-            |> Seq.toList
-
-        for (_, name), values in duplicateTypes do
-            errors.Add(
-                diagnostic "SEM041" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate type '{name}'"
-            )
-
-        let duplicateAliases =
-            aliasHeaders
-            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
-            |> Seq.filter (fun (_, values) -> Seq.length values > 1)
-            |> Seq.toList
-
-        for (_, name), values in duplicateAliases do
-            errors.Add(
-                diagnostic
-                    "SEM291"
-                    tree
-                    (values |> Seq.skip 1 |> Seq.head).Syntax.Range
-                    $"duplicate type alias '{name}'"
-            )
-
-        errors |> Seq.toList
-
     // Self arity is the existing shallow signature observation. Interface and
     // Self identities precede generic parameters, even when admission diagnoses.
-    let declareInterfaces scope (builtins: BuiltinTypes) (tree: SyntaxTree) context =
+    let declareInterfaces (builtins: BuiltinTypes) (tree: SyntaxTree) context =
         let mutable currentContext = context
         let interfaceHeaders = ResizeArray<InterfaceHeader>()
         let errors = ResizeArray<Diagnostic>()
@@ -396,16 +362,6 @@ module internal DeclarationIndex =
                       Name = name.Text
                       Parameters = parameters |> Seq.toList }
 
-        let duplicateInterfaces =
-            interfaceHeaders
-            |> Seq.groupBy (fun header -> ModuleScope.moduleAt scope header.Syntax.Range, header.Name)
-            |> Seq.filter (fun (_, values) -> Seq.length values > 1)
-
-        for (_, name), values in duplicateInterfaces do
-            errors.Add(
-                diagnostic "SEM085" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate interface '{name}'"
-            )
-
         (interfaceHeaders |> Seq.toList), currentContext, (errors |> Seq.toList)
 
     // Immutable lexical indexes preserve their original import/local precedence. Name tables are
@@ -452,7 +408,6 @@ module internal DeclarationIndex =
         ModuleScope.at names.Scope names.ImportedAliasesByName range
 
     let indexNames
-        (tree: SyntaxTree)
         (scope: ModuleScope.Scope)
         (imports: BindingImports)
         rawFfiPackage
@@ -468,8 +423,8 @@ module internal DeclarationIndex =
             canonicalStdAuthority
             |> Option.exists (Ffi.authorizeCanonicalStd rawFfiPackage semantic)
 
-        // Declarations are unique per (module, name); duplicates within a module are diagnosed by
-        // checkTypeNames and declareInterfaces.
+        // Declarations are unique per (module, name); a name declared twice in one module is
+        // ModuleScope's SEM370.
         let key (range: TextRange) name = ModuleScope.moduleAt scope range, name
 
         let uniqueHeaders =
@@ -488,19 +443,6 @@ module internal DeclarationIndex =
             interfaceHeaders
             |> Seq.distinctBy (fun header -> key header.Syntax.Range header.Name)
             |> Seq.toList
-
-        for alias in uniqueAliasHeaders do
-            if
-                uniqueHeaders
-                |> List.exists (fun header -> key header.Syntax.Range header.Name = key alias.Syntax.Range alias.Name)
-            then
-                errors.Add(
-                    diagnostic
-                        "SEM291"
-                        tree
-                        alias.Syntax.Range
-                        $"type alias '{alias.Name}' conflicts with a type declaration"
-                )
 
         // A dependency identity enters a module's view only as the identity its import resolved.
         let overlay pick (local: ModuleScope.View<'T>) =
@@ -780,7 +722,7 @@ module internal DeclarationIndex =
         ConstantSources(Dictionary<ConstantOwner * string, ConstantSyntax>())
 
     // Module constants are keyed by their declaring module; a constant that shares its module's
-    // name with an import of that module is reported by ModuleScope (SEM370).
+    // name with another declaration or an import of that module is ModuleScope's SEM370.
     let admitModuleConstants scope (ConstantSources declarations) (tree: SyntaxTree) =
         let problems = ResizeArray<Diagnostic>()
 
@@ -793,9 +735,12 @@ module internal DeclarationIndex =
 
             let declaring = ModuleScope.declaringModule scope syntax.Range
 
+            // A second constant of one name in one module is ModuleScope's SEM370; the first is
+            // the one bound.
             match syntax.Name with
-            | Some name when declarations.TryAdd((ConstantOwner.Module declaring, name.Text), syntax) -> ()
-            | Some name -> problems.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
+            | Some name ->
+                declarations.TryAdd((ConstantOwner.Module declaring, name.Text), syntax)
+                |> ignore
             | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
 
         problems |> Seq.toList
@@ -866,23 +811,19 @@ module internal DeclarationIndex =
 
     // Completed headers are checked at the existing late declaration phase.
     // Preserve first-group order and report the second occurrence in each group.
-    // Module functions are unique per declaring module; members per owner or conformance.
-    let duplicateFunctionProblems scope tree (headers: seq<FunctionHeader>) =
+    // Members are unique per owner or conformance; a module function declared twice in one module
+    // is ModuleScope's SEM370 (one owner for top-level names).
+    let duplicateFunctionProblems tree (headers: seq<FunctionHeader>) =
         let errors = ResizeArray<Diagnostic>()
 
         let duplicates =
             headers
-            |> Seq.groupBy (fun header ->
-                let module' =
-                    match header.OwnerTypeId, header.ConformanceId with
-                    | None, None -> ModuleScope.moduleAt scope header.Syntax.Range
-                    | _ -> None
-
-                module', header.OwnerTypeId, header.ConformanceId, header.Name)
+            |> Seq.filter (fun header -> header.OwnerTypeId.IsSome || header.ConformanceId.IsSome)
+            |> Seq.groupBy (fun header -> header.OwnerTypeId, header.ConformanceId, header.Name)
             |> Seq.filter (fun (_, values) -> Seq.length values > 1)
             |> Seq.toList
 
-        for (_, _, _, name), values in duplicates do
+        for (_, _, name), values in duplicates do
             errors.Add(
                 diagnostic "SEM003" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate function '{name}'"
             )

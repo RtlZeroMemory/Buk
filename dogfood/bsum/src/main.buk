@@ -3,7 +3,7 @@ module Main;
 import Std.Kernel.{From, Result};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, Output};
 import Bsum.Aggregate.{FieldMode};
-import Bsum.Cli.{FirstArgument, IsInputArgument, IsStandardInput, Parse, UsageProblem};
+import Bsum.Cli.{IsInputArgument, IsStandardInput, Parse, UsageProblem};
 import Bsum.Input.{SummarizeFile, SummarizeStandardInput};
 import Bsum.Output.{FileRow, ReportInputFailure, ReportStandardInputFailure, ReportUsageProblem, RowName, WriteTable, WriteUsage};
 
@@ -11,6 +11,8 @@ import Bsum.Output.{FileRow, ReportInputFailure, ReportStandardInputFailure, Rep
 // 2 the command line was invalid or bsum itself failed (console write or
 // allocation).
 const SuccessExit: i32 = 0;
+// Bsum.Cli declares its own private FirstArgument: each module has its own namespace.
+const FirstArgument: usize = 1;
 const InputFailureExit: i32 = 1;
 const UsageExit: i32 = 2;
 const OperationalExit: i32 = 2;

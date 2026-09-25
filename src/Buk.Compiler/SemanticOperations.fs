@@ -673,11 +673,7 @@ module internal SemanticOperations =
                                         ) }
 
                             let candidate =
-                                CompilerSession(
-                                    candidateSnapshot,
-                                    QueryExecutor(session.Queries.Limits),
-                                    session.Cancellation
-                                )
+                                session.Candidate(candidateSnapshot, QueryExecutor(session.Queries.Limits))
 
                             session.Hir()
                             |> Result.bind (fun originalHir ->

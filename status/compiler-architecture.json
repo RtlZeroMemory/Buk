@@ -1019,6 +1019,7 @@
         "src/Buk.Compiler/ImportAdmission.fs",
         "src/Buk.Compiler/CompilationHost.fs",
         "src/Buk.Compiler/SourceFreeDependencies.fs",
+        "src/Buk.Compiler/DependencyImports.fs",
         "src/Buk.Compiler/SourceFreeCompilation.fs",
         "src/Buk.Compiler/LibraryCompilationMemo.fs",
         "src/Buk.Compiler/PackageCompilation.fs",

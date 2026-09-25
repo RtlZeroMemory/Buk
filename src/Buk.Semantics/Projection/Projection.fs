@@ -241,6 +241,7 @@ module Projection =
     let admissionIdentity = ProjectionBundle.admissionIdentity
     let admit = ProjectionBundle.admit
     let declarations = ProjectionBundle.declarations
+    let modules = ProjectionBundle.modules
     let opaqueRepresentations = ProjectionBundle.opaqueRepresentations
     let typeApplications = ProjectionBundle.typeApplications
     let fixedArrays = ProjectionBundle.fixedArrays

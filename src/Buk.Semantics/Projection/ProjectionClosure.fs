@@ -2032,6 +2032,13 @@ module internal ProjectionClosure =
                                         Ok(
                                             { Package = package
                                               Cohort = cohort
+                                              Modules =
+                                                boundModule.Modules.Members
+                                                |> List.distinct
+                                                |> List.map (fun module' ->
+                                                    StableKey.create $"{StableKey.value package}/{module'}"
+                                                    |> Result.defaultWith (fun _ ->
+                                                        invalidOp "invalid module key"))
                                               Declarations = publicDeclarations
                                               OpaqueRepresentations = opaqueRepresentations
                                               TypeApplications = publicTypeApplications

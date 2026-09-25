@@ -10,6 +10,7 @@ monolithic blob. Its independently content-addressed logical classes are:
 ```text
 BukPackage/
   manifest/index
+  modules
   declarations
   conformances
   relations/<RelationSummaryHash>
@@ -26,6 +27,13 @@ Ordinary binding and LSP load the lightweight declaration/conformance index and
 only referenced relation or companion chunks. They never eagerly load generic
 bodies, compile-time executables, target overlays, tooling maps, or other heavy
 companions.
+
+The `modules` section lists every member module of the package after target
+selection, as `<package>/<module>` names only, whether or not the module exports
+anything. Import paths resolve against it, so it is part of the public contract
+identity, and a source-free consumer resolves exactly the import paths a build
+resolves. Verification rejects a list that names another package's module or
+misses the module of one of the package's declarations.
 
 It publishes package/module/declaration/type identity, visibility, signatures,
 interfaces/conformances/constraints and resolved member fulfillment, public typed

@@ -1025,7 +1025,8 @@ type BindingHirTests() =
             Hir.verify
                 builtins
                 { valid with
-                    Types = valid.Types @ [ holder ] }
+                    Types = valid.Types @ [ holder ]
+                    TypeModules = Map.add holder.TypeId "Main" valid.TypeModules }
             |> Result.isOk
         )
 

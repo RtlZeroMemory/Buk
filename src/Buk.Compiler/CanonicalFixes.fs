@@ -466,7 +466,7 @@ module internal CanonicalFixes =
                     | Error _ -> None
                     | Ok candidateSource ->
                         let candidate =
-                            CompilerSession(
+                            session.Candidate(
                                 (candidateSnapshot session.Snapshot candidateSource).Value,
                                 QueryExecutor()
                             )
@@ -540,10 +540,11 @@ module internal CanonicalFixes =
                         | Error _ -> None
                         | Ok candidateSource ->
                             match
-                                CompilerSession(
-                                    (candidateSnapshot session.Snapshot candidateSource).Value,
-                                    QueryExecutor()
-                                )
+                                session
+                                    .Candidate(
+                                        (candidateSnapshot session.Snapshot candidateSource).Value,
+                                        QueryExecutor()
+                                    )
                                     .Hir()
                             with
                             | Ok value when sameVerifiedHir value original ->

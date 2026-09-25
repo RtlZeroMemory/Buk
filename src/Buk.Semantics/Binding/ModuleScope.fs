@@ -329,21 +329,13 @@ module internal ModuleScope =
                         )
                     | _ -> seen.Add(names[index], index)
 
-        // Two own declarations of one name and different kinds in one module. Same-kind duplicates
-        // keep their kind's own diagnostic (SEM003, SEM041, SEM085, SEM291, SEM326), and so do a
-        // constant beside any declaration (SEM326) and a type alias beside a type (SEM291).
+        // Two own declarations of one name in one module, of any kinds: the module name view is
+        // the one owner of every top-level name bound twice in a module (decision MN7).
         for KeyValue(name, values) in declared do
             for _, inModule in values |> List.groupBy _.Module do
                 match inModule |> List.sortBy _.Range.Start with
                 | first :: rest ->
-                    let covered (kind: string) =
-                        kind = first.Kind
-                        || kind = "constant"
-                        || first.Kind = "constant"
-                        || (Set.ofList [ kind; first.Kind ] = Set.ofList [ "type"; "type alias" ])
-
-                    match rest |> List.tryFind (fun value -> not (covered value.Kind)) with
-                    | Some later ->
+                    for later in rest do
                         problems.Add(
                             { diagnostic
                                   "SEM370"
@@ -354,7 +346,6 @@ module internal ModuleScope =
                                     [ { Span = first.Range
                                         Label = "the other binding of this name is here" } ] }
                         )
-                    | None -> ()
                 | [] -> ()
 
         let packageImports = Array.create modules.Length Map.empty
@@ -493,7 +484,7 @@ module internal ModuleScope =
             | None ->
                 match loaded |> List.tryFind _.Direct with
                 | Some value ->
-                    $"it is not exported by module {value.Module} of dependency package '{value.Package}', so no import can name it"
+                    $"it is private or internal to package '{value.Package}' (module {value.Module}), so no import can name it"
                 | None ->
                     match loaded with
                     | value :: _ ->

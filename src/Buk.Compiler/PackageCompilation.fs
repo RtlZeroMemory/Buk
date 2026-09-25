@@ -704,7 +704,8 @@ module internal PackageCompilation =
 
                 ({ Package = library.Manifest.Name
                    Contracts = contracts
-                   Modules = libraryTree.Modules |> List.map DependencyImports.modulePathText
+                   Modules =
+                     DependencyImports.projectedModules library.Manifest.Name (Projection.modules dependency.Bundle)
                    // The compiler-owned prelude a dependency supplies whatever the imports name.
                    CompilerKnown =
                      DependencyImports.compilerKnownKeys (fun identity ->
@@ -1065,9 +1066,8 @@ module internal PackageCompilation =
     /// libraries compile (or replay from `libraries`), load with their closure, the package's
     /// imports select their declarations, and the result is prepared for binding. A session given
     /// this provider (the semantic services) binds exactly as a build does.
-    let consumerImports libraries (session: CompilerSession) () =
-        let snapshot = session.Snapshot
-        let work = compilationWork session.Cancellation session.Queries.Limits
+    let consumerImports libraries cancellation limits (snapshot: WorkspaceSnapshot) =
+        let work = compilationWork cancellation limits
 
         let staging =
             Path.Combine(Path.GetTempPath(), "buk-imports-" + Guid.NewGuid().ToString("N"))
@@ -1104,5 +1104,10 @@ module internal PackageCompilation =
     /// services resolve every import path and name exactly as a build does, with or without
     /// dependencies.
     let withDependencyImports libraries ((session: CompilerSession), linker) =
-        CompilerSession(session.Snapshot, session.Queries, session.Cancellation, consumerImports libraries session),
+        CompilerSession(
+            session.Snapshot,
+            session.Queries,
+            session.Cancellation,
+            consumerImports libraries session.Cancellation session.Queries.Limits
+        ),
         linker

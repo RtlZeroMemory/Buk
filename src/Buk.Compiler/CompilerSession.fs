@@ -114,13 +114,13 @@ type internal CompilerSession
         snapshot: WorkspaceSnapshot,
         queries: QueryExecutor,
         ?cancellation: CancellationToken,
-        ?dependencyImports: unit -> Result<PreparedImportedDeclarations, CompilerFailure>
+        ?dependencyImports: WorkspaceSnapshot -> Result<PreparedImportedDeclarations, CompilerFailure>
     ) =
     let cancellation = defaultArg cancellation CancellationToken.None
 
     // Prepared once per session: the dependency closure is compiled and loaded only once.
     let preparedImports =
-        lazy (dependencyImports |> Option.map (fun prepare -> prepare ()))
+        lazy (dependencyImports |> Option.map (fun prepare -> prepare snapshot))
 
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
@@ -145,6 +145,13 @@ type internal CompilerSession
     member _.Snapshot = snapshot
     member _.Queries = queries
     member _.Cancellation = cancellation
+
+    /// A session of another snapshot of this package (a candidate repair) that binds through the
+    /// same route as this one, with its own query executor.
+    member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
+        match dependencyImports with
+        | Some prepare -> CompilerSession(candidate, candidateQueries, cancellation, prepare)
+        | None -> CompilerSession(candidate, candidateQueries, cancellation)
 
     member _.BorrowDiagnostics(body) =
         query

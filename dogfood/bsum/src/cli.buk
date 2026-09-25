@@ -3,7 +3,7 @@ module Bsum.Cli;
 import Std.Platform.{Args, OsStringView};
 import Bsum.Aggregate.{FieldMode};
 
-internal const FirstArgument: usize = 1;
+const FirstArgument: usize = 1;
 const StandardInputLength: usize = 1;
 const OptionMarker: u8 = b'-';
 

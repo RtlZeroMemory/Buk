@@ -21,7 +21,9 @@ module internal ProjectionCompanions =
     open ProjectionIdentity
     open ProjectionCodec
 
-    let publicContractHash declarations typeApplications fixedArrays conformances relationHashes =
+    // The member-module list is part of the public contract: it decides which import paths
+    // resolve (decision MN9).
+    let publicContractHash modules declarations typeApplications fixedArrays conformances relationHashes =
         let publicDeclarations =
             declarations
             |> List.map (fun (declaration: DeclarationContract) ->
@@ -30,7 +32,8 @@ module internal ProjectionCompanions =
                     CodeSymbol = None })
             |> encodeDeclarations
 
-        [ ContentHash.value (ContentHash.ofBytes publicDeclarations)
+        [ ContentHash.value (ContentHash.ofBytes (encodeModules modules))
+          ContentHash.value (ContentHash.ofBytes publicDeclarations)
           ContentHash.value (ContentHash.ofBytes (encodeTypeApplications typeApplications))
           ContentHash.value (ContentHash.ofBytes (encodeFixedArrays fixedArrays))
           ContentHash.value (ContentHash.ofBytes conformances)
@@ -151,6 +154,7 @@ module internal ProjectionCompanions =
                    | _ -> None))
 
         publicContractHash
+            input.Modules
             input.Declarations
             input.TypeApplications
             input.FixedArrays

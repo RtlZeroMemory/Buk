@@ -130,17 +130,14 @@ module Binding =
                 currentContext <- aliasContext
                 errors.AddRange aliasProblems
 
-                errors.AddRange(DeclarationIndex.checkTypeNames scope tree typeHeaders aliasHeaders)
-
                 let interfaceHeaders, interfaceContext, interfaceProblems =
-                    DeclarationIndex.declareInterfaces scope builtins tree currentContext
+                    DeclarationIndex.declareInterfaces builtins tree currentContext
 
                 currentContext <- interfaceContext
                 errors.AddRange interfaceProblems
 
                 let names, nameProblems =
                     DeclarationIndex.indexNames
-                        tree
                         scope
                         imports
                         rawFfiPackage
@@ -794,7 +791,7 @@ module Binding =
 
                     DeclarationCompletion.publishCleanupTargets declarationState bindInitializer completedCleanupHeaders
 
-                    errors.AddRange(DeclarationIndex.duplicateFunctionProblems scope tree headers)
+                    errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
@@ -989,43 +986,6 @@ module Binding =
                     else
 
                         syntheticHeaders.AddRange importedTemplateHeaders
-
-                        // A module constant shares its module's namespace with that module's other
-                        // declarations (a name bound by an import too is SEM370, from ModuleScope).
-                        let localDeclarations name =
-                            [ yield!
-                                  functionDeclarations
-                                  |> List.choose (fun declaration ->
-                                      match declaration.Owner, declaration.Syntax.Name with
-                                      | None, Some token when token.Text = name -> Some token.Range
-                                      | _ -> None)
-                              yield!
-                                  uniqueHeaders
-                                  |> List.filter (fun header -> header.Name = name)
-                                  |> List.map _.Syntax.Range
-                              yield!
-                                  uniqueAliasHeaders
-                                  |> List.filter (fun header -> header.Name = name)
-                                  |> List.map _.Syntax.Range
-                              yield!
-                                  uniqueInterfaceHeaders
-                                  |> List.filter (fun header -> header.Name = name)
-                                  |> List.map _.Syntax.Range ]
-
-                        for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
-                            match owner with
-                            | ConstantOwner.Module index when
-                                localDeclarations name
-                                |> List.exists (fun range -> ModuleScope.moduleAt scope range = Some index)
-                                ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM326"
-                                        tree
-                                        syntax.Range
-                                        $"constant '{name}' conflicts with another declaration"
-                                )
-                            | _ -> ()
 
                         for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
                             match resolveConstant (ConstantOwner.typeId owner) name syntax.Range with
@@ -1481,7 +1441,8 @@ module Binding =
                                             (TextRange.finish (List.last modulePath).Range - modulePath.Head.Range.Start)
                                       ImportedKeys = imports.DeclarationKeys
                                       Modules =
-                                        { Functions = Map.empty
+                                        { Members = tree.Modules |> List.map PackageModules.name
+                                          Functions = Map.empty
                                           Types = Map.empty
                                           Interfaces = Map.empty
                                           Conformances = Map.empty
@@ -1705,7 +1666,8 @@ module Binding =
                                               GenerativeDomains =
                                                 declarationState.GenerativeDomainOrigins
                                                 |> Seq.map (fun (KeyValue(domain, origin)) -> domain, moduleAt origin)
-                                                |> Map.ofSeq } }
+                                                |> Map.ofSeq
+                                              Members = tree.Modules |> List.map PackageModules.name } }
 
                                 let recursionDiagnostics =
                                     (Concurrency.analyze bound).Findings

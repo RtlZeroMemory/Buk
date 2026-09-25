@@ -10,7 +10,7 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "2520b63e448ae6c72fe0cfdc1eb77e52b00aab427d78b3daaac54d32d3789404",
-      "sourceHash": "d8f64bf94f378124b1e089e55e2dfb75a1da7163d8b8a11f95e7c76f5969e777",
+      "sourceHash": "c89f0750119284a07c4b3659b47309640576b6065cc22920ad870c6552aa85bf",
       "sources": [
         {
           "path": "src/aggregate.buk",
@@ -18,7 +18,7 @@
         },
         {
           "path": "src/cli.buk",
-          "hash": "6de2bd85abef50357da8b210953b703d4492dbb44b1b80150b5195a6b6614926"
+          "hash": "6ea0fff9770a603af973347aa5ec5139d0b10b25db2929c4ae9ed2b6ab55d30b"
         },
         {
           "path": "src/input.buk",
@@ -26,14 +26,14 @@
         },
         {
           "path": "src/main.buk",
-          "hash": "c68acdc79e1ef89ba870e978c1d7feead6b4c66ab2872e6a727e1a0be2cae040"
+          "hash": "0572491c62e8464176eed69e685173c9e7ac436f6103fab0164b146ec93d908c"
         },
         {
           "path": "src/output.buk",
           "hash": "b9ea6fad867a2db661beec28730d53aeb474af10eb6270cf523bcc891ee5b889"
         }
       ],
-      "identity": "afe7ebc7f04e25473d3a0b365601c37edafd76bfa62ed70f627f3e966a19546a",
+      "identity": "ad280650128333217ff8bacb833300686286a66f4bfd067370d1e951f684ffd2",
       "dependencies": [
         {
           "alias": "io",
