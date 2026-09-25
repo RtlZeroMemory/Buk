@@ -115,7 +115,7 @@ export opaque Once[T]: OnceStorage[T]
             self.Value.State = OnceState[T].Initializing;
             self.Value.Initializer.Store(current, StoreOrder.Release);
 
-            let value = init() catch { error => fail ResetOnceError(change self, error), };
+            let value = init() catch { error => fail ResetOnceError(change self, take error), };
             self.Value.State = OnceState[T].Ready(take value);
             self.Value.Initializer.Store(NoInitializerThread, StoreOrder.Release);
         }
@@ -131,7 +131,7 @@ export opaque Once[T]: OnceStorage[T]
     }
 }
 
-func ResetOnceError[T,E](change once: Once[T], error: E): E
+func ResetOnceError[T,E](change once: Once[T], take error: E): E
 {
     once.Value.Initializer.Store(NoInitializerThread, StoreOrder.Release);
     if once.Value.State is .Initializing

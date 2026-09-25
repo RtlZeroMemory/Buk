@@ -68,10 +68,6 @@ module internal BodyBinding =
 
         let firstProblem = errors.Count
 
-        let requestFunctionApplication =
-            (DeclarationCompletion.requestFunctionApplicationWithConstraints declarationState bindInitializer)
-                header.Constraints
-
         let inferredSubstitution =
             (match initializer with
              | Some(_, _, names, _) -> names
@@ -373,8 +369,13 @@ module internal BodyBinding =
                     header.Constraints
                     substitution
 
-            let bodySpecializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic> =
-                requestFunctionApplication
+            // A call's application reports an unsatisfied bound at the call (`useRange`).
+            let bodySpecializeFunction
+                (useRange: TextRange)
+                : FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic> =
+                (DeclarationCompletion.requestFunctionApplicationAt declarationState bindInitializer)
+                    (Some useRange)
+                    header.Constraints
 
             let bodySpecializePartialFunction =
                 DeclarationCompletion.specializePartialFunction declarationState
@@ -392,7 +393,7 @@ module internal BodyBinding =
                     declarationState.ImportedHeaders
 
             let bodyDirectlyConforms: TypeId -> InterfaceId -> TypeId list -> bool =
-                ((DeclarationCompletion.hasNominalConformance declarationState) header.Constraints)
+                ((DeclarationCompletion.hasNominalConformance declarationState bindInitializer) header.Constraints)
 
             let bodyHasDefaultNoop: InterfaceId -> bool =
                 (fun interfaceId ->
@@ -661,7 +662,7 @@ module internal BodyBinding =
                 fun () -> synchronize (fun () -> bodyRetainedCallbackFinishHeaders ())
 
             let bodySpecializeFunction =
-                fun a b -> synchronize (fun () -> bodySpecializeFunction a b)
+                fun range a b -> synchronize (fun () -> bodySpecializeFunction range a b)
 
             let bodySpecializePartialFunction =
                 fun a b -> synchronize (fun () -> bodySpecializePartialFunction a b)
@@ -880,9 +881,12 @@ module internal BodyBinding =
             let bodyRangeIterShape typeId =
                 RangeBinding.tryIterShape bodyAuthenticatedTypes bodyApplications tryDefinition typeId
 
+            // A type parameter is Copy only where a `requires T: Copy` bound in scope proves it.
             let isCopy _ typeId =
                 OwnershipObligations.isDispositionCopy
-                    (TypeDefinitions.dispositionCopyBuiltin builtins)
+                    (fun typeId ->
+                        TypeDefinitions.dispositionCopyBuiltin builtins typeId
+                        || GenericBounds.provesCopy header.Constraints typeId)
                     (fun typeId ->
                         match tryDefinition typeId with
                         | Some definition -> Some(TypeDefinitions.dispositionCopyDefinition definition)
@@ -1053,7 +1057,10 @@ module internal BodyBinding =
                 |> Result.bind (fun targets ->
                     targets
                     |> Seq.choose (fun target ->
-                        bodySpecializeFunction target [ resultType; failureType |> Option.defaultValue builtins.Unit ]
+                        bodySpecializeFunction
+                            range
+                            target
+                            [ resultType; failureType |> Option.defaultValue builtins.Unit ]
                         |> Result.toOption
                         |> Option.map _.ResultType)
                     |> Seq.toList
@@ -1236,17 +1243,11 @@ module internal BodyBinding =
 
             let parameters = BodyState.bindParameters bodyTree bodyState header
 
+            // A Look parameter of a type that is not proven Copy is borrowed, generic or not
+            // (decision GC4): its value is never copied or moved out.
             let borrowedLookParameters (parameters: BoundParameter list) =
-                let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
-
                 parameters
-                |> List.filter (fun parameter ->
-                    parameter.Mode = Look
-                    && not (
-                        genericParameters
-                        |> Seq.exists (fun generic -> bodyContainsTypeIdentity generic parameter.Type)
-                    )
-                    && not (isCopy Set.empty parameter.Type))
+                |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy Set.empty parameter.Type))
                 |> List.map _.LocalId
                 |> Set.ofList
 
@@ -1274,6 +1275,20 @@ module internal BodyBinding =
                         Some(PatternBinding.ownerExitDiagnostic bodyTree range name)
                     else
                         None)
+
+            // A literal of a generic type's application must satisfy the type's own bounds.
+            let admitTypeBounds range (value: BoundExpression) =
+                match
+                    synchronize (fun () ->
+                        DeclarationCompletion.typeApplicationBoundProblem
+                            declarationState
+                            bindInitializer
+                            header.Constraints
+                            range
+                            value.Type)
+                with
+                | Some problem -> Error problem
+                | None -> Ok value
 
             let validatePatternOwners candidates outgoing range =
                 patternOwnerDiagnostics candidates outgoing range
@@ -1362,8 +1377,29 @@ module internal BodyBinding =
                                 PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin
                             )
 
+            // A Change parameter lends its place: a value that is not proven Copy may be moved
+            // out only when the place is restored before every exit (decision GC4).
+            let validateChangeRestored range =
+                bodyState.BodyParameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Change
+                    && not (isCopy Set.empty parameter.Type)
+                    && not (
+                        bodyState.Locals.Values
+                        |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)
+                    ))
+                |> List.iter (fun parameter ->
+                    bodyState.Errors.Add(
+                        diagnostic
+                            "SEM207"
+                            bodyTree
+                            range
+                            $"Change parameter '{parameter.Name}' was moved out and is not restored before this exit"
+                    ))
+
             let validateMustDropExit failureEdge range =
                 validatePatternOwners bodyState.PatternOwners None range
+                validateChangeRestored range
 
                 if not bodyState.BodyIsCleanup then
                     bodyState.BodyParameters
@@ -2844,13 +2880,16 @@ module internal BodyBinding =
                                     case
                                     values
                                     (transferPrecedesExit values)))
+                        |> Result.bind (admitTypeBounds range)
 
                 let bindEmptyCaseType typeId (caseName: Token) =
                     match tryDefinition typeId with
                     | PrivateDefinition range problem -> Error problem
                     | Some definition when definition.Sealed && not (bodyIsLocalType typeId) ->
                         Error(diagnostic "SEM190" bodyTree range "sealed aggregate construction is module-owned")
-                    | definition -> ConstructionBinding.emptyCase bodyTree range definition caseName
+                    | definition ->
+                        ConstructionBinding.emptyCase bodyTree range definition caseName
+                        |> Result.bind (admitTypeBounds range)
 
                 let resolveConstructionType typeExpression =
                     let queries = discoveryQueries ()
@@ -3472,7 +3511,7 @@ module internal BodyBinding =
                         expectedResult
                     |> Result.map (fillOmittedFailureSelection specialized explicitArguments)
                     |> Result.bind (ExpressionInference.completeArguments bodyTree specialized)
-                    |> Result.bind (bodySpecializeFunction target)
+                    |> Result.bind (bodySpecializeFunction range target)
 
                 let bindRetainedCall (target: FunctionHeader) explicitArguments arguments =
                     bodyInferFunctionArguments
@@ -3527,7 +3566,7 @@ module internal BodyBinding =
                                                 |> Result.bind (
                                                     ExpressionInference.completeArguments bodyTree target
                                                 )
-                                                |> Result.bind (bodySpecializeFunction target)
+                                                |> Result.bind (bodySpecializeFunction range target)
                                                 |> Result.bind (
                                                     ConcurrencyBinding.retainedStart bodyTree range storage work
                                                 )))
@@ -3586,7 +3625,7 @@ module internal BodyBinding =
 
                         let bindingTarget =
                             if explicitArguments |> List.forall Option.isSome then
-                                bodySpecializeFunction target (explicitArguments |> List.choose id)
+                                bodySpecializeFunction range target (explicitArguments |> List.choose id)
                             else
                                 Ok(bodySpecializePartialFunction target supplied)
 
@@ -4046,6 +4085,7 @@ module internal BodyBinding =
                     =
                     DeclarationCompletion.findInterfaceDefaultHeader
                         declarationState
+                        bindInitializer
                         header.Constraints
                         receiverType
                         methodName
@@ -7703,6 +7743,7 @@ module internal BodyBinding =
                                     typeId
                                     values
                                     (transferPrecedesExit (values |> List.map snd))))
+                        |> Result.bind (admitTypeBounds range)
                 | BracketExpression(receiverSyntax, [ item ], _) ->
                     RangeBinding.classifyBracketItem bodyTree item
                     |> Result.bind (function
@@ -9949,6 +9990,9 @@ module internal BodyBinding =
                               Message = "terminal Unit return is identical to lexical fallthrough"
                               Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }
                     | _ -> ()
+
+                    if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
+                        validateChangeRestored header.Syntax.Range
 
                     let statements =
                         completeBodyStatements header.Name header.ResultType header.Syntax.Range statements

@@ -555,6 +555,25 @@ module internal ModuleScope =
                     scope.Reported.Add(key, problem)))
 
     /// Records the visibility problem, if any, for `name` resolved at `range`.
+    /// True when the module of a use at `range` binds `name` itself: its own declaration of any
+    /// kind, or an import. The prelude and an unbound name do not count, so a builtin prelude
+    /// name (a bound predicate) applies exactly where no module binding shadows it.
+    let bindsName scope (name: string) (range: TextRange) =
+        let bound using =
+            match binding scope using name with
+            | Own
+            | FromModule _
+            | FromDependency _ -> true
+            | Prelude _
+            | Unbound -> false
+
+        if SyntheticOrigin.isSynthetic range then
+            false
+        else
+            match indexAt scope.Modules range.Start with
+            | Some using -> bound using
+            | None -> false
+
     let check scope (name: string) (range: TextRange) =
         if not (SyntheticOrigin.isSynthetic range) then
             report scope (range.Start, name) (visibility scope name range)

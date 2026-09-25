@@ -258,6 +258,7 @@ module HirVerification =
         let context: HirBodyVerificationContext =
             { ActiveAssociatedSubstitutions = activeAssociatedSubstitutions
               AllocatorConstrainedTypes = allocatorConstrainedTypes
+              CopyBoundTypes = normalizedTypes.CopyBoundTypes
               ApplicationTemplates = applicationTemplates
               Applications = applications
               ApplicationsByKey = applicationsByKey

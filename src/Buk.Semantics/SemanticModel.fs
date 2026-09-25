@@ -1171,6 +1171,22 @@ type SemanticConstraint =
       InterfaceId: InterfaceId
       Arguments: TypeId list }
 
+// GenericBounds reads the builtin predicate rows of a constraint list (decision GC4). A
+// `requires T: Copy` row makes T proven-Copy wherever that list is in scope; every Copy check
+// that sees a generic parameter consults it instead of treating the parameter as Copy.
+[<RequireQualifiedAccess>]
+module GenericBounds =
+    let isCopyBound (constraint': SemanticConstraint) =
+        constraint'.InterfaceId = BuiltinPredicateIdentity.copyInterfaceId
+        && constraint'.Arguments.IsEmpty
+
+    let provesCopy (constraints: SemanticConstraint seq) typeId =
+        constraints
+        |> Seq.exists (fun constraint' -> constraint'.Subject = typeId && isCopyBound constraint')
+
+    let copyBoundSubjects (constraints: SemanticConstraint seq) =
+        constraints |> Seq.filter isCopyBound |> Seq.map _.Subject |> Set.ofSeq
+
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition
       Parameters: SemanticGenericParameter list

@@ -16,6 +16,7 @@ type internal HirExpressionFacts =
 type internal HirBodyVerificationContext =
     { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
+      CopyBoundTypes: Set<TypeId>
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>

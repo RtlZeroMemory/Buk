@@ -311,12 +311,10 @@ module internal ProjectionIndexVerify =
             let interfaceKeys = Dictionary<InterfaceId, StableKey>()
             let rules = Dictionary<StableKey, ConformanceId>()
 
-            let allocatorKey =
-                StableKey.create (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
-                |> Result.defaultWith invalidOp
-
-            interfaces[allocatorKey] <- BuiltinProtocolIdentity.allocatorInterfaceId
-            interfaceKeys[BuiltinProtocolIdentity.allocatorInterfaceId] <- allocatorKey
+            for interfaceId, key in BuiltinBoundIdentity.all do
+                let key = StableKey.create key |> Result.defaultWith invalidOp
+                interfaces[key] <- interfaceId
+                interfaceKeys[interfaceId] <- key
 
             let invalid () =
                 Error(VerificationFailed "BKI159 invalid scalar selection or substitution contract")

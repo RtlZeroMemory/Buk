@@ -128,7 +128,15 @@ module internal InterfaceBinding =
         state.Drafts :> seq<SemanticInterface<AssociatedConstantDefault>>
 
     // Reject invalid interface boundaries and arity before any argument demand.
-    let prepareReference tree allocatorType (interfacesByName: Map<string, InterfaceReference>) (syntax: TypeSyntax) =
+    // A structural predicate (`Copy`) is a prelude name in bound position: it applies only when
+    // the using module binds no declaration of that name itself (decision M10 shadowing).
+    let prepareReference
+        tree
+        allocatorType
+        (bindsName: string -> bool)
+        (interfacesByName: Map<string, InterfaceReference>)
+        (syntax: TypeSyntax)
+        =
         match syntax.Boundary, syntax.Name with
         | TupleSyntax _, _ -> Error(diagnostic "SEM181" tree syntax.Range "a tuple type is not an interface")
         | OpaqueInterfaceSyntax, _
@@ -156,6 +164,29 @@ module internal InterfaceBinding =
                   Parameters = []
                   Origin = name.Range }
             )
+        | NamedTypeSyntax, Some name when
+            not (bindsName name.Text)
+            && (BuiltinPredicateIdentity.tryParse name.Text).IsSome
+            ->
+            let predicate = (BuiltinPredicateIdentity.tryParse name.Text).Value
+
+            if syntax.Arguments.IsEmpty then
+                Ok(
+                    { InterfaceId = BuiltinPredicateIdentity.interfaceId predicate
+                      SelfTypeId = allocatorType
+                      SelfKind = ConcreteTypeKind
+                      Name = BuiltinPredicateIdentity.name predicate
+                      Parameters = []
+                      Origin = name.Range }
+                )
+            else
+                Error(
+                    diagnostic
+                        "SEM087"
+                        tree
+                        name.Range
+                        $"'{name.Text}' expects 0 arguments, found {syntax.Arguments.Length}"
+                )
         | NamedTypeSyntax, Some name ->
             match Map.tryFind name.Text interfacesByName with
             | None -> Error(diagnostic "SEM086" tree name.Range $"unknown interface '{name.Text}'")

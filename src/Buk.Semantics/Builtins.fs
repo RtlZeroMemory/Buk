@@ -272,6 +272,69 @@ module BuiltinProtocolIdentity =
     let is identity spelling = tryParse spelling = Some identity
     let allocatorInterfaceId = InterfaceId.create 0
 
+type BuiltinPredicateIdentity = | Copy
+
+// BuiltinPredicateIdentity names the structural predicates a generic bound may state
+// (decision GC4). A predicate is no declaration and no interface: nothing conforms to it and
+// nothing derives it. It reserves one interface ID so a bound is an ordinary constraint row,
+// and its namespaced stable key (`buk.builtin/predicate/<name>`) is what a projected row carries.
+[<RequireQualifiedAccess>]
+module BuiltinPredicateIdentity =
+    let all = [ Copy, "Copy" ]
+
+    let tryParse name =
+        all
+        |> List.tryPick (fun (identity, spelling) -> if spelling = name then Some identity else None)
+
+    let name identity =
+        all |> List.find (fst >> (=) identity) |> snd
+
+    let stableKey identity =
+        "buk.builtin/predicate/" + name identity
+
+    let tryParseStableKey key =
+        all
+        |> List.tryPick (fun (identity, _) -> if stableKey identity = key then Some identity else None)
+
+    /// The reserved interface ID of the Copy predicate; declared interfaces start after it.
+    let copyInterfaceId = InterfaceId.create 1
+
+    let interfaceId =
+        function
+        | Copy -> copyInterfaceId
+
+    let tryInterface interfaceId' =
+        all
+        |> List.tryPick (fun (identity, _) ->
+            if interfaceId identity = interfaceId' then
+                Some identity
+            else
+                None)
+
+    let isPredicate interfaceId' =
+        tryInterface interfaceId' |> Option.isSome
+
+/// The interface IDs the compiler reserves for builtin bounds (the Allocator protocol and the
+/// structural predicates) with the stable key a projected constraint row names them by.
+[<RequireQualifiedAccess>]
+module BuiltinBoundIdentity =
+    let all =
+        (BuiltinProtocolIdentity.allocatorInterfaceId, BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
+        :: (BuiltinPredicateIdentity.all
+            |> List.map (fun (identity, _) ->
+                BuiltinPredicateIdentity.interfaceId identity, BuiltinPredicateIdentity.stableKey identity))
+
+    let tryInterface key =
+        all
+        |> List.tryPick (fun (id, candidate) -> if candidate = key then Some id else None)
+
+    let tryKey interfaceId =
+        all
+        |> List.tryPick (fun (id, key) -> if id = interfaceId then Some key else None)
+
+    /// The first interface ID a declared interface may take.
+    let firstDeclared = 1 + (all |> List.map (fst >> InterfaceId.value) |> List.max)
+
 type AuthenticatedTypeIdentity =
     | OptionType
     | ResultType

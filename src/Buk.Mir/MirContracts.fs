@@ -2375,6 +2375,8 @@ module internal MirContracts =
             arguments
             =
             match Map.tryFind interfaceId interfacesById with
+            // A structural predicate row (`requires T: Copy`) takes no interface arguments.
+            | None when BuiltinPredicateIdentity.isPredicate interfaceId -> List.isEmpty arguments
             | Some required when required.Parameters.Length = List.length arguments ->
                 List.zip required.Parameters arguments
                 |> List.forall (fun (parameter, argument) ->
@@ -2689,7 +2691,10 @@ module internal MirContracts =
                                  |> List.exists (fun parameter ->
                                      parameter.TypeId = constraint'.Subject && parameter.Kind = ConcreteTypeKind)
                              ))
-                            || not (interfaceIds.Contains constraint'.InterfaceId)
+                            || not (
+                                interfaceIds.Contains constraint'.InterfaceId
+                                || BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
+                            )
                             || not (
                                 validInterfaceArguments
                                     ({ TypeId = interface'.SelfTypeId

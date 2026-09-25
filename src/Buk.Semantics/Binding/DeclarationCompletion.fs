@@ -1836,12 +1836,18 @@ module internal DeclarationCompletion =
         substitution
         (syntax: TypeSyntax)
         =
+        let bindsName name =
+            ModuleScope.bindsName state.Scope name syntax.Range
+
         syntax.Name
-        |> Option.iter (fun name -> admitModuleScope state name.Text name.Range)
+        |> Option.iter (fun name ->
+            if bindsName name.Text || (BuiltinPredicateIdentity.tryParse name.Text).IsNone then
+                admitModuleScope state name.Text name.Range)
 
         InterfaceBinding.prepareReference
             state.Tree
             state.Builtins.Allocator
+            bindsName
             (DeclarationIndex.interfacesAt state.Names syntax.Range)
             syntax
         |> Result.bind (fun header ->
@@ -1993,6 +1999,14 @@ module internal DeclarationCompletion =
             | Some definition -> Ok definition
             | None when interfaceId = BuiltinProtocolIdentity.allocatorInterfaceId ->
                 Error(diagnostic "SEM180" state.Tree range "Allocator cannot be used as an opaque or erased interface")
+            | None when BuiltinPredicateIdentity.isPredicate interfaceId ->
+                Error(
+                    diagnostic
+                        "SEM180"
+                        state.Tree
+                        range
+                        "a structural predicate is only a bound: it has no members, conformances or values"
+                )
             | None -> invalidOp "interface identity has no registered declaration"
 
     and bindInterfaceDeclaration
@@ -2785,6 +2799,89 @@ module internal DeclarationCompletion =
             |> Option.exists (fun representation ->
                 (isAllocatorImplementation state bindInitializer) (Set.add typeId visiting) representation)
 
+    // The structural Copy predicate (decision GC4): a builtin Copy scalar, a type parameter a
+    // `requires T: Copy` in scope proves, or an aggregate of Copy members with no move-only,
+    // must-drop or storage-owner root. Checked from signatures only; no body is consulted.
+    and isStructurallyCopy
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (availableConstraints: SemanticConstraint list)
+        typeId
+        =
+        OwnershipObligations.isDispositionCopy
+            (fun typeId ->
+                TypeDefinitions.dispositionCopyBuiltin state.Builtins typeId
+                || GenericBounds.provesCopy availableConstraints typeId)
+            (fun typeId ->
+                match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                | Some array ->
+                    Some(
+                        match array.Length with
+                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])
+                    )
+                | None ->
+                    (tryObligationDefinition state bindInitializer) typeId
+                    |> Option.map TypeDefinitions.dispositionCopyDefinition)
+            typeId
+
+    // The bounds a generic type declares (`struct Cell[T] requires T: Copy`), checked where a value
+    // of one of its applications is constructed: every value of the application originates at a
+    // literal, so a literal whose arguments satisfy the bounds is the one check a value needs.
+    and typeApplicationBoundProblem
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (availableConstraints: SemanticConstraint list)
+        (range: TextRange)
+        typeId
+        =
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, { Template = DeclaredTemplate templateId
+                  Arguments = arguments } ->
+            let bounds =
+                match (tryDeclaredTemplate state) templateId with
+                | Some header when not header.Syntax.Constraints.IsEmpty ->
+                    let substitution =
+                        header.Parameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+
+                    (resolveConstraints state bindInitializer) substitution header.Syntax.Constraints
+                    |> Result.toOption
+                    |> Option.map (fun constraints -> header.Parameters |> List.map _.TypeId, header.Name, constraints)
+                | Some _ -> None
+                | None ->
+                    state.Imports.TypeTemplates
+                    |> List.tryFind (fun template -> template.Definition.TypeId = templateId)
+                    |> Option.filter (fun template -> not template.Constraints.IsEmpty)
+                    |> Option.map (fun template ->
+                        template.Parameters |> List.map _.TypeId, template.Definition.Name, template.Constraints)
+
+            match bounds with
+            | Some(parameters, name, constraints) when parameters.Length = arguments.Length ->
+                let bindings = List.zip parameters arguments |> Map.ofList
+
+                constraints
+                |> List.tryFind (fun constraint' ->
+                    not (
+                        (conformancePrerequisitesSatisfied state bindInitializer)
+                            availableConstraints
+                            bindings
+                            [ constraint' ]
+                    ))
+                |> Option.map (fun constraint' ->
+                    let bound =
+                        match BuiltinPredicateIdentity.tryInterface constraint'.InterfaceId with
+                        | Some predicate -> $"the structural bound '{BuiltinPredicateIdentity.name predicate}'"
+                        | None ->
+                            InterfaceBinding.tryName state.InterfaceCompletions constraint'.InterfaceId
+                            |> Option.map (fun interfaceName -> $"interface constraint '{interfaceName}'")
+                            |> Option.defaultValue "an interface constraint"
+
+                    diagnostic "SEM095" state.Tree range $"type argument does not satisfy {bound} of '{name}'")
+            | _ -> None
+        | _ -> None
+
     and resolveTypeExpressionWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -3443,8 +3540,11 @@ module internal DeclarationCompletion =
         TypeNormalization.expandConstraints state.Normalization state.Context constraints
         |> (finishNormalization state)
 
-    and conformancePrerequisitesSatisfied
+    // A conformance's prerequisites hold for one match when every constraint row holds for the
+    // matched arguments; `isCopy` answers the structural Copy predicate (decision GC4).
+    and conformancePrerequisitesSatisfiedWith
         (state: State)
+        (isCopy: SemanticConstraint list -> TypeId -> bool)
         (availableConstraints: SemanticConstraint list)
         (bindings: Map<TypeId, TypeId>)
         (constraints: SemanticConstraint list)
@@ -3456,7 +3556,13 @@ module internal DeclarationCompletion =
             let arguments =
                 constraint'.Arguments |> List.map ((substituteType state) bindings Set.empty)
 
-            hasNominalConformance state availableConstraints subject constraint'.InterfaceId arguments)
+            hasNominalConformanceWith state isCopy availableConstraints subject constraint'.InterfaceId arguments)
+
+    and conformancePrerequisitesSatisfied
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        =
+        conformancePrerequisitesSatisfiedWith state (isStructurallyCopy state bindInitializer)
 
     and fromInterfaceId (state: State) =
         InterfaceBinding.definitions state.InterfaceCompletions
@@ -3475,41 +3581,76 @@ module internal DeclarationCompletion =
         | Some fromId, [ source ], neverType when interfaceId = fromId -> subject = source || neverType = Some source
         | _ -> false
 
-    and hasNominalConformance (state: State) availableConstraints subject interfaceId interfaceArguments =
+    and hasNominalConformance
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        subject
+        interfaceId
+        interfaceArguments
+        =
+        hasNominalConformanceWith
+            state
+            (isStructurallyCopy state bindInitializer)
+            availableConstraints
+            subject
+            interfaceId
+            interfaceArguments
+
+    // Whether `subject` satisfies one constraint row: a structural predicate row by the shape
+    // of the subject, an interface row by an available constraint or a matching conformance
+    // whose own prerequisites hold.
+    and hasNominalConformanceWith
+        (state: State)
+        (isCopy: SemanticConstraint list -> TypeId -> bool)
+        availableConstraints
+        subject
+        interfaceId
+        interfaceArguments
+        =
         let availableConstraints = expandInterfaceConstraints state availableConstraints
 
-        fromConstraintHolds state subject interfaceId interfaceArguments
-        || (availableConstraints
-            |> List.exists (fun (available: SemanticConstraint) ->
-                available.Subject = subject
-                && available.InterfaceId = interfaceId
-                && available.Arguments = interfaceArguments))
-        || ((ConformanceDeclarations.drafts state.ConformanceDeclarations)
-            |> Seq.exists (fun conformance ->
-                TypeNormalization.matchPattern
-                    state.TypeCatalog
-                    conformance.TargetTypeId
-                    conformance.InterfaceArguments
-                    conformance.Interface.InterfaceId
-                    subject
-                    interfaceArguments
-                    interfaceId
-                    conformance.Parameters
-                |> Option.exists (fun bindings ->
-                    (conformancePrerequisitesSatisfied state) availableConstraints bindings conformance.Constraints)))
-        || (state.Imports.Conformances
-            |> List.exists (fun conformance ->
-                TypeNormalization.matchPattern
-                    state.TypeCatalog
-                    conformance.TargetTypeId
-                    conformance.InterfaceArguments
-                    conformance.InterfaceId
-                    subject
-                    interfaceArguments
-                    interfaceId
-                    conformance.Parameters
-                |> Option.exists (fun bindings ->
-                    (conformancePrerequisitesSatisfied state) availableConstraints bindings conformance.Constraints)))
+        match BuiltinPredicateIdentity.tryInterface interfaceId with
+        | Some BuiltinPredicateIdentity.Copy -> interfaceArguments.IsEmpty && isCopy availableConstraints subject
+        | None ->
+            fromConstraintHolds state subject interfaceId interfaceArguments
+            || (availableConstraints
+                |> List.exists (fun (available: SemanticConstraint) ->
+                    available.Subject = subject
+                    && available.InterfaceId = interfaceId
+                    && available.Arguments = interfaceArguments))
+            || ((ConformanceDeclarations.drafts state.ConformanceDeclarations)
+                |> Seq.exists (fun conformance ->
+                    TypeNormalization.matchPattern
+                        state.TypeCatalog
+                        conformance.TargetTypeId
+                        conformance.InterfaceArguments
+                        conformance.Interface.InterfaceId
+                        subject
+                        interfaceArguments
+                        interfaceId
+                        conformance.Parameters
+                    |> Option.exists (fun bindings ->
+                        (conformancePrerequisitesSatisfiedWith state isCopy)
+                            availableConstraints
+                            bindings
+                            conformance.Constraints)))
+            || (state.Imports.Conformances
+                |> List.exists (fun conformance ->
+                    TypeNormalization.matchPattern
+                        state.TypeCatalog
+                        conformance.TargetTypeId
+                        conformance.InterfaceArguments
+                        conformance.InterfaceId
+                        subject
+                        interfaceArguments
+                        interfaceId
+                        conformance.Parameters
+                    |> Option.exists (fun bindings ->
+                        (conformancePrerequisitesSatisfiedWith state isCopy)
+                            availableConstraints
+                            bindings
+                            conformance.Constraints)))
 
     and findFunctionHeaderById (state: State) functionId =
         Seq.concat
@@ -3527,6 +3668,7 @@ module internal DeclarationCompletion =
     // MergeFailure, not from an expected MapIterator[..., E] result.
     and findInterfaceDefaultHeader
         (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
         (availableConstraints: SemanticConstraint list)
         (subjectType: TypeId)
         (name: Token)
@@ -3554,7 +3696,13 @@ module internal DeclarationCompletion =
                         if
                             not (
                                 constrained
-                                || hasNominalConformance state availableConstraints subjectType interfaceId []
+                                || hasNominalConformance
+                                    state
+                                    bindInitializer
+                                    availableConstraints
+                                    subjectType
+                                    interfaceId
+                                    []
                             )
                         then
                             None
@@ -3652,9 +3800,12 @@ module internal DeclarationCompletion =
     // template's parameters and constraints: arity, kinds, allocator arguments,
     // default-noop evidence and every bound under the caller's constraints.
     // Function applications and interface-method slot applications share it.
+    // `useRange` is the call that requests the application; an unsatisfied bound is reported
+    // there when the request comes from a call, else at the template.
     and validateGenericArguments
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (useRange: TextRange option)
         availableConstraints
         (template: FunctionHeader)
         arguments
@@ -3759,7 +3910,7 @@ module internal DeclarationCompletion =
                                         state.DefaultNoopEvidence
                                         constraint')
                             else
-                                (hasNominalConformance state)
+                                (hasNominalConformance state bindInitializer)
                                     availableConstraints
                                     subject
                                     constraint'.InterfaceId
@@ -3796,6 +3947,7 @@ module internal DeclarationCompletion =
                         FunctionApplications.constraintProblem
                             state.Tree
                             template
+                            useRange
                             state.InterfaceCompletions
                             constraint'.InterfaceId
                             defaultNoopMissing
@@ -3809,7 +3961,18 @@ module internal DeclarationCompletion =
         (template: FunctionHeader)
         arguments
         =
-        match (validateGenericArguments state bindInitializer) availableConstraints template arguments with
+        (requestFunctionApplicationAt state bindInitializer) None availableConstraints template arguments
+
+    // The application a call at `useRange` requests (None: a declaration-level request).
+    and requestFunctionApplicationAt
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (useRange: TextRange option)
+        availableConstraints
+        (template: FunctionHeader)
+        arguments
+        =
+        match (validateGenericArguments state bindInitializer) useRange availableConstraints template arguments with
         | Error problem -> Error problem
         | Ok _ ->
             match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
@@ -4856,7 +5019,11 @@ module internal DeclarationCompletion =
                 if supplied.IsEmpty then
                     Ok(method'.FunctionId, template)
                 else
-                    (validateGenericArguments state bindInitializer) header.Constraints template supplied
+                    (validateGenericArguments state bindInitializer)
+                        (Some name.Range)
+                        header.Constraints
+                        template
+                        supplied
                     |> Result.bind (fun _ ->
                         (requestInterfaceFunctionApplication state bindInitializer) (Some name.Range) method' supplied
                         |> Result.map (fun functionId ->
@@ -4922,7 +5089,9 @@ module internal DeclarationCompletion =
 
         let concreteMatches =
             match selectedInterface with
-            | Some interfaceId when (hasNominalConformance state) header.Constraints subjectType interfaceId [] ->
+            | Some interfaceId when
+                (hasNominalConformance state bindInitializer) header.Constraints subjectType interfaceId []
+                ->
                 matchMethod (InterfaceBinding.definitions state.InterfaceCompletions).[interfaceId] []
                 |> Option.toList
             | Some _ -> []
@@ -4935,7 +5104,7 @@ module internal DeclarationCompletion =
                 |> List.choose (fun (interfaceId, interface') ->
                     if
                         interface'.Parameters.IsEmpty
-                        && (hasNominalConformance state) header.Constraints subjectType interfaceId []
+                        && (hasNominalConformance state bindInitializer) header.Constraints subjectType interfaceId []
                     then
                         matchMethod interface' []
                     else
@@ -5010,7 +5179,12 @@ module internal DeclarationCompletion =
                         interfaceId
                         conformance.Parameters
                     |> Option.filter (fun substitution ->
-                        conformancePrerequisitesSatisfied state constraints substitution conformance.Constraints)
+                        conformancePrerequisitesSatisfied
+                            state
+                            bindInitializer
+                            constraints
+                            substitution
+                            conformance.Constraints)
                     |> Option.map (fun substitution -> conformance.ConformanceId, (conformance, substitution)))
                 |> Map.ofSeq)
             |> Option.defaultValue Map.empty
@@ -5219,6 +5393,8 @@ module internal DeclarationCompletion =
         (findOwnedFunctionCandidates state bindInitializer) hasReceiver actualOwner name.Text
         |> Result.map (List.filter (fun candidate -> candidate.ConformanceId.IsNone))
         |> Result.bind (fun available ->
+            // A method a conformance supplies exists for this owner only when the conformance
+            // matches it: every prerequisite, including a structural bound, holds.
             let candidates =
                 MemberBinding.ownedCandidates
                     state.Builtins
@@ -5227,6 +5403,16 @@ module internal DeclarationCompletion =
                     actualOwner
                     name.Text
                     available
+                |> List.filter (fun (candidate: FunctionHeader, inferred) ->
+                    candidate.ConformanceId.IsNone
+                    || not (
+                        candidate.GenericParameters
+                        |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
+                    )
+                    || (conformancePrerequisitesSatisfied state bindInitializer)
+                        constraints
+                        inferred
+                        candidate.Constraints)
 
             match candidates with
             | [] -> Ok None
@@ -5620,7 +5806,8 @@ module internal DeclarationCompletion =
         let requestInterfaceFunctionApplication =
             requestInterfaceFunctionApplication state bindInitializer
 
-        let conformancePrerequisitesSatisfied = conformancePrerequisitesSatisfied state
+        let conformancePrerequisitesSatisfied =
+            conformancePrerequisitesSatisfied state bindInitializer
 
         let calls = statements |> List.collect BoundFlow.statementInterfaceCalls
 
@@ -6141,7 +6328,7 @@ module internal DeclarationCompletion =
         let substituteType = substituteType state
         let expandInterfaceConstraints = expandInterfaceConstraints state
         let inferOwnerArguments = inferOwnerArguments state
-        let hasNominalConformance = hasNominalConformance state
+        let hasNominalConformance = hasNominalConformance state bindInitializer
 
         let requestFunctionApplicationWithConstraints =
             requestFunctionApplicationWithConstraints state bindInitializer

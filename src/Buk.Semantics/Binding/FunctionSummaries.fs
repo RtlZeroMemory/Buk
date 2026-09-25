@@ -1248,11 +1248,17 @@ module internal FunctionSummaries =
 
         exitCeilings
 
-    let private dispositionCopy builtins definitionsById fixedArrays typeId =
+    // `available` is the constraint scope: a type parameter it bounds by Copy is Copy.
+    let private dispositionCopyUnder builtins definitionsById fixedArrays available typeId =
         OwnershipObligations.isDispositionCopy
-            (TypeDefinitions.dispositionCopyBuiltin builtins)
+            (fun typeId ->
+                TypeDefinitions.dispositionCopyBuiltin builtins typeId
+                || GenericBounds.provesCopy available typeId)
             (TypeDefinitions.dispositionCopyShape definitionsById fixedArrays)
             typeId
+
+    let private dispositionCopy builtins definitionsById fixedArrays typeId =
+        dispositionCopyUnder builtins definitionsById fixedArrays [] typeId
 
     // Publication consumes solved Take facts. Declaration-dependent target matching
     // remains upstream; these maps never initiate a new conformance demand.
@@ -1461,8 +1467,9 @@ module internal FunctionSummaries =
                         interfaceId
                         conformance.Parameters
                     |> Option.filter (fun bindings ->
-                        DeclarationCompletion.conformancePrerequisitesSatisfied
+                        DeclarationCompletion.conformancePrerequisitesSatisfiedWith
                             declarationState
+                            (dispositionCopyUnder declarationState.Builtins definitionsById fixedArrays)
                             []
                             bindings
                             conformance.Constraints

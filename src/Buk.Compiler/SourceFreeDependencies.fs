@@ -167,10 +167,13 @@ module internal SourceFreeDependencies =
         let definitions = generics |> List.collect _.Definitions |> List.distinct
         let domains = applications |> List.choose _.GenerativeDomain
 
+        // Builtin type keys and the structural predicate keys are compiler-owned: no projected
+        // declaration may claim one.
         let builtinKeys =
-            BuiltinTypeIdentity.all
-            |> List.choose (fun (identity, _) ->
-                BuiltinTypeIdentity.stableKey identity |> StableKey.create |> Result.toOption)
+            (BuiltinTypeIdentity.all
+             |> List.map (fst >> BuiltinTypeIdentity.stableKey))
+            @ (BuiltinPredicateIdentity.all |> List.map (fst >> BuiltinPredicateIdentity.stableKey))
+            |> List.choose (StableKey.create >> Result.toOption)
 
         let descriptors =
             relations

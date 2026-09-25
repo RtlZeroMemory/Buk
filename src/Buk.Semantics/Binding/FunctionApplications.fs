@@ -324,16 +324,33 @@ module internal FunctionApplications =
             template.Syntax.Range
             "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
 
-    let constraintProblem tree (template: FunctionHeader) interfaces interfaceId defaultNoopMissing =
+    // `useRange` is the call that requested the application; a declaration-level request
+    // reports at the template.
+    let constraintProblem
+        tree
+        (template: FunctionHeader)
+        (useRange: TextRange option)
+        interfaces
+        interfaceId
+        defaultNoopMissing
+        =
         if defaultNoopMissing then
             missingDefaultNoopProblem tree template
         else
             let constraint' =
-                InterfaceBinding.tryName interfaces interfaceId
-                |> Option.map (fun name -> $"interface constraint '{name}'")
-                |> Option.defaultValue "an interface constraint"
+                match BuiltinPredicateIdentity.tryInterface interfaceId with
+                | Some predicate ->
+                    $"the structural bound '{BuiltinPredicateIdentity.name predicate}' of '{template.Name}'"
+                | None ->
+                    InterfaceBinding.tryName interfaces interfaceId
+                    |> Option.map (fun name -> $"interface constraint '{name}'")
+                    |> Option.defaultValue "an interface constraint"
 
-            diagnostic "SEM095" tree template.Syntax.Range $"type argument does not satisfy {constraint'}"
+            diagnostic
+                "SEM095"
+                tree
+                (useRange |> Option.defaultValue template.Syntax.Range)
+                $"type argument does not satisfy {constraint'}"
 
     // Nominal evidence is computed before the allocator demand in the driver.
     // Explicit lexical evidence is scanned only when both prior routes fail.

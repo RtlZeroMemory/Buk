@@ -695,11 +695,10 @@ module internal ProjectionSourceIndex =
                     |> Result.map (fun key -> value.InterfaceId, key))
             |> collect
             |> Result.bind (fun values ->
-                stable (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
-                |> Result.map (fun allocator ->
-                    values
-                    |> Map.ofList
-                    |> Map.add BuiltinProtocolIdentity.allocatorInterfaceId allocator))
+                BuiltinBoundIdentity.all
+                |> List.map (fun (interfaceId, key) -> stable key |> Result.map (fun key -> interfaceId, key))
+                |> collect
+                |> Result.map (fun builtins -> values @ builtins |> Map.ofList))
 
         seedResults
         |> collect

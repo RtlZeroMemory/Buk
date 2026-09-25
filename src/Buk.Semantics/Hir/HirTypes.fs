@@ -58,6 +58,7 @@ type internal HirNormalizedTypeFacts =
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
       AllocatorConstrainedTypes: Set<TypeId>
+      CopyBoundTypes: Set<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
       InvalidFixedArrays: bool
@@ -1272,17 +1273,21 @@ module internal HirTypes =
                 @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
 
 
-    let dispositionCopyCoreWithFacts
+    // `copyBound` holds the type parameters a `requires T: Copy` bound proves Copy (decision GC4);
+    // every other type parameter has no shape and is not Copy.
+    let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBound: Set<TypeId>
         )
         root
         =
         (OwnershipObligations.isDispositionCopy
             (fun typeId ->
-                IntegerConversion.isPrimitiveScalar builtins typeId
+                copyBound.Contains typeId
+                || IntegerConversion.isPrimitiveScalar builtins typeId
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
@@ -1311,6 +1316,16 @@ module internal HirTypes =
                          | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
                          | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))))
             root
+
+    let dispositionCopyCoreWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        root
+        =
+        dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, Set.empty) root
 
 
     let dispositionCopyWithFacts
@@ -2842,6 +2857,16 @@ module internal HirTypes =
                     None)
             |> Set.ofList
 
+        let copyBoundTypes =
+            (program.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+            + (program.Conformances
+               |> List.collect _.Constraints
+               |> List.filter (fun constraint' ->
+                   BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
+                   && constraint'.Arguments.IsEmpty)
+               |> List.map _.Subject
+               |> Set.ofList)
+
         let fields =
             programTypes
             |> List.collect (fun definition ->
@@ -3229,6 +3254,7 @@ module internal HirTypes =
           TypeDefinitions = typeDefinitions
           BoundaryApplicationTemplates = boundaryApplicationTemplates
           AllocatorConstrainedTypes = allocatorConstrainedTypes
+          CopyBoundTypes = copyBoundTypes
           Fields = fields
           Cases = cases
           InvalidFixedArrays = invalidFixedArrays

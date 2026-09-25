@@ -1120,8 +1120,8 @@ module ImportedTypeCatalog =
         let resolveInterface key =
             match Map.tryFind key localDeclarations with
             | Some(RehydratedInterface id) -> id
-            | _ when StableKey.value key = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator ->
-                BuiltinProtocolIdentity.allocatorInterfaceId
+            | _ when (BuiltinBoundIdentity.tryInterface (StableKey.value key)).IsSome ->
+                (BuiltinBoundIdentity.tryInterface (StableKey.value key)).Value
             | _ -> invalidOp "verified associated selection has no interface identity"
 
         let interfaceKeys =

@@ -146,17 +146,16 @@ module ImportedDeclarations =
                 match contract.Shape, Map.tryFind contract.DeclarationKey catalog.LocalDeclarations with
                 | InterfaceDeclaration interface', Some(RehydratedInterface interfaceId) ->
                     let constraintFor (constraint': ConstraintContract) : SemanticConstraint option =
-                        let allocatorConstraint =
-                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
-                                BuiltinTypeIdentity.Allocator
+                        let builtinBound =
+                            BuiltinBoundIdentity.tryInterface (StableKey.value constraint'.InterfaceKey)
 
-                        match allocatorConstraint, Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations with
-                        | true, _ ->
+                        match builtinBound, Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations with
+                        | Some builtinId, _ ->
                             Some
                                 { Subject = resolveType constraint'.SubjectTypeKey
-                                  InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                  InterfaceId = builtinId
                                   Arguments = [] }
-                        | false, Some(RehydratedInterface requiredId) ->
+                        | None, Some(RehydratedInterface requiredId) ->
                             Some
                                 { Subject = resolveType constraint'.SubjectTypeKey
                                   InterfaceId = requiredId
@@ -672,26 +671,25 @@ module ImportedDeclarations =
                     let constraints: SemanticConstraint list option =
                         definition.Constraints
                         |> List.map (fun constraint' ->
-                            let allocatorConstraint =
-                                BuiltinTypeIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
-                                    BuiltinTypeIdentity.Allocator
+                            let builtinBound =
+                                BuiltinBoundIdentity.tryInterface (StableKey.value constraint'.InterfaceKey)
 
                             match
                                 resolveDefinitionType definition constraint'.SubjectTypeKey,
-                                allocatorConstraint,
+                                builtinBound,
                                 Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations,
                                 constraint'.ArgumentTypeKeys
                                 |> List.map (resolveDefinitionType definition)
                                 |> resolveAll
                             with
-                            | Some subject, true, _, Some [] ->
+                            | Some subject, Some builtinId, _, Some [] ->
                                 Some(
                                     { Subject = subject
-                                      InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                      InterfaceId = builtinId
                                       Arguments = [] }
                                     : SemanticConstraint
                                 )
-                            | Some subject, false, Some(RehydratedInterface interfaceId), Some arguments ->
+                            | Some subject, None, Some(RehydratedInterface interfaceId), Some arguments ->
                                 Some(
                                     { Subject = subject
                                       InterfaceId = interfaceId

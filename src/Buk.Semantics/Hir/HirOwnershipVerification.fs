@@ -175,15 +175,12 @@ module internal HirOwnershipVerification =
         sequence Set.empty statements |> Result.map ignore
 
 
-    let isCopyWithFacts (context: HirBodyVerificationContext) visiting typeId =
+    let isCopyWithFacts (context: HirBodyVerificationContext) (_visiting: Set<TypeId>) typeId =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
-
-        (dispositionCopy) visiting typeId
+        HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes) typeId
 
 
     let retireOwnedLocalWithFacts
@@ -1825,7 +1822,6 @@ module internal HirOwnershipVerification =
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
-        let genericParameterTypes = context.GenericParameterTypes
         let importedFunctionsById = context.ImportedFunctionsById
         let program = context.Program
         let tupleTypesById = context.TupleTypesById
@@ -1835,21 +1831,17 @@ module internal HirOwnershipVerification =
         let isCopy = isCopyWithFacts (context)
         let verifyingBody = Some body
 
+        // A borrowed parameter whose type is not proven Copy (a type parameter only by a
+        // `requires T: Copy` bound) never gives its value away (decision GC4).
         let borrowedNonCopyParameters =
             body.Parameters
-            |> List.filter (fun parameter ->
-                parameter.Mode = Look
-                && not (isCopy Set.empty parameter.Type)
-                && not (genericParameterTypes.Contains parameter.Type))
+            |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy Set.empty parameter.Type))
             |> List.map _.LocalId
             |> Set.ofList
 
         let changeNonCopyParameters =
             body.Parameters
-            |> List.filter (fun parameter ->
-                parameter.Mode = Change
-                && not (isCopy Set.empty parameter.Type)
-                && not (genericParameterTypes.Contains parameter.Type))
+            |> List.filter (fun parameter -> parameter.Mode = Change && not (isCopy Set.empty parameter.Type))
             |> List.map _.LocalId
             |> Set.ofList
 
