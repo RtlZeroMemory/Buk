@@ -150,6 +150,12 @@ amendment 2. It adds no grammar.
   consumer gets identical authority. This is implementation, not only a
   documentation change (OD2b).
 - Bounds follow fixed-array indexing, qualified by the static-extent rule.
+- Changing `GetMutChecked`, `SplitAtMut` and sub-span receivers to Look changes
+  the relation contracts that earlier items rely on (SPLIT-RELATION-001, item 7,
+  lands first; SEQUENCED-LEND-001 and CALLABLE-BORROW-CONTRACT-001 use
+  `change self` span shapes). Those shapes stay legal; this item migrates
+  first-party `lib/`, `dogfood/` and `tests/` uses and the earlier items'
+  contract tests to the reconciled receivers in the same candidate (SB7).
 
 ## Acceptance
 
@@ -160,6 +166,9 @@ amendment 2. It adds no grammar.
 | `span[index] = value` where `span` is a `let` binding of a directly held token | exits 42 (no `var`/`change` needed) |
 | Replacing or consuming the caller's token inside a callee that received it by Look (`slot = other;`, passing it as `take`) | rejected |
 | Write through a token reached via a Look parameter's field (`holder.Slot.Set(v)` with `holder` Look), directly, through an alias, a generic `T` instantiated with the holder, a callable, and a library consumed through `.bki` | rejected on every route |
+| Forwarding a shared-downgraded token: `holder.Slot` (or `holder.Span`) of a Look `holder` passed by Look to a helper that calls `Set` or writes `span[i]` | rejected at the helper call; the downgrade is not upgraded by forwarding |
+| A library function taking a Look `MutView[u8]` (calls `Set`) and a Look `MutableSpan[u8]` (writes `span[i]`), called by a source-free consumer | exits 42; the projected contract carries the lend exactly (native execution) |
+| A mutable-subview or descriptor operation that replaces or consumes the token (reassigning a `MutableSpan` binding to a subspan of itself, passing it as `take`) through a Look-held token | rejected: Look lends referent authority only; descriptor replacement keeps Change, consumption keeps Take |
 | Two spellings of one backing (two bindings of one span, or two overlapping subviews) used for a write and a read in one region | SEM202 (conflict by backing, not by name) |
 | Both halves of `SplitAtMut` (and elements from `GetDisjointMut`) written in the same region | admitted; exits 42 |
 | A view returned from a method called through a Look-lent token, used after later statements, and across `await` in a suspending function | the loan stays live; a conflicting write while it is live is SEM202 |
