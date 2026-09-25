@@ -3,9 +3,9 @@ module Main;
 import Std.Kernel.{From, Result};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, Output};
 import Bsum.Aggregate.{FieldMode};
-import Bsum.Cli.{FirstArgument, IsFileArgument, Parse, UsageProblem};
-import Bsum.Input.{SummarizeFile};
-import Bsum.Output.{FileRow, ReportInputFailure, ReportUsageProblem, WriteTable, WriteUsage};
+import Bsum.Cli.{FirstArgument, IsInputArgument, IsStandardInput, Parse, UsageProblem};
+import Bsum.Input.{SummarizeFile, SummarizeStandardInput};
+import Bsum.Output.{FileRow, ReportInputFailure, ReportStandardInputFailure, ReportUsageProblem, RowName, WriteTable, WriteUsage};
 
 // Exit status: 0 every input was summarized, 1 an input could not be read,
 // 2 the command line was invalid or bsum itself failed (console write or
@@ -29,33 +29,67 @@ conform BsumError to From[AllocError]
 
 func Ignore() {}
 
+// One table row per input, in argument order. `-` reads standard input from
+// its current position, so a second `-` after a drained pipe counts nothing;
+// with no input arguments standard input is the only input.
 func Summarize(arguments: Args, mode: FieldMode, in storage: Allocator): i32 fails BsumError
 {
     var rows = List[FileRow].Create(arguments.Count());
     var failed = false;
+    var inputs: usize = 0;
     var index = FirstArgument;
     while index < arguments.Count()
     {
-        if IsFileArgument(arguments, index)
+        if IsInputArgument(arguments, index)
         {
-            let path = match arguments.GetPath(index)
+            inputs += 1;
+            let argument = match arguments.Get(index)
             {
                 .None => panic,
                 .Some(value) => value,
             };
-            let outcome = attempt SummarizeFile(path, mode);
-            if outcome is .Ok(counts) { rows.AddReserved(FileRow { Argument: index, Counts: counts }); }
-            if outcome is .Err(error)
+            if IsStandardInput(argument)
             {
-                ReportInputFailure(arguments, index, error);
-                failed = true;
+                if not SummarizeStandardInputRow(change rows, .Argument(index), mode) { failed = true; }
+            }
+            else
+            {
+                let path = match arguments.GetPath(index)
+                {
+                    .None => panic,
+                    .Some(value) => value,
+                };
+                let outcome = attempt SummarizeFile(path, mode);
+                if outcome is .Ok(counts) { rows.AddReserved(FileRow { Name: .Argument(index), Counts: counts }); }
+                if outcome is .Err(error)
+                {
+                    ReportInputFailure(arguments, index, error);
+                    failed = true;
+                }
             }
         }
         index += 1;
     }
+    if inputs == 0
+    {
+        if not SummarizeStandardInputRow(change rows, .StandardInput, mode) { failed = true; }
+    }
     WriteTable(rows.AsSpan(), arguments, mode);
     if failed { return InputFailureExit; }
     return SuccessExit;
+}
+
+// False when standard input could not be read; the failure is reported.
+func SummarizeStandardInputRow(change rows: List[FileRow], name: RowName, mode: FieldMode): bool fails ConsoleError
+{
+    let outcome = attempt SummarizeStandardInput(mode);
+    if outcome is .Ok(counts) { rows.AddReserved(FileRow { Name: name, Counts: counts }); }
+    if outcome is .Err(error)
+    {
+        ReportStandardInputFailure(error);
+        return false;
+    }
+    return true;
 }
 
 func Help(): i32 fails ConsoleError

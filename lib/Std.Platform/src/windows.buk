@@ -3,7 +3,7 @@ module Std.Platform;
 import Std.IO.{Reader, Writer};
 import Std.Kernel.{From, Iterator, Option, TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
-import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
+import Std.Sys.Console.{ReadStandardInput, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
 import Std.Sys.Files.{CloseFile, CloseFind, FindDataIsDirectory, FindDataIsReparsePoint, FindFirstFile, FindNextFile, FlushFile, NativeFileHandle, NativeFindData, NativeFindHandle, OpenFileAppend, OpenFileRead, OpenFileWrite, ReadFileChunk, WriteFileChunk};
 import Std.Sys.Process.{CloseProcess, CurrentProcessId, NativeProcessHandle, SpawnProcess, WaitProcess};
@@ -27,6 +27,8 @@ const EscapedQuoteBackslashMultiplier: usize = 2;
 const EscapedQuoteBackslashExtra: usize = 1;
 const CStringTerminator: u8 = 0;
 const NoNativeError: i32 = 0;
+// Win32 ERROR_INVALID_HANDLE: the process has no usable standard-input handle.
+const UnavailableInputError: i32 = 6;
 const SuccessfulProcessExitCode: i32 = 0;
 const DirectoryNameCapacity: usize = 260;
 const DotNameLength: usize = 1;
@@ -499,6 +501,10 @@ conform CStringError to From[AllocError]
 
 export union ConsoleError { WriteFailed }
 
+// Unavailable: the process has no readable standard input. Native carries any
+// other failure's target code.
+export union InputError { Unavailable, Native(i32) }
+
 export union FileError { Native(i32), Allocation(AllocError), UnsupportedReparsePoint }
 export union FileFinishError { Flush(i32), Close(i32), FlushAndClose(i32, i32) }
 
@@ -915,6 +921,21 @@ export enum Output
     }
 }
 
+// The process's standard input: a stateless selector over the borrowed input
+// handle. Reads return raw bytes; zero on a nonempty buffer is end of input.
+export enum Input
+{
+    Standard,
+
+    export func Read(change self, change buffer: MutableSpan[u8]): usize fails InputError
+    {
+        let read = ReadStandardInput(change buffer);
+        if read.Error == UnavailableInputError { fail InputError.Unavailable; }
+        if read.Error != NoNativeError { fail InputError.Native(read.Error); }
+        return read.Count;
+    }
+}
+
 export enum ErrorOutput
 {
     Standard,
@@ -935,6 +956,7 @@ export enum ErrorOutput
 }
 
 conform File to Reader { type Error = FileError; }
+conform Input to Reader { type Error = InputError; }
 conform FileWriter to Writer { type Error = FileError; }
 
 // The native byte route completes the offered span or fails without a count.

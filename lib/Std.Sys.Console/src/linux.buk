@@ -7,9 +7,12 @@ const EmptyByteCount: usize = 0;
 const InitialByteOffset: usize = 0;
 const NoNativeProgress: isize = 0;
 const InterruptedSystemCall: i32 = 4;
+const NoNativeError: i32 = 0;
+const StandardInputDescriptor: i32 = 0;
 const StandardErrorDescriptor: i32 = 2;
 const StandardOutputDescriptor: i32 = 1;
 
+export extern unsafe func read(descriptor: i32, bytes: MutPtr[u8], count: C.Size): C.SSize [noalloc, no_panic, no_trap];
 export extern unsafe func write(descriptor: i32, bytes: Ptr[u8], count: C.Size): C.SSize [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
@@ -56,4 +59,34 @@ export func WriteStandardOutput(text: StringView): bool
 export func WriteStandardOutputBytes(bytes: Span[u8]): bool
 {
     return WriteDescriptor(StandardOutputDescriptor, bytes);
+}
+
+// One native read of standard input. Count names the initialized prefix of the
+// buffer; zero with no error on a nonempty buffer is end of input. Error is the
+// target's native code, or zero.
+export struct StandardInputRead
+{
+    Count: usize;
+    Error: i32;
+}
+
+export func ReadStandardInput(change buffer: MutableSpan[u8]): StandardInputRead
+{
+    if buffer.Count() == EmptyByteCount { return StandardInputRead { Count: EmptyByteCount, Error: NoNativeError }; }
+    unsafe "the mutable span is exclusively borrowed for each synchronous POSIX read of descriptor 0, and errno is read before another native call"
+    {
+        loop
+        {
+            let count = isize.From(read(StandardInputDescriptor, buffer.AsPointer(), C.Size.From(buffer.Count())));
+            if count >= NoNativeProgress
+            {
+                let progress = usize.Truncate(count);
+                // A native count beyond the offered range would expose uninitialized bytes.
+                if progress > buffer.Count() { panic; }
+                return StandardInputRead { Count: progress, Error: NoNativeError };
+            }
+            let error = __errno_location().Read();
+            if error != InterruptedSystemCall { return StandardInputRead { Count: EmptyByteCount, Error: error }; }
+        }
+    }
 }

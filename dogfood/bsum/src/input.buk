@@ -1,24 +1,37 @@
 module Bsum.Input;
 
-import Std.Platform.{File, FileError, PathView};
+import Std.IO.{Reader};
+import Std.Platform.{File, FileError, Input, InputError, PathView};
 import Bsum.Aggregate.{Complete, Feed, FieldMode, StartScan, Summary};
 
 const ReadBufferBytes: usize = 4096;
 const ClearedByte: u8 = 0;
-const EndOfFile: usize = 0;
+const EndOfInput: usize = 0;
 
-// Streams one file through the scanner; memory stays bounded by the buffer
-// whatever the file size.
-internal func SummarizeFile(path: PathView, mode: FieldMode): Summary fails FileError
+// Streams one input through the scanner; memory stays bounded by the buffer
+// whatever the input size.
+func SummarizeReader[R](change input: R, mode: FieldMode): Summary fails R.Error requires R: Reader
 {
-    use file = File.OpenRead(path);
     var bytes: [u8; ReadBufferBytes] = [ClearedByte; ReadBufferBytes];
     var buffer = bytes.AsMutableSpan();
     var scanner = StartScan(mode);
     loop
     {
-        let count = file.Read(change buffer);
-        if count == EndOfFile { return Complete(change scanner); }
+        let count = input.Read(change buffer);
+        if count == EndOfInput { return Complete(change scanner); }
         Feed(change scanner, buffer.AsSpan().Prefix(count));
     }
+}
+
+internal func SummarizeFile(path: PathView, mode: FieldMode): Summary fails FileError
+{
+    use file = File.OpenRead(path);
+    return SummarizeReader(change file, mode);
+}
+
+// Reads standard input from its current position to its end.
+internal func SummarizeStandardInput(mode: FieldMode): Summary fails InputError
+{
+    var input = Input.Standard;
+    return SummarizeReader(change input, mode);
 }

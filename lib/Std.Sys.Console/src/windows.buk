@@ -22,11 +22,19 @@ const NoWideProgress: u32 = 0;
 // Win32 STD_ERROR_HANDLE and STD_OUTPUT_HANDLE are unsigned DWORD selectors.
 const StandardErrorHandle: u32 = 4294967284;
 const StandardOutputHandle: u32 = 4294967285;
+const StandardInputHandle: u32 = 4294967286;
+const MaximumFileReadBytes: usize = 4294967295;
+const NoNativeError: i32 = 0;
+// Win32 ERROR_BROKEN_PIPE: the writing end of an anonymous pipe has closed,
+// which is the pipe's end of input rather than a failure.
+const BrokenPipeError: i32 = 109;
 
 @callconv(.WinApi) export extern unsafe func GetStdHandle(kind: u32): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetConsoleMode(handle: NullableMutPtr[C.Void], mode: Out[u32]): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func MultiByteToWideChar(codePage: u32, options: u32, bytes: Ptr[u8], byteCount: i32, text: MutPtr[u16], textCount: i32): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WriteConsoleW(handle: NullableMutPtr[C.Void], text: Ptr[u16], count: u32, written: Out[u32], reserved: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReadFile(handle: NullableMutPtr[C.Void], bytes: MutPtr[u8], count: u32, read: Out[u32], overlapped: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetLastError(): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WriteFile(handle: NullableMutPtr[C.Void], bytes: Ptr[u8], count: u32, written: Out[u32], overlapped: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
 
 func WriteFileHandle(handle: NullableMutPtr[C.Void], bytes: Span[u8]): bool
@@ -140,5 +148,35 @@ export func WriteStandardOutputBytes(bytes: Span[u8]): bool
     unsafe "GetStdHandle returns the borrowed process standard-output handle"
     {
         return WriteFileHandle(GetStdHandle(StandardOutputHandle), bytes);
+    }
+}
+
+// One native read of standard input. Count names the initialized prefix of the
+// buffer; zero with no error on a nonempty buffer is end of input. Error is the
+// target's native code, or zero.
+export struct StandardInputRead
+{
+    Count: usize;
+    Error: i32;
+}
+
+export func ReadStandardInput(change buffer: MutableSpan[u8]): StandardInputRead
+{
+    if buffer.Count() == EmptyByteCount { return StandardInputRead { Count: EmptyByteCount, Error: NoNativeError }; }
+    unsafe "the mutable span is exclusively borrowed for one synchronous read of the borrowed standard-input handle, and the error is captured before another native call"
+    {
+        var amount = buffer.Count();
+        if amount > MaximumFileReadBytes { amount = MaximumFileReadBytes; }
+        let count = Out[u32].Create();
+        if ReadFile(GetStdHandle(StandardInputHandle), buffer.AsPointer(), u32.Truncate(amount), count, NullableMutPtr[C.Void].Null()) == NativeFailure
+        {
+            let error = i32.Truncate(GetLastError());
+            if error == BrokenPipeError { return StandardInputRead { Count: EmptyByteCount, Error: NoNativeError }; }
+            return StandardInputRead { Count: EmptyByteCount, Error: error };
+        }
+        let read = usize.From(count.Take());
+        // A native count beyond the offered range would expose uninitialized bytes.
+        if read > amount { panic; }
+        return StandardInputRead { Count: read, Error: NoNativeError };
     }
 }

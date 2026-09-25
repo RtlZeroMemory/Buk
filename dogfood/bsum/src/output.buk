@@ -1,7 +1,7 @@
 module Bsum.Output;
 
 import Std.Kernel.{DisplayFormat, TextWriter, TryFrom, WriteRune};
-import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, OsStringView, Output};
+import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, InputError, OsStringView, Output};
 import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
 import Bsum.Cli.{UsageProblem};
 
@@ -9,10 +9,18 @@ const DecimalRadix: usize = 10;
 const FirstPrintable: u16 = 32;
 const AsciiDelete: u16 = 127;
 
-// One summarized input: the argument that named it and its counts.
+// What a row's file column shows: the argument that named the input, or `-`
+// for standard input read because no input was named.
+internal union RowName
+{
+    Argument(usize),
+    StandardInput,
+}
+
+// One summarized input: its name and its counts.
 internal struct FileRow
 {
-    Argument: usize;
+    Name: RowName;
     Counts: Summary;
 }
 
@@ -164,6 +172,15 @@ func WriteArgumentName[W](change writer: W, arguments: Args, index: usize) fails
     };
 }
 
+func WriteRowName(change output: Output, arguments: Args, name: RowName) fails ConsoleError
+{
+    match name
+    {
+        .Argument(index) => WriteArgumentName(change output, arguments, index),
+        .StandardInput => output.Write("-"),
+    };
+}
+
 internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) fails ConsoleError
 {
     if rows.Count() == 0 { return; }
@@ -193,7 +210,7 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
     for row in rows
     {
         WriteCounts(change output, row.Counts, widths, mode);
-        WriteArgumentName(change output, arguments, row.Argument);
+        WriteRowName(change output, arguments, row.Name);
         output.Write("\n");
     }
     if rows.Count() > 1
@@ -205,7 +222,7 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
 
 internal func WriteUsage[W](change writer: W) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "usage: bsum [--csv | --tsv | --lines] <file>...\n");
+    W.Write(change writer, "usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n");
 }
 
 func ReportArgument(change error: ErrorOutput, message: StringView, arguments: Args, index: usize) fails ConsoleError
@@ -222,8 +239,6 @@ internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails C
     error.Write("bsum: ");
     match problem
     {
-        .NoInput => error.Write("no input files"),
-        .StandardInput => error.Write("reading standard input is not supported yet"),
         .UnknownOption(index) => ReportArgument(change error, "unknown option", arguments, index),
         .ConflictingModes(index) => ReportArgument(change error, "conflicting mode", arguments, index),
     };
@@ -252,4 +267,16 @@ func WriteNativeCode(change error: ErrorOutput, code: i32) fails ConsoleError
 {
     error.Write("native error ");
     code.Display(change error);
+}
+
+internal func ReportStandardInputFailure(failure: InputError) fails ConsoleError
+{
+    var error = ErrorOutput.Standard;
+    error.Write("bsum: cannot read standard input: ");
+    match failure
+    {
+        .Native(code) => WriteNativeCode(change error, code),
+        .Unavailable => error.Write("standard input is unavailable"),
+    };
+    error.Write("\n");
 }
