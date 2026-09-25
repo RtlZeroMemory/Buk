@@ -8,13 +8,47 @@ file records review disposition, not a second algorithm specification.
 
 ## Verdict
 
-Accept the architecture **with the corrections now in the canonical design**.
+Recommended: accept the architecture **with the corrections now in the canonical design**.
 Do not accept the provisional repair sketches verbatim. The original ten
 findings were real; several proposed resolutions introduced counter-wrap or
 reference-lifetime gaps. Those protocols have been replaced rather than patched
 with wider counters. Design acceptance and executed runtime qualification remain
 separate. A0 models/litmus/mutation and exact-platform native tests are mandatory
 implementation gates in [the plan](async-threading-machinery-proposal-plan.md).
+
+## Publication review stopped at the owner's request
+
+The owner stopped the three publication reviews and will have Claude re-review.
+No reviewer clearance or publication receipt is claimed. The committed candidate
+before this handoff note was `028c438`, tree
+`64f5532457f914cdefb755d3b67d368f303d7866`. It has not landed on origin/main.
+
+The following observations arrived before interruption and are saved for Claude
+to resolve against the actual candidate. They are not a completed review report:
+
+1. **Signal's current cohort pointer.** Machinery section 10 explicitly clears
+   a broadcaster cursor when the last waiter releases a cohort, but does not
+   explicitly clear `signal.current` when that cohort is still ungranted.
+   Required clarification: under the signal gate, last-waiter removal clears
+   current if it names that cohort, clears any cursor, then returns pool storage
+   outside the gate. Regression: cancel the sole pending waiter, reuse its
+   cohort slot for another signal, then Set/register on the original signal.
+2. **Direct Begin during association.** Section 12 says a contender parks while
+   a registration is Associating. A Direct split-phase Begin must instead return
+   its admitted Operation without suspending. Define an embedded
+   QueuedAtAssociation request state/link with retained registration, local
+   pre-submit cancellation and association-completion servicing of both direction
+   cores. Only a paved wait or subsequent await may park. Check first concurrent
+   read/write admission and association failure ownership.
+3. **Stale language example.** The opening Operation example in
+   `language/async-execution.md` still uses a borrowed buffer and a usize-only
+   completion, contradicting the new owned-buffer start/result contract. Replace
+   it with consistent accepted source or a generic non-IO Result example, keeping
+   explicit try separate from await.
+
+Claude should check these repairs with the rest of the new protocol, public
+declarations and roadmap. Do not call the interrupted reviews clear or present
+the earlier small SC models as qualification of the final design.
 
 ## Findings and final disposition
 
