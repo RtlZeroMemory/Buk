@@ -120,38 +120,21 @@ module internal ProjectionDeclarations =
             |> Map.ofList
 
         let isCopy =
+            // No type parameter is proven Copy here, exactly as in HIR's twin
+            // (HirAuthority): the two opaque-access contracts must agree.
             OwnershipObligations.isDispositionCopy
+                CopyBounds.concrete
                 (fun typeId ->
                     source.BuiltinTypes
                     |> List.exists (fun (candidate, name) ->
-                        candidate = typeId
-                        && (match BuiltinTypeIdentity.tryParseStableKey name with
-                            | Some(BuiltinTypeIdentity.I8 | BuiltinTypeIdentity.I16 | BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.ISize | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.U64 | BuiltinTypeIdentity.USize | BuiltinTypeIdentity.Bool | BuiltinTypeIdentity.Rune | BuiltinTypeIdentity.Unit | BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.AllocError | BuiltinTypeIdentity.CVoid | BuiltinTypeIdentity.CChar | BuiltinTypeIdentity.CSChar | BuiltinTypeIdentity.CUChar | BuiltinTypeIdentity.CShort | BuiltinTypeIdentity.CUShort | BuiltinTypeIdentity.CInt | BuiltinTypeIdentity.CUInt | BuiltinTypeIdentity.CLong | BuiltinTypeIdentity.CULong | BuiltinTypeIdentity.CLongLong | BuiltinTypeIdentity.CULongLong | BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize | BuiltinTypeIdentity.CFloat | BuiltinTypeIdentity.CDouble | BuiltinTypeIdentity.CWChar | BuiltinTypeIdentity.CBool) ->
-                                true
-                            | _ -> false)))
+                        candidate = typeId && OwnershipObligations.isCopyScalarKey name))
                 (fun typeId ->
                     match Map.tryFind typeId definitions with
-                    | Some { Kind = BoxType _ }
-                    | Some { Kind = ListType _ }
-                    | Some { Kind = OwnedArrayType _ }
-                    | Some { Kind = ErasedInterfaceType _ }
-                    | Some { Kind = MutViewType _ }
-                    | Some { Kind = MutableSpanType _ } -> Some DispositionStorageOwner
-                    | Some definition ->
-                        Some(
-                            DispositionAggregate(
-                                definition.MoveOnlyRoot,
-                                definition.MustDropRoot,
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.map _.Type
-                            )
-                        )
+                    | Some definition -> Some(OwnershipObligations.semanticCopyShape definition)
                     | None ->
                         Map.tryFind typeId source.FixedArrays
                         |> Option.map (fun array ->
-                            match array.Length with
-                            | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                            | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                            OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
 
         let rec patternHasBinding pattern =
             match pattern with

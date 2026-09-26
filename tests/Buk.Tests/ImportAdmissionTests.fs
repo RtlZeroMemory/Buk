@@ -242,11 +242,16 @@ type ImportAdmissionTests() =
             Assert.NotEmpty roots
 
             let staged =
-                ProjectionTypeIndex.projectedDispositionCopy declarations applications arrays
+                ProjectionTypeIndex.projectedDispositionCopyUnder declarations applications arrays CopyBounds.concrete
 
             for root in roots @ List.rev roots do
                 Assert.Equal(
-                    ProjectionTypeIndex.projectedDispositionCopy declarations applications arrays root,
+                    ProjectionTypeIndex.projectedDispositionCopyUnder
+                        declarations
+                        applications
+                        arrays
+                        CopyBounds.concrete
+                        root,
                     staged root
                 ))
 

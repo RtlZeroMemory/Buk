@@ -1686,7 +1686,10 @@ module internal MirContracts =
         let body = types.Body
         let effectiveFunctions = types.EffectiveFunctions
         let validTypes = types.ValidTypes
-        let isMustDrop _ typeId = requiresCleanup boundaryTypes typeId
+
+        let isMustDrop typeId =
+            requiresCleanup types.Builtins boundaryTypes typeId
+
         let importedCleanup = importedCleanup types.Builtins types.Imports
 
         let cleanupRoleFunctions =
@@ -1700,7 +1703,7 @@ module internal MirContracts =
                 cleanupRoleFunctions
                 |> List.filter (fun function' ->
                     function'.IsCleanup
-                    && (function'.OwnerTypeId |> Option.exists (isMustDrop Set.empty) |> not))
+                    && (function'.OwnerTypeId |> Option.exists (isMustDrop) |> not))
             else
                 []
 
@@ -1720,7 +1723,7 @@ module internal MirContracts =
                     && (imported.OwnerTypeId
                         |> Option.forall (fun owner ->
                             not (validTypes.Contains owner)
-                            || not (isMustDrop Set.empty owner)
+                            || not (isMustDrop owner)
                             || not (importedCleanup owner imported.FunctionId)))))
             || (body.ImportedFunctions
                 |> List.filter _.IsCleanup
@@ -1745,7 +1748,9 @@ module internal MirContracts =
         let constructors = types.Constructors
         let effectiveFunctions = types.EffectiveFunctions
         let validTypes = types.ValidTypes
-        let isMustDrop _ typeId = requiresCleanup boundaryTypes typeId
+
+        let isMustDrop typeId =
+            requiresCleanup types.Builtins boundaryTypes typeId
 
         let invalidOpaqueMetadata =
             let ordinarySignatures =
@@ -1777,7 +1782,7 @@ module internal MirContracts =
                         Some $"missing implementer #{TypeId.value opaque.ImplementerTypeId}"
                     elif opaque.ImplementerTypeId = opaque.TypeId then
                         Some "implementer is the opaque type"
-                    elif isMustDrop Set.empty opaque.ImplementerTypeId then
+                    elif isMustDrop opaque.ImplementerTypeId then
                         Some "MustDrop implementer"
                     elif
                         Map.tryFind opaque.ImplementerTypeId typeDefinitions
@@ -2214,7 +2219,7 @@ module internal MirContracts =
         let substituteType = substituteWithCatalog checkWork dispatch.Substitution
         let directTakeDisposition = directTakeDisposition types
 
-        let dispositionCopy _ typeId =
+        let dispositionCopy typeId =
             summaryDispositionCopy builtins typeDefinitions fixedArrays typeId
 
         let validBoundaryPath = validBoundaryPath boundaryTypes
@@ -2795,7 +2800,7 @@ module internal MirContracts =
                                         List.zip method'.ParameterModes method'.ParameterTypes
                                         |> List.indexed
                                         |> List.choose (fun (index, (mode, typeId)) ->
-                                            if mode = Take && not (dispositionCopy Set.empty typeId) then
+                                            if mode = Take && not (dispositionCopy typeId) then
                                                 Some index
                                             else
                                                 None)

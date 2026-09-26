@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168
+// BORROW-OWNERS-006: a span prefix is bounds checked and may panic; @cleanup
+// rejects it at the source (it used to reach MIR054).
+module Main;
+@must_drop struct Handle
+{
+    Items: [i32; 4];
+    @cleanup
+    func Close(take self) { let s = self.Items.AsSpan()[..2]; }
+}
+export func Main(): i32 { use h = Handle { Items: [42; 4] }; return h.Items[0]; }

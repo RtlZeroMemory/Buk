@@ -193,7 +193,7 @@ module HirVerification =
             )
 
         let importedFunctionsById = callsFacts.ImportedFunctionsById
-        let cleanupBodySafeCache = callsFacts.CleanupBodySafeCache
+        let infallibleBodyCache = callsFacts.InfallibleBodyCache
         let bodyExitSafeCache = callsFacts.BodyExitSafeCache
         let bodyNonBlockingCache = callsFacts.BodyNonBlockingCache
         let effectBodySafeCache = callsFacts.EffectBodySafeCache
@@ -316,7 +316,7 @@ module HirVerification =
               CallableTypesById = callableTypesById
               CallableTypesByShape = callableTypesByShape
               Cases = cases
-              CleanupBodySafeCache = cleanupBodySafeCache
+              InfallibleBodyCache = infallibleBodyCache
               ConcurrencyPrimitiveRows = concurrencyPrimitiveRows
               Constructors = constructors
               CrossingState = crossingState
@@ -434,7 +434,9 @@ module HirVerification =
                 userTypes
             )
 
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+
         let validBlocking = HirCallContracts.validBlocking
 
         let validBoundaryDescriptor =
@@ -608,9 +610,7 @@ module HirVerification =
                 $"HIR051 function#{FunctionId.value body.FunctionId} at {body.Origin.Start} exceeds declared effect ceiling (pure={body.Pure}, noalloc={body.NoAlloc}, nonblocking={body.NonBlocking}, statements={body.Statements})"
         elif
             (allBodies
-             |> List.exists (fun body ->
-                 body.IsCleanup
-                 && (body.OwnerTypeId |> Option.exists (isMustDrop Set.empty) |> not)))
+             |> List.exists (fun body -> body.IsCleanup && (body.OwnerTypeId |> Option.exists isMustDrop |> not)))
             || (allBodies
                 |> List.filter _.IsCleanup
                 |> List.choose _.OwnerTypeId

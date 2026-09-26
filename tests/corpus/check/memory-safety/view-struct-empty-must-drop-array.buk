@@ -1,0 +1,13 @@
+// corpus: check
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a zero-length fixed array holds no element, so it carries
+// no obligation whatever its element type: a view struct may hold `[Handle; 0]`.
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+view struct V { Items: [Handle; 0]; }
+export func Main(): i32 { return 42; }

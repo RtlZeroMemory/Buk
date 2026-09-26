@@ -684,49 +684,49 @@ module internal ProjectionTypeIndex =
         (byKey: Map<StableKey, DeclarationContract>)
         (applicationsByKey: Map<StableKey, TypeApplicationContract>)
         (fixedArraysByKey: Map<StableKey, FixedArrayContract>)
-        (copyBound: Set<StableKey>)
+        (copyBound: CopyBounds<StableKey>)
         root
         =
         let resolvedTypeShape = resolvedTypeShapeLookup byKey applicationsByKey
 
-        let isBuiltin typeKey =
-            match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey) with
-            | Some(BuiltinTypeIdentity.I8 | BuiltinTypeIdentity.I16 | BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.ISize | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.U64 | BuiltinTypeIdentity.USize | BuiltinTypeIdentity.Bool | BuiltinTypeIdentity.Rune | BuiltinTypeIdentity.Unit | BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.AllocError | BuiltinTypeIdentity.CVoid | BuiltinTypeIdentity.CChar | BuiltinTypeIdentity.CSChar | BuiltinTypeIdentity.CUChar | BuiltinTypeIdentity.CShort | BuiltinTypeIdentity.CUShort | BuiltinTypeIdentity.CInt | BuiltinTypeIdentity.CUInt | BuiltinTypeIdentity.CLong | BuiltinTypeIdentity.CULong | BuiltinTypeIdentity.CLongLong | BuiltinTypeIdentity.CULongLong | BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize | BuiltinTypeIdentity.CFloat | BuiltinTypeIdentity.CDouble | BuiltinTypeIdentity.CWChar | BuiltinTypeIdentity.CBool) ->
-                true
-            | _ -> false
-
-        let aggregate (shape: TypeDeclarationContract) =
+        // The projection catalog's adapter onto the ownership catalog (BA4): a declared
+        // shape is its representation and stored members, as in the binder, HIR and MIR.
+        let declaredShape (shape: TypeDeclarationContract) =
             let representation =
                 match shape.Kind with
-                | OpaqueContract typeKey -> [ typeKey ]
-                | OpaqueInlineContract -> []
-                | _ -> []
+                | OpaqueContract typeKey -> OpaqueRepresentation typeKey
+                | _ -> DeclaredRepresentation
 
-            DispositionAggregate(
-                shape.MoveOnlyRoot,
-                shape.MustDropRoot,
+            OwnershipObligations.copyShape
+                shape.MoveOnlyRoot
+                shape.MustDropRoot
+                ((shape.Fields |> List.map _.TypeKey)
+                 @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey)))
                 representation
-                @ (shape.Fields |> List.map _.TypeKey)
-                @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
-            )
 
+        // A builtin application's shape comes from its template's identity; its first
+        // type argument is its payload (the SmallList capacity is not a member).
         let shape typeKey =
             match Map.tryFind typeKey applicationsByKey, Map.tryFind typeKey fixedArraysByKey with
             | Some application, _ ->
                 match BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) with
-                | Some(Box | List | OwnedArray) -> Some DispositionStorageOwner
-                | Some SmallList ->
-                    application.ArgumentKeys
-                    |> List.tryHead
-                    |> Option.map (fun payload -> DispositionAggregate(false, false, [ payload ]))
-                | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+                | Some identity ->
+                    BuiltinRepresentation(identity, List.truncate 1 application.ArgumentKeys)
+                    |> OwnershipObligations.copyShape false false []
+                    |> Some
+                | None -> resolvedTypeShape typeKey |> Option.map declaredShape
             | _,
               Some { Length = KnownExtentContract length
-                     ElementTypeKey = element } -> Some(DispositionFixedArray(length, element))
+                     ElementTypeKey = element } ->
+                Some(OwnershipObligations.fixedArrayCopyShape (KnownExtent length) element)
             | _, Some _ -> None
-            | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+            | _ -> resolvedTypeShape typeKey |> Option.map declaredShape
 
-        OwnershipObligations.isDispositionCopy (fun key -> isBuiltin key || copyBound.Contains key) shape root
+        OwnershipObligations.isDispositionCopy
+            copyBound
+            (StableKey.value >> OwnershipObligations.isCopyScalarKey)
+            shape
+            root
 
     // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
     // (decision GC4); any other generic parameter has no shape and is not Copy.
@@ -737,13 +737,10 @@ module internal ProjectionTypeIndex =
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
-        (copyBound: Set<StableKey>)
+        (copyBound: CopyBounds<StableKey>)
         =
         let byKey = declarationsByKey declarations
         let applicationsByKey = applicationsByTypeKey typeApplications
         let fixedArraysByKey = fixedArraysByTypeKey fixedArrays
 
         fun root -> projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
-
-    let projectedDispositionCopy declarations typeApplications fixedArrays =
-        projectedDispositionCopyUnder declarations typeApplications fixedArrays Set.empty

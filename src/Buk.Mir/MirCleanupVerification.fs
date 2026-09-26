@@ -19,7 +19,7 @@ type internal MirRetirementFacts =
       FixedArrays: Map<TypeId, MirFixedArray>
       ExactCleanupOwners: Set<TypeId>
       // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
-      CopyBound: Set<TypeId> }
+      CopyBound: CopyBounds<TypeId> }
 
 module internal MirCleanupVerification =
     open MirFacts
@@ -44,7 +44,7 @@ module internal MirCleanupVerification =
             |> Map.ofList
 
         let isCopy typeId =
-            isDispositionCopyType builtins typeDefinitions fixedArrays typeId
+            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete typeId
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -284,8 +284,8 @@ module internal MirCleanupVerification =
         let fixedArrays =
             body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-        let copyType _ typeId =
-            isDispositionCopyType builtins typeDefinitions fixedArrays typeId
+        let copyType typeId =
+            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete typeId
 
         let disarm stack cleanupId mode retires (passed: MirValue) =
             match mode, retires, passed.Kind with
@@ -314,7 +314,7 @@ module internal MirCleanupVerification =
                             selected.Type = passed.Type
                             && (definition.Fields
                                 |> List.filter (fun candidate -> candidate.FieldId <> field)
-                                |> List.forall (fun candidate -> copyType Set.empty candidate.Type))))
+                                |> List.forall (fun candidate -> copyType candidate.Type))))
 
                 match stack |> List.tryFind (fun (id, _) -> id = cleanupId) with
                 | Some(_, MirStaticCleanup(expectedOwner, expectedType, _))
@@ -753,9 +753,12 @@ module internal MirCleanupVerification =
             | MirCall _
             | MirInterfaceCall _
             | MirStructuredCallbackScope _ -> true
-            | MirBinary(_,
-                        (MirAdd | MirSubtract | MirMultiply | MirDivide | MirRemainder | MirShiftLeft | MirShiftRight | MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirListAddReserved | MirFixedArrayIndex | MirRangeIterStepBy),
-                        _) -> true
+            // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
+            | kind when
+                MirOperation.valueEffect kind
+                |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
+                ->
+                true
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
@@ -833,7 +836,7 @@ module internal MirCleanupVerification =
               |> List.choose (fun function' -> if function'.IsCleanup then function'.OwnerTypeId else None) ]
         |> Set.ofList
 
-    let retirementCopy (context: MirRetirementFacts) _ typeId =
+    let retirementCopy (context: MirRetirementFacts) typeId =
         isDispositionCopyTypeUnder context.Builtins context.Definitions context.FixedArrays context.CopyBound typeId
 
     // Generic Option[I.Item] / adapter structs keep template FieldIds while the
@@ -883,9 +886,7 @@ module internal MirCleanupVerification =
     let caseHasOnlyCopyFields (context: MirRetirementFacts) receiverType caseId =
         Map.tryFind receiverType context.Definitions
         |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
-        |> Option.exists (fun case ->
-            case.Fields
-            |> List.forall (fun field -> retirementCopy context Set.empty field.Type))
+        |> Option.exists (fun case -> case.Fields |> List.forall (fun field -> retirementCopy context field.Type))
 
     let rec exactRetirementCover
         (context: MirRetirementFacts)
@@ -915,7 +916,7 @@ module internal MirCleanupVerification =
 
                            match tails with
                            | [ [] ] -> true
-                           | [] -> retirementCopy context Set.empty field.Type
+                           | [] -> retirementCopy context field.Type
                            | _ when tails |> List.exists List.isEmpty -> false
                            | _ -> exactRetirementCover context function' false field.Type tails)
 
@@ -1058,7 +1059,7 @@ module internal MirCleanupVerification =
                             function'
 
                     let validBorrowedPatternProjection (value: MirValue) =
-                        not (retirementCopy Set.empty value.Type)
+                        not (retirementCopy value.Type)
                         && (match value.Kind with
                             | MirField _
                             | MirCasePayload _ ->
@@ -1165,7 +1166,7 @@ module internal MirCleanupVerification =
                         | MirPass(_, Take, true, _, _) -> false
                         | MirLoadLocal _
                         | MirField _
-                        | MirCasePayload _ -> not (retirementCopy Set.empty value.Type)
+                        | MirCasePayload _ -> not (retirementCopy value.Type)
                         | MirOpaquePack(_, nested)
                         | MirErasedPack(_, _, nested) -> hasRawOwnerConstituent nested
                         | MirProduct(_, fields) -> fields |> List.map snd |> any

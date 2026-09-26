@@ -770,7 +770,7 @@ type MirVerifierTests() =
                           Definitions = definitions
                           FixedArrays = arrays
                           ExactCleanupOwners = Set.empty
-                          CopyBound = Set.empty }
+                          CopyBound = CopyBounds.concrete }
 
                     for template in body.FunctionTemplates do
                         let parameter = template.Function.Parameters |> List.exactlyOne

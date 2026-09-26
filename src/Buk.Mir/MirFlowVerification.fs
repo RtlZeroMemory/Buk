@@ -31,7 +31,7 @@ type internal MirOwnershipFacts =
       GenericParameters: Set<TypeId>
       LocalTypes: Map<LocalId, TypeId>
       BorrowedLocals: Set<LocalId>
-      CopyBound: Set<TypeId> }
+      CopyBound: CopyBounds<TypeId> }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
@@ -367,7 +367,7 @@ module internal MirFlowVerification =
             state.Incoming.Add(target, (assigned, available, facts))
             state.Queue.Enqueue target
 
-    let private isCopy (context: MirOwnershipFacts) _ typeId =
+    let private isCopy (context: MirOwnershipFacts) typeId =
         MirFacts.isDispositionCopyTypeUnder
             context.Builtins
             context.Definitions
@@ -406,7 +406,7 @@ module internal MirFlowVerification =
         let loans =
             facts
             |> List.choose (fun (loan, mode, typeId, place) ->
-                if mode = Look && not (isCopy context Set.empty typeId) then
+                if mode = Look && not (isCopy context typeId) then
                     Some
                         { Loan = loan
                           Origin = OriginId.create (LoanId.value loan)
@@ -432,7 +432,7 @@ module internal MirFlowVerification =
         let accesses =
             facts
             |> List.choose (fun (_, mode, typeId, place) ->
-                if mode = Take && not (isCopy context Set.empty typeId) then
+                if mode = Take && not (isCopy context typeId) then
                     Some
                         { Point = point
                           Place = place
@@ -480,7 +480,7 @@ module internal MirFlowVerification =
     let retireOwnedLocal (context: MirOwnershipFacts) available local =
         let typeId = context.LocalTypes[local]
 
-        if context.BorrowedLocals.Contains local && not (isCopy context Set.empty typeId) then
+        if context.BorrowedLocals.Contains local && not (isCopy context typeId) then
             Error "MIR032 borrowed non-Copy parameter cannot transfer ownership"
         else
             Ok(Set.remove local available)
@@ -505,7 +505,7 @@ module internal MirFlowVerification =
 
                                 match mode, retires, passed.Kind, retiringOwner with
                                 | Take, true, _, Some local -> retireOwnedLocal context available local
-                                | Take, false, MirLoadLocal _, _ when not (isCopy context Set.empty passed.Type) ->
+                                | Take, false, MirLoadLocal _, _ when not (isCopy context passed.Type) ->
                                     Error "MIR032 implicit Take requires Copy"
                                 | Take, _, MirField _, _ -> Error "MIR032 field Take requires place analysis"
                                 | Take, true, _, _ -> Error "MIR032 retiring Take requires a local"
@@ -650,7 +650,7 @@ module internal MirFlowVerification =
                 | _ -> discharge
 
             match discharge.Kind with
-            | MirUnsignedConstant 0UL when not (MirFacts.requiresCleanup boundaryTypes payloadType) -> true
+            | MirUnsignedConstant 0UL when not (MirFacts.requiresCleanup builtins boundaryTypes payloadType) -> true
             | _ ->
                 validDischargeAddress
                     builtins
@@ -670,11 +670,11 @@ module internal MirFlowVerification =
 
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
-        let dispositionCopy _ typeId =
+        let dispositionCopy typeId =
             MirFacts.summaryDispositionCopy builtins typeDefinitions fixedArrays typeId
 
-        let isMustDrop _ typeId =
-            MirFacts.requiresCleanup boundaryTypes typeId
+        let isMustDrop typeId =
+            MirFacts.requiresCleanup builtins boundaryTypes typeId
 
         // Backed owners reclaim their payload through the storage-owner path.
         // A payload may still require Discharge, but that does not require a
@@ -689,9 +689,9 @@ module internal MirFlowVerification =
                 | _ -> false)
 
         let requiresRegisteredCleanup typeId =
-            isMustDrop Set.empty typeId && not (isStorageOwner typeId)
+            isMustDrop typeId && not (isStorageOwner typeId)
 
-        let ownsStorage _ typeId = storageReachableTypes.Contains typeId
+        let ownsStorage typeId = storageReachableTypes.Contains typeId
 
         // The MIR reading of the binder's retire rule (canImplicitlyRetire): an old
         // value may be overwritten in place when it is Copy, or carries no MustDrop
@@ -699,9 +699,9 @@ module internal MirFlowVerification =
         // whose release is not a storage reclaim. Storage owners are reclaimed at the
         // store (the adjacent MirStorageReclaim checked below).
         let rec retirable visiting typeId =
-            if dispositionCopy Set.empty typeId then
+            if dispositionCopy typeId then
                 true
-            elif Set.contains typeId visiting || isMustDrop Set.empty typeId then
+            elif Set.contains typeId visiting || isMustDrop typeId then
                 false
             else
                 let visiting = Set.add typeId visiting
@@ -864,7 +864,7 @@ module internal MirFlowVerification =
             let any values = values |> List.exists containsLoad
 
             match value.Kind with
-            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists (isMustDrop Set.empty)
+            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists (isMustDrop)
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirSumCase(_, _, values) -> any values
@@ -1375,7 +1375,7 @@ module internal MirFlowVerification =
                     (expectedPhase = Primitive || expectedPhase = CodegenReady)
                     && not (borrowedStorageParameters.Contains local)
                     && not (resolvedByCopyOnlyCase facts local)
-                    && (Map.tryFind local locals |> Option.exists (isMustDrop Set.empty))
+                    && (Map.tryFind local locals |> Option.exists (isMustDrop))
 
                 let mergeIncoming = mergeIncoming locals typeDefinitions flowState
 
@@ -1467,6 +1467,7 @@ module internal MirFlowVerification =
                             typeDefinitions
                             typeApplications
                             fixedArrays
+                            context.Retirement.CopyBound
                             crossingState
                             fields
                             cases
@@ -1592,7 +1593,7 @@ module internal MirFlowVerification =
                     | MirFixedArrayRepeat(value, _) -> usesLocal local value
                     | _ -> false
 
-                let isCopy _ typeId =
+                let isCopy typeId =
                     isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
 
                 let isBox typeId =
@@ -1712,7 +1713,7 @@ module internal MirFlowVerification =
                                 |> List.mapi (fun position capture ->
                                     match capture.Kind with
                                     | MirPass(index, mode, false, None, _) when
-                                        index = position && (mode <> Take || isCopy Set.empty capture.Type)
+                                        index = position && (mode <> Take || isCopy capture.Type)
                                         ->
                                         Ok()
                                     | _ -> Error "MIR037 invalid OwnedArray.Create capture")
@@ -1763,8 +1764,7 @@ module internal MirFlowVerification =
                             Error "MIR032 invalid OwnedArray.Create ownership"
                     | _ -> invalidOp "unreachable storage owner"
 
-                let requiresDisposition typeId =
-                    ownsStorage Set.empty typeId || isMustDrop Set.empty typeId
+                let requiresDisposition typeId = ownsStorage typeId || isMustDrop typeId
 
                 let incomingInvokeOwners =
                     invokeValues
@@ -2034,7 +2034,7 @@ module internal MirFlowVerification =
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
-                            | MirSnapshotLocal(local, value) when retirementCopy Set.empty value.Type ->
+                            | MirSnapshotLocal(local, value) when retirementCopy value.Type ->
                                 if
                                     mutableLocals.Contains local
                                     || assigned.Contains local
@@ -2292,7 +2292,7 @@ module internal MirFlowVerification =
                                     || value.Type = builtins.Allocator
                                     || (not emptyUpdate && not (retirable Set.empty value.Type))
                                     || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
-                                        && ownsStorage Set.empty value.Type
+                                        && ownsStorage value.Type
                                         && (block.Instructions |> List.tryItem (instructionIndex - 1)
                                             <> Some(
                                                 MirStorageReclaim
@@ -2381,7 +2381,7 @@ module internal MirFlowVerification =
                                 && Map.tryFind local locals = Some typeId
                                 && assigned.Contains local
                                 && available.Contains local
-                                && isMustDrop Set.empty typeId
+                                && isMustDrop typeId
                                 && ((Map.tryFind target functionsById
                                      |> Option.exists (fun cleanup ->
                                          cleanup.IsCleanup
@@ -2400,7 +2400,7 @@ module internal MirFlowVerification =
                                 && Map.tryFind local locals = Some typeId
                                 && assigned.Contains local
                                 && available.Contains local
-                                && isMustDrop Set.empty typeId
+                                && isMustDrop typeId
                                 && validIntrinsicCleanup typeId operation
                                 ->
                                 ()
@@ -2438,7 +2438,7 @@ module internal MirFlowVerification =
                                                   Type = typeId } when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && Map.tryFind local locals = Some typeId
-                                && ownsStorage Set.empty typeId
+                                && ownsStorage typeId
                                 && assigned.Contains local
                                 && available.Contains local
                                 ->
@@ -2449,8 +2449,8 @@ module internal MirFlowVerification =
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && not place.FieldPath.IsEmpty
                                 && validRollbackPlace assigned place
-                                && ownsStorage Set.empty place.Type
-                                && not (isMustDrop Set.empty place.Type)
+                                && ownsStorage place.Type
+                                && not (isMustDrop place.Type)
                                 && available.Contains place.Root
                                 && (block.Instructions
                                     |> List.tryItem (instructionIndex + 1)
@@ -2468,12 +2468,12 @@ module internal MirFlowVerification =
                                 && pendingLiveLocals.Length = (pendingLiveLocals |> List.distinct |> List.length)
                                 && (cancellation.Reclaims
                                     |> List.forall (fun place ->
-                                        validRollbackPlace assigned place && ownsStorage Set.empty place.Type))
+                                        validRollbackPlace assigned place && ownsStorage place.Type))
                                 && (invokeCancellation
                                     |> Option.forall (fun plan ->
                                         plan.Reclaims
                                         |> List.forall (fun place ->
-                                            validRollbackPlace assigned place && ownsStorage Set.empty place.Type)))
+                                            validRollbackPlace assigned place && ownsStorage place.Type)))
                                 ->
                                 ()
                             | MirRegisterCleanup(_, MirStaticCleanup _) ->
@@ -2524,7 +2524,7 @@ module internal MirFlowVerification =
                             && (function'.Parameters
                                 |> List.exists (fun parameter ->
                                     parameter.Mode = Change
-                                    && not (isCopy Set.empty parameter.Type)
+                                    && not (isCopy parameter.Type)
                                     && not (
                                         expectedPhase = SemanticGeneric
                                         && genericParameterTypes.Contains parameter.Type
@@ -2553,10 +2553,10 @@ module internal MirFlowVerification =
                             && ((function'.Parameters
                                  |> List.exists (fun parameter ->
                                      parameter.Mode = Take
-                                     && (isMustDrop Set.empty parameter.Type
+                                     && (isMustDrop parameter.Type
                                          || (failureEdge
                                              && function'.FailureType.IsSome
-                                             && not (dispositionCopy Set.empty parameter.Type)))
+                                             && not (dispositionCopy parameter.Type)))
                                      && not (resolvedByCopyOnlyCase facts parameter.LocalId)
                                      && available.Contains parameter.LocalId))
                                 || hasLocalOwner)
@@ -2622,7 +2622,7 @@ module internal MirFlowVerification =
                                 |> List.choose (fun local ->
                                     Map.tryFind local locals
                                     |> Option.bind (fun typeId ->
-                                        if isMustDrop Set.empty typeId then
+                                        if isMustDrop typeId then
                                             let name =
                                                 Map.tryFind typeId typeDefinitions
                                                 |> Option.map _.Name

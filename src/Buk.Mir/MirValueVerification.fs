@@ -75,6 +75,7 @@ module internal MirValueVerification =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
+        (copyBound: CopyBounds<TypeId>)
         (crossingState: MirCrossingFacts)
         (fields: Map<FieldId, TypeId * TypeId>)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
@@ -125,7 +126,7 @@ module internal MirValueVerification =
         let intrinsicCleanupSafe = MirFacts.validIntrinsicCleanup typeDefinitions
         let drainSafe = MirFacts.drainFunctionSafe typeFacts callFacts Set.empty
         let callableTargetSafe = MirCallContracts.callableTargetSafe typeFacts callFacts
-        let mustDrop = MirFacts.requiresCleanup boundaryTypes
+        let mustDrop = MirFacts.requiresCleanup builtins boundaryTypes
         let ownsStorage typeId = storageReachableTypes.Contains typeId
 
         let opaqueAccess =
@@ -327,8 +328,9 @@ module internal MirValueVerification =
         let sendable typeId =
             crossingFacts typeId |> Set.contains SendRequired
 
-        let isCopy _ typeId =
-            isDispositionCopyType builtins typeDefinitions fixedArrays typeId
+        // The body's proven Copy bound (GC4): a Copy-bounded element is read by copy.
+        let isCopy typeId =
+            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays copyBound typeId
 
         let rec isAllocatorImplementation visiting typeId =
             if typeId = builtins.Allocator then
@@ -604,7 +606,7 @@ module internal MirValueVerification =
                                     && fieldType = capture.Type
                                     && passed.Type = capture.Type
                                     && (callableInvocationSatisfies contract.Invocation mode
-                                        || (mode = Take && not retires && isCopy Set.empty capture.Type))
+                                        || (mode = Take && not retires && isCopy capture.Type))
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
@@ -948,13 +950,12 @@ module internal MirValueVerification =
                 | MirUnary(MirViewRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
-                    | Some { Kind = MirMutView payload } when value.Type = payload && isCopy Set.empty payload ->
-                        verify operand
+                    | Some { Kind = MirMutView payload } when value.Type = payload && isCopy payload -> verify operand
                     | _ -> Error "MIR070 invalid Copy read through View"
                 | MirUnary(MirPointerRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirRawPointer((ReadPointer | MutablePointer), payload) } when
-                        value.Type = payload && isCopy Set.empty payload
+                        value.Type = payload && isCopy payload
                         ->
                         verify operand
                     | _ -> Error "MIR079 invalid raw pointer read"
@@ -1329,7 +1330,7 @@ module internal MirValueVerification =
                                     index = position
                                     && capture.Type = nested.Type
                                     && (mode <> Change || mutablePlace nested)
-                                    && (mode <> Take || isCopy Set.empty capture.Type)
+                                    && (mode <> Take || isCopy capture.Type)
                                     ->
                                     verify nested
                                 | _ -> Error "MIR073 invalid SmallList.Drain capture")
@@ -1447,7 +1448,7 @@ module internal MirValueVerification =
                             then
                                 receiverKind = Some(MirMutView arrayType)
                                 || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                            elif isCopy Set.empty array.ElementTypeId then
+                            elif isCopy array.ElementTypeId then
                                 value.Type = array.ElementTypeId
                             else
                                 Map.tryFind value.Type typeDefinitions
@@ -1505,7 +1506,7 @@ module internal MirValueVerification =
                                     parameterIndex = index
                                     && passed.Type = capture.Type
                                     && sendable capture.Type
-                                    && (retires || (cleanup.IsNone && isCopy Set.empty capture.Type))
+                                    && (retires || (cleanup.IsNone && isCopy capture.Type))
                                     ->
                                     verify passed
                                 | _ -> Error "MIR078 invalid Thread.Spawn capture")
@@ -2234,11 +2235,7 @@ module internal MirValueVerification =
                     | _ -> Error "MIR074 invalid fixed-array literal"
                 | MirFixedArrayRepeat(item, length) ->
                     match Map.tryFind value.Type fixedArrays with
-                    | Some array when
-                        array.Length = length
-                        && item.Type = array.ElementTypeId
-                        && isCopy Set.empty item.Type
-                        ->
+                    | Some array when array.Length = length && item.Type = array.ElementTypeId && isCopy item.Type ->
                         verify item
                     | _ -> Error "MIR075 invalid fixed-array repeat literal"
                 | MirField(receiver, field) ->
@@ -2297,13 +2294,13 @@ module internal MirValueVerification =
                                 | _ -> false
 
                             let expectedTypes =
-                                [ if isCopy Set.empty field.Type || heldToken then
+                                [ if isCopy field.Type || heldToken then
                                       field.Type
 
                                   match receiverDefinition with
                                   | Some { Kind = MirView _ } -> yield! projectedType MirView |> Option.toList
                                   | Some { Kind = MirMutView _ } -> yield! projectedType MirMutView |> Option.toList
-                                  | _ when not (isCopy Set.empty field.Type) -> field.Type
+                                  | _ when not (isCopy field.Type) -> field.Type
                                   | _ -> () ]
 
                             let directBorrow =

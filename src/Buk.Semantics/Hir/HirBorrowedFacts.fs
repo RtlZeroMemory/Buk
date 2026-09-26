@@ -20,13 +20,13 @@ module HirBorrowedFacts =
         (body: HirBody)
         =
         let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
             | Some(HirView _)
             | Some(HirMutView _) -> true
-            | _ -> not (dispositionCopy Set.empty typeId)
+            | _ -> not (dispositionCopy typeId)
 
         let isBorrowingView typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with

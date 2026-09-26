@@ -58,7 +58,7 @@ type internal HirNormalizedTypeFacts =
       TypeDefinitions: Map<TypeId, HirTypeDefinition>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
       AllocatorConstrainedTypes: Set<TypeId>
-      CopyBoundTypes: Set<TypeId>
+      CopyBoundTypes: CopyBounds<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
       InvalidFixedArrays: bool
@@ -1109,67 +1109,53 @@ module internal HirTypes =
             | _ -> false)
 
 
+    // MustDrop (includeStorage false) and owned disposition (MustDrop or StorageReclaim,
+    // includeStorage true) over the one catalog shape; a type parameter's obligation is
+    // checked at instantiation, as in the binder.
     let requiresOwnedDispositionWithFacts
-        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
         includeStorage
         typeId
         =
         OwnershipObligations.requiresCleanup
+            UnknownHasNoCleanup
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match Map.tryFind typeId typeDefinitions with
-                | None when fixedArrays.ContainsKey typeId ->
-                    let array = fixedArrays[typeId]
-
-                    Some(
-                        (match array.Length with
-                         | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                         | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ]))
-                    )
-                | None -> None
-                | Some definition ->
-                    let representation =
-                        match definition.Kind with
-                        | HirList payload
-                        | HirOwnedArray payload
-                        | HirSmallList(payload, _, _) -> [ payload ]
-                        | HirSmallListIterator representation -> [ representation ]
-                        | HirOpaque representation when not definition.InlineOpaque -> [ representation ]
-                        | _ -> []
-
-                    Some(
-                        CleanupAggregate(
-                            definition.MustDropRoot
-                            || (includeStorage
-                                && (match definition.Kind with
-                                    | HirBox _
-                                    | HirList _
-                                    | HirOwnedArray _ -> true
-                                    | _ -> false)),
-                            representation
-                            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                               |> List.map _.Type)
-                        )
-                    ))
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array ->
+                        OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                | Some definition when includeStorage -> Some(HirTypeDefinition.ownedDispositionShape definition)
+                | Some definition -> Some(HirTypeDefinition.cleanupShape definition))
             typeId
 
 
     let isMustDropWithFacts
-        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
-        _
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
         typeId
         =
-        let requiresOwnedDisposition =
-            requiresOwnedDispositionWithFacts (fixedArrays, typeDefinitions)
-
-        requiresOwnedDisposition false typeId
+        requiresOwnedDispositionWithFacts (builtins, fixedArrays, typeDefinitions) false typeId
 
 
     let canImplicitlyRetireWithFacts
-        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
         isCopy
         typeId
         =
-        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions) Set.empty
+        let isMustDrop = isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let rec safe visited typeId =
             if Set.contains typeId visited || isMustDrop typeId then
@@ -1312,74 +1298,28 @@ module internal HirTypes =
                 @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
 
 
-    // `copyBound` holds the type parameters a `requires T: Copy` bound proves Copy (decision GC4);
-    // every other type parameter has no shape and is not Copy.
+    // `copyBound` is the body's proven Copy bound (decision GC4); every other type
+    // parameter has no shape and is not Copy. A concrete context passes CopyBounds.concrete.
     let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,
             fixedArrays: Map<TypeId, HirFixedArray>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>,
-            copyBound: Set<TypeId>
+            copyBound: CopyBounds<TypeId>
         )
         root
         =
-        (OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                copyBound.Contains typeId
-                || IntegerConversion.isPrimitiveScalar builtins typeId
-                || typeId = builtins.Bool
-                || typeId = builtins.Unit
-                || typeId = builtins.StringView
-                || typeId = builtins.AllocError
-                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+        OwnershipObligations.isDispositionCopy
+            copyBound
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = HirBox _ }
-                | Some { Kind = HirList _ }
-                | Some { Kind = HirOwnedArray _ }
-                | Some { Kind = HirErasedInterface _ } -> Some DispositionStorageOwner
-                | Some { Kind = HirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-                | Some definition ->
-                    Some(
-                        DispositionAggregate(
-                            definition.MoveOnlyRoot,
-                            definition.MustDropRoot,
-                            (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                            |> List.map _.Type
-                        )
-                    )
+                | Some definition -> Some(HirTypeDefinition.copyShape definition)
                 | None ->
                     Map.tryFind typeId fixedArrays
                     |> Option.map (fun array ->
-                        (match array.Length with
-                         | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                         | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))))
+                        OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
             root
-
-    let dispositionCopyCoreWithFacts
-        (
-            builtins: BuiltinTypes,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        root
-        =
-        dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, Set.empty) root
-
-
-    let dispositionCopyWithFacts
-        (
-            builtins: BuiltinTypes,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        _
-        typeId
-        =
-        let dispositionCopyCore =
-            dispositionCopyCoreWithFacts (builtins, fixedArrays, typeDefinitions)
-
-        dispositionCopyCore typeId
 
 
     let emptyCaseUpdateTypeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
@@ -1408,7 +1348,7 @@ module internal HirTypes =
             completeOwnerPatternWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
         let dispositionCopy =
-            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let cleanupSafe =
             not (exactCleanupOwners.Contains subjectType)
@@ -1418,7 +1358,7 @@ module internal HirTypes =
         | HirBinding _ -> true
         | HirWildcard
         | HirScalarPattern _
-        | HirBooleanPattern _ -> dispositionCopy Set.empty subjectType
+        | HirBooleanPattern _ -> dispositionCopy subjectType
         | HirProductPattern(_, fields) ->
             match Map.tryFind subjectType typeDefinitions with
             | Some definition when
@@ -1436,7 +1376,7 @@ module internal HirTypes =
                     |> List.forall (fun field ->
                         match Map.tryFind field.FieldId byField with
                         | Some nested -> completeOwnerPattern cleanupOwner false field.Type nested
-                        | None -> dispositionCopy Set.empty field.Type))
+                        | None -> dispositionCopy field.Type))
             | _ -> false
         | HirCasePattern(_, caseId, payload) ->
             match Map.tryFind subjectType typeDefinitions with
@@ -1444,7 +1384,7 @@ module internal HirTypes =
                 definition.Cases
                 |> List.tryFind (fun case -> case.CaseId = caseId)
                 |> Option.exists (fun case ->
-                    (case.Fields |> List.forall (fun field -> dispositionCopy Set.empty field.Type))
+                    (case.Fields |> List.forall (fun field -> dispositionCopy field.Type))
                     || (payload.Length = case.Fields.Length
                         && List.forall2
                             (fun (field: HirFieldDefinition) nested ->
@@ -1470,12 +1410,12 @@ module internal HirTypes =
             completeOwnerPatternWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
         let dispositionCopy =
-            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         match pattern with
-        | HirBinding _ when not (dispositionCopy Set.empty subjectType) -> true
+        | HirBinding _ when not (dispositionCopy subjectType) -> true
         | HirProductPattern _
-        | HirCasePattern _ when not (dispositionCopy Set.empty subjectType) ->
+        | HirCasePattern _ when not (dispositionCopy subjectType) ->
             completeOwnerPattern cleanupOwner true subjectType pattern
         | _ -> false
 
@@ -1496,12 +1436,12 @@ module internal HirTypes =
             consumesCompleteOwnerWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
         let dispositionCopy =
-            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
-        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions)
+        let isMustDrop = isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let requiresOwnedDisposition =
-            requiresOwnedDispositionWithFacts (fixedArrays, typeDefinitions)
+            requiresOwnedDispositionWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let validTransferExpression =
             validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
@@ -1515,7 +1455,7 @@ module internal HirTypes =
             match value.Kind with
             | HirTransfer _
             | HirPass(_, Take, true, _, _) -> true
-            | HirPass(_, Take, false, _, passed) when isMustDrop Set.empty passed.Type -> true
+            | HirPass(_, Take, false, _, passed) when isMustDrop passed.Type -> true
             | HirCall _
             | HirCallableCall _
             | HirProduct _
@@ -1563,10 +1503,12 @@ module internal HirTypes =
             | HirAttempt _
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
-            | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirFixedArrayIndex | HirRangeIterStepBy),
-                        _) -> true
-            | HirUnary(HirNegate, _) -> true
+            // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
+            | kind when
+                HirOperation.expressionEffect kind
+                |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
+                ->
+                true
             | HirTransfer(_, _, nested)
             | HirOpaquePack(_, nested)
             | HirErasedPack(_, _, nested)
@@ -1597,13 +1539,13 @@ module internal HirTypes =
                             owned.Type = expression.Type
                             && (definition.Fields
                                 |> List.filter (fun candidate -> candidate.FieldId <> field)
-                                |> List.forall (fun candidate -> dispositionCopy Set.empty candidate.Type))))
+                                |> List.forall (fun candidate -> dispositionCopy candidate.Type))))
                 | _ -> false
 
             allowTransfer
             && value.Type = expression.Type
             && (match retires, cleanup, value.Kind with
-                | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) -> true
+                | true, _, HirLocal _ when not (dispositionCopy expression.Type) -> true
                 | true, _, _ when consumesSingleFieldOwner -> true
                 | false, None, _ -> true
                 | _ -> false)
@@ -2221,63 +2163,59 @@ module internal HirTypes =
             |> List.choose (fun application ->
                 let builtin =
                     if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
-                        Some("Box", HirBox application.Arguments.Head, true)
+                        Some("Box", HirBox application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.View && application.Arguments.Length = 1 then
-                        Some("View", HirView application.Arguments.Head, false)
+                        Some("View", HirView application.Arguments.Head)
                     elif
                         application.TemplateTypeId = builtins.MutView
                         && application.Arguments.Length = 1
                     then
-                        Some("MutView", HirMutView application.Arguments.Head, true)
+                        Some("MutView", HirMutView application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.Span && application.Arguments.Length = 1 then
-                        Some("Span", HirSpan application.Arguments.Head, false)
+                        Some("Span", HirSpan application.Arguments.Head)
                     elif
                         application.TemplateTypeId = builtins.MutableSpan
                         && application.Arguments.Length = 1
                     then
-                        Some("MutableSpan", HirMutableSpan application.Arguments.Head, true)
+                        Some("MutableSpan", HirMutableSpan application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.List && application.Arguments.Length = 1 then
-                        Some("List", HirList application.Arguments.Head, true)
+                        Some("List", HirList application.Arguments.Head)
                     elif
                         application.TemplateTypeId = builtins.SmallListIterator
                         && application.Arguments.Length = 1
                     then
-                        Some("<SmallList.IntoIter>", HirSmallListIterator application.Arguments.Head, true)
+                        Some("<SmallList.IntoIter>", HirSmallListIterator application.Arguments.Head)
                     elif
                         application.TemplateTypeId = builtins.OwnedArray
                         && application.Arguments.Length = 1
                     then
-                        Some("OwnedArray", HirOwnedArray application.Arguments.Head, true)
+                        Some("OwnedArray", HirOwnedArray application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.Shared && application.Arguments.Length = 1 then
-                        Some("Shared", HirShared application.Arguments.Head, true)
+                        Some("Shared", HirShared application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.Weak && application.Arguments.Length = 1 then
-                        Some("Weak", HirWeak application.Arguments.Head, true)
+                        Some("Weak", HirWeak application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.Atomic && application.Arguments.Length = 1 then
-                        Some("Atomic", HirAtomic application.Arguments.Head, true)
+                        Some("Atomic", HirAtomic application.Arguments.Head)
                     elif application.TemplateTypeId = builtins.Ptr && application.Arguments.Length = 1 then
-                        Some("Ptr", HirRawPointer(ReadPointer, application.Arguments.Head), false)
+                        Some("Ptr", HirRawPointer(ReadPointer, application.Arguments.Head))
                     elif application.TemplateTypeId = builtins.MutPtr && application.Arguments.Length = 1 then
-                        Some("MutPtr", HirRawPointer(MutablePointer, application.Arguments.Head), false)
+                        Some("MutPtr", HirRawPointer(MutablePointer, application.Arguments.Head))
                     elif
                         application.TemplateTypeId = builtins.NullablePtr
                         && application.Arguments.Length = 1
                     then
-                        Some("NullablePtr", HirRawPointer(NullableReadPointer, application.Arguments.Head), false)
+                        Some("NullablePtr", HirRawPointer(NullableReadPointer, application.Arguments.Head))
                     elif
                         application.TemplateTypeId = builtins.NullableMutPtr
                         && application.Arguments.Length = 1
                     then
-                        Some(
-                            "NullableMutPtr",
-                            HirRawPointer(NullableMutablePointer, application.Arguments.Head),
-                            false
-                        )
+                        Some("NullableMutPtr", HirRawPointer(NullableMutablePointer, application.Arguments.Head))
                     elif application.TemplateTypeId = builtins.Out && application.Arguments.Length = 1 then
-                        Some("Out", HirRawPointer(OutValue, application.Arguments.Head), true)
+                        Some("Out", HirRawPointer(OutValue, application.Arguments.Head))
                     elif application.TemplateTypeId = builtins.OutPtr && application.Arguments.Length = 1 then
-                        Some("OutPtr", HirRawPointer(OutPointer, application.Arguments.Head), true)
+                        Some("OutPtr", HirRawPointer(OutPointer, application.Arguments.Head))
                     elif application.TemplateTypeId = builtins.Uninit && application.Arguments.Length = 1 then
-                        Some("Uninit", HirRawPointer(Uninitialized, application.Arguments.Head), true)
+                        Some("Uninit", HirRawPointer(Uninitialized, application.Arguments.Head))
                     elif
                         application.TemplateTypeId = builtins.SmallList
                         && application.Arguments.Length = 2
@@ -2285,12 +2223,22 @@ module internal HirTypes =
                         program.FixedArrays
                         |> List.tryFind (fun array -> array.TypeId = application.Arguments[1])
                         |> Option.map (fun storage ->
-                            "SmallList", HirSmallList(application.Arguments[0], storage.TypeId, storage.Length), true)
+                            "SmallList", HirSmallList(application.Arguments[0], storage.TypeId, storage.Length))
                     else
                         None
 
                 if builtin.IsSome then
-                    let name, kind, moveOnly = builtin.Value
+                    let name, kind = builtin.Value
+
+                    // The root flags come from the one builtin ownership table (BA4).
+                    let moveOnlyRoot, mustDropRoot =
+                        match HirTypeDefinition.ownershipRepresentation kind false with
+                        | BuiltinRepresentation(identity, _) ->
+                            OwnershipObligations.builtinMoveOnlyRoot identity,
+                            OwnershipObligations.builtinMustDropRoot identity
+                        | ErasedRepresentation
+                        | OpaqueRepresentation _
+                        | DeclaredRepresentation -> true, false
 
                     Some
                         { TypeId = application.TypeId
@@ -2300,12 +2248,8 @@ module internal HirTypes =
                           Sealed = false
                           InlineOpaque = false
                           ModuleOwned = false
-                          MoveOnlyRoot = moveOnly
-                          MustDropRoot =
-                            match kind with
-                            | HirShared _
-                            | HirWeak _ -> true
-                            | _ -> false
+                          MoveOnlyRoot = moveOnlyRoot
+                          MustDropRoot = mustDropRoot
                           NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
@@ -2975,7 +2919,7 @@ module internal HirTypes =
             program.Bodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
 
         let isBox = isBoxWithFacts (typeDefinitions)
-        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions)
+        let isMustDrop = isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
         let validType = validTypeWithFacts (builtins, userTypes)
 
         let invalidOpaqueMetadata =
@@ -2993,7 +2937,7 @@ module internal HirTypes =
                         || (opaque.InterfaceArguments |> List.exists (validType >> not))
                         || not (validType opaque.ImplementerTypeId)
                         || opaque.ImplementerTypeId = opaque.TypeId
-                        || isMustDrop Set.empty opaque.ImplementerTypeId
+                        || isMustDrop opaque.ImplementerTypeId
                         || isBox opaque.ImplementerTypeId
                         || body.ResultType <> opaque.TypeId
                         || not (

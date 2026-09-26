@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a Copy-bounded field is copied out of a local struct twice
+// and the struct stays whole.
+module Main;
+struct Box2[T] { A: T; }
+func Both[T](x: T): Box2[T] requires T: Copy
+{
+    let b = Box2[T] { A: x };
+    let first = b.A;
+    let second = b.A;
+    return Box2[T] { A: second };
+}
+export func Main(): i32 { let b = Both(42); return b.A; }

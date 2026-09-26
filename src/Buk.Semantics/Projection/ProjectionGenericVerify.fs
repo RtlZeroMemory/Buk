@@ -141,7 +141,7 @@ module internal ProjectionGenericVerify =
             projectedTypeIndex allDeclarations allTypeApplications allFixedArrays
 
         let dispositionCopy =
-            projectedDispositionCopy allDeclarations allTypeApplications allFixedArrays
+            projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays CopyBounds.concrete
 
         let allConformances = (conformances @ capsule.PrivateConformances)
 
@@ -1402,6 +1402,7 @@ module internal ProjectionGenericVerify =
                 |> List.filter isCopyRow
                 |> List.map _.SubjectTypeKey
                 |> Set.ofList
+                |> CopyBounds.proven
 
             let copies =
                 projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays capsuleCopyBound

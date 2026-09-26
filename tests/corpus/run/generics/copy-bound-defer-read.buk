@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a defer reads a Copy-bounded local (a Look capture of a
+// Copy value); the local is returned afterwards.
+module Main;
+func Keep[T](x: T): T requires T: Copy
+{
+    var seen = x;
+    defer { let y = seen; }
+    return seen;
+}
+export func Main(): i32 { return Keep(42); }

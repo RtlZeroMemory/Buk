@@ -16,7 +16,7 @@ type internal HirExpressionFacts =
 type internal HirBodyVerificationContext =
     { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
-      CopyBoundTypes: Set<TypeId>
+      CopyBoundTypes: CopyBounds<TypeId>
       TypeParameters: Set<TypeId>
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
@@ -37,7 +37,7 @@ type internal HirBodyVerificationContext =
       CallableTypesById: Map<TypeId, CallableContract>
       CallableTypesByShape: Map<CallableContract, TypeId>
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
-      CleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>
+      InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       CrossingState: CrossingState<TypeId>
@@ -576,7 +576,6 @@ module internal HirExpressionVerification =
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
         let cases = context.Cases
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
@@ -719,7 +718,6 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -763,8 +761,8 @@ module internal HirExpressionVerification =
         let callableExecutionSatisfies = HirCallContracts.callableExecutionSatisfies
         let capturedFailure = capturedFailureWithFacts (context)
 
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
+        let infallibleBody =
+            HirCallContracts.infallibleBodyWithFacts (
                 activeAssociatedSubstitutions,
                 applicationTemplates,
                 applications,
@@ -774,7 +772,7 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
+                context.InfallibleBodyCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -806,7 +804,6 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -2153,7 +2150,7 @@ module internal HirExpressionVerification =
                                 && types = [ payload ]
                                 && result = builtins.Unit
                                 && failure.IsNone
-                                && cleanupBodySafe Set.empty target)
+                                && HirCallContracts.cleanupActionSafe infallibleBody effectBodySafe bodyExitSafe target)
                         | HirInterfaceMethodAddress(subject, interfaceId, target, [ argument ]) ->
                             argument = payload && validDischargeTarget subject interfaceId payload target
                         | _ -> false)
@@ -3584,6 +3581,88 @@ module internal HirExpressionVerification =
         | _ -> false
 
 
+    // The cleanup-action predicate (HirCallContracts.cleanupActionSafe) over this body's facts:
+    // a defer action or `@cleanup` body is infallible, noalloc, no_panic and no_trap.
+    let cleanupActionSafeWithFacts (context: HirBodyVerificationContext) functionId =
+        let infallible =
+            HirCallContracts.infallibleBodyWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.InfallibleBodyCache,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let effectSafe =
+            HirCallContracts.effectBodySafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.EffectBodySafeCache,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let exitSafe =
+            HirCallContracts.bodyExitSafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.BodyExitSafeCache,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
+
     let rec verifyStatementsWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
         (resultType: TypeId)
@@ -3601,10 +3680,8 @@ module internal HirExpressionVerification =
         let builtins = context.Builtins
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
@@ -3613,31 +3690,6 @@ module internal HirExpressionVerification =
         let tupleTypesById = context.TupleTypesById
         let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                cleanupBodySafeCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let effectiveBody =
             HirCallContracts.effectiveBodyWithFacts (
@@ -3667,10 +3719,12 @@ module internal HirExpressionVerification =
             HirCallContracts.importedCleanupWithFacts (builtins, importedFunctionsById)
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let canImplicitlyRetire =
-            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
+            HirTypes.canImplicitlyRetireWithFacts (builtins, fixedArrays, typeDefinitions) (fun typeId ->
                 HirTypes.dispositionCopyUnderWithFacts
                     (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                     typeId)
@@ -3696,9 +3750,7 @@ module internal HirExpressionVerification =
             let any values = values |> List.exists containsLocal
 
             match expression.Kind with
-            | HirLocal local ->
-                Map.tryFind local locals
-                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId)
+            | HirLocal local -> Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId)
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
@@ -3822,7 +3874,7 @@ module internal HirExpressionVerification =
                     validOrigin origin && isBox type'
                     ->
                     Error "HIR043 Box owner requires fresh provenance"
-                | HirLocalDeclaration(_, _, value, origin) when validOrigin origin && isMustDrop Set.empty value.Type ->
+                | HirLocalDeclaration(_, _, value, origin) when validOrigin origin && isMustDrop value.Type ->
                     Error "HIR044 MustDrop owner requires use provenance"
                 | HirLocalDeclaration(local, false, ({ Kind = HirScratchAllocator(owner, _) } as value), origin) when
                     validOrigin origin && local = owner && not (Map.containsKey local locals)
@@ -3838,13 +3890,13 @@ module internal HirExpressionVerification =
                     |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
                 | HirAssignment(local, value, origin) when
                     validOrigin origin
-                    && isMustDrop Set.empty value.Type
+                    && isMustDrop value.Type
                     && retiresLocal local value
                     && (Map.tryFind local locals
                         |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                     ->
                     verifyExpression locals value |> Result.map (fun () -> locals)
-                | HirAssignment(_, value, origin) when validOrigin origin && isMustDrop Set.empty value.Type ->
+                | HirAssignment(_, value, origin) when validOrigin origin && isMustDrop value.Type ->
                     Error "HIR044 MustDrop owner cannot be assigned"
                 | HirAssignment(local, value, origin) when
                     validOrigin origin
@@ -3913,7 +3965,7 @@ module internal HirExpressionVerification =
                             | _ -> false))
                     ->
                     Error "HIR042 owned Box value cannot be discarded"
-                | HirExpressionStatement(value, origin) when validOrigin origin && isMustDrop Set.empty value.Type ->
+                | HirExpressionStatement(value, origin) when validOrigin origin && isMustDrop value.Type ->
                     Error "HIR044 MustDrop owner cannot be discarded"
                 | HirExpressionStatement(value, origin) when validOrigin origin ->
                     verifyExpression locals value |> Result.map (fun () -> locals)
@@ -3975,7 +4027,7 @@ module internal HirExpressionVerification =
                             not deferred.IsCleanup
                             && deferred.ResultType = builtins.Unit
                             && deferred.FailureType.IsNone
-                            && cleanupBodySafe Set.empty target
+                            && cleanupActionSafeWithFacts context target
                             && deferred.Parameters.Length = captures.Length
                             && List.forall2
                                 (fun parameter (_, mode, typeId, _) ->
@@ -4012,7 +4064,7 @@ module internal HirExpressionVerification =
                            | _ -> false)
                     && (match target with
                         | StaticCleanupTarget target ->
-                            isMustDrop Set.empty value.Type
+                            isMustDrop value.Type
                             && ((effectiveBody target
                                  |> Option.exists (fun cleanup ->
                                      cleanup.IsCleanup
@@ -4054,7 +4106,10 @@ module internal HirExpressionVerification =
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
         let capturedFailure = capturedFailureWithFacts (context)
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+
         let validConversion = validConversionWithFacts (context) verifyingFunctionId
 
         let verifyFailureExpression =
@@ -4145,8 +4200,7 @@ module internal HirExpressionVerification =
             |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture handler)
         | HirAttempt(value, _, _, _, _) ->
             match capturedFailure value with
-            | Some failureType when isMustDrop Set.empty failureType ->
-                Error "HIR050 attempt hides a resource-bearing failure"
+            | Some failureType when isMustDrop failureType -> Error "HIR050 attempt hides a resource-bearing failure"
             | _ -> verifyFailureExpression ambient true value
         | HirTryResult(value, _, _, _, errorField, _, source, failure) ->
             match Map.tryFind errorField fields, failure, ambient with

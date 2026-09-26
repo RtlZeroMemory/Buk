@@ -233,7 +233,7 @@ module ImportedGenericHir =
                 (SemanticContext.builtins program.Module.Context,
                  fixedArrays |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
                  definitions,
-                 GenericBounds.copyBoundSubjects available)
+                 GenericBounds.copyBounds available)
                 typeId)
 
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item

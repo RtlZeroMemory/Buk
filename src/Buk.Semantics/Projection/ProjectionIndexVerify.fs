@@ -1485,7 +1485,7 @@ module internal ProjectionIndexVerify =
             |> Map.ofList
 
         let dispositionCopy =
-            projectedDispositionCopy declarations typeApplications fixedArrays
+            projectedDispositionCopyUnder declarations typeApplications fixedArrays CopyBounds.concrete
 
         let constructorParameterArities =
             declarations |> List.collect _.ConstructorParameters |> Map.ofList

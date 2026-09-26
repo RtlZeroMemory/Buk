@@ -78,7 +78,7 @@ module internal HirFacts =
             (program.Conformances
              |> Seq.collect _.Constraints
              |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
-        |> GenericBounds.copyBoundSubjectsOf
+        |> GenericBounds.copyBoundsOf
 
     let rec expressionStopsWithFacts isNever (expression: HirExpression) =
         if isNever expression.Type then
@@ -483,6 +483,12 @@ module internal HirFacts =
             |> List.map (fun (slot, targets) -> slot, targets |> List.map _.Target)
             |> Map.ofList
 
+        // A primitive operation's own panic and trap come from the canonical table (BA4).
+        let primitiveFacts kind =
+            match HirOperation.expressionEffect kind with
+            | Some effect -> PrimitiveEffect.mayPanic effect, PrimitiveEffect.mayTrap effect
+            | None -> false, false
+
         let rec expressionFacts (expression: HirExpression) =
             let many values =
                 values
@@ -494,17 +500,20 @@ module internal HirFacts =
 
             match expression.Kind with
             | HirPanic -> true, false, []
-            | HirScratchAllocator _ -> true, false, []
+            | HirScratchAllocator _ ->
+                let panic, trap = primitiveFacts expression.Kind
+                panic, trap, []
             | HirTrap -> false, true, []
-            | HirListAdd(smallList, receiver, value, _, _, _, failure) ->
+            | HirListAdd(_, receiver, value, _, _, _, failure) ->
                 let panic, trap, calls = many [ receiver; value ]
+                let ownPanic, ownTrap = primitiveFacts expression.Kind
 
                 let calls =
                     match failure with
                     | HirPropagate(HirFailureFrom target) -> target :: calls
                     | _ -> calls
 
-                panic || not smallList, trap, calls
+                panic || ownPanic, trap || ownTrap, calls
             | HirCall(target, _, failure, arguments) ->
                 let panic, trap, calls = many arguments
 
@@ -552,17 +561,14 @@ module internal HirFacts =
                 panic || (contract |> Option.exists (fun value -> not value.NoPanic)),
                 trap || (contract |> Option.exists (fun value -> not value.NoTrap)),
                 conversions @ calls
-            | HirUnary(HirProcessArgument _, value) ->
-                let panic, _, calls = expressionFacts value
-                panic, true, calls
-            | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), value) ->
-                let _, trap, calls = expressionFacts value
-                true, trap, calls
+            | HirUnary(_, value) ->
+                let panic, trap, calls = expressionFacts value
+                let ownPanic, ownTrap = primitiveFacts expression.Kind
+                panic || ownPanic, trap || ownTrap, calls
             | HirTransfer(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirOpaquePack(_, value)
             | HirErasedPack(_, _, value)
-            | HirUnary(_, value)
             | HirField(value, _)
             | HirIs(value, _, _, _, _)
             | HirAttempt(value, _, _, _, _)
@@ -574,28 +580,10 @@ module internal HirFacts =
                 match failure with
                 | HirPropagate(HirFailureFrom functionId) -> panic, trap, functionId :: calls
                 | _ -> panic, trap, calls
-            | HirBinary(left, operation, right) ->
+            | HirBinary(left, _, right) ->
                 let panic, trap, calls = many [ left; right ]
-
-                panic
-                || operation = HirAdd
-                || operation = HirSubtract
-                || operation = HirMultiply
-                || operation = HirDivide
-                || operation = HirRemainder
-                || operation = HirShiftLeft
-                || operation = HirShiftRight
-                || operation = HirSpanPrefix
-                || operation = HirSpanSuffix
-                || operation = HirSpanSlice
-                || operation = HirMutableSpanSlice
-                || operation = HirMutableSpanSplitAt
-                || operation = HirMutableSpanGetDisjointMut
-                || operation = HirRangeIterStepBy
-                || operation = HirFixedArrayIndex
-                || operation = HirListAddReserved,
-                trap,
-                calls
+                let ownPanic, ownTrap = primitiveFacts expression.Kind
+                panic || ownPanic, trap || ownTrap, calls
             | HirBoxCreate(_, _, values) -> many values
             | HirProduct(_, fields) -> fields |> List.map snd |> many
             | HirFixedArray values -> many values

@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM168
+// BORROW-OWNERS-006: scratch exhaustion may panic, so a scratch block is not a
+// cleanup-safe action (MIR003 internal error before).
+module Main;
+const ScratchBytes: usize = 64;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { scratch ScratchBytes as temp { let x = 1; } }
+}
+export func Main(): i32 { use h = Handle { Value: 42 }; return h.Value; }

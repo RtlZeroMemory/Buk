@@ -453,6 +453,7 @@ type CompilerPrimitiveInventoryTests() =
 
         let copy =
             OwnershipObligations.isDispositionCopy
+                CopyBounds.concrete
                 ((=) depth)
                 (fun value ->
                     if value < depth then
@@ -465,6 +466,7 @@ type CompilerPrimitiveInventoryTests() =
 
         let cyclicCopy =
             OwnershipObligations.isDispositionCopy
+                CopyBounds.concrete
                 (fun (_: int) -> false)
                 (fun value -> Some(DispositionAggregate(false, false, [ value ])))
                 0

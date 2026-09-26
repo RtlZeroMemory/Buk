@@ -1,7 +1,8 @@
 // What this file is:
-// Shared effect-domain and blocking facts for semantic contracts.
+// Shared effect-domain and blocking facts for semantic contracts, and the primitive-effect table.
 // What it does:
-// Defines finite effect joins, ceilings and source spellings.
+// Defines finite effect joins, ceilings and source spellings, and what each primitive
+// operation class may do (panic, trap).
 // Why and how:
 // A body's accumulated effects and a declaration's optional restrictions are distinct;
 // missing restrictions must not accidentally assert an effect-free body.
@@ -108,3 +109,50 @@ module DeclaredEffects =
             declared.Domains
         else
             EffectDomain.universe
+
+/// The canonical effect class of a primitive operation (BA4, MP1). Each IR maps its
+/// operators to one class (BoundOperation, HirOperation, MirOperation); this table alone
+/// decides what a class may do, so the binder's Panic edges, HIR046, the no_panic and
+/// no_trap walkers, SEM168 and MIR's panic seed cannot disagree on an operator.
+[<RequireQualifiedAccess>]
+type PrimitiveEffect =
+    /// Cannot panic, trap or fail.
+    | Total
+    /// Integer overflow, division by zero or a shift beyond the width.
+    | CheckedArithmetic
+    /// A runtime index or subrange outside its receiver.
+    | CheckedIndex
+    /// An addition beyond the reserved capacity.
+    | CheckedCapacity
+    /// A zero range step.
+    | CheckedStep
+    /// A Shared or Weak count overflow.
+    | ClaimCount
+    /// Exhausted scratch storage.
+    | ScratchExhaustion
+    /// A process argument read outside the argument vector traps.
+    | ProcessArgument
+
+[<RequireQualifiedAccess>]
+module PrimitiveEffect =
+    let mayPanic =
+        function
+        | PrimitiveEffect.Total
+        | PrimitiveEffect.ProcessArgument -> false
+        | PrimitiveEffect.CheckedArithmetic
+        | PrimitiveEffect.CheckedIndex
+        | PrimitiveEffect.CheckedCapacity
+        | PrimitiveEffect.CheckedStep
+        | PrimitiveEffect.ClaimCount
+        | PrimitiveEffect.ScratchExhaustion -> true
+
+    let mayTrap =
+        function
+        | PrimitiveEffect.ProcessArgument -> true
+        | PrimitiveEffect.Total
+        | PrimitiveEffect.CheckedArithmetic
+        | PrimitiveEffect.CheckedIndex
+        | PrimitiveEffect.CheckedCapacity
+        | PrimitiveEffect.CheckedStep
+        | PrimitiveEffect.ClaimCount
+        | PrimitiveEffect.ScratchExhaustion -> false

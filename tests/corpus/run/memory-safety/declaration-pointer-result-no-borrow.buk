@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// BORROW-OWNERS-005: a raw pointer in an interface declaration keeps its plain
+// value reading; the ownership catalog changes no borrow relation (a pointer
+// result does not borrow the pointer argument; SEM202 while this slice was in progress).
+module Main;
+interface Maker { func Make(self, context: NullablePtr[i32]): NullablePtr[i32]; }
+func Use[T](m: T): i32 requires T: Maker
+{
+    var c = NullablePtr[i32].Null();
+    let r = m.Make(c);
+    c = NullablePtr[i32].Null();
+    let q = r;
+    return 42;
+}
+export func Main(): i32 { return 42; }

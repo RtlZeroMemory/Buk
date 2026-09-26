@@ -683,7 +683,6 @@
         "src/Buk.Semantics/FfiTreaty.fs",
         "src/Buk.Semantics/ScopedRuntimeDomain.fs",
         "src/Buk.Semantics/Concurrency.fs",
-        "src/Buk.Semantics/Ownership.fs",
         "src/Buk.Semantics/Hkt.fs",
         "src/Buk.Semantics/Specialization.fs",
         "src/Buk.Semantics/FfiBinding.fs",

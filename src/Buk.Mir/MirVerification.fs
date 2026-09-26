@@ -123,7 +123,7 @@ module internal MirVerification =
                 (body.Conformances
                  |> Seq.collect _.Constraints
                  |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
-            |> GenericBounds.copyBoundSubjectsOf
+            |> GenericBounds.copyBoundsOf
 
         let verifyCleanupFlow =
             MirCleanupVerification.verifyCleanupFlow expectedPhase builtins body typeDefinitions

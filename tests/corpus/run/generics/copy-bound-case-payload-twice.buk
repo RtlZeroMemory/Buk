@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: matching a Copy-bounded payload out of a local keeps the
+// local usable (a Copy payload binding copies, it does not move).
+module Main;
+func Pick[T](x: T, fallback: T): T requires T: Copy
+{
+    let o = Option[T].Some(x);
+    let a = match o { .Some(v) => v, .None => fallback, };
+    let b = match o { .Some(v) => v, .None => fallback, };
+    return b;
+}
+export func Main(): i32 { return Pick(42, 7); }

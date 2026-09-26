@@ -634,6 +634,138 @@ and BoundExpression =
       Type: TypeId
       Origin: TextRange }
 
+// The binder's operator adapter onto the canonical PrimitiveEffect table (BA4): exhaustive,
+// so a new operator cannot silently read as Total.
+[<RequireQualifiedAccess>]
+module BoundOperation =
+    let unaryEffect =
+        function
+        | BoundNegate -> PrimitiveEffect.CheckedArithmetic
+        | BoundNot
+        | BoundBitNot
+        | BoundIntegerConvert _
+        | BoundNullPointer
+        | BoundPointerNullable
+        | BoundPointerIsNotNull
+        | BoundViewRead
+        | BoundPointerRead
+        | BoundPointerTake
+        | BoundOwnedArrayAsPointer
+        | BoundPointerReinterpret
+        | BoundViewFromRaw _
+        | BoundMutViewFromRaw _
+        | BoundAssumeNonNull
+        | BoundOutTake
+        | BoundAssumeInit
+        | BoundUninitCreate
+        | BoundStringByteCount
+        | BoundStringAsBytes
+        | BoundBoxGet
+        | BoundBoxGetMut
+        | BoundSharedGet
+        | BoundSharedRelease
+        | BoundWeakRelease
+        | BoundSpanCount
+        | BoundMutableSpanCount
+        | BoundMutableSpanAsSpan
+        | BoundSpanAsPointer
+        | BoundMutableSpanAsPointer
+        | BoundSpanUtf8View
+        | BoundSpanIter
+        | BoundMutableSpanIter
+        | BoundMutableSpanMut
+        | BoundSpanNext
+        | BoundMutableSpanNext
+        | BoundFixedArrayCount
+        | BoundFixedArrayAsSpan
+        | BoundFixedArrayAsMutableSpan
+        | BoundListCount
+        | BoundListCapacity
+        | BoundListIsEmpty
+        | BoundListAsSpan
+        | BoundListAsMutableSpan
+        | BoundListIntoIter
+        | BoundListNext
+        | BoundListDischargeRemaining
+        | BoundOwnedArrayFromList
+        | BoundSmallListCreate
+        | BoundSmallListDischargeRemaining
+        | BoundSmallListCount
+        | BoundSmallListCapacity
+        | BoundSmallListClear
+        | BoundSmallListIntoIter
+        | BoundSmallListAsSpan
+        | BoundSmallListAsMutableSpan
+        | BoundRetainedCallbackFinish _
+        | BoundProcessArgumentCount _
+        | BoundRangeIsEmpty
+        | BoundRangeTryLength
+        | BoundRangeIter
+        | BoundRangeIterNext
+        | BoundRangeIterRev -> PrimitiveEffect.Total
+        | BoundSharedRetain
+        | BoundSharedDowngrade
+        | BoundWeakUpgrade -> PrimitiveEffect.ClaimCount
+        | BoundProcessArgument _ -> PrimitiveEffect.ProcessArgument
+
+    let binaryEffect =
+        function
+        | BoundAnd
+        | BoundOr
+        | BoundBitAnd
+        | BoundBitOr
+        | BoundBitXor
+        | BoundEqual
+        | BoundNotEqual
+        | BoundLess
+        | BoundLessEqual
+        | BoundGreater
+        | BoundGreaterEqual
+        | BoundPointerWrite
+        | BoundPointerOffset
+        | BoundStringGetByteChecked
+        | BoundSpanFromRaw _
+        | BoundMutableSpanFromRaw _
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundMutableSpanGetMutChecked
+        | BoundFixedArrayGetChecked
+        | BoundFixedArrayGetMutChecked
+        | BoundFixedArrayIntoIter
+        | BoundListGetChecked
+        | BoundSmallListRemove
+        | BoundSmallListDrain
+        | BoundRetainedCallbackStart _
+        | BoundScopeSpawn _
+        | BoundStructuredChildStart _
+        | BoundRangeContains -> PrimitiveEffect.Total
+        | BoundAdd
+        | BoundSubtract
+        | BoundMultiply
+        | BoundDivide
+        | BoundRemainder
+        | BoundShiftLeft
+        | BoundShiftRight -> PrimitiveEffect.CheckedArithmetic
+        | BoundSpanPrefix
+        | BoundSpanSuffix
+        | BoundMutableSpanSplitAt
+        | BoundMutableSpanGetDisjointMut
+        | BoundFixedArrayIndex
+        | BoundSpanSlice
+        | BoundMutableSpanSlice -> PrimitiveEffect.CheckedIndex
+        | BoundListAddReserved -> PrimitiveEffect.CheckedCapacity
+        | BoundRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// The primitive effect of an expression's own operation, or None for a form that is not a
+    /// primitive operation (calls, callable calls, panic and trap have their own contracts).
+    let expressionEffect (kind: BoundExpressionKind) =
+        match kind with
+        | BoundUnary(operation, _) -> Some(unaryEffect operation)
+        | BoundBinary(_, operation, _) -> Some(binaryEffect operation)
+        | BoundListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
+        | BoundScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
+        | _ -> None
+
 // Scalar constant recipes contain only typed finite scalar syntax. They have no
 // runtime values, source AST, or provenance in their structural identity; a demand
 // supplies its source range separately. Catalog identities use the generic argument
@@ -1380,6 +1512,22 @@ type SemanticConstraint =
       InterfaceId: InterfaceId
       Arguments: TypeId list }
 
+/// The type parameters a `requires T: Copy` in scope proves Copy (decision GC4), as the one
+/// required bound argument of every Copy query (BA4). Only the admission owners build it:
+/// GenericBounds from constraint rows, and the projection verifiers from their key rows;
+/// `concrete` states a monomorphic context, where no type parameter is in scope.
+/// OwnershipDefinitionGateTests keeps both constructors to their allowlisted call sites.
+type CopyBounds<'typeId when 'typeId: comparison> = private CopyBounds of Set<'typeId>
+
+[<RequireQualifiedAccess>]
+module CopyBounds =
+    let concrete<'typeId when 'typeId: comparison> : CopyBounds<'typeId> =
+        CopyBounds Set.empty
+
+    let proven (subjects: Set<'typeId>) = CopyBounds subjects
+
+    let proves typeId (CopyBounds subjects) = subjects.Contains typeId
+
 // GenericBounds reads the builtin predicate rows of a constraint list (decision GC4). A
 // `requires T: Copy` row makes T proven-Copy wherever that list is in scope; every Copy check
 // that sees a generic parameter consults it instead of treating the parameter as Copy.
@@ -1399,6 +1547,10 @@ module GenericBounds =
     let copyBoundSubjects (constraints: SemanticConstraint seq) =
         constraints |> Seq.filter isCopyBound |> Seq.map _.Subject |> Set.ofSeq
 
+    /// The proven Copy bound of a constraint scope.
+    let copyBounds (constraints: SemanticConstraint seq) =
+        copyBoundSubjects constraints |> CopyBounds.proven
+
     /// The bounded parameters of a program: the subjects of every Copy row of its function
     /// templates and conformances, given as (subject, interface, arguments). Parameter type
     /// identities are unique per declaration, and a conformance's members share its parameters.
@@ -1410,6 +1562,10 @@ module GenericBounds =
             else
                 None)
         |> Set.ofSeq
+
+    /// The proven Copy bound of a program's Copy rows.
+    let copyBoundsOf (rows: seq<TypeId * InterfaceId * 'argument list>) =
+        copyBoundSubjectsOf rows |> CopyBounds.proven
 
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition

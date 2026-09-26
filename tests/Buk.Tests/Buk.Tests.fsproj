@@ -27,6 +27,8 @@
     <Compile Include="ProjectionSupport.fs" />
     <Compile Include="TestArtifactTests.fs" />
     <Compile Include="CompilerPrimitiveInventoryTests.fs" />
+    <Compile Include="OwnershipAgreementTests.fs" />
+    <Compile Include="OwnershipDefinitionGateTests.fs" />
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
     <Compile Include="NumericPolicyTests.fs" />
     <Compile Include="SourceSyntaxTests.fs" />

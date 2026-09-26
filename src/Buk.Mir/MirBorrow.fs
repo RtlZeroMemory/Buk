@@ -3455,7 +3455,7 @@ module internal MirBorrow =
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested) -> detachedScalar nested
             | MirUnary(MirViewRead, _) when
-                isDispositionCopyType builtins typeDefinitions fixedArrays value.Type
+                isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete value.Type
                 && not (canCarryBorrow Set.empty value.Type)
                 ->
                 true

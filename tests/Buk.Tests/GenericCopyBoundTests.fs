@@ -552,6 +552,48 @@ type GenericCopyBoundTests() =
         | Error problem ->
             Assert.Contains("HIR027 a non-retiring transfer copies a place of a type parameter", sprintf "%A" problem)
 
+    // BORROW-OWNERS-005: the one Copy definition gives the same answers across the trust
+    // boundary: a Span and a Copy-payload SmallList are Copy, a Copy-bounded Take accepts
+    // a Copy value, and a MutableSpan (a write token) is refused, on both paths.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``spans small lists and takes answer Copy alike on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "gcb-dup"
+                  [ "Std.Kernel" ]
+                  "module Dups; import Std.Kernel.{CapacityError, Rejected}; export func Dup[T](x: T): T requires T: Copy { return x; } export func Keep[T](take x: T): T requires T: Copy { return x; } export func Filled(): SmallList[i32, 4] { var list = SmallList[i32, 4].Create(); list.Add(42) catch { _ => panic, }; return list; } export func First(list: SmallList[i32, 4]): i32 { return match list.GetChecked(0) { .None => 1, .Some(v) => v, }; }" ]
+
+        let dependencies = [ "gcb-dup"; "Std.Kernel" ]
+        let bundles = [ "Buk.Std.Kernel", false; "gcb-dup", true ]
+
+        let runs consumer =
+            CapsuleChains.assertBothPathsWith libraries consumer dependencies [ "Buk.Std.Kernel" ] bundles
+
+        runs
+            "module Main; import Dups.{Dup}; func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } export func Main(): i32 { let a: [i32; 2] = [21; 2]; let s = a.AsSpan(); let d = Dup(s); return Head(d) + Head(s); }"
+        |> ignore
+
+        runs
+            "module Main; import Dups.{Dup, Filled, First}; export func Main(): i32 { let list = Filled(); let copy = Dup(list); return First(copy) + First(list) - 42; }"
+        |> ignore
+
+        let _, output =
+            runs "module Main; import Dups.{Keep}; export func Main(): i32 { return Keep(42); }"
+
+        let refused =
+            "module Main; import Dups.{Dup}; export func Main(): i32 { var a: [u8; 4] = [42; 4]; var m = a.AsMutableSpan(); let d = Dup(m); return 0; }"
+
+        let _, _, built =
+            CapsuleChains.build libraries refused dependencies [ "Buk.Std.Kernel" ]
+
+        match built with
+        | Ok _ -> failwith "a MutableSpan satisfied a Copy bound from source"
+        | Error failure -> Assert.Contains("SEM095", sprintf "%A" failure)
+
+        match CapsuleChains.sourceFree output bundles refused with
+        | Ok _ -> failwith "a MutableSpan satisfied a Copy bound source-free"
+        | Error failure -> Assert.Contains("SEM095", sprintf "%A" failure)
+
     // COPY-BOUND-VIEW-READ-001: under `requires T: Copy` a generic copies a T out of a
     // view (a `for` element, a GetChecked View), on the source path and source-free.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]

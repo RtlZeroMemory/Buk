@@ -24,7 +24,7 @@ module internal MirLowering =
     let private lowerFunction
         (allocateLocal: unit -> LocalId)
         (unresolvedTypes: Set<TypeId>)
-        (copyBound: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (isNeverType: TypeId -> bool)
         (fixedArrays: Map<TypeId, HirFixedArray>)
@@ -47,110 +47,60 @@ module internal MirLowering =
         let drafts = ResizeArray<BlockDraft>()
         let sourcePoints = ResizeArray<MirSourcePoint>()
 
-        // A type parameter a `requires T: Copy` bound proves Copy is copied, not moved (GC4).
-        let isCopy _ typeId =
+        // A builtin application lowered without a definition, by its template's identity;
+        // its first type argument is its payload (the SmallList capacity is not a member).
+        let builtinApplication typeId =
+            Map.tryFind typeId typeApplications
+            |> Option.bind (fun application ->
+                BuiltinTypes.tryIdentity builtins application.TemplateTypeId
+                |> Option.map (fun identity -> BuiltinRepresentation(identity, List.truncate 1 application.Arguments)))
+
+        // Lowering reads HIR's catalog through HIR's adapter. A type parameter a
+        // `requires T: Copy` bound proves Copy is copied, not moved (GC4).
+        let isCopy typeId =
             OwnershipObligations.isDispositionCopy
-                (fun typeId ->
-                    copyBound.Contains typeId
-                    || IntegerConversion.isPrimitiveScalar builtins typeId
-                    || typeId = builtins.Bool
-                    || typeId = builtins.Unit
-                    || typeId = builtins.StringView
-                    || typeId = builtins.AllocError
-                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
-                    || (Map.tryFind typeId typeApplications
-                        |> Option.exists (fun application ->
-                            application.Arguments.Length = 1
-                            && (application.TemplateTypeId = builtins.View
-                                || application.TemplateTypeId = builtins.Span
-                                || application.TemplateTypeId = builtins.Ptr
-                                || application.TemplateTypeId = builtins.MutPtr
-                                || application.TemplateTypeId = builtins.NullablePtr
-                                || application.TemplateTypeId = builtins.NullableMutPtr))))
+                copyBound
+                (OwnershipObligations.isCopyScalar builtins)
                 (fun typeId ->
                     match Map.tryFind typeId typeDefinitions with
-                    | Some { Kind = HirBox _ }
-                    | Some { Kind = HirList _ }
-                    | Some { Kind = HirOwnedArray _ }
-                    | Some { Kind = HirErasedInterface _ }
-                    | Some { Kind = HirMutView _ }
-                    | Some { Kind = HirMutableSpan _ } -> Some DispositionStorageOwner
-                    | Some { Kind = HirSmallList(payload, _, _) } ->
-                        Some(DispositionAggregate(false, false, [ payload ]))
-                    | Some({ Kind = HirOpaque representation
-                             InlineOpaque = false } as definition) ->
-                        Some(
-                            DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
-                        )
-                    | Some definition ->
-                        Some(
-                            DispositionAggregate(
-                                definition.MoveOnlyRoot,
-                                definition.MustDropRoot,
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.map _.Type
-                            )
-                        )
+                    | Some definition -> Some(HirTypeDefinition.copyShape definition)
                     | None ->
-                        match Map.tryFind typeId typeApplications with
-                        | Some application when
-                            application.TemplateTypeId = builtins.SmallList
-                            && application.Arguments.Length = 2
-                            ->
-                            Some(DispositionAggregate(false, false, [ application.Arguments.Head ]))
-                        | _ ->
+                        match builtinApplication typeId with
+                        | Some representation -> Some(OwnershipObligations.copyShape false false [] representation)
+                        | None ->
                             Map.tryFind typeId fixedArrays
                             |> Option.map (fun array ->
-                                match array.Length with
-                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                                OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
                 typeId
 
+        // Lowering's unknown policy: an unresolved or undefined type requires cleanup,
+        // unless it is Copy (a scalar, a Copy builtin application, a Copy-bounded parameter).
         let requiresCleanup typeId =
             unresolvedTypes.Contains typeId
             || (not (Map.containsKey typeId typeDefinitions)
                 && not (Map.containsKey typeId fixedArrays))
             || OwnershipObligations.requiresCleanup
+                UnknownRequiresCleanup
+                (OwnershipObligations.isCopyScalar builtins)
                 (fun typeId ->
                     match Map.tryFind typeId typeDefinitions with
-                    | Some definition ->
-                        let representation =
-                            match definition.Kind with
-                            | HirList payload
-                            | HirOwnedArray payload
-                            | HirSmallList(payload, _, _) -> [ payload ]
-                            | HirSmallListIterator representation -> [ representation ]
-                            | HirOpaque representation when not definition.InlineOpaque -> [ representation ]
-                            | _ -> []
-
-                        Some(
-                            CleanupAggregate(
-                                definition.MustDropRoot,
-                                representation
-                                @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                   |> List.map _.Type)
-                            )
-                        )
+                    | Some definition -> Some(HirTypeDefinition.cleanupShape definition)
                     | None ->
                         match Map.tryFind typeId fixedArrays with
                         | Some array ->
-                            Some(
-                                match array.Length with
-                                | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                                | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
-                            )
-                        | None when isCopy Set.empty typeId -> Some(CleanupAggregate(false, []))
-                        | None -> Some(CleanupAggregate(true, [])))
+                            Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                        | None when isCopy typeId -> Some(CleanupAggregate(false, []))
+                        | None -> None)
                 typeId
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
             | Some(HirView _)
             | Some(HirMutView _) -> true
-            | _ -> not (isCopy Set.empty typeId)
+            | _ -> not (isCopy typeId)
 
         let validCaseFieldCleanup fieldType =
-            isCopy Set.empty fieldType
+            isCopy fieldType
             || Map.containsKey fieldType cleanupFunctions
             || not (requiresCleanup fieldType)
 
@@ -459,7 +409,7 @@ module internal MirLowering =
                     | MirCasePayload(receiver, caseId, fieldId, _) when
                         (retiringAggregate || take)
                         && not (isBorrowingView transferOwnerType)
-                        && isCopy Set.empty transferOwnerType
+                        && isCopy transferOwnerType
                         && isProtectedAggregate transferOwnerType
                         ->
                         { subject with
@@ -467,8 +417,8 @@ module internal MirLowering =
                     | MirCasePayload _ when
                         (consuming || take)
                         && not (isBorrowingView transferOwnerType)
-                        && not (isCopy Set.empty transferOwnerType)
-                        && (take || not (isCopy Set.empty subject.Type))
+                        && not (isCopy transferOwnerType)
+                        && (take || not (isCopy subject.Type))
                         ->
                         { Kind = MirTransfer(true, None, subject)
                           Type = subject.Type }
@@ -476,7 +426,7 @@ module internal MirLowering =
                         (consuming || take)
                         && not retiringAggregate
                         && not (isBorrowingView transferOwnerType)
-                        && not (isCopy Set.empty transferOwnerType)
+                        && not (isCopy transferOwnerType)
                         ->
                         { Kind = MirTransfer(true, None, subject)
                           Type = subject.Type }
@@ -491,7 +441,7 @@ module internal MirLowering =
             | HirBinding _ -> true
             | HirWildcard
             | HirScalarPattern _
-            | HirBooleanPattern _ -> isCopy Set.empty subjectType
+            | HirBooleanPattern _ -> isCopy subjectType
             | HirProductPattern(_, patternFields) ->
                 match Map.tryFind subjectType typeDefinitions with
                 | Some definition when
@@ -511,7 +461,7 @@ module internal MirLowering =
 
                             match Map.tryFind field.FieldId byField with
                             | Some nested -> consumesWholeOwner fieldType nested
-                            | None -> isCopy Set.empty fieldType))
+                            | None -> isCopy fieldType))
                 | _ -> false
             | HirCasePattern(_, caseId, payload) ->
                 match Map.tryFind subjectType typeDefinitions with
@@ -520,7 +470,7 @@ module internal MirLowering =
                     |> List.tryFind (fun case -> case.CaseId = caseId)
                     |> Option.exists (fun case ->
                         (case.Fields
-                         |> List.forall (fun field -> isCopy Set.empty (projectedType subjectType field.Type)))
+                         |> List.forall (fun field -> isCopy (projectedType subjectType field.Type)))
                         || (payload.Length = case.Fields.Length
                             && List.forall2
                                 (fun (field: HirFieldDefinition) (nested: HirPattern) ->
@@ -530,7 +480,7 @@ module internal MirLowering =
                 | _ -> false
 
         let decomposesWholeOwner subjectType pattern =
-            not (isCopy Set.empty subjectType)
+            not (isCopy subjectType)
             && (match pattern with
                 | HirProductPattern _
                 | HirCasePattern _ -> consumesWholeOwner subjectType pattern
@@ -544,10 +494,10 @@ module internal MirLowering =
 
         let transferOwnedLocal (value: MirValue) =
             match value.Kind with
-            | MirLoadLocal _ when not (isCopy Set.empty value.Type) ->
+            | MirLoadLocal _ when not (isCopy value.Type) ->
                 { Kind = MirTransfer(true, None, value)
                   Type = value.Type }
-            | MirTransfer(false, origin, ({ Kind = MirLoadLocal _ } as local)) when not (isCopy Set.empty value.Type) ->
+            | MirTransfer(false, origin, ({ Kind = MirLoadLocal _ } as local)) when not (isCopy value.Type) ->
                 { value with
                     Kind = MirTransfer(true, origin, local) }
             | _ -> value
@@ -686,7 +636,7 @@ module internal MirLowering =
 
         let rec snapshotValue origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
-            | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy Set.empty passed.Type ->
+            | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy passed.Type ->
                 { value with
                     Kind = MirPass(index, mode, false, None, snapshotValue origin block passed) }
             | MirPass _
@@ -702,7 +652,7 @@ module internal MirLowering =
             | MirSumCase(_, _, [])
             | MirUnitConstant
             | MirInvokeSuccess _ -> value
-            | _ when isCopy Set.empty value.Type && value.Type <> builtins.Allocator ->
+            | _ when isCopy value.Type && value.Type <> builtins.Allocator ->
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
                 addSourceInstruction origin block (MirSnapshotLocal(local, value))
@@ -744,19 +694,19 @@ module internal MirLowering =
                 block,
                 { value with
                     Kind = MirPass(index, mode, false, None, passed) }
-            | MirProduct(typeId, fields) when not (isCopy Set.empty value.Type) ->
+            | MirProduct(typeId, fields) when not (isCopy value.Type) ->
                 let block, values = sequence (fields |> List.map snd)
 
                 block,
                 { value with
                     Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values) }
-            | MirFixedArrayValue values when not (isCopy Set.empty value.Type) ->
+            | MirFixedArrayValue values when not (isCopy value.Type) ->
                 let block, values = sequence values
 
                 block,
                 { value with
                     Kind = MirFixedArrayValue values }
-            | MirSumCase(typeId, caseId, values) when not (isCopy Set.empty value.Type) ->
+            | MirSumCase(typeId, caseId, values) when not (isCopy value.Type) ->
                 let block, values = sequence values
 
                 block,
@@ -769,41 +719,39 @@ module internal MirLowering =
                 { value with
                     Kind = MirOpaquePack(typeId, nested) }
             | MirErasedPack _ -> block, value
-            | MirField(receiver, field) when not (isCopy Set.empty value.Type) ->
+            | MirField(receiver, field) when not (isCopy value.Type) ->
                 let block, receiver = sequenceValue origin block receiver
 
                 block,
                 { value with
                     Kind = MirField(receiver, field) }
-            | MirCasePayload(receiver, caseId, field, consuming) when not (isCopy Set.empty value.Type) ->
+            | MirCasePayload(receiver, caseId, field, consuming) when not (isCopy value.Type) ->
                 let block, receiver = sequenceValue origin block receiver
 
                 block,
                 { value with
                     Kind = MirCasePayload(receiver, caseId, field, consuming) }
-            | MirUnary(MirViewRead, receiver) when not (isCopy Set.empty value.Type) ->
+            | MirUnary(MirViewRead, receiver) when not (isCopy value.Type) ->
                 let block, receiver = sequenceValue origin block receiver
 
                 block,
                 { value with
                     Kind = MirUnary(MirViewRead, receiver) }
-            | MirCall(target, arguments) when not (isCopy Set.empty value.Type) ->
+            | MirCall(target, arguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
                 block.Terminator <- Some(MirInvokeNoPanic(target, arguments, success.Id))
 
                 success,
                 { Kind = MirInvokeSuccess block.Id
                   Type = value.Type }
-            | MirCallableCall(callable, arguments) when not (isCopy Set.empty value.Type) ->
+            | MirCallableCall(callable, arguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
                 block.Terminator <- Some(MirCallableInvoke(callable, arguments, success.Id, None, None))
 
                 success,
                 { Kind = MirInvokeSuccess block.Id
                   Type = value.Type }
-            | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) when
-                not (isCopy Set.empty value.Type)
-                ->
+            | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
 
                 block.Terminator <-
@@ -853,7 +801,7 @@ module internal MirLowering =
                         | MirPass(index, Look, false, None, passed) when
                             List.tryItem index passing = Some PassByAddress
                             && not (addressable passed)
-                            && isCopy Set.empty passed.Type
+                            && isCopy passed.Type
                             && not (MirValue.isStaticConstant passed)
                             ->
                             let local = allocateLocal ()
@@ -1006,7 +954,7 @@ module internal MirLowering =
                     let remaining =
                         match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
                         | true, HirCasePattern(_, selected, payload), Some definition when
-                            not (isCopy Set.empty subject.Type)
+                            not (isCopy subject.Type)
                             && not subjectBorrowed
                             && (negated || not definition.MustDropRoot)
                             && not (exactCleanupOwners.Contains subject.Type)
@@ -1038,7 +986,7 @@ module internal MirLowering =
                             |> List.map (fun field ->
                                 let fieldType = projectedType subject.Type field.Type
 
-                                if isCopy Set.empty fieldType then
+                                if isCopy fieldType then
                                     HirWildcard
                                 else
                                     HirBinding(allocateLocal (), false))
@@ -1081,7 +1029,7 @@ module internal MirLowering =
                         | None ->
                             match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
                             | true, HirCasePattern _, Some definition when
-                                not (isCopy Set.empty subject.Type)
+                                not (isCopy subject.Type)
                                 && not subjectBorrowed
                                 && not (exactCleanupOwners.Contains subject.Type)
                                 && (definition.Cases
@@ -1119,7 +1067,7 @@ module internal MirLowering =
                         match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
                         | true, HirCasePattern(_, selected, _), Some definition when
                             patternBindings subject pattern |> List.isEmpty
-                            && not (isCopy Set.empty subject.Type)
+                            && not (isCopy subject.Type)
                             && not subjectBorrowed
                             && not (exactCleanupOwners.Contains subject.Type)
                             && (definition.Cases
@@ -1298,7 +1246,7 @@ module internal MirLowering =
                     | Take, false, None, HirMatch(_, _, _, resultLocal), MirLoadLocal local
                     | Take, false, None, HirCatch(_, _, _, resultLocal), MirLoadLocal local
                     | Take, false, None, HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local when
-                        local = resultLocal && not (isCopy Set.empty passed.Type)
+                        local = resultLocal && not (isCopy passed.Type)
                         ->
                         true
                     | Take,
@@ -1310,7 +1258,7 @@ module internal MirLowering =
                         && owner.Type = result.Type
                         && actualCase = okCase
                         && actualField = okField
-                        && not (isCopy Set.empty passed.Type)
+                        && not (isCopy passed.Type)
                         ->
                         true
                     | _ -> retires
@@ -2827,7 +2775,7 @@ module internal MirLowering =
                     let observesOwner =
                         deferredTransfer.IsNone
                         && stablePlace observedSubject
-                        && not (isCopy Set.empty observedSubject.Type)
+                        && not (isCopy observedSubject.Type)
                         && (match Map.tryFind observedSubject.Type typeDefinitions with
                             | Some definition ->
                                 match definition.Kind with
@@ -2844,7 +2792,7 @@ module internal MirLowering =
                     let temporaryOwner =
                         deferredTransfer.IsNone
                         && not observesOwner
-                        && not (isCopy Set.empty observedSubject.Type)
+                        && not (isCopy observedSubject.Type)
 
                     let observedSubject =
                         match deferredTransfer with

@@ -125,37 +125,65 @@ module internal MirFacts =
                 | _ -> false
             | _ -> false
 
-    let requiresCleanup (facts: MirBoundaryTypeFacts) typeId =
+    /// MIR's adapter onto the ownership catalog (BA4): a MirTypeKind as an ownership
+    /// representation, the twin of OwnershipObligations.semanticRepresentation and
+    /// HirTypeDefinition.ownershipRepresentation (OwnershipAgreementTests checks all three).
+    let ownershipRepresentation kind inlineOpaque =
+        match kind with
+        | MirStruct
+        | MirViewStruct
+        | MirEnum
+        | MirFlagsEnum
+        | MirUnion
+        | MirTuple _
+        | MirCallable _
+        | MirCFunctionPointer _ -> DeclaredRepresentation
+        | MirOpaque _ when inlineOpaque -> DeclaredRepresentation
+        | MirOpaque representation -> OpaqueRepresentation representation
+        | MirErasedInterface _ -> ErasedRepresentation
+        | MirBox payload -> BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ])
+        | MirView payload -> BuiltinRepresentation(BuiltinTypeIdentity.View, [ payload ])
+        | MirMutView payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutView, [ payload ])
+        | MirSpan payload -> BuiltinRepresentation(BuiltinTypeIdentity.Span, [ payload ])
+        | MirMutableSpan payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutableSpan, [ payload ])
+        | MirList payload -> BuiltinRepresentation(BuiltinTypeIdentity.List, [ payload ])
+        | MirSmallList(payload, _, _) -> BuiltinRepresentation(BuiltinTypeIdentity.SmallList, [ payload ])
+        | MirSmallListIterator representation ->
+            BuiltinRepresentation(BuiltinTypeIdentity.SmallListIterator, [ representation ])
+        | MirOwnedArray payload -> BuiltinRepresentation(BuiltinTypeIdentity.OwnedArray, [ payload ])
+        | MirShared payload -> BuiltinRepresentation(BuiltinTypeIdentity.Shared, [ payload ])
+        | MirWeak payload -> BuiltinRepresentation(BuiltinTypeIdentity.Weak, [ payload ])
+        | MirAtomic payload -> BuiltinRepresentation(BuiltinTypeIdentity.Atomic, [ payload ])
+        | MirRawPointer(pointer, payload) ->
+            BuiltinRepresentation(OwnershipObligations.pointerIdentity pointer, [ payload ])
+
+    let private storedMembers (definition: MirTypeDefinition) =
+        definition.Fields @ (definition.Cases |> List.collect _.Fields)
+        |> List.map _.Type
+
+    /// The Copy shape of a MIR definition.
+    let copyShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
+
+    /// The cleanup (MustDrop) shape of a MIR definition.
+    let cleanupShape (definition: MirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+        |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
+
+    // MustDrop over the boundary catalog; a type without a shape (a type parameter) has
+    // no obligation here: its obligation is checked at instantiation, as in the binder.
+    let requiresCleanup (builtins: BuiltinTypes) (facts: MirBoundaryTypeFacts) typeId =
         OwnershipObligations.requiresCleanup
+            UnknownHasNoCleanup
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match boundaryDefinition facts typeId with
-                | None when facts.FixedArrays.ContainsKey typeId ->
-                    let array = facts.FixedArrays[typeId]
-
-                    Some(
-                        match array.Length with
-                        | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                        | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
-                    )
-                | None -> None
-                | Some definition ->
-                    let representation =
-                        match definition.Kind with
-                        | MirList payload
-                        | MirOwnedArray payload
-                        | MirSmallList(payload, _, _) -> [ payload ]
-                        | MirSmallListIterator representation -> [ representation ]
-                        | MirOpaque representation when not definition.InlineOpaque -> [ representation ]
-                        | _ -> []
-
-                    Some(
-                        CleanupAggregate(
-                            definition.MustDropRoot,
-                            representation
-                            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                               |> List.map _.Type)
-                        )
-                    ))
+                | Some definition -> Some(cleanupShape definition)
+                | None ->
+                    Map.tryFind typeId facts.FixedArrays
+                    |> Option.map (fun array ->
+                        OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId))
             typeId
 
     let validIntrinsicCleanup (typeDefinitions: Map<TypeId, MirTypeDefinition>) owner operation =
@@ -175,55 +203,27 @@ module internal MirFacts =
 
 
 
-    // `copyBound` holds the type parameters a `requires T: Copy` bound proves Copy (decision
-    // GC4); any other type parameter has no shape and is not Copy.
+    // `copyBound` is the proven Copy bound of the checked context (decision GC4); every
+    // other type parameter has no shape and is not Copy. A monomorphic body passes
+    // CopyBounds.concrete.
     let isDispositionCopyTypeUnder
         (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        (copyBound: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         typeId
         =
         OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                copyBound.Contains typeId
-                || IntegerConversion.isPrimitiveScalar builtins typeId
-                || typeId = builtins.Bool
-                || typeId = builtins.Unit
-                || typeId = builtins.StringView
-                || typeId = builtins.AllocError
-                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+            copyBound
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match Map.tryFind typeId definitions with
-                | Some { Kind = MirBox _ }
-                | Some { Kind = MirList _ }
-                | Some { Kind = MirOwnedArray _ }
-                | Some { Kind = MirErasedInterface _ }
-                | Some { Kind = MirMutView _ }
-                | Some { Kind = MirMutableSpan _ } -> Some DispositionStorageOwner
-                | Some { Kind = MirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-                | Some({ Kind = MirOpaque representation
-                         InlineOpaque = false } as definition) ->
-                    Some(DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ]))
-                | Some definition ->
-                    Some(
-                        DispositionAggregate(
-                            definition.MoveOnlyRoot,
-                            definition.MustDropRoot,
-                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                            |> List.map _.Type
-                        )
-                    )
+                | Some definition -> Some(copyShape definition)
                 | None ->
                     Map.tryFind typeId fixedArrays
                     |> Option.map (fun array ->
-                        match array.Length with
-                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                        OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
             typeId
-
-    let isDispositionCopyType builtins definitions fixedArrays typeId =
-        isDispositionCopyTypeUnder builtins definitions fixedArrays Set.empty typeId
 
     let singleFieldRoot (definitions: Map<TypeId, MirTypeDefinition>) isCopy (value: MirValue) =
         let rec rootAndPath (candidate: MirValue) =
@@ -245,7 +245,7 @@ module internal MirFacts =
                 |> Option.exists (fun selected ->
                     definition.Fields
                     |> List.filter (fun candidate -> candidate.FieldId <> field)
-                    |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)
+                    |> List.forall (fun candidate -> isCopy candidate.Type)
                     && (tail.IsEmpty || validProjection selected.Type tail))
             | Choice2Of2(caseId, field) :: tail, Some definition ->
                 definition.Cases
@@ -256,7 +256,7 @@ module internal MirFacts =
                     |> Option.exists (fun selected ->
                         selectedCase.Fields
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
-                        |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)
+                        |> List.forall (fun candidate -> isCopy candidate.Type)
                         && (tail.IsEmpty || validProjection selected.Type tail)))
             | _ -> false
 
@@ -590,14 +590,14 @@ module internal MirFacts =
             interfaceId
             interfaceArguments
 
+    // The panic seed of a runtime index or subrange: the operations the canonical table
+    // classifies CheckedIndex (checked arithmetic reaches MIR as checked terminators).
     let rec valueHasCheckedIndex (value: MirValue) =
         let many values =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
-        | MirBinary(_,
-                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
-                    _) -> true
+        | MirBinary _ when MirOperation.valueEffect value.Kind = Some PrimitiveEffect.CheckedIndex -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirSumCase(_, _, values) -> many values
@@ -615,25 +615,10 @@ module internal MirFacts =
         | MirFixedArrayRepeat(value, _) -> valueHasCheckedIndex value
         | _ -> false
 
-    let requiresCheckedTerminator =
-        function
-        | MirAdd
-        | MirSubtract
-        | MirMultiply
-        | MirDivide
-        | MirRemainder
-        | MirShiftLeft
-        | MirShiftRight
-        | MirSpanPrefix
-        | MirSpanSuffix
-        | MirSpanSlice
-        | MirMutableSpanSlice
-        | MirMutableSpanSplitAt
-        | MirMutableSpanGetDisjointMut
-        | MirRangeIterStepBy
-        | MirListAddReserved
-        | MirFixedArrayIndex -> true
-        | _ -> false
+    // Lowering gives every binary operation that may panic a checked terminator; the set is
+    // the canonical table's (BA4), not a list of its own.
+    let requiresCheckedTerminator operation =
+        MirOperation.binaryEffect operation |> PrimitiveEffect.mayPanic
 
     let checkedPredecessorValue (blocks: Map<BlockId, MirBlock>) (value: MirValue) =
         match value.Kind with
@@ -1102,41 +1087,14 @@ module internal MirFacts =
         | Some source, Some neverId when source = neverId -> None
         | failureType, _ -> failureType
 
+    // Take-failure summaries are verified with no Copy bound, as the binder publishes
+    // them (FunctionSummaries.summaryCopyBounds).
     let summaryDispositionCopy
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
-        OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                IntegerConversion.isPrimitiveScalar builtins typeId
-                || typeId = builtins.Bool
-                || typeId = builtins.Unit
-                || typeId = builtins.StringView
-                || typeId = builtins.AllocError
-                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
-            (fun typeId ->
-                match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = MirBox _ }
-                | Some { Kind = MirList _ }
-                | Some { Kind = MirOwnedArray _ }
-                | Some { Kind = MirErasedInterface _ } -> Some DispositionStorageOwner
-                | Some { Kind = MirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-                | Some definition ->
-                    Some(
-                        DispositionAggregate(
-                            definition.MoveOnlyRoot,
-                            definition.MustDropRoot,
-                            (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                            |> List.map _.Type
-                        )
-                    )
-                | None ->
-                    Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array ->
-                        match array.Length with
-                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+        isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete
 
 
     let importedCleanup

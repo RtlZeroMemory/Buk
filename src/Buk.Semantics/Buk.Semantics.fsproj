@@ -23,7 +23,6 @@
     <Compile Include="FfiTreaty.fs" />
     <Compile Include="ScopedRuntimeDomain.fs" />
     <Compile Include="Concurrency.fs" />
-    <Compile Include="Ownership.fs" />
     <Compile Include="Hkt.fs" />
     <Compile Include="Specialization.fs" />
     <Compile Include="FfiBinding.fs" />

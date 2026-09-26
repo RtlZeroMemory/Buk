@@ -108,37 +108,18 @@ module internal HirAuthority =
             let arrays =
                 program.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
+            // No type parameter is proven Copy here, exactly as in the binder's twin
+            // (ProjectionDeclarations.opaqueAccessContract): the two contracts must agree.
             OwnershipObligations.isDispositionCopy
-                (fun typeId ->
-                    IntegerConversion.isPrimitiveScalar builtins typeId
-                    || typeId = builtins.Bool
-                    || typeId = builtins.Unit
-                    || typeId = builtins.StringView
-                    || typeId = builtins.AllocError
-                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+                CopyBounds.concrete
+                (OwnershipObligations.isCopyScalar builtins)
                 (fun typeId ->
                     match Map.tryFind typeId definitions with
-                    | Some { Kind = HirBox _ }
-                    | Some { Kind = HirList _ }
-                    | Some { Kind = HirOwnedArray _ }
-                    | Some { Kind = HirErasedInterface _ }
-                    | Some { Kind = HirMutView _ }
-                    | Some { Kind = HirMutableSpan _ } -> Some DispositionStorageOwner
-                    | Some definition ->
-                        Some(
-                            DispositionAggregate(
-                                definition.MoveOnlyRoot,
-                                definition.MustDropRoot,
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.map _.Type
-                            )
-                        )
+                    | Some definition -> Some(HirTypeDefinition.copyShape definition)
                     | None ->
                         Map.tryFind typeId arrays
                         |> Option.map (fun array ->
-                            match array.Length with
-                            | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                            | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                            OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
 
         let rec patternHasBinding pattern =
             match pattern with

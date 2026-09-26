@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// BORROW-OWNERS-005: the boundary of the empty-array rule: `[Handle; 1]` holds a
+// MustDrop Handle, so it is not Copy (`[Handle; 0]` is, copy-bound-empty-must-drop-array).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Dup[T](x: T): T requires T: Copy { return x; }
+func Probe(one: [Handle; 1]): i32 { use copy = Dup(one); return 0; }
+export func Main(): i32 { return 0; }

@@ -206,6 +206,137 @@ type MirValueKind =
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 
+// MIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
+// checks that it agrees with BoundOperation and HirOperation on every operator.
+[<RequireQualifiedAccess>]
+module MirOperation =
+    let unaryEffect =
+        function
+        | MirNegate -> PrimitiveEffect.CheckedArithmetic
+        | MirNot
+        | MirBitNot
+        | MirIntegerConvert _
+        | MirNullPointer
+        | MirPointerNullable
+        | MirPointerIsNotNull
+        | MirViewRead
+        | MirPointerRead
+        | MirPointerTake
+        | MirOwnedArrayAsPointer
+        | MirPointerReinterpret
+        | MirViewFromRaw _
+        | MirMutViewFromRaw _
+        | MirAssumeNonNull
+        | MirOutTake
+        | MirAssumeInit
+        | MirUninitCreate
+        | MirStringByteCount
+        | MirStringAsBytes
+        | MirBoxGet
+        | MirBoxGetMut
+        | MirSharedGet
+        | MirSharedRelease
+        | MirWeakRelease
+        | MirCallableDischarge
+        | MirSpanCount
+        | MirMutableSpanCount
+        | MirMutableSpanAsSpan
+        | MirSpanAsPointer
+        | MirMutableSpanAsPointer
+        | MirSpanUtf8View
+        | MirSpanIter
+        | MirMutableSpanIter
+        | MirMutableSpanMut
+        | MirSpanNext
+        | MirMutableSpanNext
+        | MirFixedArrayCount
+        | MirFixedArrayAsSpan
+        | MirFixedArrayAsMutableSpan
+        | MirListCount
+        | MirListCapacity
+        | MirListIsEmpty
+        | MirListAsSpan
+        | MirListAsMutableSpan
+        | MirListIntoIter
+        | MirListNext
+        | MirListDischargeRemaining
+        | MirOwnedArrayFromList
+        | MirSmallListCreate
+        | MirSmallListDischargeRemaining
+        | MirSmallListCount
+        | MirSmallListCapacity
+        | MirSmallListClear
+        | MirSmallListIntoIter
+        | MirSmallListAsSpan
+        | MirSmallListAsMutableSpan
+        | MirRetainedCallbackFinish _
+        | MirProcessArgumentCount _
+        | MirRangeIsEmpty
+        | MirRangeTryLength
+        | MirRangeIter
+        | MirRangeIterNext
+        | MirRangeIterRev -> PrimitiveEffect.Total
+        | MirSharedRetain
+        | MirSharedDowngrade
+        | MirWeakUpgrade -> PrimitiveEffect.ClaimCount
+        | MirProcessArgument _ -> PrimitiveEffect.ProcessArgument
+
+    let binaryEffect =
+        function
+        | MirAdd
+        | MirSubtract
+        | MirMultiply
+        | MirDivide
+        | MirRemainder
+        | MirShiftLeft
+        | MirShiftRight -> PrimitiveEffect.CheckedArithmetic
+        | MirBitAnd
+        | MirBitOr
+        | MirBitXor
+        | MirEqual
+        | MirNotEqual
+        | MirLess
+        | MirLessEqual
+        | MirGreater
+        | MirGreaterEqual
+        | MirAnd
+        | MirPointerWrite
+        | MirPointerOffset
+        | MirStringGetByteChecked
+        | MirSpanFromRaw _
+        | MirMutableSpanFromRaw _
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirMutableSpanGetMutChecked
+        | MirFixedArrayGetChecked
+        | MirFixedArrayGetMutChecked
+        | MirFixedArrayIntoIter
+        | MirListGetChecked
+        | MirSmallListRemove
+        | MirSmallListDrain
+        | MirRetainedCallbackStart _
+        | MirScopeSpawn _
+        | MirStructuredChildStart _
+        | MirRangeContains -> PrimitiveEffect.Total
+        | MirSpanPrefix
+        | MirSpanSuffix
+        | MirMutableSpanSplitAt
+        | MirMutableSpanGetDisjointMut
+        | MirFixedArrayIndex
+        | MirSpanSlice
+        | MirMutableSpanSlice -> PrimitiveEffect.CheckedIndex
+        | MirListAddReserved -> PrimitiveEffect.CheckedCapacity
+        | MirRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// The primitive effect of a value's own operation, or None for a form that is not a
+    /// primitive operation (calls and callable calls have their own contracts).
+    let valueEffect (kind: MirValueKind) =
+        match kind with
+        | MirUnary(operation, _) -> Some(unaryEffect operation)
+        | MirBinary(_, operation, _) -> Some(binaryEffect operation)
+        | MirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
+        | _ -> None
+
 [<RequireQualifiedAccess>]
 module internal MirValue =
     let children (value: MirValue) =

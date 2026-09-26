@@ -1236,59 +1236,59 @@ module internal MirMaterialization =
 
             let builtin =
                 if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
-                    Some("Box", MirBox application.Arguments.Head, true)
+                    Some("Box", MirBox application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.View && application.Arguments.Length = 1 then
-                    Some("View", MirView application.Arguments.Head, false)
+                    Some("View", MirView application.Arguments.Head)
                 elif
                     application.TemplateTypeId = builtins.MutView
                     && application.Arguments.Length = 1
                 then
-                    Some("MutView", MirMutView application.Arguments.Head, true)
+                    Some("MutView", MirMutView application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.Span && application.Arguments.Length = 1 then
-                    Some("Span", MirSpan application.Arguments.Head, false)
+                    Some("Span", MirSpan application.Arguments.Head)
                 elif
                     application.TemplateTypeId = builtins.MutableSpan
                     && application.Arguments.Length = 1
                 then
-                    Some("MutableSpan", MirMutableSpan application.Arguments.Head, true)
+                    Some("MutableSpan", MirMutableSpan application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.List && application.Arguments.Length = 1 then
-                    Some("List", MirList application.Arguments.Head, true)
+                    Some("List", MirList application.Arguments.Head)
                 elif
                     application.TemplateTypeId = builtins.SmallListIterator
                     && application.Arguments.Length = 1
                 then
-                    Some("<SmallList.IntoIter>", MirSmallListIterator application.Arguments.Head, true)
+                    Some("<SmallList.IntoIter>", MirSmallListIterator application.Arguments.Head)
                 elif
                     application.TemplateTypeId = builtins.OwnedArray
                     && application.Arguments.Length = 1
                 then
-                    Some("OwnedArray", MirOwnedArray application.Arguments.Head, true)
+                    Some("OwnedArray", MirOwnedArray application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.Shared && application.Arguments.Length = 1 then
-                    Some("Shared", MirShared application.Arguments.Head, true)
+                    Some("Shared", MirShared application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.Weak && application.Arguments.Length = 1 then
-                    Some("Weak", MirWeak application.Arguments.Head, true)
+                    Some("Weak", MirWeak application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.Atomic && application.Arguments.Length = 1 then
-                    Some("Atomic", MirAtomic application.Arguments.Head, true)
+                    Some("Atomic", MirAtomic application.Arguments.Head)
                 elif application.TemplateTypeId = builtins.Ptr && application.Arguments.Length = 1 then
-                    Some("Ptr", MirRawPointer(ReadPointer, application.Arguments.Head), false)
+                    Some("Ptr", MirRawPointer(ReadPointer, application.Arguments.Head))
                 elif application.TemplateTypeId = builtins.MutPtr && application.Arguments.Length = 1 then
-                    Some("MutPtr", MirRawPointer(MutablePointer, application.Arguments.Head), false)
+                    Some("MutPtr", MirRawPointer(MutablePointer, application.Arguments.Head))
                 elif
                     application.TemplateTypeId = builtins.NullablePtr
                     && application.Arguments.Length = 1
                 then
-                    Some("NullablePtr", MirRawPointer(NullableReadPointer, application.Arguments.Head), false)
+                    Some("NullablePtr", MirRawPointer(NullableReadPointer, application.Arguments.Head))
                 elif
                     application.TemplateTypeId = builtins.NullableMutPtr
                     && application.Arguments.Length = 1
                 then
-                    Some("NullableMutPtr", MirRawPointer(NullableMutablePointer, application.Arguments.Head), false)
+                    Some("NullableMutPtr", MirRawPointer(NullableMutablePointer, application.Arguments.Head))
                 elif application.TemplateTypeId = builtins.Out && application.Arguments.Length = 1 then
-                    Some("Out", MirRawPointer(OutValue, application.Arguments.Head), true)
+                    Some("Out", MirRawPointer(OutValue, application.Arguments.Head))
                 elif application.TemplateTypeId = builtins.OutPtr && application.Arguments.Length = 1 then
-                    Some("OutPtr", MirRawPointer(OutPointer, application.Arguments.Head), true)
+                    Some("OutPtr", MirRawPointer(OutPointer, application.Arguments.Head))
                 elif application.TemplateTypeId = builtins.Uninit && application.Arguments.Length = 1 then
-                    Some("Uninit", MirRawPointer(Uninitialized, application.Arguments.Head), true)
+                    Some("Uninit", MirRawPointer(Uninitialized, application.Arguments.Head))
                 elif
                     application.TemplateTypeId = builtins.SmallList
                     && application.Arguments.Length = 2
@@ -1296,12 +1296,22 @@ module internal MirMaterialization =
                     body.FixedArrays
                     |> List.tryFind (fun array -> array.TypeId = application.Arguments[1])
                     |> Option.map (fun storage ->
-                        "SmallList", MirSmallList(application.Arguments[0], storage.TypeId, storage.Length), true)
+                        "SmallList", MirSmallList(application.Arguments[0], storage.TypeId, storage.Length))
                 else
                     None
 
             if builtin.IsSome then
-                let name, kind, moveOnly = builtin.Value
+                let name, kind = builtin.Value
+
+                // The root flags come from the one builtin ownership table (BA4).
+                let moveOnlyRoot, mustDropRoot =
+                    match ownershipRepresentation kind false with
+                    | BuiltinRepresentation(identity, _) ->
+                        OwnershipObligations.builtinMoveOnlyRoot identity,
+                        OwnershipObligations.builtinMustDropRoot identity
+                    | ErasedRepresentation
+                    | OpaqueRepresentation _
+                    | DeclaredRepresentation -> true, false
 
                 Some(
                     { TypeId = application.TypeId
@@ -1311,12 +1321,8 @@ module internal MirMaterialization =
                       Sealed = false
                       InlineOpaque = false
                       ModuleOwned = false
-                      MoveOnlyRoot = moveOnly
-                      MustDropRoot =
-                        match kind with
-                        | MirShared _
-                        | MirWeak _ -> true
-                        | _ -> false
+                      MoveOnlyRoot = moveOnlyRoot
+                      MustDropRoot = mustDropRoot
                       NoSendRoot = false
                       NoSuspendRoot = false
                       Fields = []
@@ -1864,40 +1870,8 @@ module internal MirMaterialization =
 
         let substituteType = substituteWithCatalog checkWork substitutionCatalog
 
-        let dispositionCopyCore =
-            OwnershipObligations.isDispositionCopy
-                (fun typeId ->
-                    IntegerConversion.isPrimitiveScalar builtins typeId
-                    || typeId = builtins.Bool
-                    || typeId = builtins.Unit
-                    || typeId = builtins.StringView
-                    || typeId = builtins.AllocError
-                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
-                (fun typeId ->
-                    match Map.tryFind typeId concreteTypes with
-                    | Some { Kind = MirBox _ }
-                    | Some { Kind = MirList _ }
-                    | Some { Kind = MirOwnedArray _ }
-                    | Some { Kind = MirErasedInterface _ } -> Some DispositionStorageOwner
-                    | Some { Kind = MirSmallList(payload, _, _) } ->
-                        Some(DispositionAggregate(false, false, [ payload ]))
-                    | Some definition ->
-                        Some(
-                            DispositionAggregate(
-                                definition.MoveOnlyRoot,
-                                definition.MustDropRoot,
-                                (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                                |> List.map _.Type
-                            )
-                        )
-                    | None ->
-                        Map.tryFind typeId fixedArrays
-                        |> Option.map (fun array ->
-                            (match array.Length with
-                             | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                             | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ]))))
-
-        let dispositionCopy _ typeId = dispositionCopyCore typeId
+        let dispositionCopy typeId =
+            isDispositionCopyTypeUnder builtins concreteTypes fixedArrays CopyBounds.concrete typeId
 
         let intrinsicCleanup typeId =
             match Map.tryFind typeId concreteTypes with
@@ -2212,7 +2186,7 @@ module internal MirMaterialization =
                         |> Seq.choose (function
                             | MirSnapshotLocal(destination, ({ Kind = MirLoadLocal source } as operand)) when
                                 application.Concrete
-                                && not (dispositionCopy Set.empty (substituteType substitution operand.Type))
+                                && not (dispositionCopy (substituteType substitution operand.Type))
                                 ->
                                 Some(destination, source)
                             | _ -> None)
@@ -3080,7 +3054,7 @@ module internal MirMaterialization =
                                 |> List.tryItem index
                                 |> Option.exists (fun parameter ->
                                     parameter.Mode = Take
-                                    && not (dispositionCopy Set.empty (substituteType substitution parameter.Type))))
+                                    && not (dispositionCopy (substituteType substitution parameter.Type))))
                             |> List.map (fun (index, dispositions) ->
                                 checkWork ()
 

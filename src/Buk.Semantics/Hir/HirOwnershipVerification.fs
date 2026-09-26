@@ -41,10 +41,10 @@ module internal HirOwnershipVerification =
         let typeDefinitions = context.TypeDefinitions
 
         let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let canImplicitlyRetire =
-            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
+            HirTypes.canImplicitlyRetireWithFacts (builtins, fixedArrays, typeDefinitions) (fun typeId ->
                 HirTypes.dispositionCopyUnderWithFacts
                     (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                     typeId)
@@ -131,10 +131,7 @@ module internal HirOwnershipVerification =
 
                         if not (canImplicitlyRetire storedType) && not oldEmpty then
                             Error "HIR044 field update discarding an obligation requires a proven empty active case"
-                        elif
-                            not (dispositionCopy Set.empty storedType)
-                            && exactCleanupOwners.Contains storedType
-                        then
+                        elif not (dispositionCopy storedType) && exactCleanupOwners.Contains storedType then
                             Error "HIR044 field update cannot discard an independent cleanup owner"
                         else
                             let updated =
@@ -181,7 +178,7 @@ module internal HirOwnershipVerification =
         sequence Set.empty statements |> Result.map ignore
 
 
-    let isCopyWithFacts (context: HirBodyVerificationContext) (_visiting: Set<TypeId>) typeId =
+    let isCopyWithFacts (context: HirBodyVerificationContext) typeId =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
@@ -192,7 +189,7 @@ module internal HirOwnershipVerification =
     // A type parameter of the program that no `requires T: Copy` bound proves Copy.
     let unboundTypeParameter (context: HirBodyVerificationContext) typeId =
         context.GenericParameterTypes.Contains typeId
-        && not (context.CopyBoundTypes.Contains typeId)
+        && not (CopyBounds.proves typeId context.CopyBoundTypes)
 
 
     let retireOwnedLocalWithFacts
@@ -265,7 +262,6 @@ module internal HirOwnershipVerification =
         let bodyExitSafeCache = context.BodyExitSafeCache
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
         let fields = context.Fields
@@ -291,7 +287,6 @@ module internal HirOwnershipVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -307,7 +302,9 @@ module internal HirOwnershipVerification =
             )
 
         let hasCapturedExit = hasCapturedExit
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let ownershipExpressionCore =
             ownershipExpressionCoreWithFacts (
@@ -353,18 +350,13 @@ module internal HirOwnershipVerification =
                         match definition.Kind with
                         | HirCallable contract -> not contract.NoPanic
                         | _ -> false)
-                | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), _)
-                | HirBinary(_,
-                            (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirMutableSpanSplitAt | HirFixedArrayIndex | HirListAddReserved | HirRangeIterStepBy),
-                            _)
-                | HirListAdd(false, _, _, _, _, _, _) -> true
-                | _ -> false
+                // The binder's Panic edges (SEM170) and HIR046 read one table (BA4, MP1).
+                | kind -> HirOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic
 
             let liveMustDrop =
                 Set.intersect (Set.difference required deferred) after
                 |> Set.exists (fun local ->
-                    Map.tryFind local locals
-                    |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                    Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
             if
                 hasCapturedExit expression
@@ -413,11 +405,14 @@ module internal HirOwnershipVerification =
             HirTypes.consumesCompleteOwnerWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
         let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let expressionRoot = HirExpressionVerification.expressionRoot
         let isCopy = isCopyWithFacts (context)
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+
         let joinOwnership = joinOwnership
 
         let ownershipExpression =
@@ -452,8 +447,7 @@ module internal HirOwnershipVerification =
         let mustDropRequired =
             exitRequired
             |> Set.filter (fun local ->
-                Map.tryFind local locals
-                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
         let fold state (values: HirExpression list) =
             values
@@ -475,7 +469,7 @@ module internal HirOwnershipVerification =
                     |> Option.filter (fun _ ->
                         definition.Fields
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
-                        |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))
+                        |> List.forall (fun candidate -> isCopy candidate.Type))
                     |> Option.map (fun _ -> owner))
             | _ -> None
 
@@ -522,7 +516,7 @@ module internal HirOwnershipVerification =
 
                             // A later shared Copy read is compatible with an earlier Change
                             // reservation (ArgumentBinding.conflict, two-phase reservation).
-                            let sharedCopyRead = mode = Look && not retires && isCopy Set.empty passed.Type
+                            let sharedCopyRead = mode = Look && not retires && isCopy passed.Type
 
                             let conflict =
                                 root
@@ -563,7 +557,7 @@ module internal HirOwnershipVerification =
                                         retireOwnedLocal available local
                                         |> Result.map (fun after ->
                                             after, Map.add (local, []) (mode, retires, false) seen)
-                                    | Take, false, HirLocal _, _ when not (isCopy Set.empty passed.Type) ->
+                                    | Take, false, HirLocal _, _ when not (isCopy passed.Type) ->
                                         Error "HIR027 implicit Take requires Copy"
                                     | Take, _, HirField _, _ -> Error "HIR027 field Take requires place analysis"
                                     | Take, true, _, _ -> Error "HIR027 retiring Take requires a local"
@@ -571,7 +565,7 @@ module internal HirOwnershipVerification =
                                     | Change, true, _, _ -> Error "HIR027 non-Take argument retires"
                                     | _ ->
                                         let add place =
-                                            let copy = isCopy Set.empty passed.Type
+                                            let copy = isCopy passed.Type
 
                                             match Map.tryFind place seen with
                                             | Some(previousMode, previousRetires, previousCopy) ->
@@ -595,7 +589,7 @@ module internal HirOwnershipVerification =
             ownershipExpression deferred required locals available operand
             |> Result.bind (fun available ->
                 match retires, operand.Kind with
-                | true, HirLocal local when not (isCopy Set.empty operand.Type) -> retireOwnedLocal available local
+                | true, HirLocal local when not (isCopy operand.Type) -> retireOwnedLocal available local
                 | true, _ ->
                     singleFieldRoot operand
                     |> Option.map (retireOwnedLocal available)
@@ -661,8 +655,7 @@ module internal HirOwnershipVerification =
                 |> Result.bind (fun conditionLocals ->
                     if
                         conditionLocals
-                        |> Map.exists (fun local (typeId, _) ->
-                            not (locals.ContainsKey local) && isMustDrop Set.empty typeId)
+                        |> Map.exists (fun local (typeId, _) -> not (locals.ContainsKey local) && isMustDrop typeId)
                     then
                         Error "HIR046 negation discards an owning condition binding"
                     else
@@ -689,14 +682,12 @@ module internal HirOwnershipVerification =
                     |> Set.filter (fun local -> not (Map.containsKey local locals))
 
                 let introducedOwners =
-                    introduced
-                    |> Set.filter (fun local -> isMustDrop Set.empty (fst rightLocals[local]))
+                    introduced |> Set.filter (fun local -> isMustDrop (fst rightLocals[local]))
 
                 let discardedConditionOwners condition =
                     verifyCondition locals condition
                     |> Result.map (
-                        Map.exists (fun local (typeId, _) ->
-                            not (locals.ContainsKey local) && isMustDrop Set.empty typeId)
+                        Map.exists (fun local (typeId, _) -> not (locals.ContainsKey local) && isMustDrop typeId)
                     )
 
                 let discarded =
@@ -739,7 +730,7 @@ module internal HirOwnershipVerification =
             ownershipExpression deferred required locals available subject
             |> Result.bind (fun initial ->
                 match subject.Kind with
-                | HirLocal local when not (isCopy Set.empty subject.Type) ->
+                | HirLocal local when not (isCopy subject.Type) ->
                     let observesAggregate =
                         Map.tryFind subject.Type typeDefinitions
                         |> Option.exists (fun definition ->
@@ -776,7 +767,7 @@ module internal HirOwnershipVerification =
                             addedArmLocals
                             |> Set.filter (fun local ->
                                 Map.tryFind local armLocals
-                                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                                |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
                         let afterCondition =
                             match arm.Condition with
@@ -808,7 +799,7 @@ module internal HirOwnershipVerification =
                             valueLocals
                             |> Map.toSeq
                             |> Seq.choose (fun (local, (typeId, _)) ->
-                                if not (locals.ContainsKey local) && isMustDrop Set.empty typeId then
+                                if not (locals.ContainsKey local) && isMustDrop typeId then
                                     Some local
                                 else
                                     None)
@@ -836,7 +827,7 @@ module internal HirOwnershipVerification =
                                             match arm.Value.Kind with
                                             | HirLocal local
                                             | HirTransfer(false, _, { Kind = HirLocal local }) when
-                                                not (isCopy Set.empty arm.Value.Type)
+                                                not (isCopy arm.Value.Type)
                                                 ->
                                                 Set.remove local after
                                             | _ -> after
@@ -864,7 +855,7 @@ module internal HirOwnershipVerification =
             ownershipExpression deferred required locals available value
             |> Result.bind (fun after ->
                 match value.Kind with
-                | HirLocal local when not (isCopy Set.empty value.Type) -> retireOwnedLocal after local
+                | HirLocal local when not (isCopy value.Type) -> retireOwnedLocal after local
                 | _ -> Ok after)
             |> Result.bind (fun available ->
                 if failure = HirCapture || (Set.intersect exitRequired available |> Set.isEmpty) then
@@ -918,7 +909,7 @@ module internal HirOwnershipVerification =
         | HirTryResult(value, _, _, _, _, _, _, _) ->
             ownershipExpression deferred required locals available value
             |> Result.bind (fun available ->
-                if dispositionCopy Set.empty value.Type then
+                if dispositionCopy value.Type then
                     Ok available
                 else
                     expressionRoot value
@@ -948,7 +939,7 @@ module internal HirOwnershipVerification =
                 |> Option.filter (fun _ ->
                     definition.Fields
                     |> List.filter (fun candidate -> candidate.FieldId <> field)
-                    |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))
+                    |> List.forall (fun candidate -> isCopy candidate.Type))
                 |> Option.map (fun _ -> owner))
         | _ -> None
 
@@ -975,7 +966,7 @@ module internal HirOwnershipVerification =
         let cleanupOwnerUsed = cleanupOwnerUsedWithFacts (context)
 
         let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let any values =
             values |> List.exists (cleanupOwnerUsed state)
@@ -992,8 +983,7 @@ module internal HirOwnershipVerification =
         | HirPass(_, _, _, _, value) -> cleanupOwnerUsed state value
         | HirUnary(_, value)
         | HirField(value, _) ->
-            (carriesView Set.empty expression.Type
-             || not (dispositionCopy Set.empty expression.Type))
+            (carriesView Set.empty expression.Type || not (dispositionCopy expression.Type))
             && cleanupOwnerUsed state value
         | HirIs _ -> false
         | HirBinary(left, _, right) ->
@@ -1328,7 +1318,11 @@ module internal HirOwnershipVerification =
         =
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+        let builtins = context.Builtins
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
+
         let joinOwnership = joinOwnership
 
         let ownershipExpression =
@@ -1385,7 +1379,7 @@ module internal HirOwnershipVerification =
             Set.difference required (originalLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
             |> Set.filter (fun local ->
                 Map.tryFind local nextLocals
-                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
         let checkScope originalLocals (nextLocals, available) =
             if
@@ -1415,7 +1409,7 @@ module internal HirOwnershipVerification =
             nextLocals
             |> Map.toSeq
             |> Seq.choose (fun (local, (typeId, _)) ->
-                if not (Map.containsKey local locals) && isMustDrop Set.empty typeId then
+                if not (Map.containsKey local locals) && isMustDrop typeId then
                     Some local
                 else
                     None)
@@ -1459,8 +1453,7 @@ module internal HirOwnershipVerification =
                         let mustDropRequired =
                             Set.difference required deferred
                             |> Set.filter (fun local ->
-                                Map.tryFind local locals
-                                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                                Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
                         if
                             not (expressionStops value)
@@ -1603,7 +1596,7 @@ module internal HirOwnershipVerification =
                                     if
                                         conditionCanReturn true condition
                                         && not (Map.containsKey local locals)
-                                        && isMustDrop Set.empty typeId
+                                        && isMustDrop typeId
                                     then
                                         Some local
                                     else
@@ -1624,7 +1617,7 @@ module internal HirOwnershipVerification =
                                     Set.difference required loopLocals
                                     |> Set.filter (fun local ->
                                         Map.tryFind local bodyLocals
-                                        |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                                        |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
                                 if
                                     not (ownershipSequenceStops body)
@@ -1654,7 +1647,7 @@ module internal HirOwnershipVerification =
                             Set.difference required loopLocals
                             |> Set.filter (fun local ->
                                 Map.tryFind local bodyLocals
-                                |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                                |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
                         if
                             not (ownershipSequenceStops body)
@@ -1689,8 +1682,7 @@ module internal HirOwnershipVerification =
                     let pending =
                         Set.difference (Set.difference required loopRequired) deferred
                         |> Set.filter (fun local ->
-                            Map.tryFind local locals
-                            |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+                            Map.tryFind local locals |> Option.exists (fun (typeId, _) -> isMustDrop typeId))
 
                     if Set.intersect pending available |> Set.isEmpty then
                         Ok(locals, available)
@@ -1760,7 +1752,7 @@ module internal HirOwnershipVerification =
         let typeDefinitions = context.TypeDefinitions
 
         let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let expressionRoot = HirExpressionVerification.expressionRoot
         let retiredLocals = retiredLocalsWithFacts (context)
@@ -1773,7 +1765,7 @@ module internal HirOwnershipVerification =
         | HirPass(_, Take, true, _, value) -> (singleFieldOwner value |> Option.toList) @ retiredLocals value
         | HirTryResult(value, _, _, _, _, _, _, _) ->
             retiredLocals value
-            @ (if dispositionCopy Set.empty value.Type then
+            @ (if dispositionCopy value.Type then
                    []
                else
                    expressionRoot value |> Option.toList)
@@ -1846,26 +1838,8 @@ module internal HirOwnershipVerification =
 
 
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
-        let associatedSlots = context.AssociatedSlots
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let bodiesById = context.BodiesById
         let builtins = context.Builtins
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let constructors = context.Constructors
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let program = context.Program
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
         let userTypes = context.UserTypes
         let isCopy = isCopyWithFacts (context)
@@ -1875,13 +1849,13 @@ module internal HirOwnershipVerification =
         // `requires T: Copy` bound) never gives its value away (decision GC4).
         let borrowedNonCopyParameters =
             body.Parameters
-            |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy Set.empty parameter.Type))
+            |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy parameter.Type))
             |> List.map _.LocalId
             |> Set.ofList
 
         let changeNonCopyParameters =
             body.Parameters
-            |> List.filter (fun parameter -> parameter.Mode = Change && not (isCopy Set.empty parameter.Type))
+            |> List.filter (fun parameter -> parameter.Mode = Change && not (isCopy parameter.Type))
             |> List.map _.LocalId
             |> Set.ofList
 
@@ -1893,34 +1867,11 @@ module internal HirOwnershipVerification =
 
         let cleanupState: HirCleanupState = { FailureStates = None }
 
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                cleanupBodySafeCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
         let isCopy = isCopyWithFacts (context)
-        let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let isMustDrop =
+            HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let ownershipSequenceStops =
             sequenceDivergesWithFacts (HirTypes.isNeverWithFacts (context.Program, context.TypeDefinitions))
@@ -1962,7 +1913,8 @@ module internal HirOwnershipVerification =
                     || body.Parameters.Head.Type <> body.OwnerTypeId.Value
                     || body.ResultType <> builtins.Unit
                     || body.FailureType.IsSome))
-            || (body.IsCleanup && not (cleanupBodySafe Set.empty body.FunctionId))
+            || (body.IsCleanup
+                && not (HirExpressionVerification.cleanupActionSafeWithFacts context body.FunctionId))
         then
             Error "HIR007 invalid body"
         elif
@@ -2000,8 +1952,8 @@ module internal HirOwnershipVerification =
                         body.Parameters
                         |> List.filter (fun parameter ->
                             parameter.Mode = Take
-                            && (isMustDrop Set.empty parameter.Type
-                                || (body.FailureType.IsSome && not (isCopy Set.empty parameter.Type))))
+                            && (isMustDrop parameter.Type
+                                || (body.FailureType.IsSome && not (isCopy parameter.Type))))
                         |> List.map _.LocalId
                         |> Set.ofList
 

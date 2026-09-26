@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a Copy-bounded field is copied out of a Look parameter in
+// the template and in each application.
+module Main;
+struct Pair[T] { A: T; B: T; }
+func First[T](p: Pair[T]): T requires T: Copy { return p.A; }
+export func Main(): i32 { let p = Pair[i32] { A: 42, B: 7 }; return First(p); }

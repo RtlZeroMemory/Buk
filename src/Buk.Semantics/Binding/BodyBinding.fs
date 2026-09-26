@@ -984,20 +984,19 @@ module internal BodyBinding =
                 RangeBinding.tryIterShape bodyAuthenticatedTypes bodyApplications tryDefinition typeId
 
             // A type parameter is Copy only where a `requires T: Copy` bound in scope proves it.
-            let isCopy _ typeId =
+            let copyBounds = GenericBounds.copyBounds header.Constraints
+
+            let isCopy typeId =
                 OwnershipObligations.isDispositionCopy
-                    (fun typeId ->
-                        TypeDefinitions.dispositionCopyBuiltin builtins typeId
-                        || GenericBounds.provesCopy header.Constraints typeId)
+                    copyBounds
+                    (OwnershipObligations.isCopyScalar builtins)
                     (fun typeId ->
                         match tryDefinition typeId with
-                        | Some definition -> Some(TypeDefinitions.dispositionCopyDefinition definition)
+                        | Some definition -> Some(OwnershipObligations.semanticCopyShape definition)
                         | None ->
                             bodyTryFixedArray typeId
                             |> Option.map (fun array ->
-                                match array.Length with
-                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                                OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
                     typeId
 
             let substituteInferenceType supplied =
@@ -1028,7 +1027,7 @@ module internal BodyBinding =
                   Builtins = builtins
                   CheckWork = declarationState.CheckInferenceWork
                   RigidTypes = rigidInferenceTypes
-                  IsCopy = isCopy Set.empty
+                  IsCopy = isCopy
                   ExpectedOrigin = bodyState.ExpectedOrigin
                   View =
                     fun mutableView typeId ->
@@ -1186,7 +1185,7 @@ module internal BodyBinding =
             // already-bound receiver keeps the same proven Copy conversion.
             let adaptExpected expected (value: BoundExpression) =
                 match tryDefinition value.Type with
-                | Some { Kind = ViewType payload } when payload = expected && isCopy Set.empty expected ->
+                | Some { Kind = ViewType payload } when payload = expected && isCopy expected ->
                     { Kind = BoundUnary(BoundViewRead, value)
                       Type = expected
                       Origin = value.Origin }
@@ -1275,27 +1274,31 @@ module internal BodyBinding =
                         { value with Type = expected }
                     | None -> value
 
+            // MustDrop and owned disposition (MustDrop or StorageReclaim) are distinct questions
+            // over one catalog shape; a type parameter's obligation is checked at instantiation.
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
+                    UnknownHasNoCleanup
+                    (OwnershipObligations.isCopyScalar builtins)
                     (fun typeId ->
                         match bodyTryFixedArray typeId with
                         | Some array ->
-                            Some(
-                                match array.Length with
-                                | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                                | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
-                            )
+                            Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                         | None ->
                             tryDefinition typeId
-                            |> Option.map (fun definition ->
-                                TypeDefinitions.bodyCleanupAggregate includeStorage definition))
+                            |> Option.map (
+                                if includeStorage then
+                                    OwnershipObligations.semanticOwnedDispositionShape
+                                else
+                                    OwnershipObligations.semanticCleanupShape
+                            ))
                     typeId
 
-            let isMustDrop _ typeId = requiresOwnedDisposition false typeId
+            let isMustDrop typeId = requiresOwnedDisposition false typeId
 
             let canImplicitlyRetire typeId =
                 let rec safe visited typeId =
-                    if Set.contains typeId visited || isMustDrop Set.empty typeId then
+                    if Set.contains typeId visited || isMustDrop typeId then
                         false
                     else
                         let visited = Set.add typeId visited
@@ -1304,7 +1307,7 @@ module internal BodyBinding =
                         | Some array -> ConstantExtent.isZero array.Length || safe visited array.ElementTypeId
                         | None ->
                             match tryDefinition typeId with
-                            | None -> isCopy Set.empty typeId
+                            | None -> isCopy typeId
                             | Some definition ->
                                 match definition.Kind with
                                 | CallableType _
@@ -1340,7 +1343,7 @@ module internal BodyBinding =
                 |> Option.bind (fun (root, local, name) ->
                     tryDefinition local.Type
                     |> PlaceBinding.otherOwnerFields name
-                    |> Option.filter (List.forall (fun field -> isCopy Set.empty field.Type))
+                    |> Option.filter (List.forall (fun field -> isCopy field.Type))
                     |> Option.map (fun _ -> root, local))
 
             let isViewField expression =
@@ -1351,8 +1354,8 @@ module internal BodyBinding =
                 isViewField expression
                 && (match bodyResolveBuiltinApplication expression.Type |> Option.map fst with
                     | Some(ViewType payload)
-                    | Some(MutViewType payload) -> not (isCopy Set.empty payload)
-                    | _ -> not (isCopy Set.empty expression.Type))
+                    | Some(MutViewType payload) -> not (isCopy payload)
+                    | _ -> not (isCopy expression.Type))
 
             let armedLocals expression =
                 BoundFlow.expressionLocals expression |> BodyState.armedLocals bodyState
@@ -1386,7 +1389,7 @@ module internal BodyBinding =
                 match tryDefinition typeId |> Option.map _.Kind with
                 | Some(ViewType _)
                 | Some(MutViewType _) -> true
-                | _ -> not (isCopy Set.empty typeId)
+                | _ -> not (isCopy typeId)
 
             let isSharedView typeId =
                 tryDefinition typeId
@@ -1473,7 +1476,7 @@ module internal BodyBinding =
             // (decision GC4): its value is never copied or moved out.
             let borrowedLookParameters (parameters: BoundParameter list) =
                 parameters
-                |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy Set.empty parameter.Type))
+                |> List.filter (fun parameter -> parameter.Mode = Look && not (isCopy parameter.Type))
                 |> List.map _.LocalId
                 |> Set.ofList
 
@@ -1481,13 +1484,13 @@ module internal BodyBinding =
 
             let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
                 parameter.Mode = Take
-                && (isMustDrop Set.empty parameter.Type
+                && (isMustDrop parameter.Type
                     || (failureEdge
                         && bodyState.AmbientFailureType.IsSome
-                        && not (isCopy Set.empty parameter.Type)))
+                        && not (isCopy parameter.Type)))
 
             let requiresConsistentOwnership (local: LocalBinding) =
-                isMustDrop Set.empty local.Type
+                isMustDrop local.Type
                 || local.CallableEnvironmentObligation
                 || (not bodyState.BodyIsCleanup
                     && bodyState.BodyParameters
@@ -1556,7 +1559,7 @@ module internal BodyBinding =
                 bodyState.BodyParameters
                 |> List.filter (fun parameter ->
                     parameter.Mode = Change
-                    && not (isCopy Set.empty parameter.Type)
+                    && not (isCopy parameter.Type)
                     && not (
                         bodyState.Locals.Values
                         |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)
@@ -1686,7 +1689,7 @@ module internal BodyBinding =
                 match pattern with
                 | BoundBinding(local, _) ->
                     bodyState.Locals.Values
-                    |> Seq.exists (fun binding -> binding.Id = local && not (isCopy Set.empty binding.Type))
+                    |> Seq.exists (fun binding -> binding.Id = local && not (isCopy binding.Type))
                 | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
                 | _ -> false
@@ -1845,19 +1848,19 @@ module internal BodyBinding =
                 | BoundBinding _ -> true
                 | BoundWildcard
                 | BoundScalarPattern _
-                | BoundBooleanPattern _ -> isCopy Set.empty subjectType
+                | BoundBooleanPattern _ -> isCopy subjectType
                 | BoundProductPattern(_, fields) ->
                     PatternBinding.ownerProduct cleanupSafe (tryDefinition subjectType) fields
                     |> Option.exists (
                         List.forall (fun (fieldType, nested) ->
                             match nested with
                             | Some nested -> completeOwnerPattern checkCleanup false fieldType nested
-                            | None -> isCopy Set.empty fieldType)
+                            | None -> isCopy fieldType)
                     )
                 | BoundCasePattern(_, caseId, payload) ->
                     PatternBinding.ownerCase cleanupSafe (tryDefinition subjectType) caseId
                     |> Option.exists (fun case ->
-                        (case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))
+                        (case.Fields |> List.forall (fun field -> isCopy field.Type))
                         || (PatternBinding.ownerCaseChildren case payload
                             |> Option.exists (
                                 List.forall (fun (fieldType, nested) ->
@@ -1866,9 +1869,9 @@ module internal BodyBinding =
 
             let consumesCompleteOwner checkCleanup subjectType pattern =
                 match pattern with
-                | BoundBinding _ when not (isCopy Set.empty subjectType) -> true
+                | BoundBinding _ when not (isCopy subjectType) -> true
                 | BoundProductPattern _
-                | BoundCasePattern _ when not (isCopy Set.empty subjectType) ->
+                | BoundCasePattern _ when not (isCopy subjectType) ->
                     completeOwnerPattern checkCleanup true subjectType pattern
                 | _ -> false
 
@@ -1881,7 +1884,7 @@ module internal BodyBinding =
                 BoundFlow.transferRequirements expression
                 |> Seq.exists (function
                     | BoundFlow.AlwaysTransfers -> true
-                    | BoundFlow.RequiresMustDrop typeId -> isMustDrop Set.empty typeId
+                    | BoundFlow.RequiresMustDrop typeId -> isMustDrop typeId
                     | BoundFlow.RequiresOwnedStorage typeId -> requiresOwnedDisposition true typeId)
 
             let transferPrecedesExit values =
@@ -1889,7 +1892,7 @@ module internal BodyBinding =
 
             let readCopyView (value: BoundExpression) =
                 match PlaceBinding.copyViewPayload (tryDefinition value.Type) with
-                | Some payload when isCopy Set.empty payload -> PlaceBinding.readView value payload
+                | Some payload when isCopy payload -> PlaceBinding.readView value payload
                 | _ -> value
 
             let integerValueType typeId =
@@ -1897,9 +1900,7 @@ module internal BodyBinding =
                     Some typeId
                 else
                     match tryDefinition typeId with
-                    | Some { Kind = ViewType payload } when
-                        isCopy Set.empty payload && NumericBinding.isInteger builtins payload
-                        ->
+                    | Some { Kind = ViewType payload } when isCopy payload && NumericBinding.isInteger builtins payload ->
                         Some payload
                     | _ -> None
 
@@ -1946,7 +1947,7 @@ module internal BodyBinding =
             let retainedCaptureSend capture =
                 match ConcurrencyBinding.retainedCapture capture with
                 | ConcurrencyBinding.NotOwnedCapture -> None
-                | ConcurrencyBinding.CaptureNeedsCopy typeId when not (isCopy Set.empty typeId) -> None
+                | ConcurrencyBinding.CaptureNeedsCopy typeId when not (isCopy typeId) -> None
                 | ConcurrencyBinding.CaptureNeedsCopy typeId
                 | ConcurrencyBinding.OwnedCapture typeId -> Some(bodyCrossingFacts typeId |> Set.contains SendRequired)
 
@@ -2054,11 +2055,7 @@ module internal BodyBinding =
                                          capture)
                                 |> Result.bind (fun binding ->
                                     if capture.Mode = CaptureCopy then
-                                        ClosureBinding.copiedCapture
-                                            bodyTree
-                                            capture
-                                            binding
-                                            (isCopy Set.empty binding.Type)
+                                        ClosureBinding.copiedCapture bodyTree capture binding (isCopy binding.Type)
                                     else
                                         Ok(capture, binding)))
 
@@ -2140,7 +2137,7 @@ module internal BodyBinding =
                             closureTakeCandidates.Push(
                                 outer
                                 |> List.choose (fun (_, binding) ->
-                                    if binding.Available && isMustDrop Set.empty binding.Type then
+                                    if binding.Available && isMustDrop binding.Type then
                                         Some binding.Id
                                     else
                                         None)
@@ -2510,7 +2507,7 @@ module internal BodyBinding =
                                 match tryDefinition typeId |> Option.map _.Kind with
                                 | Some(ViewType _)
                                 | Some(MutViewType _) -> true
-                                | _ -> not (isCopy Set.empty typeId)
+                                | _ -> not (isCopy typeId)
 
                             let isBorrowingView typeId =
                                 match tryDefinition typeId |> Option.map _.Kind with
@@ -2691,10 +2688,7 @@ module internal BodyBinding =
                                     )
                                 | None ->
                                     let resultType =
-                                        if
-                                            isCopy Set.empty field.Type
-                                            || PlaceBinding.isView (tryDefinition field.Type)
-                                        then
+                                        if isCopy field.Type || PlaceBinding.isView (tryDefinition field.Type) then
                                             field.Type
                                         else
                                             match tryDefinition receiver.Type |> Option.map _.Kind with
@@ -2737,11 +2731,9 @@ module internal BodyBinding =
                             ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
-                        | BoundBinary(_,
-                                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved | BoundRangeIterStepBy),
-                                      _)
-                        | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
-                        | BoundListAdd(false, _, _, _, _, _, _) ->
+                        // A primitive operation is a Panic edge exactly when the canonical
+                        // PrimitiveEffect table says it may panic (BA4, MP1).
+                        | kind when BoundOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
                         | _ -> ()
@@ -2803,7 +2795,7 @@ module internal BodyBinding =
                         else
                             match tryDefinition typeId with
                             | Some { Kind = ViewType payload } when
-                                isCopy Set.empty payload && NumericBinding.isInteger builtins payload
+                                isCopy payload && NumericBinding.isInteger builtins payload
                                 ->
                                 Some payload
                             | _ -> None
@@ -3375,7 +3367,7 @@ module internal BodyBinding =
 
                                     ArgumentBinding.scopedChange bodyTree name index syntax markerSupplied scoped
                                 | Ok(ArgumentCopyName(token, typeId)) ->
-                                    ArgumentBinding.copiedName bodyTree token (isCopy Set.empty typeId)
+                                    ArgumentBinding.copiedName bodyTree token (isCopy typeId)
                                 | Ok ArgumentFieldTake ->
                                     ArgumentBinding.fieldTake
                                         bodyTree
@@ -3517,7 +3509,7 @@ module internal BodyBinding =
                                     // A Look-held write token lends its referent exclusively
                                     // even though the descriptor itself is passed by Look.
                                     let accessMode = if mode = Look && isWriteToken typeId then Change else mode
-                                    let copy = isCopy Set.empty typeId
+                                    let copy = isCopy typeId
 
                                     match ArgumentBinding.conflict seen accessMode retires copy operand with
                                     | Some token ->
@@ -4897,7 +4889,7 @@ module internal BodyBinding =
 
                 let bindDischarge owner payloadType arguments =
                     match arguments with
-                    | [] when not (isMustDrop Set.empty payloadType) ->
+                    | [] when not (isMustDrop payloadType) ->
                         Ok
                             { Kind = BoundUnsignedConstant 0UL
                               Type = builtins.USize
@@ -5313,7 +5305,7 @@ module internal BodyBinding =
                                               Origin = value.Origin })
                                 |> ConstructionBinding.collectFields
                                 |> Result.bind (fun values ->
-                                    let copy = isCopy Set.empty value.Type
+                                    let copy = isCopy value.Type
 
                                     if copy then
                                         ConstructionBinding.completeProduct
@@ -5416,7 +5408,7 @@ module internal BodyBinding =
                     failureValue
                     |> Result.bind (fun value ->
                         match value.Kind with
-                        | BoundLocal localId when not (isCopy Set.empty value.Type) ->
+                        | BoundLocal localId when not (isCopy value.Type) ->
                             FailureBinding.transferFailure bodyTree range bodyState localId value
                         | _ -> Ok value)
                     |> Result.bind (fun value ->
@@ -5479,7 +5471,7 @@ module internal BodyBinding =
                         | None ->
                             Error(diagnostic "SEM129" bodyTree range "catch requires one stable native failure type")
                         | Some failureType when
-                            isMustDrop Set.empty failureType
+                            isMustDrop failureType
                             && (arms
                                 |> List.forall (fun arm ->
                                     match arm.Pattern with
@@ -5620,7 +5612,7 @@ module internal BodyBinding =
                         match (BoundFlow.capturedFailure builtins.AllocError) operand with
                         | None ->
                             Error(diagnostic "SEM131" bodyTree range "attempt requires one stable native failure type")
-                        | Some failureType when isMustDrop Set.empty failureType ->
+                        | Some failureType when isMustDrop failureType ->
                             Error(diagnostic "SEM175" bodyTree range "attempt cannot hide a resource-bearing failure")
                         | Some failureType ->
                             bodyRequestNamedGenericApplication
@@ -5667,7 +5659,7 @@ module internal BodyBinding =
                             | Some(ok, okField, error, errorField) ->
                                 let retirement =
                                     match operandSyntax with
-                                    | NameExpression _ when isCopy Set.empty operand.Type -> Ok()
+                                    | NameExpression _ when isCopy operand.Type -> Ok()
                                     | NameExpression token ->
                                         FailureBinding.retireResult bodyTree bodyState parameters token
                                     | _ -> Ok()
@@ -5840,7 +5832,7 @@ module internal BodyBinding =
                         let value =
                             match target = builtins.USize, tryDefinition value.Type with
                             | true, Some { Kind = ViewType payload } ->
-                                NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
+                                NumericBinding.usizeView builtins payload (isCopy payload) value
                             | _ -> value
 
                         NumericBinding.convert builtins bodyTree range TruncatingIntegerConversion target value)
@@ -5883,7 +5875,7 @@ module internal BodyBinding =
                             | true, Some { Kind = ViewType payload } ->
                                 bindExpression argument
                                 |> Result.bind (fun value ->
-                                    NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
+                                    NumericBinding.usizeView builtins payload (isCopy payload) value
                                     |> NumericBinding.convert builtins bodyTree range ExactIntegerConversion targetType)
                             | _, Some { FiniteScalar = Some facts } when facts.IntegerType = targetType ->
                                 let primitive bindOperand =
@@ -6121,7 +6113,7 @@ module internal BodyBinding =
                             |> Result.bind (fun discharge ->
                                 let iteratorType = bodyRequestFixedArrayIterator array.ElementTypeId local.Type
 
-                                (if isCopy Set.empty local.Type then
+                                (if isCopy local.Type then
                                      Ok receiver
                                  else
                                      transferReceiver receiver)
@@ -6221,7 +6213,7 @@ module internal BodyBinding =
                                     | StorageBinding.AppliedResult(template, payload) ->
                                         bodyRequestBuiltinApplication template payload
 
-                                (if contract.CheckCopy && isCopy Set.empty local.Type then
+                                (if contract.CheckCopy && isCopy local.Type then
                                      Ok receiver
                                  else
                                      transferReceiver receiver)
@@ -7956,11 +7948,7 @@ module internal BodyBinding =
                             | firstSyntax :: remaining ->
                                 bindWithoutExpected bindExpression firstSyntax
                                 |> Result.bind (fun first ->
-                                    ConstructionBinding.inferredArrayElement
-                                        bodyTree
-                                        range
-                                        first
-                                        (isCopy Set.empty first.Type)
+                                    ConstructionBinding.inferredArrayElement bodyTree range first (isCopy first.Type)
                                     |> Result.bind (fun first ->
                                         let typeId =
                                             bodyRequestFixedArray first.Type (KnownExtent(uint64 values.Length))
@@ -8027,7 +8015,7 @@ module internal BodyBinding =
 
                             value
                             |> Result.bind (fun value ->
-                                ConstructionBinding.repeatElement bodyTree range value (isCopy Set.empty value.Type))
+                                ConstructionBinding.repeatElement bodyTree range value (isCopy value.Type))
                             |> Result.map (fun value ->
                                 let typeId =
                                     match array with
@@ -8116,7 +8104,7 @@ module internal BodyBinding =
                                         PlaceBinding.validateIndex bodyTree builtins item.Range array index
                                         |> Result.map (fun () ->
                                             let resultType =
-                                                if isCopy Set.empty array.ElementTypeId then
+                                                if isCopy array.ElementTypeId then
                                                     array.ElementTypeId
                                                 else
                                                     bodyRequestBuiltinApplication BuiltinView array.ElementTypeId
@@ -8169,7 +8157,7 @@ module internal BodyBinding =
                                     ->
                                     bodyState.ExpectedType.Value
                                 | _ when
-                                    isCopy Set.empty field.Type
+                                    isCopy field.Type
                                     || (match tryDefinition field.Type |> Option.map _.Kind with
                                         | Some(ViewType _)
                                         | Some(MutViewType _) -> true
@@ -8299,7 +8287,7 @@ module internal BodyBinding =
                         and readCopyViewAnchors (evidence: TypeId option list) =
                             let copyPayload typeId =
                                 match PlaceBinding.copyViewPayload (tryDefinition typeId) with
-                                | Some payload when isCopy Set.empty payload -> Some payload
+                                | Some payload when isCopy payload -> Some payload
                                 | _ -> None
 
                             let producing =
@@ -8693,7 +8681,7 @@ module internal BodyBinding =
                                     )
                                 else
                                     let aggregateOwner =
-                                        not (isCopy Set.empty subject.Type)
+                                        not (isCopy subject.Type)
                                         && (tryDefinition subject.Type
                                             |> Option.exists (fun definition ->
                                                 definition.Kind = StructType
@@ -8797,8 +8785,7 @@ module internal BodyBinding =
                                         else
                                             match subjectSyntax with
                                             | NameExpression name when
-                                                bodyState.Locals.ContainsKey name.Text
-                                                && not (isCopy Set.empty subject.Type)
+                                                bodyState.Locals.ContainsKey name.Text && not (isCopy subject.Type)
                                                 ->
                                                 let local = bodyState.Locals[name.Text]
 
@@ -8930,7 +8917,7 @@ module internal BodyBinding =
                                     $"stored value has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
                             )
                         elif
-                            not (isCopy Set.empty expectedTransferType)
+                            not (isCopy expectedTransferType)
                             && (PlaceBinding.lookParameterRoot bodyState operand
                                 || PlaceBinding.borrowedRoot bodyState operand)
                         then
@@ -8943,8 +8930,8 @@ module internal BodyBinding =
                             )
                         elif
                             not explicitTake
-                            && not (isCopy Set.empty expectedTransferType)
-                            && not (isMustDrop Set.empty expectedTransferType)
+                            && not (isCopy expectedTransferType)
+                            && not (isMustDrop expectedTransferType)
                             && storedOwner.IsSome
                         then
                             // Storing a named non-Copy value, including one of an unproven
@@ -8953,9 +8940,9 @@ module internal BodyBinding =
                             let token, local = storedOwner.Value
 
                             StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local
-                        elif not explicitTake && not (isMustDrop Set.empty expectedTransferType) then
+                        elif not explicitTake && not (isMustDrop expectedTransferType) then
                             Ok value
-                        elif isCopy Set.empty expectedTransferType then
+                        elif isCopy expectedTransferType then
                             Ok value
                         else
                             match operand with
@@ -8991,7 +8978,7 @@ module internal BodyBinding =
                                         (expressionRange syntax)
                                         value
                                         local
-                                | true, local when not (isCopy Set.empty local.Type) ->
+                                | true, local when not (isCopy local.Type) ->
                                     Error(
                                         diagnostic
                                             "SEM120"
@@ -9097,13 +9084,13 @@ module internal BodyBinding =
                     BoundFlow.retainedOwnerLocals expression
                     |> Seq.exists (fun localId ->
                         bodyState.Locals.Values
-                        |> Seq.exists (fun local -> local.Id = localId && isMustDrop Set.empty local.Type))
+                        |> Seq.exists (fun local -> local.Id = localId && isMustDrop local.Type))
 
                 let repeatableClosureGeneration = ClosureBinding.repeatableGeneration loopDepth
 
                 let scratchBacking (expression: BoundExpression) =
                     let retainsBacking =
-                        not (isCopy Set.empty expression.Type)
+                        not (isCopy expression.Type)
                         || (tryDefinition expression.Type
                             |> Option.exists (fun definition ->
                                 match definition.Kind with
@@ -9180,6 +9167,16 @@ module internal BodyBinding =
                             match addLocal name.Text builtins.Allocator false name.Range with
                             | None -> None
                             | Some local ->
+                                // The scratch allocator is bound here, not through bindExpression,
+                                // so its Panic edge (scratch exhaustion) is classified here by the
+                                // same PrimitiveEffect table (BA4, MP1).
+                                if
+                                    BoundOperation.expressionEffect (BoundScratchAllocator(local, extent))
+                                    |> Option.exists PrimitiveEffect.mayPanic
+                                then
+                                    panicEdgeDiagnostics range |> List.iter bodyState.Errors.Add
+                                    recordClosureTakeCandidates None range
+
                                 let previousScratch = bodyState.ActiveScratch
                                 bodyState.ActiveScratch <- Set.add local previousScratch
 
@@ -9238,7 +9235,7 @@ module internal BodyBinding =
                         None
                     | _, Error problem -> reject problem
                     | Some _, Ok value when
-                        not (isMustDrop Set.empty value.Type)
+                        not (isMustDrop value.Type)
                         && not (owningClosureEnvironment value)
                         && (tryDefinition value.Type
                             |> Option.exists (fun definition ->
@@ -9310,7 +9307,7 @@ module internal BodyBinding =
                             Some(
                                 ConstructionBinding.completeTupleBinding
                                     range
-                                    (isCopy Set.empty value.Type)
+                                    (isCopy value.Type)
                                     tupleValue
                                     declarations
                             )
@@ -9378,7 +9375,7 @@ module internal BodyBinding =
                             && not (bodyState.LocalConstants.ContainsKey name.Text)
                         then
                             match declared with
-                            | Some(Ok type') when isCopy Set.empty type' ->
+                            | Some(Ok type') when isCopy type' ->
                                 addLocal name.Text type' (kind = Mutable) name.Range |> ignore
                             | _ -> BodyState.poison bodyState name.Text
 
@@ -9401,7 +9398,7 @@ module internal BodyBinding =
                                 range
                                 "Allocator can only be transported through using parameters"
                             |> reject name
-                        | _ when isMustDrop Set.empty value.Type ->
+                        | _ when isMustDrop value.Type ->
                             diagnostic "SEM166" bodyTree range "MustDrop values must be bound with use or transferred"
                             |> reject name
                         | _ when
@@ -9441,8 +9438,7 @@ module internal BodyBinding =
                                 bodyState.Locals[name.Text].CallableEnvironmentObligation <-
                                     owningClosureEnvironment value
 
-                                bodyState.Locals[name.Text].Borrowed <-
-                                    not (isCopy Set.empty value.Type) && borrowedBound value
+                                bodyState.Locals[name.Text].Borrowed <- not (isCopy value.Type) && borrowedBound value
 
                                 bodyState.Locals[name.Text].SharedDowngrade <- sharedDowngrade value
 
@@ -9558,7 +9554,7 @@ module internal BodyBinding =
                     | (true, local), Ok value ->
                         local.Available <- true
                         local.NoopEvidence <- None
-                        local.Borrowed <- not (isCopy Set.empty value.Type) && borrowedBound value
+                        local.Borrowed <- not (isCopy value.Type) && borrowedBound value
                         local.SharedDowngrade <- sharedDowngrade value
 
                         scratchBacking value
@@ -9770,7 +9766,7 @@ module internal BodyBinding =
                         // The `panic` expression already checked its Panic edge.
                         | BoundPanic
                         | BoundTrap -> Some(BoundExpressionStatement(value, range))
-                        | _ when isMustDrop Set.empty value.Type ->
+                        | _ when isMustDrop value.Type ->
                             bodyState.Errors.Add(
                                 diagnostic "SEM167" bodyTree range "MustDrop result cannot be discarded"
                             )
@@ -10076,10 +10072,10 @@ module internal BodyBinding =
                             match tryDefinition bodyState.Locals[name.Text].Type with
                             | Some { Kind = ListType payload }
                             | Some { Kind = OwnedArrayType payload }
-                            | Some { Kind = SmallListType(payload, _, _) } -> isMustDrop Set.empty payload
+                            | Some { Kind = SmallListType(payload, _, _) } -> isMustDrop payload
                             | _ ->
                                 bodyTryFixedArray bodyState.Locals[name.Text].Type
-                                |> Option.exists (fun array -> isMustDrop Set.empty array.ElementTypeId)
+                                |> Option.exists (fun array -> isMustDrop array.ElementTypeId)
                         | _ -> false
 
                     let desugared =
@@ -10384,7 +10380,7 @@ module internal BodyBinding =
                         parameters
                         |> List.filter (fun parameter ->
                             parameter.Mode = Take
-                            && isMustDrop Set.empty parameter.Type
+                            && isMustDrop parameter.Type
                             && BodyState.fallthroughParameterNeedsCheck bodyState header.IsCleanup parameter)
                         |> BodyState.validateFallthroughParameters bodyTree bodyState
 
