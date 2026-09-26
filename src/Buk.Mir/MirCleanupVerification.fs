@@ -805,10 +805,6 @@ module internal MirCleanupVerification =
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) ->
             validTransferValue true left && validTransferValue false right
-        | MirBinary(left, MirViewReplace, right) ->
-            ordered [ left; right ]
-            && validTransferValue false left
-            && validTransferValue true right
         | MirBinary(left, MirRetainedCallbackStart _, right) ->
             validTransferValue false left && validTransferValue true right
         | MirBinary(left, (MirScopeSpawn _ | MirStructuredChildStart _), right) ->

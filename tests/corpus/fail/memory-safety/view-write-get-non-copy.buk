@@ -1,8 +1,0 @@
-// corpus: fail
-// expect-error: SEM039
-// Get never copies an owned payload.
-module Main;
-
-func Read(slot: MutView[OwnedArray[u8]]): OwnedArray[u8] { return slot.Get(); }
-
-export func Main(): i32 { return 42; }

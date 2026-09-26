@@ -364,8 +364,6 @@ module internal ProjectionGenericBody =
             | HirFixedArrayGetChecked -> "fixed-array-get-checked"
             | HirFixedArrayGetMutChecked -> "fixed-array-get-mut-checked"
             | HirFixedArrayIndex -> "fixed-array-index"
-            | HirViewSet -> "view-set"
-            | HirViewReplace -> "view-replace"
             | HirFixedArrayIntoIter -> "fixed-array-into-iter"
             | HirListGetChecked -> "list-get-checked"
             | HirListAddReserved -> "list-add-reserved"

@@ -13,6 +13,6 @@ export func Main(): i32
 {
     var buffer = Buffer { Bytes: [0; 2] };
     let tail = buffer.Tail();
-    tail[1] = 42;
+    unsafe "index 1 is within the span" { tail.AsPointer().Offset(1).Write(42); }
     return i32.From(buffer.Bytes[1]);
 }

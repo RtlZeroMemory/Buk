@@ -16,6 +16,6 @@ export func Main(): i32
         if index == 0 { first = current; }
         index += 1;
     }
-    first[0] = 1;
+    unsafe "index 0 is within the span" { first.AsPointer().Offset(0).Write(1); }
     return 42;
 }

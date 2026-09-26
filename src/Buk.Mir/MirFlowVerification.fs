@@ -1824,7 +1824,6 @@ module internal MirFlowVerification =
                                 match operation with
                                 | MirFixedArrayIntoIter -> true, false
                                 | MirListAddReserved
-                                | MirViewReplace
                                 | MirRetainedCallbackStart _
                                 | MirScopeSpawn _
                                 | MirStructuredChildStart _ -> false, true
@@ -1979,17 +1978,10 @@ module internal MirFlowVerification =
                             (projections |> List.forall (snd >> authenticatedProjection))
                             && exactRetirementCover function' true ownerType cover
 
-                    // An empty path on a MutView root names the view's payload, as it does
-                    // for MirStoreField; only a replacement reclaim may address it.
-                    let validPlace throughView assigned (place: MirRollbackPlace) =
+                    let validRollbackPlace assigned (place: MirRollbackPlace) =
                         let rec validPath current remaining =
                             match remaining with
-                            | [] ->
-                                current = place.Type
-                                || (throughView
-                                    && place.FieldPath.IsEmpty
-                                    && (Map.tryFind current typeDefinitions
-                                        |> Option.exists (fun definition -> definition.Kind = MirMutView place.Type)))
+                            | [] -> current = place.Type
                             | (owner, field) :: rest when current = owner ->
                                 let fieldOwner =
                                     Map.tryFind owner typeDefinitions
@@ -2011,8 +2003,6 @@ module internal MirFlowVerification =
                         Map.tryFind place.Root locals
                         |> Option.exists (fun root ->
                             Set.contains place.Root assigned && validPath root place.FieldPath)
-
-                    let validRollbackPlace = validPlace false
 
                     let checkInstruction (state: MirBlockState) instructionIndex instruction =
                         let mutable assigned = state.Assigned
@@ -2457,11 +2447,8 @@ module internal MirFlowVerification =
                                 | Error error -> setProblem flowState <| Some error
                             | MirStorageReclaim place when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
-                                && (not place.FieldPath.IsEmpty
-                                    || (Map.tryFind place.Root locals
-                                        |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                                        |> Option.exists (fun definition -> definition.Kind = MirMutView place.Type)))
-                                && validPlace true assigned place
+                                && not place.FieldPath.IsEmpty
+                                && validRollbackPlace assigned place
                                 && ownsStorage Set.empty place.Type
                                 && not (isMustDrop Set.empty place.Type)
                                 && available.Contains place.Root

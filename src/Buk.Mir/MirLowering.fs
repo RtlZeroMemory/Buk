@@ -2391,39 +2391,6 @@ module internal MirLowering =
                 joined,
                 { Kind = MirLoadLocal local
                   Type = builtins.Bool }
-            | HirBinary(receiver, HirViewSet, value) ->
-                let block, address = lowerExpression block receiver
-
-                if block.Terminator.IsNone then
-                    let local =
-                        match address.Kind with
-                        | MirLoadLocal local -> local
-                        | _ ->
-                            let local = allocateLocal ()
-                            addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, address.Type))
-
-                            addSourceInstruction
-                                expression.Origin
-                                block
-                                (MirStoreLocal(local, transferOwnedLocal address))
-
-                            local
-
-                    let block, stored = lowerExpression block value
-
-                    if block.Terminator.IsNone then
-                        addSourceInstruction
-                            expression.Origin
-                            block
-                            (MirStoreField(local, [], transferOwnedLocal stored))
-
-                    block,
-                    { Kind = MirUnitConstant
-                      Type = builtins.Unit }
-                else
-                    block,
-                    { Kind = MirUnitConstant
-                      Type = builtins.Unit }
             | HirBinary(left, operation, right) ->
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
@@ -2465,7 +2432,6 @@ module internal MirLowering =
                     | HirGreater
                     | HirGreaterEqual
                     | HirPointerWrite
-                    | HirViewReplace
                     | HirPointerOffset
                     | HirStringGetByteChecked
                     | HirSpanPrefix
@@ -2496,8 +2462,6 @@ module internal MirLowering =
                     match operation with
                     | HirAnd
                     | HirOr -> invalidOp "short-circuit operation escaped condition lowering"
-                    | HirViewSet -> invalidOp "MutView.Set escaped place lowering"
-                    | HirViewReplace -> MirViewReplace
                     | HirAdd -> MirAdd
                     | HirSubtract -> MirSubtract
                     | HirMultiply -> MirMultiply

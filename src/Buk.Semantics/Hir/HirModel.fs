@@ -119,10 +119,7 @@ type HirBinaryOperator =
     | HirMutableSpanGetMutChecked
     | HirFixedArrayGetChecked
     | HirFixedArrayGetMutChecked
-    /// The checked element place of a fixed array or of a MutableSpan.
     | HirFixedArrayIndex
-    | HirViewSet
-    | HirViewReplace
     | HirFixedArrayIntoIter
     | HirListGetChecked
     | HirListAddReserved

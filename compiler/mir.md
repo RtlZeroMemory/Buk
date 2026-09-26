@@ -147,9 +147,7 @@ construction remains rejected before execution.
 
 Owner replacement retires only the old place. Its verified StorageReclaim plan
 names that local or field place, so assigning the new owner cannot reclaim the
-new value or silently discard an obligated old value. A `MutView.Set` uses the
-same plan for an obligation-free referent; `Replace` transfers the old owner to
-its result instead.
+new value or silently discard an obligated old value.
 
 Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
 other Never-producing terminators own divergence. MIR has no standalone Guard

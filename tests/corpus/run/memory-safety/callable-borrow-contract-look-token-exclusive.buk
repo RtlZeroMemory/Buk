@@ -16,7 +16,7 @@ export func Main(): i32
     let token = bytes.AsMutableSpan();
     let reborrow: func(MutableSpan[u8]): MutableSpan[u8] = Rest;
     let rest = reborrow(token);
-    rest[0] = 39;
+    unsafe "index 0 is within the span" { rest.AsPointer().Offset(0).Write(39); }
     if rest.Count() != 3 { return 1; }
     return i32.From(bytes[1]) + 3;
 }

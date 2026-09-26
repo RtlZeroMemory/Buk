@@ -4594,13 +4594,6 @@ module internal MirBorrow =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
-                | MirBinary(operand, MirViewReplace, _) ->
-                    place [] operand
-                    |> Option.iter (fun source ->
-                        accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = WriteAccess })
                 | MirBinary(operand, MirMutableSpanGetDisjointMut, _) ->
                     place [] operand
                     |> Option.iter (fun source ->

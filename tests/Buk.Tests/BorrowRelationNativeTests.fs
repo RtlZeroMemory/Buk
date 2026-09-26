@@ -2375,9 +2375,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | result -> failwithf "source-free OwnedArray split lost its source conflict: %A" result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``source-free write token lends exclusive referent and keeps shared downgrade``() =
+    member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =
-            "module Main; import Std.Kernel.{Option}; import Write.Model.{SwapSlot,WriteBoth}; export func Main(): i32 { var bytes: [u8; 2] = [0; 2]; let span = bytes.AsMutableSpan(); WriteBoth(span); let slot = match span.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let old = SwapSlot[u8](slot, 21); if bytes[0] != 21 { return 1; } return i32.From(old) + i32.From(bytes[1]); }"
+            "module Main; import Std.Kernel.{Option}; import Write.Model.{Rest,SlotAt}; export func Main(): i32 { var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); let rest = Rest(span); if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); return 42; }"
 
         let root = Helpers.tempKernelSourcePackage consumer
         let library = Path.Combine(root, "write")
@@ -2386,7 +2386,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Write.Model; import Std.Kernel.{Option}; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(22); } export func WriteBoth(bytes: MutableSpan[u8]) { bytes[0] = 20; match bytes.GetMutChecked(1) { .None => panic, .Some(slot) => WriteSlot(slot), }; } export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
+            "module Write.Model; import Std.Kernel.{Option}; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
         )
 
         File.WriteAllText(
@@ -2441,7 +2441,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free interface and split result facts preserve backing``() =
         let consumer =
-            "module Main; import Tail.Model.{Buffer,Spare,Tailed,Through}; struct LocalBuffer { Bytes: [u8; 8]; } conform LocalBuffer to Tailed { func Tail(self): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); } } func Erased(value: erased Tailed): Span[u8] [relation result = .SharedFrom(value)] { return value.Tail(); } export func Main(): i32 { let buffer = Buffer { Bytes: [7; 8] }; if buffer.Tail().Count() != 8 { return 1; } if Through[Buffer](buffer).Count() != 8 { return 2; } let local = LocalBuffer { Bytes: [7; 8] }; if Erased(local).Count() != 8 { return 3; } var bytes: [u8; 4] = [0; 4]; let spare = Spare(change bytes, 1); spare[0] = 42; return i32.From(bytes[1]); }"
+            "module Main; import Tail.Model.{Buffer,Spare,Tailed,Through}; struct LocalBuffer { Bytes: [u8; 8]; } conform LocalBuffer to Tailed { func Tail(self): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); } } func Erased(value: erased Tailed): Span[u8] [relation result = .SharedFrom(value)] { return value.Tail(); } export func Main(): i32 { let buffer = Buffer { Bytes: [7; 8] }; if buffer.Tail().Count() != 8 { return 1; } if Through[Buffer](buffer).Count() != 8 { return 2; } let local = LocalBuffer { Bytes: [7; 8] }; if Erased(local).Count() != 8 { return 3; } var bytes: [u8; 4] = [0; 4]; let spare = Spare(change bytes, 1); unsafe \"index 0 is within the span\" { spare.AsPointer().Offset(0).Write(42); } return i32.From(bytes[1]); }"
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "tail")

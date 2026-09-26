@@ -788,12 +788,6 @@ module internal HirExpressionVerification =
         let dispositionCopy =
             HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
 
-        let canImplicitlyRetire =
-            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
-                HirTypes.dispositionCopyUnderWithFacts
-                    (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
-                    typeId)
-
         let drainBodySafe =
             HirCallContracts.drainBodySafeWithFacts (
                 activeAssociatedSubstitutions,
@@ -2598,67 +2592,27 @@ module internal HirExpressionVerification =
                     | Some(HirMutView payload) -> payload
                     | _ -> left.Type
 
-                match Map.tryFind left.Type typeDefinitions |> Option.map _.Kind with
-                | Some(HirMutableSpan payload) when right.Type = builtins.USize ->
-                    let directlyHeld =
-                        match left.Kind with
-                        | HirLocal _ -> true
-                        | _ -> mutablePlace left
-
+                match Map.tryFind arrayType fixedArrays with
+                | Some array when right.Type = builtins.USize ->
                     let validResult =
                         if
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirMutView payload)
+                            |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
                         then
-                            directlyHeld
-                        elif dispositionCopy Set.empty payload then
-                            expression.Type = payload
+                            receiverKind = Some(HirMutView arrayType)
+                            || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
+                        elif dispositionCopy Set.empty array.ElementTypeId then
+                            expression.Type = array.ElementTypeId
                         else
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirView payload)
+                            |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
 
                     if validResult then
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
                     else
-                        Error "HIR058 invalid MutableSpan index result"
-                | _ ->
-                    match Map.tryFind arrayType fixedArrays with
-                    | Some array when right.Type = builtins.USize ->
-                        let validResult =
-                            if
-                                Map.tryFind expression.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
-                            then
-                                receiverKind = Some(HirMutView arrayType)
-                                || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
-                            elif dispositionCopy Set.empty array.ElementTypeId then
-                                expression.Type = array.ElementTypeId
-                            else
-                                Map.tryFind expression.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
-
-                        if validResult then
-                            verifyExpression locals left
-                            |> Result.bind (fun () -> verifyExpression locals right)
-                        else
-                            Error "HIR058 invalid fixed-array index result"
-                    | _ -> Error "HIR058 invalid fixed-array index"
-            | HirBinary(left, (HirViewSet | HirViewReplace as operation), right) ->
-                match Map.tryFind left.Type typeDefinitions |> Option.map _.Kind with
-                | Some(HirMutView payload) when
-                    right.Type = payload
-                    && (if operation = HirViewSet then
-                            expression.Type = builtins.Unit && canImplicitlyRetire payload
-                        else
-                            expression.Type = payload)
-                    && (match left.Kind with
-                        | HirLocal _ -> true
-                        | _ -> mutablePlace left)
-                    ->
-                    verifyExpression locals left
-                    |> Result.bind (fun () -> verifyExpression locals right)
-                | _ -> Error "HIR054 invalid MutView write authority or payload"
+                        Error "HIR058 invalid fixed-array index result"
+                | _ -> Error "HIR058 invalid fixed-array index"
             | HirBinary(left, HirFixedArrayIntoIter, right) ->
                 match Map.tryFind left.Type fixedArrays, Map.tryFind expression.Type typeDefinitions with
                 | Some array, Some { Kind = HirSmallListIterator representation } ->
@@ -2957,16 +2911,12 @@ module internal HirExpressionVerification =
                                     operation)
                         | _ -> true)
                     ->
-                    // A field that holds a token (a view or a write token) is read as
-                    // that token; any other non-Copy field through a view receiver is
-                    // projected as a view of the field.
                     let expectedType =
                         if
                             dispositionCopy Set.empty fieldType
                             || (match Map.tryFind fieldType typeDefinitions |> Option.map _.Kind with
                                 | Some(HirView _)
-                                | Some(HirMutView _)
-                                | Some(HirMutableSpan _) -> true
+                                | Some(HirMutView _) -> true
                                 | _ -> false)
                         then
                             Some fieldType

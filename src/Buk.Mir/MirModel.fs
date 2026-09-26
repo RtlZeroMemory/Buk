@@ -118,7 +118,6 @@ type MirBinaryOperator =
     | MirGreaterEqual
     | MirAnd
     | MirPointerWrite
-    | MirViewReplace
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
@@ -132,7 +131,6 @@ type MirBinaryOperator =
     | MirMutableSpanGetMutChecked
     | MirFixedArrayGetChecked
     | MirFixedArrayGetMutChecked
-    /// The checked element place of a fixed array or of a MutableSpan.
     | MirFixedArrayIndex
     | MirFixedArrayIntoIter
     | MirListGetChecked

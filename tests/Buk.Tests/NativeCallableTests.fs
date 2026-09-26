@@ -956,7 +956,7 @@ path = "vendor/counter{extension}"
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free incomplete callable preserves exclusive result authority``() =
         let consumer =
-            "module Main; import Callable.Model.{Buffer,MaybeTail,Pick,PickNested,PickTake,Reborrow,Rest,Same,Set,StatedReborrow,Tail,TailNested,View}; export func Main(): i32 { var buffer = Buffer { Bytes: [0; 4] }; let pick: Pick = Tail; let tail = pick(change buffer); var source = Buffer { Bytes: [7; 4] }; let action: PickTake = |value| value.Bytes.AsSpan(); let borrowed = action(source); var nestedSource = Buffer { Bytes: [1; 4] }; let nestedPick: PickNested = TailNested; let nested = nestedPick(nestedSource); let nestedCount = match nested { .Some(span) => span.Count(), .None => 0, }; var bytes: [u8; 4] = [0; 4]; let token = bytes.AsMutableSpan(); let reborrow: Reborrow = Rest; let rest = reborrow(token); rest[0] = 5; let stated: StatedReborrow = Rest; let last = stated(token); last[2] = 6; let same = Same(token); same[0] = 7; var other = Buffer { Bytes: [2; 4] }; let looked = View(other); let seenCount = looked.Count(); Set(change other, 30); if tail.Count() == 4 and borrowed.Count() == 4 and nestedCount == 4 and bytes[0] == 7 and bytes[1] == 5 and bytes[3] == 6 and seenCount == 4 and other.Bytes[0] == 30 { return 42; } return 0; }"
+            "module Main; import Callable.Model.{Buffer,MaybeTail,Pick,PickNested,PickTake,Reborrow,Rest,Same,Set,StatedReborrow,Tail,TailNested,View}; export func Main(): i32 { var buffer = Buffer { Bytes: [0; 4] }; let pick: Pick = Tail; let tail = pick(change buffer); var source = Buffer { Bytes: [7; 4] }; let action: PickTake = |value| value.Bytes.AsSpan(); let borrowed = action(source); var nestedSource = Buffer { Bytes: [1; 4] }; let nestedPick: PickNested = TailNested; let nested = nestedPick(nestedSource); let nestedCount = match nested { .Some(span) => span.Count(), .None => 0, }; var bytes: [u8; 4] = [0; 4]; let token = bytes.AsMutableSpan(); let reborrow: Reborrow = Rest; let rest = reborrow(token); unsafe \"index 0 is within the span\" { rest.AsPointer().Offset(0).Write(5); } let stated: StatedReborrow = Rest; let last = stated(token); unsafe \"index 2 is within the span\" { last.AsPointer().Offset(2).Write(6); } let same = Same(token); unsafe \"index 0 is within the span\" { same.AsPointer().Offset(0).Write(7); } var other = Buffer { Bytes: [2; 4] }; let looked = View(other); let seenCount = looked.Count(); Set(change other, 30); if tail.Count() == 4 and borrowed.Count() == 4 and nestedCount == 4 and bytes[0] == 7 and bytes[1] == 5 and bytes[3] == 6 and seenCount == 4 and other.Bytes[0] == 30 { return 42; } return 0; }"
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "callable")
@@ -1050,14 +1050,16 @@ path = "vendor/counter{extension}"
         // the referent while the result lives, and beside a Change parameter the
         // incomplete contract has two exclusive-capable sources (SEM357).
         let tokenCases =
-            [ 5, consumer.Replace("rest[0] = 5;", "let seen = token[1]; rest[0] = seen;"), "SEM202"
-              7, consumer.Replace("same[0] = 7;", "let seen = token[2]; same[0] = seen;"), "SEM202"
-              // The imported Set's summary carries its element write: a Change
-              // argument conflicts with the imported View's live loan.
-              8,
+            [ 5,
               consumer.Replace(
-                  "let seenCount = looked.Count(); Set(change other, 30);",
-                  "Set(change other, 30); let seenCount = looked.Count();"
+                  "let rest = reborrow(token); ",
+                  "let rest = reborrow(token); let seen = token.AsSpan().Count(); "
+              ),
+              "SEM202"
+              7,
+              consumer.Replace(
+                  "let same = Same(token); ",
+                  "let same = Same(token); let seen = token.AsSpan().Count(); "
               ),
               "SEM202"
               6,

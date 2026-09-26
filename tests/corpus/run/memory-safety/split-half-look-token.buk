@@ -15,6 +15,6 @@ export func Main(): i32
     var bytes: [u8; 4] = [0; 4];
     let all = bytes.AsMutableSpan();
     let rest = Rest(all);
-    rest[0] = 39;
+    unsafe "index 0 is within the span" { rest.AsPointer().Offset(0).Write(39); }
     return i32.From(bytes[1]) + 3;
 }

@@ -3330,109 +3330,7 @@ name = "{sdkName}"
         Assert.Equal(42, childProcess.ExitCode)
 
     [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native")>]
-    member _.``MutView Replace returns the old owner and cleans each value once``() =
-        let context = Helpers.semanticContext ()
-        let builtins = SemanticContext.builtins context
-
-        let program =
-            """@link(test) module Main;
-export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
-export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap];
-@must_drop struct Resource {
-    Value: i32;
-    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
-        unsafe "the linked counter observes this cleanup" { mark_cleanup(self.Value); }
-    }
-}
-func Run(in storage: Allocator): i32 fails AllocError {
-    use original = Resource { Value: 20 };
-    var owner = Box[Resource].Create(take original);
-    let slot = owner.GetMut();
-    use old = slot.Replace(Resource { Value: 22 });
-    let total = old.Value + slot.Value;
-    old.Close();
-    return total;
-}
-export func Main(in storage: Allocator): i32 {
-    let answer = Run() catch { _ => 0, };
-    unsafe "the linked counters distinguish the old and replacement owners" {
-        if answer == 42 and cleanup_count() == 2 and cleanup_trace() == 2022 { return 42; }
-    }
-    return 0;
-}"""
-            |> Helpers.parse
-            |> bindFfiModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-
-        let artifact =
-            program
-            |> Hir.lower
-            |> Hir.verify builtins
-            |> Helpers.get
-            |> Pipeline.lower builtins
-            |> MirText.instantiate
-            |> Result.bind MirText.specialize
-            |> Result.bind MirText.primitive
-            |> Result.bind MirText.codegenReady
-            |> Helpers.get
-            |> Abi.plan (Target.admittedHost () |> Helpers.get)
-            |> Helpers.get
-            |> Backend.emitObject
-            |> Helpers.get
-
-        let root =
-            Path.Combine(Path.GetTempPath(), "buk-view-replace-" + Guid.NewGuid().ToString("N"))
-
-        Directory.CreateDirectory root |> ignore
-
-        try
-            let bukObject = Path.Combine(root, "buk.obj")
-            let cSource = Path.Combine(root, "counter.c")
-            let cObject = Path.Combine(root, "counter.obj")
-            let executable = Path.Combine(root, "counter.exe")
-            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
-
-            File.WriteAllText(
-                cSource,
-                "static int count; static int trace; void mark_cleanup(int value) { count += 1; trace = trace * 100 + value; } int cleanup_count(void) { return count; } int cleanup_trace(void) { return trace; }"
-            )
-
-            let run tool arguments =
-                let start =
-                    ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
-
-                arguments |> List.iter start.ArgumentList.Add
-                use child = Process.Start start
-                let error = child.StandardError.ReadToEnd()
-                child.WaitForExit()
-                Assert.True(child.ExitCode = 0, error)
-
-            run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
-
-            let plan =
-                Buk.Compiler.Service.createLinkPlanMany
-                    (Target.admittedHost () |> Helpers.get)
-                    (Helpers.nativeLinker ())
-                    [ bukObject; cObject ]
-                    executable
-                |> Buk.Compiler.Service.verifyLinkPlan
-                |> Helpers.get
-                |> LinkPlan.value
-
-            run plan.LinkerPath plan.Arguments
-
-            use childProcess =
-                Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
-
-            childProcess.WaitForExit()
-            Assert.Equal(42, childProcess.ExitCode)
-        finally
-            Directory.Delete(root, true)
-
-    [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native")>]
-    member _.``view writes reclaim old storage and evaluate computed receivers once``() =
+    member _.``owner replacement reclaims old storage once``() =
         let program =
             """@link(test) module Main;
 import Std.IO.{Reader};
@@ -3440,8 +3338,6 @@ import Std.IO.Buffered.{LineReader};
 import Std.Kernel.{Option};
 export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func mark_receiver(): C.Void [noalloc, no_panic, no_trap];
-export extern unsafe func receiver_count(): i32 [noalloc, no_panic, no_trap];
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
     var values = List[u8].Create(count);
     while values.Count() < count { values.AddReserved(7); }
@@ -3455,10 +3351,12 @@ conform Script to Reader {
     func Read(change self, change buffer: MutableSpan[u8]): usize fails ReadError {
         var count = self.Source.Count() - self.Offset;
         if count > buffer.Count() { count = buffer.Count(); }
-        var index: usize = 0;
-        while index < count {
-            buffer[index] = match self.Source.GetChecked(self.Offset + index) { .None => panic, .Some(value) => value, };
-            index += 1;
+        unsafe "count was bounded by both the source remainder and the destination count" {
+            var index: usize = 0;
+            while index < count {
+                buffer.AsPointer().Offset(index).Write(self.Source.AsPointer().Offset(self.Offset + index).Read());
+                index += 1;
+            }
         }
         self.Offset += count;
         return count;
@@ -3496,19 +3394,12 @@ func GrowWhole(change state: State, in storage: Allocator): bool fails AllocErro
     return unsafe "one old whole owner was reclaimed" { free_count() - before == 1 };
 }
 func Run(in storage: Allocator): i32 fails AllocError {
-    let first = Make(2);
-    var slots: [OwnedArray[u8]; 1] = [take first];
-    let slot = match slots.GetMutChecked(0) { .Some(value) => value, .None => panic, };
-    let second = Make(3);
-    let before = unsafe "observe storage reclamation before Set" { free_count() };
-    slot.Set(take second);
-    let after = unsafe "observe storage reclamation at Set" { free_count() };
     var state = State { Bytes: Make(1), Filled: 42 };
     let field = GrowField(change state);
     let parameter = GrowParameter(change state.Bytes);
     let whole = GrowWhole(change state);
     let line = CheckLine();
-    if after - before == 1 and field and parameter and whole and line and state.Filled == 42 and state.Bytes.Count() == 4 { return 42; }
+    if field and parameter and whole and line and state.Filled == 42 and state.Bytes.Count() == 4 { return 42; }
     return 0;
 }
 func FailAfterReplacement(in storage: Allocator): i32 fails AllocError {
@@ -3521,25 +3412,17 @@ func FailAfterReplacement(in storage: Allocator): i32 fails AllocError {
     let ignored = Make(5000);
     return 0;
 }
-func TakeSpan(change bytes: [u8; 1]): MutableSpan[u8] {
-    unsafe "count evaluation of the computed span receiver" { mark_receiver(); }
-    return bytes.AsMutableSpan();
-}
 export func Main(in storage: Allocator): i32 {
     let reclaimed = Run() catch { _ => 0, };
     let beforeFailure = unsafe "observe cleanup before typed failure" { free_count() };
     let failed = FailAfterReplacement() catch { _ => 42, };
     let afterFailure = unsafe "observe cleanup after typed failure" { free_count() };
-    var bytes: [u8; 1] = [41; 1];
-    TakeSpan(change bytes)[0] += 1;
-    unsafe "the linked counter sees each receiver evaluation" {
-        if reclaimed == 42 and failed == 42 and afterFailure - beforeFailure == 2 and bytes[0] == 42 and receiver_count() == 1 { return 42; }
-    }
+    if reclaimed == 42 and failed == 42 and afterFailure - beforeFailure == 2 { return 42; }
     return 0;
 }"""
 
         let root =
-            Path.Combine(Path.GetTempPath(), "buk-view-set-" + Guid.NewGuid().ToString("N"))
+            Path.Combine(Path.GetTempPath(), "buk-owner-replace-" + Guid.NewGuid().ToString("N"))
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
         Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
@@ -3566,7 +3449,6 @@ export func Main(in storage: Allocator): i32 {
                      "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; static int allocations; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }"
                  else
                      "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; static int allocations; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }")
-                + "static int receivers; void mark_receiver(void) { receivers += 1; } int receiver_count(void) { return receivers; }"
             )
 
             let run tool arguments =
@@ -3586,7 +3468,7 @@ export func Main(in storage: Allocator): i32 {
             File.WriteAllText(
                 manifest,
                 $"""[package]
-name = "view-set-count"
+name = "owner-replace-count"
 kind = "executable"
 root = "src"
 entry = "src/main.buk"
@@ -3612,7 +3494,7 @@ path = "vendor/{objectName}"
 """
             )
 
-            Service.grantResolvedAuthority manifest [ "view-set-count"; "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+            Service.grantResolvedAuthority manifest [ "owner-replace-count"; "Buk.Std.Kernel"; "Buk.Std.Memory" ]
             |> Helpers.get
             |> ignore
 
@@ -3620,137 +3502,6 @@ path = "vendor/{objectName}"
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         finally
             Directory.Delete(root, true)
-
-    [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``generic Replace returns one old owner for cleanup from source and source-free``() =
-        let program =
-            """module Main;
-import Write.Model.{FreeCount, SwapSlot};
-func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
-    var values = List[u8].Create(count);
-    while values.Count() < count { values.AddReserved(7); }
-    return OwnedArray[u8].FromList(take values);
-}
-func SwapOnce(slot: MutView[OwnedArray[u8]], in storage: Allocator): usize fails AllocError {
-    let next = Make(3);
-    let old = SwapSlot[OwnedArray[u8]](slot, take next);
-    return old.Count();
-}
-func Run(in storage: Allocator): i32 fails AllocError {
-    let first = Make(2);
-    var items: [OwnedArray[u8]; 1] = [take first];
-    let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
-    let before = FreeCount();
-    let oldCount = SwapOnce(slot);
-    let after = FreeCount();
-    if oldCount == 2 and after - before == 1 { return 42; }
-    return 0;
-}
-export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
-
-        let app = Helpers.tempKernelSourcePackage program
-        let root = Path.GetDirectoryName app
-        let library = Path.Combine(root, "write")
-        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        Directory.CreateDirectory(Path.Combine(library, "vendor")) |> ignore
-        let librarySource = Path.Combine(library, "src", "model.buk")
-
-        File.WriteAllText(
-            librarySource,
-            "@link(test) module Write.Model; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export func FreeCount(): i32 { return unsafe \"observe old owner cleanup through the native test boundary\" { free_count() }; } export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
-        )
-
-        let cSource = Path.Combine(library, "cleanup.c")
-
-        let objectName =
-            if OperatingSystem.IsWindows() then
-                "cleanup.obj"
-            else
-                "cleanup.o"
-
-        let cObject = Path.Combine(library, "vendor", objectName)
-
-        File.WriteAllText(
-            cSource,
-            if OperatingSystem.IsWindows() then
-                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; }"
-            else
-                "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; }"
-        )
-
-        let start =
-            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
-
-        Helpers.nativeCCompileArguments cSource cObject
-        |> List.iter start.ArgumentList.Add
-
-        use child = Process.Start start
-        let error = child.StandardError.ReadToEnd()
-        child.WaitForExit()
-        Assert.True(child.ExitCode = 0, error)
-
-        let target = Target.admittedHost () |> Helpers.get
-        let manifest = Path.Combine(app, "buk.toml")
-
-        File.WriteAllText(
-            Path.Combine(library, "buk.toml"),
-            $"""[package]
-name = "writemodel"
-kind = "library"
-root = "src"
-[dependencies]
-kernel = {{ path = "../Std.Kernel" }}
-[unsafe]
-raw_ffi = "audited"
-raw_ffi_modules = ["Write.Model"]
-[native.test]
-headers = []
-include_roots = []
-defines = []
-clang_options = []
-treaties = []
-[native.test.targets."{target.Triple}"]
-order = [{{ input = "cleanup" }}]
-[native.test.targets."{target.Triple}".inputs.cleanup]
-kind = "object-file"
-path = "vendor/{objectName}"
-"""
-        )
-
-        File.AppendAllText(manifest, "write = { path = \"../write\" }\n")
-
-        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "writemodel" ]
-        |> Helpers.get
-        |> ignore
-
-        let output = Path.Combine(app, "out")
-        let artifact = Service.build manifest output |> Helpers.get
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-
-        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
-        File.Delete librarySource
-        File.Delete(Path.Combine(app, "src", "main.buk"))
-
-        let bundle =
-            [ StableKey.create "writemodel" |> Helpers.get, Path.Combine(output, "writemodel.bki"), true
-              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
-
-        let compiled =
-            Service.compilePublishedSourceFree
-                target
-                (SourceFileId.create 1)
-                (System.Text.Encoding.UTF8.GetBytes consumer)
-                bundle
-            |> Helpers.get
-
-        let executable =
-            NativeSupport.linkPublishedConsumer
-                artifact
-                compiled.Artifact.ObjectBytes
-                [ cObject ]
-                (Path.Combine(app, "source-free"))
-
-        Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
     member _.``failed Shared allocation discharges its taken payload exactly once``() =

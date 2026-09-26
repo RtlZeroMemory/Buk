@@ -82,11 +82,11 @@
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "The current bootstrap compiler owns exact storage, backing, cleanup, crossing, or atomic semantics that ordinary Buk cannot yet fully define.",
-      "irreducibilityRationale": "These identities define language storage, address, ownership, and atomic contracts that must exist before ordinary Buk bodies can be verified. MutView.Replace is the irreducible owner exchange through an authenticated exclusive view: ordinary Buk cannot take the old non-Copy payload through a view while installing its replacement as one verified ownership operation.",
+      "irreducibilityRationale": "These identities define language storage, address, ownership, and atomic contracts that must exist before ordinary Buk bodies can be verified.",
       "admittedPhases": ["binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
       "verifierOwner": "Buk.Semantics.Hir and Buk.Mir.Pipeline",
       "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
-      "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "MutView.Replace requires an exact payload, direct exclusive referent authority, one owned incoming disposition and one owned old-value result", "hostile HIR, MIR, and projection cannot mint a builtin"],
+      "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "hostile HIR, MIR, and projection cannot mint a builtin"],
       "hostileEvidence": [{
         "dimensions": {
           "ordinary-lookalike-denial": {"testId": "SEM-BUILTIN-LOOKALIKE", "representativeIdentities": ["buk.builtin/SmallList"]},

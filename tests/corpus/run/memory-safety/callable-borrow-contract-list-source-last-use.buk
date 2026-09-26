@@ -15,7 +15,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     values.AddReserved(1);
     let whole: func(change List[u8]): MutableSpan[u8] = Whole;
     let span = whole(change values);
-    span[0] = 40;
+    unsafe "index 0 is within the span" { span.AsPointer().Offset(0).Write(40); }
     values.Add(2) catch { _ => panic, };
     let first: u8 = match values.AsSpan().GetChecked(0) { .Some(value) => value, .None => 0, };
     return i32.From(first) + i32.Truncate(values.Count());

@@ -17,6 +17,6 @@ export func Main(): i32
     let all = bytes.AsMutableSpan();
     let reborrow: Reborrow = Rest;
     let rest = reborrow(all);
-    rest[0] = 39;
+    unsafe "index 0 is within the span" { rest.AsPointer().Offset(0).Write(39); }
     return i32.From(bytes[1]) + 3;
 }

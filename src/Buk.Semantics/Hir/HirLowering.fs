@@ -235,8 +235,6 @@ module internal HirLowering =
                     | BoundFixedArrayGetChecked -> HirFixedArrayGetChecked
                     | BoundFixedArrayGetMutChecked -> HirFixedArrayGetMutChecked
                     | BoundFixedArrayIndex -> HirFixedArrayIndex
-                    | BoundViewSet -> HirViewSet
-                    | BoundViewReplace -> HirViewReplace
                     | BoundFixedArrayIntoIter -> HirFixedArrayIntoIter
                     | BoundListGetChecked -> HirListGetChecked
                     | BoundListAddReserved -> HirListAddReserved

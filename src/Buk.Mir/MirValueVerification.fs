@@ -1431,51 +1431,26 @@ module internal MirValueVerification =
                         | Some(MirMutView payload) -> payload
                         | _ -> left.Type
 
-                    match receiverKind with
-                    | Some(MirMutableSpan payload) when right.Type = builtins.USize && place left ->
-                        let directlyHeld =
-                            match left.Kind with
-                            | MirLoadLocal _ -> true
-                            | _ -> mutablePlace left
-
+                    match Map.tryFind arrayType fixedArrays with
+                    | Some array when right.Type = builtins.USize && place left ->
                         let validResult =
                             if
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
+                                |> Option.exists (fun definition -> definition.Kind = MirMutView array.ElementTypeId)
                             then
-                                directlyHeld
-                            elif isCopy Set.empty payload then
-                                value.Type = payload
+                                receiverKind = Some(MirMutView arrayType)
+                                || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
+                            elif isCopy Set.empty array.ElementTypeId then
+                                value.Type = array.ElementTypeId
                             else
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirView payload)
+                                |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)
                         else
-                            Error "MIR073 invalid MutableSpan index result"
-                    | _ ->
-                        match Map.tryFind arrayType fixedArrays with
-                        | Some array when right.Type = builtins.USize && place left ->
-                            let validResult =
-                                if
-                                    Map.tryFind value.Type typeDefinitions
-                                    |> Option.exists (fun definition ->
-                                        definition.Kind = MirMutView array.ElementTypeId)
-                                then
-                                    receiverKind = Some(MirMutView arrayType)
-                                    || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                                elif isCopy Set.empty array.ElementTypeId then
-                                    value.Type = array.ElementTypeId
-                                else
-                                    Map.tryFind value.Type typeDefinitions
-                                    |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
-
-                            if validResult then
-                                verify left |> Result.bind (fun () -> verify right)
-                            else
-                                Error "MIR073 invalid fixed-array index result"
-                        | _ -> Error "MIR073 invalid fixed-array index"
+                            Error "MIR073 invalid fixed-array index result"
+                    | _ -> Error "MIR073 invalid fixed-array index"
                 | MirBinary(storage, MirRetainedCallbackStart primitiveTarget, operand) ->
                     let validSpawn =
                         hasConcurrencySignature
@@ -1825,17 +1800,6 @@ module internal MirValueVerification =
                         ->
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR079 invalid raw pointer write"
-                | MirBinary(left, MirViewReplace, right) ->
-                    match Map.tryFind left.Type typeDefinitions with
-                    | Some { Kind = MirMutView payload } when
-                        right.Type = payload
-                        && value.Type = payload
-                        && (match left.Kind with
-                            | MirLoadLocal _ -> true
-                            | _ -> mutablePlace left)
-                        ->
-                        verify left |> Result.bind (fun () -> verify right)
-                    | _ -> Error "MIR079 invalid MutView.Replace"
                 | MirBinary(left, MirPointerOffset, right) ->
                     match Map.tryFind left.Type typeDefinitions with
                     | Some { Kind = MirRawPointer((ReadPointer | MutablePointer), _) } when
@@ -2317,12 +2281,12 @@ module internal MirValueVerification =
                                 |> Seq.tryFind (fun definition -> definition.Kind = kind field.Type)
                                 |> Option.map _.TypeId
 
-                            // A field that holds a token (a view or a write token) is
-                            // read as that token through any receiver; the backend
-                            // lends a field only for a View/MutView of its declared type.
+                            // A field that holds a view token is read as that token
+                            // through any receiver; the backend lends a field only for a
+                            // View/MutView of its declared type.
                             let heldToken =
                                 match Map.tryFind field.Type typeDefinitions |> Option.map _.Kind with
-                                | Some(MirView _ | MirMutView _ | MirMutableSpan _) -> true
+                                | Some(MirView _ | MirMutView _) -> true
                                 | _ -> false
 
                             let expectedTypes =

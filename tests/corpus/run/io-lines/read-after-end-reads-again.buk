@@ -36,11 +36,14 @@ struct Script
 
 func CopyInto(change buffer: MutableSpan[u8], source: Span[u8])
 {
-    var index: usize = 0;
-    while index < source.Count()
+    unsafe "the source count was bounded by the destination count"
     {
-        buffer[index] = match source.GetChecked(index) { .None => panic, .Some(value) => value, };
-        index += 1;
+        var index: usize = 0;
+        while index < source.Count()
+        {
+            buffer.AsPointer().Offset(index).Write(source.AsPointer().Offset(index).Read());
+            index += 1;
+        }
     }
 }
 

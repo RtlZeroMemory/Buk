@@ -501,7 +501,6 @@ module internal HirRelations =
                     | HirErasedPack(_, _, value)
                     | HirUnary(_, value)
                     | HirField(value, _) -> changesExpression value
-                    | HirBinary(_, (HirViewSet | HirViewReplace), _) -> true
                     | HirBinary(left, _, right) -> changesExpression left || changesExpression right
                     | HirProduct(_, fields) -> fields |> List.exists (snd >> changesExpression)
                     | HirFixedArray values -> values |> List.exists changesExpression

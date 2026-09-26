@@ -19,12 +19,14 @@ conform Script to Reader
     {
         var count = self.Source.Count() - self.Offset;
         if count > buffer.Count() { count = buffer.Count(); }
-        var index: usize = 0;
-        while index < count
+        unsafe "count was bounded by both the source remainder and the destination count"
         {
-            let value = match self.Source.GetChecked(self.Offset + index) { .None => panic, .Some(byte) => byte, };
-            buffer[index] = value;
-            index += 1;
+            var index: usize = 0;
+            while index < count
+            {
+                buffer.AsPointer().Offset(index).Write(self.Source.AsPointer().Offset(self.Offset + index).Read());
+                index += 1;
+            }
         }
         self.Offset += count;
         return count;

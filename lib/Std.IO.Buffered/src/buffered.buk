@@ -90,12 +90,12 @@ func TakeFinalLine(change state: LineState): Option[LineRange]
 // Move bytes [start, filled) to the front of the buffer.
 func MoveToFront(change bytes: OwnedArray[u8], start: usize, filled: usize)
 {
-    let span = bytes.AsMutableSpan();
     var source = start;
     var target = FirstByte;
     while source < filled
     {
-        span[target] = span[source];
+        let value = ByteAt(bytes.AsSpan(), source);
+        bytes.Set(target, value) catch { _ => panic, };
         source = source + 1;
         target = target + 1;
     }
@@ -104,11 +104,10 @@ func MoveToFront(change bytes: OwnedArray[u8], start: usize, filled: usize)
 // Copy the first count bytes of source to the front of target.
 func CopyPrefix(change target: OwnedArray[u8], source: Span[u8], count: usize)
 {
-    let span = target.AsMutableSpan();
     var index = FirstByte;
     while index < count
     {
-        span[index] = ByteAt(source, index);
+        target.Set(index, ByteAt(source, index)) catch { _ => panic, };
         index = index + 1;
     }
 }

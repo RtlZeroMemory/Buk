@@ -31,6 +31,6 @@ export func Main(): i32
     let noise = Churn(8);
     if noise != 9 { return 1; }
     if span.Count() != 44 { return 2; }
-    span[0] = 42;
+    unsafe "index 0 is within the span" { span.AsPointer().Offset(0).Write(42); }
     return i32.From(buffer.Bytes[20]);
 }

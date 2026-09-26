@@ -15,7 +15,7 @@ export func Main(): i32
     var bytes: [u8; 4] = [0; 4];
     let spare = Spare(change bytes, 1);
     let count = spare.Count();
-    spare[0] = 39;
+    unsafe "index 0 is within the span" { spare.AsPointer().Offset(0).Write(39); }
     if count == 3 { return i32.From(bytes[1]) + 3; }
     return 1;
 }

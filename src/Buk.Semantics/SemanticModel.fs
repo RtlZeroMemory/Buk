@@ -364,10 +364,7 @@ type BoundBinaryOperator =
     | BoundMutableSpanGetMutChecked
     | BoundFixedArrayGetChecked
     | BoundFixedArrayGetMutChecked
-    /// The checked element place of a fixed array or of a MutableSpan.
     | BoundFixedArrayIndex
-    | BoundViewSet
-    | BoundViewReplace
     | BoundFixedArrayIntoIter
     | BoundListGetChecked
     | BoundListAddReserved
