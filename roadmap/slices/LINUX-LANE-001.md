@@ -28,9 +28,18 @@ failures.
   hard-coded package list in `Invoke-LinuxLane`. That list is a second owner of
   what the compiler decides and went stale: it named `Buk.Std.Memory`, which
   Std.Runtime's graph no longer requests, so every `linux-test` failed at its
-  grant step until STDIN-001 removed the entry. The `grants` route is sound only
-  after HARNESS-GRANTS-001 (grants fails open) and FACTS-MODULES-001
-  (`facts check` reports SEM010 on multi-module packages) land.
+  grant step until STDIN-001 removed the entry. Both prerequisites have
+  landed. HARNESS-GRANTS-001 made `grants` fail closed, and its `-Manifest`
+  route is now `bukc build --locked` (decision HG1), not `facts check`.
+  FACTS-MODULES-001 removed the SEM010. The Std route (`grants` without
+  `-Manifest`) takes no lock, so it is the one the container can use today.
+  Two host facts also block the container:
+  - A tracked `buk.lock` records the host target and toolchain until
+    LOCK-PORTABLE-001 (LP1), so a `-Manifest` grant against a
+    Windows-written lock fails there with PRJ024.
+  - The container's TRX storage (compared ignoring case, HG4) and
+    `git rev-parse --show-toplevel` in `/workspace` (the one-root rule, HG3)
+    are checked for the first time when this slice runs the lane.
 
 ## Acceptance
 

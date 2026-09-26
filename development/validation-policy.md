@@ -79,7 +79,10 @@ Std-dependent graphs need:
   other than PRJ032, after the grants of the same pass are issued. Each
   failure names the first diagnostic (ID, file, line, column and message)
   or the output. It writes no tracked file: `--locked` verifies the lock
-  without rewriting it. A full native build is heavier than `facts check`
+  without rewriting it. A program edited since its lock was written therefore
+  fails with PRJ024 until it is re-locked (`locks -Apply`), and the message
+  says so; the route applies to programs with a committed lock, not to `lib/`
+  packages. A full native build is heavier than `facts check`
   was (bsum takes about half a minute per pass today); the compilation
   cache of COMPILER-CACHE-001 makes repeated passes cheap.
 - It executes the PRJ032 `bukc authority grant` commands the result names and

@@ -177,7 +177,8 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   needs (the numeric-policy step of `validate` fails without them), and
   `grants -Manifest <buk.toml>` does the same for one program: it builds the
   program (`bukc build --locked`) and passes only when that build succeeds, so
-  any other diagnostic fails it, named. By hand:
+  any other diagnostic fails it, named. Re-lock an edited program first
+  (`locks -Apply`). By hand:
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
   compiler names the command. Today every edit of an application's own source
   invalidates its grant; GRANT-SCOPE-001 (decision F3) removes that.

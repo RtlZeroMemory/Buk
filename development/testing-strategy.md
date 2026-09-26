@@ -340,9 +340,10 @@ An ordinary `test` call requires `-Affected`, a `-Filter`, `-Slice`, or explicit
 `-Affected` maps the paths changed since the merge-base with `origin/main` to
 filters through `development/test-affinity.json`; documentation-only changes run
 nothing, and a path no rule can narrow needs `-AllowFullSuite`. A project file
-whose only change is plain `Compile` items added or removed, with each of
-those files changed too, selects through those files' rules. Any other
-project change, including a reorder, keeps its own rule; for the test project
+whose only change is plain `Compile` items added or removed (in groups without
+a condition or label, the other items keeping their order and group), with each
+of those files changed too, selects through those files' rules. Any other
+project change, including a reorder or a move between groups, keeps its own rule; for the test project
 that rule is the full suite. `truth` requires every test file of the test
 project to have a narrowing rule and every other file of it to be
 classified.

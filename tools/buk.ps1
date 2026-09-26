@@ -96,7 +96,7 @@ $script:CommandHelp = @(
 
 function Show-Help {
     Write-Output 'Buk repository harness: pwsh ./tools/buk.ps1 <command> [options]'
-    Write-Output 'Run it from inside (normally the root of) the worktree whose tools/buk.ps1 you invoke; it refuses any other worktree (one root per invocation).'
+    Write-Output 'Run it from inside (normally the root of) the worktree whose tools/buk.ps1 you invoke; it refuses any other worktree, and a directory outside every worktree (one root per invocation).'
     foreach ($group in @('session', 'inner loop', 'gates', 'maintenance', 'tools', 'other')) {
         Write-Output "`n${group}:"
         foreach ($row in @($script:CommandHelp | Where-Object { $_.group -eq $group })) {
@@ -516,8 +516,9 @@ function Read-TestAffinity([string] $Root = $script:RepositoryRoot) {
 
 # Live coverage of the test affinity map, part of `truth` and so of `check` and
 # of every profile: every filter names a trait some test declares, every F# file
-# of the test project is classified, and every file that declares tests (a Fact
-# or Theory, or a *Tests.fs name) has a narrowing rule. A test file added without
+# on disk under tests/Buk.Tests (bin/ and obj/ aside; stricter than the compile
+# list) is classified, and every file that declares tests (a Fact or Theory
+# attribute, or a *Tests.fs name) has a narrowing rule. A test file added without
 # a rule would otherwise land and break `test -Affected` for every later slice.
 function Get-TestAffinityErrors([string] $Root = $script:RepositoryRoot) {
     $errors = [Collections.Generic.List[string]]::new()
@@ -538,7 +539,7 @@ function Get-TestAffinityErrors([string] $Root = $script:RepositoryRoot) {
     }
     foreach ($relative in $sources.Keys) {
         $selection = Get-AffectedTestSelection @($relative) $affinity
-        $declaresTests = $relative.EndsWith('Tests.fs', [StringComparison]::Ordinal) -or $sources[$relative] -cmatch '\[<\s*(Fact|Theory)\b'
+        $declaresTests = $relative.EndsWith('Tests.fs', [StringComparison]::Ordinal) -or $sources[$relative] -cmatch '\[<[^\]]*\b(Fact|Theory)(Attribute)?\b'
         if ($declaresTests -and (-not $selection.filter -or $selection.unmapped.Count -or $selection.fullSuite.Count)) { $errors.Add("test file has no narrowing rule in development/test-affinity.json: $relative") }
         elseif ($selection.unmapped.Count) { $errors.Add("test project file matches no rule or noTests entry in development/test-affinity.json: $relative") }
     }
@@ -566,11 +567,13 @@ function Get-AffectedTestSelection([string[]] $Paths, $Affinity) {
 }
 
 # The paths test -Affected selects from. A project file whose only change since
-# $Base is its Compile list (plain Include items added or removed, the others in
-# their order), with every added or removed file itself a changed path, is left
-# out: those files' own rules select every test the change can affect. Any other
-# project change, including a reorder or item metadata, stays in the list, so
-# its affinity rule decides (a full suite for the test project).
+# $Base is its Compile list (plain Include items added or removed in groups
+# without attributes, the others keeping their order and group), with every
+# added or removed file itself a changed path, is left out: those files' own
+# rules select every test the change can affect. Any other project change,
+# including a reorder, a move between groups, a conditional group or item
+# metadata, stays in the list, so its affinity rule decides (a full suite for
+# the test project).
 function Get-AffectedSelectionPaths([string] $Base, [string[]] $Paths) {
     $changed = New-OrdinalSet $Paths
     return @(foreach ($path in @($Paths)) { if (-not ($path -cmatch '\.fsproj$' -and (Test-CompileListOnlyChange $Base $path $changed))) { $path } })
@@ -582,20 +585,24 @@ function Test-CompileListOnlyChange([string] $Base, [string] $Path, $Changed) {
     $read = {
         param([string] $Text)
         $document = [xml]::new(); $document.PreserveWhitespace = $false; $document.LoadXml($Text)
+        $groups = @($document.SelectNodes('/Project/ItemGroup'))
         $items = @($document.SelectNodes('/Project/ItemGroup/Compile'))
         foreach ($item in $items) {
             $include = $item.GetAttribute('Include')
-            if ($item.Attributes.Count -ne 1 -or -not $include -or $item.HasChildNodes -or $include -match '[*?;$@%]') { throw 'not a plain compile item' }
+            # A group with a condition or label decides whether its items compile at all.
+            if ($item.Attributes.Count -ne 1 -or -not $include -or $item.HasChildNodes -or $include -match '[*?;$@%]' -or $item.ParentNode.Attributes.Count -ne 0) { throw 'not a plain compile item' }
         }
+        # Each item keeps its group: moving an item between groups is not an addition or removal.
         $includes = @($items | ForEach-Object { $_.GetAttribute('Include') })
+        $placed = @(for ($index = 0; $index -lt $groups.Count; $index++) { foreach ($item in @($groups[$index].SelectNodes('Compile'))) { "$index|$($item.GetAttribute('Include'))" } })
         foreach ($item in $items) { [void] $item.ParentNode.RemoveChild($item) }
-        return [pscustomobject]@{ shape = $document.OuterXml; includes = $includes }
+        return [pscustomobject]@{ shape = $document.OuterXml; includes = $includes; placed = $placed }
     }
     try { $old = & $read (Invoke-HarnessGit @('show', "${Base}:$Path")); $new = & $read ([IO.File]::ReadAllText($full)) } catch { return $false }
     if ($old.shape -cne $new.shape) { return $false }
     $oldSet = New-OrdinalSet $old.includes; $newSet = New-OrdinalSet $new.includes
     if ($oldSet.Count -ne @($old.includes).Count -or $newSet.Count -ne @($new.includes).Count) { return $false }
-    if ((@($old.includes | Where-Object { $newSet.Contains($_) }) -join "`n") -cne (@($new.includes | Where-Object { $oldSet.Contains($_) }) -join "`n")) { return $false }
+    if ((@($old.placed | Where-Object { $newSet.Contains($_.Substring($_.IndexOf('|') + 1)) }) -join "`n") -cne (@($new.placed | Where-Object { $oldSet.Contains($_.Substring($_.IndexOf('|') + 1)) }) -join "`n")) { return $false }
     $directory = Split-Path -Parent $full
     foreach ($include in @($old.includes | Where-Object { -not $newSet.Contains($_) }) + @($new.includes | Where-Object { -not $oldSet.Contains($_) })) {
         $relative = Get-RelativePath ([IO.Path]::GetFullPath((Join-Path $directory $include)))
@@ -793,18 +800,11 @@ function Invoke-ScalarsCheck([switch] $Apply, [string] $Root = $script:Repositor
 # missing / PRJ024 mismatch) or failing for another reason, which is reported as itself.
 function Get-LockState([string] $Manifest) {
     $run = Invoke-BukCompilerDiagnostics @('resolve', '--locked', $Manifest)
-    if ($run.exitCode -eq 0) { return [pscustomobject]@{ current = $true; stale = $false; problem = $null } }
-    $ids = @(); $problem = "exit $($run.exitCode)"
-    try {
-        $document = $run.stderr | ConvertFrom-Json -Depth 20
-        $ids = @($document.diagnostics | ForEach-Object id)
-        $first = @($document.diagnostics)[0]
-        $described = if ($first) { "$($first.id) $($first.message)" } elseif ($document) { "$($document.failure) $($document.message)".Trim() } else { '' }
-        if ($described) { $problem = $described }
-    }
-    catch { $problem = "exit $($run.exitCode): $("$($run.stderr)".Trim())" }
-    $stale = $run.exitCode -eq 1 -and $ids.Count -gt 0 -and @($ids | Where-Object { $_ -cnotin @('PRJ023', 'PRJ024') }).Count -eq 0
-    return [pscustomobject]@{ current = $false; stale = $stale; problem = $problem }
+    try { $diagnostics = Read-CompilerDiagnostics $run "bukc resolve --locked $(Get-RelativePath $Manifest)" }
+    catch { return [pscustomobject]@{ current = $false; stale = $false; problem = $_.Exception.Message } }
+    if ($diagnostics.Count -eq 0) { return [pscustomobject]@{ current = $true; stale = $false; problem = $null } }
+    $stale = @($diagnostics | Where-Object { $_.id -cnotin @('PRJ023', 'PRJ024') }).Count -eq 0
+    return [pscustomobject]@{ current = $false; stale = $stale; problem = Format-CompilerDiagnostic $diagnostics[0] }
 }
 
 # ---- Grants ----
@@ -854,8 +854,8 @@ function Read-CompilerDiagnostics($Run, [string] $Name) {
     if (-not (& $isObject $document)) { throw "$Name exited $($Run.exitCode) with output that is not a diagnostics document: $excerpt" }
     if (-not (Test-Ordinal $document.schemaVersion 'buk.cli-diagnostics.v1')) { throw "$Name exited $($Run.exitCode) with an unsupported diagnostics document: $excerpt" }
     if (-not (Test-Ordinal $document.failure 'diagnostics')) { throw "$Name failed with exit $($Run.exitCode) ($($document.failure)): $($document.message)" }
-    $diagnostics = @($document.diagnostics | Where-Object { $null -ne $_ })
-    if ($null -eq $document.diagnostics -or $diagnostics.Count -eq 0) { throw "$Name exited $($Run.exitCode) with a diagnostics document that lists no diagnostic: $excerpt" }
+    $diagnostics = @($document.diagnostics)
+    if ($document.diagnostics -isnot [array] -or $diagnostics.Count -eq 0) { throw "$Name exited $($Run.exitCode) with a diagnostics document that lists no diagnostic: $excerpt" }
     foreach ($diagnostic in $diagnostics) {
         if (-not (& $isObject $diagnostic) -or $diagnostic.id -isnot [string] -or -not $diagnostic.id -or $diagnostic.message -isnot [string]) { throw "$Name exited $($Run.exitCode) with a malformed diagnostic: $excerpt" }
     }
@@ -888,6 +888,8 @@ function Get-PendingGrants([string] $Manifest) {
             if ($diagnostic.message -cmatch $pattern) { [void] $commands.Add($Matches.command.Trim()) } else { throw "PRJ032 names no grant command: $($diagnostic.message)" }
         }
         $remaining = if ($others.Count) { "$($others.Count) diagnostic(s) that no grant resolves, first: $(Format-CompilerDiagnostic $others[0])" } else { $null }
+        # The build is --locked: a program edited since its lock was written, or one without a lock, is (re)locked first.
+        if (@($others | Where-Object { $_.id -cin @('PRJ023', 'PRJ024') }).Count) { $remaining += '; lock the program first (pwsh ./tools/buk.ps1 locks -Apply for a tracked lock, or bukc resolve <buk.toml>); grants -Manifest applies to programs with a committed lock, not to lib/ packages' }
         return [pscustomobject]@{ satisfied = $diagnostics.Count -eq 0; commands = @($commands); remaining = $remaining }
     }
     $root = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot 'lib'))
@@ -898,7 +900,9 @@ function Get-PendingGrants([string] $Manifest) {
         $json = Read-Json $report
         if ($json.compliant -eq $true -and $exitCode -eq 0) { return [pscustomobject]@{ satisfied = $true; commands = @(); remaining = $null } }
         foreach ($qualification in @($json.qualifications)) { if ($qualification.failure -and $qualification.failure -cmatch $pattern) { [void] $commands.Add($Matches.command.Trim()) } }
-        $remaining = if ($commands.Count -eq 0) { "strict numeric policy is not compliant (exit $exitCode, $($json.violations) violation(s)) and names no grant; fix the reported sources (bukc numeric-policy lib --strict)" } else { $null }
+        $remaining = if ($commands.Count -gt 0) { $null }
+        elseif ($json.compliant -eq $true) { "bukc numeric-policy wrote a compliant report with a failing exit $exitCode" }
+        else { "strict numeric policy is not compliant (exit $exitCode, $($json.violations) violation(s)) and names no grant; fix the reported sources (bukc numeric-policy lib --strict)" }
         return [pscustomobject]@{ satisfied = $false; commands = @($commands); remaining = $remaining }
     }
     finally { if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report } }
@@ -1818,7 +1822,13 @@ function Test-AffectedProjectFixture {
         $null = Invoke-HarnessGit @('init', '--initial-branch=main')
         foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'), @('core.autocrlf', 'false'))) { $null = Invoke-HarnessGit (@('config') + $setting) }
         $project = 'tests/Buk.Tests/Buk.Tests.fsproj'
-        $shape = { param([string[]] $Items, [string] $Extra = '') "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <ItemGroup>`n" + (($Items | ForEach-Object { "    <Compile Include=`"$_`" />`n" }) -join '') + "  </ItemGroup>$Extra`n</Project>`n" }
+        # A plain group, a second plain group and a Debug-only group; items go into the three.
+        $shape = {
+            param([string[]] $Items, [string] $Extra = '', [string[]] $Second = @(), [string[]] $Debug = @())
+            $list = { param($names) (@($names) | Where-Object { $_ } | ForEach-Object { "    <Compile Include=`"$_`" />`n" }) -join '' }
+            "<Project Sdk=`"Microsoft.NET.Sdk`">`n  <ItemGroup>`n" + (& $list $Items) + "  </ItemGroup>`n  <ItemGroup>`n" + (& $list $Second) +
+            "  </ItemGroup>`n  <ItemGroup Condition=`"'`$(Configuration)'=='Debug'`">`n" + (& $list $Debug) + "  </ItemGroup>$Extra`n</Project>`n"
+        }
         $null = Set-FixtureFile $project (& $shape @('TestHelpers.fs', 'ATests.fs', 'BTests.fs'))
         foreach ($file in @('TestHelpers.fs', 'ATests.fs', 'BTests.fs')) { $null = Set-FixtureFile "tests/Buk.Tests/$file" "module $($file.Replace('.fs', ''))" }
         $null = Invoke-HarnessGit @('add', '--all'); $null = Invoke-HarnessGit @('commit', '-m', 'Affected fixture')
@@ -1832,9 +1842,17 @@ function Test-AffectedProjectFixture {
             @{ name = 'reorder with an addition'; items = @('TestHelpers.fs', 'BTests.fs', 'ATests.fs', 'CTests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
             @{ name = 'package change'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs', 'CTests.fs'); extra = "`n  <ItemGroup><PackageReference Include=`"X`" Version=`"1.0.0`" /></ItemGroup>"; changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
             @{ name = 'wildcard item'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs', '*.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
-            @{ name = 'malformed project'; raw = '<Project><ItemGroup>'; changed = @(); narrowed = $false }
+            @{ name = 'malformed project'; raw = '<Project><ItemGroup>'; changed = @(); narrowed = $false },
+            @{ name = 'item moved into the Debug-only group'; items = @('TestHelpers.fs', 'ATests.fs'); debug = @('BTests.fs'); changed = @(); narrowed = $false },
+            @{ name = 'new item in the Debug-only group'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs'); debug = @('CTests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
+            @{ name = 'item moved to the second plain group'; items = @('TestHelpers.fs', 'ATests.fs'); second = @('BTests.fs'); changed = @(); narrowed = $false },
+            @{ name = 'new item in the second plain group'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs'); second = @('CTests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $true },
+            @{ name = 'duplicate item'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs', 'CTests.fs', 'CTests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
+            @{ name = 'case variant of a changed file'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs', 'ctests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $false },
+            @{ name = 'parent-relative include'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs', '..\Buk.Tests\CTests.fs'); changed = @('tests/Buk.Tests/CTests.fs'); narrowed = $true },
+            @{ name = 'Compile Remove'; items = @('TestHelpers.fs', 'ATests.fs', 'BTests.fs'); extra = "`n  <ItemGroup><Compile Remove=`"ATests.fs`" /></ItemGroup>"; changed = @(); narrowed = $false }
         )) {
-            $text = if ($case.raw) { $case.raw } else { & $shape $case.items $case.extra }
+            $text = if ($case.raw) { $case.raw } else { & $shape $case.items $case.extra $case.second $case.debug }
             $null = Set-FixtureFile $project $text
             $paths = @($project) + @($case.changed)
             $selected = @(Get-AffectedSelectionPaths $base $paths)
@@ -1888,7 +1906,9 @@ function Test-TestAffinityCoverageFixture {
                 if (-not (@(Get-TestAffinityErrors $root) -like "*$($case[3])*")) { throw "affinity coverage missed the $($case[0])" }
                 if (-not (@(Get-RepositoryTruthErrors $root) -like "*$($case[3])*")) { throw "truth does not report the $($case[0])" }
                 if ($case[0] -ceq 'unmapped test file') {
-                    # The gates themselves: check, and the truth step every profile runs.
+                    # The gates themselves: check, and the truth step every profile runs
+                    # (a building profile runs it as a profile-step child through this
+                    # same Invoke-RecordedStep; Test-ConcurrentProfileStep covers the child route).
                     $script:RepositoryRoot = $root
                     try {
                         Assert-HarnessRejects 'check with an unmapped test file' $case[3] { Invoke-Check }
@@ -2047,7 +2067,7 @@ function Test-Grants {
     try {
         $script:HarnessFixture = $true; $script:RepositoryRoot = $grantRoot
         $null = Invoke-HarnessGit @('init', '--initial-branch=main')
-        foreach ($relative in @('lib/Std.A/buk.toml', 'lib/Std.A/other.toml', 'dogfood/my app/buk.toml')) { $null = Set-FixtureFile $relative '[package]' }
+        foreach ($relative in @('lib/Std.A/buk.toml', 'lib/Std.A/other.toml', 'dogfood/my app/buk.toml', 'dogfood/my app/buk.lock')) { $null = Set-FixtureFile $relative '[package]' }
         $null = Invoke-HarnessGit @('add', '--all')
         $null = Set-FixtureFile 'lib/Std.Untracked/buk.toml' '[package]'
         $tracked = New-OrdinalSet (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
@@ -2090,7 +2110,7 @@ function Test-Grants {
             @{ name = 'failing grant'; script = @(@{ compliant = $false; failures = @($needed.Replace('Buk.Std.A', 'Buk.Std.Fail')) }); expected = 'Buk.Std.Fail failed: fixture grant failure'; grants = 1 },
             @{ name = 'no numeric-policy report'; script = @(@{ report = '' }); expected = 'wrote no report (exit 1)'; grants = 0 },
             @{ name = 'malformed numeric-policy report'; script = @(@{ report = '{"compliant": tr' }); expected = 'Malformed JSON'; grants = 0 },
-            @{ name = 'compliant report with a failing exit'; script = @(@{ compliant = $true; exitCode = 1 }); expected = 'not compliant (exit 1'; grants = 0 }
+            @{ name = 'compliant report with a failing exit'; script = @(@{ compliant = $true; exitCode = 1 }); expected = 'compliant report with a failing exit 1'; grants = 0 }
         )) {
             $grantLog.Clear(); $grantScript.Clear()
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
@@ -2118,6 +2138,9 @@ function Test-Grants {
             @{ name = 'other schema'; script = @(@{ exitCode = 1; stderr = '{"failure":"diagnostics","diagnostics":[{"id":"SEM010","message":"x"}]}' }); expected = 'unsupported diagnostics document'; grants = 0 },
             @{ name = 'no diagnostics member'; script = @(@{ exitCode = 1; stderr = (& $document '"failure":"diagnostics"') }); expected = 'lists no diagnostic'; grants = 0 },
             @{ name = 'empty diagnostics'; script = @(@{ exitCode = 1; stderr = (& $document '"failure":"diagnostics","diagnostics":[]') }); expected = 'lists no diagnostic'; grants = 0 },
+            @{ name = 'stale lock'; script = @(@{ diagnostics = @(, @('PRJ024', 'buk.lock does not match the resolved package graph')) }); expected = 'first: PRJ024 buk.lock does not match the resolved package graph; lock the program first (pwsh ./tools/buk.ps1 locks -Apply'; grants = 0 },
+            @{ name = 'null diagnostic'; script = @(@{ exitCode = 1; stderr = (& $document '"failure":"diagnostics","diagnostics":[{"id":"SEM010","message":"x"},null]') }); expected = 'malformed diagnostic'; grants = 0 },
+            @{ name = 'diagnostics object instead of a list'; script = @(@{ exitCode = 1; stderr = (& $document '"failure":"diagnostics","diagnostics":{"id":"SEM010","message":"x"}') }); expected = 'lists no diagnostic'; grants = 0 },
             @{ name = 'diagnostic without id'; script = @(@{ exitCode = 1; stderr = (& $document '"failure":"diagnostics","diagnostics":[{"message":"x"}]') }); expected = 'malformed diagnostic'; grants = 0 },
             @{ name = 'infrastructure failure'; script = @(@{ exitCode = 2; stderr = (& $document '"failure":"infrastructure","message":"disk full"') }); expected = 'failed with exit 2 (infrastructure): disk full'; grants = 0 },
             @{ name = 'failure without output'; script = @(@{ exitCode = 5; stderr = '' }); expected = 'failed with exit 5 and wrote no diagnostics document'; grants = 0 },
@@ -2126,12 +2149,14 @@ function Test-Grants {
             $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear()
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
             $trackedBefore = Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
+            $statusBefore = Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.', ':(exclude).buk')
             if ($case.expected) { Assert-HarnessRejects "grants -Manifest $($case.name)" $case.expected { Invoke-Grants $manifest } }
             elseif ((Invoke-Grants $manifest) -ne $case.passes) { throw "grants -Manifest $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants -Manifest $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
             if (@($buildOuts | Where-Object { Test-Path -LiteralPath $_ }).Count) { throw "grants -Manifest $($case.name) left its build output behind" }
             # The route is `build --locked` (checked by the stub): no pass, grant or failure writes a tracked file.
-            if ((Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))) -cne $trackedBefore) { throw "grants -Manifest $($case.name) changed a tracked file" }
+            if ((Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))) -cne $trackedBefore -or
+                (Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.', ':(exclude).buk')) -cne $statusBefore) { throw "grants -Manifest $($case.name) changed a tracked file (the lock or manifest) or wrote outside .buk/" }
         }
     }
     finally {
@@ -2241,7 +2266,7 @@ function Test-LockCheck {
         if ($relative -ceq $crashManifest) { return [pscustomobject]@{ exitCode = 2; stderr = '' } }
         $id = if ($relative -ceq $failingManifest) { 'PRJ010' } elseif ($staleLocks.Contains($relative)) { 'PRJ024' } else { $null }
         if (-not $id) { return [pscustomobject]@{ exitCode = 0; stderr = '' } }
-        return [pscustomobject]@{ exitCode = 1; stderr = ([ordered]@{ failure = 'diagnostics'; diagnostics = @([ordered]@{ id = $id; message = $(if ($id -ceq 'PRJ010') { 'manifest problem' } else { 'stale' }) }) } | ConvertTo-Json -Depth 5 -Compress) }
+        return [pscustomobject]@{ exitCode = 1; stderr = ([ordered]@{ schemaVersion = 'buk.cli-diagnostics.v1'; failure = 'diagnostics'; diagnostics = @([ordered]@{ id = $id; message = $(if ($id -ceq 'PRJ010') { 'manifest problem' } else { 'stale' }) }) } | ConvertTo-Json -Depth 5 -Compress) }
     }
     try {
         $script:HarnessFixture = $true; $script:RepositoryRoot = $lockRoot
@@ -2272,7 +2297,7 @@ function Test-LockCheck {
         # A failure without a diagnostics object keeps its exit code as the reason.
         $failingManifest = 'crash'
         $crashManifest = 'tests/fixtures/f/buk.toml'
-        Assert-HarnessRejects 'silent compiler failure' 'tests/fixtures/f/buk.lock could not be verified: exit 2' { Invoke-LockCheck }
+        Assert-HarnessRejects 'silent compiler failure' 'tests/fixtures/f/buk.lock could not be verified: bukc resolve --locked tests/fixtures/f/buk.toml failed with exit 2 and wrote no diagnostics document' { Invoke-LockCheck }
         $failingManifest = ''; $crashManifest = ''
         foreach ($case in @(@('lib/Std.X/buk.lock', 'library packages under lib/ commit no lock'), @('dogfood/Orphan/buk.lock', 'has no buk.toml beside it'))) {
             $null = Set-FixtureFile $case[0] 'x'
@@ -2553,6 +2578,14 @@ function Test-InvocationRoot {
                 if ($result.exitCode -ne 1 -or $result.stderr -notlike "*this is the harness of the worktree $($case.worktree), but the current directory*$($case.refused)*" -or $result.stdout -like '*Buk repository harness*') { throw "one-root rule did not refuse the $($case.name): exit $($result.exitCode) $($result.stderr)" }
             }
             elseif ($result.exitCode -ne 0 -or $result.stdout -notlike '*Buk repository harness*') { throw "one-root rule refused the $($case.name): exit $($result.exitCode) $($result.stderr)" }
+        }
+        # A harness copy in a plain directory inside a worktree is not a root of its own.
+        $copy = Join-Path $main '.claude/copy'
+        New-Item -ItemType Directory -Path (Join-Path $copy 'tools') | Out-Null
+        foreach ($name in @('buk.ps1', 'harness-state.ps1', 'harness-train.ps1')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $copy "tools/$name") }
+        foreach ($directory in @($main, $copy)) {
+            $result = & $run $directory $copy
+            if ($result.exitCode -ne 1 -or $result.stderr -notlike "*this harness lives in $copy, which is not the top level of a Git worktree*" -or $result.stdout -like '*Buk repository harness*') { throw "one-root rule admitted a harness copy inside a worktree (from $directory): exit $($result.exitCode) $($result.stderr)" }
         }
         Push-Location -LiteralPath $nested
         try { if ((Invoke-HarnessProcess $sibling @('help')) -ne 0) { throw 'the hand-off helper did not run the sibling harness from inside its worktree' } }

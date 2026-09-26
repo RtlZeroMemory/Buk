@@ -60,10 +60,14 @@ function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile, [strin
 # prefix: worktrees nest inside other checkouts (.claude/worktrees/...).
 function Assert-InvocationRoot([string] $Directory) {
     $own = [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--show-toplevel')).Trim())
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    # The harness root itself must be a worktree top level, not a copy inside one.
+    if (-not [string]::Equals($own, [IO.Path]::GetFullPath($script:RepositoryRoot).TrimEnd('\', '/'), $comparison)) {
+        throw "this harness lives in $($script:RepositoryRoot), which is not the top level of a Git worktree (Git places it in $own); run the harness of that worktree, from inside it"
+    }
     $current = $null; $where = $null
     try { $current = [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--show-toplevel') -Root $Directory).Trim()); $where = "the worktree $current" }
     catch { $where = "no Git worktree ($($_.Exception.Message.Trim()))" }
-    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     if ($current -and [string]::Equals($current, $own, $comparison)) { return }
     throw "this is the harness of the worktree $own, but the current directory $Directory is in $where. Run the harness of the worktree you are in, from inside it (pwsh ./tools/buk.ps1 ...), or change to $own first."
 }
@@ -836,6 +840,7 @@ function Assert-ReceiptTestEvidence($Results) {
                 $path
             })
             $assembly = Get-TestAssemblyPath -LinuxLane:($step.step -ceq 'linux-native')
+            if (-not $test.assembly) { throw "receipt test evidence names no test assembly (a receipt from before test-assembly provenance); validate again" }
             if (-not [string]::Equals("$($test.assembly)", $assembly, [StringComparison]::OrdinalIgnoreCase)) { throw "receipt test evidence names test assembly '$($test.assembly)', not this worktree's $assembly" }
             $actual = Read-TestEvidence $paths $test.filter $assembly
             if ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
@@ -1973,8 +1978,10 @@ function Test-TestEvidenceFixture {
 
     # Invoke-Tests with the build and dotnet stubbed: another worktree holds a
     # built test assembly. A run whose TRX names it fails; a run of this
-    # worktree passes, and deleting or changing the other worktree during the run
-    # changes neither the result nor the evidence.
+    # worktree passes. Deleting or changing the other worktree during the run
+    # changes neither the result nor the evidence: a guard that Invoke-Tests
+    # reads nothing outside its root (the storage gate carries the real proof,
+    # and Test-CompilerFixture runs a real suite under -WithCompiler).
     $runStorage = $assembly; $duringRun = $null
     function Ensure-ReleaseBuild { }
     function Get-TestRunIdentity { return [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }
