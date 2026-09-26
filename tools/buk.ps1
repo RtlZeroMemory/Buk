@@ -1797,16 +1797,20 @@ function Test-ScalarsCheck {
 }
 
 # tools/generate-scale.ps1 is a pure function of its parameters: the same size,
-# seed and language write the same bytes (LF only); Buk and Rust share one model,
-# so both expect the same output; another seed writes another program; and it
-# refuses a non-empty output directory. `scale` itself checks that every generated
-# program builds and prints the model's output.
+# seed and language write the same bytes (LF only), for Buk and for Rust; both
+# languages expect the model's output; the one-module edit changes that output;
+# the line count is near the request; another seed writes another program; a seed
+# with no cross-module leaf call is refused; and a non-empty output directory is
+# refused. The model itself is checked against the emitted programs only by
+# building and running them: `scale` does that for every program it measures
+# (NIGHTLY-001 runs it). compile-scale.ps1 -SelfTest checks its grant admission
+# rule and its median.
 function Test-ScaleGenerator {
     $root = New-GeneratedDirectory 'buk-harness-scale-'
     try {
         $generate = {
-            param([string] $Name, [string] $Language, [int] $Seed)
-            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', '600', '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', (Join-Path $root $Name))
+            param([string] $Name, [string] $Language, [int] $Seed, [int] $Lines = 600)
+            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', $Lines, '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', (Join-Path $root $Name))
             if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
             $output = & (Get-Process -Id $PID).Path @arguments 2>&1
             if ($LASTEXITCODE -ne 0) { throw "generate-scale.ps1 failed: $output" }
@@ -1822,12 +1826,20 @@ function Test-ScaleGenerator {
         foreach ($required in @('buk.toml', 'scale.json', 'src/core.buk', 'src/main.buk', 'src/m0001.buk', 'src/m0002.buk')) { if (-not $first.Contains($required)) { throw "generate-scale.ps1 wrote no $required" } }
         $description = $first['scale.json'] | ConvertFrom-Json
         if (-not $first.Contains($description.edit.replacement) -or $first[$description.edit.replacement] -ceq $first[$description.edit.path]) { throw 'generate-scale.ps1 wrote no distinct edited module' }
+        if ($description.expectedStdout -ceq $description.edit.expectedStdout) { throw 'the one-module edit does not change the expected output' }
+        if ([Math]::Abs($description.lines - 600) -gt 90) { throw "generate-scale.ps1 wrote $($description.lines) lines for 600 requested" }
         $rust = & $generate 'rust' 'rust' 7
+        $rustAgain = & $generate 'rust-b' 'rust' 7
+        if (@($rust.Keys | Where-Object { $rust[$_] -cne $rustAgain[$_] }).Count) { throw 'generate-scale.ps1 wrote different Rust programs for one seed' }
         $rustDescription = $rust['scale.json'] | ConvertFrom-Json
         if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or $rustDescription.edit.expectedStdout -cne $description.edit.expectedStdout) { throw 'the Buk and Rust programs of one seed expect different output' }
         $other = & $generate 'buk-c' 'buk' 8
         if (@($first.Keys | Where-Object { $first[$_] -cne $other[$_] }).Count -eq 0) { throw 'generate-scale.ps1 ignored its seed' }
         Assert-HarnessRejects 'scale generator into a non-empty directory' 'is not empty' { & $generate 'buk-a' 'buk' 7 }
+        # At 500 lines seed 0 has no cross-module leaf call, so no edit can reach a dependent.
+        Assert-HarnessRejects 'scale program without a cross-module leaf call' 'no cross-module leaf call' { & $generate 'buk-d' 'buk' 0 500 }
+        $selfTest = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "compile-scale.ps1 -SelfTest failed: $selfTest" }
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
 }

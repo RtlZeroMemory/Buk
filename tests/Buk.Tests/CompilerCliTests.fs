@@ -44,11 +44,15 @@ type CompilerCliTests() =
             (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
         )
 
-    let runCompilerIn (directory: string) (arguments: string list) =
+    let runCompilerWith (settings: (string * string) list) (directory: string) (arguments: string list) =
         let start =
             ProcessStartInfo(compiler (), UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory)
 
         arguments |> List.iter start.ArgumentList.Add
+
+        for name, value in settings do
+            start.Environment[name] <- value
+
         start.RedirectStandardOutput <- true
         start.RedirectStandardError <- true
         use child = Process.Start start
@@ -56,6 +60,8 @@ type CompilerCliTests() =
         let error = child.StandardError.ReadToEndAsync()
         child.WaitForExit()
         child.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult()
+
+    let runCompilerIn directory arguments = runCompilerWith [] directory arguments
 
     let runCompiler arguments =
         runCompilerIn (Path.GetTempPath()) arguments
@@ -574,6 +580,79 @@ type CompilerCliTests() =
             File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
             File.ReadAllBytes(Path.Combine(plainOut, objectName))
         )
+
+    // COMPILE-SCALE-001: a library with a dependency is compiled through the same package
+    // compile, so its phases are spans too, and only a library is projected (sf-projection).
+    // The persistent cache is off, so the libraries compile in this process.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``measure native spans a dependency library compile and its projection``() =
+        let root = Helpers.testArtifactRoot "cli-measure-library-phases"
+
+        let package (name: string) (kind: string) (dependencies: string) (modulePath: string) (text: string) =
+            let directory = Path.Combine(root, name)
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            let entry =
+                if kind = "executable" then
+                    "entry = \"src/main.buk\"\n"
+                else
+                    ""
+
+            File.WriteAllText(
+                Path.Combine(directory, "buk.toml"),
+                $"[package]\nname = \"{name}\"\nkind = \"{kind}\"\nroot = \"src\"\n{entry}{dependencies}"
+            )
+
+            File.WriteAllText(Path.Combine(directory, "src", modulePath), text)
+            Path.Combine(directory, "buk.toml")
+
+        package "base" "library" "" "base.buk" "module Base;\nexport func Seed(): i32 {\n    return 40;\n}\n"
+        |> ignore
+
+        package
+            "middle"
+            "library"
+            "[dependencies]\nbase = { path = \"../base\" }\n"
+            "middle.buk"
+            "module Middle;\nimport Base.{Seed};\nexport func Answer(): i32 {\n    return Seed() + 2;\n}\n"
+        |> ignore
+
+        let manifest =
+            package
+                "app"
+                "executable"
+                "[dependencies]\nmiddle = { path = \"../middle\" }\n"
+                "main.buk"
+                "module Main;\nimport Middle.{Answer};\nexport func Main(): i32 {\n    return Answer();\n}\n"
+
+        let sample = Path.Combine(root, "sample.json")
+
+        let measured, _, measuredError =
+            runCompilerWith
+                [ "BUK_CACHE_MAX_BYTES", "0" ]
+                root
+                [ "measure"
+                  "native"
+                  manifest
+                  "--out"
+                  sample
+                  "--build-out"
+                  Path.Combine(root, "out") ]
+
+        Assert.True((measured = 0), measuredError)
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+        Assert.Equal(42, document.RootElement.GetProperty("executionExitCode").GetInt32())
+
+        let calls =
+            document.RootElement.GetProperty("phases").EnumerateArray()
+            |> Seq.map (fun phase -> phase.GetProperty("name").GetString(), phase.GetProperty("callCount").GetInt32())
+            |> Map.ofSeq
+
+        // The leaf library compiles on its own route; the middle library and the root go
+        // through the package compile, and only the middle library is projected.
+        Assert.Equal(Some 2, Map.tryFind "sf-parse" calls)
+        Assert.Equal(Some 2, Map.tryFind "sf-mir-codegen-ready" calls)
+        Assert.Equal(Some 1, Map.tryFind "sf-projection" calls)
 
     // DIAG-002: a MIR borrow rejection is a source diagnostic (exit 1) whose related spans
     // say what happened there, in human and JSON form alike.

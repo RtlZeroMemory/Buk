@@ -4,7 +4,8 @@
 // Source-free overlay, source binding and emission orchestration
 // Why and how:
 // Combines dependency facts before the ordinary binding/HIR/MIR/ABI/backend pipeline; target claims are checked before semantic compilation.
-// Opt-in spans time ABI planning and LLVM emission on this existing owner. The planned CodegenUnit is part of the consumer compilation so dependent package emission can reuse it.
+// Opt-in spans on this existing owner time each phase (sf-import-prepare, sf-parse, sf-bind, sf-hir-*, sf-mir-*,
+// sf-projection), ABI planning and LLVM emission for `bukc measure`; with measurement off they only call the phase. The planned CodegenUnit is part of the consumer compilation so dependent package emission can reuse it.
 namespace Buk.Compiler
 
 open System

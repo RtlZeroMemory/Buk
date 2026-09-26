@@ -5,7 +5,7 @@
 | Lane | C (compiler front end and speed) |
 | Minimum review tier | C (all of `tools/`) |
 | Depends on | COMPILER-CACHE-001 (landed; the persistent dependency cache the warm cells use); measured after WARM-BUILD-001 (landed) |
-| Unblocks | NIGHTLY-001 (adopts `scale` as its compile-time corpus); the consolidated optimization slice (absorbs WARM-BUILD-002 and the ranked list), VERIFY-CONSOLIDATE-001 and QUERY-DRIVER-001 (measured against the budgets) |
+| Unblocks | NIGHTLY-001 (adopts `scale` as its compile-time corpus); WARM-BUILD-002, VERIFY-CONSOLIDATE-001 and QUERY-DRIVER-001 (the ranked fixes, measured against the budgets) |
 | Decisions | CS1–CS3 (this slice); OG1, P2, PC2 (scratch caches) |
 | Profile | stdlib-core (a behaviour-neutral compiler change and an F# test) |
 | Status | landed |
@@ -19,7 +19,7 @@ than Rust") becomes numbers, curves and budgets.
 
 ## Why now
 
-bsum is 732 lines over a Std closure of about 6k lines. It builds in about 18 s
+bsum is 732 lines over a Std closure of about 5k lines (nine packages). It builds in about 18 s
 cold and about 9 s warm, and its own root compile manages about 300 lines/s.
 Nothing measured how that grows. WARM-BUILD-001 attacks the bsum floor. This
 slice supplies the scaling curve, the gap to Rust and the ranked structural
@@ -113,12 +113,12 @@ starts from.
 
 | ID | Budget | Target | Today (2fff2b0e) |
 | --- | --- | --- | --- |
-| CB1 | Linear scaling | growth exponent at most 1.1 for every phase between 20k and 50k lines | build 1.30, MIR 1.58, bind 1.28 |
+| CB1 | Linear scaling | growth exponent at most 1.1 for every phase between 20k and 50k lines, measured on process CPU time, the minimum of five rounds, on an otherwise idle machine | wall-clock medians: build 1.30, MIR 1.58, bind 1.28 |
 | CB2 | Full debug build | warm `bukc build` at most 2× `cargo build` (debug, cold target) on the equivalent program at 5k–50k lines; long-term 1× | 16×, 24×, 39× |
 | CB3 | One-module edit | a one-module body edit in the 20k-line program rebuilds in at most 1 s wall, and at most 2× cargo's rebuild after the same edit | 23.8 s (47×) |
 | CB4 | Check | a check-only mode (no LLVM) at most 2× `cargo check` | no check mode |
 | CB5 | Fixed floor | a warm build of the 1k-line program under 1 s (process start, Std import and link included) | 4.9 s |
-| CB6 | Memory | peak working set under 1 GB and managed allocation under 200 KB per source line at 50k lines | 0.97 GB; 2.3 MB per line |
+| CB6 | Memory | peak working set under 1 GB and managed allocation under 200 KiB per source line at 50k lines | 0.97 GB; 2.3 MiB per line |
 | CB7 | Std closure | a first-ever (cold-cache) bsum build under 5 s | 8.9 s |
 
 The owner's ruling decides which become NIGHTLY-001 trend gates (regressions
@@ -128,10 +128,12 @@ wall-clock performance (incremental compilation).
 
 ## Follow-up: ranked structural fixes
 
-The assessment's section 6 ranks eleven fixes with estimated gains, as input
-for the consolidated optimization slice (which also absorbs WARM-BUILD-002):
+The assessment's section 6 ranks eleven fixes with estimated gains. It is the
+input for a consolidated optimization slice, which the owner will decide on
+after wave 3. Until then WARM-BUILD-002 (scope item 3) owns ranks 1, 3, 4, 5, 7
+and 8, and the others name their queued slices:
 1. per-program `verifyBoundaryExports` maps;
-2. verify once (VERIFY-CONSOLIDATE-001);
+2. loan certificates in the five remaining MIR verifications (VERIFY-CONSOLIDATE-001);
 3. one type-reachability product per MIR program;
 4. lazy HIR/MIR/LLVM text dumps;
 5. reflection-free union names;

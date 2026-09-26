@@ -37,7 +37,8 @@ export func Main(in storage: Allocator): i32
 }
 ```
 
-`bukc build` fails with `infrastructure: ConsumerVerification "HIR054 invalid
+The package depends on Std.Kernel (the `for` loop needs its Iterator protocol;
+without the dependency the loop is SEM206). `bukc build` fails with `infrastructure: ConsumerVerification "HIR054 invalid
 Copy read through View"`. The same function over `Span[i64]`, without the type
 parameter, builds and returns 42. The binder accepted the program, so this is
 an internal error on a valid program, not a user diagnostic.
@@ -72,3 +73,13 @@ Corpus cases for the run and fail rows; F# tests for the forged rows.
 `status/language-capabilities.json` (remove the `lang.generics-static-interfaces`
 blocker this slice owns; add evidence), `language/generics-interfaces.md` if the
 rule text needs the view case stated.
+
+## Adoption
+
+`tools/generate-scale.ps1` (COMPILE-SCALE-001) works around this bug. Each
+module emits its own concrete `Largest`/`Sum` over `Span[i64]` and calls the
+generic `Larger` per element, instead of one generic
+`Largest[T](values: Span[T]) requires T: Ord + Copy` in `Scale.Core`. Move
+that helper back to the generic form in the core module. The change alters the
+scaling corpus, so rerun `pwsh ./tools/buk.ps1 scale` and record the new
+baseline next to the old one.

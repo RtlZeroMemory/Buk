@@ -16,28 +16,23 @@
 # written. The generated programs live under -OutputDirectory, because a Buk
 # manifest admits only relative dependency paths to lib/. The harness passes the
 # verified compiler; this script never builds it. NIGHTLY-001 can call this
-# script with its own -OutputDirectory and read results.json.
+# script with its own -OutputDirectory and read results.json (results.partial.json
+# after each round). -SelfTest checks the grant admission rule and the median and
+# exits; the harness self-test runs it.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Bukc,
-    [Parameter(Mandatory)] [string] $RepositoryRoot,
-    [Parameter(Mandatory)] [string] $OutputDirectory,
+    [string] $Bukc,
+    [string] $RepositoryRoot,
+    [string] $OutputDirectory,
     [int[]] $Sizes = @(1000, 5000, 20000, 50000),
     [ValidateRange(1, 20)] [int] $Repeat = 3,
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,
     [switch] $SkipRust,
-    [switch] $SkipBsum
+    [switch] $SkipBsum,
+    [switch] $SelfTest
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
-$root = [IO.Path]::GetFullPath($RepositoryRoot)
-$runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
-if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
-else { $null = New-Item -ItemType Directory -Path $runDirectory }
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $scratch
-$keyDirectory = Join-Path $scratch 'key'
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 # ---- Processes ----
@@ -69,7 +64,9 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
 }
 
 # The compiler environment of one measurement: a private cache and key.
-function Get-BukEnvironment([string] $Cache) { return @{ BUK_CACHE_DIR = $Cache; BUK_CACHE_KEY_DIR = $keyDirectory } }
+# The size cap is pinned so a caller's BUK_CACHE_MAX_BYTES (0 turns the store off)
+# can never turn a warm cell into a cold one.
+function Get-BukEnvironment([string] $Cache) { return @{ BUK_CACHE_DIR = $Cache; BUK_CACHE_KEY_DIR = $keyDirectory; BUK_CACHE_MAX_BYTES = '4294967296' } }
 
 # ---- Rust toolchain ----
 
@@ -178,6 +175,17 @@ function Set-ProgramSource($Program, [switch] $Edited) {
     [IO.File]::WriteAllText((Join-Path $Program.directory $Program.editPath), $text, $utf8)
 }
 
+# The arguments of one printed `bukc authority grant` command, admitted only when
+# they name exactly this program's manifest and Buk.Std packages. The compiler
+# quotes a path with spaces (the harness's ConvertTo-GrantArguments tokenization).
+function ConvertTo-AdmittedGrant([string] $Command, [string] $Manifest) {
+    $tokens = @([regex]::Matches($Command, '"(?<quoted>[^"]*)"|(?<bare>[^\s"]+)') | ForEach-Object { if ($_.Groups['quoted'].Success) { $_.Groups['quoted'].Value } else { $_.Groups['bare'].Value } })
+    if ($tokens.Count -lt 2 -or -not [string]::Equals([IO.Path]::GetFullPath($tokens[0]), $Manifest, [StringComparison]::OrdinalIgnoreCase) -or @($tokens | Select-Object -Skip 1 | Where-Object { $_ -cnotmatch '\ABuk\.Std\.[A-Za-z.]+\z' }).Count) {
+        throw "refused grant command: bukc authority grant $Command"
+    }
+    return $tokens
+}
+
 # Issues the resolved-authority grant a generated or copied program needs: a
 # build without the grant stops at PRJ032 before compiling and names the exact
 # command. Only a grant for this program's own manifest and Std packages is
@@ -195,11 +203,7 @@ function Grant-Program($Program) {
         return
     }
     foreach ($command in $commands) {
-        # The compiler quotes a path with spaces (the harness's ConvertTo-GrantArguments tokenization).
-        $tokens = @([regex]::Matches($command, '"(?<quoted>[^"]*)"|(?<bare>[^\s"]+)') | ForEach-Object { if ($_.Groups['quoted'].Success) { $_.Groups['quoted'].Value } else { $_.Groups['bare'].Value } })
-        if ($tokens.Count -lt 2 -or -not [string]::Equals([IO.Path]::GetFullPath($tokens[0]), $manifest, [StringComparison]::OrdinalIgnoreCase) -or @($tokens | Select-Object -Skip 1 | Where-Object { $_ -cnotmatch '\ABuk\.Std\.[A-Za-z.]+\z' }).Count) {
-            throw "refused grant command for $($Program.name): bukc authority grant $command"
-        }
+        $tokens = ConvertTo-AdmittedGrant $command $manifest
         $grant = Invoke-Child $Bukc (@('authority', 'grant') + $tokens) $Program.directory $null
         if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
     }
@@ -233,15 +237,23 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     $compiler = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
     $phases = [ordered]@{}
     foreach ($phase in $compiler.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; allocated = $phase.allocatedBytes; calls = $phase.callCount } }
-    $groups = [ordered]@{}
-    foreach ($group in $PhaseGroups.GetEnumerator()) { $groups[$group.Key] = (@($group.Value | Where-Object { $phases.Contains($_) } | ForEach-Object { $phases[$_].exclusive }) | Measure-Object -Sum).Sum }
-    $groups.dependencies = if ($phases.Contains('compile-dependencies')) { $phases['compile-dependencies'].inclusive } else { 0 }
+    $sum = { param($names) (@($names | Where-Object { $phases.Contains($_) } | ForEach-Object { $phases[$_].exclusive }) | Measure-Object -Sum).Sum }
+    $dependencies = if ($phases.Contains('compile-dependencies')) { $phases['compile-dependencies'].inclusive } else { 0 }
     $root = if ($phases.Contains('compile-consumer')) { $phases['compile-consumer'].inclusive } else { 0 }
     $runtime = if ($compiler.runtimeWallMilliseconds) { $compiler.runtimeWallMilliseconds } else { 0 }
     # The compile excludes the program run that `measure native` appends.
     $compile = $run.milliseconds - $runtime
-    $accounted = (@($groups.Values) | Measure-Object -Sum).Sum
-    $groups.other = [Math]::Max(0, $compile - $accounted)
+    $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
+    # A warm or edit build must take every dependency from the private cache.
+    if ($Scenario -cne 'cold' -and $cacheHits -eq 0) { throw "$id took no dependency from the private cache; the warm cell would be a cold build" }
+    # A cold build compiles dependency libraries through the same sf-* spans, so it
+    # carries only the groups that do not overlap compile-dependencies.
+    $groups = [ordered]@{ dependencies = $dependencies }
+    if ($Scenario -ceq 'cold') { $groups.link = & $sum $PhaseGroups.link }
+    else {
+        foreach ($group in $PhaseGroups.GetEnumerator()) { $groups[$group.Key] = & $sum $group.Value }
+        $groups.other = [Math]::Max(0, $compile - (@($groups.Values) | Measure-Object -Sum).Sum)
+    }
     $executable = Get-ChildItem -LiteralPath $out -Filter '*.exe' -File | Select-Object -First 1
     if (-not $executable) { $executable = Get-ChildItem -LiteralPath $out -File | Where-Object { -not $_.Extension } | Select-Object -First 1 }
     $check = Invoke-Child $executable.FullName @() $Program.directory $null
@@ -251,8 +263,8 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
         program = $Program.name; language = 'buk'; tool = 'bukc'; scenario = $Scenario; round = $Round
         wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds
         processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes
-        rootMilliseconds = $root; exitCode = $check.exitCode; stdout = $check.stdout; groups = $groups; phases = $phases
-        cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
+        rootMilliseconds = $root; exitCode = $check.exitCode; stdout = $check.stdout
+        phaseSplitExact = $Scenario -cne 'cold'; groups = $groups; phases = $phases; cacheHits = $cacheHits
     }
 }
 
@@ -264,7 +276,7 @@ function Measure-Cargo($Program, [string] $Scenario, [string[]] $Arguments, [str
     if ($build.exitCode -ne 0) { throw "cargo $($Arguments -join ' ') failed for $($Program.name): $($build.stderr.Trim())" }
     $sample = [ordered]@{ program = $Program.name; language = 'rust'; tool = "cargo $($Arguments[0])"; scenario = $Scenario; round = $Round; wallMilliseconds = $build.milliseconds; exitCode = $null; stdout = $null }
     if ($Run) {
-        $check = Invoke-Child (Join-Path $Target 'debug/scale_program.exe') @() $Program.directory $null
+        $check = Invoke-Child (Join-Path $Target ('debug/scale_program' + $(if ($IsWindows) { '.exe' } else { '' }))) @() $Program.directory $null
         $sample.exitCode = $check.exitCode
         $sample.stdout = $check.stdout
     }
@@ -290,6 +302,33 @@ function Get-Median([double[]] $Values) {
     return ($sorted[$middle - 1] + $sorted[$middle]) / 2
 }
 
+function Invoke-SelfTest {
+    $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
+    $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
+    if (($admitted -join '|') -cne ($manifest, 'Buk.Std.Kernel', 'Buk.Std.Sys.Console' -join '|')) { throw 'grant admission did not keep a quoted manifest path with spaces' }
+    $other = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'other/buk.toml'))
+    foreach ($hostile in @("`"$other`" Buk.Std.Kernel", "`"$manifest`" Evil.Package", "`"$manifest`" Buk.Std.Kernel --force", "`"$manifest`"", "`"$manifest`" Buk.Std.Kernel;calc")) {
+        $refused = $false
+        try { $null = ConvertTo-AdmittedGrant $hostile $manifest } catch { $refused = $_.Exception.Message -like 'refused grant command*' }
+        if (-not $refused) { throw "grant admission accepted: $hostile" }
+    }
+    foreach ($case in @(@{ values = @(3.0); median = 3.0 }, @{ values = @(4.0, 1.0); median = 2.5 }, @{ values = @(5.0, 1.0, 3.0); median = 3.0 }, @{ values = @(8.0, 2.0, 6.0, 4.0); median = 5.0 })) {
+        if ((Get-Median $case.values) -ne $case.median) { throw "median of $($case.values -join ',') is not $($case.median)" }
+    }
+    if ($null -ne (Get-Median @())) { throw 'the median of no values is not null' }
+    Write-Host 'PASS compile-scale self-test'
+}
+
+if ($SelfTest) { Invoke-SelfTest; return }
+if (-not $Bukc -or -not $RepositoryRoot -or -not $OutputDirectory) { throw 'compile-scale.ps1 requires -Bukc, -RepositoryRoot and -OutputDirectory (or -SelfTest)' }
+$root = [IO.Path]::GetFullPath($RepositoryRoot)
+$runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
+else { $null = New-Item -ItemType Directory -Path $runDirectory }
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $scratch
+$keyDirectory = Join-Path $scratch 'key'
+
 try {
     $rust = Get-RustEnvironment
     $programs = [Collections.Generic.List[object]]::new()
@@ -300,6 +339,8 @@ try {
     }
     $toolchain = [ordered]@{
         bukc = $Bukc
+        bukcSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Bukc).Hash.ToLowerInvariant()
+        repositoryCommit = (Invoke-Child 'git' @('-C', $root, 'rev-parse', 'HEAD') $root $null).stdout.Trim()
         rustc = if ($SkipRust) { $null } else { ((Invoke-Child 'rustc' @('-V') $root $rust.environment).stdout.Trim()) }
         cargo = if ($SkipRust) { $null } else { ((Invoke-Child 'cargo' @('-V') $root $rust.environment).stdout.Trim()) }
         rustLinker = $rust.toolset
@@ -340,6 +381,8 @@ try {
                 foreach ($directory in @($target, $checkTarget)) { Remove-Item -LiteralPath $directory -Recurse -Force }
             }
         }
+        # A run that fails later still leaves every completed round.
+        [IO.File]::WriteAllText((Join-Path $runDirectory 'results.partial.json'), ([ordered]@{ schemaVersion = 'buk.compile-scale.v1'; seed = $Seed; repeat = $Repeat; completedRounds = $round; sizes = @($Sizes); toolchain = $toolchain; samples = @($samples) } | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n", $utf8)
     }
 
     $cells = foreach ($program in $programs) {
@@ -357,6 +400,8 @@ try {
                 $cell.medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes })
                 $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
                 $cell.medianGroups = [ordered]@{}
+                $cell.medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds })
+                $cell.phaseSplitExact = $scenario -cne 'cold'
                 foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
             }
             if ($program.name -ceq 'bsum') { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
@@ -367,7 +412,7 @@ try {
         schemaVersion = 'buk.compile-scale.v1'
         seed = $Seed; repeat = $Repeat; sizes = @($Sizes)
         toolchain = $toolchain
-        noisePolicy = "interleaved rounds (every program and scenario once per round), medians of $Repeat; wall time of the compiler process minus the program run; shared machine"
+        noisePolicy = "interleaved rounds (every program and scenario once per round), medians of $Repeat; wall time of the compiler process minus the program run; Buk process CPU time recorded; cold cells carry no phase split; shared machine"
         cells = @($cells)
         samples = @($samples)
     }

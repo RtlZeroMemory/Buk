@@ -21,6 +21,16 @@ latest `origin/main`, instead of as publication slices.
   - full suite;
   - paranoid verification (after VERIFY-CONSOLIDATE-001);
   - the S18/S19 measurement corpus (`measure native` for baseline/O2);
+  - the compile-time scaling corpus: `pwsh ./tools/buk.ps1 scale`
+    (COMPILE-SCALE-001).
+    - It writes `results.json` (`buk.compile-scale.v1`), plus
+      `results.partial.json` after each round.
+    - It records the compiler's SHA-256 and the repository commit.
+    - Trend it on the budgets CB1–CB7 once the owner rules on them. Use a
+      noise rule: the three-round spread reached 31% on the shared machine, so
+      compare process CPU time or the minimum of N, not a 10% wall-clock
+      delta.
+    - The Rust cells need `cargo`; run with `-SkipRust` where it is absent.
   - the Linux Docker lane (`linux-test`);
   - fuzzing (after FUZZ-001);
   - `clean -Apply`.

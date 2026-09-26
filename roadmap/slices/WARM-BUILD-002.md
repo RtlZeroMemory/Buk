@@ -60,7 +60,16 @@ runs the same root compile in about 2 s), and R2R-BUILD-001 addresses it.
 3. **Hot-path cleanups the profile shows**, each with its own measurement:
    the identity strings in `RuntimePlan` built without reflection only if every
    identity stays byte-identical, and whatever the compile-scale programs
-   (COMPILE-SCALE-001) show next at 20,000 lines.
+   (COMPILE-SCALE-001) show next at 20,000 lines. The ranked list in the
+   [compile-scale assessment](../assessments/compile-scale-2026-09-26.md#6-ranked-structural-fixes)
+   routes ranks 1, 3, 4, 5, 7 and 8 here until the owner rules on a
+   consolidated optimization slice. Those ranks are:
+   - per-program `verifyBoundaryExports` maps;
+   - one type-reachability product per MIR program;
+   - lazy HIR/MIR/LLVM text dumps;
+   - reflection-free union names;
+   - binding candidate indexes;
+   - arrays instead of persistent maps in per-function verification.
 
 ## Out of scope
 

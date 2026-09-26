@@ -33,21 +33,23 @@ spread exceeded 10% are marked in the tables.
 - **Where the time goes at 50k.** MIR plus its verification is 55 s of 83 s
   (66%). Next come LLVM emission (10 s, one serial module), the eager HIR/MIR
   text dumps (8.4 s, which no build reads) and binding (4.5 s). The build
-  allocates 110 GiB of managed memory (2.3 MB per source line) and peaks at
+  allocates 110 GiB of managed memory (2.3 MiB per source line) and peaks at
   0.97 GB.
 - **The two remaining quadratic owners.**
   - `MirBorrow.verifyBoundaryExports` rebuilds whole-program field and case maps
     per function.
   - The type-reachability graph is rebuilt per verification and per transform.
-  - Both sit on top of the eightfold MIR verification (VERIFY-CONSOLIDATE-001).
+  - Both are paid in each of the five MIR verifications that remain after
+    WARM-BUILD-001 (decision WB3).
 - **WARM-BUILD-001 helped a lot.** It removed the first quadratic owner and cut
   the 50k-line warm build from 490 s to 83 s and the 20k-line build from 72 s to
   25 s.
 - **Reaching the budgets needs structural work.** The ranked fixes in section
-  6 project a 50k-line warm build of about 12 s after the per-program facts,
-  verify-once, lazy dumps, parallel codegen and binding indexes. That is still
-  about 6× cargo. Parallel MIR, ReadyToRun and module-granular rebuilds are
-  needed to reach the proposed budgets.
+  6 project a 50k-line warm build of about 20–25 s after the per-program facts,
+  the shared reachability product, loan certificates, lazy dumps, parallel
+  codegen and binding indexes. That is still about 10× cargo. Parallel MIR,
+  ReadyToRun and module-granular rebuilds are needed to reach the proposed
+  budgets.
 
 ## 2. What was measured
 
@@ -55,7 +57,7 @@ spread exceeded 10% are marked in the tables.
 
 `tools/generate-scale.ps1` writes equivalent Buk and Rust programs from one
 per-module data model. Each size has about 250 lines per feature module
-(1k: 3 modules; 5k: 19; 20k: 79; 50k: 198), a core module and a main module.
+(1k: 3 modules; 5k: 19; 20k: 79; 50k: 199), a core module and a main module.
 
 Each feature module:
 - declares an enum, a struct, a union, a failure enum and a tally struct;
@@ -76,13 +78,16 @@ Its step functions are drawn by seed from eight templates:
 `main` sums every module's `Run` function, prints the total with
 `Display` and exits 42 when the total equals the model's value. The generator's
 model computes that value, so a miscompile cannot pass. The one-module edit
-changes a constant in the middle module's leaf, which other modules call; the
-edited model's total is checked too.
+changes a constant in the leaf of the module nearest the middle whose leaf
+another module calls (for seed 1 at every default size, the middle module
+itself). The edited model's total must differ from the unedited one, and it is
+checked too.
 
 The Rust crate has the same modules, types, traits, generics, `match`
 arms, `Result` handling, `Vec` and slice loops and `&mut` tally, and prints the
-same total. Rust lines are about 9% fewer, because Rust needs no `module` or
-`import` lines for crate-local items.
+same total. Rust lines are about 9% fewer. The content is the same; the gap
+comes almost entirely from brace placement, since Buk puts an opening brace on
+its own line.
 
 bsum (732 lines, five modules) is the real-code point. Its Std closure is nine
 packages and about 5,000 lines of Std source. A copy of it is measured; the
@@ -142,6 +147,11 @@ and 20k. The traces stay outside the repository (the slice scratch directory).
 - "±" marks a cell whose three rounds spread more than 10% (up to 31% at 20k
   and 50k). Other lanes' builds were running on the machine at the time.
 - A Buk edit cell equals its warm cell: there is no reuse below the package.
+- rustc's debug build runs in parallel (codegen units on 16 logical
+  processors), while bukc is essentially serial: at 50k lines its process CPU
+  time (83.9 s) about equals its wall time (83.1 s). The ratios are wall-clock,
+  as a user sees them. Cargo's CPU time is not recorded, because rustc runs in
+  child processes of cargo.
 
 ## 4. Per-phase curves (warm, the root compile)
 
@@ -191,8 +201,14 @@ Growth exponents (time ∝ lines^k between neighbouring sizes, warm):
 
 The sampled stacks below are from the WARM-BUILD-001 candidate, which is
 functionally the measured main. Each row buckets the busiest thread's samples
-by the first matching owner (seconds, share of the traced build; tracing adds
-about 30% overhead):
+by the first matching owner (seconds, share of the traced build). Tracing and
+load inflate the traced builds: the 20k-line trace ran 32.3 s against 25.0 s
+untraced (29%), and the 50k-line trace ran 163.6 s against 83.1 s (97%; it
+also ran while another `scale` run shared the machine, and gc-verbose
+allocation events grow with allocation). Seconds below are therefore
+normalised as the owner's share of the traced build times the untraced
+median. Growth exponents come from those normalised seconds or from untraced
+spans:
 
 | Owner | pre-WARM-BUILD 5k | WARM-BUILD 5k | pre-WARM-BUILD 20k | WARM-BUILD 20k | WARM-BUILD 50k |
 | --- | --- | --- | --- | --- | --- |
@@ -220,28 +236,31 @@ about 30% overhead):
 
 ### 5.1 `MirBorrow.verifyBoundaryExports`: whole-program maps rebuilt per function (quadratic)
 
-- **Cost** (traced on the WARM-BUILD-001 candidate). 0.5 s at 5k lines, 5.3 s
-  at 20k, 54.8 s at 50k: about a third of the traced 50k build. The exponent is about 2.5 between 20k and 50k.
+- **Cost** (share of the traced build times the untraced median). About 0.4 s
+  at 5k lines (4.9%), 4.1 s at 20k (16.4%) and 28 s at 50k (33.5%): a third of
+  the 50k build. That grows as about n^1.7 between 5k and 20k and n^2.1
+  between 20k and 50k.
 - **Where.** Within it, 91% of the time is F# `Map` construction
   (`MapTreeModule.mk`, `add`, `collapseLHS`). The stacks lead to
   `verifyBoundaryExports`'s own `fieldNames` and `caseDefinitions` maps
   (`MirBorrow.fs`, `verifyBoundaryExports`). Each is built from
   `typeDefinitions |> Map.values` over every type of the program, once per
-  verified function, and each function is verified eight times per build.
+  verified function, and each function is verified five times per build (the
+  verifications that remain after WB3).
 - **Why it is quadratic.** It is the same shape WARM-BUILD-001 fixed for the
   boundary-loan reachability (per-function whole-program facts). Here the facts
-  are field names and case definitions. `locationOf` is a linear scan of the
-  function's point table per lookup.
+  are field names and case definitions.
 - **Fix.** Build both maps once per verified program (or per
-  `typeDefinitions` identity) and pass them in; replace `locationOf` with the
-  inverse dictionary.
+  `typeDefinitions` identity) and pass them in. (`locationOf`, a linear scan of
+  the point table, runs only when a violation is reported, so it is not on the
+  hot path of a valid build.)
 
-### 5.2 Program-level MIR verification and the MIR transforms (about n^1.9)
+### 5.2 Program-level MIR verification and the MIR transforms (about n^1.4–1.6)
 
-- **Cost.** At 50k lines the program-level verifier
+- **Cost** (normalised as above). The program-level verifier
   (`MirVerification.verifyUncheckedWithWork` outside the per-function checks)
-  takes 15.4 s, against 2.7 s at 20k. The MIR transforms take 12.4 s, against
-  1.9 s at 20k.
+  takes about 7.8 s at 50k lines against 2.1 s at 20k (n^1.4). The MIR
+  transforms take about 6.3 s against 1.5 s (n^1.6).
 - **Where.** The leaves are again persistent-map and set construction:
   - `SemanticTypeGraph.reverseGraph`, reached from `MirFacts.borrowReachableTypes`
     and `typesReachingWithWork` in the transforms and in
@@ -251,13 +270,14 @@ about 30% overhead):
   - `MirCleanupVerification.borrowedLocals`.
 - **Why.** WARM-BUILD-001 made the boundary-loan catalogs lazy and shared
   within one verification, but the reachability graph is still rebuilt in each
-  of the eight verifications and in the transforms. Its per-call cost grows
+  of the five verifications and in the transforms. Its per-call cost grows
   with the number of types times the number of callers.
 - **Fix.** One type-graph and reachability product per MIR program, shared by
-  the transforms and every verification. After VERIFY-CONSOLIDATE-001 there is
-  one verification instead of eight.
+  the transforms and every verification. VERIFY-CONSOLIDATE-001 then keeps the
+  five verifications but has them check a loan certificate instead of
+  re-solving borrows.
 
-### 5.3 Binding (about n^1.5)
+### 5.3 Binding (about n^1.3)
 
 - **Cost.** 1.4 s at 20k lines and 4.5 s at 50k (4.6 GiB allocated).
 - **Where.** `ModuleScope.view` and `ModuleScope.select`,
@@ -299,14 +319,16 @@ about 30% overhead):
     imports, link and the program run.
   - WARM-BUILD-001 measured about 3.5 s of JIT in a warm build.
   - Tiered compilation shows up as a cold build whose root compile is *faster*
-    than the warm build's at 50k lines (65 s against 73 s). The cold build's dependency compilation leaves the shared
-    compiler code already promoted to tier 1.
+    than the warm build's at 1k–20k lines, by 2.7–3.9 s in every round, because
+    the cold build's dependency compilation has already JIT-compiled (and
+    promoted) the shared compiler code. At 50k lines the difference is within
+    the noise.
   - R2R-BUILD-001 owns ReadyToRun, and the runtime settings go with it.
 
 ### 5.5 Allocation sources
 
 Managed allocation grows faster than time: about 1.7 GiB for a 1k-line warm
-build and 110 GiB at 50k lines (2.3 MB per source line).
+build and 110 GiB at 50k lines (2.3 MiB per source line).
 - **By phase:** the four MIR stages allocate 93 GiB of the 110 GiB at 50k. The
   instantiate stage alone allocates 43 GiB, because it verifies twice and
   runs the reachability product.
@@ -322,27 +344,32 @@ build and 110 GiB at 50k lines (2.3 MB per source line).
 ## 6. Ranked structural fixes
 
 The estimates are for a warm build of the 20k- and 50k-line programs on the
-measured main. They assume each fix alone, applied in order. They are
-engineering estimates from the phase splits and traces, not measurements.
+measured main. They are cumulative in rank order: each estimate assumes the
+fixes ranked above it. They are engineering estimates from the phase splits
+and the normalised traces, not measurements.
 
 | Rank | Fix | Owner and route | 20k warm (25.0 s) | 50k warm (83.1 s) | Growth |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Build `verifyBoundaryExports`' `fieldNames`/`caseDefinitions` once per verified program, not per function; replace `locationOf`'s scan with the inverse point map | `MirBorrow.verifyBoundaryExports`; consolidated optimization slice | −3 to −4 s | −20 to −25 s | removes the steepest quadratic term (n^2.5 between 20k and 50k) |
-| 2 | Verify each sealed MIR phase once; check a loan certificate instead of re-solving borrows | `MirAdmission.verifyWithWork` (8 verifications per build); VERIFY-CONSOLIDATE-001 | −5 to −7 s | −15 to −20 s (after 1) | removes the 8× constant on every remaining per-function verification |
-| 3 | One type-graph and reachability product per MIR program, shared by the transforms, `MirRelationInference` and the verifier | `SemanticTypeGraph.reverseGraph`, `MirFacts.borrowReachableTypes`, `MirRelationInference.inferWithWork`; consolidated slice | −1 to −2 s | −5 to −8 s | n^1.9 → linear |
-| 4 | Render the HIR/MIR text dumps only for `bukc emit`, and print the LLVM module text only for `emit llvm` and `measure` | `NativeBuild.buildRootMeasured` (render-hir, render-mir) → `BuildArtifact.HirText`/`MirText`, read only at `SemanticOperations.fs:1095/1098`; `LlvmModule.fs` `PrintToString` (twice per emission); consolidated slice | −3.3 s (−13%) | −8.4 s, plus about −1 s of LLVM printing (−11%) | linear; near-trivial |
-| 5 | Replace union `ToString` by reflection (`MdConstant.GetValue`, `getUnionTypeTagNameMap`) in `StructuralFingerprint.classify` and the printers with generated tag names | `Buk.Base.StructuralFingerprint`; `RuntimePlan` identity strings are WARM-BUILD-002 | −0.3 s | −1 s | linear |
+| 1 | Build `verifyBoundaryExports`' `fieldNames`/`caseDefinitions` once per verified program, not per function | `MirBorrow.verifyBoundaryExports`; WARM-BUILD-002 (scope item 3) | −3 to −4 s | −22 to −26 s | removes the steepest quadratic term (n^2.1 between 20k and 50k) |
+| 2 | Check a loan certificate in each of the five remaining MIR verifications instead of re-solving borrows (`verifyBoundaryLoans` and its solver) | `MirAdmission.verifyWithWork` (five verifications since WB3), `MirBorrow`; VERIFY-CONSOLIDATE-001 | −2 to −3 s | −6 to −9 s | cuts the borrow re-solve, about 15% of the traced build, to a check |
+| 3 | One type-graph and reachability product per MIR program, shared by the transforms, `MirRelationInference` and the verifier | `SemanticTypeGraph.reverseGraph`, `MirFacts.borrowReachableTypes`, `MirRelationInference.inferWithWork`; WARM-BUILD-002 (scope item 3) | −1 to −2 s | −4 to −7 s | n^1.4–1.6 → linear |
+| 4 | Render the HIR/MIR text dumps only for `bukc emit`, and print the LLVM module text only for `emit llvm` and `measure` | `NativeBuild.buildRootMeasured` (render-hir, render-mir) → `BuildArtifact.HirText`/`MirText`, read only at `SemanticOperations.fs:1095/1098`; `LlvmModule.fs` `PrintToString` (twice per emission); WARM-BUILD-002 (scope item 3) | −3.3 s (−13%) | −8.4 s, plus about −1 s of LLVM printing (−11%) | linear; near-trivial |
+| 5 | Replace union `ToString` by reflection (`MdConstant.GetValue`, `getUnionTypeTagNameMap`) in `StructuralFingerprint.classify` and the printers with generated tag names | `Buk.Base.StructuralFingerprint`; WARM-BUILD-002 (it already owns the `RuntimePlan` identity strings) | −0.3 s | −1 s | linear |
 | 6 | Parallel LLVM codegen units with thread-local contexts; remove the process-wide `nativeEmissionGate` | `Buk.Backend.Llvm.LlvmModule`; QUERY-DRIVER-001 | −2.5 to −3 s | −7 to −8 s (8 units) | linear → linear/cores |
-| 7 | Index conformance and member candidates by (interface, head) and (owner, name) per module scope | `ConformanceBinding.methodCandidates`, `DeclarationCompletion.findOwnedFunctionCandidates`/`memberCandidates`, `ModuleScope.view`; consolidated slice | −0.5 s | −3 s | n^1.3 → linear |
-| 8 | Arrays and dictionaries instead of persistent `Map`/`Set` building in per-function verification and flow facts (the WARM-BUILD-001 hot-path rules) | `MirFlowVerification.functionFacts`/`members`, `MirContracts.invalidSourceMetadata`, `MirCleanupVerification.borrowedLocals`; consolidated slice | −1 to −2 s | −4 to −6 s | cuts most of the 110 GiB; less GC and cache pressure |
+| 7 | Index conformance and member candidates by (interface, head) and (owner, name) per module scope | `ConformanceBinding.methodCandidates`, `DeclarationCompletion.findOwnedFunctionCandidates`/`memberCandidates`, `ModuleScope.view`; WARM-BUILD-002 (scope item 3) | −0.5 s | −3 s | n^1.3 → linear |
+| 8 | Arrays and dictionaries instead of persistent `Map`/`Set` building in per-function verification and flow facts (the WARM-BUILD-001 hot-path rules) | `MirFlowVerification.functionFacts`/`members`, `MirContracts.invalidSourceMetadata`, `MirCleanupVerification.borrowedLocals`; WARM-BUILD-002 (scope item 3) | −1 to −2 s | −3 to −5 s | cuts much of the 110 GiB; less GC and cache pressure |
 | 9 | Parallel per-function MIR transforms and verification (the work is per function after 1–3) | MIR pipeline; QUERY-DRIVER-001 | ×3–6 on the remaining MIR | ×3–6 on the remaining MIR | linear/cores |
 | 10 | The fixed floor: ReadyToRun or tiering for bukc, and the Std import's public-index re-verification | R2R-BUILD-001 (JIT, about 3.5 s per WARM-BUILD-001); WARM-BUILD-002 (capsule/public-index re-verification, about 12% of warm bsum) | −2 to −3 s | −2 to −3 s | constant; decides CB5 |
 | 11 | Module-granular incremental rebuild: per-module and per-function queries with cutoff | QUERY-DRIVER-001 | edit: 24 s → about 1–2 s | edit: 81 s → about 1–3 s | makes edits independent of program size |
 
-Applied together, items 1–4 and 6–8 project to about 5–6 s at 20k lines and
-about 12 s at 50k lines (5–6× cargo). Items 9–11 then bring the full build
-toward the 2× budget, and the edit toward the 1 s budget. These are estimates to
-verify with `scale`, not measurements.
+Applied together, items 1–8 project to about 10–12 s at 20k lines and
+about 20–25 s at 50k lines (about 10× cargo). Items 9–11 then bring the full
+build toward the 2× budget, and the edit toward the 1 s budget. These are
+estimates to verify with `scale`, not measurements.
+
+**Routing.** Until the owner rules on a consolidated optimization slice (on hold
+until after wave 3), WARM-BUILD-002 is the queued owner of ranks 1, 3, 4, 5, 7
+and 8, under its scope item 3. Its spec now points at this list.
 
 WARM-BUILD-002 already owns three items:
 - public-index re-verification inside capsule verification (about 12% of a
@@ -357,12 +384,12 @@ slice absorbs WARM-BUILD-002 and this list.
 
 | ID | Budget | Target | Today (2fff2b0e) |
 | --- | --- | --- | --- |
-| CB1 | Linear scaling | growth exponent at most 1.1 for every phase between 20k and 50k lines | build 1.30, MIR 1.58, bind 1.28 |
+| CB1 | Linear scaling | growth exponent at most 1.1 for every phase between 20k and 50k lines, measured on process CPU time, the minimum of five rounds, on an otherwise idle machine | wall-clock medians: build 1.30, MIR 1.58, bind 1.28 (per-round exponents 0.97–1.56 on the shared machine) |
 | CB2 | Full debug build | warm `bukc build` at most 2× `cargo build` (cold target) at 5k–50k lines; long-term 1× | 16×, 24×, 39× |
 | CB3 | One-module edit | at most 1 s at 20k lines, and at most 2× cargo's edit rebuild | 23.8 s (47×) |
 | CB4 | Check | a check-only mode (no LLVM) at most 2× `cargo check` | no check mode |
 | CB5 | Fixed floor | warm build of a 1k-line program under 1 s | 4.9 s |
-| CB6 | Memory | peak working set under 1 GB and managed allocation under 200 KB per line at 50k lines | 0.97 GB; 2.3 MB per line |
+| CB6 | Memory | peak working set under 1 GB and managed allocation under 200 KiB per line at 50k lines | 0.97 GB; 2.3 MiB per line |
 | CB7 | Std closure | first-ever (cold-cache) bsum build under 5 s | 8.9 s (Std 6.9 s) |
 
 The owner's ruling decides which of these become NIGHTLY-001 trend gates
@@ -376,17 +403,17 @@ times (the third round was stopped when WARM-BUILD-001 landed):
 
 | Program | Cold | Warm | Edit | MIR (warm) | Allocated (warm) |
 | --- | --- | --- | --- | --- | --- |
-| bsum | 19.8 s | 9.6 s | 9.2 s | 2.8 s | 4 GB |
-| 1k | 20.2 s | 10.0 s | 10.5 s | 3.4 s | 5 GB |
-| 5k | 27.1 s | 17.6 s | 17.8 s | 8.7 s | 14 GB |
-| 20k | 75.7 s | 71.6 s | 85.1 s | 54.1 s | 104 GB |
-| 50k | 416 s | 490 s | 425 s (one round) | 451 s | 596 GB |
+| bsum | 19.8 s | 9.6 s | 9.2 s | 2.8 s | 3.7 GiB |
+| 1k | 20.2 s | 10.0 s | 10.5 s | 3.4 s | 4.3 GiB |
+| 5k | 27.1 s | 17.6 s | 17.8 s | 8.7 s | 13.5 GiB |
+| 20k | 75.7 s | 71.6 s | 85.1 s | 54.1 s | 97.2 GiB |
+| 50k | 416 s | 490 s ± (419 s and 560 s) | 425 s (one round) | 451 s | 555 GiB |
 
 In the pre-WARM-BUILD traces, 39% of the 20k build (32.5 s) was
 `MirBorrow.verifyBoundaryLoans` rebuilding whole-program type reachability per
 function (`SemanticTypeGraph.reverseGraph` under `borrowReachableTypes` and
 `MirFacts.callableCallRelationsFor`). That was routed to WARM-BUILD-001 and
-fixed there. It is the reason the 20k build fell from 72 s to about 30 s.
+fixed there. It is the main reason the 20k build fell from 72 s to 25 s.
 
 ## 9. Findings outside performance
 

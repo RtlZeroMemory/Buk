@@ -95,9 +95,15 @@ for ($index = 1; $index -le $featureCount; $index++) {
     $module.Imports = @($module.Steps | Where-Object { $_.Kind -ceq 'cross' } | ForEach-Object { $_.Targets } | Where-Object { $_ -ne $index } | Sort-Object -Unique)
     $modules.Add($module)
 }
-# The one-module edit changes the leaf of the middle module: a body edit whose
-# effect reaches every module that calls that leaf.
-$editIndex = [int][Math]::Ceiling($featureCount / 2)
+# The one-module edit changes one constant in the leaf of a module whose leaf
+# another module calls, so the edit reaches that module's dependents and changes
+# the program's output: the middle module when its leaf is called, otherwise the
+# called module nearest the middle. A program in which no module calls another
+# module's leaf has no such edit and is refused.
+$middle = [int][Math]::Ceiling($featureCount / 2)
+$calledLeaves = @($modules | ForEach-Object { $caller = $_; $caller.Steps | Where-Object { $_.Kind -ceq 'cross' } | ForEach-Object { $_.Targets } | Where-Object { $_ -ne $caller.Index } } | Sort-Object -Unique)
+if (-not $calledLeaves.Count) { throw "seed $Seed at $Lines lines generates no cross-module leaf call; choose another seed" }
+$editIndex = @($calledLeaves | Sort-Object { [Math]::Abs($_ - $middle) }, { $_ })[0]
 
 # ---- Model ----
 
@@ -797,6 +803,8 @@ else { $null = New-Item -ItemType Directory -Path $root }
 
 $expected = Get-Total 0
 $expectedEdit = Get-Total $editIndex
+# The after-edit output check proves a rebuild only when the edit changes the output.
+if ($expectedEdit -eq $expected) { throw "seed $Seed at $Lines lines: the one-module edit does not change the program's output; choose another seed" }
 $editModule = $modules[$editIndex - 1]
 $sources = [ordered]@{}
 if ($Language -ceq 'buk') {
