@@ -506,6 +506,72 @@ type CompilerCliTests() =
 
         Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
 
+    // COMPILE-SCALE-001: `measure native` splits the root package compile into one span per
+    // phase (sf-*), each entered once for a package without dependency libraries, and a
+    // plain build of the same package produces the same object bytes.
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``measure native reports each package compile phase once``() =
+        let root = Helpers.testArtifactRoot "cli-measure-phases"
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "numbers.buk"),
+            "module Numbers;\ninternal func Answer(): i32 {\n    return 42;\n}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main;\nimport Numbers.{Answer};\nexport func Main(): i32 {\n    return Answer();\n}\n"
+        )
+
+        let sample = Path.Combine(root, "sample.json")
+        let measuredOut = Path.Combine(root, "measured")
+
+        let measured, _, measuredError =
+            runCompilerIn root [ "measure"; "native"; manifest; "--out"; sample; "--build-out"; measuredOut ]
+
+        Assert.True((measured = 0), measuredError)
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+        Assert.Equal(42, document.RootElement.GetProperty("executionExitCode").GetInt32())
+
+        let calls =
+            document.RootElement.GetProperty("phases").EnumerateArray()
+            |> Seq.map (fun phase -> phase.GetProperty("name").GetString(), phase.GetProperty("callCount").GetInt32())
+            |> Map.ofSeq
+
+        for name in
+            [ "sf-import-prepare"
+              "sf-parse"
+              "sf-bind"
+              "sf-hir-lower"
+              "sf-hir-verify"
+              "sf-mir-lower"
+              "sf-mir-instantiate"
+              "sf-mir-specialize"
+              "sf-mir-primitive"
+              "sf-mir-codegen-ready" ] do
+            Assert.Equal(Some 1, Map.tryFind name calls)
+
+        // An executable root is not projected, so the library-only span never appears.
+        Assert.False(calls.ContainsKey "sf-projection")
+
+        let plainOut = Path.Combine(root, "plain")
+        let built, _, builtError = runCompilerIn root [ "build"; manifest; "--out"; plainOut ]
+        Assert.True((built = 0), builtError)
+
+        let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
+
+        Assert.Equal<byte[]>(
+            File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
+            File.ReadAllBytes(Path.Combine(plainOut, objectName))
+        )
+
     // DIAG-002: a MIR borrow rejection is a source diagnostic (exit 1) whose related spans
     // say what happened there, in human and JSON form alike.
     [<Fact; Trait("Category", "NativeSpine"); Trait("Category", "BorrowCore")>]

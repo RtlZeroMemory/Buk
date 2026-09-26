@@ -102,6 +102,19 @@ docs edits, p50/p95, cancellation and retained generations. Investigate failed
 budgets rather than moving thresholds after seeing results; ordinary unit
 tests do not assert fragile wall-clock performance.
 
+The compile-time scaling corpus (COMPILE-SCALE-001, decisions CS1–CS3) is
+`pwsh ./tools/buk.ps1 scale`. It uses seed-driven generated Buk programs of
+1k–50k lines with equivalent Rust crates, plus bsum. Every program checks its
+own output. The command measures cold, warm and one-module-edit builds with
+private caches, and `cargo build`/`cargo check` alongside. `bukc measure native`
+splits the package compile into `sf-*` phase spans. The baseline, the gap to
+Rust and the ranked fixes are in the
+[2026-09-26 assessment](../roadmap/assessments/compile-scale-2026-09-26.md), and
+the proposed budgets CB1–CB7 are in the
+[slice spec](../roadmap/slices/COMPILE-SCALE-001.md#follow-up-proposed-budgets-for-the-owners-ruling).
+Today every edit rebuilds the whole root package: there is no module-granular
+reuse below the package, so a one-module edit costs a full warm build.
+
 In-process library reuse is implemented by `LibraryCompilationMemo`. It keys
 one compiled dependency library by its snapshot identity (manifest and source
 bytes, dependency identities, resolved native inputs, target triple, profile

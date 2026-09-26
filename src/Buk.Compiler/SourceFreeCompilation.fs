@@ -268,7 +268,9 @@ module internal SourceFreeCompilationHost =
         (sources: PackageSources)
         (dependencies, names)
         =
-        prepareConsumerImports target (dependencies, names)
+        // The sf-* spans split the package compile by phase for `bukc measure`; Measure
+        // runs the computation directly when measurement is off.
+        work.Queries.Measure("sf-import-prepare", fun () -> prepareConsumerImports target (dependencies, names))
         |> Result.bind (fun consumer ->
             let targetOverlay = consumer.TargetOverlay
             let compilation = consumer.Compilation
@@ -278,14 +280,24 @@ module internal SourceFreeCompilationHost =
 
             let text = PackageSources.text sources
 
-            Parser.parsePackageWithCancellation work.Cancellation sources
-            |> ConsumerBinding.bind
-                (checkInferenceWork work)
-                prepared
-                rawFfiPackage
-                rawFfiAuthority
-                trustedAuthority
-                canonicalStdAuthority
+            let parsed =
+                work.Queries.Measure(
+                    "sf-parse",
+                    fun () -> Parser.parsePackageWithCancellation work.Cancellation sources
+                )
+
+            work.Queries.Measure(
+                "sf-bind",
+                fun () ->
+                    parsed
+                    |> ConsumerBinding.bind
+                        (checkInferenceWork work)
+                        prepared
+                        rawFfiPackage
+                        rawFfiAuthority
+                        trustedAuthority
+                        canonicalStdAuthority
+            )
             |> Result.mapError ConsumerDiagnostics
             |> Result.map (fun bound -> text, bound)
             |> Result.bind (fun (text, bound) ->
@@ -297,20 +309,20 @@ module internal SourceFreeCompilationHost =
                      | Some _ -> Ok { Module = bound; Main = None })
                 |> Result.mapError ConsumerDiagnostics
                 |> Result.bind (fun program ->
-                    ConsumerBinding.lowerHir prepared program
+                    work.Queries.Measure("sf-hir-lower", fun () -> ConsumerBinding.lowerHir prepared program)
                     |> Result.mapError (function
                         | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
                         | ImportedCompletionInvalid problem -> ConsumerVerification problem))
-                |> Result.bind (
-                    Hir.verifyClassified requireExecutable builtins
-                    >> Result.mapError (fun rejection ->
+                |> Result.bind (fun hir ->
+                    work.Queries.Measure("sf-hir-verify", fun () -> Hir.verifyClassified requireExecutable builtins hir)
+                    |> Result.mapError (fun rejection ->
                         match HirSourceDiagnostics.failure text rejection with
                         | Ok diagnostic -> ConsumerDiagnostics [ diagnostic ]
-                        | Error problem -> ConsumerVerification problem)
-                )
+                        | Error problem -> ConsumerVerification problem))
                 |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
             |> Result.bind (fun (text, bound, imports, types, hir) ->
-                let generic = Pipeline.lower builtins hir
+                let generic =
+                    work.Queries.Measure("sf-mir-lower", fun () -> Pipeline.lower builtins hir)
 
                 // MIR admission classifies each rejection; the consumer only presents it.
                 let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
@@ -336,10 +348,25 @@ module internal SourceFreeCompilationHost =
                         ImportedFunctionTemplates =
                             imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
 
-                Pipeline.instantiateWithWork (checkMirWork work) generic
-                |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
-                |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
-                |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                work.Queries.Measure(
+                    "sf-mir-instantiate",
+                    fun () -> Pipeline.instantiateWithWork (checkMirWork work) generic
+                )
+                |> Result.bind (fun mir ->
+                    work.Queries.Measure(
+                        "sf-mir-specialize",
+                        fun () -> Pipeline.specializeWithWork (checkMirWork work) mir
+                    ))
+                |> Result.bind (fun mir ->
+                    work.Queries.Measure(
+                        "sf-mir-primitive",
+                        fun () -> Pipeline.primitiveWithWork (checkMirWork work) mir
+                    ))
+                |> Result.bind (fun mir ->
+                    work.Queries.Measure(
+                        "sf-mir-codegen-ready",
+                        fun () -> Pipeline.codegenReadyWithWork (checkMirWork work) mir
+                    ))
                 |> Result.mapError mirFailure
                 |> Result.bind (fun mir ->
                     work.Queries.Measure(
@@ -385,22 +412,26 @@ module internal SourceFreeCompilationHost =
                             match package with
                             | None -> Error "library emission requires a package identity"
                             | Some package ->
-                                Projection.projectModuleWithClosureAndSymbols
-                                    compilation.Contracts
-                                    compilation.Generics
-                                    compilation.Relations
-                                    (compilation.TypeApplications
-                                     @ (dependencies
-                                        |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
-                                     |> List.distinctBy _.TypeKey)
-                                    package
-                                    projectionCohort
-                                    builtins
-                                    projectionBound
-                                    hir
-                                    []
-                                    None
-                                    None
+                                work.Queries.Measure(
+                                    "sf-projection",
+                                    fun () ->
+                                        Projection.projectModuleWithClosureAndSymbols
+                                            compilation.Contracts
+                                            compilation.Generics
+                                            compilation.Relations
+                                            (compilation.TypeApplications
+                                             @ (dependencies
+                                                |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
+                                             |> List.distinctBy _.TypeKey)
+                                            package
+                                            projectionCohort
+                                            builtins
+                                            projectionBound
+                                            hir
+                                            []
+                                            None
+                                            None
+                                )
                                 |> Result.mapError (sprintf "%A")
                                 |> Result.bind (fun (_, symbols) ->
                                     work.Queries.Measure(

@@ -55,7 +55,7 @@ Missing today:
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [SCOPE-EXIT-LOAN-001](roadmap/slices/SCOPE-EXIT-LOAN-001.md) (P1; MEMORY-SAFETY-001, the borrow and ownership umbrella, landed in wave 3 without item 10, VIEW-WRITE-001, which is queued again; MS3) |
-| G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) |
+| G: generics and iterator foundation | [COPY-BOUND-VIEW-READ-001](roadmap/slices/COPY-BOUND-VIEW-READ-001.md) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 

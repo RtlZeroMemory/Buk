@@ -1,0 +1,74 @@
+# COPY-BOUND-VIEW-READ-001: a Copy-bounded generic reads through a View
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C (language semantics, HIR verification) |
+| Depends on | GENERIC-COPY-BOUND-001 (landed; decision GC4) |
+| Unblocks | generic span and view algorithms over `requires T: Copy` (a `Largest[T]` over `Span[T]`) |
+| Decisions | GC4, P1 (an internal error on a valid program comes first), OG1 |
+| Profile | stdlib-core |
+| Status | queued (found by COMPILE-SCALE-001, 2026-09-26) |
+
+## Goal
+
+A generic body whose type parameter carries `requires T: Copy` can copy a `T`
+out of a view (a `Span[T]` element in a `for` loop, a `View[T]` read), exactly
+as a concrete Copy type can. Today the binder admits the program, and the HIR
+verifier then rejects it with an internal error.
+
+## Reproduction
+
+```buk
+module Main;
+
+func Last[T](values: Span[T], floor: T): T requires T: Copy
+{
+    var best = floor;
+    for value in values { best = value; }
+    return best;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(4) catch { _ => panic, };
+    values.AddReserved(42);
+    return Last(values.AsSpan(), 0);
+}
+```
+
+`bukc build` fails with `infrastructure: ConsumerVerification "HIR054 invalid
+Copy read through View"`. The same function over `Span[i64]`, without the type
+parameter, builds and returns 42. The binder accepted the program, so this is
+an internal error on a valid program, not a user diagnostic.
+
+## Likely owner
+
+`HirExpressionVerification` (the `HirViewRead` case near
+`src/Buk.Semantics/Hir/HirExpressionVerification.fs:1869`) checks
+`dispositionCopy Set.empty payload`. The proven-Copy set is empty there, so a
+type parameter proven Copy by its `requires T: Copy` bound (GC4) is not
+recognized. The binder's check and the verifier's check must agree on one
+proven-Copy fact. Thread the body's proven Copy bounds into this check (and
+into any sibling `dispositionCopy Set.empty` call on a generic body) rather
+than weakening the verifier. Check whether generic MIR has the same gap once
+HIR accepts.
+
+## Acceptance
+
+| Case | Expected |
+| --- | --- |
+| The reproduction, source build | builds; exit 42 |
+| The same generic in a library, used from a source-free consumer (capsule instantiation) | builds; exit 42 |
+| A concrete `Span[i32]` loop and a `View[T]` read under `requires T: Copy` | builds and runs |
+| The same body without `requires T: Copy` (unbound `T`) | still a user diagnostic (the GC4 borrow/copy rule), never HIR054 |
+| A `@move_only` argument to the Copy-bounded generic | still rejected at the call |
+| A forged HIR or capsule that copies an unbound `T` through a view | still rejected by the verifier |
+
+Corpus cases for the run and fail rows; F# tests for the forged rows.
+
+## Documents and ledgers to update
+
+`status/language-capabilities.json` (remove the `lang.generics-static-interfaces`
+blocker this slice owns; add evidence), `language/generics-interfaces.md` if the
+rule text needs the view case stated.

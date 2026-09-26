@@ -9,7 +9,7 @@ param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'context', 'slice-start', 'slice-pr', 'identity', 'build', 'test', 'format', 'check',
         'validate', 'land', 'publish', 'slot', 'grants', 'locks', 'scalars', 'truth', 'doctor', 'clean', 'restore', 'harness-test',
-        'measure', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
+        'measure', 'scale', 'numeric-policy', 'linux-test', 'profile-step', 'train-enqueue', 'train-leave', 'train-status', 'train')]
     [string] $Command = 'help',
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
@@ -31,6 +31,11 @@ param(
     [string] $Manifest,
     [ValidateSet('baseline', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization,
     [string] $BuildOut,
+    [int[]] $Sizes,             # scale: program sizes in lines (default 1000, 5000, 20000, 50000)
+    [ValidateRange(1, 20)] [int] $Repeat = 3,   # scale: interleaved rounds
+    [ValidateRange(0, 2147483647)] [int] $Seed = 1,   # scale: generator seed
+    [switch] $SkipRust,         # scale
+    [switch] $SkipBsum,         # scale
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
     [string] $Output,
@@ -88,6 +93,7 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
     @{ group = 'tools'; command = 'measure'; text = 'Time one bukc measure run on the verified build.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>]' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compile-time scaling: generated Buk and Rust programs plus bsum, cold/warm/one-module edit (scratch caches).'; example = 'scale [-Sizes 1000,5000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum]' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
@@ -945,6 +951,16 @@ function Invoke-Measure {
     Write-Host "PASS measure: $Mode wall=$([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms"
 }
 
+# Runs the compile-time scaling measurement (tools/compile-scale.ps1) on the
+# verified build. Results go to -Output (default .buk/scale/<timestamp>).
+function Invoke-Scale {
+    Ensure-ReleaseBuild
+    $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
+    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum }
+    if ($Sizes) { $parameters.Sizes = $Sizes }
+    & (Join-Path $PSScriptRoot 'compile-scale.ps1') @parameters
+}
+
 # ---- Clean ----
 
 # Removes one generated tree without traversing reparse points: a symlink or
@@ -1780,6 +1796,42 @@ function Test-ScalarsCheck {
     finally { Remove-GeneratedDirectory $root 'buk-harness-scalars-*' }
 }
 
+# tools/generate-scale.ps1 is a pure function of its parameters: the same size,
+# seed and language write the same bytes (LF only); Buk and Rust share one model,
+# so both expect the same output; another seed writes another program; and it
+# refuses a non-empty output directory. `scale` itself checks that every generated
+# program builds and prints the model's output.
+function Test-ScaleGenerator {
+    $root = New-GeneratedDirectory 'buk-harness-scale-'
+    try {
+        $generate = {
+            param([string] $Name, [string] $Language, [int] $Seed)
+            $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-scale.ps1'), '-Lines', '600', '-Language', $Language, '-Seed', $Seed, '-OutputDirectory', (Join-Path $root $Name))
+            if ($Language -ceq 'buk') { $arguments += @('-StdRoot', (Join-Path $root 'lib')) }
+            $output = & (Get-Process -Id $PID).Path @arguments 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "generate-scale.ps1 failed: $output" }
+            $directory = Join-Path $root $Name
+            $files = [ordered]@{}
+            foreach ($file in Get-ChildItem -LiteralPath $directory -Recurse -File | Sort-Object FullName) { $files[[IO.Path]::GetRelativePath($directory, $file.FullName).Replace('\', '/')] = [IO.File]::ReadAllText($file.FullName) }
+            return $files
+        }
+        $first = & $generate 'buk-a' 'buk' 7
+        $second = & $generate 'buk-b' 'buk' 7
+        if (($first.Keys -join '|') -cne ($second.Keys -join '|') -or @($first.Keys | Where-Object { $first[$_] -cne $second[$_] }).Count) { throw 'generate-scale.ps1 wrote different programs for one seed' }
+        if (@($first.Values | Where-Object { $_.Contains("`r") }).Count) { throw 'generate-scale.ps1 wrote a CR' }
+        foreach ($required in @('buk.toml', 'scale.json', 'src/core.buk', 'src/main.buk', 'src/m0001.buk', 'src/m0002.buk')) { if (-not $first.Contains($required)) { throw "generate-scale.ps1 wrote no $required" } }
+        $description = $first['scale.json'] | ConvertFrom-Json
+        if (-not $first.Contains($description.edit.replacement) -or $first[$description.edit.replacement] -ceq $first[$description.edit.path]) { throw 'generate-scale.ps1 wrote no distinct edited module' }
+        $rust = & $generate 'rust' 'rust' 7
+        $rustDescription = $rust['scale.json'] | ConvertFrom-Json
+        if (-not $rust.Contains('Cargo.toml') -or $rustDescription.expectedStdout -cne $description.expectedStdout -or $rustDescription.edit.expectedStdout -cne $description.edit.expectedStdout) { throw 'the Buk and Rust programs of one seed expect different output' }
+        $other = & $generate 'buk-c' 'buk' 8
+        if (@($first.Keys | Where-Object { $first[$_] -cne $other[$_] }).Count -eq 0) { throw 'generate-scale.ps1 ignored its seed' }
+        Assert-HarnessRejects 'scale generator into a non-empty directory' 'is not empty' { & $generate 'buk-a' 'buk' 7 }
+    }
+    finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
+}
+
 # The live affinity map is well formed, names only existing traits, narrows every
 # test file and classifies representative paths; test selection is exclusive.
 function Test-TestAffinity {
@@ -2606,6 +2658,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-DocumentLinkFixture
     Test-ArtifactClean
     Test-ScalarsCheck
+    Test-ScaleGenerator
     Test-TestAffinity
     Test-InvocationRoot
     Test-ProfileSchedule
@@ -2678,6 +2731,7 @@ try {
             Test-Harness -WithCompiler:$WithCompiler
         }
         'measure' { Invoke-Measure }
+        'scale' { Invoke-Scale }
         'numeric-policy' {
             $root = Join-Path $script:RepositoryRoot 'lib'
             if ($Check) {
