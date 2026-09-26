@@ -1030,10 +1030,10 @@ module internal ProjectionBundle =
         | Some entry -> Ok entry.Length
         | None -> Error(MissingSection name)
 
-    let loadRelation (hash: ContentHash) (verified: VerifiedBundle) =
+    let private loadRelationWith load (hash: ContentHash) =
         let name = $"relations/{ContentHash.value hash}"
 
-        loadVerifiedSection verified name
+        load name
         |> Result.bind decodeRelation
         |> Result.bind (fun descriptor ->
             let actual =
@@ -1044,22 +1044,74 @@ module internal ProjectionBundle =
             else
                 Ok { Hash = hash; Descriptor = descriptor })
 
-    let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
-        loadGenericSection (loadVerifiedSection verified) hash
+    let loadRelation (hash: ContentHash) (verified: VerifiedBundle) =
+        loadRelationWith (loadVerifiedSection verified) hash
+
+    // Loads and verifies one capsule of an admission. Every input is a field of the immutable
+    // admission, the capsule hash or the expected cohort; the sections it observes are recorded
+    // in `observed` rather than in a consumer's set.
+    let private verifyAdmittedCapsule
+        (admitted: AdmittedBundle)
+        (observed: HashSet<string>)
+        (hash: ContentHash)
+        (expectedCohort: string)
+        =
+        let load = loadDirectorySection admitted.Directory observed
+
+        loadGenericSection load hash
         |> Result.bind (
             ProjectionGenericVerify.verifyCapsule
-                verified.Admitted.Manifest.Package
-                verified.Admitted.Manifest.Cohort
-                (semanticDeclarations verified.Admitted.Declarations verified.Admitted.OpaqueRepresentations)
-                verified.Admitted.TypeApplications
-                verified.Admitted.FixedArrays
-                verified.Admitted.Conformances
-                (fun generic -> verified.Admitted.Directory.Entries.ContainsKey $"generics/{ContentHash.value generic}")
-                (fun relation -> loadRelation relation verified)
+                admitted.Manifest.Package
+                admitted.Manifest.Cohort
+                (semanticDeclarations admitted.Declarations admitted.OpaqueRepresentations)
+                admitted.TypeApplications
+                admitted.FixedArrays
+                admitted.Conformances
+                (fun generic -> admitted.Directory.Entries.ContainsKey $"generics/{ContentHash.value generic}")
+                (loadRelationWith load)
                 hash
                 expectedCohort
         )
-        |> Result.map (fun capsule -> { Bundle = verified; Capsule = capsule })
+
+    // Capsule verification outcomes of one admission, keyed by exactly the inputs that are not
+    // admission fields: the capsule hash and the consumer's expected cohort. Each outcome keeps
+    // the sections verification observed, which every consumer's own set receives on each load.
+    // The table lives and dies with its admission object; racing first loads compute the same
+    // outcome, and a thrown verification is never recorded.
+    let private capsuleVerifications =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            AdmittedBundle,
+            System.Collections.Concurrent.ConcurrentDictionary<
+                struct (ContentHash * string),
+                Result<GenericCapsule, BkiError> * string array
+             >
+         >()
+
+    let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
+        let outcomes =
+            capsuleVerifications.GetValue(
+                verified.Admitted,
+                fun _ ->
+                    System.Collections.Concurrent.ConcurrentDictionary<
+                        struct (ContentHash * string),
+                        Result<GenericCapsule, BkiError> * string array
+                     >()
+            )
+
+        let key = struct (hash, expectedCohort)
+
+        let result, observed =
+            match outcomes.TryGetValue key with
+            | true, outcome -> outcome
+            | _ ->
+                let observed = HashSet<string>(StringComparer.Ordinal)
+                let result = verifyAdmittedCapsule verified.Admitted observed hash expectedCohort
+                outcomes.GetOrAdd(key, (result, Seq.toArray observed))
+
+        for name in observed do
+            verified.Loaded.Add name |> ignore
+
+        result |> Result.map (fun capsule -> { Bundle = verified; Capsule = capsule })
 
     let capsuleFacts (verified: VerifiedGenericCapsule) = verified.Capsule
 

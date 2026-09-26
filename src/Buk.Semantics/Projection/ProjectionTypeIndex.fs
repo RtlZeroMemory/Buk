@@ -592,18 +592,12 @@ module internal ProjectionTypeIndex =
 
         result
 
-    let resolvedTypeShapeTable
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
+    // One resolution table over prebuilt lookups: its cache and work bound live as long as the
+    // returned function, so each caller decides the scope the bound covers.
+    let private resolvedTypeShapeLookup
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
         =
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
-
-        let applicationsByKey =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
         let cache = Dictionary<StableKey, TypeDeclarationContract option>()
         let mutable work = 0
 
@@ -665,25 +659,32 @@ module internal ProjectionTypeIndex =
 
                 result
 
+    let private declarationsByKey (declarations: DeclarationContract list) =
+        declarations
+        |> List.map (fun value -> value.DeclarationKey, value)
+        |> Map.ofList
+
+    let private applicationsByTypeKey (typeApplications: TypeApplicationContract list) =
+        typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+    let resolvedTypeShapeTable
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        =
+        resolvedTypeShapeLookup (declarationsByKey declarations) (applicationsByTypeKey typeApplications)
+
     let tryResolvedTypeShape declarations typeApplications root =
         resolvedTypeShapeTable declarations typeApplications root
 
-    // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
-    // (decision GC4); any other generic parameter has no shape and is not Copy.
-    let projectedDispositionCopyUnder
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
+    // One Copy query over prebuilt lookups; the resolution table is fresh for each root.
+    let private projectedDispositionCopyQuery
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
+        (fixedArraysByKey: Map<StableKey, FixedArrayContract>)
         (copyBound: Set<StableKey>)
         root
         =
-        let applicationsByKey =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let fixedArraysByKey =
-            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let resolvedTypeShape = resolvedTypeShapeTable declarations typeApplications
+        let resolvedTypeShape = resolvedTypeShapeLookup byKey applicationsByKey
 
         let isBuiltin typeKey =
             match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey) with
@@ -724,5 +725,24 @@ module internal ProjectionTypeIndex =
 
         OwnershipObligations.isDispositionCopy (fun key -> isBuiltin key || copyBound.Contains key) shape root
 
-    let projectedDispositionCopy declarations typeApplications fixedArrays root =
-        projectedDispositionCopyUnder declarations typeApplications fixedArrays Set.empty root
+    // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
+    // (decision GC4); any other generic parameter has no shape and is not Copy.
+    // Staged: applying the index and bound builds the lookup tables once, and the returned
+    // query reuses them for every root. Each root still gets a fresh resolution table, so
+    // its cache and work bound cover exactly one query, as when the tables were rebuilt.
+    let projectedDispositionCopyUnder
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        (copyBound: Set<StableKey>)
+        =
+        let byKey = declarationsByKey declarations
+        let applicationsByKey = applicationsByTypeKey typeApplications
+
+        let fixedArraysByKey =
+            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        fun root -> projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
+
+    let projectedDispositionCopy declarations typeApplications fixedArrays =
+        projectedDispositionCopyUnder declarations typeApplications fixedArrays Set.empty
