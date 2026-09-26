@@ -2518,12 +2518,16 @@ type ProjectionHostileTests() =
             let oldHash, newHash =
                 ProjectionFixture.rewriteSection bundlePath "conformance-index" (fun bytes ->
                     let text = Encoding.ASCII.GetString bytes
-                    Assert.Contains("\tmember:Next\tmodel/core/conformance/cell.iterator\n", text)
+
+                    Assert.Equal(
+                        "model/core/type/cell\tmodel/core/conformance/cell.iterator\tmodel/core/interface/iterator\tNext\n",
+                        text
+                    )
 
                     let changed =
                         match mutation with
-                        | "undeclared" -> text.Replace("conformance/cell.iterator\n", "conformance/cell.iteratoz\n")
-                        | _ -> text.Replace("\tmember:Next\t", "\tmember:Nexu\t")
+                        | "undeclared" -> text.Replace("conformance/cell.iterator\t", "conformance/cell.iteratoz\t")
+                        | _ -> text.Replace("\tNext\n", "\tNexu\n")
 
                     Encoding.ASCII.GetBytes changed)
 
@@ -2573,10 +2577,11 @@ type ProjectionHostileTests() =
                 (ProjectionConformanceIndex.encode index)
                 []
 
-        Assert.Contains(
-            { Head = ProjectionFixture.cell
-              Selector = MemberSelector "Next"
-              Conformance = Assert.Single(input.Conformances).ConformanceKey },
+        Assert.Equal<ConformanceIndexEntry list>(
+            [ { Head = ProjectionFixture.cell
+                Conformance = Assert.Single(input.Conformances).ConformanceKey
+                Interface = ProjectionFixture.iterator
+                Members = [ "Next" ] } ],
             derived
         )
 
@@ -2594,4 +2599,7 @@ type ProjectionHostileTests() =
                 |> Result.bind Projection.verify
                 |> ProjectionFixture.get
 
-            Assert.Equal<Set<ConformanceIndexRow>>(Set.ofList derived, Set.ofList (Projection.conformanceIndex bundle)))
+            Assert.Equal<Set<ConformanceIndexEntry>>(
+                Set.ofList derived,
+                Set.ofList (Projection.conformanceIndex bundle)
+            ))

@@ -216,12 +216,20 @@ written as the first argument and its ownership marker
 (`Scaler.Scale(change c, 2)`); `I` must be nameable in the module, and a
 receiver type without a conformance to `I` is an error. A receiverless member
 is called on its type (`PointFmt.Make(7)`); `I.Make()` names no conformance
-and is an error. The same rules hold for another package's types, from source
-and source-free, with two current limits owned by MEMBER-RESOLUTION-002
-(decision MR5): across packages the candidates are the dependency conformances
-the consumer's closure admits, and an application of a generic type (such as
-`Crate[i32]`) selects among its concrete-application conformance members while
-its template's members keep the generic owner route.
+and is an error. The same rules hold for an application of a generic type
+(`Crate[i32]`): its template's accessible inherent members are tier 1, and its
+conformances, whether their head is the application or generic
+(`conform[T] Crate[T] to I`), provide tier 2. Among the conformances to one
+interface at one interface argument list, the sealed specialization hierarchy
+selects the most specific before candidates are counted, so a child
+`conform Crate[i32] to I` replaces its parent for `Crate[i32]` and the parent
+still serves `Crate[bool]`. In a generic body (`c: Crate[U]`), a member of a
+specialized parent is reached through the interface, so the instantiation
+dispatches to the child. The same rules hold for another package's types, from
+source and source-free: a conformance is a global fact, so any conformance in
+the dependency closure whose head the consumer reaches is a candidate, whether
+or not the consumer imports its interface, including a dependency's
+conformance of a third package's type (decision MR5).
 Inside an interface default body, a whole `Self` projection written in the
 body and the same whole projection in a sibling member's contract are one
 type, so a sibling's `fails Self.Error` propagates into the default by

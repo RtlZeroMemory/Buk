@@ -69,7 +69,7 @@ type AdmittedBundle =
           TypeApplications: TypeApplicationContract list
           FixedArrays: FixedArrayContract list
           Conformances: ConformanceContract list
-          ConformanceIndex: ConformanceIndexRow list
+          ConformanceIndex: ConformanceIndexEntry list
           AdmissionSections: string list }
 
 // One consumer's handle on an admission. Loaded is this consumer's own record of the sections

@@ -6,9 +6,9 @@
 | Minimum review tier | C (member resolution semantics, projection contract and admission) |
 | Depends on | MEMBER-RESOLUTION-001 (landed) |
 | Unblocks | the MR1 and MR3 limits stated in `language/generics-interfaces.md`; PARSE-001 and HASH-001 add builtin-head conformances that rely on on-demand admission |
-| Decisions | MR1, MR3, MR4, MR5 (amends CP5) |
+| Decisions | MR1, MR3, MR4, MR5 (amends CP5); recorded here: MR6 (MR5 realization), MR7 (item 6), MR8 (specialized parents in generic bodies), MR9 (key grammar) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 Split out of [MEMBER-RESOLUTION-001](MEMBER-RESOLUTION-001.md) after two
 review rounds (W4). Its reports are under
@@ -34,11 +34,12 @@ the dependency closure (MR5), admitted on demand and cheaply.
    an interface default fulfils or that are bound to an inherent member are
    candidates like the non-generic ones (bound identity, or the interface
    route).
-2. **MIR031 on a default-fulfilled generic-head slot.** `c.Get()` and
+2. **MIR031 on a default-fulfilled generic-head slot (regression pin).** `c.Get()` and
    `G1.Get(c)` on `Crate[i32]` with `conform[T] Crate[T] to G1;` (default
-   `Get`) fail with "MIR031 interface dispatch implementation does not satisfy
-   its exact contract"; the generic bound route works. Fix the dispatch
-   instantiation at its owner.
+   `Get`) failed with "MIR031 interface dispatch implementation does not satisfy
+   its exact contract". The failure no longer reproduces after
+   GENERIC-CATCH-ARGUMENT-001 (cc95ebff); q3 and q3c are pinned as corpus run
+   cases (exit 42), and the imported form runs from source and source-free.
 3. **On-demand conformance admission (MR5, amends CP5).** Each bundle projects
    a conformance index keyed by (head type identity, member name) and by
    (head type identity, interface identity). A member lookup that misses in
@@ -57,10 +58,13 @@ the dependency closure (MR5), admitted on demand and cheaply.
    step, not the last two segments); projection fixtures migrate to
    `<package>/<module>/<kind>/<name>` keys; the index verifier rejects
    declaration keys outside the grammar.
-6. **Static members of imported types with cases.** Decide and implement how
-   `Choice.Secret(7)` on an imported union whose `Secret` is not exported is
-   reported (SEM363 like a struct, or SEM056 with a note), consistently with
-   the in-package SEM363.
+6. **Static members of imported types with cases.** Decided (MR7, amending the
+   first ruling that asked for SEM363): `Choice.Secret(7)` on an imported union
+   whose `Secret` is not exported, and a genuinely unknown `Choice.Nope(7)`,
+   both report SEM056 at the name with the note "or a member that package
+   '<pkg>' does not export". Private members are not contract, so the importer
+   cannot tell the two apart; a type without cases keeps SEM363 "exports no
+   member". Pinned from source and source-free.
 
 ## Acceptance
 
@@ -97,6 +101,19 @@ the dependency closure (MR5), admitted on demand and cheaply.
 - **Index verification.** A signed bundle whose index names a conformance it
   does not declare is refused; a changed index changes the public contract
   hash.
+
+- **Admission is exact (MR6).** A consumer whose only use of Lib's
+  conformances is `x.Quad()` admits exactly `conform i32 to Quad`; one that
+  names no member admits none; the semantic-services route and the published
+  source-free route admit the same set. The member demand ignores comments and
+  string contents. An imported generic that calls a member through a bound on
+  a builtin head (`Apply[T] requires T: Tripler`) still reaches its conformance
+  through CP5, from source and source-free.
+- **Specialization in a generic body (MR8).** `c.Get()` on `c: Crate[U]`
+  instantiated at `Crate[i32]` runs the specializing child.
+- **Unknown static names on imported types with cases (MR7).** `Choice.Secret`
+  and `Choice.Nope` both report SEM056 with the package note, from source and
+  source-free.
 
 ## Tests
 

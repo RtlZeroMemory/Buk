@@ -2938,6 +2938,15 @@ module internal DeclarationCompletion =
         let conformanceMember header source identity =
             MemberBinding.memberCandidate header source identity true
 
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
+        let templateOf typeId =
+            match applications.TryGetValue typeId with
+            | true, application -> Some(SemanticTypeCatalog.templateId state.Builtins application.Template)
+            | _ -> None
+
+        let ownerTemplate = templateOf owner
+
         // The interface arguments of a conformance that applies to `owner` (its head matches the
         // owner and its prerequisites hold), with the head's parameters substituted.
         let appliedArguments
@@ -2949,6 +2958,13 @@ module internal DeclarationCompletion =
             =
             if parameters.IsEmpty then
                 if target = owner then Some arguments else None
+            elif
+                // Heads of different templates never match; only a candidate head is unified.
+                match templateOf target, ownerTemplate with
+                | Some targetTemplate, Some template -> targetTemplate <> template
+                | _ -> false
+            then
+                None
             else
                 TypeNormalization.matchPattern state.TypeCatalog target [] interfaceId owner [] interfaceId parameters
                 |> Option.filter (fun bindings ->
@@ -3010,6 +3026,32 @@ module internal DeclarationCompletion =
                 | [ candidate ] -> candidate.Header
                 | _ -> None
 
+            // A specialized parent's member is reached through the interface route, which
+            // dispatches on the instantiated owner: in a generic body (`Crate[U]`) the child that
+            // specializes the parent for the instantiation (`Crate[i32]`) must still win. Only a
+            // generic head can be a specialized parent.
+            let specializedParents =
+                lazy
+                    ((ConformanceDeclarations.drafts state.ConformanceDeclarations
+                      |> Seq.choose (fun draft ->
+                          match
+                              ConformanceDeclarations.tryParent state.ConformanceDeclarations draft.ConformanceId
+                          with
+                          | true, parent -> parent
+                          | _ -> None)
+                      |> Set.ofSeq)
+                     + (state.Imports.Conformances |> List.choose _.ParentConformanceId |> Set.ofList))
+
+            let dispatched
+                (parameters: SemanticGenericParameter list)
+                conformanceId
+                (candidate: MemberBinding.MemberCandidate)
+                =
+                if not parameters.IsEmpty && specializedParents.Value.Contains conformanceId then
+                    { candidate with Header = None }
+                else
+                    candidate
+
             // Each applying conformance: its identity, parent, interface, applied interface
             // arguments and member candidate.
             let localConformances =
@@ -3045,7 +3087,11 @@ module internal DeclarationCompletion =
                                 | Some header -> conformanceMember (Some header) source (identity header)
                                 | None -> conformanceMember None source $"conformance:{draft.ConformanceId}"
 
-                            draft.ConformanceId, parent, interfaceId, arguments, candidate)))
+                            draft.ConformanceId,
+                            parent,
+                            interfaceId,
+                            arguments,
+                            dispatched draft.Parameters draft.ConformanceId candidate)))
                 |> Seq.toList
 
             let importedConformances =
@@ -3074,31 +3120,12 @@ module internal DeclarationCompletion =
                                 conformance.ParentConformanceId,
                                 conformance.InterfaceId,
                                 arguments,
-                                candidate))))
-
-            // A specialized parent's member is reached through the interface route, which
-            // dispatches on the instantiated owner: in a generic body (`Crate[U]`) the child that
-            // specializes the parent for the instantiation (`Crate[i32]`) must still win.
-            let specializedParents =
-                (ConformanceDeclarations.drafts state.ConformanceDeclarations
-                 |> Seq.choose (fun draft ->
-                     match ConformanceDeclarations.tryParent state.ConformanceDeclarations draft.ConformanceId with
-                     | true, parent -> parent
-                     | _ -> None)
-                 |> Set.ofSeq)
-                + (state.Imports.Conformances |> List.choose _.ParentConformanceId |> Set.ofList)
-
-            let dispatched (conformanceId, parent, interfaceId, arguments, candidate: MemberBinding.MemberCandidate) =
-                if specializedParents.Contains conformanceId then
-                    conformanceId, parent, interfaceId, arguments, { candidate with Header = None }
-                else
-                    conformanceId, parent, interfaceId, arguments, candidate
+                                dispatched conformance.Parameters conformance.ConformanceId candidate))))
 
             // Sealed specialization: among the conformances to one interface at one argument
             // list, the most specific one provides the member.
             let conformanceCandidates =
                 localConformances @ importedConformances
-                |> List.map dispatched
                 |> List.groupBy (fun (_, _, interfaceId, arguments, _) -> interfaceId, arguments)
                 |> List.collect (fun (_, group) ->
                     let parents =

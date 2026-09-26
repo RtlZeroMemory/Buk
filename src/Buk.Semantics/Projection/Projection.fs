@@ -215,6 +215,9 @@ module Projection =
     let verifyConformanceSemantics =
         ProjectionConformanceVerify.verifyConformanceSemantics
 
+    let verifyConformanceSemanticsIndexed =
+        ProjectionConformanceVerify.verifyConformanceSemanticsIndexed
+
     let relationSummary = ProjectionCompanions.relationSummary
     let rehashGenericCapsule = ProjectionCompanions.rehashGenericCapsule
     let executableGenericCapsule = ProjectionCompanions.executableGenericCapsule

@@ -21,6 +21,7 @@ open Buk.Base
 open Buk.Compiler
 open Buk.Project
 open Buk.Semantics
+open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Slice", "syntax")>]
@@ -478,6 +479,105 @@ func Use[U](boxed: Boxed[U]): i32
               "module Other;\n\nimport Lib.{Tripler2};\n\nfunc Unused(value: i32): i32\n{\n    return Tripler2.Triple(value);\n}\n" ]
 
         build root "sibling" |> diagnostics |> ambiguous
+
+    // Decision MR6: the member demand is the names written after a dot in the package's tokens,
+    // so a name only in a comment or a string never widens it.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``the member demand is read from member positions only``() =
+        let tree =
+            "module Main;\n\n// x.Commented()\nexport func Main(): i32\n{\n    let text = \"a.Quoted()\";\n    return value.Called() + Lib.Path.Static() + u64.From(1);\n}\n"
+            |> Encoding.UTF8.GetBytes
+            |> Text.admit (SourceFileId.create 1)
+            |> Helpers.get
+            |> Parser.parse
+
+        let demand = DependencyImports.memberDemand tree
+        Assert.Equal<Set<string>>(set [ "Called"; "Path"; "Static" ], demand.Names)
+        Assert.Equal<Set<string * string>>(set [ "buk.builtin/u64", "From" ], demand.BuiltinStatic)
+
+    // Decision MR6: a conformance is admitted only when the consumer names one of its members (or
+    // reaches its interface). A program whose only use of Lib's conformances is `x.Quad()` admits
+    // exactly `conform i32 to Quad`; one that never names a member admits none of them. The facts
+    // route (the semantic services' session imports) and the published source-free route admit
+    // the same set, and the build runs.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a consumer admits exactly the conformances whose members it names``() =
+        let root = Helpers.testArtifactRoot "members-admission-demand"
+
+        package
+            root
+            "lib"
+            (library "lib")
+            [ "lib.buk",
+              "module Lib;\n\nexport interface Tripler\n{\n    func Triple(self): i32;\n}\n\n"
+              + "export interface Quad\n{\n    func Quad(self): i32;\n}\n\n"
+              + "conform i32 to Tripler\n{\n    func Triple(self): i32 { return self * 3; }\n}\n\n"
+              + "conform i32 to Quad\n{\n    func Quad(self): i32 { return self * 6; }\n}\n\n"
+              + "export func Seven(): i32\n{\n    return 7;\n}\n" ]
+
+        let admitted name source expected =
+            package root name (executable name "lib") [ "main.buk", source ]
+            let artifact = build root name |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            let session, _ =
+                CompilationHost.createSession (Path.Combine(root, name, "buk.toml"))
+                |> Helpers.get
+
+            let prepared =
+                PackageCompilation.consumerImports
+                    LibraryCompilationMemo.shared
+                    System.Threading.CancellationToken.None
+                    session.Queries.Limits
+                    session.Snapshot
+                |> Helpers.get
+                |> ImportedGenericHir.imports
+
+            let names =
+                prepared.Conformances
+                |> List.filter (fun conformance ->
+                    conformance.DeclarationKey |> Option.exists (fun key -> key.StartsWith "lib/"))
+                |> List.map (fun conformance ->
+                    (prepared.Interfaces |> List.find (_.InterfaceId >> (=) conformance.InterfaceId)).Name)
+                |> List.sort
+
+            Assert.Equal<string list>(expected, names)
+
+            let keys (conformances: SemanticConformance list) =
+                conformances
+                |> List.choose _.DeclarationKey
+                |> List.filter (fun key -> key.StartsWith "lib/")
+                |> Set.ofList
+
+            let published = compilePublished root name [ "lib" ] source |> Helpers.get
+            Assert.Equal<Set<string>>(keys prepared.Conformances, keys published.Bound.Conformances)
+
+        admitted "method" (main "import Lib.{Seven};" "    let x: i32 = Seven();\n    return x.Quad();") [ "Quad" ]
+
+        admitted "silent" (main "import Lib.{Seven};" "    return Seven() + 35;") []
+
+    // CP5 still serves capsules: an imported generic that calls a member through a bound on a
+    // builtin head (`Apply[T] requires T: Tripler`, instantiated at i32) reaches Lib's
+    // `conform i32 to Tripler` through the capsule's reach, although the consumer never names
+    // the member or the interface, from source and source-free.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an imported generic reaches a builtin-head conformance through its bound``() =
+        let root = Helpers.testArtifactRoot "members-admission-capsule"
+
+        package
+            root
+            "lib"
+            (library "lib")
+            [ "lib.buk",
+              "module Lib;\n\nexport interface Tripler\n{\n    func Triple(self): i32;\n}\n\n"
+              + "conform i32 to Tripler\n{\n    func Triple(self): i32 { return self * 3; }\n}\n\n"
+              + "export func Apply[T](value: T): i32 requires T: Tripler\n{\n    return value.Triple();\n}\n" ]
+
+        let source = main "import Lib.{Apply};" "    return Apply(14);"
+        package root "app" (executable "app" "lib") [ "main.buk", source ]
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "app" "lib" artifact source)
 
     // A dependency's conformance of a third package's type (Lib declares `conform Base.Pt to
     // Lib.Doubler`) is projected by Lib and reachable by the method, interface-qualified and bound

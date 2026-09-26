@@ -83,25 +83,38 @@ module internal DependencyImports =
 
     /// Resolves the imports of `tree`, the package `localPackage`, against its direct
     /// `dependencies`; every problem is reported at its import or import member.
-    /// The names the package's source writes in member position (`value.M`, `Type.M`, `I.M`):
-    /// the member demand that admits dependency conformances through their index (decision MR5).
-    /// A member call can only name a member spelled after a dot, so this bounds every member
-    /// lookup the binder makes; field and module-path segments only widen it harmlessly.
-    let memberNames (tree: SyntaxTree) =
+    /// The member demand of a package (decision MR6): every name its tokens write after a dot
+    /// (`value.M`, `Type.M`, `I.M`), which bounds every member lookup the binder can make; a static
+    /// call on a builtin type (`i32.M`, the builtin name not itself after a dot) names its head
+    /// too. It is read from the syntax tree's tokens, so comments and string contents never
+    /// widen it; field names and path segments only widen it harmlessly.
+    let memberDemand (tree: SyntaxTree) =
         let tokens =
             tree.Lexemes
             |> Array.choose (function
                 | Token token -> Some token
                 | Trivia _ -> None)
 
-        tokens
-        |> Array.pairwise
-        |> Array.choose (fun (previous, current) ->
-            if previous.Kind = Dot && current.Kind = Identifier then
-                Some current.Text
+        let builtinHead index =
+            if index < 1 || tokens[index - 1].Kind <> Identifier then
+                None
+            elif index >= 2 && tokens[index - 2].Kind = Dot then
+                None
             else
-                None)
-        |> Set.ofArray
+                BuiltinTypeIdentity.tryParse tokens[index - 1].Text
+                |> Option.map BuiltinTypeIdentity.stableKey
+
+        let names = System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
+        let builtinStatic = System.Collections.Generic.HashSet<string * string>()
+
+        for index in 1 .. tokens.Length - 1 do
+            if tokens[index - 1].Kind = Dot && tokens[index].Kind = Identifier then
+                match builtinHead (index - 1) with
+                | Some head -> builtinStatic.Add((head, tokens[index].Text)) |> ignore
+                | None -> names.Add tokens[index].Text |> ignore
+
+        { Names = Set.ofSeq names
+          BuiltinStatic = Set.ofSeq builtinStatic }
 
     let select fileId (tree: SyntaxTree) (localPackage: string) (dependencies: Dependency list) =
         let candidates entries =
@@ -235,4 +248,4 @@ module internal DependencyImports =
                         dependencies
                         |> List.collect (fun dependency -> dependency.Contracts |> List.map _.DeclarationKey)
                         |> Set.ofList
-                      MemberNames = memberNames tree } }
+                      MemberDemand = memberDemand tree } }

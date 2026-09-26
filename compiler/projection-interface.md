@@ -77,7 +77,19 @@ package's bundle and is never republished, and a bundle whose public
 conformances belong to another package is refused both when it is signed and
 when it is loaded. Conformances that a package declares to public interfaces on
 compiler-owned primitive types remain public despite those types having no
-exported source declaration.
+exported source declaration. So do conformances a package declares on another
+package's public type (the package owns the interface): `conform Base.Pt to
+Lib.Doubler` is published in Lib's bundle, whatever package owns the head.
+
+The `conformance-index` section (decision MR5) keys each conformance the bundle
+declares by its head type identity: one row per conformance names the head (the
+template of an application head, a builtin, or another package's type), the
+conformance, its interface and the member names of that interface, read from
+its slot keys. It is derived from the `conformances` section by one function
+that the producer and the verifier share, and it is part of the public contract
+identity. Verification refuses an index that names a conformance the bundle
+does not declare (BKI247) or that differs from the derived index (BKI248); a
+malformed or noncanonical section is BKI162.
 
 A capsule is shared by owner reference and never copied. A bundle carries only
 the capsules of generics its package declares. The owner of a member of a
@@ -114,15 +126,34 @@ bound: a non-exported interface that bounds the capsule's own signature (the
 consumer may then instantiate the generic with any conformance of that
 interface). A member capsule therefore does not grow with
 the number of sibling conformances. Consumer selection closes over every
-identity the selected closures reach, across all dependencies, and admits each
-dependency conformance whose interface and target are reached (a builtin head
-always counts as reached) or whose member is reached. Dispatch inside an
+identity the selected closures reach, across all dependencies (CP5), and
+admits a dependency conformance on demand through the conformance index
+(decisions MR5 and MR6): its head must be reached (a builtin head always is,
+because every consumer can name it), and either its interface is reached or
+the consumer's member demand names one of its members. The member demand is
+fixed before binding from the consumer's syntax tree: every name written after
+a dot (`value.M`, `Type.M`, `I.M`), and, for a static call on a builtin type
+(`i32.M`), that head with the name. A conformance whose member a declaration
+or capsule reaches, or whose interface or target the imports name, is admitted
+as before. Nothing is admitted for a head the consumer cannot reach or a
+member it never names, and admission reads the lazy, hash-checked sections of
+bundles already admitted once per session (IMPORT-ONCE-001). Dispatch inside an
 imported generic never depends on the consumer's imports. A capsule definition
 or private conformance of another package, and a republished generic of another
 package that names a native symbol, are refused (BKI243). A consumer whose
 dependencies lack the bundle that owns a reached generic is refused with the
 owner named (BKI244). Exact member-owner and native-symbol verification still
 applies to the package's own declarations.
+
+Identity keys are read by position, never by keyword substring: a root, a
+module segment for a package root, then (kind, name) steps and at most one
+trailing leaf such as `Self`. A package declaration key is
+`<package>/<module>/<kind>/<name>` for a `type`, `function`, `interface`,
+`const`, `alias`, `conformance` or `ffi` declaration, followed only by
+`member/<name>` or `default/<name>` steps; a member key's owner and name are
+its last step. Semantic index verification refuses a package declaration key
+outside this grammar (BKI249). Compiler-owned `buk.*` identities keep their
+compiler-produced spelling.
 
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the

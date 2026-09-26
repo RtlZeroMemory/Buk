@@ -39,7 +39,7 @@ module internal ProjectionBundle =
     val fixedArrays: VerifiedBundle -> FixedArrayContract list
     val conformances: VerifiedBundle -> ConformanceContract list
     /// The bundle's conformance index (decision MR5), verified against its conformances.
-    val conformanceIndex: VerifiedBundle -> ConformanceIndexRow list
+    val conformanceIndex: VerifiedBundle -> ConformanceIndexEntry list
     val publicContract: VerifiedBundle -> ContentHash
     val package: VerifiedBundle -> StableKey
     val loadedSections: VerifiedBundle -> string list

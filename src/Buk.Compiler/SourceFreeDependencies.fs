@@ -549,7 +549,7 @@ module internal SourceFreeDependencies =
     // whose interface and target are reached, whether or not the consumer imported them.
     // A capsule is shared by its owner (decision CP2): a reached generic declaration this
     // package owns is loaded from this bundle, never from a dependent's copy.
-    let private selectSourceFree (demand: Set<string>) (reached: Set<StableKey>) requiredDeclarations dependency =
+    let private selectSourceFree (demand: MemberDemand) (reached: Set<StableKey>) requiredDeclarations dependency =
         let package = Projection.package dependency.Bundle
 
         let templates =
@@ -827,13 +827,16 @@ module internal SourceFreeDependencies =
             // for a head the consumer cannot reach or a member it never names.
             let indexed =
                 Projection.conformanceIndex dependency.Bundle
-                |> List.filter (fun row ->
-                    (reached.Contains row.Head
-                     || BuiltinTypeIdentity.tryParseStableKey (StableKey.value row.Head)
-                        |> Option.isSome)
-                    && (match row.Selector with
-                        | InterfaceSelector interfaceKey -> reached.Contains interfaceKey
-                        | MemberSelector name -> demand.Contains name))
+                |> List.filter (fun entry ->
+                    let head = StableKey.value entry.Head
+                    let builtin = BuiltinTypeIdentity.tryParseStableKey head |> Option.isSome
+
+                    (builtin || reached.Contains entry.Head)
+                    && (reached.Contains entry.Interface
+                        || entry.Members
+                           |> List.exists (fun name ->
+                               demand.Names.Contains name
+                               || (builtin && demand.BuiltinStatic.Contains(head, name)))))
                 |> List.map _.Conformance
                 |> Set.ofList
 
@@ -927,20 +930,30 @@ module internal SourceFreeDependencies =
                         match loadedGenerics.Value with
                         | Error problem -> Some problem
                         | Ok(_, generics) ->
+                            // One verification context serves every selected conformance.
+                            let definitions =
+                                generics
+                                |> List.collect _.Definitions
+                                |> List.map (fun definition -> definition.DefinitionKey, definition)
+                                |> Map.ofList
+
+                            let applications =
+                                (generics |> List.collect _.Applications)
+                                @ Projection.inheritedDefaultApplications contracts conformances
+                                |> List.distinct
+
+                            let byKey =
+                                contracts |> List.map (fun value -> value.DeclarationKey, value) |> Map.ofList
+
                             conformances
                             |> List.tryPick (fun conformance ->
-                                Projection.verifyConformanceSemantics
+                                Projection.verifyConformanceSemanticsIndexed
                                     (fun hash -> Map.tryFind hash descriptors)
-                                    contracts
+                                    byKey
                                     (Projection.typeApplications dependency.Bundle)
                                     (Projection.fixedArrays dependency.Bundle)
-                                    (generics
-                                     |> List.collect _.Definitions
-                                     |> List.map (fun definition -> definition.DefinitionKey, definition)
-                                     |> Map.ofList)
-                                    ((generics |> List.collect _.Applications)
-                                     @ Projection.inheritedDefaultApplications contracts conformances
-                                     |> List.distinct)
+                                    definitions
+                                    applications
                                     conformances
                                     conformance
                                 |> function
@@ -1571,7 +1584,10 @@ module internal SourceFreeDependencies =
         closeReach Set.empty |> Result.bind requireOwners
 
     let compileSourceFree requiredDeclarations dependency =
-        compileSourceFreeClosure Set.empty [ requiredDeclarations, dependency ]
+        compileSourceFreeClosure
+            { Names = Set.empty
+              BuiltinStatic = Set.empty }
+            [ requiredDeclarations, dependency ]
         |> Result.map List.head
 
     let dependencyHover declaration dependency =

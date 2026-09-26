@@ -211,7 +211,7 @@ module internal SourceFreeCompilationHost =
 
             dependencies
             |> List.map (fun (required, dependency) -> requiredForDependency required dependency, dependency)
-            |> compileSourceFreeClosure (names: ImportedNameSelection).MemberNames
+            |> compileSourceFreeClosure (names: ImportedNameSelection).MemberDemand
             |> Result.map List.rev
             |> Result.mapError DependencyFailure
             |> Result.bind (combineSourceFreeCompilations >> Result.mapError DependencyFailure)

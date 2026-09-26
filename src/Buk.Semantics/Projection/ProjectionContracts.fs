@@ -93,26 +93,50 @@ module StableKey =
             prefix key index |> Option.map (fun owner -> owner, name)
         | _ -> None
 
+    let private declarationKinds =
+        [| "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" |]
+
+    let private segmentIs (text: string) start length (candidate: string) =
+        candidate.Length = length
+        && String.CompareOrdinal(text, start, candidate, 0, length) = 0
+
     /// True when a package-rooted key is a declaration key of the grammar:
-    /// `<package>/<module>/<kind>/<name>` for a type, function, interface, constant (`const`), alias,
-    /// conformance or foreign function (`ffi`), then only `member/<name>` or `default/<name>` steps, and no leaf. A
-    /// compiler-owned `buk.*` identity (a structural type or application and its members) has
-    /// its own compiler-produced spelling and is not a package declaration key.
+    /// `<package>/<module>/<kind>/<name>` for a type, function, interface, constant (`const`),
+    /// alias, conformance or foreign function (`ffi`), then only `member/<name>` or
+    /// `default/<name>` steps, and no leaf. A compiler-owned `buk.*` identity (a structural type
+    /// or application and its members) has its own compiler-produced spelling and is not a
+    /// package declaration key. Verification reads every declaration key, so this scans the text
+    /// in place instead of splitting it.
     let isDeclarationKey key =
-        let parts = segments key
+        let text = value key
 
-        let declarationKinds =
-            set [ "type"; "function"; "interface"; "const"; "alias"; "conformance"; "ffi" ]
-
-        if parts[0].StartsWith("buk.", StringComparison.Ordinal) then
+        if text.StartsWith("buk.", StringComparison.Ordinal) then
             true
         else
-            match steps key with
-            | (_, first, _) :: rest ->
-                parts.Length % 2 = 0
-                && declarationKinds.Contains first
-                && rest |> List.forall (fun (_, kind, _) -> kind = "member" || kind = "default")
-            | [] -> false
+            // Segment `index` (0-based) spans [start, finish); kinds sit at even indexes >= 2.
+            let mutable valid = true
+            let mutable index = 0
+            let mutable start = 0
+
+            while valid && start <= text.Length do
+                let slash = text.IndexOf('/', start)
+                let finish = if slash < 0 then text.Length else slash
+                let length = finish - start
+
+                if index = 2 then
+                    let mutable kind = 0
+                    valid <- false
+
+                    while not valid && kind < declarationKinds.Length do
+                        valid <- segmentIs text start length declarationKinds[kind]
+                        kind <- kind + 1
+                elif index > 2 && index % 2 = 0 then
+                    valid <- segmentIs text start length "member" || segmentIs text start length "default"
+
+                index <- index + 1
+                start <- finish + 1
+
+            valid && index >= 4 && index % 2 = 0
 
     /// True when the key names a member of a type, interface or conformance.
     let isMember key = (memberOf key).IsSome
