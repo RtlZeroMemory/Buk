@@ -122,9 +122,10 @@ starts from.
 | CB7 | Std closure | a first-ever (cold-cache) bsum build under 5 s | 8.9 s |
 
 The owner's ruling decides which become NIGHTLY-001 trend gates (regressions
-flagged, not publication gates) and which become the acceptance of the
-consolidated optimization slice. Ordinary unit tests do not assert fragile
-wall-clock performance (incremental compilation).
+flagged, not publication gates) and which become the acceptance of the owning
+optimization work: WARM-BUILD-002, or a consolidated optimization slice if the
+owner files one. Ordinary unit tests do not assert fragile wall-clock
+performance (incremental compilation).
 
 ## Follow-up: ranked structural fixes
 

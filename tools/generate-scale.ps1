@@ -10,7 +10,9 @@
 # from the same few step templates. Each template has three owners here: a Buk
 # emitter, a Rust emitter and a model evaluator, and the model computes the
 # program's expected total, so a build that runs but computes the wrong answer
-# fails the exit-code check. The Buk programs use only syntax that compiles
+# fails the exit-code check. A size and seed whose one-module edit cannot change
+# the output (no module calls another module's leaf) is refused before anything
+# is written. The Buk programs use only syntax that compiles
 # today: modules with imports, enums, structs, unions, `match` on enum, union and
 # integer literal patterns, an interface with conformances in other modules,
 # generics with interface bounds, `change` borrows, spans over List storage,
@@ -795,16 +797,16 @@ function Write-Text([string] $Path, [string] $Text) {
     [IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n").TrimEnd("`n") + "`n", [Text.UTF8Encoding]::new($false))
 }
 
+$expected = Get-Total 0
+$expectedEdit = Get-Total $editIndex
+# The after-edit output check proves a rebuild only when the edit changes the output.
+if ($expectedEdit -eq $expected) { throw "seed $Seed at $Lines lines: the one-module edit does not change the program's output; choose another seed" }
+
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) {
     if (@(Get-ChildItem -LiteralPath $root -Force).Count) { throw "output directory $root is not empty" }
 }
 else { $null = New-Item -ItemType Directory -Path $root }
-
-$expected = Get-Total 0
-$expectedEdit = Get-Total $editIndex
-# The after-edit output check proves a rebuild only when the edit changes the output.
-if ($expectedEdit -eq $expected) { throw "seed $Seed at $Lines lines: the one-module edit does not change the program's output; choose another seed" }
 $editModule = $modules[$editIndex - 1]
 $sources = [ordered]@{}
 if ($Language -ceq 'buk') {

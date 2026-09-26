@@ -85,9 +85,9 @@ checked too.
 
 The Rust crate has the same modules, types, traits, generics, `match`
 arms, `Result` handling, `Vec` and slice loops and `&mut` tally, and prints the
-same total. Rust lines are about 9% fewer. The content is the same; the gap
-comes almost entirely from brace placement, since Buk puts an opening brace on
-its own line.
+same total. Rust lines are about 9% fewer, with the same content. Buk's
+own-line opening braces add about 40 lines per module; Rust's derive attributes
+and one-variant-per-line enums win back about half of that.
 
 bsum (732 lines, five modules) is the real-code point. Its Std closure is nine
 packages and about 5,000 lines of Std source. A copy of it is measured; the
@@ -205,9 +205,9 @@ by the first matching owner (seconds, share of the traced build). Tracing and
 load inflate the traced builds: the 20k-line trace ran 32.3 s against 25.0 s
 untraced (29%), and the 50k-line trace ran 163.6 s against 83.1 s (97%; it
 also ran while another `scale` run shared the machine, and gc-verbose
-allocation events grow with allocation). Seconds below are therefore
-normalised as the owner's share of the traced build times the untraced
-median. Growth exponents come from those normalised seconds or from untraced
+allocation events grow with allocation). The seconds in the table are
+traced seconds. The costs quoted in sections 5.1–5.3 are normalised as the
+owner's share of the traced build times the untraced median. Growth exponents come from those normalised seconds or from untraced
 spans:
 
 | Owner | pre-WARM-BUILD 5k | WARM-BUILD 5k | pre-WARM-BUILD 20k | WARM-BUILD 20k | WARM-BUILD 50k |
@@ -351,7 +351,7 @@ and the normalised traces, not measurements.
 | Rank | Fix | Owner and route | 20k warm (25.0 s) | 50k warm (83.1 s) | Growth |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Build `verifyBoundaryExports`' `fieldNames`/`caseDefinitions` once per verified program, not per function | `MirBorrow.verifyBoundaryExports`; WARM-BUILD-002 (scope item 3) | −3 to −4 s | −22 to −26 s | removes the steepest quadratic term (n^2.1 between 20k and 50k) |
-| 2 | Check a loan certificate in each of the five remaining MIR verifications instead of re-solving borrows (`verifyBoundaryLoans` and its solver) | `MirAdmission.verifyWithWork` (five verifications since WB3), `MirBorrow`; VERIFY-CONSOLIDATE-001 | −2 to −3 s | −6 to −9 s | cuts the borrow re-solve, about 15% of the traced build, to a check |
+| 2 | Check a loan certificate in each of the five remaining MIR verifications instead of re-solving borrows (`verifyBoundaryLoans` and its solver) | `MirAdmission.verifyWithWork` (five verifications since WB3), `MirBorrow`; VERIFY-CONSOLIDATE-001 | −1.5 to −2 s | −4 to −5 s | cuts the borrow re-solve (the boundary-loan bucket without exports: 7–8% of the traced build, about 2.1 s at 20k and 6 s at 50k normalised) to a check |
 | 3 | One type-graph and reachability product per MIR program, shared by the transforms, `MirRelationInference` and the verifier | `SemanticTypeGraph.reverseGraph`, `MirFacts.borrowReachableTypes`, `MirRelationInference.inferWithWork`; WARM-BUILD-002 (scope item 3) | −1 to −2 s | −4 to −7 s | n^1.4–1.6 → linear |
 | 4 | Render the HIR/MIR text dumps only for `bukc emit`, and print the LLVM module text only for `emit llvm` and `measure` | `NativeBuild.buildRootMeasured` (render-hir, render-mir) → `BuildArtifact.HirText`/`MirText`, read only at `SemanticOperations.fs:1095/1098`; `LlvmModule.fs` `PrintToString` (twice per emission); WARM-BUILD-002 (scope item 3) | −3.3 s (−13%) | −8.4 s, plus about −1 s of LLVM printing (−11%) | linear; near-trivial |
 | 5 | Replace union `ToString` by reflection (`MdConstant.GetValue`, `getUnionTypeTagNameMap`) in `StructuralFingerprint.classify` and the printers with generated tag names | `Buk.Base.StructuralFingerprint`; WARM-BUILD-002 (it already owns the `RuntimePlan` identity strings) | −0.3 s | −1 s | linear |
@@ -377,8 +377,9 @@ WARM-BUILD-002 already owns three items:
 - the re-planned codegen unit;
 - reflection-built identity strings in `RuntimePlan`.
 
-They are listed there, not duplicated here. The consolidated optimization
-slice absorbs WARM-BUILD-002 and this list.
+They are listed there, not duplicated here. If the owner files a
+consolidated optimization slice, it would take over WARM-BUILD-002 and this
+list.
 
 ## 7. Gap to Rust and the proposed budgets
 
@@ -393,8 +394,9 @@ slice absorbs WARM-BUILD-002 and this list.
 | CB7 | Std closure | first-ever (cold-cache) bsum build under 5 s | 8.9 s (Std 6.9 s) |
 
 The owner's ruling decides which of these become NIGHTLY-001 trend gates
-(regressions flagged) and which become the acceptance of the consolidated
-optimization slice.
+(regressions flagged) and which become the acceptance of the owning
+optimization work: WARM-BUILD-002, or a consolidated optimization slice if the
+owner files one.
 
 ## 8. History: before WARM-BUILD-001 (`ba14ef64`)
 
@@ -428,8 +430,12 @@ fixed there. It is the main reason the 20k build fell from 72 s to 25 s.
   the literal and reports SEM019. A typed `let` works around it. This is the
   defaulting rule working as specified (the literal defaults before
   unification with the span), so it is noted, not filed.
-- **Span indexing.** `values[0]` on a `Span[T]` is SEM079. There is no index
-  operator on spans today, so the generator iterates instead.
+- **Span indexing.** `values[0]` on a generic `Span[T]` parameter is SEM079
+  ("bracket suffix is neither a generic application nor an index"), so the
+  generator iterates instead. `language/arrays.md` defines `span[index]` for
+  `MutableSpan[T]` and says `Span[T]` elements are read-only. Whether an indexed
+  read of a `Span[T]` is intended is left to the arrays owner: noted, not
+  filed.
 - **Every edit rebuilds the whole root package.** A one-module edit costs a
   full warm build (the edit cells equal the warm cells). Module-granular reuse
   is QUERY-DRIVER-001.
