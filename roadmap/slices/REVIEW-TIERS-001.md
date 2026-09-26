@@ -35,7 +35,7 @@ found different P1 bugs in MEMORY-SAFETY-001.
   - ABI and LLVM;
   - unsafe Std;
   - harness gate code: `validate`, `land`, receipts, grants, `truth`,
-    `train` and `identity`.
+    `doctor`, `train` and `identity`.
 - **Tier B (one reviewer, no mandatory pre-review):**
   - ordinary compiler features and fixes;
   - safe Std code;
@@ -45,8 +45,8 @@ found different P1 bugs in MEMORY-SAFETY-001.
   - documents and the roadmap;
   - tests only;
   - measurement and benchmark tooling;
-  - harness commands that are not gates: `measure`, `scale`, `clean`,
-    `doctor` and `help`.
+  - harness commands that are not gates: `measure`, `scale`, `clean` and
+    `help`.
 - The harness keeps computing a floor from the changed paths, made
   finer-grained. A coordinator may raise the tier, never lower it. The
   two-round cap and the W4 split stay.
@@ -54,7 +54,7 @@ found different P1 bugs in MEMORY-SAFETY-001.
 ## Scope
 
 - The tier computation in `tools/` and its self-tests (`harness-test`), with a
-  path table fine enough for the rule above. For example, `tools/scale*` and
+  path table fine enough for the rule above. For example, `tools/compile-scale.ps1` and
   `tools/generate-scale.ps1` are tier A, while `tools/buk.ps1`'s gate functions
   are tier C.
 - The review-report check accepts one reviewer for tiers A and B.
@@ -66,7 +66,8 @@ found different P1 bugs in MEMORY-SAFETY-001.
 
 | Case | Expected |
 | --- | --- |
-| A change only to `language/*.md` or `roadmap/` | floor A; one reviewer accepted |
+| A change only to `roadmap/` or Markdown outside `language/` and `std/` | floor A; one reviewer accepted |
+| A change to `language/*.md` or `std/*.md` | floor C |
 | A change to a measurement tool | floor A |
 | A change to an ordinary binder feature file | floor B; one reviewer accepted, no pre-review required |
 | A change to `MirBorrow`, a verifier, `.bki` projection, the cache key, LLVM lowering, or unsafe Std | floor C; three distinct surfaces required |

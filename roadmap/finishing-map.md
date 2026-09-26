@@ -49,8 +49,8 @@ Borrow, ownership, verifiers, internal errors.
 
 | Where | Slices |
 | --- | --- |
-| Landed | view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
-| Delivery order | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items, three wrong-code bugs, wave 3); [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) (wave 3); [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) (wave 3); [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) (step 5, before GENERIC-IFACE-001) |
+| Landed | memory safety (wave 3: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), [MEMORY-SAFETY-002](slices/MEMORY-SAFETY-002.md), [RELATION-ANY-SOURCE-001](slices/RELATION-ANY-SOURCE-001.md)), generic crashes and literal joins (wave 3: [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md), [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md)), view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
+| Delivery order | [BORROW-AUDIT-001](slices/BORROW-AUDIT-001.md) (BM1), [SPLIT-SOURCE-WRITE-001](slices/SPLIT-SOURCE-WRITE-001.md) with [TAKE-VIEW-RETURN-LOAN-001](slices/TAKE-VIEW-RETURN-LOAN-001.md) (P1), [COPY-BOUND-VIEW-READ-001](slices/COPY-BOUND-VIEW-READ-001.md) (P1), then the BM1 program and [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) (step 2); [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) (step 5, before GENERIC-IFACE-001) |
 | Era 1 | [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
 | Era 2 | explain service with failure sites |
 | Era 4 | advanced borrow precision (`BORROW-FINISH-001`; `BKI-INFERENCE-001` frozen, P4) |
@@ -61,8 +61,8 @@ Syntax, modules, failure, ergonomics.
 
 | Where | Slices |
 | --- | --- |
-| Landed | [MODULES-001](slices/MODULES-001.md), [MODULES-002](slices/MODULES-002.md), [SCALAR-001](slices/SCALAR-001.md), [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) |
-| Delivery order | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md), [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) (wave 3); [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) (step 3); [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) (step 4) |
+| Landed | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md) with [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) (wave 3), [MODULES-001](slices/MODULES-001.md), [MODULES-002](slices/MODULES-002.md), [SCALAR-001](slices/SCALAR-001.md), [SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md) |
+| Delivery order | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) (step 3); [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) (step 4) |
 | Era 1 | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md), [TRY-MARKER-001](slices/TRY-MARKER-001.md), [FLOAT-001](slices/FLOAT-001.md), [INTERP-001](slices/INTERP-001.md), [PATTERN-ALTERNATIVE-001](slices/PATTERN-ALTERNATIVE-001.md), [EXEC-ERGO-001](slices/EXEC-ERGO-001.md), [LOCK-PORTABLE-001](slices/LOCK-PORTABLE-001.md), [MODULES-003](slices/MODULES-003.md) |
 | Era 2 | [Meta M1–M3](meta-architecture-freeze.md): ordinary CTFE, reflection/static control, structural constants, quotes/macros and user derives |
 | Era 3 | [Meta M4](meta-architecture-freeze.md): Code inspection, transforms and quoted providers |

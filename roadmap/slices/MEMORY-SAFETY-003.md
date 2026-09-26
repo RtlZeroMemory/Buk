@@ -6,7 +6,7 @@
 | Minimum review tier | C (place semantics, MIR lowering, borrow solver, relation inference) |
 | Depends on | MEMORY-SAFETY-002 |
 | Unblocks | writes through `MutView` and `MutableSpan` elements; `Std.IO.Buffered` span compaction; BYTES-001 |
-| Decisions | MS1 (umbrella, drop rule and round cap), MS3, W4, OD2, OD2a (B) with OD2b, MS-VW1, SE1, P1, DG1, OG1 |
+| Decisions | MS1 (umbrella, drop rule and round cap), MS3, BM1, SX1, W4, OD2, OD2a (B) with OD2b, MS-VW1, SE1, P1, DG1, OG1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -21,7 +21,8 @@ diagnostic.
 MEMORY-SAFETY-001 dropped item 10 (VIEW-WRITE-001) after its second review
 round and forwarded its fail-closed findings (MS3). The owner's trim of
 MEMORY-SAFETY-002 on 26 September 2026 kept only the wrong-code and P1 members
-there and moved the rest here, to land right after it.
+there and moved the rest here. Under decision BM1 it waits for the borrow-checker program
+(BORROW-AUDIT-001 and the specs it writes).
 
 ## Members, in order
 

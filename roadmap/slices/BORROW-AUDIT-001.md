@@ -33,8 +33,8 @@ The rules are implemented more than once. Binder summaries and checks
 `MirRelationInference`, `MirFlowVerification`, `MirFacts`,
 `BoundaryRelations`) come to about 30k lines. Where the copies disagree, the
 result is an internal error; where both miss a form, it is wrong code.
-`BodyBinding.prepareDefinition` is a single 10,357-line function, and four
-`MirBorrow` functions are 580–946 lines long. The same drift appears outside
+`BodyBinding.prepareDefinition` is a single function of about 10,400 lines, and four
+`MirBorrow` functions are about 600–1,000 lines long (measured on `076f5c1b`). The same drift appears outside
 borrows: the Copy predicate has one core
 (`OwnershipObligations.isDispositionCopy`), but at least five layers assemble
 its inputs separately. 147 call sites in 14 files pass an empty proven-bounds

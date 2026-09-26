@@ -127,7 +127,7 @@ The owner's async machinery design (decision AT1, the ASYNC-* specs in lane M,
 Era 3) landed separately and does not change any lane head.
 
 Next: the owner first directed that MEMORY-SAFETY-001 run first and alone
-(MS1); decision SQ2 then re-enabled parallel work, and wave 3 runs it in
+(MS1); decision SQ2 then re-enabled parallel work, and wave 3 ran it in
 parallel with three bundles of the Delivery order above. The close-out audit is
 [WAVE2-CLOSE-001](slices/WAVE2-CLOSE-001.md).
 

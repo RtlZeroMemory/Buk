@@ -6,7 +6,7 @@
 | Minimum review tier | A (decision log, CONTEXT, roadmap, assessments and slice specs only) |
 | Depends on | the wave-3 landings; the delivery-order part waits for MEMORY-SAFETY-002 and RELATION-ANY-SOURCE-001 |
 | Unblocks | the next wave's plan |
-| Decisions | SX1 and LA1 (owner rulings, 2026-09-26, recorded by this slice), SQ1, SQ2 |
+| Decisions | SX1 and LA1 (owner rulings), BM1, RT1 and NR1 (owner decisions at the close-out), all 2026-09-26 and recorded by this slice; SQ1, SQ2 |
 | Profile | docs |
 | Status | landed |
 
@@ -42,9 +42,22 @@ Part 2, after the last wave-3 landings:
 - `roadmap/roadmap.md`: the Delivery order marks the wave-3 landings, puts
   correctness first (P1), and lists the items that wait for the owner's
   decision (the consolidated performance slice with budgets CB1–CB7,
-  R2R-BUILD-001, WARM-BUILD-002, REVIEW-TIERS-001); stale text is fixed.
+  R2R-BUILD-001, WARM-BUILD-002), queues REVIEW-TIERS-001 (RT1) at step 1 and
+  the BM1 program with BORROW-AUDIT-001, and moves SPLIT-SOURCE-WRITE-001 out of
+  MEMORY-SAFETY-003 to land standalone with the new TAKE-VIEW-RETURN-LOAN-001
+  (BM1: P1 fixes do not wait); stale text is fixed.
 - `roadmap/finishing-map.md` and `CONTEXT.md`: where Buk stands after wave 3,
   and the lane heads.
+
+Part 3, the owner's decisions at the close-out:
+
+- `development/decision-log.md`: BM1 (the borrow-checker program), RT1
+  (reviewer counts follow risk) and NR1 (no .NET reflection in compiler
+  code).
+- New specs: BORROW-AUDIT-001 (BM1 stage 1, run by the owner in a separate
+  session), REVIEW-TIERS-001 (RT1) and TAKE-VIEW-RETURN-LOAN-001 (a P1 found
+  in MEMORY-SAFETY-002's last review).
+- `status/project-state.json`: nextGoal names the new lane heads.
 
 ## Acceptance
 
