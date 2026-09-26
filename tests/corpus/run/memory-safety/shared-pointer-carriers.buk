@@ -1,7 +1,7 @@
 // corpus: run
 // expect-exit: 42
-// Copies of one exclusive pointer borrow in several struct carriers share its
-// authority: the carriers coexist, and the owner is usable after their last use.
+// Copies of one exclusive pointer borrow in several struct carriers share one
+// authority. The carriers coexist, and the owner is usable after their last use.
 module Main;
 
 struct Cell
