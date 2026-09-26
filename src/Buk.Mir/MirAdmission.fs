@@ -6,7 +6,10 @@
 // Why and how:
 // The signature hides both representations from every later compilation unit.
 // Initial SemanticGeneric is trusted VerifiedHir lowering; instantiation performs
-// its first full MIR check. Each transition retains the original sealed authority
+// its first full MIR check. Every later sealed MirBody was verified, with its exact
+// phase and authority, by the transition that constructed it; verification is a pure
+// predicate over those, so a transition verifies only the body it produces and never
+// re-verifies its sealed input. Each transition retains the original sealed authority
 // except for the exact metadata established by its existing phase producer. A rejected
 // transition returns MirRejection: the borrow solver and the async planner classify their
 // own rejections as source violations with located witnesses; every other failure is an
@@ -68,11 +71,9 @@ module internal MirAdmission =
         =
         checkWork ()
 
-        verifyWithWork checkWork Instantiated builtins authority body
-        |> Result.bind (fun _ ->
-            MirTransforms.prepareSpecializationWithWork checkWork builtins body
-            |> Result.mapError InvariantViolation
-            |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts))
+        MirTransforms.prepareSpecializationWithWork checkWork builtins body
+        |> Result.mapError InvariantViolation
+        |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts)
 
     let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
         prepareSpecializationWithWork checkWork body
@@ -119,30 +120,25 @@ module internal MirAdmission =
         : Result<MirBody<PrimitiveState>, MirRejection> =
         checkWork ()
 
-        verifyWithWork checkWork Specialized builtins authority body
-        |> Result.bind (fun _ ->
-            MirTransforms.primitiveWithWork checkWork builtins body
-            |> Result.mapError InvariantViolation
-            |> Result.bind (fun primitive ->
-                let authority =
-                    { authority with
-                        CleanupAuthority = MirAsync.cleanupAuthority primitive.Functions }
+        MirTransforms.primitiveWithWork checkWork builtins body
+        |> Result.mapError InvariantViolation
+        |> Result.bind (fun primitive ->
+            let authority =
+                { authority with
+                    CleanupAuthority = MirAsync.cleanupAuthority primitive.Functions }
 
-                verifyWithWork checkWork Primitive builtins authority primitive
-                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
+            verifyWithWork checkWork Primitive builtins authority primitive
+            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let primitive body = primitiveWithWork ignore body
 
     let codegenReadyWithWork checkWork (MirBody(builtins, authority, body): MirBody<PrimitiveState>) =
         checkWork ()
+        let ready = MirTransforms.codegenReadyWithWork checkWork body
 
-        verifyWithWork checkWork Primitive builtins authority body
-        |> Result.bind (fun _ ->
-            let ready = MirTransforms.codegenReadyWithWork checkWork body
-
-            verifyWithWork checkWork CodegenReady builtins authority ready
-            |> Result.map (fun verified ->
-                VerifiedCodegenReady(MirBody(builtins, authority, verified), bodyFingerprint verified)))
+        verifyWithWork checkWork CodegenReady builtins authority ready
+        |> Result.map (fun verified ->
+            VerifiedCodegenReady(MirBody(builtins, authority, verified), bodyFingerprint verified))
 
     let codegenReady body = codegenReadyWithWork ignore body
     let value (VerifiedCodegenReady(MirBody(_, _, body), _)) = body
