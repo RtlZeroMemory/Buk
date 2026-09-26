@@ -54,3 +54,9 @@ in the MEMORY-SAFETY-001 round-2 reports:
   exclusive-capable sources including stated relations (boundaries r2 F1);
 - MIR061 on passing a live view beside a Change of its place (boundaries r2 F2);
 - MIR032 on a use after a moved or pattern-retired owned local (ownership r2 N4).
+
+## Added by BORROW-AUDIT-001
+
+H-19 of the [audit](../assessments/borrow-audit-2026-09.md): `func Dup(s: MutableSpan[u8]): MutableSpan[u8] { return (s); }`
+stops with MIR032; without the parentheses it is SEM207. `PlaceBinding` 27-40
+does not look through a grouped expression. Expected: SEM207.

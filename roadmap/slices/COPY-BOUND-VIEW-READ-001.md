@@ -83,3 +83,11 @@ generic `Larger` per element, instead of one generic
 that helper back to the generic form in the core module. The change alters the
 scaling corpus, so rerun `pwsh ./tools/buk.ps1 scale` and record the new
 baseline next to the old one.
+
+## Added by BORROW-AUDIT-001
+
+H-21 of the [audit](../assessments/borrow-audit-2026-09.md): the same HIR054 through a `for` loop,
+`func Sum[T](s: Span[T], zero: T): T requires T: Copy { var last = zero; for x in s { let y: T = x; last = y; } return last; }`
+(valid; expected exit 42 over `[42; 4]`). The audit's census (section 9.1)
+lists the 62 verifier sites that evaluate Copy under an empty bound; the ones
+this slice does not reach go to BORROW-OWNERS-005.

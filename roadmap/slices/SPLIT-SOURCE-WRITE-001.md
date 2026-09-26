@@ -40,3 +40,22 @@ It builds and exits 9 (the write is visible through `h`); a `t` variant with
 - Both variants are SEM202 at the write of `a`; the `v[1..]` form stays SEM202.
 - The same through `GetDisjointMut` and a `MutableSpan` iterator's `Next`.
 - Writing `a` after both halves' last use still runs (exit 42).
+
+## Added by BORROW-AUDIT-001
+
+The [audit](../assessments/borrow-audit-2026-09.md) (holes H-01, H-02, H-11) ran these on `076f5c1b`; each is an
+acceptance case of this slice:
+- the half kept live across `Poke(change a)` (exit 7), across a write inside a
+  `while` loop (exit 14), and stored in a struct (exit 7), and every access kind
+  of the generated matrix (read, write, `change` call, method, whole
+  assignment, `take`) through an alias, a closure, `Option`, an identity
+  function and a generic: SEM202;
+- a write between `var s = a.AsMutableSpan()` and `s.SplitAtMut(2)` while `s` is
+  still live (exit 7): SEM202; the split must not delete the source's loans
+  (`MirBorrow.collectLoans` 2628-2633, 2762-2767, 2864-2869);
+- a `var` alias of a half (`var both = h; a[0] = 7;`, exit 7): SEM202
+  (`forwardLoans` 5226-5227);
+- two live exclusive subslices `(change ms)[0..3]` and `(change ms)[1..4]`
+  (exit 7), and an exclusive subslice live while its source span is read:
+  SEM202 (`recoverBorrowValues` 1907 takes the narrowing arm first, so
+  `MirMutableSpanSlice` issues no reborrow and no creation write).
