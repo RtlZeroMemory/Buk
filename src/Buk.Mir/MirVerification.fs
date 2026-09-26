@@ -1057,7 +1057,21 @@ module internal MirVerification =
                       OpaqueOwnerRows = opaqueOwnerRows
                       OpaqueOwnedTypes = opaqueOwnedTypes
                       SealedTypes = sealedTypes
-                      SealedOwnedTypes = sealedOwnedTypes }
+                      SealedOwnedTypes = sealedOwnedTypes
+                      BoundaryLoans =
+                        lazy
+                            (MirBorrow.boundaryLoanProgram
+                                builtins
+                                constructors
+                                typeApplications
+                                typeDefinitions
+                                fixedArrays
+                                crossingState
+                                functionsById
+                                closureCaptures
+                                importedFunctionsById
+                                interfaceMethods
+                                body.Conformances) }
 
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 

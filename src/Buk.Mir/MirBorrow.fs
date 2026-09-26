@@ -128,6 +128,26 @@ type private BorrowAccessFacts =
       OwnerPaths: BorrowOwnerPathState
       RepeatedAllocations: Dictionary<PointId, bool> }
 
+// Body-level catalogs of one boundary-loan verification. Every function of the body
+// reads the same catalogs and the type sets derived from them, so a verification
+// derives them once (boundaryLoanProgram) instead of once per function.
+type internal BoundaryLoanProgram =
+    { Builtins: BuiltinTypes
+      Constructors: Map<TypeId, MirTypeConstructor>
+      TypeApplications: Map<TypeId, MirTypeApplication>
+      TypeDefinitions: Map<TypeId, MirTypeDefinition>
+      FixedArrays: Map<TypeId, MirFixedArray>
+      Crossing: MirCrossingFacts
+      Functions: Map<FunctionId, MirFunction>
+      ClosureCaptures: Map<FunctionId, Set<LocalId>>
+      ImportedFunctions: Map<FunctionId, MirImportedFunction>
+      InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+      Conformances: MirConformance list
+      CallableRelations: CallableContract -> RelationDescriptor
+      ViewTypes: Set<TypeId>
+      BorrowTypes: Set<TypeId>
+      StableOwnerTypes: Set<TypeId> }
+
 module internal MirBorrow =
     open MirFacts
 
@@ -5201,22 +5221,67 @@ module internal MirBorrow =
 
         backingClaimByLocal
 
-    let internal verifyBoundaryLoans
+    let internal boundaryLoanProgram
         (builtins: BuiltinTypes)
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (crossingState: MirCrossingFacts)
-        (canonicalDisjointFunctionId: FunctionId option)
         (functions: Map<FunctionId, MirFunction>)
         (closureCaptures: Map<FunctionId, Set<LocalId>>)
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (conformances: MirConformance list)
+        : BoundaryLoanProgram =
+        { Builtins = builtins
+          Constructors = constructors
+          TypeApplications = typeApplications
+          TypeDefinitions = typeDefinitions
+          FixedArrays = fixedArrays
+          Crossing = crossingState
+          Functions = functions
+          ClosureCaptures = closureCaptures
+          ImportedFunctions = importedFunctions
+          InterfaceMethods = interfaceMethods
+          Conformances = conformances
+          CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+          ViewTypes = borrowReachableTypes false ignore builtins typeDefinitions fixedArrays
+          BorrowTypes = borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+          StableOwnerTypes =
+            SemanticTypeGraph.typesReaching
+                typeDefinitions.Keys
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirOpaque payload }
+                    | Some { Kind = MirShared payload }
+                    | Some { Kind = MirBox payload } -> [ payload ]
+                    | Some definition -> definition.Fields |> List.map _.Type
+                    | None -> [])
+                (typeDefinitions
+                 |> Seq.choose (fun entry ->
+                     match entry.Value.Kind with
+                     | MirOwnedArray _ -> Some entry.Key
+                     | _ -> None)) }
+
+    let internal verifyBoundaryLoans
+        (program: BoundaryLoanProgram)
+        (canonicalDisjointFunctionId: FunctionId option)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
+        let builtins = program.Builtins
+        let constructors = program.Constructors
+        let typeApplications = program.TypeApplications
+        let typeDefinitions = program.TypeDefinitions
+        let fixedArrays = program.FixedArrays
+        let crossingState = program.Crossing
+        let functions = program.Functions
+        let closureCaptures = program.ClosureCaptures
+        let importedFunctions = program.ImportedFunctions
+        let interfaceMethods = program.InterfaceMethods
+        let conformances = program.Conformances
+
         let blocks, localTypes, storeCounts, immutableInitializers =
             indexFunction mutableLocals function'
 
@@ -5226,8 +5291,7 @@ module internal MirBorrow =
 
         let pointIds = pointsFor function'
 
-        let callableRelations =
-            MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+        let callableRelations = program.CallableRelations
 
         let callFacts =
             { Functions = functions
@@ -5347,11 +5411,8 @@ module internal MirBorrow =
         let backingClaimByLocal =
             collectSharedClaims originFacts function' pointIds sharedStrongClaims entries
 
-        let boundaryViewTypes =
-            borrowReachableTypes false ignore builtins typeDefinitions fixedArrays
-
-        let boundaryBorrowTypes =
-            borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+        let boundaryViewTypes = program.ViewTypes
+        let boundaryBorrowTypes = program.BorrowTypes
 
         let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
 
@@ -5380,21 +5441,7 @@ module internal MirBorrow =
               PointIds = pointIds
               Problem = recoveryProblem }
 
-        let stableOwnerTypes =
-            SemanticTypeGraph.typesReaching
-                typeDefinitions.Keys
-                (fun typeId ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | Some { Kind = MirOpaque payload }
-                    | Some { Kind = MirShared payload }
-                    | Some { Kind = MirBox payload } -> [ payload ]
-                    | Some definition -> definition.Fields |> List.map _.Type
-                    | None -> [])
-                (typeDefinitions
-                 |> Seq.choose (fun entry ->
-                     match entry.Value.Kind with
-                     | MirOwnedArray _ -> Some entry.Key
-                     | _ -> None))
+        let stableOwnerTypes = program.StableOwnerTypes
 
         let ownerPathState: BorrowOwnerPathState = { Work = 0; Cutoff = false }
         let repeatedAllocations = Dictionary<PointId, bool>()
@@ -5462,6 +5509,26 @@ module internal MirBorrow =
         let crossingState = createCrossingFacts builtins typeDefinitions fixedArrays
         let closureCaptures = closureCaptureParameters checkWork body functions
 
+        let program =
+            boundaryLoanProgram
+                builtins
+                (body.TypeConstructors
+                 |> List.map (fun constructor -> constructor.TypeId, constructor)
+                 |> Map.ofList)
+                (body.TypeApplications
+                 |> List.map (fun application -> application.TypeId, application)
+                 |> Map.ofList)
+                typeDefinitions
+                fixedArrays
+                crossingState
+                functionsById
+                closureCaptures
+                (body.ImportedFunctions
+                 |> List.map (fun imported -> imported.FunctionId, imported)
+                 |> Map.ofList)
+                interfaceMethods
+                body.Conformances
+
         functions
         |> List.collect (fun function' ->
             let mutableLocals =
@@ -5479,27 +5546,7 @@ module internal MirBorrow =
                            | _ -> None)))
                 |> Set.ofList
 
-            verifyBoundaryLoans
-                builtins
-                (body.TypeConstructors
-                 |> List.map (fun constructor -> constructor.TypeId, constructor)
-                 |> Map.ofList)
-                (body.TypeApplications
-                 |> List.map (fun application -> application.TypeId, application)
-                 |> Map.ofList)
-                typeDefinitions
-                fixedArrays
-                crossingState
-                body.CanonicalDisjointFunctionId
-                functionsById
-                closureCaptures
-                (body.ImportedFunctions
-                 |> List.map (fun imported -> imported.FunctionId, imported)
-                 |> Map.ofList)
-                interfaceMethods
-                body.Conformances
-                mutableLocals
-                function'
+            verifyBoundaryLoans program body.CanonicalDisjointFunctionId mutableLocals function'
             |> snd
             |> select)
 

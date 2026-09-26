@@ -65,7 +65,9 @@ type internal MirFunctionVerificationFacts =
       OpaqueOwnerRows: Map<FunctionId, TypeId>
       OpaqueOwnedTypes: Set<TypeId>
       SealedTypes: Set<TypeId>
-      SealedOwnedTypes: Set<TypeId> }
+      SealedOwnedTypes: Set<TypeId>
+      // Derived on the first function that reaches the boundary solver, then shared.
+      BoundaryLoans: Lazy<BoundaryLoanProgram> }
 // One simulation owns this mutable block state. Instructions publish their complete
 // next triple in source order; the terminator reads that triple and emits edge facts.
 type private MirBlockState =
@@ -535,7 +537,6 @@ module internal MirFlowVerification =
 
         let typeDefinitions = typeFacts.Definitions
         let fixedArrays = typeFacts.FixedArrays
-        let constructors = typeFacts.Constructors
         let typeApplications = typeFacts.TypeApplications
         let functionsById = typeFacts.Functions
         let importedFunctionsById = typeFacts.Imports
@@ -561,7 +562,6 @@ module internal MirFlowVerification =
         let crossingState = context.Crossing
         let cases = context.Cases
         let compilerPrimitives = context.CompilerPrimitives
-        let closureCaptures = context.ClosureCaptures
         let concurrencyPrimitives = context.ConcurrencyPrimitives
         let concurrencySignatures = context.ConcurrencySignatures
         let opaqueTypes = context.Dispatch.OpaqueTypes
@@ -1009,23 +1009,7 @@ module internal MirFlowVerification =
                         None
 
                 let boundaryProblem, boundaryWitnesses =
-                    verifyBoundaryLoans
-                        builtins
-                        constructors
-                        typeApplications
-                        typeDefinitions
-                        fixedArrays
-                        crossingState
-                        canonicalDisjointFunctionId
-                        functionsById
-                        closureCaptures
-                        (body.ImportedFunctions
-                         |> List.map (fun imported -> imported.FunctionId, imported)
-                         |> Map.ofList)
-                        interfaceMethods
-                        body.Conformances
-                        mutableLocals
-                        function'
+                    verifyBoundaryLoans context.BoundaryLoans.Value canonicalDisjointFunctionId mutableLocals function'
 
                 let flowState = createState boundaryProblem
 
