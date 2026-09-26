@@ -2,6 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>bukc</AssemblyName>
+    <!-- A compiler run is short and cold: tiered PGO's instrumented tier costs more than its
+         profile repays (decision WB2, measured in WARM-BUILD-001). -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Buk.Backend.Llvm\Buk.Backend.Llvm.fsproj" />
