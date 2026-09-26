@@ -4,17 +4,17 @@
 | --- | --- |
 | Lane | C (with H for the test matrix) |
 | Minimum review tier | three reviewers per slice, one round (decision BA5) |
-| Depends on | BORROW-AUDIT-001 (the story branch starts from its pull request branch and lands it); BA2 ratified before slice M3, BA1 before slice M4 |
+| Depends on | [BORROW-AUDIT-001](BORROW-AUDIT-001.md), which lands first under BA5; BA2 ratified before slice M3, BA1 before slice M4 |
 | Unblocks | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md), story 2 ([BORROW-OWNERS-001](BORROW-OWNERS-001.md), [BORROW-OWNERS-002](BORROW-OWNERS-002.md), [BORROW-OWNERS-003](BORROW-OWNERS-003.md), [BORROW-OWNERS-007](BORROW-OWNERS-007.md)), then MEMORY-SAFETY-003, CALLABLE-IDENTITY-EL1-001 and RELATION-ANY-SOURCE-002 |
 | Decisions | BM1, BA1-BA5 (BA5 ratified by the owner), P1, greenfield one-owner rule |
-| Profile | none per slice (BA5); `check` and the full test suite once, at landing |
+| Profile | none (BA5): per slice the build, its corpus cases and the corpus run; the full test suite once after the last slice |
 | Status | queued |
 
 ## Goal
 
 Close the audit's P1 and P2 holes, split `MirBorrow.fs` coarsely, consolidate
 the ownership definitions and build the test matrix in about one day of
-wall-clock time, and land all of it on main as one piece. The
+wall-clock time, landing each slice on main as soon as it clears review. The
 [audit](../assessments/borrow-audit-2026-09.md) (sections 7, 8, 10 and 12) is the source of every item.
 
 ## Process (decision BA5)
@@ -25,7 +25,9 @@ For each slice, in its lane:
 2. The writer implements. Done means: the compiler builds; each hole program of
    the slice (and the respellings its spec lists) gives its expected outcome
    and is added as a corpus case under `tests/corpus/`; no new internal error
-   in those programs; the focused tests the writer chooses pass.
+   in those programs; the corpus run
+   (`pwsh ./tools/buk.ps1 test -Filter "Category=Corpus"`) and the focused
+   tests the writer chooses pass.
 3. **Three reviewers** in parallel, one round, on distinct surfaces: (a) the
    rules: soundness against the D1 rows and the language owners; (b) the code:
    one owner, no shim, no new fail-open arm, greenfield; (c) the tests:
@@ -35,15 +37,15 @@ For each slice, in its lane:
    BORROW-RE-REVIEW-001 (a file `.buk/reviews/borrow-story-001/backlog.md` on
    the coordinator's machine, copied into that spec's report). There is no
    second review round.
-5. The coordinator merges the slice into the story branch
-   (`slice/borrow-story-001`) and starts the lane's next slice with a new
-   agent.
+5. The coordinator rebases the slice on `origin/main`, lands it by a direct
+   fast-forward push, and starts the lane's next slice with a new agent.
 
-Suspended until the story lands (BA5): the harness gates (`check`, `truth`,
-`format -Check`, architecture, locks), `validate` and S3, receipts, review
-JSON, the tier floor, per-slice landing, the two-round cap and the W4 split,
-the twelve-hour rule and per-slice spec bookkeeping. Kept: the definition of
-done above, greenfield rules, and no push to main. Agents may still use
+Suspended until the story and its review are done (BA5): the harness gates
+(`check`, `truth`, `format -Check`, architecture, locks), `validate`, S3 and
+the S3 slot, receipts, review JSON, the tier floor, `land`, the two-round cap
+and the W4 split, the twelve-hour rule, per-slice spec bookkeeping, and OD10's
+harness-only publication. Kept: the definition of done above and the
+greenfield rules. Agents may still use
 `pwsh ./tools/buk.ps1 build` and `test -Filter` as tools. Writers and reviewers
 run on Opus 5.5 at medium effort (W5).
 
@@ -99,16 +101,14 @@ has merged. The coordinator enforces both waits.
 
 Lane M is the critical path: about 20 hours of slices plus five review-and-fix
 cycles of about an hour, so about 24 hours. Lane B takes about 16 hours, T about
-8 and D about 4. At hour 24, slices not yet started move to story 2 and the rest
-lands; M5 is the first to move, then M4 if BA1 is not ratified.
+8 and D about 4. At hour 24, slices not yet started move to story 2; M5 is the
+first to move, then M4 if BA1 is not ratified.
 
-## Landing
+## After the last slice
 
-When the lanes finish or at the cut: the coordinator rebases the story branch on
-`origin/main`, runs `pwsh ./tools/buk.ps1 check` and the full test suite once,
-fixes failures, and asks the owner to approve the merge to main (a one-time
-exception to OD10's harness-only publication, BA5). One docs commit then sets
-the statuses of the specs the story closed. BORROW-RE-REVIEW-001 starts next.
+The full test suite runs once on `origin/main`; failures are fixed as slices.
+One docs commit sets the statuses of the specs the story closed.
+BORROW-RE-REVIEW-001 starts next.
 
 ## Story 2
 
@@ -121,8 +121,8 @@ CALLABLE-IDENTITY-EL1-001, RELATION-ANY-SOURCE-002 and VERIFY-CONSOLIDATE-001.
 ## Acceptance
 
 - Every hole of the slices that ran is a corpus case with its expected outcome.
-- The story branch builds after every merge; at landing, `check` and the full
-  test suite pass.
+- Main builds and the corpus run passes after every landing; after the last
+  slice, the full test suite passes.
 - T1's runner shows no internal error across the audit's 518 programs on the
   landed branch.
 - The review backlog is handed to BORROW-RE-REVIEW-001.

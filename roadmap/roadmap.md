@@ -28,7 +28,7 @@ below; the next wave is planned from the rows that follow.
 | Step | Slice (a bundle lands as one slice) | Why here |
 | --- | --- | --- |
 | landed (wave 3) | the wave-3 slices, see [Landed in wave 3](#landed-in-wave-3-2526-september-2026) | memory safety, module namespaces, generic crashes, literal joins, harness gates, the build cache, compiler speed, the scaling benchmark |
-| now | [BORROW-STORY-001](slices/BORROW-STORY-001.md), which also lands [BORROW-AUDIT-001](slices/BORROW-AUDIT-001.md) | decisions BM1 and BA5: the audit's P1 and P2 fixes (with SPLIT-SOURCE-WRITE-001, TAKE-VIEW-RETURN-LOAN-001 and COPY-BOUND-VIEW-READ-001), the coarse split, one definition of the ownership predicates and the test matrix, as one story under a relaxed process, in about a day; deviation recorded by BORROW-AUDIT-001 at the owner's direction |
+| now | [BORROW-AUDIT-001](slices/BORROW-AUDIT-001.md), then [BORROW-STORY-001](slices/BORROW-STORY-001.md) | decisions BM1 and BA5: the audit's P1 and P2 fixes (with SPLIT-SOURCE-WRITE-001, TAKE-VIEW-RETURN-LOAN-001 and COPY-BOUND-VIEW-READ-001), the coarse split, one definition of the ownership predicates and the test matrix, slice by slice under a relaxed process, in about a day; deviation recorded by BORROW-AUDIT-001 at the owner's direction |
 | next | [BORROW-RE-REVIEW-001](slices/BORROW-RE-REVIEW-001.md) | one review of the whole borrow checker after the story's relaxed landing; its findings are fixed before the gates return |
 | next (P1) | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) | valid calls rejected (LA1); independent of the story |
 | 1 | [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md) | decision RT1: reviewer counts follow risk, which shortens every later landing below tier C |

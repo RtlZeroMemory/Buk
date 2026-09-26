@@ -48,8 +48,9 @@ in an owner-run session on 26 September 2026.
   the owner ratified (BA5): four lanes of strictly sequential slices (the MIR
   borrow core, the binder and ownership definitions, the test matrix, the
   design of story 2), a new writer per slice, three reviewers, one fix round,
-  about a day of wall-clock time, one landing. Then one review of the whole
-  borrow checker (BORROW-RE-REVIEW-001) and story 2 (one producer per fact).
+  each slice landing on main as it clears review, about a day of wall-clock
+  time. Then one review of the whole borrow checker (BORROW-RE-REVIEW-001) and
+  story 2 (one producer per fact).
 - **Owner decisions:** ratify the revised BA1 before slice M4 and BA2 before
   slice M3; BA3 and BA4 auto-ratify; BA6 (MIR as the sole summary producer)
   after its phase schedule. BA5 is ratified. GPT Astra cross-checked the audit
@@ -1370,18 +1371,19 @@ detailed plan is [BORROW-STORY-001](../slices/BORROW-STORY-001.md).
 
 ### 10.1 The process
 
-- One story branch. Per slice, a new writer agent implements; three reviewers
-  review in one round on distinct surfaces (rules, code, tests); the same
-  writer fixes the blocking findings (wrong code, internal errors, broken builds
-  or tests); the coordinator merges the slice and starts the next one with a
-  new agent. Non-blocking findings go to BORROW-RE-REVIEW-001.
-- Suspended until the story lands: the harness gates, S3, receipts, review
-  JSON, the tier floor, per-slice landing, the round caps and the W4 split.
-  Kept: every slice builds, its hole programs become corpus cases with their
-  expected outcomes and no internal error, greenfield rules, no push to main.
-- The story lands once: rebased, `check` and the full test suite green,
-  merged with the owner's approval. BORROW-RE-REVIEW-001 follows; the gates
-  return with story 2.
+- Per slice, a new writer agent implements; three reviewers review in one
+  round on distinct surfaces (rules, code, tests); the same writer fixes the
+  blocking findings (wrong code, internal errors, broken builds or tests); the
+  coordinator lands the slice on `origin/main` by a direct fast-forward and
+  starts the next one with a new agent. Non-blocking findings go to
+  BORROW-RE-REVIEW-001.
+- Suspended until the story and its review are done: the harness gates, S3
+  and its slot, receipts, review JSON, the tier floor, `land`, the round caps,
+  the W4 split and OD10's harness-only publication. Kept: every slice builds,
+  its hole programs become corpus cases with their expected outcomes and no
+  internal error, the corpus run passes, greenfield rules.
+- After the last slice, the full test suite runs once; BORROW-RE-REVIEW-001
+  follows; the gates return with story 2.
 
 ### 10.2 Story 1: lanes and slices
 
@@ -1406,9 +1408,9 @@ M4 starts (both edit relation inference), and B4 starts after M2 has merged
 ### 10.3 Timeline and cut rule
 
 Lane M is the critical path: about 20 hours of slices plus five review-and-fix
-cycles, so about 24 hours; lanes B, T and D finish earlier. At hour 24,
-unstarted slices move to story 2 and the rest lands; M5 moves first, then M4 if
-BA1 is not ratified.
+cycles, so about 24 hours; lanes B, T and D finish earlier. Slices land as
+they clear review. At hour 24, unstarted slices move to story 2; M5 moves
+first, then M4 if BA1 is not ratified.
 
 ### 10.4 After the story
 

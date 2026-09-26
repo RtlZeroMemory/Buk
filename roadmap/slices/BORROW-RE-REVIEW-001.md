@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | five reviewers on distinct surfaces |
-| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) landed |
+| Depends on | the last slice of [BORROW-STORY-001](BORROW-STORY-001.md) landed and the full test suite run |
 | Unblocks | story 2 (BORROW-OWNERS-001, 002, 003, 007; BORROW-MATRIX-001 part 2) |
 | Decisions | BA5, BM1 |
 | Profile | docs for the report; the fixes run as BA5 slices |
@@ -13,7 +13,8 @@
 ## Goal
 
 Review all borrow-checker code and behaviour once, after the story's relaxed
-landing (BA5), and fix what the review finds before the gates return.
+slices (BA5), together with the owner's cross-model review, and fix what the
+review finds before the gates return.
 
 ## Surfaces
 
