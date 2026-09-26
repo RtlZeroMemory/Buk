@@ -1591,11 +1591,19 @@ type BorrowRelationNativeTests() =
         | Ok _ -> ()
         | Error problem -> failwith $"exclusive downgrade rejected: {problem}"
 
-        downgraded
-            .Replace("let exclusive =", "var exclusive =")
-            .Replace("export func Main", "func Touch(change source: TestView) { return; } export func Main")
-            .Replace("return shared.Value;", "Touch(change exclusive); return shared.Value;")
-        |> assertConflict
+        let touched (body: string) =
+            downgraded
+                .Replace("let exclusive =", "var exclusive =")
+                .Replace("export func Main", $"func Touch(change source: TestView) {{ {body} }} export func Main")
+                .Replace("return shared.Value;", "Touch(change exclusive); return shared.Value;")
+
+        touched "source.Value = 0;" |> assertConflict
+
+        // CALL-ACCESS-001: a verified-empty access summary proves no access, so a
+        // Touch that changes nothing leaves the downgraded borrow usable.
+        match touched "return;" |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Ok _ -> ()
+        | Error problem -> failwith $"verified-empty Touch rejected: {problem}"
 
         downgraded
             .Replace("export func Main", "func Edit(change source: Cell) { source.Value = 0; } export func Main")
@@ -2397,6 +2405,86 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | Error(ConsumerDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | result -> failwithf "source-free OwnedArray split lost its source conflict: %A" result
+
+    // CALL-ACCESS-001 (H-06, H-07, H-08) through a .bki: a nested change pass is in the
+    // published access summary, a verified-empty summary proves no access, and a call
+    // through a callable value applies its Change parameter. Each verdict equals the
+    // in-source corpus case (tests/corpus/*/memory-safety/call-access-*.buk).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free calls apply the callee's whole access``() =
+        let prelude =
+            "module Main; import Std.Kernel.{Rejected}; import Calls.Api.{Grow, Nested, NestedOnly, Untouched}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
+
+        let consumer =
+            prelude
+            + " export func Main(in storage: Allocator): i32 { var a: [u8; 4] = [42; 4]; let v = a.AsSpan(); let z = Untouched(change a); let first = ReadS(v); let n = Nested(change a) + NestedOnly(change a); var list = List[u8].Create(1) catch { _ => trap, }; list.AddReserved(42); let g: func(change l: List[u8]) = Grow; g(change list); return i32.From(first) + z + n + i32.From(a[0]) - 7 + i32.Truncate(list.Count()) - 2; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "calls")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Calls.Api; import Std.Kernel.{Rejected}; func Inner(change x: [u8; 4]): i32 { x[0] = 7; return 0; } func Outer(n: i32): i32 { return n; } export func NestedOnly(change p: [u8; 4]): i32 { return Outer(Inner(change p)); } export func Nested(change p: [u8; 4]): i32 { let k = p[1]; return Outer(Inner(change p)) + i32.From(k) - 42; } export func Untouched(change p: [u8; 4]): i32 { return 0; } export func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callsapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "calls = { path = \"calls\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "callsapi" |> Helpers.get, Path.Combine(output, "callsapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflicts =
+            [ "a nested change pass only (H-07)",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let v = a.AsSpan(); let z = NestedOnly(change a); return i32.From(ReadS(v)) + z; }"
+              "a nested change pass beside a read (H-06)",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let v = a.AsSpan(); let z = Nested(change a); return i32.From(ReadS(v)) + z; }"
+              "a call through a callable local (H-08)",
+              " export func Main(in storage: Allocator): i32 { var list = List[u8].Create(1) catch { _ => trap, }; list.AddReserved(42); let g: func(change l: List[u8]) = Grow; let v = list.AsSpan(); g(change list); return i32.From(ReadS(v)); }" ]
+
+        for index, (name, body) in conflicts |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes(prelude + body))
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | result -> failwithf "source-free %s lost its conflict: %A" name result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =

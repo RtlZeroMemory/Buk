@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// H-06's program with the view's last use before F(change a): the nested change
+// pass meets no live loan, and F's write through it is visible afterwards.
+module Main;
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Inner(change x: [u8; 4]): i32 { x[0] = 7; return 0; }
+func Outer(n: i32): i32 { return n; }
+func F(change p: [u8; 4]): i32 { let k = p[1]; return Outer(Inner(change p)) + i32.From(k) - 42; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let first = ReadS(v);
+    let z = F(change a);
+    return i32.From(first) + z + i32.From(a[0]) - 7;
+}

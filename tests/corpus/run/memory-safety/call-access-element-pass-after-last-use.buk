@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The element-pass program with the view's last use before F(change a): no live
+// loan meets the call, and Bump's write to a[0] is visible afterwards.
+module Main;
+
+struct P { X: u8; }
+
+func Bump(change p: P) { p.X = 7; }
+func F(change arr: [P; 2]): i32 { let k = arr[1].X; Bump(change arr[0]); return i32.From(k) - 42; }
+func ReadP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 42 }; 2];
+    let v = a.AsSpan();
+    let first = ReadP(v);
+    let z = F(change a);
+    let after = a[0].X;
+    return i32.From(first) + z + i32.From(after) - 7;
+}

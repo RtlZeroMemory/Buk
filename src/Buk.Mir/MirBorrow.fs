@@ -875,6 +875,19 @@ module internal MirBorrow =
 
         state.NextLoan, state.Problem
 
+    // The access summary a call applies (borrow-solver.md, contract states). A
+    // body-bearing callee's summary is Verified (inferred from its body) or Explicit
+    // (a stated ceiling its body refines), so an empty one proves no access, whether
+    // the callee is local or imported. A boundary without a body (an interface slot, a
+    // callable type, a foreign, runtime-link or concurrency-primitive function) has
+    // only a stated summary; without one it is Unavailable and the call applies its
+    // parameter modes (None).
+    let private appliedAccessSummary bodyBearing (summary: AccessSummary) =
+        if bodyBearing || not (AccessSummary.accesses summary).IsEmpty then
+            Some summary
+        else
+            None
+
     // Boundary-call lookup preserves local-before-import precedence and exact associated
     // relation fallback. These facts contain data only, not binder/verifier callbacks.
     let private effectiveInterfaceRelations (context: BorrowBoundaryFacts) subject interfaceId interfaceArguments slot =
@@ -908,14 +921,7 @@ module internal MirBorrow =
 
             relations
             |> Option.map (fun relations ->
-                method'.HasReceiver,
-                method'.ResultType,
-                relations,
-                (method'.AccessSummary
-                 |> AccessSummary.accesses
-                 |> function
-                     | [] -> None
-                     | _ -> Some method'.AccessSummary))
+                method'.HasReceiver, method'.ResultType, relations, appliedAccessSummary false method'.AccessSummary)
         | _ -> None
 
     let private callable (context: BorrowCallFacts) target arguments =
@@ -925,11 +931,9 @@ module internal MirBorrow =
                 callee.HasReceiver,
                 callee.ResultType,
                 callee.Relations,
-                (callee.AccessSummary
-                 |> AccessSummary.accesses
-                 |> function
-                     | [] -> None
-                     | _ -> Some callee.AccessSummary),
+                appliedAccessSummary
+                    (callee.ConcurrencyPrimitive.IsNone && callee.RuntimeLinkRole.IsNone)
+                    callee.AccessSummary,
                 arguments
             )
         | None ->
@@ -938,18 +942,11 @@ module internal MirBorrow =
                 callee.HasReceiver,
                 callee.ResultType,
                 callee.Relations,
-                (if
-                     callee.Ffi.IsNone
+                appliedAccessSummary
+                    (callee.Ffi.IsNone
                      && callee.ConcurrencyPrimitive.IsNone
-                     && callee.RuntimeLinkRole.IsNone
-                 then
-                     Some callee.AccessSummary
-                 else
-                     callee.AccessSummary
-                     |> AccessSummary.accesses
-                     |> function
-                         | [] -> None
-                         | _ -> Some callee.AccessSummary),
+                     && callee.RuntimeLinkRole.IsNone)
+                    callee.AccessSummary,
                 arguments)
 
     let private callableValue (context: BorrowCallFacts) (value: MirValue) arguments =
@@ -967,11 +964,7 @@ module internal MirBorrow =
                     false,
                     contract.ResultType,
                     relations,
-                    (accessSummary
-                     |> AccessSummary.accesses
-                     |> function
-                         | [] -> None
-                         | _ -> Some accessSummary),
+                    appliedAccessSummary false accessSummary,
                     value :: arguments
                 )
             | _ -> None)
@@ -3350,26 +3343,10 @@ module internal MirBorrow =
                     then
                         state.SameAuthorityLoans.Add(left, right)
 
+    // Every value of a root, the root first, through the canonical child view, so no
+    // nested form (a callable call's arguments, an await) is skipped (BA3, H-08).
     let rec values (value: MirValue) : MirValue list =
-        value
-        :: (match value.Kind with
-            | MirCall(_, arguments)
-            | MirInterfaceCall(_, _, _, arguments, _)
-            | MirSumCase(_, _, arguments) -> arguments |> List.collect values
-            | MirClosedThunk(_, captures, _, _, _) -> captures |> List.collect (snd >> values)
-            | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirUnary(_, nested)
-            | MirField(nested, _)
-            | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _, _) -> values nested
-            | MirBinary(left, _, right) -> values left @ values right
-            | MirProduct(_, fields) -> fields |> List.collect (snd >> values)
-            | MirFixedArrayValue items -> items |> List.collect values
-            | MirFixedArrayRepeat(item, _) -> values item
-            | _ -> [])
+        value :: (MirValue.children value |> List.collect values)
 
     let rec private valuePlaces (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
         let place = place typeDefinitions
@@ -4975,6 +4952,17 @@ module internal MirBorrow =
                               Fact = fact })
                 | _ -> ())
 
+        // One call's accesses: its argument accesses (the applied summary, or the
+        // parameter modes) and its boundary events and crossing demands. `arguments`
+        // are the call's own; a callable call passes its callable value first.
+        let addCallAccesses pointId call arguments =
+            addArgumentAccesses pointId call arguments
+
+            call
+            |> Option.iter (fun call ->
+                addBoundaryEventAccesses pointId call
+                addBoundaryCrossingDemands pointId call)
+
         let addThreadCaptureDemands pointId factForMode (captures: (FieldId * MirValue) list) =
             captures
             |> List.iter (fun (_, (capture: MirValue)) ->
@@ -4992,6 +4980,15 @@ module internal MirBorrow =
 
         // Metadata extraction does not read a container's borrowed elements. Reads
         // needed to obtain a descriptor (calls or view dereferences) still count.
+        // A call's summary access reaches a passed place through the argument's own
+        // place (argumentAccessPlace), so evaluating that argument reads nothing more;
+        // without a summary, or for any other argument, the argument is read (BR-54).
+        let summaryCovers (_, _, _, summary: AccessSummary option, _) (argument: MirValue) =
+            summary.IsSome
+            && (match argument.Kind with
+                | MirPass(_, _, _, _, passed) -> (place [] passed).IsSome
+                | _ -> false)
+
         let rec readValuePlaces (value: MirValue) =
             match value.Kind with
             | MirTransfer(true, _, operand) when
@@ -5005,9 +5002,13 @@ module internal MirBorrow =
             | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount | MirFixedArrayCount | MirListCount | MirListCapacity | MirListIsEmpty),
                        operand) -> descriptorReads operand
             | _ ->
-                match place [] value with
-                | Some source -> [ source ]
-                | None -> MirValue.children value |> List.collect readValuePlaces
+                match place [] value, directCall value with
+                | Some source, _ -> [ source ]
+                | None, Some((_, _, _, _, arguments) as call) ->
+                    arguments
+                    |> List.filter (summaryCovers call >> not)
+                    |> List.collect readValuePlaces
+                | None, None -> MirValue.children value |> List.collect readValuePlaces
 
         and descriptorReads (value: MirValue) =
             match value.Kind with
@@ -5072,8 +5073,21 @@ module internal MirBorrow =
                               Place = place
                               Requirement = ContextRequirement NoSendRequired }))
 
+            let terminator =
+                if instruction.IsNone then
+                    blocks
+                    |> Map.values
+                    |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
+                    |> Option.bind _.Terminator
+                else
+                    None
+
+            let terminatorCall = terminatorCall terminator
+
+            // A terminator call's roots are its arguments.
             let readPlaces =
                 roots
+                |> List.filter (fun root -> terminatorCall |> Option.forall (fun call -> not (summaryCovers call root)))
                 |> List.collect (fun value ->
                     match value.Kind with
                     | MirBinary(operand,
@@ -5092,10 +5106,7 @@ module internal MirBorrow =
                             [ { source with
                                   Projections = source.Projections @ [ AffineIndexProjection index ] } ]
                         | _ -> []
-                    | _ ->
-                        match directCall value with
-                        | Some(_, _, _, Some _, _) -> []
-                        | _ -> readValuePlaces value)
+                    | _ -> readValuePlaces value)
 
             for place in readPlaces do
                 accesses.Add
@@ -5164,14 +5175,9 @@ module internal MirBorrow =
                 | MirBinary(_, MirRetainedCallbackStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
                     addThreadCaptureDemands pointId (fun _ -> Some SendRequired) captures
                 | MirCall(_, arguments)
-                | MirInterfaceCall(_, _, _, arguments, _) ->
-                    let call = directCall value
-                    addArgumentAccesses pointId call arguments
-
-                    call
-                    |> Option.iter (fun call ->
-                        addBoundaryEventAccesses pointId call
-                        addBoundaryCrossingDemands pointId call)
+                | MirInterfaceCall(_, _, _, arguments, _) -> addCallAccesses pointId (directCall value) arguments
+                | MirCallableCall(callable, arguments) ->
+                    addCallAccesses pointId (directCall value) (callable :: arguments)
                 | _ ->
                     // Creating an exclusive view writes its source where it is
                     // evaluated, whether or not a carrier stores it: a view built
@@ -5186,53 +5192,32 @@ module internal MirBorrow =
                                   Kind = WriteAccess })
                     | _ -> ()
 
-            if instruction.IsNone then
-                blocks
-                |> Map.values
-                |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
-                |> Option.iter (fun block ->
-                    let call = terminatorCall block.Terminator
+            let receiverWrite receiver =
+                place [] receiver
+                |> Option.iter (fun source ->
+                    accesses.Add
+                        { Point = pointId
+                          Place = source
+                          Kind = WriteAccess })
 
-                    call
-                    |> Option.iter (fun call ->
-                        addBoundaryEventAccesses pointId call
-                        addBoundaryCrossingDemands pointId call)
-
-                    match block.Terminator with
-                    | Some(MirInvoke(_, arguments, _, _))
-                    | Some(MirInvokeNoPanic(_, arguments, _))
-                    | Some(MirInvokePanic(_, arguments, _, _))
-                    | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
-                    | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
-                    | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _)) ->
-                        addArgumentAccesses pointId call arguments
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) ->
-                        addArgumentAccesses pointId call arguments
-                    | Some(MirSmallListAdd(receiver, _, _, _))
-                    | Some(MirCheckedBinary(receiver, MirListAddReserved, _, _, _, _)) ->
-                        place [] receiver
-                        |> Option.iter (fun source ->
-                            accesses.Add
-                                { Point = pointId
-                                  Place = source
-                                  Kind = WriteAccess })
-                    | Some(MirListReserve(receiver, _, _, _))
-                    | Some(MirSystemListReserve(receiver, _, _, _)) ->
-                        place [] receiver
-                        |> Option.iter (fun source ->
-                            accesses.Add
-                                { Point = pointId
-                                  Place = source
-                                  Kind = WriteAccess })
-                    | Some(MirSmallListSet(receiver, _, _, _, _)) ->
-                        place [] receiver
-                        |> Option.iter (fun source ->
-                            accesses.Add
-                                { Point = pointId
-                                  Place = source
-                                  Kind = WriteAccess })
-                    | _ -> ())
+            match terminator with
+            | Some(MirInvoke(_, arguments, _, _))
+            | Some(MirInvokeNoPanic(_, arguments, _))
+            | Some(MirInvokePanic(_, arguments, _, _))
+            | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) ->
+                addCallAccesses pointId terminatorCall arguments
+            | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
+                addCallAccesses pointId terminatorCall (callable :: arguments)
+            | Some(MirSmallListAdd(receiver, _, _, _))
+            | Some(MirCheckedBinary(receiver, MirListAddReserved, _, _, _, _))
+            | Some(MirListReserve(receiver, _, _, _))
+            | Some(MirSystemListReserve(receiver, _, _, _))
+            | Some(MirSmallListSet(receiver, _, _, _, _)) -> receiverWrite receiver
+            | _ -> ()
 
             match instruction with
             | Some(MirStorageDead local) ->

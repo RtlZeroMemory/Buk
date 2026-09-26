@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:27
+// H-06 from a loop: F(change a) inside the loop changes a through a nested pass
+// while the view v, read after the loop, is live.
+module Main;
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Inner(change x: [u8; 4]): i32 { x[0] = 7; return 0; }
+func Outer(n: i32): i32 { return n; }
+func F(change p: [u8; 4]): i32 { let k = p[1]; return Outer(Inner(change p)) + i32.From(k) - 42; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    var i: usize = 0;
+    var z: i32 = 0;
+    while i < 1 { z = z + F(change a); i = i + 1; }
+    return i32.From(ReadS(v)) + z;
+}

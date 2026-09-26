@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:13
+// H-06: `Bump(change arr[0])` inside F changes an element of arr. F's access
+// summary must name arr (the element pass is not dropped), so the caller's live
+// view of a conflicts with F(change a).
+module Main;
+
+struct P { X: u8; }
+
+func Bump(change p: P) { p.X = 7; }
+func F(change arr: [P; 2]): i32 { let k = arr[1].X; Bump(change arr[0]); return i32.From(k) - 42; }
+func ReadP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 42 }; 2];
+    let v = a.AsSpan();
+    let z = F(change a);
+    return i32.From(ReadP(v)) + z;
+}

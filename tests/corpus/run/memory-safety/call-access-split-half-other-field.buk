@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// H-25 with a split half: Bump changes only b.Count, so the live half of b.Bytes
+// stays admitted across b.Bump().
+module Main;
+
+struct B { Bytes: [u8; 4]; Count: u8; func Bump(change self) { self.Count = self.Count + 1; } }
+
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    var whole = b.Bytes.AsMutableSpan();
+    let (h, t) = whole.SplitAtMut(2);
+    b.Bump();
+    let first = ReadX(h);
+    let count = b.Count;
+    return i32.From(first) + i32.From(count) - 1;
+}

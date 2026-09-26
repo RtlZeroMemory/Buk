@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:13
+// H-06 inside a generic function: F[T] changes p through Inner, nested inside
+// Outer's argument, so the caller's live view of a conflicts with F(change a).
+module Main;
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Inner(change x: [u8; 4]): i32 { x[0] = 7; return 0; }
+func Outer(n: i32): i32 { return n; }
+func F[T](change p: [u8; 4], y: T): i32 requires T: Copy { let k = p[1]; return Outer(Inner(change p)) + i32.From(k) - 42; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let seven: u8 = 7;
+    let z = F(change a, seven);
+    return i32.From(ReadS(v)) + z;
+}

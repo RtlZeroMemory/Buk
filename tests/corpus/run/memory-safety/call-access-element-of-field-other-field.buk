@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The element pass `change h.A[1]` inside F: a live view of another value
+// survives F(change h), and F's write to h.A[1] is visible afterwards.
+module Main;
+
+struct P { X: u8; }
+struct H { A: [P; 4]; N: u8; }
+
+func Bump(change p: P) { p.X = 7; }
+func F(change h: H): i32 { Bump(change h.A[1]); return 0; }
+func ReadP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+
+export func Main(): i32
+{
+    var h = H { A: [P { X: 41 }; 4], N: 0 };
+    let other: [P; 2] = [P { X: 35 }; 2];
+    let v = other.AsSpan();
+    let z = F(change h);
+    let changed = h.A[1].X;
+    return i32.From(ReadP(v)) + z + i32.From(changed);
+}

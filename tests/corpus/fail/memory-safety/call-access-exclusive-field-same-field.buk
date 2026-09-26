@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// H-25's negative boundary: Poke's access summary changes self.Bytes, which the
+// live exclusive view v borrows, so b.Poke() conflicts with it.
+module Main;
+
+struct B { Bytes: [u8; 4]; Count: u8; func Poke(change self) { self.Bytes[1] = 7; } }
+
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    let v = b.Bytes.AsMutableSpan();
+    b.Poke();
+    return i32.From(ReadX(v));
+}

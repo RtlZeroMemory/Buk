@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The callable-parameter helper with its view's last use before f(change l):
+// the call through the parameter meets no live loan.
+module Main;
+import Std.Kernel.{Rejected};
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }
+func Helper(f: func(change l: List[u8]), change l: List[u8]): u8 { let v = l.AsSpan(); let first = ReadS(v); f(change l); return first; }
+
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let first = Helper(Grow, change list);
+    return i32.From(first) + i32.Truncate(list.Count()) - 2;
+}

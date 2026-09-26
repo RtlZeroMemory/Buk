@@ -885,10 +885,13 @@ module internal FunctionSummaries =
                         (Map.tryFind field fieldNames)
                 // An element access is summarized as its whole array: summary paths
                 // name fields only, and dropping the access would let a caller keep a
-                // loan across a write the callee performs.
+                // loan across a write the callee performs. A view read names the place
+                // of the view it reads through.
                 | BoundBinary(parent, BoundFixedArrayIndex, _)
+                | BoundUnary(BoundViewRead, parent)
                 | BoundPass(_, _, _, _, parent)
                 | BoundTransfer(_, _, parent) -> place parent
+                // Not rooted at a parameter: the callers of `place` walk the operands.
                 | _ -> None
 
             let accesses = ResizeArray<BoundaryAccess>()
@@ -992,14 +995,16 @@ module internal FunctionSummaries =
 
                 match value.Kind with
                 | BoundLocal _
-                | BoundField _ -> add AccessLook value
-                | BoundTransfer(true, _, nested) -> add AccessTake nested
+                | BoundField _ -> passed AccessLook value
+                | BoundTransfer(true, _, nested) -> passed AccessTake nested
                 | BoundTransfer(false, _, nested) -> expression nested
                 | BoundPass(_, mode, _, _, nested) ->
-                    match mode with
-                    | Look -> add AccessLook nested
-                    | Change -> add AccessChange nested
-                    | Take -> add AccessTake nested
+                    passed
+                        (match mode with
+                         | Look -> AccessLook
+                         | Change -> AccessChange
+                         | Take -> AccessTake)
+                        nested
                 | BoundCall(_, _, _, values)
                 | BoundInterfaceCall(_, _, _, _, _, values, _)
                 | BoundAtomicOperation(_, _, values)
@@ -1035,14 +1040,22 @@ module internal FunctionSummaries =
                 // Any other form: its operands, so no nested access is dropped.
                 | _ -> BoundFlow.expressionChildren value |> List.iter expression
 
-            // The evaluated parts of an assignment target: its indices and a computed
-            // root. A nested `change` in an index is a change the callee performs.
-            let rec targetOperands (target: BoundExpression) =
+            // A place used with `kind` (read, passed or transferred): the access to its
+            // parameter place, and every access its evaluation performs. An operand that
+            // is not a parameter place (a call result, an element view) is walked, so a
+            // pass nested inside it is summarized (H-06).
+            and passed kind (operand: BoundExpression) =
+                add kind operand
+                placeOperands operand
+
+            // The evaluated parts of a place: its indices and a computed root. A nested
+            // `change` in an index is a change the callee performs.
+            and placeOperands (target: BoundExpression) =
                 match target.Kind with
                 | BoundLocal _ -> ()
-                | BoundField(parent, _) -> targetOperands parent
+                | BoundField(parent, _) -> placeOperands parent
                 | BoundBinary(parent, BoundFixedArrayIndex, index) ->
-                    targetOperands parent
+                    placeOperands parent
                     expression index
                 | _ -> expression target
 
@@ -1062,7 +1075,7 @@ module internal FunctionSummaries =
                     expression value
                 | BoundFieldAssignment(target, value, _) ->
                     add AccessChange target
-                    targetOperands target
+                    placeOperands target
                     expression value
                 | BoundIf(condition, yes, no, _) ->
                     expression condition
@@ -1085,7 +1098,8 @@ module internal FunctionSummaries =
                                     | Change -> AccessChange
                                     | Take -> AccessTake
                                   Target = normalize target }))
-                | _ -> ()
+                | BoundBreak _
+                | BoundContinue _ -> ()
 
             function'.Body.Statements |> List.iter statement
             let inferred = accesses |> Seq.toList |> AccessSummary.create
