@@ -3484,7 +3484,8 @@ module internal MirBorrow =
                             let results =
                                 RelationDescriptor.relations relations
                                 |> List.collect (function
-                                    | ExclusiveBorrow({ Root = ResultRoot }, source) -> [ source, true ]
+                                    | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
+                                        sources |> List.map (fun source -> source, true)
                                     | SharedBorrow({ Root = ResultRoot }, sources)
                                     | BackedBy({ Root = ResultRoot }, sources) ->
                                         sources |> List.map (fun source -> source, false)
