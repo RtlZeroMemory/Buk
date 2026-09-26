@@ -211,7 +211,9 @@ Landed on 2026-09-26 (tier C, three reviewers).
   Change parameter moved out and not restored before an exit is SEM207 at that
   exit, in the binder, for concrete types as well (formerly an infrastructure
   HIR027 or MIR032): a return, a failure edge, the closing brace of a function
-  or closure body, and the Panic edge of an operation that may panic.
+  or block-bodied closure, and the Panic edge of an operation that may panic.
+  The end of an expression-bodied closure is not yet checked (W4 split, GC8;
+  [CLOSURE-EXPR-CHANGE-EXIT-001](CLOSURE-EXPR-CHANGE-EXIT-001.md)).
 - **The predicate.** `BuiltinPredicateIdentity.Copy` (`Builtins.fs`) reserves
   interface ID 1 beside the Allocator protocol's 0 in one table
   (`BuiltinBoundIdentity`), with the key `buk.builtin/predicate/Copy`.
@@ -270,6 +272,6 @@ Tests: 38 corpus cases (`tests/corpus/{run,fail}/generics/copy-bound-*`),
 bool, i32 and a move-only type; forged bundles: removed bounds, a concrete
 non-Copy application argument, rows on concrete types or with arguments, an
 interface or type row, conformance and declaration claims, and a stripped
-conformance body), and the migrated suites. Decisions: GC5, GC6, GC7. Deferred: well-formedness of written type
+conformance body), and the migrated suites. Decisions: GC5, GC6, GC7, GC8 (the W4 split). Deferred: the end of an expression-bodied closure, two member-bound test cells and a one-owner cleanup (CLOSURE-EXPR-CHANGE-EXIT-001); well-formedness of written type
 applications (GC5 records why it is not checked), and a supertrait-style Copy
 requirement on interfaces (GC6, relaxable).
