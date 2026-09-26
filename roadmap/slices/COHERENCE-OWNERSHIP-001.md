@@ -39,13 +39,20 @@ rule) before either check exists.
 ## Scope
 
 1. Decide whether a local type in an interface argument confers ownership
-   (record the choice in the decision log; the orchestrator rules on it when
-   the slice is scheduled). Recommendation (MEMBER-RESOLUTION-002): yes, a
+   (record the choice in the decision log; the wave-3 orchestrator rules on it
+   when the slice is scheduled, under the owner's delegation of 25 September
+   2026 (WAVE3-DELEGATION-001), and a choice fixing irreversible public
+   semantics still waits for the owner's ratification). Recommendation (MEMBER-RESOLUTION-002): yes, a
    package owns a conformance when it defines the interface, the outermost
    nominal head, or a nominal type that appears in an interface argument
    (the Rust orphan rule's local-type clause), so the synthesized
    `conform i32 to From[Color]` of `enum Color: i32` stays legal without an
-   exception, and no two packages can still publish overlapping conformances.
+   exception. Within today's admitted subset (no user generic interfaces,
+   SEM108) no two packages can then publish overlapping conformances; once
+   GENERIC-IFACE-001 admits generic interface arguments, the rule also needs
+   an ordering clause (Rust's "first local type, with no uncovered parameter
+   before it"), since `conform i32 to I[X, U]` and `conform i32 to I[U, Y]`
+   in two packages would overlap.
 2. Enforce the rule in the binder with a located diagnostic, and migrate
    `lib/`, `dogfood/` and `tests/` (SB7).
 3. Verify it on signing and loading, with a hostile test.
