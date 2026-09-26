@@ -1087,3 +1087,33 @@ type CapsuleDispatchTests() =
         with
         | Error problem -> Assert.Contains("BKI243", sprintf "%A" problem)
         | Ok _ -> failwith "a republished foreign generic with a native symbol was signed"
+
+    // GENERIC-CALLABLE-RESULT-001 (H-10) from a library: the application of an imported
+    // template whose result is its type parameter keeps the borrow its callable's result
+    // carries, on the source path and against the published bundle alone.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a library generic callable result keeps its borrow on both paths``() =
+        let library =
+            CapsuleChains.library
+                "gcr-lib"
+                []
+                "module Lib; export func Apply[T](f: func(s: T): T, s: T): T { return f(s); }"
+
+        let consumer (between: string) =
+            "module Main; import Lib.{Apply}; func Id(s: Span[u8]): Span[u8] { return s; } export func Main(): i32 { var a: [u8; 4] = [42; 4]; let v = Apply(Id, a.AsSpan()); "
+            + between
+            + "return i32.Truncate(v.Count()) + 38; }"
+
+        let _, output =
+            CapsuleChains.assertBothPaths [ library ] (consumer "") [ "gcr-lib" ] [ "gcr-lib", true ]
+
+        let conflicting = consumer "a[0] = 7; "
+
+        let refused (built: Result<_, _>) =
+            match built with
+            | Ok _ -> failwith "a write to a source the generic callable result borrows was admitted"
+            | Error failure -> Assert.Contains("SEM202", sprintf "%A" failure)
+
+        let _, _, built = CapsuleChains.build [ library ] conflicting [ "gcr-lib" ] []
+        refused built
+        refused (CapsuleChains.sourceFree output [ "gcr-lib", true ] conflicting)

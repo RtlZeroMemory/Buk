@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// H-21: the Copy-bounded read through a `for` loop's View, bound to a typed `let`.
+module Main;
+func Sum[T](s: Span[T], zero: T): T requires T: Copy
+{
+    var last = zero;
+    for x in s { let y: T = x; last = y; }
+    return last;
+}
+export func Main(): i32 { let a: [u8; 4] = [42; 4]; let z: u8 = 0; return i32.From(Sum(a.AsSpan(), z)); }

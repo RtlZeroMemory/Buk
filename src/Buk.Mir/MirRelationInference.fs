@@ -1044,7 +1044,10 @@ module internal MirRelationInference =
                  |> List.exists (function
                      | MirSnapshotLocal(local, value)
                      | MirStoreLocal(local, value) ->
+                         // As in HIR: only a relation-carrying value stored again can
+                         // replace a returned borrow's source; a scalar counter cannot.
                          (mutableLocals.Contains local
+                          && mayCarryRelation Set.empty value.Type
                           && Map.tryFind local storeCounts |> Option.defaultValue 0 > 1)
                          || changesValue value
                      // A store of a value that cannot carry a borrow (a scalar
@@ -1404,6 +1407,22 @@ module internal MirRelationInference =
                             Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments, false)
                         | _ -> None
 
+                    // A call through a callable value reads its contract at the use (EL1);
+                    // the callable is the receiver argument that backs its environment.
+                    let callableCall (callable: MirValue) arguments =
+                        Map.tryFind callable.Type typeDefinitions
+                        |> Option.bind (fun (definition: MirTypeDefinition) ->
+                            match definition.Kind with
+                            | MirCallable contract ->
+                                Some(
+                                    true,
+                                    contract.ResultType,
+                                    callableRelations contract,
+                                    callable :: arguments,
+                                    false
+                                )
+                            | _ -> None)
+
                     let terminatorCall =
                         function
                         | Some(MirInvoke(target, arguments, _, _))
@@ -1415,23 +1434,12 @@ module internal MirRelationInference =
                         | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _, _))
                         | Some(MirInterfaceInvokeFailurePanic(_, interfaceId, target, arguments, _, _, _, _)) ->
                             interfaceCall interfaceId target arguments
+                        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableCall callable arguments
                         | _ -> None
 
                     let resolveCall (value: MirValue) =
                         match value.Kind with
-                        | MirCallableCall(callable, arguments) ->
-                            Map.tryFind callable.Type typeDefinitions
-                            |> Option.bind (fun (definition: MirTypeDefinition) ->
-                                match definition.Kind with
-                                | MirCallable contract ->
-                                    Some(
-                                        true,
-                                        contract.ResultType,
-                                        callableRelations contract,
-                                        callable :: arguments,
-                                        false
-                                    )
-                                | _ -> None)
+                        | MirCallableCall(callable, arguments) -> callableCall callable arguments
                         | MirCall(target, arguments) -> call target arguments
                         | MirInterfaceCall(_, interfaceId, target, arguments, _) ->
                             interfaceCall interfaceId target arguments

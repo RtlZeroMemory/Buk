@@ -3905,15 +3905,25 @@ module internal MirLowering =
                           Seq.zip (template.Parameters |> List.map _.TypeId) application.Arguments
                           |> Map.ofSeq
 
+                      let modes = body.Parameters |> List.map _.Mode
+
+                      let types =
+                          body.Parameters
+                          |> List.map (fun parameter ->
+                              Map.tryFind parameter.Type substitution |> Option.defaultValue parameter.Type)
+
+                      // A generic call site whose application has no contract yet (it is
+                      // read at its substitution) lends its Look arguments, so the place a
+                      // materialized contract borrows is the caller's, never a copy.
                       yield
                           application.FunctionId,
-                          signaturePassing
-                              body.HasReceiver
-                              (body.Parameters |> List.map _.Mode)
-                              (body.Parameters
-                               |> List.map (fun parameter ->
-                                   Map.tryFind parameter.Type substitution |> Option.defaultValue parameter.Type))
-                              body.Relations
+                          if
+                              not application.Concrete
+                              && (RelationDescriptor.relations application.Relations).IsEmpty
+                          then
+                              MirParameterPassing.undetermined lendCapable modes types
+                          else
+                              signaturePassing body.HasReceiver modes types application.Relations
                   | None -> ()
               for imported in hir.ImportedFunctions do
                   yield
@@ -4456,7 +4466,8 @@ module internal MirLowering =
                         @ (Map.tryFind application.TemplateFunctionId templateSnapshots
                            |> Option.defaultValue []
                            |> List.map (fun local -> local, allocateLocal ()))
-                      Concrete = application.Concrete })
+                      Concrete = application.Concrete
+                      Relations = application.Relations })
               ImportedFunctionTemplateIds =
                 Set.union
                     (HirPrimitiveAuthority.importedFunctionTemplates hir.PrimitiveAuthority

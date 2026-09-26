@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM025 @ 11:27
+// expect-error: SEM207 @ 12:12
+// Without `requires T: Copy` the loop element stays a View[T] (GC4): the assignment and
+// the return of the Look parameter are user diagnostics, never an internal HIR054.
+module Main;
+func Last[T](values: Span[T], floor: T): T
+{
+    var best = floor;
+    for value in values { best = value; }
+    return best;
+}
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(4) catch { _ => panic, };
+    values.AddReserved(42);
+    return Last(values.AsSpan(), 0);
+}

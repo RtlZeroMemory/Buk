@@ -750,7 +750,8 @@ module ImportedGenericHir =
                                     |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
                                     |> Option.map (fun index -> arguments[index])))
                           LocalIds = []
-                          Concrete = concrete }
+                          Concrete = concrete
+                          Relations = RelationDescriptor.unspecified }
 
                 byId.Add(functionId, application)
                 byKey.Add(key, application)
@@ -944,7 +945,8 @@ module ImportedGenericHir =
                                                 |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
                                                 |> Option.map (fun index -> arguments[index]))
                                           LocalIds = []
-                                          Concrete = concrete }
+                                          Concrete = concrete
+                                          Relations = RelationDescriptor.unspecified }
 
                                     byId.Add(functionId, application)
                                     byKey.Add(key, application)

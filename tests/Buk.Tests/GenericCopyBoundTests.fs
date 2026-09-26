@@ -551,3 +551,98 @@ type GenericCopyBoundTests() =
         | Ok _ -> failwith "a conformance body that copies an unbound parameter was instantiated"
         | Error problem ->
             Assert.Contains("HIR027 a non-retiring transfer copies a place of a type parameter", sprintf "%A" problem)
+
+    // COPY-BOUND-VIEW-READ-001: under `requires T: Copy` a generic copies a T out of a
+    // view (a `for` element, a GetChecked View), on the source path and source-free.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a Copy bound reads through a view on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "gcb-view"
+                  [ "Std.Kernel" ]
+                  "module Views; export func Last[T](values: Span[T], floor: T): T requires T: Copy { var best = floor; for value in values { best = value; } return best; } export func First[T](s: Span[T], fallback: T): T requires T: Copy { return match s.GetChecked(0) { .None => fallback, .Some(v) => v, }; }" ]
+
+        CapsuleChains.assertBothPathsWith
+            libraries
+            "module Main; import Views.{Last, First}; export func Main(): i32 { let a: [i32; 2] = [40; 2]; let b: [i32; 2] = [2; 2]; return Last(a.AsSpan(), 0) + First(b.AsSpan(), 9); }"
+            [ "gcb-view"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "Buk.Std.Kernel", false; "gcb-view", true ]
+        |> ignore
+
+    // A capsule whose Copy row is removed, signature and capsule alike, still copies its T
+    // out of a View: the consumer's HIR verifier refuses the body (HIR054) instead of
+    // instantiating a copy that only the bound admitted.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a view read capsule whose Copy row was removed is refused by the consumer``() =
+        let package = StableKey.create "gcb-view-forge" |> Helpers.get
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module ViewForge; export func First[T](item: View[T]): T requires T: Copy { return item; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let preliminary =
+            Service.projectPackageInterface package CompilationHost.projectionCohort builtins bound [] None None
+            |> Helpers.get
+
+        let input =
+            { preliminary with
+                Targets =
+                    [ Projection.targetOverlay
+                          (Target.admittedHost () |> Helpers.get).Triple
+                          64
+                          (Projection.publicAbiTypeKeys
+                              preliminary.Declarations
+                              preliminary.TypeApplications
+                              preliminary.FixedArrays
+                           |> Set.toList
+                           |> List.map (fun key -> key, { Size = 4; Alignment = 4 })) ] }
+
+        let first =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "First")
+
+        let capsule =
+            input.Generics
+            |> List.find (fun capsule -> Some capsule.Hash = first.GenericCapsule)
+
+        let forged =
+            Projection.rehashGenericCapsule
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition -> { definition with Constraints = [] }) }
+
+        let unbounded =
+            { input with
+                Generics =
+                    input.Generics
+                    |> List.map (fun candidate -> if candidate.Hash = capsule.Hash then forged else candidate)
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | FunctionDeclaration contract when declaration.DeclarationKey = first.DeclarationKey ->
+                            { declaration with
+                                GenericCapsule = Some forged.Hash
+                                Shape = FunctionDeclaration { contract with Constraints = [] } }
+                        | _ -> declaration) }
+
+        let root = Helpers.testArtifactRoot "gcb-view-forge"
+        Directory.CreateDirectory root |> ignore
+
+        Projection.emit CompilationHost.localProjectionSigner (Path.Combine(root, "gcb-view-forge.bki")) unbounded
+        |> Helpers.get
+        |> ignore
+
+        match
+            CapsuleChains.sourceFree
+                root
+                [ "gcb-view-forge", true ]
+                "module Main; import ViewForge.{First}; func Read(item: View[i32]): i32 { return First(item); } export func Main(): i32 { return 42; }"
+        with
+        | Ok _ -> failwith "a capsule body that copies an unbound parameter out of a view was instantiated"
+        | Error problem -> Assert.Contains("HIR054 invalid Copy read through View", sprintf "%A" problem)

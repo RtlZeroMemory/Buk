@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// A @move_only element type does not satisfy the Copy bound of the view-reading generic:
+// rejected at the call.
+module Main;
+@move_only struct Token { V: i32; }
+func Last[T](values: Span[T], floor: T): T requires T: Copy
+{
+    var best = floor;
+    for value in values { best = value; }
+    return best;
+}
+export func Main(): i32
+{
+    let a: [Token; 2] = [Token { V: 1 }, Token { V: 42 }];
+    let t = Last(a.AsSpan(), Token { V: 0 });
+    return t.V;
+}

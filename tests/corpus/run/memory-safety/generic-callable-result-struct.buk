@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-10 with an aggregate type argument: Apply's application borrows the
+// struct argument, and the call site and the callee agree on how it is passed.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct W { S: Span[u8]; N: u8; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func IdW(w: W): W { return W { S: w.S, N: w.N }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [40; 4];
+    let w = W { S: a.AsSpan(), N: 2 };
+    let d = Apply(IdW, w);
+    return i32.From(ReadS(d.S)) + 2;
+}

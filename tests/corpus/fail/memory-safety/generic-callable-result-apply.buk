@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// H-10 (GENERIC-CALLABLE-RESULT-001's reproduction): the result of a callable whose
+// result type is a type parameter is a missing fact, not independence, so Apply's
+// result keeps the span of `a` borrowed and the write conflicts.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Apply(Id, a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// The generic chain's result borrows `a`; the write conflicts.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func ViewOf[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return f(a.AsSpan()); }
+func Outer[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return ViewOf(a, f); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Outer(a, Id);
+    a[0] = 1;
+    return i32.From(ReadS(v));
+}

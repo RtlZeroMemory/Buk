@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// Respelling of H-10 through a generic wrapper: Apply2's application forwards Apply's.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Apply2[T](f: func(s: T): T, s: T): T { return Apply(f, s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Apply2(Id, a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

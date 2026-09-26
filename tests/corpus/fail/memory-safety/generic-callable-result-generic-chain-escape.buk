@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:55
+// The generic chain's result borrows the local array, so returning it escapes.
+module Main;
+func Id(s: Span[u8]): Span[u8] { return s; }
+func ViewOf[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return f(a.AsSpan()); }
+func Outer[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return ViewOf(a, f); }
+func Make(): Span[u8] { let local: [u8; 4] = [42; 4]; return Outer(local, Id); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

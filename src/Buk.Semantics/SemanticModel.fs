@@ -973,6 +973,49 @@ module BorrowClassifier =
             classifier.Lends typeId
             |> Option.map (fun lends -> if lends then Some ExclusiveSource else None)
 
+    /// The EL1 sources among a boundary's inputs (the receiver first when there is
+    /// one): every input whose mode and type can back a result path. None while an
+    /// input's type is not known yet.
+    let parameterSources classifier hasReceiver (modes: PassingMode list) (types: TypeId list) =
+        List.zip modes types
+        |> List.indexed
+        |> List.fold
+            (fun sources (index, (mode, typeId)) ->
+                sources
+                |> Option.bind (fun sources ->
+                    authority classifier mode typeId
+                    |> Option.map (fun authority ->
+                        match authority with
+                        | Some authority ->
+                            let root =
+                                match hasReceiver, index with
+                                | true, 0 -> ReceiverRoot
+                                | true, index -> ParameterRoot(index - 1)
+                                | false, index -> ParameterRoot index
+
+                            sources
+                            @ [ { Place = { Root = root; Path = [] }
+                                  Authority = authority } ]
+                        | None -> sources)))
+            (Some [])
+
+    /// The relations a caller applies for a boundary's undescribed result paths: the
+    /// EL1 reading, and for a path without a reading every exclusive-capable source
+    /// exclusively (BodylessReading.conservative). Missing facts are never
+    /// independence; an undetermined reading adds nothing, and its consumer decides.
+    let conservativeReading
+        (classifier: BorrowClassifier)
+        (sources: BodylessSource list option)
+        (statedRelations: BoundaryRelation list)
+        resultType
+        =
+        match BodylessReading.read classifier.BorrowShape sources statedRelations resultType with
+        | ReadingAdds added -> added
+        | ReadingMissing(problems, added) ->
+            let sources = sources |> Option.defaultValue []
+            added @ (problems |> List.collect (BodylessReading.conservative sources))
+        | ReadingUndetermined -> []
+
 [<RequireQualifiedAccess>]
 module CallableContract =
     let hasResultFact (contract: CallableContract) =
@@ -1000,23 +1043,10 @@ module CallableContract =
                         Authority = ExclusiveSource } ]
             | Take -> Some []
 
-        List.zip contract.ParameterModes contract.ParameterTypes
-        |> List.indexed
-        |> List.fold
-            (fun sources (index, (mode, typeId)) ->
-                sources
-                |> Option.bind (fun sources ->
-                    BorrowClassifier.authority classifier mode typeId
-                    |> Option.map (fun authority ->
-                        match authority with
-                        | Some authority ->
-                            sources
-                            @ [ { Place =
-                                    { Root = ParameterRoot index
-                                      Path = [] }
-                                  Authority = authority } ]
-                        | None -> sources)))
+        Option.map2
+            (@)
             environment
+            (BorrowClassifier.parameterSources classifier false contract.ParameterModes contract.ParameterTypes)
 
     /// The EL1 reading of a callable contract's undescribed result paths.
     let reading (classifier: BorrowClassifier) (contract: CallableContract) =
@@ -1069,12 +1099,11 @@ module CallableContract =
     /// keep the callable's own coordinates.
     let callerRelations (classifier: BorrowClassifier) (contract: CallableContract) =
         let added =
-            match reading classifier contract with
-            | ReadingAdds added -> added
-            | ReadingMissing(problems, added) ->
-                let sources = sources classifier contract |> Option.defaultValue []
-                added @ (problems |> List.collect (BodylessReading.conservative sources))
-            | ReadingUndetermined -> []
+            BorrowClassifier.conservativeReading
+                classifier
+                (sources classifier contract)
+                (RelationDescriptor.relations contract.Relations)
+                contract.ResultType
 
         match added with
         | [] -> contract.Relations

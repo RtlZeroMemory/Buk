@@ -50,6 +50,24 @@ module internal HirFacts =
                     known)
             owners
 
+    // Every type parameter a generic declaration of the program introduces: function and
+    // type templates, conformances, and interfaces with their Self and method parameters.
+    // Parameter identities are per declaration, so one set serves the whole program.
+    let typeParameters (program: HirProgram) =
+        Set.ofList
+            [ for template in program.FunctionTemplates do
+                  yield! template.Parameters |> List.map _.TypeId
+              for template in program.TypeTemplates do
+                  yield! template.Parameters |> List.map _.TypeId
+              for conformance in program.Conformances do
+                  yield! conformance.Parameters |> List.map _.TypeId
+              for interface' in program.Interfaces do
+                  yield interface'.SelfTypeId
+                  yield! interface'.Parameters |> List.map _.TypeId
+
+                  for method' in interface'.Methods do
+                      yield! method'.Parameters |> List.map _.TypeId ]
+
     // The type parameters a `requires T: Copy` bound proves Copy (decision GC4), across the
     // program's function templates and conformances; parameter identities are per declaration.
     let copyBoundTypes (program: HirProgram) =

@@ -1559,7 +1559,10 @@ module internal MirMaterialization =
                       Arguments = arguments
                       GenerativeDomain = None
                       LocalIds = []
-                      Concrete = true }
+                      Concrete = true
+                      // Found only by materialization: its generic call site was lowered
+                      // from the template's contract, so it keeps that one.
+                      Relations = template.Function.Relations }
 
                 true
             else
@@ -1986,7 +1989,10 @@ module internal MirMaterialization =
                       Arguments = arguments
                       GenerativeDomain = None
                       LocalIds = []
-                      Concrete = true }
+                      Concrete = true
+                      // Found only by materialization: its generic call site was lowered
+                      // from the template's contract, so it keeps that one.
+                      Relations = template.Function.Relations }
 
                 functionId
 
@@ -3056,7 +3062,7 @@ module internal MirMaterialization =
                           Execution = template.Function.Execution
                           PublishedExecution = template.Function.PublishedExecution
                           Frame = None
-                          Relations = template.Function.Relations
+                          Relations = application.Relations
                           AccessSummary = template.Function.AccessSummary
                           Parameters =
                             template.Function.Parameters

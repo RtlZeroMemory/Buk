@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// Respelling of H-10 through a concrete wrapper: G's own summary must carry the borrow
+// Apply's application keeps, or G's callers read its result as independent.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func G(s: Span[u8]): Span[u8] { return Apply(Id, s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = G(a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

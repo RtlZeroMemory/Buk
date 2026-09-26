@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Copy-bounded identity of a view struct of spans, called through another generic:
+// the inner application, found only by materialization, keeps the contract its
+// generic call site was lowered with (MIR061 before; found by B4's preparation).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct VS { A: Span[u8]; B: Span[u8]; }
+func Dup[T](x: T): T requires T: Copy { return x; }
+func Dup2[T](x: T): T requires T: Copy { return Dup(x); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [40; 4];
+    let b: [u8; 4] = [2; 4];
+    let v = VS { A: a.AsSpan(), B: b.AsSpan() };
+    let d = Dup2(v);
+    return i32.From(ReadS(d.A)) + i32.From(ReadS(d.B));
+}

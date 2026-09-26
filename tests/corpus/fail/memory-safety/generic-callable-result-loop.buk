@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:9
+// expect-error: SEM202 @ 19:9
+// H-10 inside a loop: each iteration's Apply result keeps `a` borrowed.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var i: usize = 0;
+    var seen: u8 = 0;
+    while i < 1
+    {
+        let v = Apply(Id, a.AsSpan());
+        a[0] = 7;
+        seen = ReadS(v);
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

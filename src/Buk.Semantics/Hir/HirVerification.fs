@@ -80,6 +80,26 @@ module HirVerification =
         let fieldNames = preliminaryTypes.FieldNames
         let cases = preliminaryTypes.Cases
 
+        let typeParameters = HirFacts.typeParameters program
+
+        // A function application's substituted signature, for its relation contract.
+        let substitute =
+            HirTypes.substituteWithFacts (
+                activeAssociatedSubstitutions,
+                applications,
+                applicationsByKey,
+                associatedSlots,
+                callableTypesById,
+                callableTypesByShape,
+                constructors,
+                declaredTypeDefinitions,
+                fixedArrays,
+                fixedArraysByKey,
+                program,
+                tupleTypesById,
+                tupleTypesByShape
+            )
+
         let relationsFacts =
             HirRelations.normalizeProgram (
                 applications,
@@ -90,6 +110,8 @@ module HirVerification =
                 fixedArrays,
                 program,
                 relationTypes,
+                substitute,
+                typeParameters,
                 typeDefinitions,
                 viewTypes
             )
@@ -274,6 +296,7 @@ module HirVerification =
             { ActiveAssociatedSubstitutions = activeAssociatedSubstitutions
               AllocatorConstrainedTypes = allocatorConstrainedTypes
               CopyBoundTypes = normalizedTypes.CopyBoundTypes
+              TypeParameters = typeParameters
               ApplicationTemplates = applicationTemplates
               Applications = applications
               ApplicationsByKey = applicationsByKey

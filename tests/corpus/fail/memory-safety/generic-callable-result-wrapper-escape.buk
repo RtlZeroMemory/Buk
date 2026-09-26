@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 8:55
+// Respelling of H-20: Apply's result borrows the local array, so returning it escapes.
+module Main;
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Make(): Span[u8] { let local: [u8; 4] = [42; 4]; return Apply(Id, local.AsSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

@@ -1,7 +1,9 @@
 // What this file is:
 // The HirRelations normalization owner.
 // What it does:
-// Infers finite body boundary summaries and normalizes exact associated descriptors.
+// Infers finite body boundary summaries, gives every function application its one relation
+// contract (its template's, completed at its substitution), and normalizes exact associated
+// descriptors.
 // Why and how:
 // The current invocation owns convergence counters and diagnostics; pinned summaries remain assertions and nonconvergence remains a rejection.
 namespace Buk.Semantics
@@ -87,6 +89,8 @@ module internal HirRelations =
             fixedArrays: Map<TypeId, HirFixedArray>,
             program: HirProgram,
             relationTypes: Set<TypeId>,
+            substitute: Map<TypeId, TypeId> -> TypeId -> TypeId,
+            typeParameters: Set<TypeId>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>,
             viewTypes: Set<TypeId>
         ) : HirRelationNormalization =
@@ -117,12 +121,97 @@ module internal HirRelations =
             |> List.choose (fun function' -> function'.Ffi |> Option.map (fun _ -> function'.FunctionId))
             |> Set.ofList
 
-        let functionApplicationsById =
-            program.FunctionApplications
-            |> List.map (fun application -> application.FunctionId, application)
+        let templatesOf (current: HirProgram) =
+            current.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
             |> Map.ofList
 
+        let templateFunctionIds =
+            program.FunctionTemplates |> List.map _.Body.FunctionId |> Set.ofList
+
+        let borrowClassifier =
+            HirTypeDefinition.borrowClassifier builtins.StringView typeParameters typeDefinitions fixedArrays
+
+        // The one contract of a function application (GENERIC-CALLABLE-RESULT-001): the
+        // template's relations, completed by the EL1 reading of the substituted signature
+        // for every result path they leave undescribed (a template whose result depends on
+        // its type arguments describes none), a missing reading loaned conservatively. An
+        // application inside a template stays undetermined here and is read at its own
+        // substitution. Lowering, MIR materialization and the ABI read this one value.
+        let applicationRelations (template: HirFunctionTemplate) (application: HirFunctionApplication) =
+            let body = template.Body
+            let stated = RelationDescriptor.relations body.Relations
+
+            let invalid detail =
+                invalidInferredRelations <- true
+
+                invalidInferredRelationDetails.Add(
+                    $"function#{FunctionId.value application.FunctionId}: application {detail}"
+                )
+
+                body.Relations
+
+            if template.Parameters.Length <> application.Arguments.Length then
+                invalid "arguments do not match its template's parameters"
+            else
+                let substituted =
+                    substitute (
+                        List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
+                        |> Map.ofList
+                    )
+
+                let parameterTypes = body.Parameters |> List.map (_.Type >> substituted)
+
+                // A body may return a borrowed field of a source as well as the whole source;
+                // a view-struct field is its own precise source, so each borrowed field path
+                // of a source is named beside it.
+                let withFieldPaths (sources: BodylessSource list) =
+                    sources
+                    |> List.collect (fun source ->
+                        let index =
+                            match source.Place.Root with
+                            | ReceiverRoot -> Some 0
+                            | ParameterRoot index -> Some(index + if body.HasReceiver then 1 else 0)
+                            | _ -> None
+
+                        let fields =
+                            index
+                            |> Option.bind (fun index -> List.tryItem index parameterTypes)
+                            |> Option.bind (BodylessReading.borrowedPaths borrowClassifier.BorrowShape)
+                            |> Option.defaultValue []
+                            |> List.choose (fun (path, _) ->
+                                if path.IsEmpty then
+                                    None
+                                else
+                                    Some
+                                        { source with
+                                            Place = { source.Place with Path = path } })
+
+                        source :: fields)
+
+                let sources =
+                    BorrowClassifier.parameterSources
+                        borrowClassifier
+                        body.HasReceiver
+                        (body.Parameters |> List.map _.Mode)
+                        parameterTypes
+                    |> Option.map withFieldPaths
+
+                match
+                    BorrowClassifier.conservativeReading borrowClassifier sources stated (substituted body.ResultType)
+                with
+                | [] -> body.Relations
+                | added ->
+                    let bound =
+                        stated @ BodylessReading.bodyBound (sources |> Option.defaultValue []) added
+
+                    match RelationDescriptor.create bound with
+                    | Ok relations -> relations
+                    | Error _ -> invalid "reading is not canonical"
+
         let callableRelations (current: HirProgram) =
+            let templates = templatesOf current
+
             let declared =
                 (current.Bodies
                  |> List.map (fun body -> body.FunctionId, (body.HasReceiver, body.Relations)))
@@ -134,9 +223,16 @@ module internal HirRelations =
             current.FunctionApplications
             |> List.fold
                 (fun relations application ->
-                    Map.tryFind application.TemplateFunctionId declared
-                    |> Option.map (fun relation -> Map.add application.FunctionId relation relations)
-                    |> Option.defaultValue relations)
+                    match Map.tryFind application.TemplateFunctionId templates with
+                    | Some template ->
+                        Map.add
+                            application.FunctionId
+                            (template.Body.HasReceiver, applicationRelations template application)
+                            relations
+                    | None ->
+                        Map.tryFind application.TemplateFunctionId declared
+                        |> Option.map (fun relation -> Map.add application.FunctionId relation relations)
+                        |> Option.defaultValue relations)
                 declared
 
         let implementationMethods = callableRelations program
@@ -179,9 +275,6 @@ module internal HirRelations =
 
         let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
         let mayCarryRelation = HirTypes.mayCarryRelationWithFacts (relationTypes)
-
-        let borrowClassifier =
-            HirTypeDefinition.borrowClassifier builtins.StringView typeDefinitions fixedArrays
 
         // The relations a caller applies to a callable call; None when the contract
         // states none and its result cannot carry a borrow.
@@ -1235,6 +1328,14 @@ module internal HirRelations =
                     body
                 elif resolved |> List.forall Option.isNone then
                     body
+                // A template return that depends on its type arguments leaves the template
+                // without a contract; each application is read at its substitution
+                // (applicationRelations). A partial template summary would drop that return.
+                elif
+                    templateFunctionIds.Contains body.FunctionId
+                    && (resolved |> List.exists Option.isNone)
+                then
+                    body
                 elif final && not pinned && (resolved |> List.exists Option.isNone) then
                     invalidInferredRelations <- true
 
@@ -1828,10 +1929,27 @@ module internal HirRelations =
                         { conformance with
                             AssociatedRelations = normalizeAssociatedRelations conformance }) }
 
+        // Every application carries its one contract to lowering and MIR.
+        let applicationTemplates = templatesOf program
+
+        program <-
+            { program with
+                FunctionApplications =
+                    program.FunctionApplications
+                    |> List.map (fun application ->
+                        match Map.tryFind application.TemplateFunctionId applicationTemplates with
+                        | Some template ->
+                            { application with
+                                Relations = applicationRelations template application }
+                        | None -> application) }
+
         { InvalidInferredRelations = invalidInferredRelations
           InvalidInferredRelationDetails = invalidInferredRelationDetails
           PinnedRelationMismatches = pinnedRelationMismatches
           InterfaceMethods = interfaceMethods
-          FunctionApplicationsById = functionApplicationsById
+          FunctionApplicationsById =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
           Program = program
           InterfacesById = interfacesById }

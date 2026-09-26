@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-10: a fixed array type argument holds no borrow, so Apply's
+// application borrows nothing: writing the source after the call is allowed.
+module Main;
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func IdA(x: [u8; 4]): [u8; 4] { return x; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let d = Apply(IdA, a); a[1] = 7; return i32.From(d[1]); }

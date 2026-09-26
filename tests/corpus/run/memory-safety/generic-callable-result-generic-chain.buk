@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A generic whose result borrows its Look array argument, called from another generic:
+// the inner call site lends the outer function's place, never a copy, so the view
+// stays valid after a call reuses the stack (reviewer B3-b F1; MIR062 before).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func ViewOf[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return f(a.AsSpan()); }
+func Outer[T](a: [u8; 4], f: func(s: Span[u8]): T): T { return ViewOf(a, f); }
+func Clobber(x: u8): u8 { var big: [u8; 64] = [x; 64]; big[3] = x; return big[3]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let w = ViewOf(a, Id);
+    let v = Outer(a, Id);
+    let c = Clobber(13);
+    if c != 13 { return 2; }
+    return i32.From(ReadS(v)) + i32.From(ReadS(w)) - 42;
+}

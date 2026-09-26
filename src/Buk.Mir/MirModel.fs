@@ -519,7 +519,10 @@ type MirFunctionApplication =
       Arguments: TypeId list
       GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
-      Concrete: bool }
+      Concrete: bool
+      // The application's one relation contract (HIR's applicationRelations): the call
+      // sites' passing, the materialized function's ABI and its callers' loans read it.
+      Relations: RelationDescriptor }
 
 type MirInterfaceMethod =
     { FunctionId: FunctionId

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// COPY-BOUND-VIEW-READ-001's reproduction: under `requires T: Copy` a `for` loop over
+// a Span[T] copies each element out of its View, as a concrete Copy type does.
+module Main;
+func Last[T](values: Span[T], floor: T): T requires T: Copy
+{
+    var best = floor;
+    for value in values { best = value; }
+    return best;
+}
+export func Main(in storage: Allocator): i32
+{
+    var values = List[i32].Create(4) catch { _ => panic, };
+    values.AddReserved(42);
+    return Last(values.AsSpan(), 0);
+}

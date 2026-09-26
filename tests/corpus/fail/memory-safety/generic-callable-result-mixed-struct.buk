@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// A template result that holds both a type parameter and a concrete borrow: the
+// substituted reading completes the template's partial summary for the `A` path.
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+struct Two[T] { A: T; B: Span[u8]; }
+func Mk[T](f: func(s: T): T, x: T, s: Span[u8]): Two[T] { return Two[T] { A: f(x), B: s }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    let r = Mk(Id, a.AsSpan(), b.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(r.A));
+}

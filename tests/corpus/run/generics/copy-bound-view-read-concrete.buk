@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Control for COPY-BOUND-VIEW-READ-001: the same loop over a concrete Span[i32].
+module Main;
+func Last(values: Span[i32], floor: i32): i32
+{
+    var best = floor;
+    for value in values { best = value; }
+    return best;
+}
+export func Main(): i32 { let a: [i32; 4] = [42; 4]; return Last(a.AsSpan(), 0); }

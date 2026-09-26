@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of the Map[T, U] respelling: without the write it runs.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Map[T, U](f: func(s: T): U, s: T): U { return f(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Map(Id, a.AsSpan());
+    return i32.From(ReadS(v));
+}

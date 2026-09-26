@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// H-10 with a result type parameter different from the argument's (Map[T, U]).
+// One conflict is reported twice today (H-22, DIAG-003).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Map[T, U](f: func(s: T): U, s: T): U { return f(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Map(Id, a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

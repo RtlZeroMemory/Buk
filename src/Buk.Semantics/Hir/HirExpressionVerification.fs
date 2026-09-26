@@ -17,6 +17,7 @@ type internal HirBodyVerificationContext =
     { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
       CopyBoundTypes: Set<TypeId>
+      TypeParameters: Set<TypeId>
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
@@ -787,8 +788,11 @@ module internal HirExpressionVerification =
                 typeDefinitions
             )
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+        // Copy under the body's proven bounds (GC4): the binder's and HIR ownership's one fact.
+        let dispositionCopy typeId =
+            HirTypes.dispositionCopyUnderWithFacts
+                (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                typeId
 
         let drainBodySafe =
             HirCallContracts.drainBodySafeWithFacts (
@@ -993,7 +997,7 @@ module internal HirExpressionVerification =
                     |> Option.exists (fun _ ->
                         definition.Fields
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
-                        |> List.forall (fun candidate -> dispositionCopy Set.empty candidate.Type)))
+                        |> List.forall (fun candidate -> dispositionCopy candidate.Type)))
             | _ -> false
 
         let rec mutablePlace (candidate: HirExpression) =
@@ -1070,7 +1074,7 @@ module internal HirExpressionVerification =
         // Callable contracts are compared by their completed EL1 readings (RE3), as the
         // binder compares them and as their callers apply them.
         let borrowClassifier =
-            HirTypeDefinition.borrowClassifier builtins.StringView typeDefinitions fixedArrays
+            HirTypeDefinition.borrowClassifier builtins.StringView context.TypeParameters typeDefinitions fixedArrays
 
         let callableTypeSatisfies requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
@@ -1326,7 +1330,7 @@ module internal HirExpressionVerification =
                             && fieldType = capture.Type
                             && passed.Type = capture.Type
                             && (callableInvocationSatisfies contract.Invocation mode
-                                || (mode = Take && not retires && dispositionCopy Set.empty capture.Type))
+                                || (mode = Take && not retires && dispositionCopy capture.Type))
                             && (mode = Take || not retires)
                             && (mode <> Change || mutablePlaceOrScopedCallable passed)
                             ->
@@ -1337,8 +1341,7 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR079 invalid callable closure"
             | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
                 match retires, cleanup, operand.Kind with
-                | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) ->
-                    verifyExpression locals operand
+                | true, _, HirLocal _ when not (dispositionCopy expression.Type) -> verifyExpression locals operand
                 | true, _, _ when singleFieldOwner operand ->
                     takeProjectionAllowed operand
                     |> Result.bind (fun () -> verifyExpression locals operand)
@@ -1538,7 +1541,7 @@ module internal HirExpressionVerification =
                                 |> List.mapi (fun position capture ->
                                     match capture.Kind with
                                     | HirPass(index, mode, false, None, value) when
-                                        (mode <> Take || dispositionCopy Set.empty capture.Type)
+                                        (mode <> Take || dispositionCopy capture.Type)
                                         && index = position
                                         && capture.Type = value.Type
                                         && (mode <> Change || mutablePlace value)
@@ -1880,13 +1883,13 @@ module internal HirExpressionVerification =
             | HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = HirView payload }
-                | Some { Kind = HirMutView payload } when expression.Type = payload && dispositionCopy Set.empty payload ->
+                | Some { Kind = HirMutView payload } when expression.Type = payload && dispositionCopy payload ->
                     verifyExpression locals operand
                 | _ -> Error "HIR054 invalid Copy read through View"
             | HirUnary(HirPointerRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = HirRawPointer((ReadPointer | MutablePointer), payload) } when
-                    expression.Type = payload && dispositionCopy Set.empty payload
+                    expression.Type = payload && dispositionCopy payload
                     ->
                     verifyExpression locals operand
                 | _ -> Error "HIR060 invalid raw pointer read"
@@ -2261,7 +2264,7 @@ module internal HirExpressionVerification =
                                 parameterIndex = index
                                 && passed.Type = capture.Type
                                 && sendable Set.empty capture.Type
-                                && (retires || (cleanup.IsNone && dispositionCopy Set.empty capture.Type))
+                                && (retires || (cleanup.IsNone && dispositionCopy capture.Type))
                                 ->
                                 verifyPassed Take capture.Type passed
                             | _ -> Error "HIR078 invalid Thread.Spawn capture")
@@ -2471,7 +2474,7 @@ module internal HirExpressionVerification =
                                 index = position
                                 && capture.Type = value.Type
                                 && (mode <> Change || mutablePlace value)
-                                && (mode <> Take || dispositionCopy Set.empty capture.Type)
+                                && (mode <> Take || dispositionCopy capture.Type)
                                 ->
                                 verifyExpression locals value
                             | _ -> Error "HIR058 invalid SmallList.Drain capture")
@@ -2617,7 +2620,7 @@ module internal HirExpressionVerification =
                         then
                             receiverKind = Some(HirMutView arrayType)
                             || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
-                        elif dispositionCopy Set.empty array.ElementTypeId then
+                        elif dispositionCopy array.ElementTypeId then
                             expression.Type = array.ElementTypeId
                         else
                             Map.tryFind expression.Type typeDefinitions
@@ -2886,7 +2889,7 @@ module internal HirExpressionVerification =
                 | Some array when
                     array.Length = length
                     && value.Type = array.ElementTypeId
-                    && dispositionCopy Set.empty value.Type
+                    && dispositionCopy value.Type
                     ->
                     verifyExpression locals value
                 | _ -> Error "HIR059 invalid fixed-array repeat literal"
@@ -2929,7 +2932,7 @@ module internal HirExpressionVerification =
                     ->
                     let expectedType =
                         if
-                            dispositionCopy Set.empty fieldType
+                            dispositionCopy fieldType
                             || (match Map.tryFind fieldType typeDefinitions |> Option.map _.Kind with
                                 | Some(HirView _)
                                 | Some(HirMutView _) -> true
@@ -3450,14 +3453,16 @@ module internal HirExpressionVerification =
         let typeDefinitions = context.TypeDefinitions
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (context.Builtins, context.FixedArrays, context.TypeDefinitions)
+        let dispositionCopy typeId =
+            HirTypes.dispositionCopyUnderWithFacts
+                (context.Builtins, context.FixedArrays, context.TypeDefinitions, context.CopyBoundTypes)
+                typeId
 
         let isBorrowedType typeId =
             match Map.tryFind typeId context.TypeDefinitions |> Option.map _.Kind with
             | Some(HirView _)
             | Some(HirMutView _) -> true
-            | _ -> not (dispositionCopy Set.empty typeId)
+            | _ -> not (dispositionCopy typeId)
 
         let verifyCondition =
             verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
@@ -3534,8 +3539,11 @@ module internal HirExpressionVerification =
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+        // Copy under the body's proven bounds (GC4): the binder's and HIR ownership's one fact.
+        let dispositionCopy typeId =
+            HirTypes.dispositionCopyUnderWithFacts
+                (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                typeId
 
         let expressionRoot = expressionRoot
         let retiresLocal = retiresLocalWithFacts (context)
@@ -3571,7 +3579,7 @@ module internal HirExpressionVerification =
         | HirAttempt(value, _, _, _, _) -> retiresLocal local value
         | HirTryResult(value, _, _, _, _, _, _, _) ->
             retiresLocal local value
-            || (not (dispositionCopy Set.empty value.Type) && expressionRoot value = Some local)
+            || (not (dispositionCopy value.Type) && expressionRoot value = Some local)
         | HirCatch(value, _, handler, _) -> retiresLocal local value || retiresLocal local handler
         | _ -> false
 

@@ -152,11 +152,12 @@ module MirParameterPassing =
 
         ofSignature borrowCapable function'.HasReceiver function'.ParameterModes function'.ParameterTypes relations
 
-    // A dynamic boundary cannot rely on relation facts: an empty callable contract
-    // is no independence proof, and one callable type accepts many targets. Callable
-    // values and erased interface slots therefore pass every borrow-capable Look
-    // parameter by address, and their adapters load the value for a by-value target.
-    let private dynamicBoundary borrowCapable (modes: PassingMode list) (types: TypeId list) =
+    // A boundary whose contract is not known where the call is lowered cannot rely on
+    // relation facts: an empty callable contract is no independence proof, one callable
+    // type accepts many targets, and a generic call site's application is read only at
+    // its substitution. Such a boundary lends every borrow-capable Look argument (its
+    // place, never a copy), and a by-value target receives the value loaded from it.
+    let undetermined borrowCapable (modes: PassingMode list) (types: TypeId list) =
         List.map2
             (fun mode typeId ->
                 match mode with
@@ -168,10 +169,10 @@ module MirParameterPassing =
 
     /// Callable parameters have no receiver; the environment is not a parameter.
     let ofCallable borrowCapable (contract: CallableContract) =
-        dynamicBoundary borrowCapable contract.ParameterModes contract.ParameterTypes
+        undetermined borrowCapable contract.ParameterModes contract.ParameterTypes
 
     /// An erased slot's receiver is its data pointer, which is always an address.
     let ofErasedSlot borrowCapable (method': MirInterfaceMethod) =
-        match dynamicBoundary borrowCapable method'.ParameterModes method'.ParameterTypes with
+        match undetermined borrowCapable method'.ParameterModes method'.ParameterTypes with
         | _ :: tail when method'.HasReceiver -> PassByAddress :: tail
         | passing -> passing

@@ -1,0 +1,7 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A View[T] from GetChecked read under `requires T: Copy`.
+module Main;
+func First[T](s: Span[T], fallback: T): T requires T: Copy { return match s.GetChecked(0) { .None => fallback, .Some(v) => v, }; }
+export func Main(): i32 { let a: [i32; 4] = [42; 4]; return First(a.AsSpan(), 7); }

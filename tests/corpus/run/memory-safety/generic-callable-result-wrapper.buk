@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of the wrapper respelling of H-10: without the write the program runs.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func G(s: Span[u8]): Span[u8] { return Apply(Id, s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = G(a.AsSpan());
+    return i32.From(ReadS(v));
+}

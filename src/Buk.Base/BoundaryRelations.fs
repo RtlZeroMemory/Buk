@@ -1114,6 +1114,63 @@ module BodylessReading =
             | [] -> []
             | places -> [ SharedBorrow(target, places); BackedBy(target, places) ]
 
+    /// A read-only contract widened to the whole result: every shared borrow and backing
+    /// named on the result root with the union of their sources. A body's inferred summary
+    /// names the whole result, so it refines the widened contract; the widening only
+    /// coarsens. A contract with any other atom keeps its paths, since an exclusive and
+    /// a shared borrow cannot share a root.
+    let widenedToResult (relations: BoundaryRelation list) =
+        let whole = { Root = ResultRoot; Path = [] }
+
+        let places select =
+            relations |> List.collect select |> List.distinct
+
+        if
+            relations
+            |> List.forall (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+        then
+            [ SharedBorrow(
+                  whole,
+                  places (function
+                      | SharedBorrow(_, sources) -> sources
+                      | _ -> [])
+              )
+              BackedBy(
+                  whole,
+                  places (function
+                      | BackedBy(_, sources) -> sources
+                      | _ -> [])
+              ) ]
+        else
+            relations
+
+    /// A reading made an upper bound of a body's inferred summary, as an application's
+    /// contract must be (GENERIC-CALLABLE-RESULT-001). A body returns what it reaches
+    /// through a source exclusively when the source is exclusive-capable, even on a
+    /// read-only path, so a shared borrow's exclusive-capable sources become an exclusive
+    /// borrow; the result is then widened to the whole result where it is read-only.
+    let bodyBound (sources: BodylessSource list) (relations: BoundaryRelation list) =
+        let exclusive =
+            sources
+            |> List.filter (fun source -> source.Authority <> SharedSource)
+            |> List.map _.Place
+            |> Set.ofList
+
+        relations
+        |> List.collect (function
+            | SharedBorrow(target, places) ->
+                let exclusivePlaces, sharedPlaces = places |> List.partition exclusive.Contains
+
+                [ if not sharedPlaces.IsEmpty then
+                      SharedBorrow(target, sharedPlaces)
+                  if not exclusivePlaces.IsEmpty then
+                      ExclusiveBorrow(target, exclusivePlaces) ]
+            | relation -> [ relation ])
+        |> widenedToResult
+
     /// The fixing annotations a diagnostic lists for a path without a reading: each
     /// single source and, for several, the "any of them" list, followed by the
     /// candidates the caller adds (such as a known body's inferred contract). They are

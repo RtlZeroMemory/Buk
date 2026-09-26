@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// One conflict is reported three times today (H-22, DIAG-003).
+// H-10 with an aggregate type argument: Apply's result holds the span of `a` inside W.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct W { S: Span[u8]; N: u8; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func IdW(w: W): W { return W { S: w.S, N: w.N }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    let w = W { S: a.AsSpan(), N: 2 };
+    let d = Apply(IdW, w);
+    a[0] = 1;
+    return i32.From(ReadS(d.S)) + 2;
+}

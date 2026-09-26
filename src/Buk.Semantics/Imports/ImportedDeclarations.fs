@@ -983,7 +983,8 @@ module ImportedDeclarations =
                                                 | true, typeId -> Some typeId
                                                 | _ -> Map.tryFind key catalog.Types)
                                           LocalIds = []
-                                          Concrete = application.Concrete }
+                                          Concrete = application.Concrete
+                                          Relations = RelationDescriptor.unspecified }
                                         : HirFunctionApplication
                                     )
                                 | _ ->

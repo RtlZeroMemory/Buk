@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Copy-bounded generic returning a struct that holds a span: the application's
+// contract borrows its argument, and the call site and the callee agree on its
+// passing (MIR061 before).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct W { S: Span[u8]; N: u8; }
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32 { let a: [u8; 4] = [40; 4]; let w = W { S: a.AsSpan(), N: 2 }; let d = Dup(w); return i32.From(ReadS(d.S)) + 2; }

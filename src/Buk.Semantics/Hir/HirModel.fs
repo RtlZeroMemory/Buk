@@ -453,16 +453,18 @@ module HirTypeDefinition =
         | HirCallable _ -> BorrowLender
         | _ -> BorrowPlain
 
-    /// The EL1 classifier over HIR's catalogs. A type without a definition (a scalar
-    /// or a generic parameter of a template) neither lends nor borrows here.
+    /// The EL1 classifier over HIR's catalogs. A scalar neither lends nor borrows; a
+    /// type parameter of a generic declaration is not known before substitution, so a
+    /// reading over it is a missing fact, never independence (GENERIC-CALLABLE-RESULT-001).
     let borrowClassifier
         (stringView: TypeId)
+        (typeParameters: Set<TypeId>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (fixedArrays: Map<TypeId, HirFixedArray>)
         =
         BorrowClassifier.create
             stringView
-            (fun _ -> false)
+            typeParameters.Contains
             (fun typeId ->
                 Map.tryFind typeId fixedArrays
                 |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
@@ -484,7 +486,11 @@ type HirFunctionApplication =
       Arguments: TypeId list
       GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
-      Concrete: bool }
+      Concrete: bool
+      // The application's one relation contract, set by relation normalization: the
+      // template's relations, or the EL1 reading of the substituted signature when the
+      // template's result depends on its type arguments (HirRelations.applicationRelations).
+      Relations: RelationDescriptor }
 
 type HirInterfaceMethod =
     { FunctionId: FunctionId
