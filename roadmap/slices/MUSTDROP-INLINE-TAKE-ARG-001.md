@@ -43,3 +43,14 @@ export func Main(): i32 { return Eat(take Make(false)) + 32; }
 
 - The program above exits 42 (corpus `run`), and a panicking variant exits 101
   with the cleanup of nothing live.
+
+## Related shape (found in the DIVERGING-CATCH-001 review)
+
+Reading a field of a MustDrop temporary that no binding owns is also an internal
+error, with or without a diverging catch:
+`(Make(false) catch { _ => Cell { Value: 1 }, }).Value` and
+`match flag { true => Plain(), false => panic, }.Value` are MIR055, and
+`Plain().Value` is MIR046. The same MIR disposition of MustDrop temporaries
+owns it: the program either builds (the temporary's cleanup runs after the
+read) or gets a located diagnostic asking for a `use` binding. Add the three
+shapes to the corpus with this slice.
