@@ -30,7 +30,7 @@ acceptance, and lands only as part of this umbrella.
 
 | Order | Member | Class |
 | --- | --- | --- |
-| 0 | [SPLIT-SOURCE-WRITE-001](SPLIT-SOURCE-WRITE-001.md) | P1 wrong code: a live `SplitAtMut` half does not keep its source borrowed |
+| 0 | (moved out) [SPLIT-SOURCE-WRITE-001](SPLIT-SOURCE-WRITE-001.md) | P1 wrong code: a live `SplitAtMut` half does not keep its source borrowed. Under decision BM1 the P1 fixes do not wait for the borrow-checker program, so it lands standalone with [TAKE-VIEW-RETURN-LOAN-001](TAKE-VIEW-RETURN-LOAN-001.md) ahead of this umbrella (WAVE3-CLOSE-001) |
 | 1 | [VIEW-WRITE-001](VIEW-WRITE-001.md) | feature: `MutView` `Get`/`Set`/`Replace` and span index writes, with its round-2 findings (loans r2 F1b is closed by MEMORY-SAFETY-002's access-summary repair; ownership r2 N1–N5), the unobserved write-through in the source-free subviews test, and the missing negative corpus cells for `slot.Set` and `span[i] += 1` |
 | 2 | [VIEW-TOKEN-EDGE-001](VIEW-TOKEN-EDGE-001.md) | internal errors on view and write-token edges, plus MEMORY-SAFETY-001's forwarded HIR053, MIR061 and MIR032 shapes |
 | 3 | [RELATION-INFER-REASSIGN-001](RELATION-INFER-REASSIGN-001.md) | MIR062 on views narrowed or reassigned in place, plus the returned closure-mutated carrier |

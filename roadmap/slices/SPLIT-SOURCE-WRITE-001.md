@@ -10,7 +10,7 @@
 | Profile | stdlib-core |
 | Status | queued (P1: wrong code) |
 
-Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 0); lands only as part of it.
+Lands standalone together with [TAKE-VIEW-RETURN-LOAN-001](TAKE-VIEW-RETURN-LOAN-001.md), ahead of [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md), because P1 wrong-code fixes do not wait for the borrow-checker program (decision BM1; moved by WAVE3-CLOSE-001).
 
 ## Goal
 

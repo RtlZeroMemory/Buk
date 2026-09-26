@@ -54,21 +54,22 @@ Missing today:
 | L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (VIEW-WRITE-001 and the fail-closed borrow edge shapes; MEMORY-SAFETY-001 and MEMORY-SAFETY-002, the borrow soundness umbrellas, landed in wave 3) |
+| C: compiler core | [BORROW-AUDIT-001](roadmap/slices/BORROW-AUDIT-001.md) (the borrow-checker program, BM1; the owner runs the audit; P1 fixes such as SPLIT-SOURCE-WRITE-001 do not wait) |
 | G: generics and iterator foundation | [COPY-BOUND-VIEW-READ-001](roadmap/slices/COPY-BOUND-VIEW-READ-001.md) |
-| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
+| H: harness, tests and tooling | [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md) (reviewer counts by risk, RT1) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
-picture (decision SQ1). The owner re-enabled parallel work (decision SQ2):
-wave 3 runs MEMORY-SAFETY-001, MODULES-NAMESPACE-001 with FACTS-MODULES-001,
-GENERIC-CATCH-ARGUMENT-001 with GENERIC-CONFORMANCE-DEFAULT-001, and
-MATCH-LITERAL-JOIN-001 with NESTED-EXHAUSTIVE-001 at once, each in its own
-worktree; nothing else starts in wave 3. The table above names each lane's
+picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
+wave 3 landed on 26 September 2026 (see the roadmap). Next: the borrow-checker
+program (decision BM1, starting with BORROW-AUDIT-001, which the owner runs in
+a separate session), P1 fixes, and REVIEW-TIERS-001; the consolidated
+performance slice waits for the owner's decision. The table above names each lane's
 first queued slice. A deviation from the order is recorded in the roadmap
 table and the finishing map. The owner's rulings of 25 September 2026 (OG1,
-OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) are reflected in the specs; read the row
+OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,
+BM1, RT1, NR1) are reflected in the specs; read the row
 for your slice.
 
 Parked: DIST-001 (source-free distribution, formerly "D10"), BKI-INFERENCE-001, SCALAR-002 (i128/u128),

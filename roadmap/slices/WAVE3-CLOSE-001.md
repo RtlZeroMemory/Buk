@@ -8,7 +8,7 @@
 | Unblocks | the next wave's plan |
 | Decisions | SX1 and LA1 (owner rulings, 2026-09-26, recorded by this slice), SQ1, SQ2 |
 | Profile | docs |
-| Status | in progress |
+| Status | landed |
 
 ## Goal
 
