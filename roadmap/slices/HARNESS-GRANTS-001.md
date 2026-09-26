@@ -8,7 +8,7 @@
 | Unblocks | trustworthy authority setup for dogfood programs and the flagship's build-time measurements; LINUX-LANE-001 (the container's grants route) |
 | Decisions | HF1–HF6 context; new decisions get the next free IDs |
 | Profile | foundation |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -80,3 +80,35 @@ self-tests.
 
 `development/validation-policy.md` (the grants section and the checks `truth`/
 `check` own), `CONTEXT.md` (the grant rule that bites).
+
+## Outcome (landed with HARNESS-BUILD-ISOLATION-001, decisions HG1, HG2 and HG5)
+
+- **Route.** `grants -Manifest` now runs `bukc build --locked <buk.toml> --out <temporary>`
+  with JSON diagnostics (HG1). It passes only when that build succeeds. Only
+  two outcomes are admitted: exit 0 with an empty stderr, or exit 1 with one
+  `buk.cli-diagnostics.v1` document. Every other outcome fails, naming the
+  first diagnostic or the output. PRJ032 together with other diagnostics
+  issues the grants, then fails on the rest.
+- **Real tree.** `grants -Manifest dogfood/bsum/buk.toml` issued the bsum
+  grant (`Buk.Std.Kernel`, the six `Buk.Std.Sys.*` packages) and passed after
+  one pass. FACTS-MODULES-001 had already removed the SEM010. The run left
+  the tracked tree unchanged.
+- **Affinity.** Live test-affinity coverage runs in `truth`, and so in `check`
+  and every profile; `truth` also requires every profile to have a `truth`
+  step (HG2). `RuntimeSupport.fs` was unmapped and has a rule now.
+- **Wave-3 item 4.** `test -Affected` narrows a compile-list-only change of a
+  project file to the files it adds or removes (HG5), instead of refusing.
+- **Self-tests.** The compiler is stubbed (`Test-Grants`,
+  `Test-TestAffinityCoverageFixture`, `Test-AffectedProjectFixture`,
+  `Test-TruthDetection`). They cover:
+  - the repro diagnostic under exit 1 and under exit 0;
+  - malformed, truncated, array and other-schema output, a document without
+    diagnostics or with empty ones, infrastructure failures, exits without
+    output, and stray output on success;
+  - PRJ032 without a command, and PRJ032 with another diagnostic;
+  - clean zero-pass and multi-pass runs;
+  - no tracked file changing, and the build output being removed;
+  - the numeric-policy route without a report, with a malformed report, and
+    with a compliant report under a failing exit;
+  - unmapped, widened or unclassified test files, and undeclared traits,
+    failing `truth`, `check` and the profile `truth` step.

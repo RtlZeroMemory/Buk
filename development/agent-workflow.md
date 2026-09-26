@@ -233,7 +233,10 @@ each own one slice in one lane. The session:
 
 1. reads [CONTEXT.md](../CONTEXT.md), the slice spec and the canonical owners it
    names;
-2. runs `slice-start` and works only in that worktree;
+2. runs `slice-start` and works only in that worktree, running every harness
+   command from the root of that worktree with its own `tools/buk.ps1` (the
+   harness refuses any other worktree: one root per invocation; reviewers and
+   coordinators follow the same rule in their own worktrees);
 3. implements the whole slice (vertical, not a horizontal phase), with corpus
    and focused tests;
 4. runs the tiered reviews, consolidates and fixes findings;

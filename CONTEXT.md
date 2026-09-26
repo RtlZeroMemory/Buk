@@ -56,7 +56,7 @@ Missing today:
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [MEMORY-SAFETY-001](roadmap/slices/MEMORY-SAFETY-001.md): in wave 3, implemented by an external agent (GPT 6 Sol) and integrated by the orchestrator |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) |
-| H: harness, tests and tooling | [HARNESS-GRANTS-001](roadmap/slices/HARNESS-GRANTS-001.md) |
+| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
@@ -95,6 +95,10 @@ pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/<s
 pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-over, fast-forward origin/main
 ```
 
+- **One root per invocation.** Run a worktree's own `pwsh ./tools/buk.ps1` from
+  inside that worktree. The harness refuses to run from any other worktree,
+  and test evidence must name this worktree's test assembly
+  ([build and test evidence](development/validation-policy.md#build-and-test-evidence)).
 - **S3 slot.** `validate` holds the clone's S3 slot, so only one full suite
   runs at a time across all worktrees. `slot` shows the holder, and the slot
   frees when its holder process exits.
@@ -165,13 +169,15 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   - Every language or Std change adds corpus cases (`tests/corpus/`, see its
     README).
   - The full suite takes about 8 min. Run it at S3, not in the inner loop.
-  - Every new F# test file needs a `development/test-affinity.json` rule. Run
-    `harness-test` before `validate`, because a `stdlib-core` S3 does not run
-    the harness self-test that checks this (until HARNESS-GRANTS-001 lands).
+  - Every new F# test file needs a narrowing `development/test-affinity.json`
+    rule. `truth`, and so `check` and every profile, refuses a test file
+    without one.
 - **Native builds of Std-dependent programs need an authority grant.** Tests grant
   automatically. `pwsh ./tools/buk.ps1 grants` issues the Std grants a checkout
   needs (the numeric-policy step of `validate` fails without them), and
-  `grants -Manifest <buk.toml>` does the same for one program. By hand:
+  `grants -Manifest <buk.toml>` does the same for one program: it builds the
+  program (`bukc build --locked`) and passes only when that build succeeds, so
+  any other diagnostic fails it, named. By hand:
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
   compiler names the command. Today every edit of an application's own source
   invalidates its grant; GRANT-SCOPE-001 (decision F3) removes that.

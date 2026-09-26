@@ -1982,7 +1982,10 @@ function Test-TestEvidenceFixture {
         if ($Arguments[0] -cne 'test' -or $Arguments[1] -cne (Join-Path $script:RepositoryRoot 'Buk.sln')) { throw "unexpected dotnet call: $($Arguments -join ' ')" }
         if ($duringRun) { & $duringRun }
         $results = $Arguments[[array]::IndexOf($Arguments, '--results-directory') + 1]
-        [IO.File]::WriteAllText((Join-Path $results 'run.trx'), (Get-FixtureTrx $runStorage))
+        if ($runStorage -ceq 'none') { return 0 }
+        $text = Get-FixtureTrx $(if ($runStorage -ceq 'empty') { $assembly } else { $runStorage })
+        if ($runStorage -ceq 'empty') { $text = $text -replace '<TestDefinitions>.*</Results>', '<TestDefinitions /><Results></Results>' -replace 'total="1" executed="1" passed="1"', 'total="0" executed="0" passed="0"' }
+        [IO.File]::WriteAllText((Join-Path $results 'run.trx'), $text)
         return 0
     }
     function Get-Workspace { return Join-Path $script:RepositoryRoot 'Buk.sln' }
@@ -1992,7 +1995,12 @@ function Test-TestEvidenceFixture {
         $start = $script:TestEvidence.Count
         $runStorage = $otherAssembly
         Assert-HarnessRejects 'test run of another worktree' "not this worktree's test assembly" { Invoke-Tests 'Slice=fixture' }
-        if ($script:TestEvidence.Count -ne $start) { throw 'a foreign test run recorded evidence' }
+        # A selected run that exits 0 with no results file, or with zero executed tests, fails.
+        $runStorage = 'none'
+        Assert-HarnessRejects 'test run without results' 'no fresh TRX results' { Invoke-Tests 'Slice=fixture' }
+        $runStorage = 'empty'
+        Assert-HarnessRejects 'test run executing nothing' 'executed passing tests' { Invoke-Tests 'Slice=fixture' }
+        if ($script:TestEvidence.Count -ne $start) { throw 'a foreign or empty test run recorded evidence' }
         $runStorage = $assembly
         Invoke-Tests 'Slice=fixture'
         $baseline = $script:TestEvidence[$start]

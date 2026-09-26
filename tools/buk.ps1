@@ -96,6 +96,7 @@ $script:CommandHelp = @(
 
 function Show-Help {
     Write-Output 'Buk repository harness: pwsh ./tools/buk.ps1 <command> [options]'
+    Write-Output 'Run it from inside (normally the root of) the worktree whose tools/buk.ps1 you invoke; it refuses any other worktree (one root per invocation).'
     foreach ($group in @('session', 'inner loop', 'gates', 'maintenance', 'tools', 'other')) {
         Write-Output "`n${group}:"
         foreach ($row in @($script:CommandHelp | Where-Object { $_.group -eq $group })) {
@@ -2124,10 +2125,13 @@ function Test-Grants {
         )) {
             $grantLog.Clear(); $grantScript.Clear(); $buildOuts.Clear()
             foreach ($entry in $case.script) { $grantScript.Enqueue([pscustomobject]$entry) }
+            $trackedBefore = Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))
             if ($case.expected) { Assert-HarnessRejects "grants -Manifest $($case.name)" $case.expected { Invoke-Grants $manifest } }
             elseif ((Invoke-Grants $manifest) -ne $case.passes) { throw "grants -Manifest $($case.name) took the wrong number of passes" }
             if ($grantLog.Count -ne $case.grants -or $grantScript.Count) { throw "grants -Manifest $($case.name) issued $($grantLog.Count) grant(s) with $($grantScript.Count) unused compiler result(s)" }
             if (@($buildOuts | Where-Object { Test-Path -LiteralPath $_ }).Count) { throw "grants -Manifest $($case.name) left its build output behind" }
+            # The route is `build --locked` (checked by the stub): no pass, grant or failure writes a tracked file.
+            if ((Get-TrackedContentDigest (Split-GitList (Invoke-HarnessGit @('ls-files', '-z', '--cached')))) -cne $trackedBefore) { throw "grants -Manifest $($case.name) changed a tracked file" }
         }
     }
     finally {
@@ -2325,14 +2329,20 @@ function Test-DiffCheckFixture {
 
 # Real child processes: an admitted step returns its passed record; a step not
 # admitted for isolation fails in the child and is reported by the parent.
+# A real child profile step, started while this process's working directory is
+# outside the worktree: the child runs in its root (the one-root rule) and passes.
 function Test-ConcurrentProfileStep {
+    $elsewhere = New-GeneratedDirectory 'buk-harness-step-cwd-'
+    $directory = [Environment]::CurrentDirectory
     try {
-        $record = Complete-ConcurrentProfileStep (Start-ConcurrentProfileStep 'truth' 'stdlib-core')
+        [Environment]::CurrentDirectory = $elsewhere
+        try { $handle = Start-ConcurrentProfileStep 'truth' 'stdlib-core' } finally { [Environment]::CurrentDirectory = $directory }
+        $record = Complete-ConcurrentProfileStep $handle
         if ($record.step -cne 'truth' -or $record.result -cne 'passed' -or $record.execution -cne 'concurrent-with-tests' -or -not $script:RequireVerifiedBuild) { throw 'concurrent child step record is wrong' }
         $handle = Start-ConcurrentProfileStep 'tests' 'stdlib-core'
         Assert-HarnessRejects 'isolated non-admitted step' 'not admitted for isolated execution' { Complete-ConcurrentProfileStep $handle }
     }
-    finally { $script:RequireVerifiedBuild = $false }
+    finally { $script:RequireVerifiedBuild = $false; [Environment]::CurrentDirectory = $directory; Remove-GeneratedDirectory $elsewhere 'buk-harness-step-cwd-*' }
 }
 
 # Minimal synthetic compiler tree that satisfies every Test-Architecture rule:

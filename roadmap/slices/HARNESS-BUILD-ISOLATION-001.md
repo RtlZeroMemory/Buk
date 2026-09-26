@@ -8,7 +8,7 @@
 | Unblocks | trustworthy parallel reviews and trains across worktrees of one clone |
 | Decisions | W1, HF1, HH2 |
 | Profile | foundation |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -105,3 +105,35 @@ Hostile harness self-tests:
   invocation; TRX provenance).
 - `CONTEXT.md` and the `buk-slice` skill: run a worktree's own `tools/buk.ps1`
   from inside it.
+
+## Outcome (landed with HARNESS-GRANTS-001, decisions HG3 and HG4)
+
+- **Reproduction.** Two built worktrees side by side: a scratch worktree at
+  origin/main 009344a3 (the old harness) and this slice's worktree. From
+  inside the slice worktree, `pwsh <scratch>/tools/buk.ps1 test -Filter ...` printed
+  `BUILD reuse` and wrote a TRX whose storage was the scratch worktree's
+  `buk.tests.dll`, and its evidence landed there. The slice worktree's own
+  harness, run beside it, executed only its own assembly.
+  The mechanism is root resolution from the script location. No MSBuild
+  node-reuse or `obj/` mechanism was involved, so none was changed.
+- **One root per invocation.** `buk.ps1` refuses to start unless Git places
+  the current directory in its own worktree; outside every worktree it
+  refuses too. The land and train continuations run through
+  `Invoke-HarnessProcess` from inside the target worktree, and profile steps
+  set the same working directory. After the change, running another
+  worktree's harness from this one is refused with the right command.
+- **Provenance.** Every TRX `UnitTest` storage path must be this worktree's
+  test assembly: `/workspace/...` for the Linux lane, compared ignoring case
+  on every host because the logger lowercases it. The evidence records the
+  assembly, and receipt verification recomputes it. A symbolic link or
+  junction under `src/` or `tests/` refuses the build facts. A selected run
+  that leaves no TRX, or executes zero tests, fails (wave-3 item 1).
+- **Self-tests.** `Test-InvocationRoot` uses the real harness files in a
+  fixture clone with a nested and a sibling worktree. The other self-tests are
+  `Test-TestEvidenceFixture`, `Test-BuildStampFixture` (linked paths),
+  `Test-LinuxLane`, the land-continuation and train hand-off markers,
+  `Test-ConcurrentProfileStep` (a real child started from another directory),
+  and `Test-CompilerFixture` under `-WithCompiler`, where a real run executes
+  this worktree's assembly.
+- **Linux.** The Linux lane's lowercased storage is inferred from the
+  Windows logger. It is checked the first time LINUX-LANE-001 runs the lane.

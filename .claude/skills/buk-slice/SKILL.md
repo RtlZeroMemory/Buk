@@ -29,7 +29,9 @@ pwsh ./tools/buk.ps1 slice-start -SliceId <ID>
 ```
 
 This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
-`origin/main`. `cd` there, and run every later command from that worktree.
+`origin/main`. `cd` there, and run every later command from that worktree
+with that worktree's own `pwsh ./tools/buk.ps1`. The harness refuses to run
+from inside any other worktree (one root per invocation).
 
 ## 3. Implement (inner loop)
 
@@ -43,6 +45,8 @@ This creates `../Buk-worktrees/<id>` on branch `slice/<id>` from
 - F# rules:
   - maintainer header on every new file;
   - add new files to the fsproj *and* `status/compiler-architecture.json`;
+  - give a new test file a narrowing rule in `development/test-affinity.json`
+    (`truth` refuses it otherwise);
   - FS1182 clean;
   - `pwsh ./tools/buk.ps1 format` before review, then `pwsh ./tools/buk.ps1 check`
     (truth and links, format -Check, build, architecture, tracked locks,

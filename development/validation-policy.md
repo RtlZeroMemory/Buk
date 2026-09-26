@@ -13,9 +13,9 @@ harness (`pwsh ./tools/buk.ps1 help`) implements every rule marked as checked.
   `format`. Normal builds treat F# warning 1182 as an error. F# formatting uses
   the pinned repository-local Fantomas; editors define no second formatting
   truth.
-- **S1, checkpoint.** `check` before review: truth and Markdown links, `format
-  -Check`, the incremental build, architecture, tracked-lock currency and
-  `git diff --check`. It runs
+- **S1, checkpoint.** `check` before review: truth (with Markdown links and
+  test-affinity coverage), `format -Check`, the incremental build,
+  architecture, tracked-lock currency and `git diff --check`. It runs
   no tests; the affected tests come from `test -Affected`.
 - **S2, conditional lanes.** Only the lanes the change triggers (below).
 - **S3, terminal.** `validate` runs exactly one selected root profile once
@@ -65,8 +65,23 @@ worktree of the clone shares.
 
 `grants` restores the resolved-authority grants that native builds of
 Std-dependent graphs need:
-- Without arguments it runs the strict numeric policy over `lib`.
-- With `-Manifest <buk.toml>` it runs `bukc facts check` on that manifest.
+- Without arguments it runs the strict numeric policy over `lib`. It passes
+  only for a compliant report with exit 0; a missing or malformed report, or
+  a non-compliant one that names no grant, fails.
+- With `-Manifest <buk.toml>` it builds that program the way its build checks
+  authority, `bukc build --locked <buk.toml> --out <temporary directory>` with
+  JSON diagnostics (the directory is removed; a stale lock fails as PRJ023 or
+  PRJ024 and is never rewritten). It passes only when that build succeeds.
+  Only two compiler outcomes are admitted: exit 0 with no output on stderr,
+  or exit 1 with one `buk.cli-diagnostics.v1` document listing diagnostics.
+  Anything else fails: another exit code, no document, a malformed or
+  truncated one, or a failure other than `diagnostics`. So does a diagnostic
+  other than PRJ032, after the grants of the same pass are issued. Each
+  failure names the first diagnostic (ID, file, line, column and message)
+  or the output. It writes no tracked file: `--locked` verifies the lock
+  without rewriting it. A full native build is heavier than `facts check`
+  was (bsum takes about half a minute per pass today); the compilation
+  cache of COMPILER-CACHE-001 makes repeated passes cheap.
 - It executes the PRJ032 `bukc authority grant` commands the result names and
   repeats, at most three grant passes, until none remains.
 - It admits only the exact printed command form (`bukc authority grant
@@ -97,7 +112,8 @@ published baseline.
 
 A documentation-only candidate validates with `validate -Profile docs`. The
 profile runs exactly `truth` (ledgers, lane tables, agent guides, links and
-anchors) and `diff-check`: no doctor, build, tests, harness self-test or
+anchors, and test-affinity coverage, which every profile runs as part of
+`truth`) and `diff-check`: no doctor, build, tests, harness self-test or
 numeric policy, and it takes no S3 slot. Its receipt is an ordinary receipt of
 profile `docs`, which `land`, `land -Rebase` and `publish` accept. Reviews are
 unchanged: the computed tier still applies, so documents under `language/` and
@@ -169,9 +185,28 @@ that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
 execution verify the current stamp.
 
+**One root per invocation.** A harness process works only on the worktree
+that contains its own `tools/buk.ps1`, and runs only from inside that
+worktree. It refuses to start when Git places the current directory in any
+other worktree, or in none. Worktrees nest inside other checkouts
+(`.claude/worktrees/`), so Git decides this, never a path prefix. Hand-offs
+to another harness process run the target worktree's own `tools/buk.ps1`
+from inside that worktree: the `land -Rebase` continuation, the train
+continuation and concurrent profile steps. Every stamped output lies under
+the root. A symbolic link or junction anywhere under `src/` or `tests/`
+refuses the build facts, so matching digests can never reuse or test
+another tree's bytes. A future shared build cache must be content-addressed
+and verified byte for byte against this root's stamp before use.
+
 Every test run gets a fresh results directory. Missing or malformed TRX, zero
 executed tests, failed/aborted/timed-out results, or counters that disagree with
-the individual outcomes fail the run. The candidate, the build inputs and the
+the individual outcomes fail the run. A run that selected tests fails when it
+leaves no results file. Every test in the TRX must come from this worktree's
+test assembly: each `UnitTest` storage path is its Release test assembly (full
+path, compared ignoring case, since the TRX logger lowercases it). The Linux
+lane's assembly is the container copy's. The recorded evidence names that
+assembly. Receipt verification recomputes it and re-reads every TRX against
+it, so evidence from another tree is refused. The candidate, the build inputs and the
 test outputs are checked again after execution; drift refuses the evidence.
 Compile-only acceptance cannot replace execution, and an exit code alone never
 relabels a failure as success.
