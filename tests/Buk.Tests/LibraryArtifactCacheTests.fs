@@ -41,7 +41,10 @@ module private CacheFixture =
         write
             root
             "base/src/base.buk"
-            "module Cache.Base; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(40); }"
+            "module Cache.Base; import Cache.Detail.{Offset}; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(40) + Offset(); }"
+
+        // A second member module: the library package has two source files.
+        write root "base/src/detail.buk" "module Cache.Detail; internal func Offset(): i32 { return 0; }"
 
         write
             root
@@ -406,9 +409,13 @@ type LibraryArtifactCacheTests() =
         write
             root
             "base/src/base.buk"
-            "module Cache.Base; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(41); }"
+            "module Cache.Base; import Cache.Detail.{Offset}; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(41) + Offset(); }"
 
         Assert.Equal(44, (expect "base-source" 0L 2L).ExitCode)
+
+        // A byte of the leaf's second member module (full source identity, OC11).
+        write root "base/src/detail.buk" "module Cache.Detail; internal func Offset(): i32 { return 1; }"
+        Assert.Equal(45, (expect "base-member" 0L 2L).ExitCode)
 
         // A manifest byte (a comment) of the leaf.
         write root "base/buk.toml" "# edited\n[package]\nname = \"cache-base\"\nkind = \"library\"\nroot = \"src\"\n"
@@ -446,8 +453,17 @@ type LibraryArtifactCacheTests() =
         Assert.Contains("\"library-store-miss\"", text)
         Assert.DoesNotContain("\"library-store-hit\"", text)
 
-        // Unchanged inputs hit again.
+        // Unchanged inputs hit again, also with the in-process memo turned off.
         expect "unchanged" 3L 0L |> ignore
+
+        let noMemo =
+            measure
+                (environment |> withSetting "BUK_LIBRARY_CACHE_ENTRIES" "0")
+                manifest
+                (Path.Combine(root, "no-memo"))
+
+        Assert.Equal(3L, span "library-store-hit" noMemo)
+        Assert.Equal(3L, span "library-cache-disabled" noMemo)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
     member _.``grant scopes key entries and each consumer applies its own authority``() =
@@ -459,16 +475,19 @@ type LibraryArtifactCacheTests() =
             "trusted/src/trusted.buk"
             "module Cache.Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
 
+        write root "plain/buk.toml" "[package]\nname = \"cache-plain\"\nkind = \"library\"\nroot = \"src\"\n"
+        write root "plain/src/plain.buk" "module Cache.Plain; export func Plain(): i32 { return 42; }"
+
         let app name =
             write
                 root
                 $"{name}/buk.toml"
-                $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntrusted = {{ path = \"../trusted\" }}\n"
+                $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplain = {{ path = \"../plain\" }}\ntrusted = {{ path = \"../trusted\" }}\n"
 
             write
                 root
                 $"{name}/src/main.buk"
-                "module Main; import Cache.Trusted.{Boundary}; export func Main(): i32 { return 42; }"
+                "module Main; import Cache.Plain.{Plain}; import Cache.Trusted.{Boundary}; export func Main(): i32 { return Plain(); }"
 
             Path.Combine(root, name, "buk.toml")
 
@@ -483,35 +502,43 @@ type LibraryArtifactCacheTests() =
             |> ignore
 
         let grantedSample = measure environment granted (Path.Combine(root, "granted-out"))
-        Assert.Equal(1L, span "library-store-publish" grantedSample)
+        Assert.Equal(2L, span "library-store-publish" grantedSample)
 
-        // Another root whose grant authorizes the same scope shares the entry.
+        // Another root whose grant authorizes the same scope shares both entries.
         let otherSample = measure environment other (Path.Combine(root, "other-out"))
-        Assert.Equal(1L, span "library-store-hit" otherSample)
+        Assert.Equal(2L, span "library-store-hit" otherSample)
 
-        // Without a grant the key differs: the granted entry is never served, and the library is
-        // compiled under no authority by this consumer's own check, exactly as with no cache.
+        // A root without the grant shares the grant-free library's entry (declared first, so it
+        // is obtained before the trusted one), but the trusted library's key names no authority:
+        // it misses, is compiled under no authority and fails this consumer's own check, exactly
+        // as without the cache. No entry is added, replaced or lent.
+        let before =
+            entries environment |> Array.map (fun path -> path, File.ReadAllBytes path)
+
         let fresh = environment |> withSetting "BUK_CACHE_MAX_BYTES" "0"
 
-        let expected =
-            bukcIn fresh [ "build"; ungranted; "--out"; Path.Combine(root, "ungranted-fresh") ]
+        let expectedExit, _, expectedError =
+            bukcIn fresh [ "build"; ungranted; "--out"; Path.Combine(root, "fresh") ]
 
-        let before = entries environment
-
-        let actual =
+        let actualExit, _, actualError =
             bukcIn environment [ "build"; ungranted; "--out"; Path.Combine(root, "ungranted-out") ]
 
-        let exitOf (code, _, _) = code
-        Assert.Equal(exitOf expected, exitOf actual)
+        Assert.Equal(1, expectedExit)
+        Assert.Equal(1, actualExit)
+        Assert.Contains("PRJ032", expectedError)
+        Assert.Contains("PRJ032", actualError)
+        Assert.Contains("cache-trusted", actualError)
 
-        if exitOf actual <> 0 then
-            let _, _, error = actual
-            Assert.Contains("PRJ032", error)
-            Assert.Equal<string array>(before, entries environment)
-        else
-            Assert.Equal(before.Length + 1, (entries environment).Length)
+        let after =
+            entries environment |> Array.map (fun path -> path, File.ReadAllBytes path)
 
-        // Granting that root adds the scope to its key: it now shares the granted entry and
+        Assert.Equal(before.Length, after.Length)
+
+        for (path, bytes), (path', bytes') in Array.zip before after do
+            Assert.Equal(path, path')
+            Assert.Equal<byte>(bytes, bytes')
+
+        // Granting that root adds the scope to its key: it now shares the granted entries and
         // passes its own authority check.
         Service.grantResolvedAuthority ungranted [ "cache-trusted" ]
         |> Helpers.get
@@ -520,7 +547,7 @@ type LibraryArtifactCacheTests() =
         let nowGranted =
             measure environment ungranted (Path.Combine(root, "now-granted-out"))
 
-        Assert.Equal(1L, span "library-store-hit" nowGranted)
+        Assert.Equal(2L, span "library-store-hit" nowGranted)
         Assert.Equal(42, nowGranted.ExitCode)
 
     [<Fact; Trait("Category", "Native")>]
@@ -539,6 +566,15 @@ type LibraryArtifactCacheTests() =
 
         for build in builds do
             Assert.Equal(42, build.Result.ExitCode)
+
+        // Whether the processes overlapped is up to the scheduler; the store-level race test
+        // forces overlap. Every build either published or hit each library.
+        for build in builds do
+            Assert.Equal(
+                2L,
+                span "library-store-publish" build.Result
+                + span "library-store-hit" build.Result
+            )
 
         Assert.Equal(2, (entries environment).Length)
         Assert.Empty(temporaries environment)
@@ -615,17 +651,23 @@ type LibraryArtifactCacheTests() =
         let malformed = environment root
         Directory.CreateDirectory malformed.Keys |> ignore
         let keyPath = Path.Combine(malformed.Keys, "library-cache.key")
-        File.WriteAllBytes(keyPath, "BUKCKEY1garbage"B)
-        let damaged = measure malformed manifest (Path.Combine(root, "malformed-out"))
+        // Without the magic the file is malformed; with it, a blob this user cannot unprotect
+        // (Windows) or of the wrong length (Linux) is reported as such.
+        for content, reason in
+            [ "garbage"B, "key-malformed"
+              "BUKCKEY1garbage"B,
+              (if OperatingSystem.IsWindows() then
+                   "key-unreadable"
+               else
+                   "key-malformed") ] do
+            File.WriteAllBytes(keyPath, content)
 
-        Assert.True(
-            (2L = counter "library-store-disabled:key-unreadable" damaged
-                  + counter "library-store-disabled:key-malformed" damaged),
-            $"{damaged.Counters}"
-        )
+            let damaged =
+                measure malformed manifest (Path.Combine(root, "malformed-out-" + reason))
 
-        Assert.Empty(entries malformed)
-        Assert.Equal<byte>("BUKCKEY1garbage"B, File.ReadAllBytes keyPath)
+            Assert.True((2L = counter ("library-store-disabled:" + reason) damaged), $"{damaged.Counters}")
+            Assert.Empty(entries malformed)
+            Assert.Equal<byte>(content, File.ReadAllBytes keyPath)
 
         // BUK_CACHE_MAX_BYTES=0 is the off switch: nothing is read or written and no warning.
         let off = environment root |> withSetting "BUK_CACHE_MAX_BYTES" "0"
@@ -1046,3 +1088,319 @@ type LibraryArtifactCacheTests() =
 
         Assert.True(Result.isOk served)
         Assert.Equal(2, compilations)
+
+        // A stored entry that admitStored refuses is a recorded rejection: the library compiles
+        // again and its entry is republished.
+        let refusing, _ = this.MemoWithStore root
+        let entry = Directory.GetFiles(storeDirectory, "*.entry") |> Array.exactlyOne
+        File.SetLastWriteTimeUtc(entry, DateTime.UtcNow.AddHours -1.0)
+        let written = File.GetLastWriteTimeUtc entry
+
+        let measured =
+            CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+
+        measured.Queries.Evaluate(
+            QueryKey.create "Library:cache-test-refused",
+            measured.Cancellation,
+            (fun () ->
+                LibraryCompilationMemo.obtain
+                    refusing
+                    measured
+                    (LibraryCompilationMemo.key app measured library [])
+                    (fun _ -> Error "admission")
+                    compile),
+            fun _ -> ContentHash.ofString "cache-test"
+        )
+        |> CompilerFailure.ofQueryResult
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal(3, compilations)
+        Assert.Contains(("library-store-rejected:admission", 1L), measured.Queries.Counters())
+        Assert.True(File.GetLastWriteTimeUtc entry > written)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an authenticated entry whose interface fails resealing or admission is rejected and rebuilt``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        let cold = measure environment manifest (Path.Combine(root, "cold"))
+
+        // This test holds the same per-user key (the same key directory and user), so it can
+        // write entries the store authenticates: only reseal and ordinary admission stand
+        // between them and a consumer.
+        let key =
+            LibraryCacheKey.obtainIn environment.Keys
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let store =
+            LibraryArtifactStore.open'
+                (LibraryArtifactStore.entriesDirectory environment.Cache)
+                key
+                LibraryArtifactStore.defaultMaxBytes
+
+        let read path =
+            let libraryKey =
+                ContentHash.tryParse (Path.GetFileNameWithoutExtension(path: string))
+                |> Option.get
+
+            match LibraryArtifactStore.decode store libraryKey (File.ReadAllBytes path) with
+            | LibraryArtifactStore.Hit entry -> libraryKey, entry
+            | other -> failwithf "a fresh entry did not authenticate: %A" other
+
+        let first, second =
+            match entries environment with
+            | [| a; b |] -> a, b
+            | other -> failwithf "%A" other
+
+        let pristine =
+            [ first; second ] |> List.map (fun path -> path, File.ReadAllBytes path)
+
+        let firstKey, firstEntry = read first
+        let secondKey, secondEntry = read second
+
+        let forge (path: string) libraryKey (entry: LibraryArtifactStore.Entry) =
+            File.WriteAllBytes(path, LibraryArtifactStore.encode store libraryKey entry |> Option.get)
+
+        let damagedSection (bundle: byte array) =
+            let copy = Array.copy bundle
+            copy[copy.Length - 1] <- copy[copy.Length - 1] ^^^ 1uy
+            copy
+
+        let cases =
+            [ "each entry carries the other library's interface",
+              "admission",
+              (fun () ->
+                  forge
+                      first
+                      firstKey
+                      { firstEntry with
+                          Bundle = secondEntry.Bundle }
+
+                  forge
+                      second
+                      secondKey
+                      { secondEntry with
+                          Bundle = firstEntry.Bundle })
+              "a damaged interface section",
+              "malformed-interface",
+              (fun () ->
+                  forge
+                      first
+                      firstKey
+                      { firstEntry with
+                          Bundle = damagedSection firstEntry.Bundle }
+
+                  forge
+                      second
+                      secondKey
+                      { secondEntry with
+                          Bundle = damagedSection secondEntry.Bundle })
+              "an interface that is not a bundle",
+              "malformed-interface",
+              (fun () ->
+                  forge
+                      first
+                      firstKey
+                      { firstEntry with
+                          Bundle = "not a bundle"B }
+
+                  forge
+                      second
+                      secondKey
+                      { secondEntry with
+                          Bundle = "not a bundle"B }) ]
+
+        for name, reason, damage in cases do
+            for path, bytes in pristine do
+                File.WriteAllBytes(path, bytes)
+
+            // The unchanged, re-authenticated entries still hit: the forge itself is faithful.
+            forge first firstKey firstEntry
+            forge second secondKey secondEntry
+
+            Assert.Equal(
+                2L,
+                span "library-store-hit" (measure environment manifest (Path.Combine(root, "faithful-" + reason)))
+            )
+
+            damage ()
+
+            let sample =
+                measure environment manifest (Path.Combine(root, "forged-" + reason + string name.Length))
+
+            Assert.True((2L = counter ("library-store-rejected:" + reason) sample), $"{name}: {sample.Counters}")
+            Assert.Equal(0L, span "library-store-hit" sample)
+            Assert.Equal(2L, span "library-store-publish" sample)
+            Assert.Equal<byte>(cold.Executable, sample.Executable)
+            Assert.Equal(42, sample.ExitCode)
+
+    [<Fact>]
+    member _.``least recently used entries are evicted first and a hit refreshes recency``() =
+        let root = Helpers.testArtifactRoot "library-cache-lru"
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let directory = Path.Combine(root, "store")
+
+        let entry (fill: byte) : LibraryArtifactStore.Entry =
+            { Bundle = Array.create 1000 fill
+              Object = Array.create 100 fill
+              Work = [] }
+
+        let size =
+            LibraryArtifactStore.encode
+                (LibraryArtifactStore.open' directory key 1L)
+                (ContentHash.ofString "a")
+                (entry 1uy)
+            |> Option.get
+            |> Array.length
+            |> int64
+
+        // Room for two entries, not three.
+        let store = LibraryArtifactStore.open' directory key (2L * size + 1L)
+        let keys = [| "a"; "b"; "c"; "d" |] |> Array.map ContentHash.ofString
+
+        let path (libraryKey: ContentHash) =
+            Path.Combine(directory, ContentHash.value libraryKey + ".entry")
+
+        let age libraryKey (hours: float) =
+            File.SetLastAccessTimeUtc(path libraryKey, DateTime.UtcNow.AddHours(-hours))
+
+        let present () =
+            keys |> Array.filter (path >> File.Exists) |> Array.map ContentHash.value
+
+        LibraryArtifactStore.publish store keys[0] (entry 1uy) |> Helpers.get
+        LibraryArtifactStore.publish store keys[1] (entry 2uy) |> Helpers.get
+        age keys[0] 3.0
+        age keys[1] 2.0
+
+        // A hit on the older entry makes the other one least recently used.
+        match LibraryArtifactStore.lookup store keys[0] with
+        | LibraryArtifactStore.Hit hit -> Assert.Equal<byte>((entry 1uy).Bundle, hit.Bundle)
+        | other -> failwithf "expected a hit, got %A" other
+
+        LibraryArtifactStore.publish store keys[2] (entry 3uy) |> Helpers.get
+        Assert.Equal<string array>([| keys[0]; keys[2] |] |> Array.map ContentHash.value, present ())
+
+        // Without a hit, the oldest entry goes.
+        age keys[0] 5.0
+        age keys[2] 1.0
+        LibraryArtifactStore.publish store keys[3] (entry 4uy) |> Helpers.get
+        Assert.Equal<string array>([| keys[2]; keys[3] |] |> Array.map ContentHash.value, present ())
+
+        // Every survivor is complete.
+        for libraryKey in [ keys[2]; keys[3] ] do
+            match LibraryArtifactStore.lookup store libraryKey with
+            | LibraryArtifactStore.Hit _ -> ()
+            | other -> failwithf "a surviving entry is not complete: %A" other
+
+    [<Fact>]
+    member _.``racing writers and readers of one key never observe a partial or mixed entry``() =
+        let root = Helpers.testArtifactRoot "library-cache-race"
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let store =
+            LibraryArtifactStore.open' (Path.Combine(root, "store")) key LibraryArtifactStore.defaultMaxBytes
+
+        let libraryKey = ContentHash.ofString "raced"
+        let writers = 8
+        let rounds = 20
+
+        // Each writer publishes its own complete entry, uniformly filled with its index.
+        let entry (writer: int) : LibraryArtifactStore.Entry =
+            { Bundle = Array.create (64 * 1024) (byte writer)
+              Object = Array.create (16 * 1024) (byte writer)
+              Work = [] }
+
+        use start = new Barrier(writers * 2)
+        let observations = Collections.Concurrent.ConcurrentBag<string>()
+        let published = Collections.Concurrent.ConcurrentBag<bool>()
+
+        let writer index =
+            Task.Run(fun () ->
+                start.SignalAndWait()
+
+                for _ in 1..rounds do
+                    published.Add(Result.isOk (LibraryArtifactStore.publish store libraryKey (entry index))))
+
+        let reader () =
+            Task.Run(fun () ->
+                start.SignalAndWait()
+
+                for _ in 1 .. rounds * 4 do
+                    match LibraryArtifactStore.lookup store libraryKey with
+                    | LibraryArtifactStore.Hit hit ->
+                        let fill = hit.Bundle[0]
+
+                        let uniform =
+                            hit.Bundle |> Array.forall ((=) fill)
+                            && hit.Object |> Array.forall ((=) fill)
+                            && hit.Bundle.Length = 64 * 1024
+                            && hit.Object.Length = 16 * 1024
+
+                        observations.Add(if uniform then "hit" else "mixed")
+                    | LibraryArtifactStore.Miss -> observations.Add "miss"
+                    | LibraryArtifactStore.Rejected reason -> observations.Add("rejected:" + reason))
+
+        let tasks =
+            Array.append (Array.init writers writer) (Array.init writers (fun _ -> reader ()))
+
+        Task.WaitAll tasks
+
+        // A replace can briefly deny a reader the file on Windows ("unreadable": the library is
+        // then rebuilt); a reader never sees a torn, mixed or unauthenticated entry.
+        let seen = observations |> Seq.countBy id |> Map.ofSeq
+
+        Assert.True(
+            seen
+            |> Map.forall (fun name _ -> name = "hit" || name = "miss" || name = "rejected:unreadable"),
+            $"{seen}"
+        )
+
+        Assert.True(published |> Seq.exists id)
+        Assert.Empty(Directory.GetFiles(Path.Combine(root, "store"), "*.tmp"))
+
+        match LibraryArtifactStore.lookup store libraryKey with
+        | LibraryArtifactStore.Hit _ -> ()
+        | other -> failwithf "the raced key holds no complete entry: %A" other
+
+    [<Fact>]
+    member _.``a non-file under an entry name is never read as an entry``() =
+        let root = Helpers.testArtifactRoot "library-cache-nonfile"
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let directory = Path.Combine(root, "store")
+
+        let store =
+            LibraryArtifactStore.open' directory key LibraryArtifactStore.defaultMaxBytes
+
+        let libraryKey = ContentHash.ofString "occupied"
+
+        Directory.CreateDirectory(Path.Combine(directory, ContentHash.value libraryKey + ".entry"))
+        |> ignore
+
+        match LibraryArtifactStore.lookup store libraryKey with
+        | LibraryArtifactStore.Miss
+        | LibraryArtifactStore.Rejected "malformed" -> ()
+        | other -> failwithf "a directory was read as an entry: %A" other
+
+        let entry: LibraryArtifactStore.Entry =
+            { Bundle = [| 1uy |]
+              Object = [| 2uy |]
+              Work = [] }
+
+        Assert.Equal(Error "publish-failed", LibraryArtifactStore.publish store libraryKey entry)
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp"))

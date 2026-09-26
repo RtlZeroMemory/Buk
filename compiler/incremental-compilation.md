@@ -153,10 +153,10 @@ exact producer-verified `.bki` bytes, the native-object bytes and the
 request-work trace. An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
 Entries are published by atomic rename from a private temporary file in the
-store directory and read once with bounds into a private array. A missing,
-unreadable or malformed key disables the store for the build and never falls
-back to unsigned entries; a missing key is generated once and a refused key is
-never replaced.
+store directory and read once with bounds into a private array. A missing key
+is generated once. A key store that cannot be used (no location, an unreadable,
+malformed or refused key) disables the store for the build and never falls back
+to unsigned entries; an unusable key is never replaced.
 
 On a hit, the cached bundle, signed by the process that produced it, is
 re-signed with this process's ephemeral projection signer. Only the manifest's

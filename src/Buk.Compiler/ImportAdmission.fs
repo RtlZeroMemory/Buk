@@ -1,8 +1,9 @@
 // What this file is:
 // ImportAdmission, the compilation-session owner of admitted imported .bki bundles.
 // What it does:
-// Reads each imported bundle into one bounded private image, keys it by its admission identity (the
-// image bytes, trust key, expected package and cohort) and admits it at most once per session. Every
+// Reads each imported bundle into one bounded private image (or takes the image a producer already
+// holds, admitImage), keys it by its admission identity (the image bytes, trust key, expected package
+// and cohort) and admits it at most once per session. Every
 // consumer of an admitted identity receives its own VerifiedBundle handle on the shared immutable
 // admission, and the session charges its imported-bytes budget once per distinct identity.
 // Why and how:

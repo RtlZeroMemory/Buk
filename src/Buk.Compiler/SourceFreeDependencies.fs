@@ -4,8 +4,9 @@
 // Checked dependency identity selection, library import admission and lazy section loading
 // Why and how:
 // Rejects conflicting claims before map construction. Library imports admit through the session's
-// ImportAdmission, which charges imported bytes once per distinct admission; lazy relation reads keep
-// their own charged route.
+// ImportAdmission, which charges imported bytes once per distinct admission, from a bundle path
+// (loadLibraryDependency) or from an image the caller already holds and retains (loadLibraryImage);
+// lazy relation reads keep their own charged route.
 namespace Buk.Compiler
 
 open System

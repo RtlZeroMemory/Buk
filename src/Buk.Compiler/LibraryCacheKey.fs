@@ -28,10 +28,15 @@ module internal LibraryCacheKey =
 
     /// The secret and its public identifier; the identifier names the key in entries so a
     /// foreign or rotated key is reported as such rather than as corruption.
+    /// Neither equality nor printing ever reads the secret: the key prints as its identifier.
+    [<NoEquality; NoComparison>]
     type CacheKey =
         private
             { Secret: byte array
               KeyId: byte array }
+
+        override this.ToString() =
+            "library-cache-key:" + Convert.ToHexString(this.KeyId).ToLowerInvariant()
 
     /// Why the key cannot be used. Reason is a stable telemetry code; Message tells the user
     /// how to repair it when repair is theirs to make.
@@ -127,7 +132,8 @@ module internal LibraryCacheKey =
 
     // struct statx is identical on every Linux architecture: stx_uid at offset 20 and the
     // 16-bit stx_mode (file type and permission bits) at offset 28.
-    let private statxEntry (path: string) =
+    /// The kind, mode and owner of path on Linux (statx, not following symlinks), if readable.
+    let statxEntry (path: string) =
         let atCurrentDirectory = -100
         let atSymlinkNoFollow = 0x100
         let basicStats = 0x7ffu
@@ -145,10 +151,17 @@ module internal LibraryCacheKey =
                   IsDirectory = fileType = 0o040000
                   IsRegularFile = fileType = 0o100000 }
 
+    // A libc without statx (older glibc, another C library) makes the store unavailable for the
+    // build instead of failing it.
     let private checkUnix expectDirectory path =
-        match statxEntry path with
-        | None -> unavailable "key-store-unreadable" $"cannot inspect the library cache key path '{path}'"
-        | Some entry -> unixPolicy expectDirectory path (geteuid ()) entry
+        try
+            match statxEntry path with
+            | None -> unavailable "key-store-unreadable" $"cannot inspect the library cache key path '{path}'"
+            | Some entry -> unixPolicy expectDirectory path (geteuid ()) entry
+        with
+        | :? DllNotFoundException
+        | :? EntryPointNotFoundException as problem ->
+            unavailable "key-store-unsupported" $"cannot inspect the library cache key path: {problem.Message}"
 
     // ---- Locations --------------------------------------------------------------------------
 
@@ -266,8 +279,9 @@ module internal LibraryCacheKey =
             try
                 if File.Exists temporary then
                     File.Delete temporary
-            with _ ->
-                ()
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> ()
 
     let private ensureDirectory directory =
         try

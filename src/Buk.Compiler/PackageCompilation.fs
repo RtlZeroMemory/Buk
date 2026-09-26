@@ -4,7 +4,8 @@
 // Dependency package composition and projection production, with opt-in nested phase timing.
 // Why and how:
 // A build-local dictionary owns materialized libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
-// Each library compiles through LibraryCompilationMemo, which either replays a retained in-process compilation or runs the leaf/dependent compiler once; every build still writes its own staged bundle/object and consumers admit bundles from those files.
+// Each library compiles through LibraryCompilationMemo, which replays a retained in-process compilation, serves a persistent-store entry, or runs the leaf/dependent compiler once; every build still writes its own staged bundle/object and consumers admit bundles from those files.
+// A store entry's bundle is re-signed with this process's projection signer (reseal) and must pass the producer's ordinary admission (admitStored) before it is served. The producer reads its emitted bundle once and retains exactly the image it admitted (verifiedImageBytes), so a file changed during verification is never retained; an authority change during compilation fails closed (authorityBracketed).
 // Measurement spans name repeated HIR, ABI, parse and projection work. Leaf emission reuses admitted HIR; dependent emission reuses the source-free CodegenUnit. Public raw-input admission is unchanged.
 // A library's diagnostics index its own entry source, so its compile failure carries that source (PackageDiagnostics), with PRJ032 replacing a cascade caused by missing authority; the memo never retains a failure, so this attribution runs on every failing request.
 namespace Buk.Compiler

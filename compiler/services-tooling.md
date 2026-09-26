@@ -218,8 +218,8 @@ No AI-specific analyzer, parser, cache or repair semantics is introduced.
 compiler service. Flags may appear anywhere after `bukc`, before or after the
 command words. Each flag has one arity across all commands: `--out`, `--profile`,
 `--build-out`, `--module`, `--link`, `--target` and `--diagnostics` take the next
-token as their value; `--locked`, `--strict`, `--raw`, `--json` and `--help` are
-switches. An unknown, repeated, value-less, disallowed or missing required flag
+token as their value; `--locked`, `--strict`, `--raw`, `--json`, `--rotate-key`
+and `--help` are switches. An unknown, repeated, value-less, disallowed or missing required flag
 and a wrong positional count are usage errors. The command is the longest table
 path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 `numeric-policy <root>`.
@@ -242,12 +242,24 @@ path that prefixes the positionals, so `numeric-policy verify-inputs` is not
 | `explain` | `<subject> <buk.toml>` or `api <before.toml> <after.toml>` | `--json` |
 | `concurrency-map` | `<buk.toml>` | none |
 | `facts` | `<operation> <buk.toml>` | none |
+| `cache clean` | none | `--rotate-key` |
 | `help` | none | none |
 
 `--profile` names `baseline`, `o2`, `o3`, `size` or `size-aggressive`. `--help`
 and `help` print the usage summary and exit 0. `explain` subjects are
 `ownership`, `failure`, `storage`, `borrow` and `execution` (human or `--json`),
 `api` over two manifests, and the text reports `ffi` and `concurrency`.
+
+Every bukc command attaches the per-user persistent library cache
+([incremental compilation](incremental-compilation.md), decisions PC1–PC5).
+`BUK_CACHE_MAX_BYTES` sets its size cap (default 2 GiB; `0` or an invalid value
+turns it off), `BUK_CACHE_DIR` its location and `BUK_CACHE_KEY_DIR` its key
+directory. When the key store cannot be used, a human-format command prints
+`warning: persistent library cache disabled (<reason>): <repair>` once on stderr
+and proceeds without the cache. `cache clean` removes every entry and, with
+`--rotate-key`, the key. It fails with infrastructure code `CACHE001` (exit 2)
+when the store has no location, or when an entry or the key could not be
+removed; the message says what was already removed.
 
 `facts <operation> <buk.toml>` prints one semantic report on stdout. It binds
 the package through the build's own route: the dependency libraries compile and

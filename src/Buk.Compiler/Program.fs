@@ -395,7 +395,7 @@ module Program =
             | Ok summary ->
                 Console.WriteLine summary
                 0
-            | Error message -> failFor None (InfrastructureFailure $"CACHE002 {message}")
+            | Error message -> failFor None (InfrastructureFailure $"CACHE001 {message}")
         | path, _ ->
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"

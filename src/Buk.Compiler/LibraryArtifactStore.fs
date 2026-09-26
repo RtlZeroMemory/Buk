@@ -336,26 +336,49 @@ module internal LibraryArtifactStore =
     let private entryPath store (key: ContentHash) =
         Path.Combine(store.Directory, libraryKeyText key + entryExtension)
 
+    // Only a plain file is an entry. A directory, link, device or pipe under an entry name is
+    // refused before it is opened (opening a pipe would block); Linux asks statx for the kind.
+    let private plainFile (path: string) =
+        if OperatingSystem.IsLinux() then
+            try
+                LibraryCacheKey.statxEntry path |> Option.exists _.IsRegularFile
+            with
+            | :? DllNotFoundException
+            | :? EntryPointNotFoundException -> false
+        else
+            let attributes = File.GetAttributes path
+
+            attributes
+            &&& (FileAttributes.Directory
+                 ||| FileAttributes.ReparsePoint
+                 ||| FileAttributes.Device) = enum 0
+
     // One bounded read into a private array; a file that grows while it is read is rejected.
     let private readBounded (path: string) =
-        use stream =
-            new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read ||| FileShare.Delete)
-
-        if stream.Length > maxEntryBytes then
-            Error "oversized"
+        if not (plainFile path) then
+            Error "malformed"
         else
-            let bytes = Array.zeroCreate<byte> (int stream.Length)
-            let mutable offset = 0
-            let mutable ended = false
 
-            while not ended && offset < bytes.Length do
-                let read = stream.Read(bytes, offset, bytes.Length - offset)
+            use stream =
+                new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read ||| FileShare.Delete)
 
-                if read = 0 then ended <- true else offset <- offset + read
+            if not stream.CanSeek then
+                Error "malformed"
+            elif stream.Length > maxEntryBytes then
+                Error "oversized"
+            else
+                let bytes = Array.zeroCreate<byte> (int stream.Length)
+                let mutable offset = 0
+                let mutable ended = false
 
-            if offset <> bytes.Length then Error "truncated"
-            elif stream.ReadByte() <> -1 then Error "malformed"
-            else Ok bytes
+                while not ended && offset < bytes.Length do
+                    let read = stream.Read(bytes, offset, bytes.Length - offset)
+
+                    if read = 0 then ended <- true else offset <- offset + read
+
+                if offset <> bytes.Length then Error "truncated"
+                elif stream.ReadByte() <> -1 then Error "malformed"
+                else Ok bytes
 
     /// Looks up key. A hit refreshes the entry's recency for eviction.
     let lookup store (key: ContentHash) =
@@ -382,7 +405,8 @@ module internal LibraryArtifactStore =
         | :? FileNotFoundException
         | :? DirectoryNotFoundException -> Miss
         | :? IOException
-        | :? UnauthorizedAccessException -> Rejected "unreadable"
+        | :? UnauthorizedAccessException
+        | :? NotSupportedException -> Rejected "unreadable"
 
     // ---- Eviction and clean -----------------------------------------------------------------
 
@@ -447,11 +471,12 @@ module internal LibraryArtifactStore =
         let directory = entriesDirectory root
 
         if not (Directory.Exists directory) then
-            0, 0L
+            0, 0L, 0
         else
             let info = DirectoryInfo directory
             let mutable count = 0
             let mutable bytes = 0L
+            let mutable kept = 0
 
             for file in info.GetFiles("*" + entryExtension) do
                 let length = file.Length
@@ -459,11 +484,13 @@ module internal LibraryArtifactStore =
                 if tryRetire file then
                     count <- count + 1
                     bytes <- bytes + length
+                else
+                    kept <- kept + 1
 
             for file in info.GetFiles("*" + temporaryExtension) do
                 tryDelete file |> ignore
 
-            count, bytes
+            count, bytes, kept
 
     /// `bukc cache clean [--rotate-key]`: removes every entry of the configured store and, with
     /// rotateKey, deletes the cache key so the next build generates a new one.
@@ -471,27 +498,36 @@ module internal LibraryArtifactStore =
         match root () with
         | None -> Error "no per-user cache directory is available"
         | Some root ->
-            try
-                let count, bytes = cleanRoot root
+            let count, bytes, kept = cleanRoot root
 
-                let rotation =
-                    if not rotateKey then
-                        Ok ""
-                    else
-                        LibraryCacheKey.directory ()
-                        |> Result.map (fun directory ->
-                            if LibraryCacheKey.rotateIn directory then
-                                "; deleted the cache key"
-                            else
-                                "; no cache key to delete")
-                        |> Result.mapError _.Message
+            let removed =
+                $"removed {count} library cache entries ({bytes} bytes) from {entriesDirectory root}"
 
-                rotation
-                |> Result.map (fun rotation ->
-                    $"removed {count} library cache entries ({bytes} bytes) from {entriesDirectory root}{rotation}")
-            with
-            | :? IOException
-            | :? UnauthorizedAccessException as problem -> Error problem.Message
+            let rotation =
+                if not rotateKey then
+                    Ok ""
+                else
+                    LibraryCacheKey.directory ()
+                    |> Result.mapError _.Message
+                    |> Result.bind (fun directory ->
+                        try
+                            Ok(
+                                if LibraryCacheKey.rotateIn directory then
+                                    "; deleted the cache key"
+                                else
+                                    "; no cache key to delete"
+                            )
+                        with
+                        | :? IOException
+                        | :? UnauthorizedAccessException as problem -> Error problem.Message)
+                    |> Result.mapError (fun problem -> $"{removed}, but could not delete the cache key: {problem}")
+
+            rotation
+            |> Result.bind (fun rotation ->
+                if kept > 0 then
+                    Error $"{removed}{rotation}, but {kept} entries could not be removed"
+                else
+                    Ok(removed + rotation))
 
     // ---- Publication ------------------------------------------------------------------------
 
