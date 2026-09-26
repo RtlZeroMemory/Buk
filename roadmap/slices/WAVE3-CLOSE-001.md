@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Lane | none (orchestrator documentation slice) |
-| Minimum review tier | A (decision log, language documents' decided text, roadmap and slice specs only) |
+| Minimum review tier | A (decision log, CONTEXT, roadmap, assessments and slice specs only) |
 | Depends on | the wave-3 landings; the delivery-order part waits for MEMORY-SAFETY-002 and RELATION-ANY-SOURCE-001 |
 | Unblocks | the next wave's plan |
 | Decisions | SX1 and LA1 (owner rulings, 2026-09-26, recorded by this slice), SQ1, SQ2 |
@@ -23,9 +23,10 @@ Part 1, the owner's rulings:
 - `development/decision-log.md`: SX1 (a `Span[T]` element is indexable for
   reading) and LA1 (a bare integer literal adopts the type a sibling argument
   fixes, whatever form that argument has), both ratified by the owner.
-- `language/arrays.md`: the read-only `span[index]` place on `Span[T]` (SX1).
-- `language/inference.md`: an example for structural and call-result anchors
-  (LA1); the rule itself is unchanged.
+- The language documents change with the implementing slices, not here:
+  VIEW-WRITE-001 adds SX1 to `language/arrays.md` and INFER-CALL-ANCHOR-001
+  adds the LA1 example to `language/inference.md`. This keeps the slice at
+  tier A.
 - `roadmap/slices/VIEW-WRITE-001.md`: SX1 joins its scope and acceptance; it
   already owns span indexing for `MutableSpan[T]` and lands in
   MEMORY-SAFETY-003.

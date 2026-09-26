@@ -82,9 +82,12 @@ retry defaults.
 
 ## Documents and ledgers to update
 
-`language/inference.md` already carries the rule and the LA1 example; adjust it
-only if the implementation shows a further unsupported form, which must then
-be listed as an explicit exclusion. The inference ledger row's evidence gains
+`language/inference.md` already carries the rule. Add the LA1 example there
+(a structural anchor, `T` inside `Span[T]` or `[T; N]`, and a selected call's
+result anchor a sibling literal in any argument order; `Pick(bytes.AsSpan(), 300)`
+is the u8 literal range diagnostic; a typed `i32` seed stays a conflict). A
+further unsupported form the implementation finds must be listed as an
+explicit exclusion. The inference ledger row's evidence gains
 the new corpus cases.
 
 ## Flagship use

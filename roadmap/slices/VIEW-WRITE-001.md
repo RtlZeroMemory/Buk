@@ -272,8 +272,8 @@ amendment 2. It adds no grammar.
 
 ## Documents and ledgers to update
 
-`language/arrays.md` (span element writes, no Change requirement, and the
-static-extent rule), `language/borrowing.md` and `language/types.md` (the OD2b
+`language/arrays.md` (span element writes, no Change requirement, the
+static-extent rule, and the read-only `span[index]` place on `Span[T]`, SX1), `language/borrowing.md` and `language/types.md` (the OD2b
 authority rule, replacing "Look access gives at most a shared downgrade" with
 the directly-held/containing-value distinction), `language/ownership.md`
 (Look passing of a write token never replaces or consumes it),

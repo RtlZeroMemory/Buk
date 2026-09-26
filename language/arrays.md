@@ -175,16 +175,8 @@ evaluated exactly once, left to right, before the element is read, combined
 and written. A constant out-of-range index is a compile-time diagnostic only
 where the relevant extent is fixed by the type (a fixed array's N); a span's
 count is a runtime value, so an out-of-range index into a span Panics.
-Acceptance never depends on what an optimizer proves.
-
-`span[index]` on a `Span[T]` is the same checked element place with read-only
-authority (decision SX1). A Copy element is copied out; a non-Copy element is
-observed in place, through member access or Look passing, and cannot be moved
-out (`take span[index]` is rejected, as for fixed arrays). The index is checked
-against the span's count and an out-of-range index Panics; `GetChecked` is the
-non-panicking read. `Span[T]` elements are read-only: assignment, compound
-assignment and Change use of a `Span[T]` element are rejected at the write
-with a diagnostic naming `MutableSpan[T]`.
+Acceptance never depends on what an optimizer proves. `Span[T]` elements are
+read-only.
 
 Native `[T; N]` has the following compiler-known minimum member surface; it is
 not implemented by inventing a nominal `Array` declaration:
