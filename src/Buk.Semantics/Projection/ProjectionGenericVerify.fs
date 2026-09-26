@@ -1418,6 +1418,17 @@ module internal ProjectionGenericVerify =
                             | FunctionDeclaration contract ->
                                 Some(contract.GenericParameters |> List.map snd, contract.Constraints)
                             | _ -> None))
+                    // A bodyless generic interface member states its bounds on the interface.
+                    |> Option.orElseWith (fun () ->
+                        allDeclarations
+                        |> List.tryPick (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration shape ->
+                                shape.Methods
+                                |> List.tryFind (fun method' -> method'.MemberKey = application.TemplateKey)
+                                |> Option.map (fun method' ->
+                                    List.map snd method'.GenericParameters, method'.Constraints)
+                            | _ -> None))
 
                 match signature with
                 | Some(parameters, constraints) when parameters.Length = application.ArgumentKeys.Length ->

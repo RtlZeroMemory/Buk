@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM207 @ 11:42
+// The concrete form of the same Panic edge: the lent place must be restored
+// before every exit, a Panic edge included.
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Boom(take value: Token): Token { panic; }
+
+func Swap(change value: Token) { value = Boom(take value); }
+
+export func Main(): i32 { var token = Token { V: 42 }; Swap(change token); return token.V; }

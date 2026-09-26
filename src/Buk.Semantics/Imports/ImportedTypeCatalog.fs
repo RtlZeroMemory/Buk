@@ -18,6 +18,19 @@ type internal RehydratedDeclarationId =
     | RehydratedFunction of FunctionId * BodyId
     | RehydratedInterface of InterfaceId
 
+// The interface a projected constraint row names: a compiler-reserved builtin bound (the Allocator
+// protocol or a structural predicate, decision GC4) or a rehydrated interface. The one key
+// resolver both importers use.
+[<RequireQualifiedAccess>]
+module internal RehydratedInterfaces =
+    let tryConstraintInterface (localDeclarations: Map<StableKey, RehydratedDeclarationId>) (key: StableKey) =
+        match BuiltinBoundIdentity.tryInterface (StableKey.value key) with
+        | Some builtin -> Some builtin
+        | None ->
+            match Map.tryFind key localDeclarations with
+            | Some(RehydratedInterface interfaceId) -> Some interfaceId
+            | _ -> None
+
 type ImportedDeclarationCatalog =
     private
         { Context: SemanticContext
@@ -1118,11 +1131,9 @@ module ImportedTypeCatalog =
         // before the shared walk, then encode each requested shape before
         // allocation so a previously reserved canonical key remains stable.
         let resolveInterface key =
-            match Map.tryFind key localDeclarations with
-            | Some(RehydratedInterface id) -> id
-            | _ when (BuiltinBoundIdentity.tryInterface (StableKey.value key)).IsSome ->
-                (BuiltinBoundIdentity.tryInterface (StableKey.value key)).Value
-            | _ -> invalidOp "verified associated selection has no interface identity"
+            match RehydratedInterfaces.tryConstraintInterface localDeclarations key with
+            | Some interfaceId -> interfaceId
+            | None -> invalidOp "verified associated selection has no interface identity"
 
         let interfaceKeys =
             localDeclarations

@@ -74,9 +74,10 @@ type ClosureContextTests() =
         |> ignore
 
     [<Theory; Trait("Category", "Callable")>]
-    [<InlineData("Read(take value); return 42;", "Change parameter 'value' was moved out and is not restored")>]
-    [<InlineData("Read(take value); fail E.Bad;", "Change parameter 'value' was moved out and is not restored")>]
-    [<InlineData("value = Panics(take value); return 42;", "MIR032 borrowed non-Copy parameter")>]
+    [<InlineData("Read(take value); return 42;", "was moved out and is not restored before this exit")>]
+    [<InlineData("Read(take value); fail E.Bad;", "was moved out and is not restored before this exit")>]
+    [<InlineData("value = Panics(take value); return 42;",
+                 "was moved out and is not restored where this operation may panic")>]
     member _.``Change owner must be restored on controlled exits``(body: string, expected: string) =
         let source =
             $"module Main; union E {{ Bad }} @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Read(take value: Resource): i32 {{ value.Close(); return 42; }} func Panics(take value: Resource): Resource {{ value.Close(); panic; }} func Update(change value: Resource): i32 fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
@@ -98,7 +99,10 @@ type ClosureContextTests() =
             |> Result.bind MirText.codegenReady
 
         match result with
-        | Error problem -> Assert.Contains(expected, problem)
+        | Error problem ->
+            // The binder reports the unrestored Change owner at the exit itself (SEM207).
+            Assert.Contains("SEM207", problem)
+            Assert.Contains("Change parameter 'value' " + expected, problem)
         | Ok _ -> failwith "Change owner escaped without restoration"
 
     [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
@@ -159,13 +163,9 @@ type ClosureContextTests() =
 
         match result with
         | Error problem ->
-            Assert.Contains(
-                (if generic then
-                     "MIR032 borrowed non-Copy parameter"
-                 else
-                     "SEM207"),
-                problem
-            )
+            // A generic alias of a Look parameter is borrowed like a concrete one (decision GC4).
+            ignore generic
+            Assert.Contains("SEM207", problem)
         | Ok _ -> failwith "borrowed alias acquired owning capture authority"
 
     [<Fact; Trait("Category", "Callable")>]

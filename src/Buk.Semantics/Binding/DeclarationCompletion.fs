@@ -5444,8 +5444,9 @@ module internal DeclarationCompletion =
         |> Result.bind (fun available ->
             // A member whose generic parameters the owner fixes exists for this owner only when
             // its constraints hold there: a conformance whose prerequisites (including a structural
-            // bound) the owner does not satisfy does not match, local or imported alike.
-            let candidates =
+            // bound) the owner does not satisfy does not match, local or imported alike. An inherent
+            // member dropped that way is a bound its owner fails, reported at the call (SEM095).
+            let admitted, dropped =
                 MemberBinding.ownedCandidates
                     state.Builtins
                     (DeclarationIndex.applicationsById state.SourceApplications)
@@ -5453,7 +5454,7 @@ module internal DeclarationCompletion =
                     actualOwner
                     name.Text
                     available
-                |> List.filter (fun (candidate: FunctionHeader, inferred) ->
+                |> List.partition (fun (candidate: FunctionHeader, inferred) ->
                     not (
                         candidate.GenericParameters
                         |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
@@ -5463,18 +5464,33 @@ module internal DeclarationCompletion =
                         inferred
                         candidate.Constraints)
 
-            match candidates with
-            | [] -> Ok None
-            | [ candidate, inferred ] when
-                candidate.GenericParameters
-                |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
-                ->
+            let conformanceMember (candidate: FunctionHeader) =
+                candidate.ConformanceId.IsSome
+                || (state.Imports.Conformances
+                    |> List.exists (fun conformance ->
+                        conformance.MethodBindings
+                        |> List.exists (fun binding -> binding.Target = candidate.FunctionId)))
+
+            match admitted, dropped with
+            | [], (candidate, inferred) :: _ when not (conformanceMember candidate) ->
                 candidate.GenericParameters
                 |> List.map (fun parameter -> inferred[parameter.TypeId])
-                |> requestFunctionApplication candidate
+                |> (requestFunctionApplicationAt state bindInitializer) (Some name.Range) constraints candidate
                 |> Result.map Some
-            | [ candidate, _ ] -> Ok(Some candidate)
-            | _ -> Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
+            | candidates, _ ->
+                match candidates with
+                | [] -> Ok None
+                | [ candidate, inferred ] when
+                    candidate.GenericParameters
+                    |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
+                    ->
+                    candidate.GenericParameters
+                    |> List.map (fun parameter -> inferred[parameter.TypeId])
+                    |> requestFunctionApplication candidate
+                    |> Result.map Some
+                | [ candidate, _ ] -> Ok(Some candidate)
+                | _ ->
+                    Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
 
     // A selected member of the owner's template (an inherent member, or a generic-head conformance
     // member) instantiated for the application `owner`: its owner arguments infer from `owner`,

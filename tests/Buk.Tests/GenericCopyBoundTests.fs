@@ -59,12 +59,48 @@ type GenericCopyBoundTests() =
     // one, on the source path and with every source deleted.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``bounded library generics instantiate for Copy arguments on both paths``() =
-        // 2 + 20 + 10 + 10 + 0 = 42, then the Token's 0 through Wrap.
+        // 2 + 20 + 10 + 10 = 42, with `take` Wrap instantiated for bool, i32 and a Token.
         let consumer =
-            "module Main; import Bound.{Getter, Larger, Pair, Peek, Cell, Holder, Wrap}; @move_only struct Token { V: i32; } export func Main(): i32 { let pair = Pair { A: 20 }; let cell = Cell { Value: 10 }; let holder = Holder { Value: 10 }; let token = Wrap(Token { V: 0 }); return Larger(1, 2) + Peek(pair) + cell.Read() + holder.Get() + token.Value.V; }"
+            "module Main; import Bound.{Getter, Larger, Pair, Peek, Cell, Holder, Wrap}; @move_only struct Token { V: i32; } export func Main(): i32 { let pair = Pair { A: 20 }; let cell = Cell { Value: 10 }; let holder = Holder { Value: 10 }; let flag = Wrap(true); let number = Wrap(0); let token = Wrap(Token { V: 0 }); if not flag.Value { return 1; } return Larger(1, 2) + Peek(pair) + cell.Read() + holder.Get() + number.Value + token.Value.V; }"
 
         CapsuleChains.assertBothPaths [ boundedLibrary ] consumer [ "gcb-lib" ] [ "gcb-lib", true ]
         |> ignore
+
+    // A nominal interface and the structural predicate combine (`requires T: Ord + Copy`);
+    // the Std.Kernel Ord conformance of i32 satisfies the first, its shape the second.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an Ord plus Copy bound instantiates on both paths``() =
+        let libraries =
+            [ CapsuleChains.library
+                  "gcb-ord"
+                  [ "Std.Kernel" ]
+                  "module Ranked; import Std.Kernel.{Ord, Ordering}; export func Larger[T](left: T, right: T): T requires T: Ord + Copy { if left.Compare(right) is .Less { return right; } return left; }" ]
+
+        CapsuleChains.assertBothPathsWith
+            libraries
+            "module Main; import Ranked.{Larger}; export func Main(): i32 { return Larger(40, 42); }"
+            [ "gcb-ord"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "Buk.Std.Kernel", false; "gcb-ord", true ]
+        |> ignore
+
+    // A capability or a storage owner never reaches the Copy bound: an Allocator is not an
+    // admitted generic argument (SEM148) and a Box is not admitted in a user value (SEM150), so
+    // the spec's capability-field cell cannot occur; both are rejected before instantiation.
+    [<Fact; Trait("Category", "Native")>]
+    member _.``capabilities and storage owners never reach the Copy bound``() =
+        let rejected (source: string) (code: string) =
+            match Helpers.bind source with
+            | Ok _ -> failwith "a capability or storage owner satisfied the Copy bound"
+            | Error diagnostics -> Assert.Contains(diagnostics, fun (diagnostic: Diagnostic) -> diagnostic.Id = code)
+
+        rejected
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } export func Main(in storage: Allocator): i32 { let duplicate = Identity[Allocator](storage); return 42; }"
+            "SEM148"
+
+        rejected
+            "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }"
+            "SEM150"
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``a move only argument to a Copy bound is refused at the consumer call on both paths``() =
@@ -292,6 +328,87 @@ type GenericCopyBoundTests() =
                 sprintf "%A" problem
             )
 
+        // A capsule application that instantiates Echo's Copy bound with the move-only Token,
+        // with the body's reference to the application rewritten to match.
+        refused
+            "application-with-move-only-argument"
+            "BKI250"
+            (withMapCapsule (fun capsule ->
+                let application = Assert.Single(capsule.Applications)
+                let arguments = [ key "Token" ]
+
+                let forgedKey =
+                    Projection.genericFunctionApplicationKey application.TemplateKey arguments
+
+                let rec rewrite (node: GenericHirNode) =
+                    { node with
+                        Keys =
+                            node.Keys
+                            |> List.map (fun candidate ->
+                                if candidate = application.ApplicationKey then
+                                    forgedKey
+                                else
+                                    candidate)
+                        Children = node.Children |> List.map rewrite }
+
+                { capsule with
+                    PrivateClosure =
+                        capsule.PrivateClosure
+                        |> List.map (fun candidate ->
+                            if candidate = application.ApplicationKey then
+                                forgedKey
+                            else
+                                candidate)
+                    Applications =
+                        [ { application with
+                              ArgumentKeys = arguments
+                              ApplicationKey = forgedKey } ]
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map rewrite }) }))
+
+        // An interface that requires the predicate of its implementers (GC6).
+        refused
+            "interface-requires-predicate"
+            "invalid typed interface contract"
+            { input with
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | InterfaceDeclaration shape ->
+                            { declaration with
+                                Shape =
+                                    InterfaceDeclaration
+                                        { shape with
+                                            Constraints =
+                                                [ { SubjectTypeKey = shape.SelfTypeKey
+                                                    InterfaceKey = predicate
+                                                    ArgumentTypeKeys = [] } ] } }
+                        | _ -> declaration) }
+
+        // A type's own Copy row on a concrete move-only type.
+        refused
+            "type-row-on-move-only"
+            "invalid typed declaration shape"
+            { input with
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration shape when declaration.Name = "Cell" ->
+                            { declaration with
+                                Shape =
+                                    TypeDeclaration
+                                        { shape with
+                                            Constraints =
+                                                [ { SubjectTypeKey = key "Token"
+                                                    InterfaceKey = predicate
+                                                    ArgumentTypeKeys = [] } ] } }
+                        | _ -> declaration) }
+
         let conformance = Assert.Single(input.Conformances)
 
         // A capsule's private conformance that claims the predicate.
@@ -330,3 +447,105 @@ type GenericCopyBoundTests() =
                                 DeclarationKey = predicate }
                         else
                             declaration) }
+
+    // A conformance whose Copy prerequisite was removed from every row of the bundle while
+    // its member still copies `self.Value` out: the consumer re-verifies the member body
+    // against the projected (now missing) bound and refuses it instead of instantiating a
+    // duplicate of a move-only value.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a conformance body whose Copy prerequisite was removed is refused by the consumer``() =
+        let package = StableKey.create "gcb-strip" |> Helpers.get
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module Strip; export interface Getter { type Item; func Get(self): Self.Item; } export struct Holder[T] { Value: T; } conform[T] Holder[T] to Getter requires T: Copy { type Item = T; func Get(self): T { return self.Value; } }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let preliminary =
+            Service.projectPackageInterface package CompilationHost.projectionCohort builtins bound [] None None
+            |> Helpers.get
+
+        let input =
+            { preliminary with
+                Targets =
+                    [ Projection.targetOverlay
+                          (Target.admittedHost () |> Helpers.get).Triple
+                          64
+                          (Projection.publicAbiTypeKeys
+                              preliminary.Declarations
+                              preliminary.TypeApplications
+                              preliminary.FixedArrays
+                           |> Set.toList
+                           |> List.map (fun key -> key, { Size = 4; Alignment = 4 })) ] }
+
+        let isCopyRow (constraint': ConstraintContract) =
+            StableKey.value constraint'.InterfaceKey = "buk.builtin/predicate/Copy"
+
+        let strip (constraints: ConstraintContract list) =
+            constraints |> List.filter (isCopyRow >> not)
+
+        Assert.Contains(input.Conformances |> List.collect _.Constraints, isCopyRow)
+
+        let stripDeclaration (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | FunctionDeclaration contract ->
+                { declaration with
+                    Shape =
+                        FunctionDeclaration
+                            { contract with
+                                Constraints = strip contract.Constraints } }
+            | _ -> declaration
+
+        let stripConformance (conformance: ConformanceContract) =
+            { conformance with
+                Constraints = strip conformance.Constraints }
+
+        let capsules =
+            input.Generics
+            |> List.map (fun capsule ->
+                let forged =
+                    Projection.rehashGenericCapsule
+                        { capsule with
+                            Definitions =
+                                capsule.Definitions
+                                |> List.map (fun definition ->
+                                    { definition with
+                                        Constraints = strip definition.Constraints })
+                            PrivateDeclarations = capsule.PrivateDeclarations |> List.map stripDeclaration
+                            PrivateConformances = capsule.PrivateConformances |> List.map stripConformance }
+
+                capsule.Hash, forged)
+
+        let rehashed = capsules |> Map.ofList
+
+        let stripped =
+            { input with
+                Generics = capsules |> List.map snd
+                Conformances = input.Conformances |> List.map stripConformance
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        { stripDeclaration declaration with
+                            GenericCapsule =
+                                declaration.GenericCapsule
+                                |> Option.map (fun hash -> (Map.find hash rehashed).Hash) }) }
+
+        let root = Helpers.testArtifactRoot "gcb-strip"
+        Directory.CreateDirectory root |> ignore
+
+        Projection.emit CompilationHost.localProjectionSigner (Path.Combine(root, "gcb-strip.bki")) stripped
+        |> Helpers.get
+        |> ignore
+
+        match
+            CapsuleChains.sourceFree
+                root
+                [ "gcb-strip", true ]
+                "module Main; import Strip.{Getter, Holder}; @move_only struct Token { V: i32; } export func Main(): i32 { let holder = Holder { Value: Token { V: 1 } }; let token = holder.Get(); return token.V; }"
+        with
+        | Ok _ -> failwith "a conformance body that copies an unbound parameter was instantiated"
+        | Error problem ->
+            Assert.Contains("HIR027 a non-retiring transfer copies a place of a type parameter", sprintf "%A" problem)

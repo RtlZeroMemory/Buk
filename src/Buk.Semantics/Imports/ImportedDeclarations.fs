@@ -38,15 +38,8 @@ module ImportedDeclarations =
             Error $"BKI229 authenticated generic definition is unavailable: {StableKey.value definition.DefinitionKey}"
         )
 
-    // The interface a projected constraint row names: a compiler-reserved builtin bound (the
-    // Allocator protocol or a structural predicate, decision GC4) or a rehydrated interface.
     let private constraintInterface (catalog: ImportedCatalog) (key: StableKey) =
-        match BuiltinBoundIdentity.tryInterface (StableKey.value key) with
-        | Some builtin -> Some builtin
-        | None ->
-            match Map.tryFind key catalog.LocalDeclarations with
-            | Some(RehydratedInterface interfaceId) -> Some interfaceId
-            | _ -> None
+        RehydratedInterfaces.tryConstraintInterface catalog.LocalDeclarations key
 
     let prepare
         (catalog: ImportedCatalog)

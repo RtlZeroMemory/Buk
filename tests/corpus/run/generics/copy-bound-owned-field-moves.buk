@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// Moving a field of type T out of an owned generic value (`take self`, a
+// `take` parameter, a local literal) is a move, for Copy and @move_only T.
+module Main;
+
+struct Cell[T] { Value: T; func Into(take self): T { return self.Value; } }
+
+struct Pair[T] { A: T; B: i32; }
+
+func First[T](take pair: Pair[T]): T { return pair.A; }
+
+func Build[T](take value: T): T { let pair = Pair { A: value, B: 0 }; return pair.A; }
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32
+{
+    let copied = Cell { Value: 10 }.Into() + First(Pair { A: 10, B: 0 }) + Build(10);
+    let unique = Cell { Value: Token { V: 4 } }.Into();
+    let first = First(Pair { A: Token { V: 4 }, B: 0 });
+    let built = Build(Token { V: 4 });
+    return copied + unique.V + first.V + built.V;
+}

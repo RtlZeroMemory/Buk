@@ -1176,9 +1176,12 @@ type SemanticConstraint =
 // that sees a generic parameter consults it instead of treating the parameter as Copy.
 [<RequireQualifiedAccess>]
 module GenericBounds =
+    /// A Copy row, whatever record carries it: the Copy predicate with no interface arguments.
+    let isCopyRow interfaceId (arguments: 'argument list) =
+        interfaceId = BuiltinPredicateIdentity.copyInterfaceId && arguments.IsEmpty
+
     let isCopyBound (constraint': SemanticConstraint) =
-        constraint'.InterfaceId = BuiltinPredicateIdentity.copyInterfaceId
-        && constraint'.Arguments.IsEmpty
+        isCopyRow constraint'.InterfaceId constraint'.Arguments
 
     let provesCopy (constraints: SemanticConstraint seq) typeId =
         constraints
@@ -1186,6 +1189,18 @@ module GenericBounds =
 
     let copyBoundSubjects (constraints: SemanticConstraint seq) =
         constraints |> Seq.filter isCopyBound |> Seq.map _.Subject |> Set.ofSeq
+
+    /// The bounded parameters of a program: the subjects of every Copy row of its function
+    /// templates and conformances, given as (subject, interface, arguments). Parameter type
+    /// identities are unique per declaration, and a conformance's members share its parameters.
+    let copyBoundSubjectsOf (rows: seq<TypeId * InterfaceId * 'argument list>) =
+        rows
+        |> Seq.choose (fun (subject, interfaceId, arguments) ->
+            if isCopyRow interfaceId arguments then
+                Some subject
+            else
+                None)
+        |> Set.ofSeq
 
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition

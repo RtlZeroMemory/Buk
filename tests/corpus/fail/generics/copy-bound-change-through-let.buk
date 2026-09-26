@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM207 @ 7:59
+// A local bound to a Change generic parameter borrows the caller's place;
+// returning it would move the value out.
+module Main;
+
+func Alias[T](change value: T): T { let x = value; return x; }
+
+export func Main(): i32 { var number = 42; return Alias(change number); }

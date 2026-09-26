@@ -1,6 +1,7 @@
 // corpus: fail
-// expect-error: SEM207 @ 8:1
-// A Change parameter moved out and never restored fails at the function's exit.
+// expect-error: SEM207 @ 9:51
+// A Change parameter moved out and never restored fails at the function's exit,
+// its closing brace.
 module Main;
 
 func Drop[T](take value: T) { return; }

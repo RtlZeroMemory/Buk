@@ -116,17 +116,14 @@ module internal MirVerification =
 
         // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
         let copyBoundTypes =
-            Set.union
+            Seq.append
                 (body.FunctionTemplates
-                 |> List.collect _.Constraints
-                 |> GenericBounds.copyBoundSubjects)
+                 |> Seq.collect _.Constraints
+                 |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
                 (body.Conformances
-                 |> List.collect _.Constraints
-                 |> List.filter (fun constraint' ->
-                     BuiltinPredicateIdentity.isPredicate constraint'.InterfaceId
-                     && constraint'.Arguments.IsEmpty)
-                 |> List.map _.Subject
-                 |> Set.ofList)
+                 |> Seq.collect _.Constraints
+                 |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            |> GenericBounds.copyBoundSubjectsOf
 
         let verifyCleanupFlow =
             MirCleanupVerification.verifyCleanupFlow expectedPhase builtins body typeDefinitions

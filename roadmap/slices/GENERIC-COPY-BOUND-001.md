@@ -203,12 +203,15 @@ states `take` or the bound.
 
 Landed on 2026-09-26 (tier C, three reviewers).
 
-- **Borrowed generic values.** The CORE-ARCH-001 Batch A exemption is deleted:
-  a Look parameter of a type that is not proven Copy is borrowed whether or not
-  it mentions a type parameter, so copying or moving a borrowed generic value
-  out is SEM207 at the use (the `Peek` and `Wrap` repros). A Change parameter
-  moved out and not restored before an exit is SEM207 at that exit, in the
-  binder, for concrete types as well (formerly an infrastructure HIR027).
+- **Borrowed generic values.** The CORE-ARCH-001 Batch A exemption is deleted,
+  in `borrowedLookParameters` and in its twin `borrowedBound`: a Look parameter
+  (or a local bound to one) of a type that is not proven Copy is borrowed
+  whether or not it mentions a type parameter, so copying or moving a borrowed
+  generic value out is SEM207 at the use (the `Peek` and `Wrap` repros). A
+  Change parameter moved out and not restored before an exit is SEM207 at that
+  exit, in the binder, for concrete types as well (formerly an infrastructure
+  HIR027 or MIR032): a return, a failure edge, the closing brace of a function
+  or closure body, and the Panic edge of an operation that may panic.
 - **The predicate.** `BuiltinPredicateIdentity.Copy` (`Builtins.fs`) reserves
   interface ID 1 beside the Allocator protocol's 0 in one table
   (`BuiltinBoundIdentity`), with the key `buk.builtin/predicate/Copy`.
@@ -223,25 +226,40 @@ Landed on 2026-09-26 (tier C, three reviewers).
   bound kind), at each product or case literal of a generic type that declares
   bounds (GC5; members rely on the owner's bounds), and at conformance
   selection, where an unsatisfied Copy prerequisite makes the conformance not
-  match (SEM105). Conformances to the predicate are SEM180; interfaces cannot
-  require it and a Copy row names a generic parameter (SEM181, GC6).
+  match (SEM105); an inherent member whose owner bound fails is SEM095 at the
+  call. Conformances to the predicate are SEM180; interfaces cannot require it
+  and a Copy row names a generic parameter (SEM181, GC6).
 - **HIR and MIR.** Bounded parameters are the program-wide set of Copy-row
   subjects (`HirFacts.copyBoundTypes`, `MirVerification`); HIR's borrowed and
   Change parameter sets and MIR lowering, retirement and flow checks consult
-  it. HIR rejects a non-retiring transfer or a return that copies a place of a
-  type parameter no Copy bound covers, so a capsule body that copies an unbound
-  parameter is refused when a consumer admits it.
+  it. HIR rejects a non-retiring transfer or a return that copies a place rooted
+  at a Look or Change parameter whose type is a type parameter no Copy bound
+  covers, so a capsule body that copies an unbound parameter is refused when a
+  consumer admits it; moves out of owned roots are unaffected.
 - **Projection.** Copy rows are ordinary constraint rows with the predicate key;
-  importers map the key through one resolver
-  (`ImportedDeclarations.constraintInterface`). Verification admits a predicate
-  row only on a generic parameter with no arguments, refuses a capsule
-  application that instantiates a Copy bound with a non-Copy argument (BKI250),
-  and a conformance to the predicate has no interface declaration (BKI201).
+  both importers map the key through one resolver
+  (`RehydratedInterfaces.tryConstraintInterface`). Verification admits a
+  predicate row only on a generic parameter with no arguments (functions,
+  interface methods and, newly, type declarations), refuses one among an
+  interface's own constraints, refuses a capsule application that instantiates
+  a Copy bound with a non-Copy argument (BKI250), and a conformance to the
+  predicate has no interface declaration (BKI201). A derive projects as a
+  conformance, so it is covered by the same refusal.
 - **Migration (SB7).** `Std.Sync.ResetOnceError` takes its error; about 90 F#
-  test sources and six corpus cases state `take` or the bound.
+  test sources and seven corpus cases state `take` or the bound, and two corpus
+  pins moved (SEM095 to the call; SEM207 at the store). bsum's width maximum
+  states `requires T: Ord + Copy` (PAIN-POINTS #23 records the missing generic
+  Std `Max`).
+- **Capability cell.** A capability (Allocator) is not an admitted generic
+  argument (SEM148) and cannot be a field, and a storage owner (Box) is not
+  admitted in a user value (SEM150), so a "capability field" never reaches the
+  bound; `GenericCopyBoundTests` pins both rejections.
 
-Tests: 30 corpus cases (`tests/corpus/{run,fail}/generics/copy-bound-*`),
-`GenericCopyBoundTests` (both-path cells and forged bundles), and the migrated
-suites. Decisions: GC5, GC6, GC7. Deferred: well-formedness of written type
+Tests: 38 corpus cases (`tests/corpus/{run,fail}/generics/copy-bound-*`),
+`GenericCopyBoundTests` (both-path cells, including `Ord + Copy` and `take` for
+bool, i32 and a move-only type; forged bundles: removed bounds, a concrete
+non-Copy application argument, rows on concrete types or with arguments, an
+interface or type row, conformance and declaration claims, and a stripped
+conformance body), and the migrated suites. Decisions: GC5, GC6, GC7. Deferred: well-formedness of written type
 applications (GC5 records why it is not checked), and a supertrait-style Copy
 requirement on interfaces (GC6, relaxable).

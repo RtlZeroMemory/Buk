@@ -169,8 +169,8 @@ projected, so the reservation changes no projected identity. One table
 importers. A predicate row names one of its declaration's own generic
 parameters and takes no arguments; verification refuses any other predicate row
 (BKI201 for a conformance prerequisite, the declaration check for a function or
-method constraint). No declaration, conformance, derive or capsule claim may
-target a predicate key: the keys are reserved identity claims, and a conformance
+method constraint). No declaration, conformance (a derive projects as one) or capsule claim may
+target a predicate key, and an interface's own constraints never name one: the keys are reserved identity claims, and a conformance
 whose interface key has no interface declaration is refused. A capsule
 application that instantiates a Copy-bound parameter with a type that is not
 structurally Copy is refused (BKI250), and a consumer re-verifies an admitted capsule

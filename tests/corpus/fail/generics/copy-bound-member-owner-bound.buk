@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM095 @ 16:43
+// A member of a Copy-bound generic type is called only where the owner's bound
+// holds (decision GC5); an unsatisfied bound is reported at the call.
+module Main;
+
+struct Cell[T] requires T: Copy
+{
+    Value: T;
+
+    func New(take value: T): Cell[T] { return Cell { Value: value }; }
+}
+
+@move_only struct Token { V: i32; }
+
+export func Main(): i32 { let cell = Cell.New(Token { V: 21 }); return 0; }

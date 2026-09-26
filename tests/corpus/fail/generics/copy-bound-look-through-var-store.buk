@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207 @ 9:68
+// A `var` copy of a Look generic parameter stored in a literal would give away
+// a value the body only borrows.
+module Main;
+
+struct Pair[T] { A: T; }
+
+func Store[T](value: T): Pair[T] { var x = value; return Pair { A: x }; }
+
+export func Main(): i32 { return Store(42).A; }

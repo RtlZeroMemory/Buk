@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207 @ 9:52
+// A Look generic parameter bound to a local is still borrowed: returning the
+// local would copy the value out (decision GC4).
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Alias[T](value: T): T { let x = value; return x; }
+
+export func Main(): i32 { let token = Alias(Token { V: 1 }); return token.V; }

@@ -2164,6 +2164,8 @@ module internal ProjectionIndexVerify =
                     || type'.GenericParameters
                        |> List.exists (fun (name, key) ->
                            not (validName name) || not (genericParameter declaration key))
+                    // A generic type's own bounds (decision GC5) are ordinary constraint rows.
+                    || type'.Constraints |> List.exists (validConstraint declaration >> not)
                     || (match type'.Kind with
                         | ScalarConstantArgumentContract term ->
                             not (
@@ -2670,6 +2672,10 @@ module internal ProjectionIndexVerify =
                 elif
                     not (genericParameter declaration interface'.SelfTypeKey)
                     || not defaultNoopValid
+                    // An interface cannot require a structural predicate of its implementers (GC6).
+                    || interface'.Constraints
+                       |> List.exists (fun constraint' ->
+                           BuiltinPredicateIdentity.isPredicateKey (StableKey.value constraint'.InterfaceKey))
                     || associatedNames.Length <> (associatedNames |> Set.ofList |> Set.count)
                     || methodNames.Length <> (methodNames |> Set.ofList |> Set.count)
                     || associatedNames |> List.exists (validName >> not)

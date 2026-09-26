@@ -1224,11 +1224,7 @@ module internal BodyBinding =
                     |> List.exists (fun parameter ->
                         parameter.LocalId = local
                         && parameter.Mode <> Take
-                        && isBorrowedType parameter.Type
-                        && not (
-                            header.GenericParameters
-                            |> List.exists (fun generic -> generic.TypeId = parameter.Type)
-                        ))
+                        && isBorrowedType parameter.Type)
                     || (bodyState.Locals.Values
                         |> Seq.exists (fun binding ->
                             binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
@@ -1324,6 +1320,25 @@ module internal BodyBinding =
             // parameter) must not be live where the body may panic. An explicit `panic`
             // reports at once; an operation that may panic reports through the same
             // owners, deferred for calls until their effect summaries are known.
+            // Change parameters whose value is not proven Copy and is currently moved out: the
+            // place must be restored before any exit, a Panic edge included (decision GC4).
+            let movedChangeParameters () =
+                bodyState.BodyParameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Change
+                    && not (isCopy Set.empty parameter.Type)
+                    && not (
+                        bodyState.Locals.Values
+                        |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)
+                    ))
+
+            let changeExitDiagnostic range (parameter: BoundParameter) exit =
+                diagnostic
+                    "SEM207"
+                    bodyTree
+                    range
+                    $"Change parameter '{parameter.Name}' was moved out and is not restored {exit}"
+
             let panicEdgeDiagnostics range =
                 let owners =
                     PatternBinding.pendingOwners bodyState bodyState.PatternOwners None
@@ -1344,9 +1359,13 @@ module internal BodyBinding =
                         |> Seq.map (fun parameter ->
                             PatternBinding.panicEdgeDiagnostic bodyTree range parameter.Name (Some parameter.Origin))
 
+                let changes =
+                    movedChangeParameters ()
+                    |> Seq.map (fun parameter -> changeExitDiagnostic range parameter "where this operation may panic")
+
                 // One report per owner at one operation: nested operators that share
                 // a start (`a + b + c`) would otherwise repeat the same diagnostic.
-                Seq.append owners parameters
+                Seq.concat [ owners; parameters; changes ]
                 |> Seq.filter (fun (problem: Diagnostic) ->
                     bodyState.Errors
                     |> Seq.exists (fun (known: Diagnostic) ->
@@ -1380,22 +1399,13 @@ module internal BodyBinding =
             // A Change parameter lends its place: a value that is not proven Copy may be moved
             // out only when the place is restored before every exit (decision GC4).
             let validateChangeRestored range =
-                bodyState.BodyParameters
-                |> List.filter (fun parameter ->
-                    parameter.Mode = Change
-                    && not (isCopy Set.empty parameter.Type)
-                    && not (
-                        bodyState.Locals.Values
-                        |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)
-                    ))
+                movedChangeParameters ()
                 |> List.iter (fun parameter ->
-                    bodyState.Errors.Add(
-                        diagnostic
-                            "SEM207"
-                            bodyTree
-                            range
-                            $"Change parameter '{parameter.Name}' was moved out and is not restored before this exit"
-                    ))
+                    bodyState.Errors.Add(changeExitDiagnostic range parameter "before this exit"))
+
+            // A body that falls through exits at its closing brace, the last character of its range.
+            let validateChangeRestoredAtEnd (range: TextRange) =
+                validateChangeRestored (TextRange.create (max range.Start (TextRange.finish range - 1)) 1)
 
             let validateMustDropExit failureEdge range =
                 validatePatternOwners bodyState.PatternOwners None range
@@ -1949,6 +1959,9 @@ module internal BodyBinding =
                                             witnesses
                                             bodyState.Errors
                                             statements
+
+                                    if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
+                                        validateChangeRestoredAtEnd closureRange
 
                                     let body =
                                         match resultType with
@@ -9993,7 +10006,7 @@ module internal BodyBinding =
                     | _ -> ()
 
                     if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
-                        validateChangeRestored header.Syntax.Range
+                        validateChangeRestoredAtEnd header.Syntax.Range
 
                     let statements =
                         completeBodyStatements header.Name header.ResultType header.Syntax.Range statements

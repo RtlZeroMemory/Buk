@@ -390,6 +390,13 @@ module internal HirOwnershipVerification =
         =
         let builtins = context.Builtins
         let exactCleanupOwners = context.ExactCleanupOwners
+
+        // A place rooted at a borrowed (Look) or lent (Change) parameter.
+        let borrowedRoot (place: HirExpression) =
+            HirExpressionVerification.expressionRoot place
+            |> Option.exists (fun root ->
+                borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
+
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
@@ -583,11 +590,11 @@ module internal HirOwnershipVerification =
                     singleFieldRoot operand
                     |> Option.map (retireOwnedLocal available)
                     |> Option.defaultValue (Error "HIR027 invalid storage transfer")
-                // A transfer that leaves its place live copies the value: a place of a type
-                // parameter is copied only under `requires T: Copy` (decision GC4).
+                // A transfer that leaves a borrowed place live copies its value: a place of a type
+                // parameter under a Look or Change parameter is copied only under
+                // `requires T: Copy` (decision GC4). Owned roots move through retirement.
                 | false, (HirLocal _ | HirField _) when
-                    HirExpressionVerification.expressionRoot operand |> Option.isSome
-                    && unboundTypeParameter context operand.Type
+                    borrowedRoot operand && unboundTypeParameter context operand.Type
                     ->
                     Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
                 | false, _ -> Ok available)
@@ -1430,7 +1437,9 @@ module internal HirOwnershipVerification =
                 // returned that way only under `requires T: Copy` (decision GC4), so a capsule
                 // body whose bound was removed cannot copy its parameter out.
                 | HirReturn(_, ({ Kind = HirLocal _ | HirField _ } as value), _) when
-                    HirExpressionVerification.expressionRoot value |> Option.isSome
+                    HirExpressionVerification.expressionRoot value
+                    |> Option.exists (fun root ->
+                        borrowedNonCopyParameters.Contains root || changeNonCopyParameters.Contains root)
                     && unboundTypeParameter context value.Type
                     ->
                     Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
