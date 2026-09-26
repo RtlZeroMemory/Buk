@@ -8,7 +8,7 @@
 | Unblocks | sound generics over `@move_only` types; an honest contract for generics that copy their inputs |
 | Decisions | GC4 (decided under the owner's delegation, 2026-09-25, amended the same day); P1, DG1, OG1, SB7 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1: it fixes wrong code) |
+| Status | landed (2026-09-26) |
 
 ## Goal
 
@@ -198,3 +198,50 @@ its verification), the decision log (GC4 implemented),
 
 bsum's generic writers keep building; any generic helper that copies an input
 states `take` or the bound.
+
+## Landed
+
+Landed on 2026-09-26 (tier C, three reviewers).
+
+- **Borrowed generic values.** The CORE-ARCH-001 Batch A exemption is deleted:
+  a Look parameter of a type that is not proven Copy is borrowed whether or not
+  it mentions a type parameter, so copying or moving a borrowed generic value
+  out is SEM207 at the use (the `Peek` and `Wrap` repros). A Change parameter
+  moved out and not restored before an exit is SEM207 at that exit, in the
+  binder, for concrete types as well (formerly an infrastructure HIR027).
+- **The predicate.** `BuiltinPredicateIdentity.Copy` (`Builtins.fs`) reserves
+  interface ID 1 beside the Allocator protocol's 0 in one table
+  (`BuiltinBoundIdentity`), with the key `buk.builtin/predicate/Copy`.
+  `InterfaceBinding.prepareReference` resolves `Copy` in bound position when the
+  module binds no declaration of that name (`ModuleScope.bindsName`, M10).
+  `GenericBounds` (`SemanticModel.fs`) reads Copy rows;
+  `DeclarationCompletion.isStructurallyCopy` is the one structural check the
+  bound checker (`hasNominalConformanceWith`) calls, and the same check proves
+  a conformance's Copy prerequisite during associated-type selection
+  (`TypeNormalization.registerCopyProof`).
+- **Where bounds are checked.** At each call (SEM095 now at the call for every
+  bound kind), at each product or case literal of a generic type that declares
+  bounds (GC5; members rely on the owner's bounds), and at conformance
+  selection, where an unsatisfied Copy prerequisite makes the conformance not
+  match (SEM105). Conformances to the predicate are SEM180; interfaces cannot
+  require it and a Copy row names a generic parameter (SEM181, GC6).
+- **HIR and MIR.** Bounded parameters are the program-wide set of Copy-row
+  subjects (`HirFacts.copyBoundTypes`, `MirVerification`); HIR's borrowed and
+  Change parameter sets and MIR lowering, retirement and flow checks consult
+  it. HIR rejects a non-retiring transfer or a return that copies a place of a
+  type parameter no Copy bound covers, so a capsule body that copies an unbound
+  parameter is refused when a consumer admits it.
+- **Projection.** Copy rows are ordinary constraint rows with the predicate key;
+  importers map the key through one resolver
+  (`ImportedDeclarations.constraintInterface`). Verification admits a predicate
+  row only on a generic parameter with no arguments, refuses a capsule
+  application that instantiates a Copy bound with a non-Copy argument (BKI250),
+  and a conformance to the predicate has no interface declaration (BKI201).
+- **Migration (SB7).** `Std.Sync.ResetOnceError` takes its error; about 90 F#
+  test sources and six corpus cases state `take` or the bound.
+
+Tests: 30 corpus cases (`tests/corpus/{run,fail}/generics/copy-bound-*`),
+`GenericCopyBoundTests` (both-path cells and forged bundles), and the migrated
+suites. Decisions: GC5, GC6, GC7. Deferred: well-formedness of written type
+applications (GC5 records why it is not checked), and a supertrait-style Copy
+requirement on interfaces (GC6, relaxable).

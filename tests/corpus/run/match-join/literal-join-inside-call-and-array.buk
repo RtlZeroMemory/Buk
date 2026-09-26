@@ -13,7 +13,7 @@ func Check(value: usize): usize fails Problem
     return value;
 }
 
-func Id[T](value: T): T { return value; }
+func Id[T](value: T): T requires T: Copy { return value; }
 
 export func Main(): i32
 {

@@ -183,6 +183,12 @@ module internal HirOwnershipVerification =
         HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes) typeId
 
 
+    // A type parameter of the program that no `requires T: Copy` bound proves Copy.
+    let unboundTypeParameter (context: HirBodyVerificationContext) typeId =
+        context.GenericParameterTypes.Contains typeId
+        && not (context.CopyBoundTypes.Contains typeId)
+
+
     let retireOwnedLocalWithFacts
         (borrowedNonCopyParameters: Set<LocalId>, verifyingBody: HirBody option)
         available
@@ -577,13 +583,13 @@ module internal HirOwnershipVerification =
                     singleFieldRoot operand
                     |> Option.map (retireOwnedLocal available)
                     |> Option.defaultValue (Error "HIR027 invalid storage transfer")
-                // A transfer that leaves its place live copies the value: only a Copy value (a
-                // type parameter only under `requires T: Copy`) may be copied out of a place.
+                // A transfer that leaves its place live copies the value: a place of a type
+                // parameter is copied only under `requires T: Copy` (decision GC4).
                 | false, (HirLocal _ | HirField _) when
                     HirExpressionVerification.expressionRoot operand |> Option.isSome
-                    && not (isCopy Set.empty operand.Type)
+                    && unboundTypeParameter context operand.Type
                     ->
-                    Error "HIR027 a non-retiring transfer copies a non-Copy place"
+                    Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
                 | false, _ -> Ok available)
         | HirOpaquePack(_, operand)
         | HirErasedPack(_, _, operand) -> ownershipExpression deferred required locals available operand
@@ -1420,13 +1426,14 @@ module internal HirOwnershipVerification =
                 | HirExpressionStatement(value, _) ->
                     ownershipExpression deferred required locals available value
                     |> Result.map (fun available -> locals, available)
-                // Returning a place without a transfer copies it: only a Copy value may be
-                // returned that way (decision GC4; a forged capsule body cannot copy an unbound T).
+                // Returning a place without a transfer copies it: a place of a type parameter is
+                // returned that way only under `requires T: Copy` (decision GC4), so a capsule
+                // body whose bound was removed cannot copy its parameter out.
                 | HirReturn(_, ({ Kind = HirLocal _ | HirField _ } as value), _) when
                     HirExpressionVerification.expressionRoot value |> Option.isSome
-                    && not (isCopyWithFacts context Set.empty value.Type)
+                    && unboundTypeParameter context value.Type
                     ->
-                    Error "HIR027 a non-retiring transfer copies a non-Copy place"
+                    Error "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy"
                 | HirReturn(_, value, _) ->
                     ownershipExpression deferred required locals available value
                     |> Result.bind (fun available ->

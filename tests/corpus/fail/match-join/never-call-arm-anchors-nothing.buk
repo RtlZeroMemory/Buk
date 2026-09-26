@@ -19,7 +19,7 @@ func First(mode: Mode, delimiters: usize): usize
     return fields;
 }
 
-func Pass[T](value: T, ok: bool): T fails Problem
+func Pass[T](value: T, ok: bool): T fails Problem requires T: Copy
 {
     if not ok { fail Problem.Bad; }
     return value;
