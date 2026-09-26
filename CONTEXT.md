@@ -1,5 +1,13 @@
 # Buk session context
 
+> **Borrow sprint mode (decision BA5, temporary).** Until BORROW-STORY-001 and
+> BORROW-RE-REVIEW-001 are done, borrow-program slices skip the strict flow
+> below (gates, `validate`, S3, receipts, `land`): one writer, three reviewers
+> in one round, blocking fixes, the build and the corpus run, then a
+> fast-forward push to `main`. All other lanes are on hold. Read BA5 in the
+> [decision log](development/decision-log.md) and
+> [BORROW-STORY-001](roadmap/slices/BORROW-STORY-001.md) before starting work.
+
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
 

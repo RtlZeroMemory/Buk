@@ -48,6 +48,11 @@ If a requirement is ambiguous:
 
 ## Execute and publish through the harness
 
+> **Temporary exception (BA5):** during the borrow sprint, borrow-program slices
+> land by a direct fast-forward push after one review round, the build and the
+> corpus run ([BORROW-STORY-001](roadmap/slices/BORROW-STORY-001.md)). The rest
+> of this section applies again when BA5 ends.
+
 - `pwsh ./tools/buk.ps1 <command>` is the only repository entry point
   (`pwsh ./tools/buk.ps1 help` lists commands).
 - One writer per slice worktree, created with `slice-start`. `origin/main` is the
