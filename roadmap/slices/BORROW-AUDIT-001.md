@@ -84,6 +84,18 @@ One assessment, `roadmap/assessments/borrow-audit-2026-09.md`, plus specs.
   - Propose a "one definition, many checkers" consolidation ranked by
     soundness risk, and an architecture-test gate against new local copies.
 
+- **D8. The execution plan.** This is what the next coordinator launches
+  without further analysis.
+  - Waves in order, with the slices that can run in parallel (listing the
+    files each touches), those that must run alone, and suggested bundles.
+  - Per slice: its goal, the rules and holes it closes, its files and
+    dependencies, its RT1 tier, a size estimate, its done criterion, and the
+    gate it adds.
+  - Where the queued P1 fixes and the performance slice fit.
+  - Measurable exit criteria for the program, and when the paused borrow
+    features resume.
+  - The owner decisions needed before wave 1, with recommended defaults.
+
 ## Acceptance
 
 - Every D5 entry was run. No claim rests only on reading code, and each entry
