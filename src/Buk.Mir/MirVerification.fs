@@ -1035,7 +1035,6 @@ module internal MirVerification =
                       Crossing = crossingState
                       Cases = cases
                       CompilerPrimitives = compilerPrimitives
-                      ClosureCaptures = closureCaptures
                       ConcurrencyPrimitives = concurrencyPrimitives
                       ConcurrencySignatures = concurrencySignatures
                       OpaqueInterfaces = opaqueInterfaces

@@ -179,6 +179,8 @@ type ImportAdmissionTests() =
                 Projection.loadGeneric hash ProjectionFixture.cohort second |> Helpers.get
 
             Assert.Equal(Projection.capsuleFacts fresh, Projection.capsuleFacts shared)
+            // The second consumer received the kept outcome, not a second verification.
+            Assert.True(obj.ReferenceEquals(Projection.capsuleFacts fresh, Projection.capsuleFacts shared))
             // The shared outcome records exactly the sections the verification observed.
             Assert.Equal<string list>(Projection.loadedSections first, Projection.loadedSections second)
             Assert.Contains($"generics/{ContentHash.value hash}", Projection.loadedSections second)
@@ -193,13 +195,31 @@ type ImportAdmissionTests() =
             |> Helpers.get
             |> ignore
 
-            // A failed load is the same failure for every consumer and records no section.
+            // A failure that observed the capsule section replays that observation too: a third
+            // consumer whose first load names the wrong cohort records the section it read.
+            let third = ImportAdmissionFixture.admit session queries copied |> Helpers.get
+
+            let thirdBefore = Projection.loadedSections third
+            Assert.DoesNotContain($"generics/{ContentHash.value hash}", thirdBefore)
+
+            match Projection.loadGeneric hash "another-cohort" third with
+            | Error(WrongCohort _) -> ()
+            | other -> failwith $"expected a cohort mismatch, got {other}"
+
+            Assert.Contains($"generics/{ContentHash.value hash}", Projection.loadedSections third)
+
+            // A load that finds no section is the same failure for every consumer and records nothing.
             let missing = ContentHash.ofString "no such capsule"
-            let firstMissing = Projection.loadGeneric missing ProjectionFixture.cohort first
+
+            let failure consumer =
+                match Projection.loadGeneric missing ProjectionFixture.cohort consumer with
+                | Error problem -> problem
+                | Ok _ -> failwith "a capsule outside the bundle loaded"
+
             let observed = Projection.loadedSections second
-            let secondMissing = Projection.loadGeneric missing ProjectionFixture.cohort second
-            Assert.Equal(sprintf "%A" firstMissing, sprintf "%A" secondMissing)
-            Assert.True(Result.isError secondMissing)
+            let firstMissing = failure first
+            Assert.Equal(firstMissing, failure second)
+            Assert.Equal(MissingSection $"generics/{ContentHash.value missing}", firstMissing)
             Assert.Equal<string list>(observed, Projection.loadedSections second))
 
     // The staged disposition-copy query builds its tables once and must answer every root

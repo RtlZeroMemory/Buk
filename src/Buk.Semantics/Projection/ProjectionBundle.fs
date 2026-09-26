@@ -4,17 +4,21 @@
 // Reads one bounded archive image, loads its sections, authenticates package/cohort references and admits
 // selected executable definitions.
 // Why and how:
-// Only this implementation constructs opaque handles. Lazy section observations are not proof, and every load rechecks
-// its content hash. Sections are read from the private image admitted at open, never from the file again, so an
-// admission is immutable and may back several consumers, each with its own VerifiedBundle observation set.
+// Only this implementation constructs opaque handles. Lazy section observations are not proof, and every section read
+// rechecks its content hash. Sections are read from the private image admitted at open, never from the file again, so an
+// admission is immutable and may back several consumers, each with its own VerifiedBundle observation set. Because the
+// image never changes, an admission also keeps each capsule verification outcome (decision WB1): later loads of the same
+// capsule and cohort receive it, with the sections it observed, instead of reading and verifying the capsule again.
 namespace Buk.Semantics
 
 open System
 open System.Buffers.Binary
+open System.Collections.Concurrent
 open System.Collections.Generic
 open System.IO
 open System.Security.Cryptography
 open System.Text
+open System.Runtime.CompilerServices
 open System.Text.RegularExpressions
 open Buk.Base
 
@@ -90,6 +94,11 @@ type SelectedGenericDefinition =
         { Capsule: VerifiedGenericCapsule
           Definition: GenericDefinition }
 
+// One admission's capsule verification outcomes, keyed by capsule hash and expected cohort; each
+// outcome keeps the section names its verification observed.
+type private CapsuleOutcomes =
+    ConcurrentDictionary<struct (ContentHash * string), Result<GenericCapsule, BkiError> * string array>
+
 module internal ProjectionBundle =
     open ProjectionIdentity
     open ProjectionCodec
@@ -144,8 +153,8 @@ module internal ProjectionBundle =
             else
                 decodeGeneric hash bytes)
 
-    // Observing application keys does not admit the capsule. loadGeneric still
-    // rechecks the hash and decodes private recipes.
+    // Observing application keys does not admit the capsule. loadGeneric's verification
+    // (once per admission, capsule and cohort) still rechecks the hash and decodes private recipes.
     let private peekGenericApplicationKeys (parsed: ParsedBundle) hash =
         let name = $"generics/{ContentHash.value hash}"
 
@@ -1079,24 +1088,11 @@ module internal ProjectionBundle =
     // The table lives and dies with its admission object; racing first loads compute the same
     // outcome, and a thrown verification is never recorded.
     let private capsuleVerifications =
-        System.Runtime.CompilerServices.ConditionalWeakTable<
-            AdmittedBundle,
-            System.Collections.Concurrent.ConcurrentDictionary<
-                struct (ContentHash * string),
-                Result<GenericCapsule, BkiError> * string array
-             >
-         >()
+        ConditionalWeakTable<AdmittedBundle, CapsuleOutcomes>()
 
     let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
         let outcomes =
-            capsuleVerifications.GetValue(
-                verified.Admitted,
-                fun _ ->
-                    System.Collections.Concurrent.ConcurrentDictionary<
-                        struct (ContentHash * string),
-                        Result<GenericCapsule, BkiError> * string array
-                     >()
-            )
+            capsuleVerifications.GetValue(verified.Admitted, fun _ -> CapsuleOutcomes())
 
         let key = struct (hash, expectedCohort)
 

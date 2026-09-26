@@ -1821,6 +1821,57 @@ type CheckedArithmeticSemanticTests() =
 
         Assert.True(removed)
 
+    // The hostile-mutation check fingerprints the authenticated body before its forge runs
+    // (decision WB3), so a forge that rewrites a string constant's bytes in place and returns
+    // the very same body is still refused as content that differs from what was admitted.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an in-place rewrite of admitted string bytes is refused as changed content``() =
+        let verified =
+            Helpers.codegenReadySource
+                "module Main; func Measure(text: StringView): i32 { return 42; } export func Main(): i32 { return Measure(\"forged\"); }"
+
+        let rec stringBytes (value: obj) =
+            match value with
+            | null -> None
+            | :? (byte array) as bytes -> Some bytes
+            | :? string -> None
+            | :? System.Collections.IEnumerable as items -> items |> Seq.cast<obj> |> Seq.tryPick stringBytes
+            | _ ->
+                let kind = value.GetType()
+
+                let flags =
+                    System.Reflection.BindingFlags.Public
+                    ||| System.Reflection.BindingFlags.NonPublic
+
+                if FSharp.Reflection.FSharpType.IsRecord(kind, flags) then
+                    FSharp.Reflection.FSharpValue.GetRecordFields(value, flags)
+                    |> Array.tryPick stringBytes
+                elif FSharp.Reflection.FSharpType.IsUnion(kind, flags) then
+                    let _, fields = FSharp.Reflection.FSharpValue.GetUnionFields(value, kind, flags)
+                    fields |> Array.tryPick stringBytes
+                elif FSharp.Reflection.FSharpType.IsTuple kind then
+                    FSharp.Reflection.FSharpValue.GetTupleFields value |> Array.tryPick stringBytes
+                else
+                    None
+
+        let mutable rewritten = false
+
+        let forge (body: UncheckedMir) =
+            let bytes =
+                body.Functions
+                |> List.tryPick (fun function' -> stringBytes (box function'.Blocks))
+                |> Option.defaultWith (fun () -> failwith "the admitted body has no string constant")
+
+            bytes[0] <- bytes[0] ^^^ 1uy
+            rewritten <- true
+            body
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+        | Error problem -> Assert.Contains("MIR064 CodegenReady body differs from authenticated content", problem)
+        | Ok _ -> failwith "an in-place rewrite of admitted bytes reached codegen"
+
+        Assert.True(rewritten)
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``operand snapshot declarations precede initialization in CodegenReady``() =
         let verified =

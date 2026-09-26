@@ -2659,3 +2659,230 @@ export func Main(): i32 {{
         match result with
         | Error problem -> Assert.Contains("MIR061", problem)
         | Ok _ -> failwith "Writer error envelope retained call-only offered backing"
+
+    // Boundary-loan catalogs are derived once per body (WARM-BUILD-001). Verifying each
+    // function over the shared catalogs must give exactly what catalogs derived for that
+    // function alone give, on a body with generics, fixed arrays and a borrowing view.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``shared boundary-loan catalogs verify every function as per-function catalogs do``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; view struct Window { Value: i32; } struct Cell { Value: i32; Weights: [i32; 2]; } func Peek(source: Cell): Window [borrows(result, source)] { return Window { Value: source.Value }; } func Echo[T](value: T): T requires T: Copy { return value; } func Sum(values: [i32; 3]): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let cell = Cell { Value: 30, Weights: [4, 5] }; let window = Peek(cell); let weights = Echo(cell.Weights); return window.Value + weights[0] + Echo(3) + Sum([0, 1, 0]) - 1; }"
+
+        let body =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        Assert.NotEmpty body.FixedArrays
+        // Peek, Sum and Main plus Echo's two concrete applications (i32 and [i32; 2]).
+        Assert.True(
+            body.Functions.Length >= 5,
+            $"expected the generic applications as functions, got {body.Functions.Length}"
+        )
+
+        let typeDefinitions =
+            body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let functions = body.Functions
+
+        let program () =
+            MirBorrow.boundaryLoanProgram
+                builtins
+                (body.TypeConstructors
+                 |> List.map (fun constructor -> constructor.TypeId, constructor)
+                 |> Map.ofList)
+                (body.TypeApplications
+                 |> List.map (fun application -> application.TypeId, application)
+                 |> Map.ofList)
+                typeDefinitions
+                fixedArrays
+                (MirFacts.createCrossingFacts builtins typeDefinitions fixedArrays)
+                (functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList)
+                (MirFacts.closureCaptureParameters ignore body functions)
+                (body.ImportedFunctions
+                 |> List.map (fun imported -> imported.FunctionId, imported)
+                 |> Map.ofList)
+                (body.Interfaces
+                 |> List.collect (fun interface' ->
+                     interface'.Methods
+                     |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+                 |> Map.ofList)
+                body.Conformances
+
+        let shared = program ()
+
+        Assert.Equal<Set<TypeId>>(
+            MirFacts.borrowReachableTypes false ignore builtins typeDefinitions fixedArrays,
+            shared.ViewTypes
+        )
+
+        Assert.Equal<Set<TypeId>>(
+            MirFacts.borrowReachableTypes true ignore builtins typeDefinitions fixedArrays,
+            shared.BorrowTypes
+        )
+
+        Assert.True(
+            shared.ViewTypes
+            |> Set.exists (fun typeId -> typeDefinitions.ContainsKey typeId)
+        )
+
+        for function' in functions @ List.rev functions do
+            let mutableLocals =
+                function'.Parameters
+                |> List.choose (fun parameter ->
+                    if parameter.Mode = Change then
+                        Some parameter.LocalId
+                    else
+                        None)
+                |> Set.ofList
+
+            let expected =
+                MirBorrow.verifyBoundaryLoans (program ()) body.CanonicalDisjointFunctionId mutableLocals function'
+
+            let actual =
+                MirBorrow.verifyBoundaryLoans shared body.CanonicalDisjointFunctionId mutableLocals function'
+
+            Assert.True(
+                (expected = actual),
+                $"function {function'.FunctionId}: shared and per-function catalogs disagree"
+            )
+
+    // MIR flow facts compute reachability and dominators over dense bitsets. They must equal
+    // the Map-of-Sets fixed point they replaced, on control-flow graphs with self loops,
+    // unreachable predecessors, unreachable cycles and edges to missing blocks.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``flow facts equal the reference dominator fixed point on hostile control flow``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let template =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+            |> _.Functions
+            |> List.head
+
+        let condition =
+            { Kind = MirBooleanConstant true
+              Type = builtins.Bool }
+
+        // The replaced algorithm, kept here as the oracle.
+        let reference (predecessors: Map<BlockId, Set<BlockId>>) entryBlock (blockIds: Set<BlockId>) =
+            let mutable reachableBlocks = Set.singleton entryBlock
+            let mutable reachabilityChanged = true
+
+            while reachabilityChanged do
+                let next =
+                    blockIds
+                    |> Seq.fold
+                        (fun reachable block ->
+                            let incoming = Map.tryFind block predecessors |> Option.defaultValue Set.empty
+
+                            if not (Set.intersect incoming reachableBlocks |> Set.isEmpty) then
+                                Set.add block reachable
+                            else
+                                reachable)
+                        reachableBlocks
+
+                reachabilityChanged <- next <> reachableBlocks
+                reachableBlocks <- next
+
+            let mutable dominators =
+                blockIds
+                |> Seq.map (fun block ->
+                    block,
+                    if block = entryBlock then Set.singleton entryBlock
+                    elif reachableBlocks.Contains block then reachableBlocks
+                    else Set.empty)
+                |> Map.ofSeq
+
+            let mutable dominatorsChanged = true
+
+            while dominatorsChanged do
+                let next =
+                    blockIds
+                    |> Seq.map (fun block ->
+                        if block = entryBlock then
+                            block, Set.singleton entryBlock
+                        elif not (reachableBlocks.Contains block) then
+                            block, Set.empty
+                        else
+                            let incoming = Map.tryFind block predecessors |> Option.defaultValue Set.empty
+
+                            let shared =
+                                match incoming |> Set.toList with
+                                | [] -> Set.empty
+                                | first :: rest ->
+                                    rest
+                                    |> List.fold
+                                        (fun shared predecessor -> Set.intersect shared dominators[predecessor])
+                                        dominators[first]
+
+                            block, Set.add block shared)
+                    |> Map.ofSeq
+
+                dominatorsChanged <- next <> dominators
+                dominators <- next
+
+            reachableBlocks, dominators
+
+        let random = Random 20260926
+        let mutable graphs = 0
+
+        for size in [ 1; 2; 3; 5; 8; 13; 21; 34; 70; 130 ] do
+            for _ in 1..12 do
+                // Block ids are shuffled so Set order differs from list order; the entry is
+                // the first listed block, as in real functions.
+                let ids =
+                    [ 0 .. size - 1 ]
+                    |> List.sortBy (fun _ -> random.Next())
+                    |> List.map (fun value -> BlockId.create (value * 7 + 3))
+
+                let target () =
+                    // One edge in twenty names a block that does not exist.
+                    if random.Next 20 = 0 then
+                        BlockId.create (100000 + random.Next 5)
+                    else
+                        ids[random.Next size]
+
+                let blocks =
+                    ids
+                    |> List.map (fun id ->
+                        let terminator =
+                            match random.Next 4 with
+                            | 0 -> None
+                            | 1 -> Some(MirGoto(target ()))
+                            | _ -> Some(MirBranch(condition, target (), target ()))
+
+                        { Id = id
+                          Instructions = []
+                          Terminator = terminator })
+
+                let facts = MirFlowVerification.functionFacts { template with Blocks = blocks }
+
+                let expectedReachable, expectedDominators =
+                    reference facts.Predecessors facts.EntryBlock facts.BlockIds
+
+                Assert.Equal(ids.Head, facts.EntryBlock)
+                Assert.Equal<Set<BlockId>>(Set.ofList ids, facts.BlockIds)
+                Assert.Equal<Set<BlockId>>(expectedReachable, facts.ReachableBlocks)
+                Assert.Equal<Map<BlockId, Set<BlockId>>>(expectedDominators, facts.Dominators)
+                graphs <- graphs + 1
+
+        Assert.Equal(120, graphs)

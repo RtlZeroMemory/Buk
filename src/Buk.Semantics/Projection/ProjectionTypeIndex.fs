@@ -667,6 +667,9 @@ module internal ProjectionTypeIndex =
     let private applicationsByTypeKey (typeApplications: TypeApplicationContract list) =
         typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
 
+    let private fixedArraysByTypeKey (fixedArrays: FixedArrayContract list) =
+        fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
     let resolvedTypeShapeTable
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
@@ -738,9 +741,7 @@ module internal ProjectionTypeIndex =
         =
         let byKey = declarationsByKey declarations
         let applicationsByKey = applicationsByTypeKey typeApplications
-
-        let fixedArraysByKey =
-            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+        let fixedArraysByKey = fixedArraysByTypeKey fixedArrays
 
         fun root -> projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
 

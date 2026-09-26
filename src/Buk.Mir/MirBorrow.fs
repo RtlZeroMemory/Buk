@@ -5510,24 +5510,25 @@ module internal MirBorrow =
         let closureCaptures = closureCaptureParameters checkWork body functions
 
         let program =
-            boundaryLoanProgram
-                builtins
-                (body.TypeConstructors
-                 |> List.map (fun constructor -> constructor.TypeId, constructor)
-                 |> Map.ofList)
-                (body.TypeApplications
-                 |> List.map (fun application -> application.TypeId, application)
-                 |> Map.ofList)
-                typeDefinitions
-                fixedArrays
-                crossingState
-                functionsById
-                closureCaptures
-                (body.ImportedFunctions
-                 |> List.map (fun imported -> imported.FunctionId, imported)
-                 |> Map.ofList)
-                interfaceMethods
-                body.Conformances
+            lazy
+                (boundaryLoanProgram
+                    builtins
+                    (body.TypeConstructors
+                     |> List.map (fun constructor -> constructor.TypeId, constructor)
+                     |> Map.ofList)
+                    (body.TypeApplications
+                     |> List.map (fun application -> application.TypeId, application)
+                     |> Map.ofList)
+                    typeDefinitions
+                    fixedArrays
+                    crossingState
+                    functionsById
+                    closureCaptures
+                    (body.ImportedFunctions
+                     |> List.map (fun imported -> imported.FunctionId, imported)
+                     |> Map.ofList)
+                    interfaceMethods
+                    body.Conformances)
 
         functions
         |> List.collect (fun function' ->
@@ -5546,7 +5547,7 @@ module internal MirBorrow =
                            | _ -> None)))
                 |> Set.ofList
 
-            verifyBoundaryLoans program body.CanonicalDisjointFunctionId mutableLocals function'
+            verifyBoundaryLoans program.Value body.CanonicalDisjointFunctionId mutableLocals function'
             |> snd
             |> select)
 

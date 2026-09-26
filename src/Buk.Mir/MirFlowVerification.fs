@@ -43,7 +43,6 @@ type internal MirFunctionVerificationFacts =
       Crossing: MirCrossingFacts
       Cases: Map<CaseId, TypeId * MirCaseDefinition>
       CompilerPrimitives: Map<FunctionId, CompilerPrimitive option>
-      ClosureCaptures: Map<FunctionId, Set<LocalId>>
       ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
       ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       OpaqueInterfaces: Map<TypeId, InterfaceId>
@@ -136,8 +135,14 @@ module internal MirFlowVerification =
             Some(conjunction bounds, conjunction distinct)
         | _ -> None
     // Call only after the coordinator rejects empty/invalid block tables. Reachability
-    // grows from the first block; dominator sets are recomputed in the original Set order.
-    // These loops retain their existing finite graph behavior, without a new work charge.
+    // grows from the first block along successor edges. Dominators are the greatest
+    // fixed point of D(entry) = {entry}, D(b) = {} for an unreachable b, and
+    // D(b) = {b} + the intersection of D(p) over every predecessor p of a reachable b,
+    // unreachable predecessors included (their empty set empties the intersection).
+    // The iteration starts from the reachable set and only shrinks, so it reaches the
+    // same unique fixed point in any visiting order; it runs over dense block indexes
+    // with one bitset per block instead of rebuilding Maps of Sets on every pass.
+    // These loops keep their finite graph behavior, without a new work charge.
     let functionFacts (function': MirFunction) =
         let predecessors =
             function'.Blocks
@@ -180,67 +185,114 @@ module internal MirFlowVerification =
 
         let entryBlock = function'.Blocks.Head.Id
         let blockIds = function'.Blocks |> List.map _.Id |> Set.ofList
-        let mutable reachableBlocks = Set.singleton entryBlock
-        let mutable reachabilityChanged = true
+        let blocks = Set.toArray blockIds
+        let count = blocks.Length
+        let words = (count + 63) / 64
+        let indexOf = Dictionary<BlockId, int>(count)
 
-        while reachabilityChanged do
-            let next =
-                blockIds
-                |> Seq.fold
-                    (fun reachable block ->
-                        let incoming = Map.tryFind block predecessors |> Option.defaultValue Set.empty
+        for index in 0 .. count - 1 do
+            indexOf[blocks[index]] <- index
 
-                        if not (Set.intersect incoming reachableBlocks |> Set.isEmpty) then
-                            Set.add block reachable
-                        else
-                            reachable)
-                    reachableBlocks
+        let entry = indexOf[entryBlock]
 
-            reachabilityChanged <- next <> reachableBlocks
-            reachableBlocks <- next
+        // Predecessors are always block ids, so every index lookup succeeds.
+        let incoming =
+            blocks
+            |> Array.map (fun block ->
+                match Map.tryFind block predecessors with
+                | Some sources -> sources |> Seq.map (fun source -> indexOf[source]) |> Seq.toArray
+                | None -> [||])
 
-        let mutable dominators =
-            blockIds
-            |> Seq.map (fun block ->
-                block,
-                if block = entryBlock then Set.singleton entryBlock
-                elif reachableBlocks.Contains block then reachableBlocks
-                else Set.empty)
-            |> Map.ofSeq
+        let successors = Array.init count (fun _ -> ResizeArray<int>())
 
-        let mutable dominatorsChanged = true
+        for target in 0 .. count - 1 do
+            for source in incoming[target] do
+                successors[source].Add target
 
-        while dominatorsChanged do
-            let next =
-                blockIds
-                |> Seq.map (fun block ->
-                    if block = entryBlock then
-                        block, Set.singleton entryBlock
-                    elif not (reachableBlocks.Contains block) then
-                        block, Set.empty
+        let reachable = Array.zeroCreate<bool> count
+        let pending = Stack<int>()
+        reachable[entry] <- true
+        pending.Push entry
+
+        while pending.Count > 0 do
+            for target in successors[pending.Pop()] do
+                if not reachable[target] then
+                    reachable[target] <- true
+                    pending.Push target
+
+        let reachableBlocks =
+            blocks
+            |> Seq.indexed
+            |> Seq.filter (fun (index, _) -> reachable[index])
+            |> Seq.map snd
+            |> Set.ofSeq
+
+        let singleton index =
+            let bits = Array.zeroCreate<uint64> words
+            bits[index / 64] <- 1UL <<< (index % 64)
+            bits
+
+        let reachableBits = Array.zeroCreate<uint64> words
+
+        for index in 0 .. count - 1 do
+            if reachable[index] then
+                reachableBits[index / 64] <- reachableBits[index / 64] ||| (1UL <<< (index % 64))
+
+        let dominators =
+            Array.init count (fun index ->
+                if index = entry then singleton entry
+                elif reachable[index] then Array.copy reachableBits
+                else Array.zeroCreate<uint64> words)
+
+        let next = Array.zeroCreate<uint64> words
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for index in 0 .. count - 1 do
+                if index <> entry && reachable[index] then
+                    let sources = incoming[index]
+
+                    if sources.Length = 0 then
+                        Array.fill next 0 words 0UL
                     else
-                        let incoming = Map.tryFind block predecessors |> Option.defaultValue Set.empty
+                        Array.blit dominators[sources[0]] 0 next 0 words
 
-                        let shared =
-                            match incoming |> Set.toList with
-                            | [] -> Set.empty
-                            | first :: rest ->
-                                rest
-                                |> List.fold
-                                    (fun shared predecessor -> Set.intersect shared dominators[predecessor])
-                                    dominators[first]
+                        for position in 1 .. sources.Length - 1 do
+                            let other = dominators[sources[position]]
 
-                        block, Set.add block shared)
-                |> Map.ofSeq
+                            for word in 0 .. words - 1 do
+                                next[word] <- next[word] &&& other[word]
 
-            dominatorsChanged <- next <> dominators
-            dominators <- next
+                    next[index / 64] <- next[index / 64] ||| (1UL <<< (index % 64))
+                    let current = dominators[index]
+                    let mutable same = true
+
+                    for word in 0 .. words - 1 do
+                        if current[word] <> next[word] then
+                            same <- false
+                            current[word] <- next[word]
+
+                    if not same then
+                        changed <- true
+
+        let members (bits: uint64 array) =
+            let found = ResizeArray<BlockId>()
+
+            for index in 0 .. count - 1 do
+                if bits[index / 64] &&& (1UL <<< (index % 64)) <> 0UL then
+                    found.Add blocks[index]
+
+            Set.ofSeq found
 
         { Predecessors = predecessors
           EntryBlock = entryBlock
           BlockIds = blockIds
           ReachableBlocks = reachableBlocks
-          Dominators = dominators }
+          Dominators =
+            Seq.init count (fun index -> blocks[index], members dominators[index])
+            |> Map.ofSeq }
 
     let dedicatedEdge (facts: MirFunctionFacts) predecessor successor =
         Map.tryFind successor facts.Predecessors = Some(Set.singleton predecessor)
