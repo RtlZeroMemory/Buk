@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 11:13
+// A closure literal inside a struct literal argument still borrows its capture for the call.
+module Main;
+struct Holder { F: func(): u8; }
+func Run(change x: [u8; 4], h: Holder): u8 { x[0] = 7; let g = h.F; return g(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } });
+    return i32.From(n);
+}

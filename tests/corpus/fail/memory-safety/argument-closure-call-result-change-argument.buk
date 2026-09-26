@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 12:13
+// A closure literal passed through a call that returns a callable reaches the argument
+// with its capture loan, like a view returned by a borrowing call.
+module Main;
+func Keep(f: func(): u8): func(): u8 { return f; }
+func Run(change x: [u8; 4], f: func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, Keep(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }));
+    return i32.From(n);
+}

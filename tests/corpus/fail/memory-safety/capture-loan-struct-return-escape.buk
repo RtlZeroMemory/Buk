@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A closure stored in a returned struct still borrows the local it captures.
+module Main;
+struct Holder { F: func(): u8; }
+func Make(): Holder { let local: [u8; 4] = [42; 4]; return Holder { F: || match local.GetChecked(0) { .None => 9, .Some(v) => v, } }; }
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    let h = Make();
+    return i32.From(Call(h.F));
+}

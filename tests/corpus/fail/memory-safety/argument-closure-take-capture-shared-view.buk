@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:13
+// A closure literal's Take capture moves the list while an earlier argument's view of
+// it is live in the same call.
+module Main;
+func Run(x: Span[u8], take f: func take(): u8): u8 { return f(); }
+func Eat(take l: List[u8]): u8 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let n = Run(list.AsSpan(), || Eat(take list));
+    return i32.From(n);
+}

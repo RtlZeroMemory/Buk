@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary: a closure stored in a struct ends its capture loan at the struct's last use.
+module Main;
+struct Holder { F: func(): u8; }
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } };
+    let r = Call(h.F);
+    a[0] = 7;
+    return i32.From(r);
+}

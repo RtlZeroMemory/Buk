@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 11:13
+// A closure literal capturing a field conflicts with `change` of the whole struct.
+module Main;
+struct Holder { Values: [u8; 4]; Other: u8; }
+func Run(change h: Holder, f: scoped func(): u8): u8 { h.Values[0] = 7; return f(); }
+export func Main(): i32
+{
+    var h = Holder { Values: [42; 4], Other: 1 };
+    let n = Run(change h, || match h.Values.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

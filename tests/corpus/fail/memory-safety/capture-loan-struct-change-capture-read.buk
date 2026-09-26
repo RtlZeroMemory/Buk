@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:18
+// A closure with a Change capture stored in a struct keeps the capture exclusively
+// borrowed, so reading the array while the struct is live conflicts.
+module Main;
+struct Holder { F: func change(): u8; }
+func Fire(change h: Holder): u8 { var g = h.F; return g(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { F: || { a[0] = 7; return 0; } };
+    let before = a[0];
+    let z = Fire(change h);
+    return i32.From(before + z);
+}

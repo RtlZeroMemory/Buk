@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 10:13
+// H-05 respelling with the arguments swapped: the verdict does not depend on the order.
+module Main;
+func Run(f: scoped func(): u8, x: MutableSpan[u8]): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }, a.AsMutableSpan());
+    return i32.From(n);
+}

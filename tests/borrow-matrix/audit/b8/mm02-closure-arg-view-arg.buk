@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM125|SEM202
+// expect-verdict: reject SEM125
 // hole: H-05
 // Audit expectation: reject (closure capture of a and an exclusive view of a in one call; argument order swapped)
 module Main;

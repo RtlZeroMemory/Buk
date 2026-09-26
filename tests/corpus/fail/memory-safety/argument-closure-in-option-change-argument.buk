@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 10:13
+// A closure literal inside an Option argument still borrows its capture for the call.
+module Main;
+func Run(change x: [u8; 4], o: Option[func(): u8]): u8 { x[0] = 7; return match o { .None => 9, .Some(f) => f(), }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, Option.Some(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }));
+    return i32.From(n);
+}

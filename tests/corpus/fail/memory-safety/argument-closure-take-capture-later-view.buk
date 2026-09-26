@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117 @ 13:36
+// A view of a list after a closure literal took the list in the same call is a use of
+// a retired binding.
+module Main;
+func Run(take f: func take(): u8, x: Span[u8]): u8 { return f(); }
+func Eat(take l: List[u8]): u8 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let n = Run(|| Eat(take list), list.AsSpan());
+    return i32.From(n);
+}

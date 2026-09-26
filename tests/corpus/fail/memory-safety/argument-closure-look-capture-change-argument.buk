@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 11:13
+// H-05: a closure literal argument borrows its Look capture for the call, so it
+// conflicts with `change a` in the same call (BA2).
+module Main;
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

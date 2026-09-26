@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-05: a closure consumed by an inner call that returns no borrow has
+// ended its capture loan before `change a` is passed.
+module Main;
+func Invoke(f: scoped func(): u8): u8 { return f(); }
+func Run(change x: [u8; 4], n: u8): u8 { x[0] = 7; return n; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, Invoke(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }));
+    return i32.From(n);
+}

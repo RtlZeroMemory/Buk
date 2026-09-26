@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A call returning a List of callables can hold the closure it received, so the list
+// carries the closure's capture loan (BA2: through containers and calls).
+module Main;
+func Call(f: func(): u8): u8 { return f(); }
+func Make(take f: func(): u8, in storage: Allocator): List[func(): u8] { var l = List[func(): u8].Create(1) catch { _ => trap, }; l.AddReserved(take f); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let l = Make(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(g) => i32.From(Call(g)), };
+}

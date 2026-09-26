@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 12:13
+// A closure captures a whole variable (language/callables.md: a free variable), so
+// reading `h.Other` inside it borrows all of `h` and conflicts with `change h.Values`.
+module Main;
+struct Holder { Values: [u8; 4]; Other: [u8; 4]; }
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var h = Holder { Values: [1; 4], Other: [42; 4] };
+    let n = Run(change h.Values, || match h.Other.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

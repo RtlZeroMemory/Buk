@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM125|SEM202
+// expect-verdict: reject SEM125
 // hole: H-05
 // Audit expectation: reject (closure literal captures a beside change a in one call)
 module Main;

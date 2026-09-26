@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 21
+// Boundary of H-05: a Copy array passed by Look is snapshotted, so a closure that
+// changes the array does not observe or disturb the callee's copy.
+module Main;
+func Run(x: [u8; 4], change f: scoped func change(): u8): u8 { let r = f(); return x[0] + r; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let n = Run(a, || { a[0] = 7; return 0; });
+    return i32.From(n);
+}

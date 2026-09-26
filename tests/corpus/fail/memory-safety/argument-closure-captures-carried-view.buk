@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:13
+// A closure literal capturing a view local carries that view's loan into the call,
+// where `change a` meets it.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Run(change a, || ReadS(v));
+    return i32.From(n);
+}

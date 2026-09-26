@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:13
+// A view held in a local and `change` of its source passed to one call: the carried
+// loan is the solver's located SEM202, not an internal MIR061 (moved from B3 to M3).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change x: [u8; 4], s: Span[u8]): u8 { x[0] = 7; return ReadS(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Run(change a, v);
+    return i32.From(n);
+}

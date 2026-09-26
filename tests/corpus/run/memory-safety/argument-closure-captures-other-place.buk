@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-05: a closure literal capturing a different place than `change a` builds.
+module Main;
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [1; 4];
+    let b: [u8; 4] = [42; 4];
+    let n = Run(change a, || match b.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

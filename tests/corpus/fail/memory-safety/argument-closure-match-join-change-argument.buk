@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:13
+// A closure chosen by a match carries its capture loan through the join into the call;
+// as for a view chosen by a match, the carried loan meets `change a` (SEM202).
+module Main;
+func Run(change x: [u8; 4], f: func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let k: usize = 0;
+    let n = Run(change a, match k { 0 => || match a.GetChecked(0) { .None => 9, .Some(v) => v, }, _ => || 3, });
+    return i32.From(n);
+}

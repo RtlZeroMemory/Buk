@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 11:5
+// expect-error: SEM202 @ 11:5
+// A closure stored in an Option keeps its Look capture borrowed until the Option's last use.
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[func(): u8] = Option.Some(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    a[0] = 7;
+    return match o { .None => 9, .Some(f) => i32.From(f()), };
+}

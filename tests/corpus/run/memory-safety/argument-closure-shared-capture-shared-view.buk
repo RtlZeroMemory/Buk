@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-05: a shared view and a closure's Look capture of one array coexist.
+module Main;
+func Run(x: Span[u8], f: scoped func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let n = Run(a.AsSpan(), || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

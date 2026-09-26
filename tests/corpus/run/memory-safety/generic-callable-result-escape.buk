@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-20: the view returned through the generic callable is used only while
+// the local it borrows is alive.
+module Main;
+func Call[T](f: scoped func(): T): T { return f(); }
+func Count(): i32 { let local: [u8; 4] = [42; 4]; let v = Call(|| local.AsSpan()); return i32.Truncate(v.Count()); }
+export func Main(): i32 { return Count() + 38; }

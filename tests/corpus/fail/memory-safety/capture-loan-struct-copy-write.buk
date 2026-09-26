@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A copy of a struct holding a closure carries the closure's capture loan.
+module Main;
+struct Holder { F: func(): u8; }
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } };
+    let g = h;
+    a[0] = 7;
+    return i32.From(Call(g.F));
+}

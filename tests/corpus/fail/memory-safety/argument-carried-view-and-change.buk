@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Respelling of H-20 without generics: a view held in a local and `change` of its
+// source passed to one concrete call conflict (an internal MIR061 before).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Touch(change x: List[u8], v: Span[u8]): u8 { return ReadS(v); }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let v = list.AsSpan();
+    return i32.From(Touch(change list, v));
+}

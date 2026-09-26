@@ -274,12 +274,15 @@ module internal MirFacts =
         | MirMutableSpan _ -> true
         | _ -> false
 
-    let borrowReachableTypes
-        includeRawPointers
+    // The types whose values can hold a value of a root type: through fields, cases,
+    // opaque representations, fixed-array elements and the payloads `payloadsOf`
+    // names for a type kind.
+    let private typesHolding
+        (payloadsOf: MirTypeKind -> TypeId list)
         (checkWork: unit -> unit)
-        (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
+        (isRoot: MirTypeDefinition -> seq<TypeId> -> bool)
         =
         let typeIds = Seq.append definitions.Keys fixedArrays.Keys
 
@@ -292,8 +295,9 @@ module internal MirFacts =
                          InlineOpaque = false } -> yield representation
                 | Some({ Kind = MirOpaque _
                          InlineOpaque = true } as definition) -> yield! definition.Fields |> List.map _.Type
-                | Some { Kind = MirOwnedArray payload } when includeRawPointers -> yield payload
                 | Some definition ->
+                    yield! payloadsOf definition.Kind
+
                     for field in definition.Fields do
                         checkWork ()
                         yield field.Type
@@ -319,20 +323,88 @@ module internal MirFacts =
             (definitions
              |> Seq.choose (fun entry ->
                  checkWork ()
-                 let definition = entry.Value
 
-                 if
-                     definition.Kind = MirViewStruct
-                     || isViewDescriptor definition.Kind
-                     || (match definition.Kind with
-                         | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
-                                         _) -> includeRawPointers
-                         | _ -> false)
-                     || (children entry.Key |> Seq.contains builtins.StringView)
-                 then
+                 if isRoot entry.Value (children entry.Key) then
                      Some entry.Key
                  else
                      None))
+
+    let borrowReachableTypes
+        includeRawPointers
+        (checkWork: unit -> unit)
+        (builtins: BuiltinTypes)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        let payloadsOf =
+            function
+            | MirOwnedArray payload when includeRawPointers -> [ payload ]
+            | _ -> []
+
+        typesHolding payloadsOf checkWork definitions fixedArrays (fun definition children ->
+            definition.Kind = MirViewStruct
+            || isViewDescriptor definition.Kind
+            || (match definition.Kind with
+                | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+                    includeRawPointers
+                | _ -> false)
+            || (children |> Seq.contains builtins.StringView))
+
+    // The payloads through which a value can hold a callable: aggregates' elements,
+    // collections and views. Raw memory is outside the checker (its provenance is the
+    // obligation of the unsafe code that reads it), and an erased interface value
+    // hides what it holds. Box, Shared, Weak and Atomic owners are not followed yet:
+    // Std stores closures that capture a `using` witness behind them, which needs the
+    // owner's ruling before it becomes a borrow (backlog-borrow-m3.md).
+    let private callablePayloads =
+        function
+        | MirTuple elements -> elements
+        | MirView payload
+        | MirMutView payload
+        | MirSpan payload
+        | MirMutableSpan payload
+        | MirList payload
+        | MirSmallList(payload, _, _)
+        | MirSmallListIterator payload
+        | MirOwnedArray payload -> [ payload ]
+        | MirBox _
+        | MirShared _
+        | MirWeak _
+        | MirAtomic _
+        | MirStruct
+        | MirViewStruct
+        | MirEnum
+        | MirFlagsEnum
+        | MirUnion
+        | MirOpaque _
+        | MirErasedInterface _
+        | MirRawPointer _
+        | MirCFunctionPointer _
+        | MirCallable _ -> []
+
+    /// The types whose values can hold a callable, and with it a closure's capture
+    /// dependencies (BA2): callables and every aggregate, container or view whose
+    /// fields or payload can hold one.
+    let callableReachableTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        typesHolding callablePayloads checkWork definitions fixedArrays (fun definition _ ->
+            match definition.Kind with
+            | MirCallable _ -> true
+            | _ -> false)
+
+    /// The types whose values can hold a value of one callable type: a call whose
+    /// result type is not among them cannot return a closure of that type.
+    let typesHoldingCallable
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (callableType: TypeId)
+        =
+        typesHolding callablePayloads checkWork definitions fixedArrays (fun definition _ ->
+            definition.TypeId = callableType)
 
     /// CallableContract.callerRelations with the EL1 classifier of one verification's catalogs.
     let callableCallRelationsFor

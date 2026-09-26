@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 11:13
+// A closure literal's Change capture is an exclusive borrow created in the arguments;
+// it conflicts with a shared view of the same array in the same call.
+module Main;
+func Run(x: Span[u8], change f: scoped func change(): u8): u8 { let r = f(); return match x.GetChecked(0) { .None => 9, .Some(v) => v + r, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(a.AsSpan(), || { a[0] = 7; return 0; });
+    return i32.From(n);
+}

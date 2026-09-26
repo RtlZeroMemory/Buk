@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 11:13
+// H-05 respelling: an exclusive view created in an earlier argument and a closure
+// literal capturing the same array conflict.
+module Main;
+func Run(x: MutableSpan[u8], f: scoped func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(a.AsMutableSpan(), || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

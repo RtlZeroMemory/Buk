@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:13
+// A view chosen by a match carries its loan through the join into the call, where
+// `change a` meets it (SEM202, not an internal MIR061).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change x: [u8; 4], s: Span[u8]): u8 { x[0] = 7; return ReadS(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [3; 4];
+    let k: usize = 0;
+    let n = Run(change a, match k { 0 => a.AsSpan(), _ => b.AsSpan(), });
+    return i32.From(n);
+}

@@ -107,6 +107,8 @@ type private BorrowRecoveryFacts =
               (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
            >
       BorrowTypes: Set<TypeId>
+      CallableTypes: Set<TypeId>
+      CanHoldCallable: TypeId -> TypeId -> bool
       Blocks: Map<BlockId, MirBlock>
       StoreCounts: Map<LocalId, int>
       MutableLocals: Set<LocalId>
@@ -172,6 +174,9 @@ type internal BoundaryLoanProgram =
       CallableRelations: CallableContract -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
+      CallableTypes: Set<TypeId>
+      // Whether a value of the first type can hold a value of the second, callable, type.
+      CanHoldCallable: TypeId -> TypeId -> bool
       StableOwnerTypes: Set<TypeId> }
 
 module internal MirBorrow =
@@ -2421,29 +2426,24 @@ module internal MirBorrow =
         | _ -> direct ()
 
 
+    // The argument a boundary place's root names.
+    let private boundaryArgument hasReceiver (arguments: MirValue list) boundary =
+        match boundary.Root with
+        | ReceiverRoot when hasReceiver -> Some 0
+        | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+        | _ -> None
+        |> Option.bind (fun index -> List.tryItem index arguments)
+
     let private boundaryPlace (context: BorrowOriginFacts) hasReceiver arguments boundary =
         let valueBoundary = valueBoundaryAt context Set.empty
 
-        let index =
-            match boundary.Root with
-            | ReceiverRoot when hasReceiver -> Some 0
-            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
-            | _ -> None
-
-        index
-        |> Option.bind (fun index -> List.tryItem index arguments)
+        boundaryArgument hasReceiver arguments boundary
         |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
 
     // A string literal's bytes are static data: a result that borrows such an argument
     // is backed by storage that outlives every local, so the call issues no loan for it.
     let private staticBoundary (context: BorrowOriginFacts) hasReceiver (arguments: MirValue list) boundary =
-        let index =
-            match boundary.Root with
-            | ReceiverRoot when hasReceiver -> Some 0
-            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
-            | _ -> None
-
         let rec literal (value: MirValue) =
             match value.Kind with
             | _ when MirValue.isStaticConstant value -> true
@@ -2453,9 +2453,34 @@ module internal MirBorrow =
                 let source = snapshotSource ignore context.Snapshots Set.empty value
                 source <> value && literal source
 
-        index
-        |> Option.bind (fun index -> List.tryItem index arguments)
-        |> Option.exists literal
+        boundaryArgument hasReceiver arguments boundary |> Option.exists literal
+
+    // BA2: a result that borrows a closure argument's environment, which is a temporary
+    // of the call, borrows the places the closure captures by Look or Change. None,
+    // so the call still refuses the borrowed temporary (SEM354), when the argument is
+    // not a closure literal or the closure owns a captured value (a Take or copy
+    // capture), whose storage ends with the environment.
+    let private closureEnvironmentPlaces (context: BorrowOriginFacts) hasReceiver arguments boundary =
+        let place = place context.Boundary.Calls.Definitions
+
+        let rec environment (value: MirValue) =
+            match value.Kind with
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested) -> environment nested
+            | MirClosedThunk(_, captures, _, _, _) ->
+                (Some [], captures)
+                ||> List.fold (fun places (_, capture) ->
+                    match places, capture.Kind with
+                    | Some places, MirPass(_, (Look | Change), _, _, passed) ->
+                        place [] passed |> Option.map (fun source -> source :: places)
+                    | _ -> None)
+            | _ ->
+                let source = snapshotSource ignore context.Snapshots Set.empty value
+                if source <> value then environment source else None
+
+        match boundary.Path with
+        | [] -> boundaryArgument hasReceiver arguments boundary |> Option.bind environment
+        | _ -> None
 
 
     let private invokedCall (context: BorrowOriginFacts) predecessor =
@@ -2485,6 +2510,71 @@ module internal MirBorrow =
                         receiver, arrayType, relations, access, arguments)))
         | _ -> directCall value
 
+
+    // BA2: the capture dependencies a value carries. Every closure its evaluation
+    // builds contributes each capture, the captured place with its mode; every place
+    // it copies that can hold a callable contributes that place, whose closures' loans
+    // the value carries again. Dependencies follow a closure through wrappers,
+    // aggregates, sequencing temporaries, joins and calls whose result can hold a
+    // callable. A value whose type cannot hold a callable ended every closure its
+    // evaluation built, as a call consuming a closure and returning a scalar does.
+    type private CaptureDependency =
+        | CapturedPlace of Place * PassingMode
+        | CopiedCallablePlace of Place
+
+    let private captureDependencies (context: BorrowRecoveryFacts) (origins: BorrowOriginFacts) (root: MirValue) =
+        let place = place origins.Boundary.Calls.Definitions
+        // Sequencing temporaries are followed once each, so a malformed cycle ends.
+        let followed = HashSet<LocalId>()
+
+        // A closure-holding value reaches the root through the enclosing calls (their
+        // result types in `results`) only when each result type can hold its callable
+        // type; otherwise a call consumed it.
+        let returnedThrough results held =
+            results
+            |> List.forall (fun result ->
+                match Map.tryFind held origins.Boundary.Calls.Definitions with
+                | Some { Kind = MirCallable _ } -> context.CanHoldCallable result held
+                | _ -> true)
+
+        let rec walk results (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(_, captures, _, _, _) when returnedThrough results value.Type ->
+                captures
+                |> List.collect (fun (_, capture) ->
+                    match capture.Kind with
+                    | MirPass(_, mode, _, _, passed) ->
+                        match place [] passed with
+                        | Some source -> [ CapturedPlace(source, mode) ]
+                        | None -> walk results passed
+                    | _ -> walk results capture)
+            | MirClosedThunk _ -> []
+            | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
+                if followed.Add local then
+                    walk results origins.Snapshots[local]
+                else
+                    []
+            | _ when not (context.CallableTypes.Contains value.Type) -> []
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> walk results nested
+            | MirInvokeSuccess predecessor ->
+                // The call's operands, whatever its terminator form.
+                Map.tryFind predecessor origins.Blocks
+                |> Option.toList
+                |> List.collect (fun block -> terminatorValues block.Terminator)
+                |> List.collect (walk (value.Type :: results))
+            | MirCall _
+            | MirCallableCall _
+            | MirInterfaceCall _ -> MirValue.children value |> List.collect (walk (value.Type :: results))
+            | _ ->
+                match place [] value with
+                | Some source when returnedThrough results value.Type -> [ CopiedCallablePlace source ]
+                | Some _ -> []
+                | None -> MirValue.children value |> List.collect (walk results)
+
+        walk [] root
 
     let borrowsResult (_, _, relations, _, _) =
         RelationDescriptor.relations relations
@@ -2571,6 +2661,7 @@ module internal MirBorrow =
         let appendProjections = appendProjections typeDefinitions
         let boundaryPlace = boundaryPlace origins
         let staticBoundary = staticBoundary origins
+        let closureEnvironmentPlaces = closureEnvironmentPlaces origins
         let compilerKnownLoan = compilerKnownLoan typeDefinitions
         let resolvedCall = resolvedCall origins
         let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
@@ -3025,65 +3116,49 @@ module internal MirBorrow =
             | Some(MirStoreLocal(local, value)) ->
                 let loanValue = checkedPredecessorValue blocks value |> Option.defaultValue value
 
-                // A stored closure retains borrowed capture places until its last use.
-                // Feed those loans through the same carrier/liveness solver as views;
-                // invocation does not grant the parent a second exclusive authority.
-                match loanValue.Kind, afterPoint with
-                | MirClosedThunk(_, captures, _, _, _), Some issuePoint ->
-                    for _, capture in captures do
-                        match capture.Kind with
-                        | MirPass(_, (Look | Change as mode), _, _, passed) ->
-                            place [] passed
-                            |> Option.iter (fun source ->
-                                let loan = LoanId.create state.NextLoan
-                                state.NextLoan <- state.NextLoan + 1
-                                // This guards the captured place itself. Existing
-                                // backing relations are forwarded separately below.
-                                carrierGuardIds.Add loan |> ignore
+                // A stored closure retains borrowed capture places until its last use,
+                // wherever the stored value holds it (BA2): directly, in an aggregate,
+                // or in a call result that can hold a callable. Feed those loans through
+                // the same carrier/liveness solver as views; invocation does not grant
+                // the parent a second exclusive authority. A copied place that holds
+                // closures is a fresh carrier of each of their capture loans; the
+                // source's next store must not end the copy's loan. Take captures move
+                // the captured value and issue no loan.
+                let issueCaptureLoan issuePoint source kind =
+                    let loan = LoanId.create state.NextLoan
+                    state.NextLoan <- state.NextLoan + 1
+                    // This guards the captured place itself. Existing backing
+                    // relations are forwarded separately (forwardLoans).
+                    carrierGuardIds.Add loan |> ignore
 
-                                issues.Add(
-                                    { Loan = loan
-                                      Origin = OriginId.create (LoanId.value loan)
-                                      Place = source
-                                      Kind = if mode = Change then ExclusiveLoan else SharedLoan
-                                      Point = issuePoint },
-                                    ResizeArray [ { Root = local; Projections = [] } ]
-                                )
+                    issues.Add(
+                        { Loan = loan
+                          Origin = OriginId.create (LoanId.value loan)
+                          Place = source
+                          Kind = kind
+                          Point = issuePoint },
+                        ResizeArray [ { Root = local; Projections = [] } ]
+                    )
 
-                                loanKills.Add(loan, pointId))
-                        | _ -> ()
-                | _, Some issuePoint when
-                    Map.tryFind value.Type typeDefinitions
-                    |> Option.exists (fun definition ->
-                        match definition.Kind with
-                        | MirCallable _ -> true
-                        | _ -> false)
-                    ->
-                    // Copying a closure creates a fresh carrier of each captured
-                    // place. The source closure's next store must not end this loan.
-                    match place [] value with
-                    | Some source ->
-                        for prior, carriers in issues |> Seq.toList do
-                            if
-                                carrierGuardIds.Contains prior.Loan
-                                && (carriers |> Seq.exists (Relations.placeOverlaps source))
-                            then
-                                let loan = LoanId.create state.NextLoan
-                                state.NextLoan <- state.NextLoan + 1
-                                carrierGuardIds.Add loan |> ignore
+                    loanKills.Add(loan, pointId)
 
-                                issues.Add(
-                                    { Loan = loan
-                                      Origin = OriginId.create (LoanId.value loan)
-                                      Place = prior.Place
-                                      Kind = prior.Kind
-                                      Point = issuePoint },
-                                    ResizeArray [ { Root = local; Projections = [] } ]
-                                )
+                afterPoint
+                |> Option.iter (fun issuePoint ->
+                    for dependency in captureDependencies recovery origins loanValue do
+                        match dependency with
+                        | CapturedPlace(source, Look) -> issueCaptureLoan issuePoint source SharedLoan
+                        | CapturedPlace(source, Change) -> issueCaptureLoan issuePoint source ExclusiveLoan
+                        | CapturedPlace(_, Take) -> ()
+                        | CopiedCallablePlace source ->
+                            for prior, carriers in issues |> Seq.toList do
+                                if
+                                    carrierGuardIds.Contains prior.Loan
+                                    && (carriers |> Seq.exists (Relations.placeOverlaps source))
+                                then
+                                    issueCaptureLoan issuePoint prior.Place prior.Kind)
 
-                                loanKills.Add(loan, pointId)
-                    | None -> ()
-                | _, Some issuePoint when lendsHeldWriteToken typeDefinitions loanValue ->
+                match afterPoint with
+                | Some issuePoint when lendsHeldWriteToken typeDefinitions loanValue ->
                     // A write token read out of a held field is a reborrow (OD2b): the
                     // local exclusively borrows that field until its last use, so the
                     // holder cannot reach the same token while the reborrow is live.
@@ -3240,9 +3315,7 @@ module internal MirBorrow =
                                 |> Option.map (fun path -> { Root = local; Projections = path }))
 
                         let add kind target sourceBoundary =
-                            match boundaryPlace hasReceiver arguments sourceBoundary, carrierFor target with
-                            | _, Some None -> unselectedTargets.Add target |> ignore
-                            | Some source, Some(Some carrier) when afterPoint.IsSome ->
+                            let issue source carrier =
                                 retainCapturedBacking source carrier
 
                                 let loan = LoanId.create state.NextLoan
@@ -3283,7 +3356,15 @@ module internal MirBorrow =
                                     )
 
                                     loanKills.Add(guard, pointId)
+
+                            match boundaryPlace hasReceiver arguments sourceBoundary, carrierFor target with
+                            | _, Some None -> unselectedTargets.Add target |> ignore
+                            | Some source, Some(Some carrier) when afterPoint.IsSome -> issue source carrier
                             | None, _ when staticBoundary hasReceiver arguments sourceBoundary -> ()
+                            | None, Some(Some carrier) when afterPoint.IsSome ->
+                                match closureEnvironmentPlaces hasReceiver arguments sourceBoundary with
+                                | Some sources -> sources |> List.iter (fun source -> issue source carrier)
+                                | None -> rejectTemporary pointId
                             | None, Some _ -> rejectTemporary pointId
                             | _ ->
                                 RecoveryProblem.set recoveryProblem
@@ -3640,6 +3721,12 @@ module internal MirBorrow =
             // MIR and fails closed instead of looping.
             let followed = HashSet<LocalId>()
 
+            let capturedBorrows value =
+                captureDependencies recovery origins value
+                |> List.choose (function
+                    | CapturedPlace(source, mode) -> Some(source, mode <> Look)
+                    | CopiedCallablePlace _ -> None)
+
             let rec created (value: MirValue) =
                 match compilerKnownLoan typeDefinitions value with
                 | Some(operand, kinds, _) ->
@@ -3666,6 +3753,10 @@ module internal MirBorrow =
                             <| Some "MIR061 cyclic argument sequencing temporary"
 
                             []
+                    // A closure borrows each Look capture shared and each Change or
+                    // Take capture exclusively for the call (BA2); one inside a call
+                    // result that can hold a callable still does.
+                    | MirClosedThunk _ -> capturedBorrows value
                     | _ ->
                         match resolvedCall value with
                         | Some((hasReceiver, _, relations, _, nestedArguments) as call) when borrowsResult call ->
@@ -3688,7 +3779,7 @@ module internal MirBorrow =
                                 |> List.map (fun (place, facts) -> place, facts |> List.exists snd)
 
                             results @ (nestedArguments |> List.collect created)
-                        | _ -> []
+                        | _ -> capturedBorrows value
 
             // A pass of a named place; a pass of a created borrow is counted above.
             let rec named (value: MirValue) =
@@ -3727,8 +3818,47 @@ module internal MirBorrow =
                         SourceLocal = Some source.Root }
                     "MIR066 two arguments of one call borrow overlapping places and one of them writes")
 
+        // A Look argument that carries a loan from before the call (a view or a
+        // borrowing result held in a local, possibly captured by a closure literal)
+        // meets a Change or Take argument of the loaned place: the callee would hold
+        // the place exclusively while the carried borrow is live. The callee's access
+        // summary does not matter, since the conflict is one of call authority. It is
+        // the located SEM202 of a carried loan; closure capture loans are carrier
+        // guards, which the solver reports itself.
+        let rejectCarriedArgumentLoans pointId (_, _, _, _, arguments: MirValue list) =
+            let changed =
+                arguments
+                |> List.collect (fun argument ->
+                    match argument.Kind with
+                    | MirPass(_, (Change | Take), _, _, nested) -> valuePlaces nested
+                    | _ -> [])
+
+            if not changed.IsEmpty then
+                arguments
+                |> List.tryPick (fun argument ->
+                    match argument.Kind with
+                    | MirPass(_, Look, _, _, _) when carriesImportedLoan argument ->
+                        let observed = valuePlaces argument
+
+                        issues
+                        |> Seq.tryFind (fun (issue, carriers) ->
+                            not (state.CarrierGuardIds.Contains issue.Loan)
+                            && (carriers
+                                |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+                            && (changed |> List.exists (Relations.placeOverlaps issue.Place)))
+                        |> Option.map fst
+                    | _ -> None)
+                |> Option.iter (fun issue ->
+                    RecoveryProblem.setRule
+                        recoveryProblem
+                        { violation UnwitnessedBorrowConflict (locationOf pointId) with
+                            SourceLocal = Some issue.Place.Root }
+                        "MIR066 a Change or Take argument meets a loan another argument carries")
+
+        // A created-borrow conflict (SEM125) is recorded after a carried one and wins.
         let checkCall pointId call =
             authenticateCallEvents pointId call
+            rejectCarriedArgumentLoans pointId call
             rejectLentChange pointId call
             rejectArgumentBorrows pointId call
 
@@ -5558,28 +5688,45 @@ module internal MirBorrow =
         let mutable changed = true
         let carrierGuards = ResizeArray<Place * PointId>()
 
+        // A stored value that holds closures carries the loans its captured places and
+        // its copied closure-holding places carry (BA2), wherever it holds them. A
+        // copy's capture loans themselves were issued again for it (collectLoans).
+        let closureSources =
+            entries
+            |> Seq.choose (fun (_, _, instruction, _) ->
+                match instruction with
+                | Some(MirSnapshotLocal(target, value))
+                | Some(MirStoreLocal(target, value)) ->
+                    match captureDependencies recovery origins value with
+                    | [] -> None
+                    | dependencies -> Some(target, dependencies)
+                | _ -> None)
+            |> Seq.toList
+
         while changed do
             changed <- false
 
+            for target, dependencies in closureSources do
+                let rebased = { Root = target; Projections = [] }
+
+                for dependency in dependencies do
+                    for issue, carriers in issues do
+                        let source, carried =
+                            match dependency with
+                            | CapturedPlace(source, _) -> source, true
+                            | CopiedCallablePlace source -> source, not (carrierGuardIds.Contains issue.Loan)
+
+                        if
+                            carried
+                            && not (carriers.Contains rebased)
+                            && carriers
+                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
+                        then
+                            carriers.Add rebased
+                            changed <- true
+
             for pointId, afterPoint, instruction, _ in entries do
                 match instruction with
-                | Some(MirSnapshotLocal(target, { Kind = MirClosedThunk(_, captures, _, _, _) }))
-                | Some(MirStoreLocal(target, { Kind = MirClosedThunk(_, captures, _, _, _) })) ->
-                    for _, capture in captures do
-                        match capture.Kind with
-                        | MirPass(_, _, _, _, passed) ->
-                            match place [] passed with
-                            | Some source ->
-                                for _, carriers in issues do
-                                    for carrier in carriers |> Seq.toList do
-                                        if carries carrier source || carries source carrier then
-                                            let rebased = { Root = target; Projections = [] }
-
-                                            if not (carriers.Contains rebased) then
-                                                carriers.Add rebased
-                                                changed <- true
-                            | None -> ()
-                        | _ -> ()
                 | Some(MirSnapshotLocal(target, value))
                 | Some(MirStoreLocal(target, value)) when
                     tracksMutableCarrier target && canCarryBorrow Set.empty value.Type
@@ -5728,35 +5875,10 @@ module internal MirBorrow =
                                    | MirPass(_, Take, _, _, _) -> false
                                    | _ -> false)))))
 
-        let conflictingArgumentAuthority (_, _, _, _, arguments: MirValue list) =
-            let changed =
-                arguments
-                |> List.collect (fun argument ->
-                    match argument.Kind with
-                    | MirPass(_, (Change | Take), _, _, nested) -> valuePlaces nested
-                    | _ -> [])
-
-            arguments
-            |> List.exists (fun argument ->
-                match argument.Kind with
-                | MirPass(_, Look, _, _, _) when carriesImportedLoan argument ->
-                    let observed = valuePlaces argument
-
-                    issues
-                    |> Seq.exists (fun (issue, carriers) ->
-                        not (carrierGuardIds.Contains issue.Loan)
-                        && (carriers
-                            |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
-                        && (changed |> List.exists (Relations.placeOverlaps issue.Place)))
-                | _ -> false)
-
         for _, _, _, roots in entries do
             let calls = roots |> List.collect values |> List.choose directCall
 
-            if List.exists conflictingArgumentAuthority calls then
-                RecoveryProblem.set recoveryProblem
-                <| Some "MIR061 conflicting borrowed argument authority"
-            elif List.exists unsupportedBoundary calls then
+            if List.exists unsupportedBoundary calls then
                 RecoveryProblem.set recoveryProblem
                 <| Some "MIR061 boundary relation requires dedicated import"
             else
@@ -5774,9 +5896,6 @@ module internal MirBorrow =
 
         for block in function'.Blocks do
             match terminatorCall block.Terminator with
-            | Some call when conflictingArgumentAuthority call ->
-                RecoveryProblem.set recoveryProblem
-                <| Some "MIR061 conflicting borrowed argument authority"
             | Some call when unsupportedBoundary call ->
                 RecoveryProblem.set recoveryProblem
                 <| Some "MIR061 boundary relation requires dedicated import"
@@ -6117,6 +6236,13 @@ module internal MirBorrow =
           CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
           ViewTypes = borrowReachableTypes false ignore builtins typeDefinitions fixedArrays
           BorrowTypes = borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+          CallableTypes = callableReachableTypes ignore typeDefinitions fixedArrays
+          CanHoldCallable =
+            let holders =
+                System.Collections.Concurrent.ConcurrentDictionary<TypeId, Set<TypeId>>()
+
+            fun holder callableType ->
+                holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
           StableOwnerTypes =
             SemanticTypeGraph.typesReaching
                 typeDefinitions.Keys
@@ -6297,6 +6423,8 @@ module internal MirBorrow =
               Graphs = recoveryGraphs
               ReachingStores = reachingStores
               BorrowTypes = boundaryBorrowTypes
+              CallableTypes = program.CallableTypes
+              CanHoldCallable = program.CanHoldCallable
               Blocks = blocks
               StoreCounts = storeCounts
               MutableLocals = mutableLocals

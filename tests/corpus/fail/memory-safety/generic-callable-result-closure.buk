@@ -1,11 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM354 @ 15:5
-// H-10: Call's result borrows the closure argument's environment, so it is no longer
-// read as independent (exit 7 before). The closure literal is a computed argument,
-// so the result is refused as outliving it, as the concrete `CallS(|| a.AsSpan())`
-// is; ARGUMENT-CLOSURE-LOAN-001 (M3, BA2) makes the borrow follow the captures and
-// turns this into SEM202 at the write.
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// H-10 with BA2: Call's result borrows the closure argument's environment, which is a
+// temporary of the call, so the borrow follows the closure's Look capture of `a`
+// (ARGUMENT-CLOSURE-LOAN-001): the write to `a` while the result is live is SEM202.
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Call[T](f: scoped func(): T): T { return f(); }

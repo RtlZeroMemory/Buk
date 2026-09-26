@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 10:13
+// The same conflict through a generic callee.
+module Main;
+func Run[T](change x: T, f: scoped func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

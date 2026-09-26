@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A closure returned inside an Option still borrows the local it captures.
+module Main;
+func Make(): Option[func(): u8] { let local: [u8; 4] = [42; 4]; return Option.Some(|| match local.GetChecked(0) { .None => 9, .Some(v) => v, }); }
+export func Main(): i32
+{
+    return match Make() { .None => 9, .Some(f) => i32.From(f()), };
+}

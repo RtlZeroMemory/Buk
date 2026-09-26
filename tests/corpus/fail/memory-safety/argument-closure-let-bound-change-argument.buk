@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:13
+// H-05 respelling: a let-bound closure carries its capture loan into the call, where
+// `change a` meets it; a carried loan is the solver's SEM202, as for a let-bound view.
+module Main;
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f: scoped func(): u8 = || match a.GetChecked(0) { .None => 9, .Some(v) => v, };
+    let n = Run(change a, f);
+    return i32.From(n);
+}
