@@ -2979,3 +2979,159 @@ type ProjectionHostileTests() =
                 Set.ofList derived,
                 Set.ofList (Projection.conformanceIndex bundle)
             ))
+
+    // RE1 source lists are part of relation identity. A published set that is narrowed
+    // or widened under the unchanged identity is refused, and so is a narrowed set whose
+    // shipped generic body returns from a source outside it: a consumer trusting it
+    // would release a listed source's loan too early.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``forged any-source relation sets are refused``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Aggregate.Api; export struct Buffer { Bytes: [u8; 4]; } export func Pick[T](change left: Buffer, change right: Buffer, first: bool, marker: T): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let pick =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Pick")
+
+        let published =
+            projected.Relations
+            |> List.find (fun relation -> pick.Relations |> List.contains relation.Hash)
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let left =
+            { Root = ParameterRoot 0
+              Path = [ "Bytes" ] }
+
+        let right =
+            { Root = ParameterRoot 1
+              Path = [ "Bytes" ] }
+
+        Assert.Contains(ExclusiveBorrow(result, [ left; right ]), RelationDescriptor.relations published.Descriptor)
+
+        let narrowed =
+            RelationDescriptor.create [ ExclusiveBorrow(result, [ left ]); BackedBy(result, [ left ]) ]
+            |> ProjectionFixture.get
+
+        let widened =
+            RelationDescriptor.create
+                [ ExclusiveBorrow(result, [ left; right ])
+                  BackedBy(result, [ left; right ])
+                  InvalidatedBy(result, NextChange left) ]
+            |> ProjectionFixture.get
+
+        let sameIdentity descriptor =
+            { projected with
+                Relations =
+                    projected.Relations
+                    |> List.map (fun relation ->
+                        if relation.Hash = published.Hash then
+                            { relation with
+                                Descriptor = descriptor }
+                        else
+                            relation) }
+
+        let narrowedSummary = Projection.relationSummary narrowed
+
+        let rehashed =
+            { projected with
+                Relations = narrowedSummary :: projected.Relations
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey = pick.DeclarationKey then
+                            { declaration with
+                                Relations =
+                                    declaration.Relations
+                                    |> List.map (fun hash ->
+                                        if hash = published.Hash then narrowedSummary.Hash else hash) }
+                        else
+                            declaration) }
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-any-source-forged-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let genuine = Path.Combine(root, "genuine.bki")
+
+            Projection.emit ProjectionFixture.trust genuine projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            verifyBundle genuine
+            |> Result.bind (Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort)
+            |> ProjectionFixture.get
+            |> ignore
+
+            for name, forged in
+                [ "narrowed-same-identity", sameIdentity narrowed
+                  "widened-same-identity", sameIdentity widened
+                  "narrowed-outside-body", rehashed ] do
+                let path = Path.Combine(root, name + ".bki")
+
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error _ -> ()
+                | Ok _ ->
+                    // Bundle verification admits declarations lazily; the shipped generic
+                    // body is checked against its declaration when it is loaded.
+                    match
+                        verifyBundle path
+                        |> Result.bind (Projection.loadGeneric pick.GenericCapsule.Value ProjectionFixture.cohort)
+                    with
+                    | Error _ -> ()
+                    | Ok _ -> failwithf "forged any-source relation set %s was admitted" name
+        finally
+            Directory.Delete(root, true)
+
+    // RE1 source lists are unordered upper bounds, so a relation section is admitted
+    // only in its normalized spelling. Hostile rows that reorder, repeat, split or
+    // empty an exclusive source list are refused at decode, each by its own check.
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "BorrowCore")>]
+    member _.``noncanonical any-source relation rows are refused at decode``() =
+        let decode (rows: string list) =
+            (rows |> String.concat "\n") + "\n"
+            |> Encoding.UTF8.GetBytes
+            |> ProjectionCodec.decodeRelation
+
+        let refusedWith (code: string) rows =
+            match decode rows with
+            | Error(Malformed message)
+            | Error(VerificationFailed message) -> Assert.StartsWith(code, message)
+            | Error other -> failwithf "rows %A were refused for another reason: %A" rows other
+            | Ok _ -> failwithf "noncanonical rows %A were admitted" rows
+
+        match decode [ "exclusive|o|p0,p1" ] with
+        | Ok descriptor ->
+            let parameter index =
+                { Root = ParameterRoot index
+                  Path = [] }
+
+            Assert.Equal<BoundaryRelation list>(
+                [ ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ parameter 0; parameter 1 ]) ],
+                RelationDescriptor.relations descriptor
+            )
+        | Error problem -> failwithf "the canonical source list was refused: %A" problem
+
+        refusedWith "BKI117" [ "exclusive|o|p1,p0" ]
+        refusedWith "BKI117" [ "exclusive|o|p0,p0,p1" ]
+        refusedWith "BKI117" [ "backed|o|p1,p0"; "exclusive|o|p0,p1" ]
+        refusedWith "BKI201" [ "exclusive|o|p0"; "exclusive|o|p1" ]
+        refusedWith "BKI201" [ "exclusive|o|" ]

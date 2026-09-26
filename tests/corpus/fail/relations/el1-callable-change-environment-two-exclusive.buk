@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM357 @ 12:19
+// EL1 rule 3: a Change invocation's environment and a change parameter are two
+// exclusive-capable sources of a writable result, so a call through a callable
+// parameter of that type needs stated facts.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Write(change writer: scoped func change(change Buffer): MutableSpan[u8], change other: Buffer): usize
+{
+    let written = writer(change other);
+    return written.Count();
+}
+
+export func Main(): i32 { return 42; }

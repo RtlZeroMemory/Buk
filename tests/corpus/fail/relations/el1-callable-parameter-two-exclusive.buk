@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM357 @ 11:12
+// EL1 rule 3: a callable parameter whose writable result has two Change inputs
+// has no default reading; its origin is unknown, so the call needs stated facts.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Apply(pick: func(change Buffer, change Buffer): MutableSpan[u8], change left: Buffer, change right: Buffer): usize
+{
+    return pick(change left, change right).Count();
+}
+
+export func Main(): i32 { return 42; }

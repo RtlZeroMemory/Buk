@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM355
+// expect-error: SEM201 @ 8:5
 // A scalar parameter cannot back a span.
 module Main;
 

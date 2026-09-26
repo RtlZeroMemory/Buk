@@ -1197,8 +1197,30 @@ type BorrowRelationNativeTests() =
         |> Helpers.get
         |> ignore
 
-        "module Main; view struct TestView { Value: i32; } func Pick(change left: TestView, change right: TestView): TestView { if true { return left; } return right; } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        // Two Change sources on different return paths reduce to one exclusive source
+        // list (RE1); they are no longer an irreducible summary.
+        let pickRelations =
+            "module Main; view struct TestView { Value: i32; } func Pick(change left: TestView, change right: TestView): TestView { if true { return left; } return right; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+            |> _.Bodies
+            |> List.find (fun body -> body.ResultType <> builtins.I32)
+            |> _.Relations
+            |> RelationDescriptor.relations
+
+        Assert.Contains(
+            ExclusiveBorrow(
+                { Root = ResultRoot; Path = [] },
+                [ { Root = ParameterRoot 0; Path = [] }; { Root = ParameterRoot 1; Path = [] } ]
+            ),
+            pickRelations
+        )
 
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
@@ -2504,19 +2526,28 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             | result -> failwithf "source-free result route %d lost its source conflict: %A" index result
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``interface result diagnostic suggests only surviving sources``() =
-        let source =
+    member _.``interface result reading implies only surviving sources``() =
+        // EL1 rule 1: a take receiver is destroyed by the call, so the only source that
+        // survives is the parameter, and the slot reads as shared from it.
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        let interface' =
             "module Main; struct Buffer { Bytes: [u8; 8]; } interface Tailed { func Tail(take self, source: Buffer): Span[u8]; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+            |> _.Interfaces
+            |> List.exactlyOne
 
-        let root = Helpers.tempSourcePackage source
+        let result = { Root = ResultRoot; Path = [] }
+        let source = { Root = ParameterRoot 0; Path = [] }
 
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics [ diagnostic ]) ->
-            Assert.Equal("SEM355", diagnostic.Id)
-            Assert.Contains("SharedFrom(source)", diagnostic.Message)
-            Assert.DoesNotContain("SharedFrom(self)", diagnostic.Message)
-            Assert.DoesNotContain("infrastructure:", diagnostic.Message)
-        | result -> failwithf "expected SEM355 with only surviving source suggestions, got %A" result
+        Assert.Equal(
+            RelationDescriptor.create [ SharedBorrow(result, [ source ]); BackedBy(result, [ source ]) ]
+            |> Helpers.get,
+            (List.exactlyOne interface'.Methods).Relations
+        )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free caller sees result facts across interface and conformance packages``() =
@@ -2591,3 +2622,199 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         | Error(ConsumerDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | result -> failwithf "three-package result source conflict was lost: %A" result
+
+    // RE1 across a package boundary: the .bki carries the exclusive and shared source
+    // lists, so a source-free consumer loans every listed source exactly as a source
+    // consumer does, through direct calls, a callable type and a generic bound.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers loan every source of an any-source result``() =
+        let consumer =
+            "module Main; import Picks.Pick.{Buffer, Chooser, Either, Holder, Make, Pick, PickView, Through}; export func Main(): i32 { var left = Make(1); var right = Make(2); let first = Pick(change left, change right, true); let firstCount = i32.Truncate(first.Count()); left.Set(10); right.Set(20); let either: Either = Pick; let second = either(change left, change right, false); let secondCount = i32.Truncate(second.Count()); let seen = PickView(left, right, true); let seenCount = i32.Truncate(seen.Count()); var holder = Holder { Bytes: [7; 6] }; let bounded = i32.Truncate(Through(change holder, change right, true)); left.Set(left.First() + 0); return i32.From(left.First()) + i32.From(right.First()) + firstCount + secondCount + seenCount + bounded - 6; }"
+
+        let conflict =
+            "module Main; import Picks.Pick.{Make, Pick}; export func Main(): i32 { var left = Make(1); var right = Make(2); let picked = Pick(change left, change right, true); let peek = right.First(); if picked.Count() == 4 { return 42; } return i32.From(peek); }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "picks")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "pick.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Picks.Pick; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] { if first { return left.Bytes.AsMutableSpan(); } return right.Bytes.AsMutableSpan(); } export func PickView(left: Buffer, right: Buffer, first: bool): Span[u8] [relation result = .SharedFrom(left, right)] { if first { return left.Bytes.AsSpan(); } return right.Bytes.AsSpan(); } export type Either = func(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)]; export interface Chooser { func Choose(change self, change other: Buffer, first: bool): MutableSpan[u8] [relation result = .ExclusiveFrom(self, other)]; } export struct Holder { Bytes: [u8; 6]; } conform Holder to Chooser { func Choose(change self, change other: Buffer, first: bool): MutableSpan[u8] { if first { return self.Bytes.AsMutableSpan(); } return other.Bytes.AsMutableSpan(); } } export func Through[T](change value: T, change other: Buffer, first: bool): usize requires T: Chooser { return value.Choose(change other, first).Count(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"picks\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\npicks = { path = \"picks\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let compile (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "picks" |> Helpers.get, Path.Combine(output, "picks.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile conflict with
+        | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer released an unreturned listed source"
+
+    // EL1 across a package boundary: an unannotated slot's implied reading is stored in
+    // the slot descriptor, so a source-free consumer loans exactly what a source consumer
+    // loans (composite paths included), and an implied callable spelling and the
+    // explicit one coerce both ways after import, also through a generic.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free consumers apply EL1 readings of slots and callable types``() =
+        let consumer =
+            "module Main; import Readings.Api.{Buffer, Explicit, Generic, Holder, Implied, Make, Splitter, Tail, Tailed, UseExplicit, UseImplied}; export func Main(): i32 { var holder = Holder { Bytes: [1; 4] }; var other = Make(2); let pair = holder.Split(other); let read = i32.Truncate(pair.R.Count()); other.Set(3); let tail = holder.Tail(); let tailCount = i32.Truncate(tail.Count()); let implied: Implied = Tail; let explicit: Explicit = Tail; let coerced = UseExplicit(implied, other) + UseImplied(explicit, other) + Generic[Buffer](explicit, other); return read + tailCount + i32.Truncate(coerced) + i32.From(other.First()) + 19; }"
+
+        let conflict =
+            "module Main; import Readings.Api.{Consume, Holder, Make, Splitter}; export func Main(): i32 { var holder = Holder { Bytes: [1; 4] }; let other = Make(2); let pair = holder.Split(other); let consumed = Consume(other); if pair.R.Count() == 4 { return 42; } return i32.From(consumed); }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "readings")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Readings.Api; export struct Buffer { Bytes: [u8; 4]; export func First(self): u8 { return self.Bytes[0]; } export func Set(change self, value: u8) { self.Bytes[0] = value; } } export func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 4] }; } export func Consume(take buffer: Buffer): u8 { return buffer.Bytes[0]; } export view struct Pair { W: MutableSpan[u8]; R: Span[u8]; } export interface Splitter { func Split(change self, other: Buffer): Pair; } export interface Tailed { func Tail(self): Span[u8]; } export struct Holder { Bytes: [u8; 4]; } conform Holder to Splitter { func Split(change self, other: Buffer): Pair { return Pair { W: self.Bytes.AsMutableSpan(), R: other.Bytes.AsSpan() }; } } conform Holder to Tailed { func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } } export type Implied = func(buffer: Buffer): Span[u8]; export type Explicit = func(buffer: Buffer): Span[u8] [relation result = .SharedFrom(self, buffer)]; export func Tail(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); } export func UseImplied(get: Implied, buffer: Buffer): usize { return get(buffer).Count(); } export func UseExplicit(get: Explicit, buffer: Buffer): usize { return get(buffer).Count(); } export func Generic[T](get: func(T): Span[u8], value: T): usize { return get(value).Count(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"readings\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nreadings = { path = \"readings\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compile (source: string) =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "readings" |> Helpers.get, Path.Combine(output, "readings.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile conflict with
+        | Error failure -> Assert.Contains("SEM202", $"%A{failure}")
+        | Ok _ -> failwith "a source-free consumer released the read path's second source"
+
+    // Implied equals explicit for slots (RE3): the stored slot descriptor of an
+    // unannotated slot and of its equivalent annotation have one relation identity.
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]
+    member _.``implied and explicit slot readings project one relation identity``() =
+        let project (slot: string) =
+            let context = SemanticContext.create ()
+
+            let bound =
+                $"module Aggregate.Api; export struct Buffer {{ Bytes: [u8; 4]; }} export view struct Pair {{ W: MutableSpan[u8]; R: Span[u8]; }} export interface Splitter {{ {slot} }}"
+                |> Helpers.parse
+                |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+                |> Helpers.get
+
+            let projected =
+                Service.projectPackageInterface
+                    (StableKey.create "model" |> Helpers.get)
+                    ProjectionCohort.current
+                    (SemanticContext.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let splitter =
+                projected.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Splitter")
+
+            match splitter.Shape with
+            | InterfaceDeclaration interface' -> (List.exactlyOne interface'.Methods).Relations
+            | _ -> failwith "expected the Splitter interface"
+
+        let implied = project "func Split(change self, other: Buffer): Pair;"
+
+        let explicit =
+            project
+                "func Split(change self, other: Buffer): Pair [relation result.W = .ExclusiveFrom(self), relation result.R = .SharedFrom(self, other)];"
+
+        Assert.NotEmpty implied
+        Assert.Equal<ContentHash list>(explicit, implied)
+
+    // EL1 rule 3 diagnostics list every fixing annotation as a hint and apply none
+    // (OD3, DIAG-003 item 26): SEM355 at a slot, SEM357 at a call.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``EL1 rule 3 diagnostics list the fixing annotations as hints``() =
+        let diagnostics source =
+            let root = Helpers.tempSourcePackage source
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics values) -> values
+            | result -> failwithf "expected user diagnostics, got %A" result
+
+        let slot =
+            diagnostics
+                "module Main; interface Picker { func Pick(change self, change other: [u8; 4]): MutableSpan[u8]; } export func Main(): i32 { return 42; }"
+            |> List.exactlyOne
+
+        Assert.Equal("SEM355", slot.Id)
+
+        Assert.Equal<string list>(
+            [ "hint: [relation result = .ExclusiveFrom(self)]"
+              "hint: [relation result = .ExclusiveFrom(other)]"
+              "hint: [relation result = .ExclusiveFrom(self, other)]" ],
+            slot.Notes
+        )
+
+        let call =
+            diagnostics
+                "module Main; struct Buffer { Bytes: [u8; 4]; } func Apply(pick: func(change Buffer, change Buffer): MutableSpan[u8], change left: Buffer, change right: Buffer): usize { return pick(change left, change right).Count(); } export func Main(): i32 { return 42; }"
+            |> List.exactlyOne
+
+        Assert.Equal("SEM357", call.Id)
+
+        Assert.Equal<string list>(
+            [ "hint: name the callable's parameters and state [relation result = .ExclusiveFrom(parameter0)]"
+              "hint: name the callable's parameters and state [relation result = .ExclusiveFrom(parameter1)]"
+              "hint: name the callable's parameters and state [relation result = .ExclusiveFrom(parameter0, parameter1)]" ],
+            call.Notes
+        )

@@ -1,0 +1,30 @@
+// corpus: run
+// expect-exit: 42
+// An unannotated callable type and its equivalent explicit spelling (the
+// environment is a source of a Look invocation) coerce to each other in both
+// directions as arguments, and through a generic after substitution,
+// because both are compared by their completed EL1 readings (RE3).
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type Implied = func(buffer: Buffer): Span[u8];
+type Explicit = func(buffer: Buffer): Span[u8] [relation result = .SharedFrom(self, buffer)];
+
+func Tail(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+func UseImplied(get: Implied, buffer: Buffer): usize { return get(buffer).Count(); }
+func UseExplicit(get: Explicit, buffer: Buffer): usize { return get(buffer).Count(); }
+func Generic[T](get: func(T): Span[u8], value: T): usize { return get(value).Count(); }
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [1; 4] };
+    let implied: Implied = Tail;
+    let explicit: Explicit = Tail;
+    let total = UseImplied(explicit, buffer)
+        + UseExplicit(implied, buffer)
+        + UseExplicit(explicit, buffer)
+        + Generic[Buffer](explicit, buffer)
+        + Generic[Buffer](implied, buffer);
+    return i32.Truncate(total) + 22;
+}

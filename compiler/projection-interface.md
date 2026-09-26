@@ -234,13 +234,24 @@ public exclusive results remain provably non-overlapping across interfaces and
 source-free packages. It is stable semantic contract truth, not a local range
 proof encoding.
 
-A bodyless interface slot whose result can carry a borrow must project enough
-stated relation facts to identify its source, backing and authority. Missing or
-weaker facts are rejected at the declaration; conformance members must refine
-the slot. Projected callable results retain stated exclusive, backed-by and
-nested-path facts. An incomplete callable contract is read conservatively by
-the caller and cannot silently turn a Change source into a shared result or
-restore write authority to a token reached through shared access.
+A bodyless interface slot whose result can carry a borrow projects its complete
+relation facts: the stated ones plus the EL1 default reading of every
+undescribed borrowed path, stored in the slot descriptor at the declaration
+(decisions EL1 and RE3). An implied slot and its equivalent annotation
+therefore project one relation identity. A slot path without a reading is
+rejected at the declaration (SEM355); conformance members must refine the slot.
+Projected callable types keep their stated facts only: their reading happens at
+use, in the consumer, by the same owner, so a source-free consumer reads them
+exactly as a source consumer does. Callable-type keys stay spelling-based until
+CALLABLE-IDENTITY-EL1-001.
+
+Relation rows encode finite source lists in canonical order (`exclusive|o|r,p0`);
+a one-element list keeps the single-source row, so existing identities are
+unchanged. A relation section is admitted only in its canonical spelling
+(sorted and without duplicate sources), and its identity is the hash of that
+spelling (BKI117 and BKI303 otherwise). A generic capsule whose shipped body
+returns outside its declaration's published source set is refused when the
+capsule is loaded.
 
 Associated relation descriptors are projected/normalizable compile-time values.
 Local LoanId, OriginId, RegionId, PointId, CFG edges, path predicates,

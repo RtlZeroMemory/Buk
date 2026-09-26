@@ -1079,7 +1079,7 @@ module internal MirRelationInference =
         let hasCanonicalDisjointRelation =
             RelationDescriptor.relations function'.Relations
             |> List.exists (function
-                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) -> true
                 | _ -> false)
 
         if
@@ -1169,24 +1169,25 @@ module internal MirRelationInference =
                                             else
                                                 borrow
                                         )
-                                    // One Change source gives an exclusive result unless the body
+                                    // Change sources give an exclusive result (one upper-bound list when
+                                    // return paths borrow different ones, RE1) unless the body
                                     // may store a borrow into a place or pass a place by Change,
                                     // which could replace the source of what it returns
                                     // (HirRelations reads the same rule).
                                     elif
-                                        sources.Length = 1
-                                        && snd sources.Head = AccessOrigin Change
+                                        not sources.IsEmpty
+                                        && sources |> List.forall (snd >> (=) (AccessOrigin Change))
                                         && (not changes
                                             || (function'.ConcurrencyPrimitive
                                                 |> Option.exists Concurrency.permitsChangedExclusiveReturn)
                                             || (hasCanonicalDisjointOperation && hasCanonicalDisjointRelation))
                                     then
-                                        let source = fst sources.Head
-                                        let borrow = ExclusiveBorrow(target, source) :: accumulated
+                                        let places = sources |> List.map fst
+                                        let borrow = ExclusiveBorrow(target, places) :: accumulated
 
                                         Some(
                                             if targetIsAddressBacked target then
-                                                BackedBy(target, [ source ]) :: borrow
+                                                BackedBy(target, places) :: borrow
                                             else
                                                 borrow
                                         )

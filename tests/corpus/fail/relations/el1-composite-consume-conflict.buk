@@ -1,0 +1,34 @@
+// corpus: fail
+// expect-error: SEM202 @ 31:20
+// EL1 per path: consuming b while the read-only field of a Pair from
+// (change a, b) lives is rejected.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+view struct Pair { W: MutableSpan[u8]; R: Span[u8]; }
+
+interface Splitter
+{
+    func Split(change self, other: Buffer): Pair;
+}
+
+struct Holder { Bytes: [u8; 4]; }
+conform Holder to Splitter
+{
+    func Split(change self, other: Buffer): Pair
+    {
+        return Pair { W: self.Bytes.AsMutableSpan(), R: other.Bytes.AsSpan() };
+    }
+}
+
+func Consume(take buffer: Buffer): i32 { return i32.From(buffer.Bytes[0]); }
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [1; 4] };
+    let other = Buffer { Bytes: [2; 4] };
+    let pair = holder.Split(other);
+    let consumed = Consume(other);
+    if pair.R.Count() == 4 { return 42; }
+    return consumed;
+}

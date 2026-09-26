@@ -62,15 +62,15 @@ module InferredBorrowOrigin =
             relations
             |> List.exists (function
                 | SharedBorrow(candidate, sources) -> candidate = target && List.contains source sources
-                | ExclusiveBorrow(candidate, value) -> candidate = target && value = source
+                | ExclusiveBorrow(candidate, sources) -> candidate = target && List.contains source sources
                 | _ -> false)
 
         relations
         |> List.choose (function
             | Owned({ Root = ResultRoot } as target) -> Some(target, None)
             | SharedBorrow(({ Root = ResultRoot } as target), sources) -> Some(target, Some(sources, AccessOrigin Look))
-            | ExclusiveBorrow(({ Root = ResultRoot } as target), source) ->
-                Some(target, Some([ source ], AccessOrigin Change))
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
+                Some(target, Some(sources, AccessOrigin Change))
             | BackedBy(({ Root = ResultRoot } as target), sources) ->
                 let sources = sources |> List.filter (hasAccess target >> not)
 
@@ -857,6 +857,126 @@ type CallableContract =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
 
+/// How one layer's type catalog classifies types for the EL1 reading: the borrow
+/// shape of a result, whether a value of a type can back a borrow (None while the
+/// type is not known yet, such as a generic parameter), and whether it is a
+/// directly held write token (MutView or MutableSpan).
+type BorrowClassifier =
+    { BorrowShape: TypeId -> BorrowShape<TypeId>
+      Lends: TypeId -> bool option
+      WriteToken: TypeId -> bool }
+
+/// A layer-neutral view of one type for the EL1 classifier: a borrowed leaf (and
+/// whether it can write), a composite with named fields and sum cases (whether it
+/// is itself a view, and whether it lends even without fields), an opaque wrapper
+/// that borrows exactly as its representation does, a type that owns or captures
+/// storage it can lend but holds no borrowed result path, or a plain value.
+type BorrowTypeView =
+    | BorrowLeaf of writable: bool
+    | BorrowComposite of
+        view: bool *
+        lendsWhenEmpty: bool *
+        fields: (string * TypeId) list *
+        cases: (string * (string * TypeId) list) list
+    | BorrowRepresented of representation: TypeId
+    | BorrowLender
+    | BorrowPlain
+
+[<RequireQualifiedAccess>]
+module BorrowClassifier =
+    /// The one classifier over a layer's type view, so the binder, HIR and MIR read
+    /// every contract the same way. `describe` is None for a type without a
+    /// definition (a scalar); `isParameter` marks a generic parameter, whose borrows
+    /// are not known before substitution.
+    let create
+        (stringView: TypeId)
+        (isParameter: TypeId -> bool)
+        (fixedArrayElement: TypeId -> (TypeId * bool) option)
+        (describe: TypeId -> BorrowTypeView option)
+        =
+        let rec shape typeId =
+            if typeId = stringView then
+                ReadOnlyBorrow
+            else
+                match fixedArrayElement typeId with
+                | Some(_, true) -> NoBorrow
+                // An array is one borrowed path: it can write when an element can.
+                | Some(element, false) ->
+                    match BodylessReading.borrowedPaths shape element with
+                    | None -> UnknownBorrow
+                    | Some paths when paths |> List.exists snd -> WritableBorrow
+                    | Some [] -> NoBorrow
+                    | Some _ -> ReadOnlyBorrow
+                | None when isParameter typeId -> UnknownBorrow
+                | None ->
+                    match describe typeId with
+                    | Some(BorrowLeaf false) -> ReadOnlyBorrow
+                    | Some(BorrowLeaf true) -> WritableBorrow
+                    | Some(BorrowRepresented representation) -> shape representation
+                    | Some(BorrowComposite(view, _, fields, cases)) ->
+                        let children =
+                            (fields |> List.map (fun (name, field) -> [ name ], field))
+                            @ (cases
+                               |> List.collect (fun (case, fields) ->
+                                   match fields with
+                                   | [ _, field ] -> [ [ case ], field ]
+                                   | values -> values |> List.map (fun (name, field) -> [ case; name ], field)))
+
+                        // A view struct is itself borrowed: without a borrowed field it
+                        // is one read-only path.
+                        if
+                            view
+                            && children
+                               |> List.forall (fun (_, child) -> BodylessReading.borrowedPaths shape child = Some [])
+                        then
+                            ReadOnlyBorrow
+                        else
+                            BorrowPaths children
+                    | Some BorrowLender
+                    | Some BorrowPlain
+                    | None -> NoBorrow
+
+        let lends typeId =
+            if isParameter typeId then
+                None
+            elif typeId = stringView || fixedArrayElement typeId |> Option.isSome then
+                Some true
+            else
+                match describe typeId with
+                | Some(BorrowLeaf _)
+                | Some(BorrowRepresented _)
+                | Some BorrowLender -> Some true
+                | Some(BorrowComposite(view, lendsWhenEmpty, fields, cases)) ->
+                    Some(
+                        view
+                        || lendsWhenEmpty
+                        || not fields.IsEmpty
+                        || (cases |> List.exists (snd >> List.isEmpty >> not))
+                    )
+                | Some BorrowPlain
+                | None -> Some false
+
+        let writeToken typeId =
+            fixedArrayElement typeId |> Option.isNone
+            && describe typeId = Some(BorrowLeaf true)
+
+        { BorrowShape = shape
+          Lends = lends
+          WriteToken = writeToken }
+
+    /// The authority with which an input of this mode and type backs a result path:
+    /// Some None when it cannot back one, None while its type is not known yet.
+    let authority (classifier: BorrowClassifier) mode typeId =
+        match mode with
+        | Take -> Some None
+        | Look when classifier.WriteToken typeId -> Some(Some WriteTokenSource)
+        | Look ->
+            classifier.Lends typeId
+            |> Option.map (fun lends -> if lends then Some SharedSource else None)
+        | Change ->
+            classifier.Lends typeId
+            |> Option.map (fun lends -> if lends then Some ExclusiveSource else None)
+
 [<RequireQualifiedAccess>]
 module CallableContract =
     let hasResultFact (contract: CallableContract) =
@@ -868,70 +988,104 @@ module CallableContract =
             | BackedBy({ Root = ResultRoot }, _) -> true
             | _ -> false)
 
-    /// The relations a caller applies to a call through a callable value. A contract
-    /// with no fact about its result is no independence proof, so a result that can
-    /// carry a borrow borrows the environment and every Look or Change parameter that
-    /// can be a borrow source. The facts keep the callable's own coordinates.
-    ///
-    /// The exclusive-capable sources are the Change parameters, the Look parameters
-    /// whose type is a directly held write token (`writeToken`: MutView, MutableSpan,
-    /// which lend exclusive referent authority), and a Change invocation's environment.
-    /// Exactly one of them is read as the result's exclusive source. With two or more
-    /// there is no sound finite reading: the shared reading returned then cannot hold
-    /// an exclusive result, so a caller that needs one rejects the call (SEM357). A
-    /// token reached through a shared containing value is a shared downgrade and only
-    /// ever a shared source.
-    let callerRelations
-        (carriesBorrow: TypeId -> bool)
-        (borrowSource: TypeId -> bool)
-        (writeToken: TypeId -> bool)
-        (contract: CallableContract)
-        =
-        // Only an ownership or borrow fact about the result states where it comes from;
-        // Disjoint or a crossing requirement alone says nothing about its backing.
-        if hasResultFact contract || not (carriesBorrow contract.ResultType) then
-            contract.Relations
-        else
-            let environment =
-                if contract.Invocation = Take then
-                    []
-                else
-                    [ { Root = EnvironmentRoot; Path = [] } ]
+    /// The EL1 sources of a callable boundary: the environment by invocation mode
+    /// (shared for Look, exclusive for Change, none for take, which destroys it) and
+    /// every parameter the classifier admits. None while an input is not known yet.
+    let sources (classifier: BorrowClassifier) (contract: CallableContract) =
+        let environment =
+            match contract.Invocation with
+            | Look ->
+                Some
+                    [ { Place = { Root = EnvironmentRoot; Path = [] }
+                        Authority = SharedSource } ]
+            | Change ->
+                Some
+                    [ { Place = { Root = EnvironmentRoot; Path = [] }
+                        Authority = ExclusiveSource } ]
+            | Take -> Some []
 
-            let parameters =
-                List.zip contract.ParameterModes contract.ParameterTypes
-                |> List.indexed
-                |> List.choose (fun (index, (mode, typeId)) ->
-                    if mode <> Take && (borrowSource typeId || writeToken typeId) then
-                        Some(
-                            { Root = ParameterRoot index
-                              Path = [] },
-                            mode = Change || writeToken typeId
-                        )
-                    else
-                        None)
+        List.zip contract.ParameterModes contract.ParameterTypes
+        |> List.indexed
+        |> List.fold
+            (fun sources (index, (mode, typeId)) ->
+                sources
+                |> Option.bind (fun sources ->
+                    BorrowClassifier.authority classifier mode typeId
+                    |> Option.map (fun authority ->
+                        match authority with
+                        | Some authority ->
+                            sources
+                            @ [ { Place =
+                                    { Root = ParameterRoot index
+                                      Path = [] }
+                                  Authority = authority } ]
+                        | None -> sources)))
+            environment
 
-            let sources = environment @ (parameters |> List.map fst)
+    /// The EL1 reading of a callable contract's undescribed result paths.
+    let reading (classifier: BorrowClassifier) (contract: CallableContract) =
+        BodylessReading.read
+            classifier.BorrowShape
+            (sources classifier contract)
+            (RelationDescriptor.relations contract.Relations)
+            contract.ResultType
 
-            let changed =
-                [ if contract.Invocation = Change then
-                      yield { Root = EnvironmentRoot; Path = [] }
+    /// The contract with its EL1 reading stored (decision RE3), so an implied reading
+    /// and the equivalent explicit annotation are one callable identity. A contract
+    /// whose reading is undetermined or missing is returned unchanged; its use reads
+    /// or rejects it.
+    let completed (classifier: BorrowClassifier) (contract: CallableContract) =
+        match reading classifier contract with
+        | ReadingAdds(_ :: _ as added) ->
+            { contract with
+                Relations =
+                    RelationDescriptor.relations contract.Relations @ added
+                    |> RelationDescriptor.create
+                    |> Result.defaultWith (fun _ -> invalidOp "EL1 callable reading is not canonical") }
+        | ReadingAdds []
+        | ReadingUndetermined
+        | ReadingMissing _ -> contract
 
-                  yield!
-                      parameters
-                      |> List.choose (fun (source, exclusive) -> if exclusive then Some source else None) ]
+    /// Whether a callable value whose relations are `actualRelations` may stand where
+    /// `required` is expected, comparing completed EL1 readings (RE3). A required
+    /// contract that states a shared borrow of a writable result path admits nothing:
+    /// its callers would keep reading a source that an exclusive result borrows.
+    let admits (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
+        BodylessReading.sharedOnWritable
+            classifier.BorrowShape
+            (RelationDescriptor.relations required.Relations)
+            required.ResultType
+        |> Option.forall List.isEmpty
+        && RelationDescriptor.satisfies (completed classifier required).Relations actualRelations
 
-            let result = { Root = ResultRoot; Path = [] }
+    /// The result paths of a callable contract that have no reading; a call or
+    /// coercion through such a contract needs its facts stated (SEM357).
+    let missingReading (classifier: BorrowClassifier) (contract: CallableContract) =
+        match reading classifier contract with
+        | ReadingMissing(problems, _) -> problems
+        | ReadingAdds _
+        | ReadingUndetermined -> []
 
-            match sources with
-            | [] -> contract.Relations
-            | sources ->
-                RelationDescriptor.relations contract.Relations
-                @ (match changed with
-                   | [ source ] -> [ ExclusiveBorrow(result, source); BackedBy(result, sources) ]
-                   | _ -> [ SharedBorrow(result, sources) ])
-                |> RelationDescriptor.create
-                |> Result.defaultWith (fun _ -> invalidOp "conservative callable relations are not canonical")
+    /// The relations a caller applies to a call through a callable value: the stated
+    /// facts plus the EL1 reading of any undescribed result path. A path without a
+    /// reading, which only a substituted generic contract can still carry here, is
+    /// loaned conservatively; missing facts are never read as independence. The facts
+    /// keep the callable's own coordinates.
+    let callerRelations (classifier: BorrowClassifier) (contract: CallableContract) =
+        let added =
+            match reading classifier contract with
+            | ReadingAdds added -> added
+            | ReadingMissing(problems, added) ->
+                let sources = sources classifier contract |> Option.defaultValue []
+                added @ (problems |> List.collect (BodylessReading.conservative sources))
+            | ReadingUndetermined -> []
+
+        match added with
+        | [] -> contract.Relations
+        | added ->
+            RelationDescriptor.relations contract.Relations @ added
+            |> RelationDescriptor.create
+            |> Result.defaultWith (fun _ -> invalidOp "conservative callable relations are not canonical")
 
 type SemanticTypeKind =
     | StructType
@@ -1551,3 +1705,36 @@ module CompilerPrimitiveContract =
         && contract'.ActualExecution = Suspending
         && contract'.PublishedExecution = Suspending
         && contract'.HasBody
+
+/// The semantic catalog's EL1 type view, shared by the binder's readings.
+[<RequireQualifiedAccess>]
+module SemanticBorrowTypes =
+    let describe (definition: SemanticTypeDefinition) =
+        let fields (values: SemanticField list) =
+            values |> List.map (fun field -> field.Name, field.Type)
+
+        let cases () =
+            definition.Cases |> List.map (fun case -> case.Name, fields case.Fields)
+
+        match definition.Kind with
+        | ViewType _
+        | SpanType _ -> BorrowLeaf false
+        | MutViewType _
+        | MutableSpanType _ -> BorrowLeaf true
+        | RawPointerType((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+            BorrowLeaf false
+        | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | StructType
+        | TupleType _
+        | UnionType
+        | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases ())
+        | OpaqueType representation -> BorrowRepresented representation
+        | BoxType _
+        | ListType _
+        | SmallListType _
+        | SmallListIteratorType _
+        | OwnedArrayType _
+        | AtomicType _
+        | SharedType _
+        | CallableType _ -> BorrowLender
+        | _ -> BorrowPlain

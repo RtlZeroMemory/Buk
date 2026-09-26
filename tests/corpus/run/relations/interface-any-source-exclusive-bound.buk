@@ -1,0 +1,39 @@
+// corpus: run
+// expect-exit: 42
+// An exclusive "self or other" slot is callable through a generic bound, and
+// the conformance member may return from either source on different paths.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Picker
+{
+    func Pick(change self, change other: Buffer, first: bool): MutableSpan[u8]
+        [relation result = .ExclusiveFrom(self, other)];
+}
+
+struct Holder { Bytes: [u8; 6]; }
+conform Holder to Picker
+{
+    func Pick(change self, change other: Buffer, first: bool): MutableSpan[u8]
+    {
+        if first { return self.Bytes.AsMutableSpan(); }
+        return other.Bytes.AsMutableSpan();
+    }
+}
+
+func Through[T](change value: T, change other: Buffer, first: bool): usize requires T: Picker
+{
+    return value.Pick(change other, first).Count();
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [7; 6] };
+    var other = Buffer { Bytes: [1; 4] };
+    let direct = i32.Truncate(holder.Pick(change other, false).Count());
+    let bounded = i32.Truncate(Through(change holder, change other, true));
+    other.Bytes[0] = 16;
+    holder.Bytes[0] = 16;
+    return direct + bounded + i32.From(other.Bytes[0]) + i32.From(holder.Bytes[0]);
+}

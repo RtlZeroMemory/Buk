@@ -3,7 +3,7 @@
 // A bounded call preserves the slot's receiver loan.
 module Main;
 
-interface Tailed { func Tail(self): Span[u8] [relation result = .SharedFrom(self)]; }
+interface Tailed { func Tail(self): Span[u8]; }
 struct Buffer { Bytes: [u8; 8]; }
 conform Buffer to Tailed { func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }
 func Through[T](value: T): Span[u8] requires T: Tailed { return value.Tail(); }

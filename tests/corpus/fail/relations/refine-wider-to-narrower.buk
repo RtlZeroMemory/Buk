@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM359 @ 19:28
+// A "left or right" result does not refine a contract that names only left.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type OnlyLeft = func(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left)];
+
+func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8]
+{
+    if first { return left.Bytes.AsMutableSpan(); }
+    return right.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    let narrow: OnlyLeft = Pick;
+    return 42;
+}

@@ -421,18 +421,52 @@ module HirTypeDefinition =
     let writeTokens typeDefinitions (types: TypeId list) =
         types |> List.map (writeToken typeDefinitions)
 
-    /// Whether a parameter can be the source of a borrowed callable result when the
-    /// callable states no result fact: its own storage can back a view, or it owns or
-    /// captures storage that can (MirParameterPassing.borrowSource at MIR).
-    let borrowSource
+    /// HIR's view of a type for the EL1 classifier; SemanticBorrowTypes.describe is the
+    /// binder's, over the same kinds.
+    let borrowView (definition: HirTypeDefinition) =
+        let fields (values: HirFieldDefinition list) =
+            values |> List.map (fun field -> field.Name, field.Type)
+
+        let cases () =
+            definition.Cases |> List.map (fun case -> case.Name, fields case.Fields)
+
+        match definition.Kind with
+        | HirView _
+        | HirSpan _ -> BorrowLeaf false
+        | HirMutView _
+        | HirMutableSpan _ -> BorrowLeaf true
+        | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+            BorrowLeaf false
+        | HirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | HirStruct
+        | HirTuple _
+        | HirUnion
+        | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
+        | HirOpaque representation -> BorrowRepresented representation
+        | HirBox _
+        | HirList _
+        | HirSmallList _
+        | HirSmallListIterator _
+        | HirOwnedArray _
+        | HirAtomic _
+        | HirShared _
+        | HirCallable _ -> BorrowLender
+        | _ -> BorrowPlain
+
+    /// The EL1 classifier over HIR's catalogs. A type without a definition (a scalar
+    /// or a generic parameter of a template) neither lends nor borrows here.
+    let borrowClassifier
+        (stringView: TypeId)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (fixedArrays: Map<TypeId, HirFixedArray>)
-        typeId
         =
-        borrowCapable typeDefinitions fixedArrays typeId
-        || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(HirBox _ | HirList _ | HirOwnedArray _ | HirShared _ | HirCallable _) -> true
-            | _ -> false)
+        BorrowClassifier.create
+            stringView
+            (fun _ -> false)
+            (fun typeId ->
+                Map.tryFind typeId fixedArrays
+                |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+            (fun typeId -> Map.tryFind typeId typeDefinitions |> Option.map borrowView)
 
 type HirFunctionTemplate =
     { Body: HirBody

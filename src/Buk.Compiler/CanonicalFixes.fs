@@ -152,39 +152,8 @@ module internal CanonicalFixes =
 
                 root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
 
-            let exact expected =
-                RelationDescriptor.create expected |> Result.contains descriptor
-
-            let relations = RelationDescriptor.relations descriptor
-
-            relations
-            |> List.tryPick (function
-                | SharedBorrow(target, [ source ]) -> Some(target, source, false)
-                | ExclusiveBorrow(target, source) -> Some(target, source, true)
-                | _ -> None)
-            |> function
-                | Some(target, source, exclusive) ->
-                    let facts =
-                        [ if exclusive then
-                              ExclusiveBorrow(target, source)
-                          else
-                              SharedBorrow(target, [ source ])
-                          BackedBy(target, [ source ]) ]
-
-                    let untilChange = facts @ [ InvalidatedBy(target, NextChange source) ]
-                    let authority = if exclusive then "Exclusive" else "Shared"
-
-                    if exact untilChange then
-                        Some $"relation {place target} = .{authority}UntilChange({place source})"
-                    elif exact facts then
-                        Some $"relation {place target} = .{authority}From({place source})"
-                    else
-                        None
-                | None ->
-                    match relations with
-                    | [ RetainedUntil(target, Release owner) ] ->
-                        Some $"relation {place target} = .RetainedBy({place owner})"
-                    | _ -> None
+            RelationDescriptor.presentation place descriptor
+            |> Option.map (fun presentation -> $"relation {presentation}")
 
         let collectBoundaryPresentation (syntax: FunctionSyntax) =
             if syntax.DeclarationOnly && not syntax.Effects.IsEmpty then

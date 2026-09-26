@@ -1,0 +1,32 @@
+// corpus: run
+// expect-exit: 42
+// A slot stating "from self or other" is satisfied by a member that always
+// returns from self, through direct, bounded and erased calls.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Chooser
+{
+    func Choose(self, other: Buffer): Span[u8]
+        [relation result = .SharedFrom(self, other), pure, noalloc, no_panic, no_trap];
+}
+
+struct Holder { Bytes: [u8; 6]; }
+conform Holder to Chooser
+{
+    func Choose(self, other: Buffer): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); }
+}
+
+func Through[T](value: T, other: Buffer): usize requires T: Chooser { return value.Choose(other).Count(); }
+func Erased(value: erased Chooser, other: Buffer): usize { return value.Choose(other).Count(); }
+
+export func Main(): i32
+{
+    let holder = Holder { Bytes: [7; 6] };
+    let other = Buffer { Bytes: [1; 4] };
+    let direct = i32.Truncate(holder.Choose(other).Count());
+    let bounded = i32.Truncate(Through(holder, other));
+    let viaErased = i32.Truncate(Erased(holder, other));
+    return direct + bounded + viaErased + 24;
+}

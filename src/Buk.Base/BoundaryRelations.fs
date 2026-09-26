@@ -39,7 +39,9 @@ type CrossingFact =
 type BoundaryRelation =
     | Owned of BoundaryPlace
     | SharedBorrow of BoundaryPlace * BoundaryPlace list
-    | ExclusiveBorrow of BoundaryPlace * BoundaryPlace
+    // An exclusive borrow names a finite upper-bound source set (RE1): the value is
+    // backed by one of the sources, and callers loan every source exclusively.
+    | ExclusiveBorrow of BoundaryPlace * BoundaryPlace list
     | BackedBy of BoundaryPlace * BoundaryPlace list
     | InvalidatedBy of BoundaryPlace * BoundaryEvent
     | RetainedUntil of BoundaryPlace * BoundaryEvent
@@ -136,8 +138,8 @@ module RelationDescriptor =
         | NoSuspendWhileLive place
         | CrossingRequirement(place, _) -> [ place ]
         | SharedBorrow(place, sources)
+        | ExclusiveBorrow(place, sources)
         | BackedBy(place, sources) -> place :: sources
-        | ExclusiveBorrow(place, source)
         | GenerationBound(place, source)
         | Disjoint(place, source) -> [ place; source ]
         | InvalidatedBy(place, event)
@@ -165,6 +167,7 @@ module RelationDescriptor =
         let normalize =
             function
             | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
+            | ExclusiveBorrow(place, sources) -> ExclusiveBorrow(place, sources |> List.distinct |> List.sort)
             | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
             | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
@@ -209,17 +212,20 @@ module RelationDescriptor =
             [ for relation in normalized do
                   match relation with
                   | SharedBorrow(place, [])
+                  | ExclusiveBorrow(place, [])
                   | BackedBy(place, []) -> yield EmptyBoundarySources place
                   | Disjoint(left, right) when overlaps left right -> yield ContradictoryBoundaryDisjoint(left, right)
                   | _ -> ()
 
                   match relation with
-                  | ExclusiveBorrow(place, source) when
+                  // Separate exclusive facts over one place are conjunctive claims, never
+                  // alternatives: only one atom's source list states "any of these".
+                  | ExclusiveBorrow(place, sources) when
                       normalized
                       |> List.exists (function
                           | SharedBorrow(candidate, _) when overlaps candidate place -> true
-                          | ExclusiveBorrow(candidate, candidateSource) when
-                              overlaps candidate place && candidateSource <> source
+                          | ExclusiveBorrow(candidate, candidateSources) when
+                              overlaps candidate place && candidateSources <> sources
                               ->
                               true
                           | _ -> false)
@@ -284,9 +290,16 @@ module RelationDescriptor =
                 | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
                 | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                     covers leftTarget rightTarget && sourcesCover leftSources rightSources
-                | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSource) ->
-                    covers leftTarget rightTarget && sourcesCover leftSources [ rightSource ]
-                | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
+                // Source lists are upper bounds (RE1): a supplied borrow may name fewer
+                // sources. A shared supplied borrow refines an exclusive requirement, whose
+                // callers loan every source more strongly than needed. An exclusive supplied
+                // borrow meets a shared requirement only because a shared requirement names
+                // a read-only path: every contract boundary rejects a shared borrow of a
+                // writable path (BodylessReading.sharedOnWritable).
+                | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSources)
+                | ExclusiveBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSources)
+                | ExclusiveBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources) ->
+                    covers leftTarget rightTarget && sourcesCover leftSources rightSources
                 | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                     covers leftTarget rightTarget && covers leftSource rightSource
                 | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
@@ -302,6 +315,28 @@ module RelationDescriptor =
                 | CrossingRequirement(left, leftFact), CrossingRequirement(right, rightFact) ->
                     leftFact = rightFact && covers left right
                 | _ -> false
+
+            // An until-change list invalidates the result at the next change of every
+            // listed source. A supplied contract that does not borrow from a listed source
+            // at all need not repeat that source's invalidation: it only restricts callers
+            // of the wider contract. A source the supplied contract does borrow keeps its
+            // invalidation fact, so stable and lending contracts stay distinct.
+            let borrowsFrom relations target source =
+                relations
+                |> List.exists (function
+                    | SharedBorrow(borrowed, sources)
+                    | ExclusiveBorrow(borrowed, sources) ->
+                        covers borrowed target
+                        && sources |> List.exists (fun value -> covers value source || covers source value)
+                    | _ -> false)
+
+            let unborrowedListedInvalidation relation =
+                match relation with
+                | InvalidatedBy(target, NextChange source) ->
+                    borrowsFrom expected target source && not (borrowsFrom actual target source)
+                | _ -> false
+
+            let expected = expected |> List.filter (unborrowedListedInvalidation >> not)
 
             // Relation refinement keeps the canonical fact count and requires coverage in
             // both directions. Access ceilings below instead allow an unused permission.
@@ -379,8 +414,10 @@ module RelationDescriptor =
                   for source in sources do
                       if mode source <> Some Look && mode source <> Some Change then
                           yield BoundaryAuthorityMismatch source
-              | ExclusiveBorrow(_, source) when not (exclusiveAuthority source) ->
-                  yield BoundaryAuthorityMismatch source
+              | ExclusiveBorrow(_, sources) ->
+                  for source in sources do
+                      if not (exclusiveAuthority source) then
+                          yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
                   let admitted =
                       match event, mode target with
@@ -396,6 +433,85 @@ module RelationDescriptor =
 
     let validateSignature hasReceiver parameterModes writeTokens descriptor =
         validateSignatureWithEnvironment hasReceiver None parameterModes writeTokens descriptor
+
+    // Two exclusive results whose source lists share an overlapping source need an
+    // explicit Disjoint fact; otherwise the summary claims two live exclusive views of
+    // one place. Both HIR and MIR relation verification use this one check.
+    let hasOverlappingExclusiveWithoutDisjoint descriptor =
+        let relations = relations descriptor
+
+        let exclusive =
+            relations
+            |> List.choose (function
+                | ExclusiveBorrow(target, sources) -> Some(target, sources)
+                | _ -> None)
+
+        let boundaryOverlaps left right =
+            left.Root = right.Root
+            && (let shared = min left.Path.Length right.Path.Length
+                List.take shared left.Path = List.take shared right.Path)
+
+        let declaredDisjoint left right =
+            relations
+            |> List.exists (function
+                | Disjoint(first, second) -> (first = left && second = right) || (first = right && second = left)
+                | _ -> false)
+
+        exclusive
+        |> List.indexed
+        |> List.exists (fun (index, (leftTarget, leftSources)) ->
+            exclusive
+            |> List.skip (index + 1)
+            |> List.exists (fun (rightTarget, rightSources) ->
+                leftSources
+                |> List.exists (fun leftSource -> rightSources |> List.exists (boundaryOverlaps leftSource))
+                && not (declaredDisjoint leftTarget rightTarget)))
+
+    // The one source-ready spelling of a descriptor that is exactly one normal
+    // presentation, rendered as "target = .Presentation(sources)". The caller owns
+    // how places are spelled; any other descriptor has no presentation.
+    let presentation (place: BoundaryPlace -> string) descriptor =
+        let relations = relations descriptor
+
+        let exact expected =
+            create expected |> Result.exists ((=) descriptor)
+
+        let render target name sources =
+            let sources = sources |> List.map place |> String.concat ", "
+            $"{place target} = .{name}({sources})"
+
+        let borrowed =
+            relations
+            |> List.tryPick (function
+                | SharedBorrow(target, sources) -> Some(target, sources, false)
+                | ExclusiveBorrow(target, sources) -> Some(target, sources, true)
+                | _ -> None)
+
+        match borrowed with
+        | Some(target, sources, exclusive) ->
+            let facts =
+                [ if exclusive then
+                      ExclusiveBorrow(target, sources)
+                  else
+                      SharedBorrow(target, sources)
+                  BackedBy(target, sources) ]
+
+            let untilChange =
+                facts
+                @ (sources |> List.map (fun source -> InvalidatedBy(target, NextChange source)))
+
+            let authority = if exclusive then "Exclusive" else "Shared"
+
+            if exact untilChange then
+                Some(render target $"{authority}UntilChange" sources)
+            elif exact facts then
+                Some(render target $"{authority}From" sources)
+            else
+                None
+        | None ->
+            match relations with
+            | [ RetainedUntil(target, Release owner) ] -> Some(render target "RetainedBy" [ owner ])
+            | _ -> None
 
     let independent = RelationDescriptor []
 
@@ -416,7 +532,7 @@ module RelationDescriptor =
 
     let exclusiveLend =
         exact
-            [ ExclusiveBorrow(item, iterator)
+            [ ExclusiveBorrow(item, [ iterator ])
               BackedBy(item, [ iterator ])
               InvalidatedBy(item, NextChange iterator) ]
 
@@ -425,7 +541,7 @@ module RelationDescriptor =
     // not invalidate an earlier item.
     let exclusivePartition =
         exact
-            [ ExclusiveBorrow(item, iterator)
+            [ ExclusiveBorrow(item, [ iterator ])
               BackedBy(item, [ iterator ])
               Disjoint(item, iterator) ]
 
@@ -470,7 +586,7 @@ module RelationDescriptor =
             |> List.map (function
                 | Owned value -> Owned(place value)
                 | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
                 | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
@@ -532,10 +648,8 @@ module RelationDescriptor =
                         | Owned value -> place value |> Result.map Owned
                         | SharedBorrow(value, sources) ->
                             mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
-                        | ExclusiveBorrow(value, source) ->
-                            place value
-                            |> Result.bind (fun value ->
-                                place source |> Result.map (fun source -> ExclusiveBorrow(value, source)))
+                        | ExclusiveBorrow(value, sources) ->
+                            mapSources (fun value sources -> ExclusiveBorrow(value, sources)) value sources
                         | BackedBy(value, sources) ->
                             mapSources (fun value sources -> BackedBy(value, sources)) value sources
                         | InvalidatedBy(value, invalidator) ->
@@ -609,7 +723,7 @@ module RelationDescriptor =
             |> List.map (function
                 | Owned value -> Owned(place value)
                 | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
                 | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
@@ -645,7 +759,7 @@ module RelationDescriptor =
             |> List.map (function
                 | Owned value -> Owned(place value)
                 | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
                 | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
@@ -680,7 +794,7 @@ module RelationDescriptor =
             |> List.map (function
                 | Owned value -> Owned(place value)
                 | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
                 | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
@@ -721,7 +835,7 @@ module RelationDescriptor =
             |> List.map (function
                 | Owned value -> Owned(place value)
                 | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
                 | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
                 | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
                 | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
@@ -822,3 +936,195 @@ module AccessSummary =
             |> List.exists (fun candidate ->
                 coversKind candidate.AccessKind access.AccessKind
                 && covers candidate.Target access.Target))
+
+
+/// How one type holds borrows, as the consulting layer's type catalog classifies it.
+/// A leaf is one borrowed path; BorrowPaths names the sub-paths that may hold borrows
+/// (struct fields, sum payloads) with their types. UnknownBorrow marks a type whose
+/// borrows are not known yet, such as a generic parameter before substitution.
+type BorrowShape<'Type> =
+    | NoBorrow
+    | ReadOnlyBorrow
+    | WritableBorrow
+    | UnknownBorrow
+    | BorrowPaths of (string list * 'Type) list
+
+/// The authority with which a bodyless boundary's input can back a result path
+/// (decision EL1): shared for Look inputs and a Look invocation's environment,
+/// exclusive for Change parameters and a Change invocation's environment, and
+/// exclusive referent authority for a directly held write token passed by Look
+/// (OD2b).
+type BodylessSourceAuthority =
+    | SharedSource
+    | ExclusiveSource
+    | WriteTokenSource
+
+type BodylessSource =
+    { Place: BoundaryPlace
+      Authority: BodylessSourceAuthority }
+
+/// Why a borrowed result path has no default reading: a writable path with several
+/// exclusive-capable sources needs an annotation (rule 3, a policy), and a path with
+/// no source that can back it has no sound reading at all.
+type BodylessReadingProblem =
+    | AmbiguousExclusiveSources of BoundaryPlace * BoundaryPlace list
+    | NoBackingSource of BoundaryPlace * writable: bool
+
+/// The outcome of the default reading for one boundary.
+type BodylessReadingOutcome =
+    /// The result's borrowed paths, or its inputs' sources, are not known yet.
+    | ReadingUndetermined
+    /// The relations the reading adds; empty when every borrowed path is stated.
+    | ReadingAdds of BoundaryRelation list
+    /// Borrowed paths without a reading, with the relations of the paths that have one.
+    | ReadingMissing of BodylessReadingProblem list * BoundaryRelation list
+
+/// EL1, the one default reading for bodyless boundaries (interface methods without
+/// a body and callable types). Each borrowed path of the result is read separately:
+/// a writable path is exclusive from its only exclusive-capable source, a read-only
+/// path is shared from every source ("any of them", RE1 and EL1a), and the result's
+/// contract is the union. Paths already described by stated borrow facts keep them.
+/// Missing facts are never read as independence: a path without a reading is a
+/// problem for the consulting boundary to report.
+[<RequireQualifiedAccess>]
+module BodylessReading =
+    let private covers broader narrower =
+        broader.Root = narrower.Root
+        && broader.Path.Length <= narrower.Path.Length
+        && List.take broader.Path.Length narrower.Path = broader.Path
+
+    /// The borrowed result paths of a type, each with whether it can write; None when
+    /// a reachable type's borrows are not known yet.
+    let borrowedPaths (shape: 'Type -> BorrowShape<'Type>) (resultType: 'Type) =
+        let rec walk visiting path typeId =
+            if Set.contains typeId visiting then
+                Some []
+            else
+                match shape typeId with
+                | NoBorrow -> Some []
+                | ReadOnlyBorrow -> Some [ path, false ]
+                | WritableBorrow -> Some [ path, true ]
+                | UnknownBorrow -> None
+                | BorrowPaths children ->
+                    let visiting = Set.add typeId visiting
+
+                    children
+                    |> List.fold
+                        (fun paths (suffix, child) ->
+                            Option.map2 (fun paths added -> paths @ added) paths (walk visiting (path @ suffix) child))
+                        (Some [])
+
+        walk Set.empty [] resultType
+
+    /// The result paths a stated shared borrow names although a writable borrowed path
+    /// lies on or under them. A shared contract lets callers keep reading its sources,
+    /// so it never describes a path that can write; refinement relies on this when it
+    /// lets an exclusive supplied borrow meet a shared requirement. None while a
+    /// reachable type's borrows are not known yet.
+    let sharedOnWritable
+        (shape: 'Type -> BorrowShape<'Type>)
+        (statedRelations: BoundaryRelation list)
+        (resultType: 'Type)
+        =
+        borrowedPaths shape resultType
+        |> Option.map (fun paths ->
+            statedRelations
+            |> List.choose (function
+                | SharedBorrow({ Root = ResultRoot } as target, _) when
+                    paths
+                    |> List.exists (fun (path, writable) ->
+                        let place = { Root = ResultRoot; Path = path }
+                        writable && (covers target place || covers place target))
+                    ->
+                    Some target
+                | _ -> None))
+
+    let private stated (relations: BoundaryRelation list) target =
+        relations
+        |> List.exists (function
+            | SharedBorrow(borrowed, _)
+            | ExclusiveBorrow(borrowed, _) -> covers borrowed target || covers target borrowed
+            | Owned owned -> covers owned target
+            | _ -> false)
+
+    let private readPath (sources: BodylessSource list) (path, writable) =
+        let target = { Root = ResultRoot; Path = path }
+
+        if writable then
+            // A directly held write token passed by Look lends exclusive referent
+            // authority (OD2b), so it backs a writable path exclusively, as body
+            // inference records it: no access through the token until the last use.
+            match sources |> List.filter (fun source -> source.Authority <> SharedSource) with
+            | [ { Place = source } ] -> Ok [ ExclusiveBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
+            | [] -> Error(NoBackingSource(target, true))
+            | several -> Error(AmbiguousExclusiveSources(target, several |> List.map _.Place))
+        else
+            match sources |> List.map _.Place |> List.distinct with
+            | [] -> Error(NoBackingSource(target, false))
+            | places -> Ok [ SharedBorrow(target, places); BackedBy(target, places) ]
+
+    /// The default reading of the result paths that stated facts leave undescribed.
+    /// `sources` is None when an input's source authority is not known yet.
+    let read
+        (shape: 'Type -> BorrowShape<'Type>)
+        (sources: BodylessSource list option)
+        (statedRelations: BoundaryRelation list)
+        (resultType: 'Type)
+        =
+        match borrowedPaths shape resultType, sources with
+        | Some paths, _ when
+            paths
+            |> List.forall (fun (path, _) -> stated statedRelations { Root = ResultRoot; Path = path })
+            ->
+            ReadingAdds []
+        | None, _
+        | _, None -> ReadingUndetermined
+        | Some paths, Some sources ->
+            let readings =
+                paths
+                |> List.filter (fun (path, _) -> not (stated statedRelations { Root = ResultRoot; Path = path }))
+                |> List.map (readPath sources)
+
+            let added =
+                readings
+                |> List.collect (function
+                    | Ok relations -> relations
+                    | Error _ -> [])
+
+            match
+                readings
+                |> List.choose (function
+                    | Error problem -> Some problem
+                    | Ok _ -> None)
+            with
+            | [] -> ReadingAdds added
+            | problems -> ReadingMissing(problems, added)
+
+    /// What a caller that must still apply a contract without a reading loans: rule 3
+    /// is a policy, so an exclusive borrow of every exclusive-capable source is sound,
+    /// and a path with no exclusive-capable source borrows every source. Missing
+    /// facts never become independence.
+    let conservative (sources: BodylessSource list) problem =
+        match problem with
+        | AmbiguousExclusiveSources(target, candidates) ->
+            [ ExclusiveBorrow(target, candidates)
+              BackedBy(target, sources |> List.map _.Place |> List.distinct) ]
+        | NoBackingSource(target, _) ->
+            match sources |> List.map _.Place |> List.distinct with
+            | [] -> []
+            | places -> [ SharedBorrow(target, places); BackedBy(target, places) ]
+
+    /// The fixing annotations a diagnostic lists for a path without a reading: each
+    /// single source and, for several, the "any of them" list, followed by the
+    /// candidates the caller adds (such as a known body's inferred contract). They are
+    /// hints only; the compiler never applies one (OD3).
+    let hints (place: BoundaryPlace -> string) problem =
+        match problem with
+        | AmbiguousExclusiveSources(target, candidates) ->
+            let single =
+                candidates
+                |> List.map (fun source -> $"[relation {place target} = .ExclusiveFrom({place source})]")
+
+            let listed = candidates |> List.map place |> String.concat ", "
+            single @ [ $"[relation {place target} = .ExclusiveFrom({listed})]" ]
+        | NoBackingSource _ -> []

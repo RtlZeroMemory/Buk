@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// EL1 per sum payload through a callable type: the payload is shared from either
+// input, so changing the input the call did not return while it lives is
+// rejected.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+union Found { Miss, Hit(Span[u8]) }
+
+func Apply(find: func(Buffer, Buffer): Found): i32
+{
+    var left = Buffer { Bytes: [3; 4] };
+    var right = Buffer { Bytes: [4; 4] };
+    let found = find(left, right);
+    right.Bytes[0] = 6;
+    let count = match found { .Hit(span) => span.Count(), .Miss => 0, };
+    return i32.Truncate(count);
+}
+
+export func Main(): i32 { return 42; }

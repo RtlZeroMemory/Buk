@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM201 @ 10:5
+// .RetainedBy names exactly one owner; it takes no source list.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Keeper
+{
+    func Keep(self, other: Buffer): Span[u8] [relation result = .RetainedBy(self, other)];
+}
+
+export func Main(): i32 { return 42; }

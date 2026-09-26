@@ -399,8 +399,15 @@ module internal MirValueVerification =
             let callableTypeSatisfies requiredType actualType =
                 match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
                 | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
+                    // Completed EL1 readings, as the binder and HIR compare them (RE3).
+                    let classifier =
+                        MirParameterPassing.borrowClassifier builtins.StringView typeDefinitions fixedArrays
+
                     let relationFactsSatisfy =
-                        RelationDescriptor.satisfies required.Relations actual.Relations
+                        CallableContract.admits
+                            classifier
+                            required
+                            (CallableContract.completed classifier actual).Relations
 
                     let accessFactsSatisfy =
                         AccessSummary.accesses required.AccessSummary |> List.isEmpty

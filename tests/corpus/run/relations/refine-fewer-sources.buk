@@ -1,0 +1,35 @@
+// corpus: run
+// expect-exit: 42
+// A contract naming fewer sources or weaker authority refines a wider one:
+// "from left" coerces to "from left or right", a shared result refines an
+// exclusive one for a read-only result, and a body-bearing export may pin a
+// wider contract than its body needs.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type Either = func(change left: Buffer, change right: Buffer): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)];
+type EitherView = func(change left: Buffer, change right: Buffer): Span[u8]
+    [relation result = .ExclusiveFrom(left, right)];
+
+func Left(change left: Buffer, change right: Buffer): MutableSpan[u8] { return left.Bytes.AsMutableSpan(); }
+func LeftView(change left: Buffer, change right: Buffer): Span[u8] { return left.Bytes.AsSpan(); }
+
+export func Wide(change left: Buffer, change right: Buffer): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    return left.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [10; 4] };
+    var right = Buffer { Bytes: [20; 4] };
+    let either: Either = Left;
+    let eitherView: EitherView = LeftView;
+    let first = i32.Truncate(either(change left, change right).Count());
+    let second = i32.Truncate(eitherView(change left, change right).Count());
+    let third = i32.Truncate(Wide(change left, change right).Count());
+    return i32.From(left.Bytes[0]) + i32.From(right.Bytes[0]) + first + second + third;
+}

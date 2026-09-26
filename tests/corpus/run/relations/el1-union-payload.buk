@@ -1,0 +1,48 @@
+// corpus: run
+// expect-exit: 42
+// EL1 per sum payload: an interface slot and a callable type whose union result
+// carries a borrowed payload read that payload without an annotation; the other
+// source is usable after the payload's last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+union Found { Miss, Hit(Span[u8]) }
+
+interface Finder
+{
+    func Find(self, other: Buffer): Found;
+}
+
+struct Holder { Bytes: [u8; 4]; }
+conform Holder to Finder
+{
+    func Find(self, other: Buffer): Found { return .Hit(other.Bytes.AsSpan()); }
+}
+
+func Through[F](finder: F): i32 requires F: Finder
+{
+    var other = Buffer { Bytes: [2; 4] };
+    let found = finder.Find(other);
+    let count = match found { .Hit(span) => span.Count(), .Miss => 0, };
+    other.Bytes[0] = 1;
+    return i32.Truncate(count);
+}
+
+func Left(left: Buffer, right: Buffer): Found { return .Hit(left.Bytes.AsSpan()); }
+
+func Apply(find: func(Buffer, Buffer): Found): i32
+{
+    var left = Buffer { Bytes: [3; 4] };
+    var right = Buffer { Bytes: [4; 4] };
+    let found = find(left, right);
+    let count = match found { .Hit(span) => span.Count(), .Miss => 0, };
+    left.Bytes[0] = 5;
+    right.Bytes[0] = 6;
+    return i32.Truncate(count);
+}
+
+export func Main(): i32
+{
+    let holder = Holder { Bytes: [1; 4] };
+    return Through(holder) + Apply(Left) + 34;
+}

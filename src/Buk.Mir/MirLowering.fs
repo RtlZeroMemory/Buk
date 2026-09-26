@@ -196,8 +196,8 @@ module internal MirLowering =
                         RelationDescriptor.relations contract.Relations
                         |> List.collect (function
                             | SharedBorrow({ Root = ResultRoot }, sources)
+                            | ExclusiveBorrow({ Root = ResultRoot }, sources)
                             | BackedBy({ Root = ResultRoot }, sources) -> sources |> List.map _.Root
-                            | ExclusiveBorrow({ Root = ResultRoot }, source) -> [ source.Root ]
                             | _ -> [])
                         |> Set.ofList
                         |> Some

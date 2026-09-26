@@ -1092,7 +1092,7 @@ type BorrowRelationTests() =
 
         Assert.Equal(
             Error [ ConflictingBoundaryBorrow result ],
-            RelationDescriptor.create [ ExclusiveBorrow(result, receiver); SharedBorrow(field, [ parameter ]) ]
+            RelationDescriptor.create [ ExclusiveBorrow(result, [ receiver ]); SharedBorrow(field, [ parameter ]) ]
         )
 
         let resetEffect =
@@ -1126,7 +1126,7 @@ type BorrowRelationTests() =
         // A directly held write token passed by Look lends exclusive referent authority
         // (OD2b); any other Look parameter cannot be an exclusive source.
         let exclusiveParameter =
-            RelationDescriptor.create [ ExclusiveBorrow(result, parameter); BackedBy(result, [ parameter ]) ]
+            RelationDescriptor.create [ ExclusiveBorrow(result, [ parameter ]); BackedBy(result, [ parameter ]) ]
             |> Helpers.get
 
         Assert.Empty(RelationDescriptor.validateSignature false [ Look ] [ true ] exclusiveParameter)
@@ -1449,13 +1449,13 @@ type BorrowRelationTests() =
         let expected =
             Map.ofList
                 [ "Shared", [ SharedBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
-                  "Exclusive", [ ExclusiveBorrow(result, receiver); BackedBy(result, [ receiver ]) ]
+                  "Exclusive", [ ExclusiveBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
                   "SharedChange",
                   [ SharedBorrow(result, [ receiver ])
                     BackedBy(result, [ receiver ])
                     InvalidatedBy(result, NextChange receiver) ]
                   "ExclusiveChange",
-                  [ ExclusiveBorrow(result, receiver)
+                  [ ExclusiveBorrow(result, [ receiver ])
                     BackedBy(result, [ receiver ])
                     InvalidatedBy(result, NextChange receiver) ]
                   "Retained", [ RetainedUntil(result, Release receiver) ] ]
@@ -1949,7 +1949,7 @@ type BorrowRelationTests() =
                   InvalidatedBy(result, NextChange receiver) ]
         )
 
-        Assert.True(RelationDescriptor.relations methods[1].Relations = [ ExclusiveBorrow(result, receiver) ])
+        Assert.True(RelationDescriptor.relations methods[1].Relations = [ ExclusiveBorrow(result, [ receiver ]) ])
 
         Assert.Equal<BoundaryRelation list>(
             [ Disjoint(
@@ -2979,3 +2979,292 @@ export func Main(): i32 {{
                 graphs <- graphs + 1
 
         Assert.Equal(120, graphs)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation presentation source lists normalize order duplicates and one element``() =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        let interface' =
+            Helpers.parse
+                "module Main; interface Lens { func Ordered(self, other: Self): Self [relation result = .SharedFrom(self, other)]; func Reordered(self, other: Self): Self [relation result = .SharedFrom(other, self, other)]; func Single(change self, change other: Self): Self [relation result = .ExclusiveFrom(self)]; func Either(change self, change other: Self): Self [relation result = .ExclusiveFrom(other, self)]; func SharedChange(self, other: Self): Self [relation result = .SharedUntilChange(self, other)]; func ExclusiveChange(change self, change other: Self): Self [relation result = .ExclusiveUntilChange(self, other)]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+            |> _.Interfaces
+            |> List.exactlyOne
+
+        let relations name =
+            interface'.Methods |> List.find (_.Name >> (=) name) |> _.Relations
+
+        let result = { Root = ResultRoot; Path = [] }
+        let receiver = { Root = ReceiverRoot; Path = [] }
+        let other = { Root = ParameterRoot 0; Path = [] }
+        let both = [ receiver; other ]
+
+        let exact values =
+            RelationDescriptor.create values |> Helpers.get
+
+        Assert.Equal(relations "Ordered", relations "Reordered")
+        Assert.Equal(exact [ SharedBorrow(result, both); BackedBy(result, both) ], relations "Ordered")
+
+        Assert.Equal(
+            exact [ ExclusiveBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ],
+            relations "Single"
+        )
+
+        Assert.Equal(exact [ ExclusiveBorrow(result, both); BackedBy(result, both) ], relations "Either")
+
+        Assert.Equal(
+            exact
+                [ SharedBorrow(result, both)
+                  BackedBy(result, both)
+                  InvalidatedBy(result, NextChange receiver)
+                  InvalidatedBy(result, NextChange other) ],
+            relations "SharedChange"
+        )
+
+        Assert.Equal(
+            exact
+                [ ExclusiveBorrow(result, both)
+                  BackedBy(result, both)
+                  InvalidatedBy(result, NextChange receiver)
+                  InvalidatedBy(result, NextChange other) ],
+            relations "ExclusiveChange"
+        )
+
+        // A one-element list keeps the single-source row, so existing .bki identities hold.
+        Assert.Equal("exclusive|o|r", ProjectionCodec.relationAtom (ExclusiveBorrow(result, [ receiver ])))
+
+        Assert.Equal(
+            "exclusive|o|r,p0",
+            ProjectionCodec.relationAtom (
+                exact [ ExclusiveBorrow(result, [ other; receiver; other ]) ]
+                |> RelationDescriptor.relations
+                |> List.exactlyOne
+            )
+        )
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("module Main; interface Bad { func Read(change self, other: Self): Self [relation result = .ExclusiveFrom(self, other)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self, take other: Self): Self [relation result = .SharedFrom(self, other)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self, other: Self): Self [relation result = .RetainedBy(self, other)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(change self, change other: Self): Self [relation result = .ExclusiveFrom(self), relation result = .ExclusiveFrom(other)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self, other: Self): Self [relation result = .SharedFrom(self, missing)]; } export func Main(): i32 { return 42; }")>]
+    member _.``relation source lists reject lending authority gaps owner lists and split exclusive facts``
+        (source: string)
+        =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.isError
+        |> Assert.True
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``source list refinement admits fewer sources and weaker authority only``() =
+        let result = { Root = ResultRoot; Path = [] }
+        let left = { Root = ParameterRoot 0; Path = [] }
+        let right = { Root = ParameterRoot 1; Path = [] }
+
+        let exact values =
+            RelationDescriptor.create values |> Helpers.get
+
+        let shared sources =
+            exact [ SharedBorrow(result, sources); BackedBy(result, sources) ]
+
+        let exclusive sources =
+            exact [ ExclusiveBorrow(result, sources); BackedBy(result, sources) ]
+
+        let untilChange borrow sources =
+            exact (
+                [ borrow sources; BackedBy(result, sources) ]
+                @ (sources |> List.map (fun source -> InvalidatedBy(result, NextChange source)))
+            )
+
+        let sharedUntil = untilChange (fun sources -> SharedBorrow(result, sources))
+
+        // The first descriptor is the required contract; the second is supplied.
+        Assert.True(RelationDescriptor.refines (exclusive [ left; right ]) (exclusive [ left ]))
+        Assert.False(RelationDescriptor.refines (exclusive [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines (shared [ left; right ]) (shared [ right ]))
+        Assert.False(RelationDescriptor.refines (shared [ right ]) (shared [ left; right ]))
+        Assert.True(RelationDescriptor.refines (exclusive [ left; right ]) (shared [ left ]))
+        Assert.False(RelationDescriptor.refines (shared [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines (sharedUntil [ left; right ]) (sharedUntil [ left ]))
+        Assert.False(RelationDescriptor.refines (sharedUntil [ left ]) (sharedUntil [ left; right ]))
+        // A supplied borrow of a listed source keeps that source's invalidation, so
+        // stable and lending contracts stay distinct.
+        Assert.False(RelationDescriptor.refines (sharedUntil [ left; right ]) (shared [ left ]))
+        Assert.False(RelationDescriptor.refines RelationDescriptor.sharedLend RelationDescriptor.stableShared)
+
+        // Separate exclusive atoms over one place are conjunctive and conflict.
+        match RelationDescriptor.create [ ExclusiveBorrow(result, [ left ]); ExclusiveBorrow(result, [ right ]) ] with
+        | Error errors -> Assert.Contains(ConflictingBoundaryBorrow result, errors)
+        | Ok _ -> failwith "split exclusive facts must not read as alternatives"
+
+        match RelationDescriptor.create [ ExclusiveBorrow(result, []) ] with
+        | Error errors -> Assert.Contains(EmptyBoundarySources result, errors)
+        | Ok _ -> failwith "an empty exclusive source list is not a borrow"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``bodyless default reading follows EL1 per borrowed result path``() =
+        let result path = { Root = ResultRoot; Path = path }
+        let a = { Root = ParameterRoot 0; Path = [] }
+        let b = { Root = ParameterRoot 1; Path = [] }
+        let environment = { Root = EnvironmentRoot; Path = [] }
+
+        // "Pair" is { w: MutableSpan[u8], r: Span[u8] }; "Nested" holds a Pair and a Span.
+        let shape name =
+            match name with
+            | "Span" -> ReadOnlyBorrow
+            | "MutableSpan" -> WritableBorrow
+            | "T" -> UnknownBorrow
+            | "Pair" -> BorrowPaths [ [ "w" ], "MutableSpan"; [ "r" ], "Span"; [ "count" ], "usize" ]
+            | "Nested" -> BorrowPaths [ [ "pair" ], "Pair"; [ "tail" ], "Span" ]
+            | "Loop" -> BorrowPaths [ [ "next" ], "Loop"; [ "view" ], "Span" ]
+            | "Holder" -> BorrowPaths [ [ "item" ], "T"; [ "view" ], "Span" ]
+            | _ -> NoBorrow
+
+        let source place authority =
+            { Place = place; Authority = authority }
+
+        let read sources stated typeName =
+            BodylessReading.read shape (Some sources) stated typeName
+
+        let adds relations = ReadingAdds relations
+
+        // Rule 1: one sound source is implied.
+        Assert.Equal(
+            adds [ SharedBorrow(result [], [ a ]); BackedBy(result [], [ a ]) ],
+            read [ source a SharedSource ] [] "Span"
+        )
+
+        Assert.Equal(
+            adds [ ExclusiveBorrow(result [], [ a ]); BackedBy(result [], [ a ]) ],
+            read [ source a ExclusiveSource; source b SharedSource ] [] "MutableSpan"
+        )
+
+        // Rule 2 (EL1a): a read-only path with a mixed Change and Look pair is shared from both.
+        Assert.Equal(
+            adds [ SharedBorrow(result [], [ a; b ]); BackedBy(result [], [ a; b ]) ],
+            read [ source a ExclusiveSource; source b SharedSource ] [] "Span"
+        )
+
+        // Composite: w is exclusive from a, r is shared from a or b.
+        Assert.Equal(
+            adds
+                [ ExclusiveBorrow(result [ "w" ], [ a ])
+                  BackedBy(result [ "w" ], [ a ])
+                  SharedBorrow(result [ "r" ], [ a; b ])
+                  BackedBy(result [ "r" ], [ a; b ]) ],
+            read [ source a ExclusiveSource; source b SharedSource ] [] "Pair"
+        )
+
+        Assert.Equal<((string list * bool) list) option>(
+            Some [ [ "pair"; "w" ], true; [ "pair"; "r" ], false; [ "tail" ], false ],
+            BodylessReading.borrowedPaths shape "Nested"
+        )
+
+        Assert.Equal<((string list * bool) list) option>(
+            Some [ [ "view" ], false ],
+            BodylessReading.borrowedPaths shape "Loop"
+        )
+
+        // A generic parameter's borrows are not known before substitution.
+        Assert.Equal(ReadingUndetermined, read [ source a SharedSource ] [] "Holder")
+        Assert.Equal(ReadingUndetermined, BodylessReading.read shape None [] "Span")
+        Assert.Equal(adds [], read [ source a SharedSource ] [] "usize")
+
+        // Rule 3: a writable path with two exclusive-capable sources needs an annotation,
+        // including a Change invocation's environment and a Look write token.
+        let ambiguous = AmbiguousExclusiveSources(result [], [ environment; a ])
+
+        Assert.Equal(
+            ReadingMissing([ ambiguous ], []),
+            read [ source environment ExclusiveSource; source a ExclusiveSource ] [] "MutableSpan"
+        )
+
+        Assert.Equal(
+            ReadingMissing(
+                [ AmbiguousExclusiveSources(result [ "w" ], [ a; b ]) ],
+                [ SharedBorrow(result [ "r" ], [ a; b ]); BackedBy(result [ "r" ], [ a; b ]) ]
+            ),
+            read [ source a ExclusiveSource; source b WriteTokenSource ] [] "Pair"
+        )
+
+        // A lone Look token backs a writable path exclusively (OD2b referent authority).
+        Assert.Equal(
+            adds [ ExclusiveBorrow(result [], [ b ]); BackedBy(result [], [ b ]) ],
+            read [ source b WriteTokenSource; source a SharedSource ] [] "MutableSpan"
+        )
+
+        // No exclusive-capable source: a Look, non-token source never backs a writable path.
+        Assert.Equal(
+            ReadingMissing([ NoBackingSource(result [], true) ], []),
+            read [ source a SharedSource ] [] "MutableSpan"
+        )
+
+        Assert.Equal(ReadingMissing([ NoBackingSource(result [], false) ], []), read [] [] "Span")
+
+        // Stated facts keep their paths; only undescribed paths are read.
+        Assert.Equal(
+            adds [ SharedBorrow(result [ "r" ], [ a; b ]); BackedBy(result [ "r" ], [ a; b ]) ],
+            read
+                [ source a ExclusiveSource; source b ExclusiveSource ]
+                [ ExclusiveBorrow(result [ "w" ], [ b ]) ]
+                "Pair"
+        )
+
+        // A caller that must apply a contract without a reading loans conservatively.
+        Assert.Equal<BoundaryRelation list>(
+            [ ExclusiveBorrow(result [], [ environment; a ])
+              BackedBy(result [], [ environment; a ]) ],
+            BodylessReading.conservative [ source environment ExclusiveSource; source a ExclusiveSource ] ambiguous
+        )
+
+        let place (value: BoundaryPlace) =
+            match value.Root with
+            | ParameterRoot 0 -> "left"
+            | ParameterRoot 1 -> "right"
+            | _ -> "result"
+
+        Assert.Equal<string list>(
+            [ "[relation result = .ExclusiveFrom(left)]"
+              "[relation result = .ExclusiveFrom(right)]"
+              "[relation result = .ExclusiveFrom(left, right)]" ],
+            BodylessReading.hints place (AmbiguousExclusiveSources(result [], [ a; b ]))
+        )
+
+    // A shared contract lets callers keep reading its sources, so it never describes a
+    // writable result path; refinement relies on that when an exclusive supplied borrow
+    // meets a shared requirement. The owner reports every such target, on or above a
+    // writable path, and stays undetermined while a reachable type is unknown.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a shared borrow of a writable result path is reported``() =
+        let shape typeName =
+            match typeName with
+            | "Pair" -> BorrowPaths [ [ "W" ], "MutableSpan"; [ "R" ], "Span" ]
+            | "MutableSpan" -> WritableBorrow
+            | "Span" -> ReadOnlyBorrow
+            | _ -> NoBorrow
+
+        let place path = { Root = ResultRoot; Path = path }
+
+        let left = { Root = ParameterRoot 0; Path = [] }
+
+        let shared path = SharedBorrow(place path, [ left ])
+
+        let check relations =
+            BodylessReading.sharedOnWritable shape relations "Pair"
+
+        Assert.Equal<BoundaryPlace list option>(Some [ place [ "W" ] ], check [ shared [ "W" ] ])
+        Assert.Equal<BoundaryPlace list option>(Some [ place [] ], check [ shared [] ])
+        Assert.Equal<BoundaryPlace list option>(Some [], check [ shared [ "R" ] ])
+        Assert.Equal<BoundaryPlace list option>(Some [], check [ ExclusiveBorrow(place [ "W" ], [ left ]) ])
+
+        Assert.Equal<BoundaryPlace list option>(
+            None,
+            BodylessReading.sharedOnWritable (fun _ -> UnknownBorrow) [ shared [] ] "Pair"
+        )

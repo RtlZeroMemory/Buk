@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM019
+// A shared contract never describes a writable result path: callers of it keep
+// reading the source. An exclusive callable therefore does not refine a
+// callable type that states a shared borrow of a MutableSpan result.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type SharedMut = func(change left: Buffer): MutableSpan[u8] [relation result = .SharedFrom(left)];
+type ExclusiveMut = func(change left: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left)];
+
+func UseShared(pick: SharedMut): i32
+{
+    var left = Buffer { Bytes: [1; 4] };
+    let span = pick(change left);
+    let before = i32.From(left.Bytes[0]);
+    return before + i32.Truncate(span.Count());
+}
+
+func Forward(pick: ExclusiveMut): i32 { return UseShared(pick); }
+
+export func Main(): i32 { return 42; }

@@ -1,0 +1,52 @@
+// corpus: run
+// expect-exit: 42
+// EL1 without annotations, for slots and callable types:
+// - a read-only result with a Change and a Look source is shared from both
+//   (EL1a), so both stay readable while it lives;
+// - a writable result with one Change source and a Look source is exclusive
+//   from the Change source only, so the Look source may change meanwhile.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Viewer
+{
+    func View(change self, other: Buffer): Span[u8];
+    func Write(change self, other: Buffer): MutableSpan[u8];
+}
+
+struct Holder { Bytes: [u8; 4]; }
+conform Holder to Viewer
+{
+    func View(change self, other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }
+    func Write(change self, other: Buffer): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+
+func ViewOf(change holder: Holder, other: Buffer): Span[u8] { return holder.Bytes.AsSpan(); }
+func WriteOf(change holder: Holder, other: Buffer): MutableSpan[u8] { return holder.Bytes.AsMutableSpan(); }
+
+func Calls(viewer: func(change Holder, Buffer): Span[u8], writer: func(change Holder, Buffer): MutableSpan[u8]): i32
+{
+    var holder = Holder { Bytes: [3; 4] };
+    var other = Buffer { Bytes: [4; 4] };
+    let seen = viewer(change holder, other);
+    let both = i32.From(holder.Bytes[0]) + i32.From(other.Bytes[0]);
+    let seenCount = i32.Truncate(seen.Count());
+    let written = writer(change holder, other);
+    other.Bytes[0] = 1;
+    let writtenCount = i32.Truncate(written.Count());
+    return both + seenCount + writtenCount;
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [3; 4] };
+    var other = Buffer { Bytes: [4; 4] };
+    let seen = holder.View(other);
+    let both = i32.From(holder.Bytes[0]) + i32.From(other.Bytes[0]);
+    let seenCount = i32.Truncate(seen.Count());
+    let written = holder.Write(other);
+    other.Bytes[0] = 2;
+    let writtenCount = i32.Truncate(written.Count());
+    return both + seenCount + writtenCount + Calls(ViewOf, WriteOf) + 12;
+}

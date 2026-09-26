@@ -1788,8 +1788,8 @@ module internal MirBorrow =
                         RelationDescriptor.relations relations
                         |> List.collect (function
                             | SharedBorrow({ Root = ResultRoot; Path = [] }, sources)
+                            | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, sources)
                             | BackedBy({ Root = ResultRoot; Path = [] }, sources) -> sources
-                            | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> [ source ]
                             | _ -> [])
                         |> List.distinct
 
@@ -2171,7 +2171,7 @@ module internal MirBorrow =
                         RelationDescriptor.relations relations
                         |> List.choose (function
                             | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
-                            | ExclusiveBorrow(({ Root = ResultRoot } as result), source) when
+                            | ExclusiveBorrow(({ Root = ResultRoot } as result), [ source ]) when
                                 result.Path.Length <= path.Length
                                 && List.take result.Path.Length path = result.Path
                                 ->
@@ -2432,7 +2432,8 @@ module internal MirBorrow =
             (recovery.CanonicalDisjointFunctionId = Some recovery.Function.FunctionId
              || RelationDescriptor.relations recovery.Function.Relations
                 |> List.exists (function
-                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) ->
+                        true
                     | _ -> false))
             && recovery.Function.Blocks
                |> List.exists (fun block ->
@@ -2443,7 +2444,7 @@ module internal MirBorrow =
         let canonicalDisjointRelation =
             RelationDescriptor.relations recovery.Function.Relations
             |> List.exists (function
-                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) -> true
                 | _ -> false)
 
         let rehomeSharedLoanBacking parent children =
@@ -3015,7 +3016,7 @@ module internal MirBorrow =
                 for recovered, prefix, selection, origin in recoveredValues do
                     match resolvedCall recovered with
                     | Some(hasReceiver, resultType, relations, _, arguments) ->
-                        let returnedExclusiveLoans = Dictionary<BoundaryPlace, LoanId>()
+                        let returnedExclusiveLoans = Dictionary<BoundaryPlace, LoanId list>()
                         let unselectedTargets = HashSet<BoundaryPlace>()
 
                         // An initialized array result carries its loans in every element.
@@ -3061,7 +3062,11 @@ module internal MirBorrow =
                                 addAuthority pointId origin recovered loan afterPoint.Value
 
                                 if kind = ExclusiveLoan then
-                                    returnedExclusiveLoans[target] <- loan
+                                    returnedExclusiveLoans[target] <-
+                                        loan
+                                        :: (match returnedExclusiveLoans.TryGetValue target with
+                                            | true, loans -> loans
+                                            | _ -> [])
 
                                 loanKills.Add(loan, pointId)
 
@@ -3092,8 +3097,8 @@ module internal MirBorrow =
                             match relation with
                             | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
                                 sources |> List.iter (add SharedLoan target)
-                            | ExclusiveBorrow(({ Root = ResultRoot } as target), source) ->
-                                add ExclusiveLoan target source
+                            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
+                                sources |> List.iter (add ExclusiveLoan target)
                             | BackedBy(({ Root = ResultRoot } as target), sources) ->
                                 sources |> List.iter (add BackingLoan target)
                             | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
@@ -3112,7 +3117,10 @@ module internal MirBorrow =
                                 match
                                     returnedExclusiveLoans.TryGetValue left, returnedExclusiveLoans.TryGetValue right
                                 with
-                                | (true, leftLoan), (true, rightLoan) -> disjointLoans.Add(leftLoan, rightLoan)
+                                | (true, leftLoans), (true, rightLoans) ->
+                                    for leftLoan in leftLoans do
+                                        for rightLoan in rightLoans do
+                                            disjointLoans.Add(leftLoan, rightLoan)
                                 | _ when unselectedTargets.Contains left || unselectedTargets.Contains right -> ()
                                 | _ ->
                                     RecoveryProblem.set recoveryProblem
@@ -3538,10 +3546,17 @@ module internal MirBorrow =
                                                 declared
                                                 |> List.exists (fun candidate -> authenticatesSource candidate source)))
                                     | _ -> false
+                                // A declared exclusive source list is an upper bound (RE1); it also covers
+                                // an inferred shared borrow, whose callers it loans more strongly.
                                 | ExclusiveBorrow(target, declared) ->
                                     match relation with
-                                    | ExclusiveBorrow(inferredTarget, inferredSource) ->
-                                        covers target inferredTarget && authenticatesSource declared inferredSource
+                                    | ExclusiveBorrow(inferredTarget, inferredSources)
+                                    | SharedBorrow(inferredTarget, inferredSources) ->
+                                        covers target inferredTarget
+                                        && (inferredSources
+                                            |> List.forall (fun source ->
+                                                declared
+                                                |> List.exists (fun candidate -> authenticatesSource candidate source)))
                                     | _ -> false
                                 | BackedBy(target, declared) ->
                                     match relation with
@@ -3572,11 +3587,17 @@ module internal MirBorrow =
                                                 && candidate <> source
                                                 && covers candidate source))
                                     | _ -> false)
-                            | ExclusiveBorrow(_, source) ->
+                            | ExclusiveBorrow(_, sources) ->
                                 declared
                                 |> List.exists (function
-                                    | ExclusiveBorrow(_, candidate) ->
-                                        preciseSource candidate && candidate <> source && covers candidate source
+                                    | ExclusiveBorrow(_, candidates) ->
+                                        sources
+                                        |> List.exists (fun source ->
+                                            candidates
+                                            |> List.exists (fun candidate ->
+                                                preciseSource candidate
+                                                && candidate <> source
+                                                && covers candidate source))
                                     | _ -> false)
                             | _ -> false)
 
@@ -3588,36 +3609,10 @@ module internal MirBorrow =
                             $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inferred={inferred}; declared={declared}"
                     )
 
-        let incompleteExclusiveSummary =
-            let relations = RelationDescriptor.relations function'.Relations
-
-            let exclusive =
-                relations
-                |> List.choose (function
-                    | ExclusiveBorrow(target, source) -> Some(target, source)
-                    | _ -> None)
-
-            let boundaryOverlaps left right =
-                left.Root = right.Root
-                && (let shared = min left.Path.Length right.Path.Length
-                    List.take shared left.Path = List.take shared right.Path)
-
-            let declaredDisjoint left right =
-                relations
-                |> List.exists (function
-                    | Disjoint(first, second) -> (first = left && second = right) || (first = right && second = left)
-                    | _ -> false)
-
-            exclusive
-            |> List.indexed
-            |> List.exists (fun (index, (leftTarget, leftSource)) ->
-                exclusive
-                |> List.skip (index + 1)
-                |> List.exists (fun (rightTarget, rightSource) ->
-                    boundaryOverlaps leftSource rightSource
-                    && not (declaredDisjoint leftTarget rightTarget)))
-
-        if recoveryProblem.Problem.IsNone && incompleteExclusiveSummary then
+        if
+            recoveryProblem.Problem.IsNone
+            && RelationDescriptor.hasOverlappingExclusiveWithoutDisjoint function'.Relations
+        then
             RecoveryProblem.set recoveryProblem
             <| Some "MIR062 overlapping exclusive results lack Disjoint"
 
@@ -3695,8 +3690,12 @@ module internal MirBorrow =
                      targetCovered target && List.exists sourceCovered sources
                  | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
                      targetCovered target && List.exists sourceCovered sources
-                 | ExclusiveBorrow(({ Root = ResultRoot } as target), source) when issue.Kind = ExclusiveLoan ->
-                     targetCovered target && sourceCovered source
+                 // Each return path's loan lies within the listed upper bound (RE1); an
+                 // exclusive contract also authorizes a shared loan of a listed source.
+                 | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) when
+                     issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
+                     ->
+                     targetCovered target && List.exists sourceCovered sources
                  | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when
                      issue.Kind = InvalidationLoan
                      ->
@@ -3768,7 +3767,7 @@ module internal MirBorrow =
                                     |> List.collect (function
                                         | SharedBorrow({ Root = ResultRoot }, sources)
                                         | BackedBy({ Root = ResultRoot }, sources) -> sources
-                                        | ExclusiveBorrow({ Root = ResultRoot }, source) -> [ source ]
+                                        | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
                                         | _ -> [])
 
                                 if sources.IsEmpty then
@@ -5909,40 +5908,7 @@ module internal MirBorrow =
             root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
 
         let presentation descriptor =
-            let relations = RelationDescriptor.relations descriptor
-
-            let exact expected =
-                RelationDescriptor.create expected |> Result.exists ((=) descriptor)
-
-            let borrowed =
-                relations
-                |> List.tryPick (function
-                    | SharedBorrow(target, [ source ]) -> Some(target, source, false)
-                    | ExclusiveBorrow(target, source) -> Some(target, source, true)
-                    | _ -> None)
-
-            match borrowed with
-            | Some(target, source, exclusive) ->
-                let facts =
-                    [ if exclusive then
-                          ExclusiveBorrow(target, source)
-                      else
-                          SharedBorrow(target, [ source ])
-                      BackedBy(target, [ source ]) ]
-
-                let untilChange = facts @ [ InvalidatedBy(target, NextChange source) ]
-                let authority = if exclusive then "Exclusive" else "Shared"
-
-                if exact untilChange then
-                    Some($"{place target} = .{authority}UntilChange({place source})")
-                elif exact facts then
-                    Some($"{place target} = .{authority}From({place source})")
-                else
-                    None
-            | None ->
-                match relations with
-                | [ RetainedUntil(target, Release owner) ] -> Some($"{place target} = .RetainedBy({place owner})")
-                | _ -> None
+            RelationDescriptor.presentation place descriptor
 
         let explain sourceRequirement label descriptor =
             presentation descriptor

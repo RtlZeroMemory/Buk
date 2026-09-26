@@ -231,7 +231,11 @@ module internal ProjectionCodec =
             + relationPlace place
             + "|"
             + (sources |> List.map relationPlace |> String.concat ",")
-        | ExclusiveBorrow(place, source) -> "exclusive|" + relationPlace place + "|" + relationPlace source
+        | ExclusiveBorrow(place, sources) ->
+            "exclusive|"
+            + relationPlace place
+            + "|"
+            + (sources |> List.map relationPlace |> String.concat ",")
         | BackedBy(place, sources) ->
             "backed|"
             + relationPlace place
@@ -355,10 +359,10 @@ module internal ProjectionCodec =
             | [| "shared"; place; values |] ->
                 parsePlace place
                 |> Result.bind (fun place -> sources values |> Result.map (fun values -> SharedBorrow(place, values)))
-            | [| "exclusive"; place; source |] ->
+            | [| "exclusive"; place; values |] ->
                 parsePlace place
                 |> Result.bind (fun place ->
-                    parsePlace source |> Result.map (fun source -> ExclusiveBorrow(place, source)))
+                    sources values |> Result.map (fun values -> ExclusiveBorrow(place, values)))
             | [| "backed"; place; values |] ->
                 parsePlace place
                 |> Result.bind (fun place -> sources values |> Result.map (fun values -> BackedBy(place, values)))
@@ -2283,7 +2287,20 @@ module internal ProjectionCodec =
                 |> collect
                 |> Result.bind (fun atoms ->
                     RelationDescriptor.create atoms
-                    |> Result.mapError (fun _ -> VerificationFailed "BKI201 impossible relation summary")))
+                    |> Result.mapError (fun _ -> VerificationFailed "BKI201 impossible relation summary"))
+                // A source list is an unordered upper bound: only its normalized spelling
+                // (sorted, without duplicates, split facts merged) is a canonical row set.
+                |> Result.bind (fun descriptor ->
+                    let canonical =
+                        RelationDescriptor.relations descriptor
+                        |> List.map relationAtom
+                        |> canonicalRows
+                        |> utf8.GetBytes
+
+                    if canonical = bytes then
+                        Ok descriptor
+                    else
+                        Error(Malformed "BKI117 relation is oversized or noncanonical")))
 
     let encodeGenericHir (nodes: GenericHirNode list) =
         let rec dto (node: GenericHirNode) : GenericHirDto =

@@ -27,9 +27,14 @@ module internal ClosureBinding =
         | Take, _ -> true
         | _ -> false
 
-    let callableContractSatisfies neverType (required: CallableContract) (actual: CallableContract) =
+    let callableContractSatisfies
+        neverType
+        (classifier: BorrowClassifier)
+        (required: CallableContract)
+        (actual: CallableContract)
+        =
         let relationFactsSatisfy =
-            RelationDescriptor.satisfies required.Relations actual.Relations
+            CallableContract.admits classifier required (CallableContract.completed classifier actual).Relations
 
         let accessFactsSatisfy =
             AccessSummary.accesses required.AccessSummary |> List.isEmpty

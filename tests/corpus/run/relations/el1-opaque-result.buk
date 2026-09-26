@@ -1,0 +1,44 @@
+// corpus: run
+// expect-exit: 42
+// EL1 through an opaque wrapper: a slot or callable type whose result is an
+// opaque type over a view reads it as that view, so no annotation is needed and
+// the source is usable after the wrapper's last use.
+module Main;
+
+opaque Wrapper: Span[u8];
+
+func Count(value: Wrapper): usize { return value.Value.Count(); }
+
+interface Maker
+{
+    func Make(self): Wrapper;
+}
+
+struct Holder { Bytes: [u8; 4]; }
+conform Holder to Maker
+{
+    func Make(self): Wrapper { return Wrapper { Value: self.Bytes.AsSpan() }; }
+}
+
+func Through[M](maker: M): i32 requires M: Maker
+{
+    let wrapped = maker.Make();
+    return i32.Truncate(Count(wrapped));
+}
+
+func Wrap(bytes: [u8; 4]): Wrapper { return Wrapper { Value: bytes.AsSpan() }; }
+
+func Apply(make: func([u8; 4]): Wrapper, change bytes: [u8; 4]): i32
+{
+    let wrapped = make(bytes);
+    let count = Count(wrapped);
+    bytes[0] = 9;
+    return i32.Truncate(count) + i32.From(bytes[0]);
+}
+
+export func Main(): i32
+{
+    let holder = Holder { Bytes: [1; 4] };
+    var bytes: [u8; 4] = [0; 4];
+    return Through(holder) + Apply(Wrap, change bytes) + 25;
+}

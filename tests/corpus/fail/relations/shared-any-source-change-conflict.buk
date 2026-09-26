@@ -1,0 +1,25 @@
+// corpus: fail
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// A shared "left or right" result keeps both sources shared-loaned: changing
+// the source its path did not return is rejected while it lives.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Pick(left: Buffer, right: Buffer, first: bool): Span[u8]
+    [relation result = .SharedFrom(left, right)]
+{
+    if first { return left.Bytes.AsSpan(); }
+    return right.Bytes.AsSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [1; 4] };
+    var right = Buffer { Bytes: [2; 4] };
+    let picked = Pick(left, right, true);
+    right.Bytes[0] = 9;
+    if picked.Count() == 4 { return 42; }
+    return 0;
+}

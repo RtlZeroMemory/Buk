@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// Callable adoption of a closure literal loans every exclusive-capable source:
+// the input the closure did not return stays loaned while the result lives.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [0; 4] };
+    var right = Buffer { Bytes: [0; 4] };
+    let pick: func(change Buffer, change Buffer): MutableSpan[u8] =
+        |change first: Buffer, change second: Buffer| first.Bytes.AsMutableSpan();
+    let tail = pick(change left, change right);
+    right.Bytes[0] = 19;
+    return i32.Truncate(tail.Count());
+}

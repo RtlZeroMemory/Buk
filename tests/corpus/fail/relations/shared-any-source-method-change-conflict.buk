@@ -1,0 +1,27 @@
+// corpus: fail
+// expect-error: SEM202
+// Method-call route: a shared "left or right" result keeps both sources loaned,
+// so a change self method on the source its path did not return is rejected
+// while the result lives.
+// Set assigns the whole field: a callee element write through a change argument
+// is the access-summary gap that MEMORY-SAFETY-002 owns.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; func Set(change self, value: u8) { self.Bytes = [value; 4]; } }
+
+func Pick(left: Buffer, right: Buffer, first: bool): Span[u8]
+    [relation result = .SharedFrom(left, right)]
+{
+    if first { return left.Bytes.AsSpan(); }
+    return right.Bytes.AsSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [1; 4] };
+    var right = Buffer { Bytes: [2; 4] };
+    let picked = Pick(left, right, true);
+    right.Set(9);
+    if picked.Count() == 4 { return 42; }
+    return 0;
+}

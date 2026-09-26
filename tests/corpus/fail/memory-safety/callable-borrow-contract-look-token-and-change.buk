@@ -1,22 +1,16 @@
 // corpus: fail
-// expect-error: SEM357
+// expect-error: SEM357 @ 11:16
 // A Change parameter and a Look write token are both exclusive-capable sources of
-// an incomplete callable result, so the caller has no sound reading.
+// an incomplete callable result, so a call through a callable of unknown origin has
+// no reading (EL1 rule 3). A local initialized from a named function adopts its
+// contract instead (run/relations/el1-callable-adopts-function.buk).
 module Main;
 
-func Pick(change left: [u8; 4], right: MutableSpan[u8]): MutableSpan[u8]
+func Apply(pick: func(change [u8; 4], MutableSpan[u8]): MutableSpan[u8], change left: [u8; 4], token: MutableSpan[u8]): i32
 {
-    let (head, rest) = right.SplitAtMut(0);
-    return rest;
-}
-
-export func Main(): i32
-{
-    var left: [u8; 4] = [0; 4];
-    var right: [u8; 4] = [0; 4];
-    let token = right.AsMutableSpan();
-    let pick: func(change [u8; 4], MutableSpan[u8]): MutableSpan[u8] = Pick;
     let tail = pick(change left, token);
     tail[0] = 42;
-    return i32.From(right[0]);
+    return 0;
 }
+
+export func Main(): i32 { return 42; }

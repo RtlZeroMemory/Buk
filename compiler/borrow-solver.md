@@ -33,7 +33,7 @@ relation algebra over public places:
 ```text
 Owned(place)
 SharedBorrow(place, finite sources)
-ExclusiveBorrow(place, source)
+ExclusiveBorrow(place, finite sources)
 BackedBy(place, finite sources)
 InvalidatedBy(place, boundary event)
 RetainedUntil(place, owner or operation)
@@ -42,6 +42,26 @@ NoSuspendWhileLive(place)
 CrossingRequirement(place, fact)
 Disjoint(place, place)
 ```
+
+Every finite source set is an upper bound (decision RE1). At a call the solver
+issues one loan per listed source with the atom's authority (an exclusive list
+issues an exclusive loan on every source), and all of them live until the
+result's last use. At a return, each loan the returned value carries must lie
+within the listed set for its target, so different paths may return different
+sources; a return outside the set of a pinned body is SEM358 at that return.
+Body inference produces an exclusive list when return paths borrow different
+Change sources. `Disjoint` between exclusive lists pairs every loan of one
+target with every loan of the other.
+
+Bodyless boundaries without stated facts use one reading owner,
+`BodylessReading` (decision EL1), through `BorrowClassifier`: the binder, HIR
+and MIR each describe their own type catalog to the same classifier, so a call
+the binder admits is the call MIR loans. An interface slot stores its reading
+in its descriptor. A callable contract is read at its use
+(`CallableContract.callerRelations`), and coercions compare completed readings
+(RE3). A path without a reading reaches MIR only through a substituted generic
+contract; MIR then loans it conservatively (every exclusive-capable source
+exclusively), never as independence.
 
 `Disjoint` is the sole Phase-8 relation-algebra extension. It lets separately
 returned exclusive views preserve non-overlap across source-free boundaries.

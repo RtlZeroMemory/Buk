@@ -1531,7 +1531,10 @@ module internal MirCallContracts =
         && (not contract.NoTrap || functionExitSafe false true Set.empty target)
         && (targetBoundaryFacts
             |> Option.exists (fun (actualRelations, _) ->
-                RelationDescriptor.satisfies contract.Relations actualRelations))
+                CallableContract.admits
+                    (MirParameterPassing.borrowClassifier input.Builtins.StringView input.Definitions input.FixedArrays)
+                    contract
+                    actualRelations))
         && (targetBoundaryFacts
             |> Option.exists (fun (_, actualAccess) ->
                 AccessSummary.accesses contract.AccessSummary |> List.isEmpty

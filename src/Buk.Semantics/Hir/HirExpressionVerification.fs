@@ -40,6 +40,8 @@ type internal HirBodyVerificationContext =
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       CrossingState: CrossingState<TypeId>
+      // Function coercions whose relations do not refine the callable type (SEM359).
+      CallableRelationMismatches: ResizeArray<TextRange>
       DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
       EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
       ErasedByType: Map<TypeId, HirErasedInterface>
@@ -1065,11 +1067,19 @@ module internal HirExpressionVerification =
             | Take, _ -> true
             | _ -> false
 
+        // Callable contracts are compared by their completed EL1 readings (RE3), as the
+        // binder compares them and as their callers apply them.
+        let borrowClassifier =
+            HirTypeDefinition.borrowClassifier builtins.StringView typeDefinitions fixedArrays
+
         let callableTypeSatisfies requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
             | Some { Kind = HirCallable required }, Some { Kind = HirCallable actual } ->
                 let relationFactsSatisfy =
-                    RelationDescriptor.satisfies required.Relations actual.Relations
+                    CallableContract.admits
+                        borrowClassifier
+                        required
+                        (CallableContract.completed borrowClassifier actual).Relations
 
                 let accessFactsSatisfy =
                     AccessSummary.accesses required.AccessSummary |> List.isEmpty
@@ -1115,7 +1125,7 @@ module internal HirExpressionVerification =
                     |> Option.defaultValue actualAccess
 
                 let relationSatisfied =
-                    RelationDescriptor.satisfies contract.Relations actualRelations
+                    CallableContract.admits borrowClassifier contract actualRelations
 
                 let accessSatisfied =
                     AccessSummary.accesses contract.AccessSummary |> List.isEmpty
@@ -1265,9 +1275,15 @@ module internal HirExpressionVerification =
                         (functionEffectFacts target)
                     && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                     && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
-                    && callableBoundarySatisfies contract target None
                     ->
-                    Ok()
+                    // Body relations are inferred here, after binding: a function whose
+                    // relations do not refine the callable type's reading is a user error
+                    // at this coercion (SEM359), not an invariant failure.
+                    if callableBoundarySatisfies contract target None then
+                        Ok()
+                    else
+                        context.CallableRelationMismatches.Add expression.Origin
+                        Error "HIR060 function relations do not refine the callable type"
                 | _ when expression.Type = builtins.USize -> Ok()
                 | _ -> Error "HIR060 invalid function-pointer address"
             | HirClosedThunk(target, captures, resultType, failureType) ->

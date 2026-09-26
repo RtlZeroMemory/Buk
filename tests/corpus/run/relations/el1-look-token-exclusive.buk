@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// EL1 with OD2b: a callable whose writable result comes from a directly held
+// write token passed by Look needs no annotation; the token is usable again
+// after the result's last use.
+module Main;
+
+func First(bytes: MutableSpan[u8]): MutableSpan[u8]
+{
+    let (first, rest) = bytes.SplitAtMut(1);
+    return first;
+}
+
+func Apply(pick: func(MutableSpan[u8]): MutableSpan[u8], bytes: MutableSpan[u8]): i32
+{
+    let picked = pick(bytes);
+    unsafe "index 0 is within the one-element result" { picked.AsPointer().Offset(0).Write(40); }
+    let count = picked.Count();
+    unsafe "index 1 is within the two-element token" { bytes.AsPointer().Offset(1).Write(1); }
+    return i32.Truncate(count);
+}
+
+export func Main(): i32
+{
+    var storage: [u8; 2] = [0; 2];
+    let count = Apply(First, storage.AsMutableSpan());
+    return count + i32.From(storage[0]) + i32.From(storage[1]);
+}

@@ -210,6 +210,7 @@ module internal DeclarationCompletion =
         (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (validateBoundaryPath: TypeId -> string list -> bool)
         (isWriteToken: TypeId -> bool)
+        (isCopyScalar: TypeId -> bool)
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
@@ -260,6 +261,13 @@ module internal DeclarationCompletion =
                     | EnvironmentRoot
                     | ResultRoot -> false
 
+                let sourceLends (place: BoundaryPlace) =
+                    not place.Path.IsEmpty
+                    || (match place.Root with
+                        | ParameterRoot index ->
+                            explicitTypes |> List.tryItem index |> Option.forall (isCopyScalar >> not)
+                        | _ -> true)
+
                 let relations =
                     bindFunctionRelations
                         syntax.Receiver
@@ -267,6 +275,7 @@ module internal DeclarationCompletion =
                         syntax.Parameters
                         validatePath
                         writeToken
+                        sourceLends
                         (fun _ -> None)
                         syntax.Effects
 
@@ -995,6 +1004,7 @@ module internal DeclarationCompletion =
                     declaredEffects
                     (validateBoundaryPath state bindInitializer)
                     (isWriteToken state)
+                    (BuiltinTypes.isCopyScalar state.Builtins)
                 |> Result.map (requestCallableType state)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
                 TypeSyntaxBinding.resolveAssociatedName state.Tree state.Builtins substitution syntax qualified
@@ -2182,6 +2192,15 @@ module internal DeclarationCompletion =
                             |> Option.exists (isWriteToken state)
                         | _ -> false
 
+                    let sourceLends (place: BoundaryPlace) =
+                        not place.Path.IsEmpty
+                        || (match place.Root with
+                            | ParameterRoot index ->
+                                explicitParameterTypes
+                                |> List.tryItem index
+                                |> Option.forall (BuiltinTypes.isCopyScalar state.Builtins >> not)
+                            | _ -> true)
+
                     let relationResult =
                         bindFunctionRelations
                             syntax.Receiver
@@ -2189,6 +2208,7 @@ module internal DeclarationCompletion =
                             syntax.Parameters
                             validatePath
                             writeToken
+                            sourceLends
                             (fun name -> InterfaceBinding.tryRelation draft name)
                             syntax.Effects
 
@@ -2265,220 +2285,278 @@ module internal DeclarationCompletion =
                                 | CallableType _ -> true
                                 | _ -> false))
 
-                    if syntax.DeclarationOnly && carriesBorrow Set.empty resultType then
-                        match relationResult with
-                        | Ok(relations, applications, _) ->
-                            let resultFacts =
-                                RelationDescriptor.relations relations
-                                |> List.filter (function
-                                    | SharedBorrow({ Root = ResultRoot }, _)
-                                    | ExclusiveBorrow({ Root = ResultRoot }, _)
-                                    | BackedBy({ Root = ResultRoot }, _) -> true
-                                    | _ -> false)
+                    // EL1 (decision RE3): stated result facts must be valid, and the default reading
+                    // completes the undescribed borrowed paths into the stored slot descriptor. Only a
+                    // path without a reading needs an annotation (SEM355, listing the fixes).
+                    let relationResult =
+                        if syntax.DeclarationOnly && carriesBorrow Set.empty resultType then
+                            match relationResult with
+                            | Ok(relations, applications, accesses) ->
+                                let resultFacts =
+                                    RelationDescriptor.relations relations
+                                    |> List.filter (function
+                                        | SharedBorrow({ Root = ResultRoot }, _)
+                                        | ExclusiveBorrow({ Root = ResultRoot }, _)
+                                        | BackedBy({ Root = ResultRoot }, _) -> true
+                                        | _ -> false)
 
-                            let sourceValid source =
-                                let sourceType, mode =
-                                    match source.Root with
-                                    | ReceiverRoot when syntax.Receiver.IsSome ->
-                                        Some header.SelfTypeId, syntax.Receiver
-                                    | ParameterRoot index ->
-                                        explicitParameterTypes |> List.tryItem index,
-                                        syntax.Parameters |> List.tryItem index |> Option.map _.Mode
-                                    | _ -> None, None
+                                let sourceValid source =
+                                    let sourceType, mode =
+                                        match source.Root with
+                                        | ReceiverRoot when syntax.Receiver.IsSome ->
+                                            Some header.SelfTypeId, syntax.Receiver
+                                        | ParameterRoot index ->
+                                            explicitParameterTypes |> List.tryItem index,
+                                            syntax.Parameters |> List.tryItem index |> Option.map _.Mode
+                                        | _ -> None, None
 
-                                mode <> Some Take
-                                && sourceType
-                                   |> Option.exists (fun typeId ->
-                                       (source.Root = ReceiverRoot || typeId = header.SelfTypeId || canLend typeId)
-                                       && (validateBoundaryPath state bindInitializer) typeId source.Path)
+                                    mode <> Some Take
+                                    && sourceType
+                                       |> Option.exists (fun typeId ->
+                                           (source.Root = ReceiverRoot || typeId = header.SelfTypeId || canLend typeId)
+                                           && (validateBoundaryPath state bindInitializer) typeId source.Path)
 
-                            let rec exclusiveBorrow visiting typeId =
-                                if Set.contains typeId visiting then
-                                    false
-                                else
-                                    let visiting = Set.add typeId visiting
+                                let rec exclusiveBorrow visiting typeId =
+                                    if Set.contains typeId visiting then
+                                        false
+                                    else
+                                        let visiting = Set.add typeId visiting
 
-                                    match builtinApplication typeId with
-                                    | Some(BuiltinMutView | BuiltinMutableSpan) -> true
-                                    | _ ->
-                                        match Map.tryFind typeId fixedArrays with
-                                        | Some array when not (ConstantExtent.isZero array.Length) ->
-                                            exclusiveBorrow visiting array.ElementTypeId
+                                        match builtinApplication typeId with
+                                        | Some(BuiltinMutView | BuiltinMutableSpan) -> true
+                                        | _ ->
+                                            match Map.tryFind typeId fixedArrays with
+                                            | Some array when not (ConstantExtent.isZero array.Length) ->
+                                                exclusiveBorrow visiting array.ElementTypeId
+                                            | _ ->
+                                                (tryObligationDefinition state bindInitializer) typeId
+                                                |> Option.exists (fun (definition: SemanticTypeDefinition) ->
+                                                    match definition.Kind with
+                                                    | MutViewType _
+                                                    | MutableSpanType _ -> true
+                                                    | _ ->
+                                                        (definition.Fields
+                                                         |> List.exists (fun field ->
+                                                             exclusiveBorrow visiting field.Type))
+                                                        || (definition.Cases
+                                                            |> List.exists (fun case ->
+                                                                case.Fields
+                                                                |> List.exists (fun field ->
+                                                                    exclusiveBorrow visiting field.Type))))
+
+                                let rec resultPathTypes typeId path =
+                                    match path with
+                                    | [] -> [ typeId ]
+                                    | name :: rest ->
+                                        match (tryObligationDefinition state bindInitializer) typeId with
+                                        | Some definition when
+                                            definition.Kind = StructType || definition.Kind = ViewStructType
+                                            ->
+                                            definition.Fields
+                                            |> List.filter (fun field -> field.Name = name)
+                                            |> List.collect (fun field -> resultPathTypes field.Type rest)
+                                        | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
+                                            definition.Cases
+                                            |> List.filter (fun case -> case.Name = name)
+                                            |> List.collect (fun case ->
+                                                match rest with
+                                                | [] -> case.Fields |> List.map _.Type
+                                                | fieldName :: fieldRest ->
+                                                    let named =
+                                                        case.Fields
+                                                        |> List.filter (fun field -> field.Name = fieldName)
+
+                                                    let fields =
+                                                        if named.IsEmpty && case.Fields.Length = 1 then
+                                                            case.Fields
+                                                        else
+                                                            named
+
+                                                    fields
+                                                    |> List.collect (fun field ->
+                                                        resultPathTypes
+                                                            field.Type
+                                                            (if named.IsEmpty then rest else fieldRest)))
+                                        | _ -> []
+
+                                let covers backing target =
+                                    backing.Root = target.Root
+                                    && (List.length backing.Path <= List.length target.Path)
+                                    && (List.take (List.length backing.Path) target.Path = backing.Path)
+
+                                let borrowFacts =
+                                    resultFacts
+                                    |> List.choose (function
+                                        | SharedBorrow(target, sources) -> Some(target, sources, false)
+                                        | ExclusiveBorrow(target, sources) -> Some(target, sources, true)
+                                        | _ -> None)
+
+                                let statedFactValid
+                                    (target: BoundaryPlace, sources: BoundaryPlace list, exclusive: bool)
+                                    =
+                                    not (List.isEmpty sources)
+                                    && List.forall sourceValid sources
+                                    && (exclusive
+                                        || not (
+                                            resultPathTypes resultType target.Path
+                                            |> List.exists (exclusiveBorrow Set.empty)
+                                        ))
+                                    && (resultFacts
+                                        |> List.exists (function
+                                            | BackedBy(backingTarget, backing) ->
+                                                covers backingTarget target
+                                                && List.forall sourceValid backing
+                                                && List.forall (fun source -> List.contains source backing) sources
+                                            | _ -> false))
+
+                                let applied =
+                                    applications
+                                    |> List.exists (fun application -> application.Target.Root = ResultRoot)
+
+                                let place (value: BoundaryPlace) =
+                                    let root =
+                                        match value.Root with
+                                        | ReceiverRoot
+                                        | EnvironmentRoot -> "self"
+                                        | ResultRoot -> "result"
+                                        | ParameterRoot index ->
+                                            syntax.Parameters
+                                            |> List.tryItem index
+                                            |> Option.bind _.Name
+                                            |> Option.map _.Text
+                                            |> Option.defaultValue $"parameter{index}"
+
+                                    root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+                                let report message (notes: string list) =
+                                    InterfaceBinding.addProblem
+                                        draft
+                                        { diagnostic
+                                              "SEM355"
+                                              state.Tree
+                                              name.Range
+                                              $"interface method '{name.Text}' {message}" with
+                                            Notes = notes |> List.map (fun hint -> $"hint: {hint}") }
+
+                                // The receiver is Self: it can always back a result. Parameters are sources
+                                // when their type can lend; a generic parameter is not a source here, so an
+                                // implementation that returns from one does not refine the slot (SEM356).
+                                let classifier =
+                                    let describe typeId =
+                                        match builtinApplication typeId with
+                                        | Some(BuiltinView | BuiltinSpan) -> Some(BorrowLeaf false)
+                                        | Some(BuiltinMutView | BuiltinMutableSpan) -> Some(BorrowLeaf true)
+                                        | Some(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator) ->
+                                            Some BorrowLender
                                         | _ ->
                                             (tryObligationDefinition state bindInitializer) typeId
-                                            |> Option.exists (fun (definition: SemanticTypeDefinition) ->
-                                                match definition.Kind with
-                                                | MutViewType _
-                                                | MutableSpanType _ -> true
-                                                | _ ->
-                                                    (definition.Fields
-                                                     |> List.exists (fun field -> exclusiveBorrow visiting field.Type))
-                                                    || (definition.Cases
-                                                        |> List.exists (fun case ->
-                                                            case.Fields
-                                                            |> List.exists (fun field ->
-                                                                exclusiveBorrow visiting field.Type))))
+                                            |> Option.map SemanticBorrowTypes.describe
 
-                            let rec resultPathTypes typeId path =
-                                match path with
-                                | [] -> [ typeId ]
-                                | name :: rest ->
-                                    match (tryObligationDefinition state bindInitializer) typeId with
-                                    | Some definition when
-                                        definition.Kind = StructType || definition.Kind = ViewStructType
-                                        ->
-                                        definition.Fields
-                                        |> List.filter (fun field -> field.Name = name)
-                                        |> List.collect (fun field -> resultPathTypes field.Type rest)
-                                    | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
-                                        definition.Cases
-                                        |> List.filter (fun case -> case.Name = name)
-                                        |> List.collect (fun case ->
-                                            match rest with
-                                            | [] -> case.Fields |> List.map _.Type
-                                            | fieldName :: fieldRest ->
-                                                let named =
-                                                    case.Fields |> List.filter (fun field -> field.Name = fieldName)
+                                    let semantic =
+                                        BorrowClassifier.create
+                                            state.Builtins.StringView
+                                            (fun _ -> false)
+                                            (fun typeId ->
+                                                Map.tryFind typeId fixedArrays
+                                                |> Option.map (fun array ->
+                                                    array.ElementTypeId, ConstantExtent.isZero array.Length))
+                                            describe
 
-                                                let fields =
-                                                    if named.IsEmpty && case.Fields.Length = 1 then
-                                                        case.Fields
-                                                    else
-                                                        named
+                                    { semantic with
+                                        Lends =
+                                            fun typeId ->
+                                                if typeId = header.SelfTypeId then
+                                                    Some true
+                                                else
+                                                    semantic.Lends typeId |> Option.orElse (Some false) }
 
-                                                fields
-                                                |> List.collect (fun field ->
-                                                    resultPathTypes
-                                                        field.Type
-                                                        (if named.IsEmpty then rest else fieldRest)))
-                                    | _ -> []
-
-                            let exclusiveResult = exclusiveBorrow Set.empty resultType
-
-                            let covers backing target =
-                                backing.Root = target.Root
-                                && (List.length backing.Path <= List.length target.Path)
-                                && (List.take (List.length backing.Path) target.Path = backing.Path)
-
-                            let borrowFacts =
-                                resultFacts
-                                |> List.choose (function
-                                    | SharedBorrow(target, sources) -> Some(target, sources, false)
-                                    | ExclusiveBorrow(target, source) -> Some(target, [ source ], true)
-                                    | _ -> None)
-
-                            let rec borrowPathsCovered visiting typeId path =
-                                if
-                                    borrowFacts
-                                    |> List.exists (fun (target, _, _) ->
-                                        List.length target.Path <= List.length path
-                                        && List.take (List.length target.Path) path = target.Path)
-                                then
-                                    true
-                                elif Set.contains typeId visiting then
-                                    false
-                                else
-                                    let visiting = Set.add typeId visiting
-
-                                    let coveredField prefix (field: SemanticField) =
-                                        not (carriesBorrow Set.empty field.Type)
-                                        || borrowPathsCovered visiting field.Type (prefix @ [ field.Name ])
-
-                                    match (tryObligationDefinition state bindInitializer) typeId with
-                                    | Some definition when
-                                        definition.Kind = StructType || definition.Kind = ViewStructType
-                                        ->
-                                        if definition.Fields.IsEmpty then
-                                            not (carriesBorrow Set.empty typeId)
-                                        else
-                                            definition.Fields |> List.forall (coveredField path)
-                                    | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
-                                        definition.Cases
-                                        |> List.forall (fun case ->
-                                            let casePath = path @ [ case.Name ]
-
-                                            if case.Fields.Length = 1 then
-                                                let field = case.Fields.Head
-
-                                                not (carriesBorrow Set.empty field.Type)
-                                                || borrowPathsCovered visiting field.Type casePath
-                                            else
-                                                case.Fields |> List.forall (coveredField casePath))
-                                    | _ -> not (carriesBorrow Set.empty typeId)
-
-                            let hasSufficientFacts =
-                                not borrowFacts.IsEmpty
-                                && borrowPathsCovered Set.empty resultType []
-                                && (borrowFacts
-                                    |> List.forall (fun (target, sources, exclusive) ->
-                                        not sources.IsEmpty
-                                        && List.forall sourceValid sources
-                                        && (exclusive
-                                            || not (
-                                                resultPathTypes resultType target.Path
-                                                |> List.exists (exclusiveBorrow Set.empty)
-                                            ))
-                                        && (resultFacts
-                                            |> List.exists (function
-                                                | BackedBy(backingTarget, backing) ->
-                                                    covers backingTarget target
-                                                    && List.forall sourceValid backing
-                                                    && List.forall (fun source -> List.contains source backing) sources
-                                                | _ -> false))))
-
-                            let applied =
-                                applications
-                                |> List.exists (fun application -> application.Target.Root = ResultRoot)
-
-                            if not applied && not hasSufficientFacts then
                                 let sources =
-                                    // Only sources that can back the result's authority are
-                                    // suggested; an unnamed parameter cannot be written as one.
-                                    let canSource mode =
-                                        mode <> Take && (not exclusiveResult || mode = Change)
-
                                     [ match syntax.Receiver with
-                                      | Some mode when canSource mode -> yield "self", mode
+                                      | Some Look ->
+                                          yield
+                                              { Place = { Root = ReceiverRoot; Path = [] }
+                                                Authority = SharedSource }
+                                      | Some Change ->
+                                          yield
+                                              { Place = { Root = ReceiverRoot; Path = [] }
+                                                Authority = ExclusiveSource }
                                       | _ -> ()
 
                                       for index, parameter in syntax.Parameters |> List.indexed do
-                                          match parameter.Name with
-                                          | Some parameterName when
-                                              canSource parameter.Mode
-                                              && (explicitParameterTypes
-                                                  |> List.tryItem index
-                                                  |> Option.exists (fun typeId ->
-                                                      typeId = header.SelfTypeId || canLend typeId))
-                                              ->
-                                              yield parameterName.Text, parameter.Mode
-                                          | _ -> () ]
+                                          match explicitParameterTypes |> List.tryItem index with
+                                          | Some typeId ->
+                                              match BorrowClassifier.authority classifier parameter.Mode typeId with
+                                              | Some(Some authority) ->
+                                                  yield
+                                                      { Place =
+                                                          { Root = ParameterRoot index
+                                                            Path = [] }
+                                                        Authority = authority }
+                                              | _ -> ()
+                                          | None -> () ]
 
-                                let suggestions =
-                                    sources
-                                    |> List.map (fun (source, mode) ->
-                                        let relation =
-                                            if exclusiveResult && mode = Change then
-                                                "ExclusiveFrom"
-                                            else
-                                                "SharedFrom"
+                                if applied then
+                                    relationResult
+                                elif not (List.forall statedFactValid borrowFacts) then
+                                    // The hint is the default reading when one exists, else each candidate.
+                                    let hints =
+                                        match
+                                            BodylessReading.read classifier.BorrowShape (Some sources) [] resultType
+                                        with
+                                        | ReadingAdds(_ :: _ as added) ->
+                                            match RelationDescriptor.create added with
+                                            | Ok reading ->
+                                                match RelationDescriptor.presentation place reading with
+                                                | Some presentation ->
+                                                    [ $"omit the facts: the default reading is [relation {presentation}]" ]
+                                                | None ->
+                                                    [ "omit the facts: every borrowed result path has a default reading" ]
+                                            | Error _ -> []
+                                        | ReadingMissing(problems, _) ->
+                                            problems |> List.collect (BodylessReading.hints place)
+                                        | ReadingAdds []
+                                        | ReadingUndetermined -> []
 
-                                        $"[relation result = .{relation}({source})]")
+                                    report
+                                        "states result relation facts that do not name valid sources, backing and authority for its borrowed result"
+                                        hints
 
-                                let advice =
-                                    if suggestions.IsEmpty then
-                                        "declare a valid result relation"
-                                    else
-                                        let examples = String.concat " or " suggestions
-                                        $"declare a result relation such as {examples}"
+                                    relationResult
+                                else
+                                    match
+                                        BodylessReading.read
+                                            classifier.BorrowShape
+                                            (Some sources)
+                                            (RelationDescriptor.relations relations)
+                                            resultType
+                                    with
+                                    | ReadingAdds []
+                                    | ReadingUndetermined -> relationResult
+                                    | ReadingAdds added ->
+                                        RelationDescriptor.relations relations @ added
+                                        |> RelationDescriptor.create
+                                        |> Result.map (fun completed -> completed, applications, accesses)
+                                        |> Result.mapError (sprintf "%A")
+                                    | ReadingMissing(problems, _) ->
+                                        for problem in problems do
+                                            match problem with
+                                            | AmbiguousExclusiveSources(target, _) ->
+                                                report
+                                                    $"returns a writable borrow at '{place target}' that could come from several exclusive sources; state which one or list them"
+                                                    (BodylessReading.hints place problem)
+                                            | NoBackingSource(target, true) ->
+                                                report
+                                                    $"returns a writable borrow at '{place target}' but has no Change or write-token source that could back it"
+                                                    []
+                                            | NoBackingSource(target, false) ->
+                                                report
+                                                    $"returns a borrow at '{place target}' but has no source that could back it"
+                                                    []
 
-                                InterfaceBinding.addProblem
-                                    draft
-                                    (diagnostic
-                                        "SEM355"
-                                        state.Tree
-                                        name.Range
-                                        $"interface method '{name.Text}' returns a borrowed result; {advice}")
-                        | Error _ -> ()
+                                        relationResult
+                            | Error _ -> relationResult
+                        else
+                            relationResult
 
                     InterfaceBinding.finishMethod draft method' relationResult
 
@@ -2746,6 +2824,7 @@ module internal DeclarationCompletion =
                     (resolveResultType constraints)
                     (validateBoundaryPath state bindInitializer)
                     (isWriteToken state)
+                    (BuiltinTypes.isCopyScalar state.Builtins)
                     allocate
                     syntax
             with
@@ -4646,6 +4725,7 @@ module internal DeclarationCompletion =
                             ((resolveType state bindInitializer) Map.empty methodSubstitution)
                             (validateBoundaryPath state bindInitializer)
                             (isWriteToken state)
+                            (BuiltinTypes.isCopyScalar state.Builtins)
                             allocate
                             methodSyntax
                     with

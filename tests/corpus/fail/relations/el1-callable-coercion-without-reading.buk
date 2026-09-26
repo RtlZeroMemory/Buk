@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM357 @ 14:16
+// EL1 rule 3 at a coercion: a callable parameter whose writable result has two
+// Change inputs has no reading, so it cannot be passed where a stated contract is
+// required.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+type Stated = func(change left: Buffer, change right: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(left, right)];
+
+func Use(pick: Stated): i32 { return 0; }
+func Forward(pick: func(change Buffer, change Buffer): MutableSpan[u8]): i32
+{
+    return Use(pick);
+}
+
+export func Main(): i32 { return 42; }

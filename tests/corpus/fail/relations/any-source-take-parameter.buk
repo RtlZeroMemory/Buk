@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM201 @ 10:5
+// A source list may not name a take parameter: it cannot lend.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Chooser
+{
+    func Choose(self, take other: Buffer): Span[u8] [relation result = .SharedFrom(self, other)];
+}
+
+export func Main(): i32 { return 42; }

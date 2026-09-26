@@ -1,0 +1,29 @@
+// corpus: run
+// expect-exit: 42
+// EL1 rule 1: a bodyless slot whose only source is self needs no annotation;
+// the result borrows self through direct and bounded calls, and self is usable
+// again after the result's last use.
+module Main;
+
+interface Tailed
+{
+    func Tail(self): Span[u8];
+}
+
+struct Buffer { Bytes: [u8; 8]; }
+conform Buffer to Tailed
+{
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+func Through[T](value: T): usize requires T: Tailed { return value.Tail().Count(); }
+func Touch(change buffer: Buffer) { buffer.Bytes[0] = 26; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let tail = buffer.Tail();
+    let count = i32.Truncate(tail.Count());
+    Touch(change buffer);
+    return count + i32.Truncate(Through(buffer)) + i32.From(buffer.Bytes[0]);
+}

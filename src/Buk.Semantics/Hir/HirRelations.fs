@@ -12,6 +12,9 @@ open Buk.Base
 type internal HirRelationNormalization =
     { InvalidInferredRelations: bool
       InvalidInferredRelationDetails: ResizeArray<string>
+      // Return statements of pinned bodies whose backing lies outside the stated
+      // relation (SEM358); the first one per body, in source order.
+      PinnedRelationMismatches: ResizeArray<TextRange>
       InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
       FunctionApplicationsById: Map<FunctionId, HirFunctionApplication>
       Program: HirProgram
@@ -89,6 +92,7 @@ module internal HirRelations =
         ) : HirRelationNormalization =
         let mutable invalidInferredRelations = false
         let invalidInferredRelationDetails = ResizeArray<string>()
+        let pinnedRelationMismatches = ResizeArray<TextRange>()
 
         let pinnedFunctions =
             (program.Bodies |> List.map (fun body -> body.FunctionId, body.Relations))
@@ -176,19 +180,13 @@ module internal HirRelations =
         let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
         let mayCarryRelation = HirTypes.mayCarryRelationWithFacts (relationTypes)
 
-        let borrowSource typeId =
-            mayCarryRelation Set.empty typeId
-            || HirTypeDefinition.borrowSource typeDefinitions fixedArrays typeId
+        let borrowClassifier =
+            HirTypeDefinition.borrowClassifier builtins.StringView typeDefinitions fixedArrays
 
         // The relations a caller applies to a callable call; None when the contract
         // states none and its result cannot carry a borrow.
         let callableCallRelations contract =
-            let relations =
-                CallableContract.callerRelations
-                    (mayCarryRelation Set.empty)
-                    borrowSource
-                    (HirTypeDefinition.writeToken typeDefinitions)
-                    contract
+            let relations = CallableContract.callerRelations borrowClassifier contract
 
             if RelationDescriptor.isUnspecified relations then
                 None
@@ -1302,25 +1300,26 @@ module internal HirRelations =
                                                 else
                                                     borrow
                                             )
-                                        // One Change source gives an exclusive result unless the body
+                                        // Change sources give an exclusive result (one upper-bound list when
+                                        // return paths borrow different ones, RE1) unless the body
                                         // may store a borrow into a place or pass a place by Change,
                                         // which could replace the source of what it returns. A scalar
                                         // write does not (OD1: a single-Change operation may change its
                                         // argument and then return a borrow of it).
                                         elif
-                                            sources.Length = 1
-                                            && snd sources.Head = AccessOrigin Change
+                                            not sources.IsEmpty
+                                            && sources |> List.forall (snd >> (=) (AccessOrigin Change))
                                             && (not (changes body.Statements)
                                                 || (body.ConcurrencyPrimitive
                                                     |> Option.exists Concurrency.permitsChangedExclusiveReturn)
                                                 || program.CanonicalDisjointFunctionId = Some body.FunctionId)
                                         then
-                                            let source = fst sources.Head
-                                            let borrow = ExclusiveBorrow(target, source) :: accumulated
+                                            let places = sources |> List.map fst
+                                            let borrow = ExclusiveBorrow(target, places) :: accumulated
 
                                             Some(
                                                 if addressBacked target then
-                                                    BackedBy(target, [ source ]) :: borrow
+                                                    BackedBy(target, places) :: borrow
                                                 else
                                                     borrow
                                             )
@@ -1363,10 +1362,17 @@ module internal HirRelations =
                                                         declaredSources
                                                         |> List.exists (fun declared -> covers declared source)))
                                             | _ -> false
-                                        | ExclusiveBorrow(target, source) ->
+                                        // A declared exclusive source list is an upper bound (RE1)
+                                        // and also covers an inferred shared borrow.
+                                        | ExclusiveBorrow(target, declaredSources) ->
                                             match relation with
-                                            | ExclusiveBorrow(inferredTarget, inferredSource) ->
-                                                covers target inferredTarget && covers source inferredSource
+                                            | ExclusiveBorrow(inferredTarget, inferredSources)
+                                            | SharedBorrow(inferredTarget, inferredSources) ->
+                                                covers target inferredTarget
+                                                && (inferredSources
+                                                    |> List.forall (fun source ->
+                                                        declaredSources
+                                                        |> List.exists (fun declared -> covers declared source)))
                                             | _ -> false
                                         | BackedBy(target, declaredSources) ->
                                             match relation with
@@ -1395,6 +1401,38 @@ module internal HirRelations =
                                 invalidInferredRelationDetails.Add(
                                     $"function#{FunctionId.value body.FunctionId}: declared relations do not cover inference"
                                 )
+
+                                // Locate the first return whose backing no stated source covers:
+                                // the user's error is that return, not the summary.
+                                let rec returnsWithRange statements =
+                                    statements
+                                    |> List.collect (function
+                                        | HirReturn(_, value, range) -> [ value, range ]
+                                        | HirIf(_, yes, no, _) -> returnsWithRange yes @ returnsWithRange no
+                                        | HirWhile(_, body, _)
+                                        | HirLoop(body, _)
+                                        | HirBlock(body, _) -> returnsWithRange body
+                                        | _ -> [])
+
+                                let statedSource target source =
+                                    declared
+                                    |> List.exists (function
+                                        | SharedBorrow(borrowed, sources)
+                                        | ExclusiveBorrow(borrowed, sources)
+                                        | BackedBy(borrowed, sources) ->
+                                            covers borrowed target
+                                            && sources |> List.exists (fun stated -> covers stated source)
+                                        | _ -> false)
+
+                                returnsWithRange body.Statements
+                                |> List.filter (fst >> noSuccess >> not)
+                                |> List.tryFind (fun (value, _) ->
+                                    facts result value
+                                    |> Option.exists (
+                                        List.exists (fun (target, (source, _)) ->
+                                            not (statedSource (normalizePlace target) (normalizePlace source)))
+                                    ))
+                                |> Option.iter (snd >> pinnedRelationMismatches.Add)
 
                             body
 
@@ -1448,37 +1486,8 @@ module internal HirRelations =
 
         program <- inferProgram true program
 
-        let incompleteExclusiveSummary (body: HirBody) =
-            let relations = RelationDescriptor.relations body.Relations
-
-            let exclusive =
-                relations
-                |> List.choose (function
-                    | ExclusiveBorrow(target, source) -> Some(target, source)
-                    | _ -> None)
-
-            let boundaryOverlaps left right =
-                left.Root = right.Root
-                && (let shared = min left.Path.Length right.Path.Length
-                    List.take shared left.Path = List.take shared right.Path)
-
-            let declaredDisjoint left right =
-                relations
-                |> List.exists (function
-                    | Disjoint(first, second) -> (first = left && second = right) || (first = right && second = left)
-                    | _ -> false)
-
-            exclusive
-            |> List.indexed
-            |> List.exists (fun (index, (leftTarget, leftSource)) ->
-                exclusive
-                |> List.skip (index + 1)
-                |> List.exists (fun (rightTarget, rightSource) ->
-                    boundaryOverlaps leftSource rightSource
-                    && not (declaredDisjoint leftTarget rightTarget)))
-
         for body in program.Bodies @ (program.FunctionTemplates |> List.map _.Body) do
-            if incompleteExclusiveSummary body then
+            if RelationDescriptor.hasOverlappingExclusiveWithoutDisjoint body.Relations then
                 invalidInferredRelations <- true
 
                 invalidInferredRelationDetails.Add(
@@ -1611,11 +1620,11 @@ module internal HirRelations =
                                         (place value)
                                         (places sources)
                                     |> add
-                                | ExclusiveBorrow(value, source) ->
+                                | ExclusiveBorrow(value, sources) ->
                                     Option.map2
-                                        (fun value source -> ExclusiveBorrow(value, source))
+                                        (fun value sources -> ExclusiveBorrow(value, sources))
                                         (place value)
-                                        (place source)
+                                        (places sources)
                                     |> add
                                 | BackedBy(value, sources) ->
                                     Option.map2
@@ -1821,6 +1830,7 @@ module internal HirRelations =
 
         { InvalidInferredRelations = invalidInferredRelations
           InvalidInferredRelationDetails = invalidInferredRelationDetails
+          PinnedRelationMismatches = pinnedRelationMismatches
           InterfaceMethods = interfaceMethods
           FunctionApplicationsById = functionApplicationsById
           Program = program

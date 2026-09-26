@@ -6,7 +6,7 @@
 | Minimum review tier | C (binder recovery, projection attribution) |
 | Depends on | DIAG-002 (MIR rejection classification, labelled related spans, no internal identities) |
 | Unblocks | LSP, faster agent iteration |
-| Decisions | P2, D11, DG1, DG2 |
+| Decisions | P2, D11, DG1, DG2; RE1 and EL1 (item 26) |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -211,6 +211,15 @@ from the coarse anchor to those spans.
     the use-site range of the constant application into the substitution, or
     suppress SEM325 once SEM385 rejected the chain, and update that corpus
     header.
+
+26. **Borrow-source annotation hints** (owner direction, 2026-09-26, with
+    RE1/EL1). SEM357 and the OD3 declaration diagnostic list the concrete
+    relation annotations that would fix them (`.ExclusiveFrom(left)`,
+    `.ExclusiveFrom(right)`, and the RELATION-ANY-SOURCE-001 "any of these"
+    form), including the body-inferred candidate when one exists, as hints
+    that are never applied automatically (OD3). They are the input for the
+    future LSP's quick-pick. Implemented with
+    [RELATION-ANY-SOURCE-001](RELATION-ANY-SOURCE-001.md).
 
 ## Acceptance
 

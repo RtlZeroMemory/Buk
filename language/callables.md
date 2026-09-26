@@ -314,34 +314,52 @@ with canonical slots used for equality/substitution. Preserve these facts throug
 aliases, expected types, closure conversion, generic specialization, projection,
 erasure, HIR/MIR verification and source-free import.
 
-Body plus expected context may infer one principal complete contract. There is
-no unconditional SharedFrom(all Look parameters) default. An ambiguous bodyless
-boundary states its finite contract; existing refinement checks include backing,
-invalidation, retention and exclusive authority, not only input-name subsets.
+Body plus expected context may infer one principal complete contract. A
+callable type without stated result facts is read by the one default reading
+for bodyless boundaries (decision EL1, owned by
+[borrowing](borrowing.md#boundary-relation-algebra)), applied to each borrowed
+result path, nested result paths included. The sources are the environment by
+invocation mode (shared for a Look invocation, exclusive for a Change
+invocation, none for a `take` invocation, which destroys it) and every
+parameter that can lend. A writable path with exactly one exclusive-capable
+source (a `change` parameter, a directly held write token passed by Look, or a
+Change invocation's environment) is exclusive from it. A read-only path is
+shared from every source, `change` sources included (EL1a). Refinement checks
+include backing, invalidation, retention and exclusive authority, not only
+input-name subsets.
 
 A caller applies a stated result contract exactly: an exclusive borrow stays
 exclusive, and every backing source, including the environment and each nested
 result path, stays a dependency of the result.
 
-A caller cannot read missing facts as independence either. When it invokes a
-callable value whose contract states no ownership or borrow fact about the
-result, and the result can carry a borrow, the caller reads the result as
-depending on the callable's environment with the authority of the invocation
-(shared for a Look invocation, exclusive for a Change invocation; a `take`
-invocation destroys the environment, so the result cannot borrow it) and on
-every Look or Change argument that can be a borrow source, including through
-nested result paths, each with at least the authority of its mode: a Change
-argument, or a directly held write token passed by Look, yields an exclusive
-dependency. A write token reached through a Look containing value is a shared
-downgrade and yields only a shared dependency. A shared-borrow reading alone is
-not sufficient for a result that may carry exclusive authority, and two or more
-exclusive-capable sources (Change arguments, Look write tokens, a Change
-invocation's environment) have no single exclusive reading. Where the finite
-relation algebra has no sound reading of the incomplete contract for the
-result's shape, the call, or the coercion that produced the contract, is
-rejected until the contract states its facts. This is how the caller reads an
-incomplete contract, not a default added to it: the callable's identity gains
-no facts, and a bodyless declaration still states its contract.
+A caller never reads missing facts as independence. A write token reached
+through a Look containing value is a shared downgrade and only ever a shared
+source. A path without a reading
+(two or more exclusive-capable sources for a writable path, or no source that
+could back it) is rejected at the call through a callable value whose origin is
+unknown, such as a callable parameter, and at a coercion of such a value to a
+callable type with stated facts (SEM357). The diagnostic lists the fixing
+annotations as hints and applies none. An immutable callable local initialized
+from a known body (a named function or a closure literal) adopts that body's
+inferred contract, so calling it needs no stated facts. A mutable callable
+local is not adopted: a later assignment could store another contract, so a
+call through it needs a reading (decision RE6).
+
+A shared relation never describes a result path that can write: callers of a
+shared contract keep reading its sources. A callable type that states one
+admits no value by coercion, and an interface slot that states one is rejected
+(SEM355). An opaque result type has the reading of its representation
+(decision RE5).
+
+The reading happens where the callable type is used, not when it is interned
+(decision RE3, amended): coercion and refinement compare the completed readings
+of both sides, so an unannotated callable type and its equivalent explicit
+spelling coerce to each other in both directions, also through a generic after
+substitution. Callable-type identity stays spelling-based until
+[CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md).
+Two spellings with equal readings are therefore distinct types: they coerce as
+values, but not inside an invariant position such as `List[func(A): Span[u8]]`
+against the annotated spelling.
 
 A borrowed result from a callable environment must be backed by the surviving
 environment and its invocation loan. A func take invocation cannot return a view

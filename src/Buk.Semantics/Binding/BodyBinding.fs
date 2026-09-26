@@ -854,54 +854,19 @@ module internal BodyBinding =
                               FiniteScalar = None
                               Origin = SyntheticOrigin.range }))
 
-            let rec carriesBorrow exclusive visiting typeId =
-                if Set.contains typeId visiting then
-                    false
-                elif not exclusive && typeId = builtins.StringView then
-                    true
-                else
-                    let visiting = Set.add typeId visiting
-
-                    match bodyTryFixedArray typeId with
-                    | Some array when not (ConstantExtent.isZero array.Length) ->
-                        carriesBorrow exclusive visiting array.ElementTypeId
-                    | _ ->
-                        match tryDefinition typeId with
-                        | Some definition ->
-                            (match definition.Kind with
-                             | MutViewType _
-                             | MutableSpanType _ -> true
-                             | ViewType _
-                             | SpanType _ when not exclusive -> true
-                             | _ -> false)
-                            || (TypeDefinitions.children definition
-                                |> List.exists (carriesBorrow exclusive visiting))
-                        | None -> false
-
-            // The binder's reading of MirParameterPassing.borrowSource: the same kinds,
-            // so the relations the binder checks are the ones MIR applies.
-            let callableBorrowSource typeId =
-                carriesBorrow false Set.empty typeId
-                || bodyTryFixedArray typeId |> Option.isSome
-                || (tryDefinition typeId
-                    |> Option.exists (fun definition ->
-                        match definition.Kind with
-                        // A scalar is a field-less struct in the catalog; only stored
-                        // fields or cases can back a view.
-                        | StructType
-                        | ViewStructType
-                        | UnionType
-                        | TupleType _ -> not (TypeDefinitions.storedFields definition).IsEmpty
-                        | OpaqueType _
-                        | BoxType _
-                        | ListType _
-                        | SmallListType _
-                        | SmallListIteratorType _
-                        | OwnedArrayType _
-                        | SharedType _
-                        | AtomicType _
-                        | CallableType _ -> true
-                        | _ -> false))
+            // The binder's EL1 classifier: the same reading HIR and MIR apply, so a call
+            // the binder admits is the call MIR loans (decision EL1).
+            let borrowClassifier =
+                BorrowClassifier.create
+                    builtins.StringView
+                    (fun typeId ->
+                        SemanticTypeCatalog.tryParameter declarationState.TypeCatalog typeId
+                        |> Option.isSome)
+                    (fun typeId ->
+                        bodyTryFixedArray typeId
+                        |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+                    // A scalar is a field-less struct; `describe` walks fields and sum cases.
+                    (tryDefinition >> Option.map SemanticBorrowTypes.describe)
 
             // A directly held write token passed by Look lends exclusive referent authority.
             let isWriteToken typeId =
@@ -909,36 +874,53 @@ module internal BodyBinding =
                 | Some(MutViewType _ | MutableSpanType _) -> true
                 | _ -> false
 
-            let incompleteCallableResultNeedsFacts (contract: CallableContract) =
-                if
-                    CallableContract.hasResultFact contract
-                    || not (carriesBorrow false Set.empty contract.ResultType)
-                then
-                    false
-                else
-                    let relations =
-                        CallableContract.callerRelations
-                            (carriesBorrow false Set.empty)
-                            callableBorrowSource
-                            isWriteToken
-                            contract
-                        |> RelationDescriptor.relations
+            // Callable adoption (EL1, EL1a): an immutable callable local initialized from a
+            // known body (a named function or a closure literal) adopts that body's inferred
+            // contract, so calling it needs no stated facts. The caller loans stay sound
+            // without the body's facts at binding: the use applies every exclusive-capable
+            // source of a path without a reading (CallableContract.callerRelations).
+            let adoptsKnownBody (local: LocalBinding) =
+                let rec known (value: BoundExpression) =
+                    match value.Kind with
+                    | BoundFunctionAddress _
+                    | BoundClosedThunk _ -> true
+                    | BoundPass(_, _, _, _, nested)
+                    | BoundTransfer(_, _, nested) -> known nested
+                    | _ -> false
 
-                    if carriesBorrow true Set.empty contract.ResultType then
-                        not (
-                            relations
-                            |> List.exists (function
-                                | ExclusiveBorrow({ Root = ResultRoot }, _) -> true
-                                | _ -> false)
-                        )
-                    else
-                        not (
-                            relations
-                            |> List.exists (function
-                                | SharedBorrow({ Root = ResultRoot }, _)
-                                | ExclusiveBorrow({ Root = ResultRoot }, _) -> true
-                                | _ -> false)
-                        )
+                not local.Mutable && local.NoopEvidence |> Option.exists known
+
+            // SEM357: a call through a callable value whose result path has no EL1 reading.
+            // The hints name each fixing annotation over the callable's parameters by
+            // position; they are never applied (OD3).
+            let callableReadingDiagnostic range problems =
+                let place (value: BoundaryPlace) =
+                    let root =
+                        match value.Root with
+                        | EnvironmentRoot
+                        | ReceiverRoot -> "self"
+                        | ResultRoot -> "result"
+                        | ParameterRoot index -> $"parameter{index}"
+
+                    root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+                let describe problem =
+                    match problem with
+                    | AmbiguousExclusiveSources(target, _) ->
+                        $"'{place target}' could borrow exclusively from several inputs"
+                    | NoBackingSource(target, _) -> $"'{place target}' has no input that could back it"
+
+                let details = problems |> List.map describe |> String.concat "; "
+
+                { diagnostic
+                      "SEM357"
+                      bodyTree
+                      range
+                      $"callable result needs explicit relation facts to preserve its borrow sources and authority: {details}" with
+                    Notes =
+                        problems
+                        |> List.collect (BodylessReading.hints place)
+                        |> List.map (fun hint -> $"hint: name the callable's parameters and state {hint}") }
 
             // Field access through a View or MutView reads its payload's representation.
             let fieldOwnerType typeId =
@@ -1241,9 +1223,34 @@ module internal BodyBinding =
                 let actualType = substituteInferenceType [] actualType
 
                 match tryDefinition requiredType, tryDefinition actualType with
+                // Both sides are compared by their completed EL1 readings (RE3), so an
+                // implied spelling and the equivalent explicit one coerce both ways.
                 | Some { Kind = CallableType required }, Some { Kind = CallableType actual } ->
-                    ClosureBinding.callableContractSatisfies (Map.tryFind NeverType authenticatedTypes) required actual
+                    ClosureBinding.callableContractSatisfies
+                        (Map.tryFind NeverType authenticatedTypes)
+                        borrowClassifier
+                        required
+                        actual
                 | _ -> false
+
+            // A callable value of unknown origin whose contract has no EL1 reading cannot
+            // prove it refines a stated contract: SEM357 at the coercion, with the fixing
+            // annotations as hints, instead of a type mismatch.
+            let missingReadingCoercion expected (value: BoundExpression) =
+                match tryDefinition expected, tryDefinition value.Type with
+                | Some { Kind = CallableType required }, Some { Kind = CallableType actual } when
+                    not (List.isEmpty (CallableContract.missingReading borrowClassifier actual))
+                    && ClosureBinding.callableContractSatisfies
+                        (Map.tryFind NeverType authenticatedTypes)
+                        borrowClassifier
+                        required
+                        { actual with
+                            Relations = required.Relations }
+                    ->
+                    Some(
+                        callableReadingDiagnostic value.Origin (CallableContract.missingReading borrowClassifier actual)
+                    )
+                | _ -> None
 
             let coerceCallableArgument expected (value: BoundExpression) =
                 let compatible actual =
@@ -1261,7 +1268,12 @@ module internal BodyBinding =
                         Kind = BoundPass(index, mode, retires, cleanup, nested)
                         Type = expected }
                 | _ when compatible value.Type -> { value with Type = expected }
-                | _ -> value
+                | _ ->
+                    match missingReadingCoercion expected value with
+                    | Some problem ->
+                        bodyState.Errors.Add problem
+                        { value with Type = expected }
+                    | None -> value
 
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
@@ -3311,34 +3323,42 @@ module internal BodyBinding =
                                         else
                                             value
 
-                                    if
-                                        value.Type <> expectedArgumentType
-                                        && not (
-                                            parameterRoles[index] = StorageDestination
-                                            && isAllocatorType Set.empty value.Type
-                                            && isAllocatorType Set.empty expectedArgumentType
-                                        )
-                                        && not (
-                                            bodyContainsInferenceType bodyState.InferenceTypes expectedArgumentType
-                                        )
-                                    then
-                                        Error(
-                                            diagnostic
-                                                "SEM019"
-                                                bodyTree
-                                                range
-                                                $"argument {index + 1} to '{name.Text}' has the wrong type: {TypeDisplay.mismatch describeType expectedArgumentType value.Type}"
-                                        )
-                                    elif mode = Look && isWriteToken value.Type && sharedDowngrade value then
-                                        Error(
-                                            diagnostic
-                                                "SEM202"
-                                                bodyTree
-                                                (expressionRange operand)
-                                                "shared access cannot lend a mutable view or span"
-                                        )
-                                    else
-                                        Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
+                                    match
+                                        (if value.Type <> expectedArgumentType then
+                                             missingReadingCoercion expectedArgumentType value
+                                         else
+                                             None)
+                                    with
+                                    | Some problem -> Error problem
+                                    | None ->
+                                        if
+                                            value.Type <> expectedArgumentType
+                                            && not (
+                                                parameterRoles[index] = StorageDestination
+                                                && isAllocatorType Set.empty value.Type
+                                                && isAllocatorType Set.empty expectedArgumentType
+                                            )
+                                            && not (
+                                                bodyContainsInferenceType bodyState.InferenceTypes expectedArgumentType
+                                            )
+                                        then
+                                            Error(
+                                                diagnostic
+                                                    "SEM019"
+                                                    bodyTree
+                                                    range
+                                                    $"argument {index + 1} to '{name.Text}' has the wrong type: {TypeDisplay.mismatch describeType expectedArgumentType value.Type}"
+                                            )
+                                        elif mode = Look && isWriteToken value.Type && sharedDowngrade value then
+                                            Error(
+                                                diagnostic
+                                                    "SEM202"
+                                                    bodyTree
+                                                    (expressionRange operand)
+                                                    "shared access cannot lend a mutable view or span"
+                                            )
+                                        else
+                                            Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
 
                             let selected =
                                 match ArgumentBinding.authority bodyTree bodyState name index expectedMode syntax with
@@ -7094,13 +7114,20 @@ module internal BodyBinding =
                     match bodyState.Locals.TryGetValue name.Text with
                     | true, local when local.Available ->
                         match tryDefinition local.Type with
-                        | Some { Kind = CallableType contract } when incompleteCallableResultNeedsFacts contract ->
+                        | Some { Kind = CallableType contract } when
+                            not (List.isEmpty (CallableContract.missingReading borrowClassifier contract))
+                            && not (
+                                adoptsKnownBody local
+                                && CallableContract.missingReading borrowClassifier contract
+                                   |> List.forall (function
+                                       | AmbiguousExclusiveSources _ -> true
+                                       | NoBackingSource _ -> false)
+                            )
+                            ->
                             Error(
-                                diagnostic
-                                    "SEM357"
-                                    bodyTree
+                                callableReadingDiagnostic
                                     range
-                                    "callable result needs explicit relation facts to preserve its borrow sources and authority"
+                                    (CallableContract.missingReading borrowClassifier contract)
                             )
                         | Some { Kind = CallableType contract } ->
                             if contract.UnsafeCallerObligation && bodyState.ActiveUnsafeReason.IsNone then

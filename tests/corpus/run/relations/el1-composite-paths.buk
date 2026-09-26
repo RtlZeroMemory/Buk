@@ -1,0 +1,51 @@
+// corpus: run
+// expect-exit: 42
+// EL1 per path: Pair { W: MutableSpan[u8], R: Span[u8] } from (change a, b)
+// reads W exclusive from a and R shared from a or b, for a slot and a callable
+// parameter. b may change and be consumed after R's last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+view struct Pair { W: MutableSpan[u8]; R: Span[u8]; }
+
+interface Splitter
+{
+    func Split(change self, other: Buffer): Pair;
+}
+
+struct Holder { Bytes: [u8; 4]; }
+conform Holder to Splitter
+{
+    func Split(change self, other: Buffer): Pair
+    {
+        return Pair { W: self.Bytes.AsMutableSpan(), R: other.Bytes.AsSpan() };
+    }
+}
+
+func SplitOf(change holder: Holder, other: Buffer): Pair
+{
+    return Pair { W: holder.Bytes.AsMutableSpan(), R: holder.Bytes.AsSpan() };
+}
+
+func Consume(take buffer: Buffer): i32 { return i32.From(buffer.Bytes[0]); }
+
+func Through(split: func(change Holder, Buffer): Pair): i32
+{
+    var holder = Holder { Bytes: [1; 4] };
+    var other = Buffer { Bytes: [5; 4] };
+    let pair = split(change holder, other);
+    let read = i32.Truncate(pair.R.Count());
+    other.Bytes[0] = 6;
+    return read + Consume(other);
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [1; 4] };
+    var other = Buffer { Bytes: [2; 4] };
+    let pair = holder.Split(other);
+    let read = i32.Truncate(pair.R.Count());
+    other.Bytes[0] = 3;
+    let consumed = Consume(other);
+    return read + consumed + Through(SplitOf) + 25;
+}

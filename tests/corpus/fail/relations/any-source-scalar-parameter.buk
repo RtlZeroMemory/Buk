@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM201 @ 8:5
+// A source list may not name a Copy scalar passed by value: it cannot lend.
+module Main;
+
+interface Chooser
+{
+    func Choose(self, count: i32): Span[u8] [relation result = .SharedFrom(self, count)];
+}
+
+export func Main(): i32 { return 42; }

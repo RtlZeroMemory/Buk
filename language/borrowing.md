@@ -83,7 +83,7 @@ paths:
 
 - `Owned(place)`;
 - `SharedBorrow(place, finite sources)`;
-- `ExclusiveBorrow(place, source)`;
+- `ExclusiveBorrow(place, finite sources)`;
 - `BackedBy(place, finite sources)`;
 - `InvalidatedBy(place, boundary event)`;
 - `RetainedUntil(place, owner or operation)`;
@@ -98,18 +98,51 @@ through interfaces and source-free `.bki`. It is not a general proposition or
 user theorem language.
 
 Finite source sets are canonical and stable-sorted; there is no arbitrary user
-outlives syntax, proof term, quantifier, or relation theorem language.
+outlives syntax, proof term, quantifier, or relation theorem language. Every
+finite source set is an upper bound: the value is backed by one of the listed
+sources. Callers loan every listed source with the atom's authority until the
+value's last use; a body's return paths may use different sources, but each
+stays within the set (decision RE1). `SharedBorrow` and `BackedBy` sets already
+meant this; `ExclusiveBorrow` takes the same kind of set, so "exclusive from
+`left` or `right`" is one atom. Two separate `ExclusiveBorrow` facts on one
+place stay a conjunctive claim and conflict; only one set states alternatives.
+
 Body-bearing declarations infer a reducible public summary unless source pins
-it. Bodyless/interface/foreign declarations must provide sufficient facts. A
-bodyless interface method whose result can carry a borrow and whose facts are
-missing, or do not describe the result's sources with the authority it needs,
-is rejected at its declaration. The diagnostic suggests the relation
-presentations that would be valid, but the compiler never chooses a public
-borrow source and never inserts one. A conformance member must refine its
-slot's contract (see below). An
-exported relationship that cannot reduce must return ownership, redesign the
-API, or use an authenticated unsafe/trusted boundary; private arbitrary
-provenance never enters `.bki`.
+it. Bodyless interface methods and callable types read their missing facts by
+one default reading (decision EL1), applied to each borrowed path of the result
+(the result, each field, each sum payload):
+
+- the sources are the parameters that can lend, plus a callable's environment
+  by invocation mode (shared for Look, exclusive for Change, none for `take`);
+  `change` parameters, directly held write tokens passed by Look, and a Change
+  invocation's environment are exclusive-capable;
+- a writable path with exactly one exclusive-capable source is exclusive from
+  it, and read-only sources don't count for that path;
+- a read-only path is shared from every source, `change` sources included
+  (EL1a);
+- a writable path with two or more exclusive-capable sources, or a path with no
+  source that could back it, has no reading. That is rule 3, a deliberate
+  policy: "exclusive from any of them" would be sound, but implying it would
+  silently lock several mutable inputs through a public contract.
+
+Stated facts keep their paths; only undescribed paths are read, and missing
+facts are never read as independence. An interface slot stores its reading in
+its descriptor, so an implied slot and its equivalent annotation are one
+contract. A callable type is read where it is used (RE3); its identity stays
+spelling-based until [CALLABLE-IDENTITY-EL1-001](../roadmap/slices/CALLABLE-IDENTITY-EL1-001.md).
+A slot path without a reading is rejected at the declaration (SEM355), and a
+call through a callable value without one at the call, or at its coercion to a
+callable type with stated facts (SEM357). Both
+diagnostics list the fixing annotations as hints, but the compiler never
+chooses a public borrow source and never inserts one. An immutable callable
+local initialized from a named function or a closure literal adopts that body's
+contract, so calling it needs no stated facts; a mutable one is not adopted
+(decision RE6). Foreign declarations keep their
+treaty facts, and associated relation descriptors keep their own rules. A
+conformance member must refine its slot's contract (see below). An exported
+relationship that cannot reduce must return ownership, redesign the API, or
+use an authenticated unsafe/trusted boundary; private arbitrary provenance
+never enters `.bki`.
 
 Associated `relation Name = ...;` descriptors are compile-time-only normalized
 values over this algebra. They project through `.bki` and let interfaces such as
@@ -376,18 +409,40 @@ func View(self): StringView
 The normal presentations are:
 
 ```text
-.SharedFrom(source)
-.ExclusiveFrom(source)
-.SharedUntilChange(source)
-.ExclusiveUntilChange(source)
+.SharedFrom(source, ...)
+.ExclusiveFrom(source, ...)
+.SharedUntilChange(source, ...)
+.ExclusiveUntilChange(source, ...)
 .RetainedBy(owner)
 ```
 
 They normalize to shared/exclusive borrow + backing, optional next-conflicting-
 Change invalidation, or RetainedUntil respectively. An exclusive source is a
 Change parameter or a directly held write token passed by Look, which lends
-exclusive referent authority. They are compiler-known,
-not user-extensible, and do not form a source algebra with operators,
+exclusive referent authority. The four borrow
+presentations take a source list meaning "backed by one of these" (decision
+RE1), the one bounded list form: every listed source keeps the presentation's
+authority and, for the until-change forms, its own next-change invalidation.
+Order and duplicates normalize away, and a one-element list is the
+single-source presentation, with the same normalized identity. A listed source
+must be able to lend: a `take` parameter or a Copy scalar passed by value is
+rejected. `.RetainedBy` names exactly one owner.
+
+```buk
+interface Picker
+{
+    func Pick(change self, change other: Buffer): MutableSpan[u8]
+        [relation result = .ExclusiveFrom(self, other)];
+}
+```
+
+A contract naming fewer sources, or weaker authority for the same result,
+refines one naming more or stronger: `.SharedFrom(left)` refines
+`.ExclusiveFrom(left, right)` for a read-only result, and the reverse is
+rejected. An exclusive contract also refines a shared requirement for the same
+sources, which is sound because a shared contract never describes a writable
+result path: no value refines a callable type that states one (decision RE5). The presentations are compiler-known, not user-extensible, and
+beyond the source list they do not form a source algebra with operators,
 quantifiers, or composition.
 
 A boundary may use one presentation plus exact additional atoms when another

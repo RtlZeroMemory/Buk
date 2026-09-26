@@ -5,7 +5,7 @@ module Main;
 view struct TestView { Value: i32; }
 interface Lending
 {
-    func Borrow(source: Self): TestView [relation result = .SharedFrom(source)];
+    func Borrow(source: Self): TestView;
 }
 
 struct Cell { Value: i32; }

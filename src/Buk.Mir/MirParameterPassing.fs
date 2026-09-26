@@ -46,20 +46,52 @@ module MirParameterPassing =
                 true
             | _ -> false)
 
-    /// Whether a parameter can be the source of a borrowed callable result when the
-    /// callable states no result fact (CallableContract.callerRelations): its own
-    /// storage can back a view, or it owns or captures storage that can (heap owners
-    /// and callable environments). HirTypeDefinition.borrowSource and the binder's
-    /// callable source check classify the same kinds.
-    let borrowSource
+    /// MIR's view of a type for the EL1 classifier (BorrowClassifier.create); the
+    /// binder and HIR describe the same kinds, so every layer reads one contract alike.
+    let borrowView (definition: MirTypeDefinition) =
+        let fields (values: MirFieldDefinition list) =
+            values |> List.map (fun field -> field.Name, field.Type)
+
+        let cases () =
+            definition.Cases |> List.map (fun case -> case.Name, fields case.Fields)
+
+        match definition.Kind with
+        | MirView _
+        | MirSpan _ -> BorrowLeaf false
+        | MirMutView _
+        | MirMutableSpan _ -> BorrowLeaf true
+        | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+            BorrowLeaf false
+        | MirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | MirStruct
+        | MirTuple _
+        | MirUnion
+        | MirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
+        | MirOpaque representation -> BorrowRepresented representation
+        | MirBox _
+        | MirList _
+        | MirSmallList _
+        | MirSmallListIterator _
+        | MirOwnedArray _
+        | MirAtomic _
+        | MirShared _
+        | MirCallable _ -> BorrowLender
+        | _ -> BorrowPlain
+
+    /// The EL1 classifier over MIR's catalogs. A type without a definition (a scalar)
+    /// neither lends nor borrows; MIR bodies are monomorphic.
+    let borrowClassifier
+        (stringView: TypeId)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        typeId
         =
-        borrowCapable typeDefinitions fixedArrays typeId
-        || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(MirBox _ | MirList _ | MirOwnedArray _ | MirShared _ | MirCallable _) -> true
-            | _ -> false)
+        BorrowClassifier.create
+            stringView
+            (fun _ -> false)
+            (fun typeId ->
+                Map.tryFind typeId fixedArrays
+                |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+            (fun typeId -> Map.tryFind typeId typeDefinitions |> Option.map borrowView)
 
     /// Whether each parameter type is a directly held write token (MutView, MutableSpan):
     /// passed by Look it lends exclusive authority over its referent (OD2b), so a

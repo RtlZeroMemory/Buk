@@ -1,6 +1,10 @@
 // corpus: fail
-// expect-error: SEM357
-// Two Change inputs need a stated result source.
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// Callable adoption loans every exclusive-capable source: a local adopted from a
+// named function with two Change inputs keeps the input its body did not
+// return loaned while the result lives.
 module Main;
 
 struct Buffer { Bytes: [u8; 4]; }
@@ -15,6 +19,6 @@ export func Main(): i32
     var right = Buffer { Bytes: [0; 4] };
     let pick: func(change Buffer, change Buffer): MutableSpan[u8] = Pick;
     let tail = pick(change left, change right);
-    if tail.Count() == 4 { return 42; }
-    return 0;
+    right.Bytes[0] = 19;
+    return i32.Truncate(tail.Count());
 }

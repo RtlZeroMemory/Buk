@@ -1,0 +1,29 @@
+// corpus: fail
+// expect-error: SEM202
+// Method-call route: the implied reading of an unannotated slot borrows self, so
+// a change self method while the result lives is rejected.
+module Main;
+
+interface Tailed
+{
+    func Tail(self): Span[u8];
+}
+
+struct Buffer
+{
+    Bytes: [u8; 8];
+    func Touch(change self) { self.Bytes[0] = 1; }
+}
+conform Buffer to Tailed
+{
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let tail = buffer.Tail();
+    buffer.Touch();
+    if tail.Count() == 8 { return 42; }
+    return 1;
+}

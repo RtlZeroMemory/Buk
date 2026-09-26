@@ -3,7 +3,7 @@
 // A lent argument of a bounded generic call cannot be changed by a later argument (OD1).
 module Main;
 
-interface Marking { func MarkLater(self, noise: i32): View[i32] [relation result = .SharedFrom(self)]; }
+interface Marking { func MarkLater(self, noise: i32): View[i32]; }
 
 struct Buffer { Value: i32; }
 

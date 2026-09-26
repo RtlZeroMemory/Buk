@@ -1,0 +1,26 @@
+// corpus: fail
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 21:5
+// EL1 per sum payload: the payload of an unannotated slot's union result is
+// shared from self or other, so changing other while the payload lives is
+// rejected.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+union Found { Miss, Hit(Span[u8]) }
+
+interface Finder
+{
+    func Find(self, other: Buffer): Found;
+}
+
+func Through[F](finder: F): i32 requires F: Finder
+{
+    var other = Buffer { Bytes: [2; 4] };
+    let found = finder.Find(other);
+    other.Bytes[0] = 1;
+    let count = match found { .Hit(span) => span.Count(), .Miss => 0, };
+    return i32.Truncate(count);
+}
+
+export func Main(): i32 { return 42; }

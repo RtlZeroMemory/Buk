@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM355 @ 9:10
+// EL1 rule 3: a slot whose writable result could come from self or other, both
+// Change, has no default reading; the diagnostic lists the fixing annotations.
+module Main;
+
+interface Picker
+{
+    func Pick(change self, change other: [u8; 4]): MutableSpan[u8];
+}
+
+export func Main(): i32 { return 42; }

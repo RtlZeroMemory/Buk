@@ -154,7 +154,15 @@ admission, not unrestricted Meta evaluation. See the
 [S01 acceptance inventory](../roadmap/history/s01-const-index-acceptance.md).
 
 Interfaces contain no state. Bodyless members publish failure, effects,
-allocation, boundary relations, execution, and crossing ceilings. Ordinary
+allocation, boundary relations, execution, and crossing ceilings. A bodyless
+member's result relations follow the one default reading for bodyless
+boundaries (decision EL1, owned by
+[borrowing](borrowing.md#boundary-relation-algebra)): `func Tail(self): Span[u8]`
+borrows `self` without an annotation, a read-only result is shared from every
+source, and only a writable result with two or more exclusive-capable sources
+(or a result nothing could back) needs stated facts (SEM355, with the fixes as
+hints). The slot stores its reading, so the implied and the annotated spelling
+are one contract, and a conformance member must refine it (SEM356). Ordinary
 static abstraction is always a named generic:
 
 ```buk

@@ -334,23 +334,15 @@ module internal MirFacts =
                  else
                      None))
 
-    /// CallableContract.callerRelations with the borrow classes of one verification's catalogs.
+    /// CallableContract.callerRelations with the EL1 classifier of one verification's catalogs.
     let callableCallRelationsFor
         (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
-        let borrowTypes = borrowReachableTypes true ignore builtins definitions fixedArrays
-
-        let carriesBorrow typeId =
-            typeId = builtins.StringView || borrowTypes.Contains typeId
-
-        CallableContract.callerRelations
-            carriesBorrow
-            (fun typeId ->
-                carriesBorrow typeId
-                || MirParameterPassing.borrowSource definitions fixedArrays typeId)
-            (MirParameterPassing.writeToken definitions)
+        CallableContract.callerRelations (
+            MirParameterPassing.borrowClassifier builtins.StringView definitions fixedArrays
+        )
 
     type ExactConformanceSelection =
         | NoExactConformance

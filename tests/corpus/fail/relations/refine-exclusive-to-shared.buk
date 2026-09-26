@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM019
+// An exclusive "left or right" contract does not refine a shared contract
+// naming only left, where refinement runs: at a callable argument.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+type SharedLeft = func(change left: Buffer, change right: Buffer): Span[u8]
+    [relation result = .SharedFrom(left)];
+type EitherView = func(change left: Buffer, change right: Buffer): Span[u8]
+    [relation result = .ExclusiveFrom(left, right)];
+
+func UseNarrow(narrow: SharedLeft): i32 { return 42; }
+
+func Forward(wide: EitherView): i32 { return UseNarrow(wide); }
+
+export func Main(): i32 { return 42; }

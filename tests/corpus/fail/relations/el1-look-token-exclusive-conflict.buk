@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// EL1 with OD2b: a writable result whose only exclusive-capable source is a
+// directly held write token passed by Look is exclusive from that token, so
+// reading through the token while the result lives is rejected.
+module Main;
+
+func Apply(pick: func(MutableSpan[u8]): MutableSpan[u8], bytes: MutableSpan[u8]): usize
+{
+    let picked = pick(bytes);
+    let seen = bytes.AsSpan().Count();
+    return picked.Count() + seen;
+}
+
+export func Main(): i32 { return 42; }

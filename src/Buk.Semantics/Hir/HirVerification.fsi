@@ -17,6 +17,12 @@ type HirRejection =
     /// A conformance member (origin and name) whose relations do not refine its
     /// interface slot's (SEM356).
     | ConformanceRelationMismatch of TextRange * string
+    /// A return of a body whose stated result relation does not cover the backing it
+    /// returns (SEM358), located at that return.
+    | PinnedRelationMismatch of TextRange
+    /// A known body coerced to a callable type whose relations it does not refine
+    /// (SEM359), located at the coercion.
+    | CallableRelationMismatch of TextRange
     /// A compiler invariant failure.
     | HirInvariant of string
 

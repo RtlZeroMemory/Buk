@@ -1,0 +1,25 @@
+// corpus: run
+// expect-exit: 42
+// A slot that states facts for one borrowed field reads the other field by EL1:
+// Right borrows self like the stated Left does.
+module Main;
+
+view struct Pair { Left: Span[u8]; Right: Span[u8]; }
+
+interface Tailed
+{
+    func Tail(self): Pair [borrows(result.Left, self), backed_by(result.Left, self)];
+}
+
+struct Buffer { Bytes: [u8; 8]; }
+conform Buffer to Tailed
+{
+    func Tail(self): Pair { return Pair { Left: self.Bytes.AsSpan(), Right: self.Bytes.AsSpan() }; }
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 8] };
+    let pair = buffer.Tail();
+    return i32.Truncate(pair.Left.Count()) + i32.Truncate(pair.Right.Count()) + 26;
+}

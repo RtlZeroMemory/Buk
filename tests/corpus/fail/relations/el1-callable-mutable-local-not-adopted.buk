@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM357 @ 19:16
+// Adoption is for immutable locals: a mutable callable local of a type with two
+// exclusive-capable sources keeps its declared contract, which has no reading, so
+// reassigning it to another body and calling it needs stated facts.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Left(change left: Buffer, change right: Buffer): MutableSpan[u8] { return left.Bytes.AsMutableSpan(); }
+func Right(change left: Buffer, change right: Buffer): MutableSpan[u8] { return right.Bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [0; 4] };
+    var right = Buffer { Bytes: [0; 4] };
+    var pick: func(change Buffer, change Buffer): MutableSpan[u8] = Left;
+    pick = Right;
+    let count = 0;
+    let tail = pick(change left, change right);
+    if tail.Count() == 4 { return 42; }
+    return count;
+}

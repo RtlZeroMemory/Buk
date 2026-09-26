@@ -151,6 +151,7 @@ module internal SignatureBinding =
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
         (writeToken: BoundaryRoot -> bool)
+        (sourceLends: BoundaryPlace -> bool)
         (resolveApplied: string -> AssociatedRelationValue option)
         (items: BracketItemSyntax list)
         =
@@ -253,11 +254,12 @@ module internal SignatureBinding =
                             (place 0)
                             (arguments.Tail |> List.map bindPlace |> sequenceResults)
                         |> Result.bind (fun (target, sources) ->
-                            match sources |> List.filter (sourceMode >> (=) (Some Change)) with
-                            | [ source ] when sources.Length = 1 -> Ok(ExclusiveBorrow(target, source))
-                            | [] when sources |> List.forall (sourceMode >> (=) (Some Look)) ->
+                            if sources |> List.forall (sourceMode >> (=) (Some Change)) then
+                                Ok(ExclusiveBorrow(target, sources))
+                            elif sources |> List.forall (sourceMode >> (=) (Some Look)) then
                                 Ok(SharedBorrow(target, sources))
-                            | _ -> Error "borrows sources must be Look, or one Change source for an exclusive borrow")
+                            else
+                                Error "borrows sources must all be Look, or all Change for an exclusive borrow")
                     | "backed_by" when arguments.Length >= 2 ->
                         map2
                             (fun target sources -> BackedBy(target, sources))
@@ -308,7 +310,11 @@ module internal SignatureBinding =
         // atoms as explicit contracts. Shared observation may come from Look or
         // Change. Exclusive access requires Change, or a directly held write token
         // passed by Look, which lends exclusive referent authority; no Take is
-        // inferred here.
+        // inferred here. A borrow presentation takes a source list meaning "backed by
+        // one of these" (RE1): an upper bound whose every source keeps the
+        // presentation's authority and invalidation. Order and duplicates normalize
+        // away, so a one-element list is the single-source presentation. RetainedBy
+        // names exactly one owner.
         let bindPresentation (item: BracketItemSyntax) =
             match item.Tokens with
             | { Text = "relation" } :: rest ->
@@ -325,42 +331,66 @@ module internal SignatureBinding =
                         ->
                         let sourceTokens = sourceTokens |> List.take (sourceTokens.Length - 1)
 
-                        map2 (fun target source -> target, source) (bindPlace targetTokens) (bindPlace sourceTokens)
-                        |> Result.bind (fun (target, source) ->
-                            let shared () =
-                                match sourceMode source with
-                                | Some Look
-                                | Some Change -> Ok [ SharedBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
-                                | _ -> Error "shared relation presentation source must use Look or Change authority"
+                        let sources =
+                            sourceTokens
+                            |> splitRelationArguments
+                            |> List.map bindPlace
+                            |> sequenceResults
+                            |> Result.map List.distinct
 
-                            let exclusive () =
-                                match sourceMode source with
-                                | Some Change -> Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
-                                | Some Look when writeToken source.Root ->
-                                    Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
+                        map2 (fun target sources -> target, sources) (bindPlace targetTokens) sources
+                        |> Result.bind (fun (target, sources) ->
+                            let lending () =
+                                match sources |> List.filter (sourceLends >> not) with
+                                | [] -> Ok()
+                                | _ when name = "RetainedBy" -> Ok()
                                 | _ ->
                                     Error
-                                        "exclusive relation presentation source must use Change authority or be a write token passed by Look"
+                                        "relation presentation sources must be able to lend: a Copy scalar passed by value cannot"
 
-                            match name with
-                            | "SharedFrom" -> shared ()
-                            | "ExclusiveFrom" -> exclusive ()
-                            | "SharedUntilChange" ->
-                                shared ()
-                                |> Result.map (fun relations ->
-                                    relations @ [ InvalidatedBy(target, NextChange source) ])
-                            | "ExclusiveUntilChange" ->
-                                exclusive ()
-                                |> Result.map (fun relations ->
-                                    relations @ [ InvalidatedBy(target, NextChange source) ])
-                            | "RetainedBy" -> Ok [ RetainedUntil(target, Release source) ]
-                            | _ -> Error "unknown relation presentation")
+                            let shared () =
+                                if
+                                    sources
+                                    |> List.forall (fun source ->
+                                        sourceMode source = Some Look || sourceMode source = Some Change)
+                                then
+                                    Ok [ SharedBorrow(target, sources); BackedBy(target, sources) ]
+                                else
+                                    Error "shared relation presentation sources must use Look or Change authority"
+
+                            let exclusive () =
+                                let exclusiveAuthority source =
+                                    match sourceMode source with
+                                    | Some Change -> true
+                                    | Some Look -> writeToken source.Root
+                                    | _ -> false
+
+                                if sources |> List.forall exclusiveAuthority then
+                                    Ok [ ExclusiveBorrow(target, sources); BackedBy(target, sources) ]
+                                else
+                                    Error
+                                        "exclusive relation presentation sources must use Change authority or be write tokens passed by Look"
+
+                            let untilChange relations =
+                                relations
+                                @ (sources |> List.map (fun source -> InvalidatedBy(target, NextChange source)))
+
+                            lending ()
+                            |> Result.bind (fun () ->
+                                match name, sources with
+                                | "SharedFrom", _ -> shared ()
+                                | "ExclusiveFrom", _ -> exclusive ()
+                                | "SharedUntilChange", _ -> shared () |> Result.map untilChange
+                                | "ExclusiveUntilChange", _ -> exclusive () |> Result.map untilChange
+                                | "RetainedBy", [ source ] -> Ok [ RetainedUntil(target, Release source) ]
+                                | "RetainedBy", _ -> Error "'.RetainedBy' names exactly one owner"
+                                | _ -> Error "unknown relation presentation"))
                     | { Kind = Dot } :: { Kind = Identifier; Text = name } :: _ when
                         relationPresentationNames.Contains name
                         ->
                         Error $"malformed '.{name}' relation presentation"
                     | _ -> Error "unknown relation presentation"
-                | _ -> Error "relation presentation requires 'relation target = .Presentation(source)'"
+                | _ -> Error "relation presentation requires 'relation target = .Presentation(source, ...)'"
             | _ -> Error "malformed relation presentation"
 
         // Resolve only the named associated relation supplied by the caller.

@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// Callable adoption: an unannotated callable local initialized from a named
+// function whose type has two Change inputs builds; its call keeps both inputs
+// loaned while the result lives, and both are usable after its last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Pick(change left: Buffer, change right: Buffer): MutableSpan[u8]
+{
+    return left.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [0; 4] };
+    var right = Buffer { Bytes: [0; 4] };
+    let pick: func(change Buffer, change Buffer): MutableSpan[u8] = Pick;
+    let tail = pick(change left, change right);
+    let count = i32.Truncate(tail.Count());
+    left.Bytes[0] = 19;
+    right.Bytes[0] = 19;
+    return count + i32.From(left.Bytes[0]) + i32.From(right.Bytes[0]);
+}

@@ -125,6 +125,24 @@ module BuiltinTypes =
         | BuiltinTypeIdentity.OutPtr -> builtins.OutPtr
         | BuiltinTypeIdentity.Uninit -> builtins.Uninit
 
+    /// Whether a type is a builtin Copy scalar: passed by value, its storage cannot back
+    /// a borrow, so a relation cannot name it as a source.
+    let isCopyScalar builtins typeId =
+        [ builtins.I8
+          builtins.I16
+          builtins.I32
+          builtins.I64
+          builtins.ISize
+          builtins.U8
+          builtins.U16
+          builtins.U32
+          builtins.U64
+          builtins.USize
+          builtins.Bool
+          builtins.Rune
+          builtins.Unit ]
+        |> List.contains typeId
+
     let tryIdentity builtins typeId =
         BuiltinTypeIdentity.all
         |> List.tryPick (fun (identity, _) ->

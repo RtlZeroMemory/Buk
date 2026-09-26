@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM202
+// Every listed source stays loaned while the result lives, including the one
+// this call's path did not return.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Pick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    if first { return left.Bytes.AsMutableSpan(); }
+    return right.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [1; 4] };
+    var right = Buffer { Bytes: [2; 4] };
+    let picked = Pick(change left, change right, true);
+    let peek = right.Bytes[0];
+    if picked.Count() == 4 { return 42; }
+    return i32.From(peek);
+}

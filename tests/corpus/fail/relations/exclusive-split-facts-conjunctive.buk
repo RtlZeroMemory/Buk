@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM201 @ 11:5
+// Two separate exclusive presentations on one result are a conjunctive claim,
+// never "either of them"; only one source list states alternatives.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+interface Picker
+{
+    func Pick(change self, change other: Buffer): MutableSpan[u8]
+        [relation result = .ExclusiveFrom(self), relation result = .ExclusiveFrom(other)];
+}
+
+export func Main(): i32 { return 42; }

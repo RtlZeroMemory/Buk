@@ -1,0 +1,28 @@
+// corpus: fail
+// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:5
+// A "left or right" result of a fallible call keeps both sources loaned on the
+// success path: changing the source it did not return while it lives is
+// rejected.
+module Main;
+
+union Missing { Empty }
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Pick(change left: Buffer, change right: Buffer, failing: bool): MutableSpan[u8] fails Missing
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    if failing { fail Missing.Empty; }
+    return left.Bytes.AsMutableSpan();
+}
+
+func Count(change left: Buffer, change right: Buffer): i32 fails Missing
+{
+    let picked = Pick(change left, change right, false);
+    right.Bytes[0] = 3;
+    return i32.Truncate(picked.Count());
+}
+
+export func Main(): i32 { return 42; }

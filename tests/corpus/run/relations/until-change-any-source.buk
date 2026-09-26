@@ -1,0 +1,34 @@
+// corpus: run
+// expect-exit: 42
+// Both until-change presentations accept a source list: every listed source
+// keeps its next-change invalidation, and the sources change after last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func SharedPick(left: Buffer, right: Buffer, first: bool): Span[u8]
+    [relation result = .SharedUntilChange(left, right)]
+{
+    if first { return left.Bytes.AsSpan(); }
+    return right.Bytes.AsSpan();
+}
+
+func ExclusivePick(change left: Buffer, change right: Buffer, first: bool): MutableSpan[u8]
+    [relation result = .ExclusiveUntilChange(left, right)]
+{
+    if first { return left.Bytes.AsMutableSpan(); }
+    return right.Bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var left = Buffer { Bytes: [10; 4] };
+    var right = Buffer { Bytes: [20; 4] };
+    let shared = SharedPick(left, right, false);
+    let sharedCount = i32.Truncate(shared.Count());
+    left.Bytes[0] = 11;
+    let exclusive = ExclusivePick(change left, change right, true);
+    let exclusiveCount = i32.Truncate(exclusive.Count());
+    right.Bytes[0] = 23;
+    return i32.From(left.Bytes[0]) + i32.From(right.Bytes[0]) + sharedCount + exclusiveCount;
+}

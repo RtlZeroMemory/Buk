@@ -1,0 +1,26 @@
+// corpus: run
+// expect-exit: 42
+// EL1 counts a callable's environment by invocation mode: a Look invocation's
+// result is shared from the environment and its Look parameter; a Change
+// invocation's writable result with only Look parameters is exclusive from the
+// environment.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+func Viewing(viewer: scoped func(Buffer): Span[u8]): i32
+{
+    let other = Buffer { Bytes: [1; 4] };
+    return i32.Truncate(viewer(other).Count());
+}
+
+export func Main(): i32
+{
+    let captured = Buffer { Bytes: [9; 4] };
+    var owned = Buffer { Bytes: [8; 4] };
+    let looked = Viewing([captured] |other: Buffer| captured.Bytes.AsSpan());
+    var writer: scoped func change(Buffer): MutableSpan[u8] = [change owned] |other: Buffer| owned.Bytes.AsMutableSpan();
+    let written = writer(captured);
+    let count = i32.Truncate(written.Count());
+    return looked + count + 34;
+}
