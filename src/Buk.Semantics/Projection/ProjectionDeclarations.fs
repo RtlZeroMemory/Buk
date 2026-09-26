@@ -272,8 +272,9 @@ module internal ProjectionDeclarations =
         // A match's coverage proof may read the representation of an opaque type its
         // subject reaches, so every match records a Look of each representation field of
         // the opaque types it reaches that the function's own module declares (the reach
-        // is the one the capsule verifier recomputes: application arguments, views, and
-        // the fields and cases of struct, enum, union and same-module opaque types).
+        // is the one the capsule verifier recomputes: application arguments, views, tuple
+        // elements, and the fields and cases of struct, enum, union and same-module opaque
+        // types). A member function's module is its owner type's module.
         // The owner's stable key names its declaring module, the identity the row
         // verifier compares with the function's module.
         let functionModule =
@@ -322,6 +323,7 @@ module internal ProjectionDeclarations =
                             nestedTypes definition |> List.fold walk (visited, access)
                         else
                             visited, access
+                    | Some { Kind = TupleType elements } -> elements |> List.fold walk (visited, access)
                     | Some({ Kind = StructType | ViewStructType | EnumType | UnionType } as definition) ->
                         nestedTypes definition |> List.fold walk (visited, access)
                     | _ -> visited, access

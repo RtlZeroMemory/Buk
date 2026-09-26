@@ -5233,6 +5233,19 @@ module internal BodyBinding =
                                     else
                                         operand
 
+                                // Symmetrically, a handler whose arms all diverge has type Never
+                                // (bound without the operand's type when the operand itself
+                                // diverges) and converts to the success type.
+                                let handler =
+                                    if
+                                        isNeverType handler.Type
+                                        && handler.Type <> operand.Type
+                                        && not (isNeverType operand.Type)
+                                    then
+                                        coerceNever operand.Type handler
+                                    else
+                                        handler
+
                                 let operand = FailureBinding.catchOperand bodyState.ExpectedType operand handler
 
                                 // A diverging handler never introduces a second Box owner.
@@ -8339,10 +8352,14 @@ module internal BodyBinding =
                                     )
                                 elif
                                     isBox resultType
-                                    && (resultArms |> List.exists (fun arm -> not (terminalRoot arm.Value)))
+                                    && (resultArms
+                                        |> List.exists (fun arm ->
+                                            not (BoundFlow.expressionDivergesWithFacts isNeverType arm.Value)))
                                 then
-                                    // Diverging arms never yield a second Box owner; fail-only catch
-                                    // uses this match only to bind the error local.
+                                    // Diverging arms (fail, panic, trap and converted Never values,
+                                    // the predicate HIR's box join uses) never yield a second Box
+                                    // owner; fail-only catch uses this match only to bind the error
+                                    // local.
                                     Error(
                                         diagnostic "SEM152" bodyTree range "Box-valued match requires owner provenance"
                                     )

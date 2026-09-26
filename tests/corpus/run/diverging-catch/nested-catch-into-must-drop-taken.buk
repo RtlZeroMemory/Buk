@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 101
+// The nested catch of nested-catch-into-must-drop.buk with both calls failing:
+// the inner handler panics (101) and no Cell is produced on that path.
+module Main;
+
+union Problem { Bad, }
+
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+
+func Make(flag: bool, value: i32): Cell fails Problem
+{
+    if flag { fail Problem.Bad; }
+    return Cell { Value: value };
+}
+
+func Nested(first: bool, second: bool): Cell
+{
+    return Make(first, 20) catch { _ => Make(second, 22) catch { _ => panic, }, };
+}
+
+export func Main(): i32
+{
+    use kept = Nested(false, false);
+    use replaced = Nested(true, true);
+    return kept.Value + replaced.Value;
+}

@@ -132,7 +132,9 @@ does not also report the match as not exhaustive.
 
 A match with no arms, `match value {}`, is exhaustive exactly when the subject
 type is uninhabited (it has no values, like `Never`, an empty union, or a union
-whose every case carries an uninhabited payload); its type is the expected type.
+whose every case carries an uninhabited payload); its type is the expected type,
+or `Never` without one, so as a statement it ends its block. It observes its
+subject and consumes nothing.
 A case whose payload is uninhabited has no value, so it needs no arm and an arm
 for it is unreachable. An opaque type's representation counts only where it is
 visible: in its declaring module, and in that module's generic bodies when

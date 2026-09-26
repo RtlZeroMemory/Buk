@@ -571,18 +571,37 @@ module internal ProjectionGenericVerify =
         // A match's coverage proof may read the representation of an opaque type its
         // subject reaches: the producer records a Look of each representation field of the
         // opaque types the definition's own module declares that the subject reaches through
-        // application arguments and the fields and cases of struct, enum, union and
-        // same-module opaque declarations. This is the same reach the producer computes.
+        // application arguments, tuple elements and the fields and cases of struct, enum,
+        // union and same-module opaque declarations. This is the same reach the producer
+        // computes.
         let representationFacts (definition: GenericDefinition) subjectType =
-            // A private definition has no declaration row; its key still names the module
-            // of this package that declares it.
+            // The module that declares the definition, as the producer's recorder reads it: a
+            // member (of a type or of a type application) belongs to its owner type's module;
+            // any other definition, private ones included, to the module its key names. Only
+            // modules of this package qualify.
+            let inPackage key =
+                (StableKey.value key).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
+
             let definitionModule =
-                definitionModuleOf definition
-                |> Option.orElseWith (fun () ->
-                    StableKey.firstStepOf [ "function" ] definition.DefinitionKey
-                    |> Option.map (fun (owner, _, _) -> owner)
-                    |> Option.filter (fun owner ->
-                        (StableKey.value owner).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)))
+                match StableKey.memberOf definition.DefinitionKey with
+                | Some(owner, _) ->
+                    let template =
+                        allTypeApplicationsByKey
+                        |> Map.tryFind owner
+                        |> Option.map _.TemplateKey
+                        |> Option.defaultValue owner
+
+                    if inPackage template then
+                        Map.tryFind template declarationsByKey |> Option.map _.ModuleKey
+                    else
+                        None
+                | None ->
+                    Map.tryFind definition.DefinitionKey declarationsByKey
+                    |> Option.map _.ModuleKey
+                    |> Option.orElseWith (fun () ->
+                        StableKey.firstStepOf [ "function" ] definition.DefinitionKey
+                        |> Option.map (fun (owner, _, _) -> owner))
+                    |> Option.filter inPackage
 
             let rec walk (visited: Set<StableKey>, facts) key =
                 if visited.Contains key then
@@ -629,6 +648,7 @@ module internal ProjectionGenericVerify =
                                     operations
 
                             representation |> List.fold walk (visited, facts)
+                        | TupleContract elements -> elements |> List.fold walk (visited, facts)
                         | StructContract
                         | ViewStructContract
                         | EnumContract

@@ -1,0 +1,28 @@
+// corpus: run
+// expect-exit: 42
+// A catch arm that is itself a catch with a diverging handler, into a MustDrop
+// Cell. The outer handler produces the inner catch's owner, and the inner
+// handler produces none.
+module Main;
+
+union Problem { Bad, }
+
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+
+func Make(flag: bool, value: i32): Cell fails Problem
+{
+    if flag { fail Problem.Bad; }
+    return Cell { Value: value };
+}
+
+func Nested(first: bool, second: bool): Cell
+{
+    return Make(first, 20) catch { _ => Make(second, 22) catch { _ => panic, }, };
+}
+
+export func Main(): i32
+{
+    use kept = Nested(false, false);
+    use replaced = Nested(true, false);
+    return kept.Value + replaced.Value;
+}

@@ -643,3 +643,70 @@ type PatternCoverageNativeTests() =
             NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
 
         Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``opaque coverage rows follow members and tuples across modules in a source-deleted import``() =
+        let source =
+            "module Main; import Lib.{Mem}; export func Main(): i32 { return Mem(false, true) + 40; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "lib")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let voidsSource = Path.Combine(library, "src", "voids.buk")
+        let librarySource = Path.Combine(library, "src", "lib.buk")
+
+        // The opaque types and the generic type live in module Lib.Voids; the exported
+        // generic in module Lib calls members of an application of that type, whose
+        // matches (with arms, and with no arms) reach the Lib.Voids opaque types, and a
+        // zero-arm match over a tuple that holds one. Each capsule's access row names the
+        // declaring module Lib.Voids, which the verifier and the consumer re-derive.
+        File.WriteAllText(
+            voidsSource,
+            "module Lib.Voids; import Std.Kernel.{Option, Never}; internal opaque Token: i32; internal opaque Void: Never; internal func MakeToken(): Token { return Token { Value: 5 }; } internal func Stop(): Never { panic; } internal struct Crate[T] { V: T; func Probe[U](self, t: Option[Token], u: U): i32 { return match t { .None => 1, .Some(_) => 2, }; } func Absurd[U](self, v: Void, u: U): i32 { return match v {}; } } internal func Tup[T](value: (Void, i32), witness: T): i32 { return match value {}; }"
+        )
+
+        File.WriteAllText(
+            librarySource,
+            "module Lib; import Std.Kernel.{Option}; import Lib.Voids.{Token, MakeToken, Crate, Stop, Tup}; export func Mem[T](flag: bool, witness: T): i32 { let crate = Crate[i32] { V: 1 }; if flag { return crate.Absurd(Stop(), witness); } if flag { return Tup((Stop(), 1), witness); } return crate.Probe(Option[Token].Some(MakeToken()), witness); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"pattern-coverage-modules\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "lib = { path = \"lib\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete voidsSource
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
+        let consumer =
+            "module Main; import Lib.{Mem}; export func Main(): i32 { if Mem(false, 'a') != 2 { return 1; } return Mem(false, 7) + 40; }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "pattern-coverage-modules" |> Helpers.get,
+                  Path.Combine(output, "pattern-coverage-modules.bki"),
+                  true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), false ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+
+        Assert.Equal(42, Helpers.run executable)

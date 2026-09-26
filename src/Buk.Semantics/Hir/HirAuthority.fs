@@ -256,8 +256,12 @@ module internal HirAuthority =
         // of each representation field of the module-owned opaque types its subject
         // reaches, the row entry a field read produces, so an imported capsule's re-proof
         // sees exactly the representations its producer could see. The reach is the one
-        // projection records: application arguments, views, and the fields and cases of
-        // struct, enum, union and owned opaque types; foreign opaque types stay closed.
+        // projection records: application arguments, views, tuple elements, and the fields
+        // and cases of struct, enum, union and owned opaque types; foreign opaque types stay
+        // closed. HIR has no module identity, so these rows are scoped to the package
+        // (`ModuleOwned`); they serve only this package's own HIR and MIR checks, where
+        // every package opaque type is owned anyway. The rows that cross a package
+        // boundary are projection's, which are scoped to the declaring module.
         let representationReads (access: HirOpaqueAccess) subjectType =
             let rec walk (visited: Set<TypeId>, access: HirOpaqueAccess) typeId =
                 if visited.Contains typeId then
@@ -298,6 +302,7 @@ module internal HirAuthority =
                                     Operations = Set.add (owner, fieldId, OpaqueDirect, AccessLook) access.Operations })
 
                         nestedTypes definition |> List.fold walk (visited, access)
+                    | Some { Kind = HirTuple elements } -> elements |> List.fold walk (visited, access)
                     | Some({ Kind = HirStruct | HirViewStruct | HirEnum | HirUnion } as definition) ->
                         nestedTypes definition |> List.fold walk (visited, access)
                     | _ -> visited, access

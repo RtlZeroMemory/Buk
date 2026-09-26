@@ -1,10 +1,11 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM123 @ 24:5
-// expect-error: SEM123 @ 30:5
+// expect-error: SEM123 @ 25:5
+// expect-error: SEM123 @ 31:5
+// expect-error: SEM123 @ 37:5
 // A loop body that moves an outer owner and can still reach the loop's exit or
-// its backedge (a `break`, or a Never call on only one path) retires the owner
-// in the loop: the loop rule applies, as without the Never call.
+// its backedge (a `break`, a `continue`, or a Never call on only one path)
+// retires the owner in the loop: the loop rule applies, as without the Never call.
 module Main;
 
 import Std.Kernel.{Never};
@@ -25,6 +26,12 @@ func Broken(flag: bool, take token: Token): i32
     return 0;
 }
 
+func Continued(flag: bool, take token: Token): i32
+{
+    while flag { Spend(take token); continue; }
+    return 0;
+}
+
 func OnePath(flag: bool, other: bool, take token: Token): i32
 {
     while flag { Spend(take token); if other { Stop(); } }
@@ -33,5 +40,6 @@ func OnePath(flag: bool, other: bool, take token: Token): i32
 
 export func Main(): i32
 {
-    return Broken(false, Token { Value: 1 }) + OnePath(false, false, Token { Value: 1 });
+    return Broken(false, Token { Value: 1 }) + Continued(false, Token { Value: 1 })
+        + OnePath(false, false, Token { Value: 1 });
 }

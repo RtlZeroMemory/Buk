@@ -86,13 +86,18 @@ Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle, with
   per type, negative answers included (a forty-level chain stays linear).
 - **Opaque types across packages (OA1).** Every match records, in the body's
   opaque access row, a Look of the representation fields of the same-module
-  opaque types its subject reaches; the capsule verifier recomputes the row and
+  opaque types its subject reaches (members count in their owner type's module,
+  and tuples are walked); the capsule verifier recomputes the row and
   the consumer's HIR086 view looks through an opaque representation exactly
   when the body owns it or the row admits a Look of every representation
   field. `ProjectionHostileTests` pins the honest row, refuses a capsule whose
   row was dropped and a row over another package's opaque type; the native
   source-deleted test runs a library generic `match v {}` over a library-local
   opaque-over-Never type, directly, through a struct field and through an
-  `Option` payload.
+  `Option` payload, and a second one runs members of a generic type and a tuple
+  subject declared in another module of the library.
+- **Ownership.** A zero-arm match observes its subject and consumes nothing, in
+  the binder and in HIR ownership verification alike
+  (`run/never/empty-match-over-look-non-copy.buk`).
 - **MIR.** A zero-arm match evaluates its subject and reaches an unreachable
   edge with no subject or result local; a `let` of type `Never` ends its block.

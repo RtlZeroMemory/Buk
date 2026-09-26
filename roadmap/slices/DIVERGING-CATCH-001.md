@@ -71,7 +71,13 @@ Landed as the head of one bundle with
   `take` argument and a generic `T`, with `panic`, `trap` and `fail`+`panic`
   arms) and taken (101); a handler match whose arms all diverge beside one that
   produces a value; a `Never` arm into a MustDrop result, not taken (42) and
-  taken (101).
+  taken (101); a `Never` arm over a `List` success type (42, 101); a nested
+  catch into a MustDrop result (42, 101); a `Never`-success operand with a
+  panicking handler, where neither side reaches the join (101); and a catch
+  whose operand diverges while evaluated with an all-diverging handler and no
+  expected type, which keeps its success type.
+- The binder's storage-owner join check (SEM152) and the catch join treat a
+  converted `Never` value as diverging, the predicate HIR's box join uses.
 - **Source-free:** `PatternCoverageNativeTests` "Never conversions and
   diverging catches survive a source-deleted import" runs capsules with a
   `panic` arm and a `Never` arm into a MustDrop `Cell`, natively.

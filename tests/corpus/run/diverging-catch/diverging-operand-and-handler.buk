@@ -1,0 +1,45 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A catch whose operand diverges while it is evaluated (a `panic` or Never
+// argument) and whose handler arms all diverge has no expected type to bind the
+// handler with: the handler is Never, the bottom of the catch join, and the catch
+// keeps the success type, an `i32` or a MustDrop result.
+module Main;
+
+import Std.Kernel.{Never};
+
+union Problem { Bad, }
+
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+
+func Stop(): Never { panic; }
+func Count(flag: bool, value: i32): i32 fails Problem { if flag { fail Problem.Bad; } return value; }
+func Make(flag: bool, value: i32): Cell fails Problem { if flag { fail Problem.Bad; } return Cell { Value: value }; }
+
+func Panicked(flag: bool): i32
+{
+    if flag { let value = Count(false, panic) catch { _ => panic, }; return value; }
+    return 10;
+}
+
+func Stopped(flag: bool): i32
+{
+    if flag { let value = Count(false, Stop()) catch { _ => panic, }; return value; }
+    return 10;
+}
+
+func Owned(flag: bool): i32
+{
+    if flag
+    {
+        use cell = Make(false, match true { true => Stop(), false => panic, }) catch { _ => panic, };
+        return cell.Value;
+    }
+    return 22;
+}
+
+export func Main(): i32
+{
+    return Panicked(false) + Stopped(false) + Owned(false);
+}

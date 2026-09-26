@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `match value {}` over a Look parameter of a non-Copy uninhabited type (a struct
+// or union carrying Never beside a MustDrop value, a generic inline opaque type)
+// observes the subject and consumes nothing, in value and statement position.
+module Main;
+
+import Std.Kernel.{Never};
+
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+struct Held { Inner: Never; Kept: Cell; }
+union Choice { Only(Never, Cell) }
+opaque Guarded[T] { Inner: Never; Value: T; }
+
+func FromStruct(value: Held): i32 { return match value {}; }
+func FromUnion(value: Choice): i32 { return match value {}; }
+func FromOpaque[T](value: Guarded[T]): i32 { return match value {}; }
+func AsStatement(value: Choice) { match value {}; }
+
+export func Main(): i32
+{
+    return 42;
+}

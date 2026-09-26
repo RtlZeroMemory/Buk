@@ -347,8 +347,9 @@ A generic capsule definition carries its opaque access row: the opaque and
 sealed types of its own module it constructs, and the representation fields it
 reads, changes or takes, both by field reads and by coverage proofs over the
 representation. A match whose subject reaches an opaque type of the
-definition's module (through application arguments, views, and the fields and
-cases of struct, enum, union and such opaque types) records a Look of each of
+definition's module (through application arguments, views, tuple elements, and
+the fields and cases of struct, enum, union and such opaque types; a member's
+module is its owner type's) records a Look of each of
 its representation fields, since proving the match covered, and a match with
 no arms admitted, may depend on that representation being uninhabited. The
 capsule verifier recomputes the row from the body and refuses a mismatch, and a
