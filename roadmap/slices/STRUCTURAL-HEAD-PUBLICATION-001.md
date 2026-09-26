@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (projection contract) |
-| Depends on | MEMBER-RESOLUTION-002 (landed) |
+| Depends on | MEMBER-RESOLUTION-002 (landed); COHERENCE-OWNERSHIP-001 (the load-time ownership check) |
 | Unblocks | a dependency's conformance of a tuple, fixed-array or function type reaching its consumers |
 | Decisions | MR5, MR6; generics-interfaces.md (package ownership: only the interface owner may supply a structural head's conformance) |
 | Profile | stdlib-core |
@@ -32,8 +32,8 @@ projected.
 1. Publish structural-head conformances that the package may declare (it owns
    the interface), with their structural head keys in the index (decide the
    head identity of a structural key: the structural key itself or its shape
-   constructor), and verify ownership on load (BKI250 already requires the
-   interface's package).
+   constructor), and verify ownership on load with the check
+   COHERENCE-OWNERSHIP-001 adds.
 2. Consumer selection reaches them: a structural head counts as reached when
    the consumer reaches its component types.
 

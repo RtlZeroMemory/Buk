@@ -154,7 +154,12 @@ None required.
   type argument on a template method binds the owner's parameter:
   [OWNER-METHOD-ARGUMENTS-001](OWNER-METHOD-ARGUMENTS-001.md). A dependency's
   conformance on a structural head is never published:
-  [STRUCTURAL-HEAD-PUBLICATION-001](STRUCTURAL-HEAD-PUBLICATION-001.md).
+  [STRUCTURAL-HEAD-PUBLICATION-001](STRUCTURAL-HEAD-PUBLICATION-001.md). A
+  private template member bound to a public generic-head conformance fails
+  across packages (MissingSection):
+  [PRIVATE-BOUND-MEMBER-PUBLICATION-001](PRIVATE-BOUND-MEMBER-PUBLICATION-001.md).
+  A capsule local of a transitive package's iterator type ICEs (MIR019):
+  [CAPSULE-TRANSITIVE-TYPE-001](CAPSULE-TRANSITIVE-TYPE-001.md).
 - **Review round 1 fixes.** The member demand includes the `for` expansion's
   members (ForLoopMembers); the index lists associated constants; a specialized
   parent routes through the interface only on an open owner and then counts as

@@ -5,7 +5,9 @@
 // discharge/release operation, using the declaration driver's allocated IDs.
 // Classifies cleanup demands and local unary members; supplies callback requirements,
 // splits creation arguments, checks discharge targets and completes storage calls.
-// Expands for loops through the one Iterator/Next/Some protocol.
+// Expands for loops through the one Iterator/Next/Some protocol; the public ForLoopMembers
+// module owns the member names that expansion calls, which the compiler's member demand
+// (DependencyImports.memberDemand, decision MR6) includes.
 // Why and how:
 // The driver retains cache checks, resource demands, identity allocation and
 // publication. This owner constructs the exact Take receiver and cleanup body

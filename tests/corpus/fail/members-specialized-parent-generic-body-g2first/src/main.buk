@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM390 @ 12:14
+// In a generic body the owner Crate[U] is open: G1's specialized parent is its conformance slot
+// (dispatch picks the child for Crate[i32]) and G2 binds the template's Get, so the call is
+// ambiguous in this order too, G2 declared first (decision MR8). Before, G2 won silently.
+module Main;
+
+import Parts.A.{Crate};
+
+func Use[U](c: Crate[U]): i32
+{
+    return c.Get();
+}
+
+export func Main(): i32
+{
+    return Use(Crate[i32] { item: 1 });
+}

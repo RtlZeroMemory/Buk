@@ -7,6 +7,8 @@
 // member of an import that a dependency owns selects the exported, non-member declaration of
 // exactly that module (SEM212 otherwise). The result is the declarations each dependency must
 // supply and, per importing member module, the declaration key each imported name resolved to.
+// It also computes the package's member demand (memberDemand, decision MR6): the member names
+// its source writes after a dot, which admit dependency conformances through their index.
 // Why and how:
 // Source builds (PackageCompilation) and the published source-free host both select here, from
 // the consumer's own `import` statements; no caller lists names out of band (decision MD6). The

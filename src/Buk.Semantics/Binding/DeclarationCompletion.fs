@@ -2880,6 +2880,8 @@ module internal DeclarationCompletion =
         let shaped (header: FunctionHeader) =
             header.Name = name && header.Syntax.Receiver.IsSome = hasReceiver
 
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
         // A member of the owner itself, or of the template `owner` applies (its owner arguments
         // infer from `owner`; a bare generic parameter is never an owner).
         let ownedBy (header: FunctionHeader) =
@@ -2891,12 +2893,7 @@ module internal DeclarationCompletion =
                     header.GenericParameters
                     |> List.exists (fun parameter -> parameter.TypeId = ownerId)
                 )
-                && (FunctionApplications.inferOwnerArguments
-                        state.Builtins
-                        (DeclarationIndex.applicationsById state.SourceApplications)
-                        header
-                        owner)
-                    .IsSome
+                && (FunctionApplications.inferOwnerArguments state.Builtins applications header owner).IsSome
             | None -> false
 
         let identity (header: FunctionHeader) = $"function:{header.FunctionId}"
@@ -2906,11 +2903,7 @@ module internal DeclarationCompletion =
         // parameter): such a member is reached through the interface route.
         let direct (header: FunctionHeader) =
             match header.OwnerTypeId with
-            | Some ownerId when
-                ownerId <> owner
-                && (DeclarationIndex.applicationsById state.SourceApplications).ContainsKey ownerId
-                ->
-                ownedBy header
+            | Some ownerId when ownerId <> owner && applications.ContainsKey ownerId -> ownedBy header
             | _ -> true
 
         let visible (header: FunctionHeader) =
@@ -2949,8 +2942,6 @@ module internal DeclarationCompletion =
 
         let conformanceMember header source identity =
             MemberBinding.memberCandidate header source identity true
-
-        let applications = DeclarationIndex.applicationsById state.SourceApplications
 
         let templateOf typeId =
             match applications.TryGetValue typeId with

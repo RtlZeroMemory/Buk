@@ -670,7 +670,7 @@ func Use[U](boxed: Boxed[U]): i32
             "base"
             (library "base")
             [ "base.buk",
-              "module Base;\n\nexport struct Pt\n{\n    v: i32;\n}\n\nexport func MakePt(): Pt\n{\n    return Pt { v: 21 };\n}\n" ]
+              "module Base;\n\nexport struct Pt\n{\n    v: i32;\n}\n\nexport func MakePt(): Pt\n{\n    return Pt { v: 21 };\n}\n\nexport interface Shown\n{\n    func Show(self): i32;\n}\n" ]
 
         package
             root
@@ -690,6 +690,31 @@ func Use[U](boxed: Boxed[U]): i32
         let artifact = build root "app" |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         Assert.Equal(42, runPublishedAll root "app" [ "base"; "lib" ] artifact forms)
+
+        // An orphan (Lib declares a conformance of Base's type to Base's interface, which Lib may not
+        // declare) is not published: the consumer cannot reach it and Lib's bundle does not index
+        // it (COHERENCE-OWNERSHIP-001 owns rejecting it at source).
+        package
+            root
+            "orphan"
+            (manifestWith "library" "orphan" [ "base" ])
+            [ "orphan.buk",
+              "module Orphan;\n\nimport Base.{Pt, Shown};\n\nconform Pt to Shown\n{\n    func Show(self): i32 { return 42; }\n}\n\nexport func Seven(): i32\n{\n    return 7;\n}\n" ]
+
+        let orphanUse =
+            main "import Base.{MakePt};\nimport Orphan.{Seven};" "    return MakePt().Show() + Seven() - 7;"
+
+        package
+            root
+            "orphan-app"
+            (manifestWith "executable" "orphan-app" [ "base"; "orphan" ])
+            [ "main.buk", orphanUse ]
+
+        match build root "orphan-app" |> diagnostics with
+        | [ diagnostic ] ->
+            Assert.Equal("SEM363", diagnostic.Id)
+            Assert.Contains("exports no member 'Show'", diagnostic.Message)
+        | other -> failwithf "expected the orphan to stay unpublished, got %A" other
 
         // The method form needs no import of the interface or of Lib.
         let method = main "import Base.{MakePt};" "    return MakePt().Double();"

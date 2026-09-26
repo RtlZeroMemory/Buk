@@ -225,7 +225,9 @@ selects the most specific before candidates are counted, so a child
 `conform Crate[i32] to I` replaces its parent for `Crate[i32]` and the parent
 still serves `Crate[bool]`. In a generic body (`c: Crate[U]`), a member of a
 specialized parent is reached through the interface, so the instantiation
-dispatches to the child. The same rules hold for another package's types, from
+dispatches to the child; that candidate is the parent conformance's slot, not
+the inherent member the slot may be bound to, so it never merges with another
+conformance bound to the same member (decision MR8). The same rules hold for another package's types, from
 source and source-free: a conformance is a global fact, so any conformance in
 the dependency closure whose head the consumer reaches is a candidate, whether
 or not the consumer imports its interface, including a dependency's

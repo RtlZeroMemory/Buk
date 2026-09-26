@@ -250,7 +250,7 @@ fields reject.
 
 | Field | Type/default |
 | --- | --- |
-| package.name | required canonical identifier |
+| package.name | required canonical identifier; it may not start with `buk.`, the root reserved for compiler-owned identities (PRJ008, decision MR9) |
 | package.version | exact SemVer, default `0.0.0` for unversioned local packages |
 | package.kind | `library` (default), `object`, `static-library`, `shared-library`, or `executable` |
 | package.root | relative directory, default `src` |

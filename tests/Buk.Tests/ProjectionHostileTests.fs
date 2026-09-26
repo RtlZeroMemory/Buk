@@ -2659,6 +2659,37 @@ type ProjectionHostileTests() =
         finally
             Directory.Delete(root, true)
 
+        // Loading refuses it too, before any other check: a correctly signed manifest whose
+        // package root is rewritten to `buk.m` (artifacts and source-free dependencies bypass the
+        // manifest loader's PRJ008).
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            ProjectionFixture.rewriteSection bundlePath "manifest" (fun bytes ->
+                let text = Encoding.UTF8.GetString bytes
+                Assert.StartsWith("package\tmodel\n", text)
+                let text = "package\tbuk.m\n" + text.Substring "package\tmodel\n".Length
+                let marker = "signature\t"
+                let unsigned = text[.. text.IndexOf(marker, StringComparison.Ordinal) - 1]
+
+                unsigned
+                + marker
+                + ProjectionCodec.signature ProjectionFixture.trust unsigned
+                + "\n"
+                |> Encoding.UTF8.GetBytes)
+            |> ignore
+
+            match
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        (ProjectionFixture.key "buk.m")
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI251", message)
+            | other -> failwithf "a signed buk-rooted bundle was admitted: %A" other)
+
     // The conformance-index codec is canonical and bounded: noncanonical or duplicate rows, bad or
     // unsorted member names and a wrong field count are malformed (BKI162), and a section with a
     // bad member name is refused on load.

@@ -23,9 +23,13 @@ The binder accepts an orphan conformance: a package depending on `base`
 (`export struct Pt`, `export interface Shown { func Show(self): i32; }`) builds
 and runs `import Base.{MakePt, Pt, Shown}; conform Pt to Shown { ... }` and
 `MakePt().Show()` without a diagnostic.
-MEMBER-RESOLUTION-002 publishes foreign-head conformances only when the
-declaring package defines the interface, so orphans stay unpublished, but
-within a package they still take effect. A load-time check (proposed as BKI250
+MEMBER-RESOLUTION-002 publishes a conformance on another package's nominal
+head only when the declaring package defines the interface, so such orphans
+stay unpublished (the consumer's SEM363 then names the head's package), but
+within the declaring package they still take effect. An orphan on a builtin
+head (`conform i32 to Base.Shown` declared by a third package) is still
+published and consumed, as before MEMBER-RESOLUTION-002, because builtin heads
+are published whatever package owns the interface. A load-time check (proposed as BKI250
 in the MEMBER-RESOLUTION-002 review) cannot land first: compiler-synthesized
 finite-scalar conversions (`conform i32 to From[Color]` for `enum Color: i32`)
 own neither the head nor the interface, so the rule needs a decided position on
