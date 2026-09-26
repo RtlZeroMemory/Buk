@@ -109,7 +109,8 @@ Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle.
   loop's exit availability from its condition when the body leaves the function
   and stays in no loop (no `break` or `continue`), the rule the retirement
   count already used.
-- **Corpus:** `run/never/never-statement-ends-block.buk`,
+- **Corpus:** `run/never/never-call-leaves-move-only-owner.buk` (the program
+  above, verbatim), `run/never/never-statement-ends-block.buk`,
   `run/never/never-statement-diverges.buk`,
   `run/never/loop-body-that-leaves-keeps-owner.buk` (42),
   `run/never/loop-body-leaves-when-taken.buk` (101) and

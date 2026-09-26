@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// NEVER-STATEMENT-001's regression program: a Never call statement after a move
+// of a move-only owner ends its block, outside and inside a loop, and a function
+// may end with one. `Never` comes from the prelude (Std.Kernel, not imported).
+module Main;
+
+@move_only struct Token { V: i32; }
+
+func Spend(take token: Token): i32 { return token.V; }
+
+func Stop(): Never { panic; }
+
+func Once(take token: Token, n: i32): i32
+{
+    if n == 200 { Spend(take token); Stop(); }
+    return Spend(take token);
+}
+
+func Loop(take token: Token, n: i32): i32
+{
+    var count = 0;
+    while count < n { count += 1; if count == 200 { Spend(take token); Stop(); } }
+    return Spend(take token);
+}
+
+func End(): i32 { Stop(); }
+
+export func Main(): i32 { return Once(Token { V: 20 }, 1) + Loop(Token { V: 22 }, 3); }
