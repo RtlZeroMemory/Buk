@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// BORROW-OWNERS-005: Atomic is MoveOnly in the one builtin ownership table, so
+// `requires T: Copy` rejects it at the call.
+module Main;
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32
+{
+    let a = Atomic[i32].Create(42);
+    let b = Dup(a);
+    return 42;
+}

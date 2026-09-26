@@ -1,0 +1,7 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a Take parameter of a Copy-bounded type needs no failure
+// disposition beyond a Copy value's (the bound reaches the summary).
+module Main;
+func Keep[T](take x: T): T requires T: Copy { return x; }
+export func Main(): i32 { return Keep(42); }

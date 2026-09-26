@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a closure captures a Copy-bounded value by copy; the value
+// stays usable after the closure is created and called.
+module Main;
+func Twice[T](x: T, f: scoped func(T): i32): i32 requires T: Copy { return f(x) + f(x); }
+func Run[T](x: T, f: scoped func(T): i32): i32 requires T: Copy
+{
+    let g: scoped func(): i32 = || f(x);
+    return g() + Twice(x, f) - g() - g();
+}
+func Id(x: i32): i32 { return x; }
+export func Main(): i32 { return Run(42, Id); }

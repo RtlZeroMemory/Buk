@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a Copy-bounded value is used after it is passed to Take
+// (a bare proven-Copy value satisfies Take and stays live).
+module Main;
+func Consume[T](take x: T) requires T: Copy { }
+func Twice[T](x: T): T requires T: Copy { Consume(x); return x; }
+export func Main(): i32 { return Twice(42); }

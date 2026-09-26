@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: `[Handle; 0]` holds no Handle, so it is Copy (the rule for
+// empty arrays, not the element's obligation).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32
+{
+    let none: [Handle; 0] = [];
+    let copy = Dup(none);
+    return 42;
+}

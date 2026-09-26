@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-006: a helper that cannot panic, trap, allocate or fail is
+// admitted in @cleanup.
+module Main;
+func Mask(x: i32): i32 { return x & 255; }
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { let x = Mask(self.Value); }
+}
+export func Main(): i32 { use h = Handle { Value: 42 }; return h.Value; }

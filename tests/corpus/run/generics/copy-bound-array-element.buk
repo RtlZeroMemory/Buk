@@ -1,0 +1,7 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: a Copy-bounded element is copied out of a fixed array
+// parameter by a constant index.
+module Main;
+func Second[T](values: [T; 2]): T requires T: Copy { let a = values[1]; return values[1]; }
+export func Main(): i32 { let v: [i32; 2] = [7, 42]; return Second(v); }

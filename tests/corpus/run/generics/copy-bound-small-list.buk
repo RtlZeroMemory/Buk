@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-005: SmallList is inline value storage; with a Copy payload it
+// is Copy in every layer (the binder, HIR, MIR and the opaque-access contract).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32
+{
+    var list = SmallList[i32, 4].Create();
+    list.Add(42) catch { _ => panic, };
+    let copy = Dup(list);
+    let first = match copy.GetChecked(0) { .None => 1, .Some(v) => v, };
+    return match list.GetChecked(0) { .None => 2, .Some(v) => v, } + first - 42;
+}

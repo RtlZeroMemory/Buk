@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168
+// BORROW-OWNERS-006: integer addition may overflow and panic, so it is not
+// admitted in @cleanup (the HIR check used to accept it).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { let x = self.Value + 1; }
+}
+export func Main(): i32 { use h = Handle { Value: 42 }; return h.Value; }

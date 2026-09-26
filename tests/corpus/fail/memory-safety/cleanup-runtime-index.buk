@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168
+// BORROW-OWNERS-006: a runtime fixed-array index may panic, so a @cleanup that
+// indexes by a runtime value is not cleanup-safe in any layer.
+module Main;
+@must_drop struct Handle
+{
+    Items: [i32; 4];
+    Index: usize;
+    @cleanup
+    func Close(take self) { let x = self.Items[self.Index]; }
+}
+export func Main(): i32 { use h = Handle { Items: [42; 4], Index: 1 }; return h.Items[0]; }

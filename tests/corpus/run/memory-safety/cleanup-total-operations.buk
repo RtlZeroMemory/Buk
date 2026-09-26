@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// BORROW-OWNERS-006: operations that cannot panic, trap or allocate (bitwise
+// not, comparison, bitwise and, a constant in-range element) are cleanup-safe.
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { let a = ~self.Value; let b = (a & 7) == 3; }
+}
+export func Main(): i32 { use h = Handle { Value: 42 }; return h.Value; }
