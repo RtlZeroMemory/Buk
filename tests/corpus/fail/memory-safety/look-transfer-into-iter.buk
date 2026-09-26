@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// A consuming receiver member (fixed-array IntoIter) must not consume a Look
+// parameter; before the fix this reached HIR027 as an internal error.
+module Main;
+@move_only struct Token { Value: i32; }
+func Steal(a: [Token; 2]): i32 { var it = a.IntoIter(); return match it.Next() { .Some(t) => t.Value, .None => 0, }; }
+export func Main(): i32 { let a: [Token; 2] = [Token { Value: 41 }, Token { Value: 1 }]; return Steal(a); }

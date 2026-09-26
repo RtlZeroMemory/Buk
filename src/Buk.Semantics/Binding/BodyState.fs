@@ -344,6 +344,19 @@ module internal BodyState =
 
             state.ArmedUses <- afterOperandUses
 
+    // The one ownership-authority rule of a transfer source (ownership.md, GC4): a
+    // borrowed binding or a Look parameter that is not proven Copy never gives up
+    // ownership, whatever the consuming form (take, take … with, a consuming
+    // receiver, a consuming match or a failure value). Retirement and defer
+    // checks stay with each form, because their diagnostic order differs.
+    let transferAuthority tree (bodyState: BodyBindingState) range (local: LocalBinding) =
+        if local.Borrowed then
+            Error(BindingModel.diagnostic "SEM207" tree range "borrowed pattern binding cannot be transferred")
+        elif bodyState.LookParameters.Contains local.Id then
+            Error(BindingModel.diagnostic "SEM207" tree range "Look parameter ownership cannot be transferred")
+        else
+            Ok()
+
     // A consuming storage operation retires its already-bound local exactly once
     // and carries the armed cleanup on the transfer. Copy/defer admission and
     // declaration demands have already happened at the caller's original point.

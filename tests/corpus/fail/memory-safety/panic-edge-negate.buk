@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170
+// Boundary of H-24: negation may overflow, so it stays a Panic edge while a
+// MustDrop Take parameter is live (MP1).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Keep(take h: Handle, x: i32): i32 { let y = -x; use kept = take h; return kept.Value + y + x; }
+export func Main(): i32 { return Keep(Handle { Value: 42 }, 7); }

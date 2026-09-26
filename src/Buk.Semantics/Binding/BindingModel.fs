@@ -397,6 +397,17 @@ module internal BindingModel =
               Related = []
               Notes = [] })
 
+    // Grouping parentheses are transparent: `(s)` names the same place as `s`.
+    // Ownership decisions that classify a place syntactically (a named local, a
+    // field or element of one) read this form, so parentheses cannot hide a
+    // transfer source or its authority. Other nodes keep their own structure.
+    let rec ungroupPlace (expression: ExpressionSyntax) =
+        match expression with
+        | GroupedExpression(inner, _) -> ungroupPlace inner
+        | MemberExpression(receiver, name, range) -> MemberExpression(ungroupPlace receiver, name, range)
+        | BracketExpression(receiver, items, range) -> BracketExpression(ungroupPlace receiver, items, range)
+        | _ -> expression
+
     let expressionRange (expression: ExpressionSyntax) =
         match expression with
         | IntegerExpression token

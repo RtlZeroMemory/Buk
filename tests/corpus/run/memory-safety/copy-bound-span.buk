@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-17: a read-only Span is Copy, so `requires T: Copy` admits it.
+module Main;
+func Dup[T](x: T): T requires T: Copy { return x; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { let a: [u8; 4] = [21; 4]; let s = a.AsSpan(); let d = Dup(s); return i32.From(ReadS(d)) + i32.From(ReadS(s)); }

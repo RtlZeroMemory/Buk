@@ -112,11 +112,14 @@ module internal ArgumentBinding =
                 { Slots = slots
                   Ordered = resolved |> Seq.toList }
 
+    // The passing marker and the operand it applies to, with grouping removed from
+    // the operand's place spine (BindingModel.ungroupPlace). A marker is recognized
+    // only unparenthesized: `(take t)` stays a grouped marker, not a transfer.
     let passing syntax =
         match syntax with
-        | PassingExpression(mode, operand, _) -> Some mode, operand
+        | PassingExpression(mode, operand, _) -> Some mode, ungroupPlace operand
         | WithUpdateExpression(mode, _, _, _) -> Some mode, syntax
-        | _ -> None, syntax
+        | _ -> None, ungroupPlace syntax
 
     let rec rootLocal syntax =
         match syntax with
@@ -209,24 +212,14 @@ module internal ArgumentBinding =
                         (expressionRange operand)
                         "indexed elements cannot be taken out of their owner"
                 )
-            | NameExpression token when
-                (match state.Locals.TryGetValue token.Text with
-                 | true, local -> state.DeferredLocals.Contains local.Id
-                 | _ -> false)
-                ->
-                Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
-            | NameExpression token when
-                (match state.Locals.TryGetValue token.Text with
-                 | true, local -> local.Borrowed
-                 | _ -> false)
-                ->
-                Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
-            | NameExpression token when
-                (match state.Locals.TryGetValue token.Text with
-                 | true, local -> state.LookParameters.Contains local.Id
-                 | _ -> false)
-                ->
-                Error(diagnostic "SEM207" tree token.Range "Look parameter ownership cannot be transferred")
+            | NameExpression token when state.Locals.ContainsKey token.Text ->
+                let local = state.Locals[token.Text]
+
+                if state.DeferredLocals.Contains local.Id then
+                    Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
+                else
+                    BodyState.transferAuthority tree state token.Range local
+                    |> Result.map (fun () -> ArgumentPass(Take, true))
             | MemberExpression _ -> Ok ArgumentFieldTake
             | _ ->
                 Ok(
@@ -295,10 +288,9 @@ module internal ArgumentBinding =
                 Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
             elif not local.Available then
                 Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
-            elif local.Borrowed then
-                Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
             else
-                Ok(Take, true)
+                BodyState.transferAuthority tree state token.Range local
+                |> Result.map (fun () -> Take, true)
         | None ->
             Error(
                 diagnostic

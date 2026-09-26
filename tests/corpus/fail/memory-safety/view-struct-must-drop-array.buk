@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM158
+// H-13: a view struct cannot hold MustDrop elements in a fixed array.
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+view struct V { Items: [Handle; 2]; }
+export func Main(): i32 { return 42; }

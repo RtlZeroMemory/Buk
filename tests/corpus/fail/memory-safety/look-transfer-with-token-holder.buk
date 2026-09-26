@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-12 respelled: a Look parameter holding a write token.
+module Main;
+struct Holder { S: MutableSpan[u8]; N: i32; }
+func Own(take h: Holder): i32 { return h.N; }
+func Steal(h: Holder): i32 { return Own(take h with { N: 1 }); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { S: a.AsMutableSpan(), N: 0 };
+    return Steal(h) + 41;
+}

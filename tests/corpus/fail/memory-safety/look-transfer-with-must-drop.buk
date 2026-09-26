@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-12: a Look MustDrop parameter transferred through `take ... with` would be
+// discharged twice (by the callee and by the caller's `use`).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Keep(take h: Handle): i32 { use kept = take h; return kept.Value; }
+func Steal(h: Handle): i32 { return Keep(take h with { Value: 1 }); }
+export func Main(): i32
+{
+    use h = Handle { Value: 41 };
+    let r = Steal(h);
+    return r + h.Value;
+}

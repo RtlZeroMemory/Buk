@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// H-17: a write token is MoveOnly, so `requires T: Copy` rejects MutableSpan at
+// the call; before the fix this reached MIR032.
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let d = Dup(m);
+    return i32.From(ReadX(d)) + i32.From(ReadX(m)) - 42;
+}

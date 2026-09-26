@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-12 respelled: the with-update of a Look parameter stored into a field.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T0: Token; }
+func Steal(t: Token): Holder { return Holder { T0: take t with { Value: 1 } }; }
+export func Main(): i32 { let t = Token { Value: 41 }; let b = Steal(t); return b.T0.Value + t.Value; }

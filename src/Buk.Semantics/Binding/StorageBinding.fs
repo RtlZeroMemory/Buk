@@ -342,10 +342,9 @@ module internal StorageBinding =
             Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
         elif state.DeferredLocals.Contains local.Id then
             Error(diagnostic "SEM155" tree token.Range $"binding '{token.Text}' is required by an active defer")
-        elif local.Borrowed then
-            Error(diagnostic "SEM207" tree token.Range "borrowed pattern binding cannot be transferred")
         else
-            Ok(BodyState.transferStorageLocal state local range value)
+            BodyState.transferAuthority tree state token.Range local
+            |> Result.map (fun () -> BodyState.transferStorageLocal state local range value)
 
     type UnaryResult =
         | ReceiverResult

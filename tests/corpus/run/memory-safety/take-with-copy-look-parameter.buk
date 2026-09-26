@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Copy Look parameter is copied by `take ... with`; the caller keeps its value.
+module Main;
+struct P { Value: i32; Extra: i32; }
+func Own(take p: P): i32 { return p.Value + p.Extra; }
+func Pass(p: P): i32 { return Own(take p with { Extra: 1 }) + p.Extra - 5; }
+export func Main(): i32 { return Pass(P { Value: 41, Extra: 5 }); }

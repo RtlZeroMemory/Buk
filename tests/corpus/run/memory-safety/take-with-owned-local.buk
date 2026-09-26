@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// LOOK-TRANSFER-WITH-001: `take ... with` of an owned local transfers it.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { let t = Token { Value: 41 }; return Own(take t with { Value: 42 }); }

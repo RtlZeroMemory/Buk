@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM158
+// H-13 respelled: the MustDrop element sits in an array inside an array.
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+struct Inner { H: [Handle; 1]; }
+view struct V { Items: [Inner; 2]; }
+export func Main(): i32 { return 42; }

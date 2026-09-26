@@ -2742,8 +2742,7 @@ module internal BodyBinding =
                         | BoundBinary(_,
                                       (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved | BoundRangeIterStepBy),
                                       _)
-                        | BoundUnary((BoundNegate | BoundBitNot | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade),
-                                     _)
+                        | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
                         | BoundListAdd(false, _, _, _, _, _, _) ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
@@ -5327,7 +5326,7 @@ module internal BodyBinding =
                                             values
                                             (transferPrecedesExit (values |> List.map snd))
                                     else
-                                        match operand with
+                                        match BindingModel.ungroupPlace operand with
                                         | NameExpression token when bodyState.Locals.ContainsKey token.Text ->
                                             let local = bodyState.Locals[token.Text]
 
@@ -6037,6 +6036,11 @@ module internal BodyBinding =
                                  _) when bodyState.Locals.ContainsKey receiverName.Text ->
                     let local = bodyState.Locals[receiverName.Text]
 
+                    // A consuming receiver member retires the local it names.
+                    let transferReceiver receiver =
+                        BodyState.transferAuthority bodyTree bodyState receiverName.Range local
+                        |> Result.map (fun () -> BodyState.transferStorageLocal bodyState local range receiver)
+
                     let sharedMember =
                         tryDefinition local.Type
                         |> Option.bind (fun definition ->
@@ -6116,18 +6120,17 @@ module internal BodyBinding =
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.bind (fun receiver ->
                             bindDischarge "fixed-array IntoIter" array.ElementTypeId []
-                            |> Result.map (fun discharge ->
+                            |> Result.bind (fun discharge ->
                                 let iteratorType = bodyRequestFixedArrayIterator array.ElementTypeId local.Type
 
-                                let receiver =
-                                    if isCopy Set.empty local.Type then
-                                        receiver
-                                    else
-                                        BodyState.transferStorageLocal bodyState local range receiver
-
-                                { Kind = BoundBinary(receiver, BoundFixedArrayIntoIter, discharge)
-                                  Type = iteratorType
-                                  Origin = range }))
+                                (if isCopy Set.empty local.Type then
+                                     Ok receiver
+                                 else
+                                     transferReceiver receiver)
+                                |> Result.map (fun receiver ->
+                                    { Kind = BoundBinary(receiver, BoundFixedArrayIntoIter, discharge)
+                                      Type = iteratorType
+                                      Origin = range })))
                     | None, "ByteLength" when local.Type = builtins.StringView ->
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.map (fun receiver ->
@@ -6171,9 +6174,8 @@ module internal BodyBinding =
                                 Error(diagnostic "SEM206" bodyTree range "Weak.Upgrade requires Option[Shared[T]]")
                         | StorageBinding.ReleaseClaim operation ->
                             bindWithoutExpected bindExpression receiverSyntax
-                            |> Result.map (fun receiver ->
-                                let transferred = BodyState.transferStorageLocal bodyState local range receiver
-
+                            |> Result.bind transferReceiver
+                            |> Result.map (fun transferred ->
                                 { Kind = BoundUnary(operation, transferred)
                                   Type = builtins.Unit
                                   Origin = range })
@@ -6213,7 +6215,7 @@ module internal BodyBinding =
                         storageTransfer.Value
                         |> Result.bind (fun contract ->
                             bindWithoutExpected bindExpression receiverSyntax
-                            |> Result.map (fun receiver ->
+                            |> Result.bind (fun receiver ->
                                 let resultType =
                                     match contract.Result with
                                     | StorageBinding.ReceiverResult -> receiver.Type
@@ -6221,15 +6223,14 @@ module internal BodyBinding =
                                     | StorageBinding.AppliedResult(template, payload) ->
                                         bodyRequestBuiltinApplication template payload
 
-                                let receiver =
-                                    if contract.CheckCopy && isCopy Set.empty local.Type then
-                                        receiver
-                                    else
-                                        BodyState.transferStorageLocal bodyState local range receiver
-
-                                { Kind = BoundUnary(contract.Operation, receiver)
-                                  Type = resultType
-                                  Origin = range }))
+                                (if contract.CheckCopy && isCopy Set.empty local.Type then
+                                     Ok receiver
+                                 else
+                                     transferReceiver receiver)
+                                |> Result.map (fun receiver ->
+                                    { Kind = BoundUnary(contract.Operation, receiver)
+                                      Type = resultType
+                                      Origin = range })))
                     | Some { Kind = SmallListIteratorType _ }, "Next" when not local.Mutable ->
                         Error(diagnostic "SEM202" bodyTree range "SmallList iterator Next requires a mutable iterator")
                     | Some { Kind = SmallListIteratorType representation }, "Next" ->
@@ -8760,7 +8761,7 @@ module internal BodyBinding =
                                             | BoundTransfer(true, _, { Kind = BoundLocal _ }) -> Ok subject
                                             | _ when ownsFreshResult subject -> Ok subject
                                             | _ ->
-                                                match subjectSyntax with
+                                                match BindingModel.ungroupPlace subjectSyntax with
                                                 | NameExpression name when bodyState.Locals.ContainsKey name.Text ->
                                                     let local = bodyState.Locals[name.Text]
 
@@ -8777,18 +8778,14 @@ module internal BodyBinding =
                                                                 name.Range
                                                                 "consuming aggregate match requires Take authority"
                                                         )
-                                                    elif not local.Available then
-                                                        Error(
-                                                            diagnostic
-                                                                "SEM117"
-                                                                bodyTree
-                                                                name.Range
-                                                                $"binding '{name.Text}' was retired"
-                                                        )
                                                     else
-                                                        Ok
-                                                            { subject with
-                                                                Kind = BoundTransfer(true, retire local, subject) }
+                                                        StorageBinding.transferOwner
+                                                            bodyTree
+                                                            bodyState
+                                                            name
+                                                            subject.Origin
+                                                            subject
+                                                            local
                                                 | _ ->
                                                     Error(
                                                         diagnostic

@@ -2984,12 +2984,20 @@ module internal DeclarationCompletion =
     and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) _ typeId =
         OwnershipObligations.requiresCleanup
             (fun typeId ->
-                (match (findDefinition state bindInitializer) typeId with
-                 | Ok definition -> definition
-                 | Error problems ->
-                     state.Errors.AddRange problems
-                     None)
-                |> Option.map TypeDefinitions.cleanupAggregate)
+                match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                | Some array ->
+                    Some(
+                        match array.Length with
+                        | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
+                        | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
+                    )
+                | None ->
+                    (match (findDefinition state bindInitializer) typeId with
+                     | Ok definition -> definition
+                     | Error problems ->
+                         state.Errors.AddRange problems
+                         None)
+                    |> Option.map TypeDefinitions.cleanupAggregate)
             typeId
 
     and crossingFacts (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =

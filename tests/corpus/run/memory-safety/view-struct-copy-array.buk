@@ -1,0 +1,7 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of H-13: a view struct may hold a fixed array of Copy elements.
+module Main;
+view struct V { Items: [i32; 2]; }
+export func Main(): i32 { let v = V { Items: [40, 2] }; return v.Items[0] + v.Items[1]; }

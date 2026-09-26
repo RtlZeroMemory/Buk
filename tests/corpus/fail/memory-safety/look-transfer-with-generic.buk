@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-12 respelled: a generic Look parameter whose type is not proven Copy is
+// borrowed (GC4); its with-update is no transfer source either.
+module Main;
+struct W[T] { Item: T; N: i32; }
+func Own[T](take w: W[T]): i32 { return w.N; }
+func Steal[T](w: W[T]): i32 { return Own(take w with { N: 1 }); }
+@move_only struct Token { Value: i32; }
+export func Main(): i32 { let w = W[Token] { Item: Token { Value: 41 }, N: 0 }; return Steal(w) + w.Item.Value; }

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-12 respelled: the with-update of a Look MustDrop parameter bound by `use`.
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Steal(h: Handle): i32 { use kept = take h with { Value: 1 }; return kept.Value; }
+export func Main(): i32
+{
+    use h = Handle { Value: 41 };
+    let r = Steal(h);
+    return r + h.Value;
+}

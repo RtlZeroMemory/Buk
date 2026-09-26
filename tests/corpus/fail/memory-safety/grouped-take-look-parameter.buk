@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// H-19 respelled: `take (t)` of a Look parameter; before the fix this reached
+// HIR027.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(t: Token): i32 { return Own(take (t)); }
+export func Main(): i32 { let t = Token { Value: 21 }; let r = Steal(t); return r + t.Value; }

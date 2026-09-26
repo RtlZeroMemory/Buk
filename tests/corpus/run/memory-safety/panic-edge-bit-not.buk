@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// H-24: bitwise not cannot panic, so it is no Panic edge while a MustDrop Take
+// parameter is live (before the fix: a false SEM170).
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Keep(take h: Handle, x: u8): i32 { let y = ~x; use kept = take h; return kept.Value + i32.From(y) - 213; }
+func KeepSigned(take h: Handle, x: i32): i32 { let y = ~x; use kept = take h; return kept.Value + y + 1 + x; }
+export func Main(): i32 { return Keep(Handle { Value: 21 }, 42) + KeepSigned(Handle { Value: 21 }, 7); }

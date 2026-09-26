@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// A binding borrowed from a Look parameter (an `is` binding) is no transfer
+// source for a consuming aggregate match; before the fix this reached HIR027.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Pair { A: Token; B: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(o: Option[Pair]): i32
+{
+    if o is .Some(p)
+    {
+        return match p { Pair { A: a, B: b } => Own(take a) + Own(take b), };
+    }
+    return 0;
+}
+export func Main(): i32
+{
+    let o = Option[Pair].Some(Pair { A: Token { Value: 40 }, B: Token { Value: 1 } });
+    let r = Steal(o);
+    return match o { .Some(p) => r + p.B.Value, .None => 0, };
+}

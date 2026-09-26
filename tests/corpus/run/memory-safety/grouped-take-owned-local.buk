@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Parentheses are transparent to an explicit transfer of an owned local.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { let t = Token { Value: 42 }; return Own(take (t)); }

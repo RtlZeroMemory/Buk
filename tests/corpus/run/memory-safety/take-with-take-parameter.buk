@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// `take ... with` of a Take parameter transfers it.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+func Pass(take t: Token): i32 { return Own(take t with { Value: 42 }); }
+export func Main(): i32 { return Pass(Token { Value: 1 }); }

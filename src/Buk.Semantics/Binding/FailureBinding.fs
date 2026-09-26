@@ -160,19 +160,11 @@ module internal FailureBinding =
     let transferFailure tree range (state: BodyBindingState) localId (value: BoundExpression) =
         let local = state.Locals.Values |> Seq.find (fun local -> local.Id = localId)
 
-        if state.LookParameters.Contains localId then
-            Error(diagnostic "SEM207" tree range "Look parameter ownership cannot be transferred")
-        elif state.DeferredLocals.Contains localId then
+        match BodyState.transferAuthority tree state range local with
+        | Error problem -> Error problem
+        | Ok() when state.DeferredLocals.Contains localId ->
             Error(diagnostic "SEM155" tree range "failure value is required by an active defer")
-        else
-            let cleanup = Map.tryFind localId state.ArmedUses
-            local.Available <- false
-            local.Retirements <- local.Retirements + 1
-            state.ArmedUses <- Map.remove localId state.ArmedUses
-
-            Ok
-                { value with
-                    Kind = BoundTransfer(true, cleanup, value) }
+        | Ok() -> Ok(BodyState.transferStorageLocal state local value.Origin value)
 
     let retireResult tree (state: BodyBindingState) (parameters: BoundParameter list) (token: Token) =
         match state.Locals.TryGetValue token.Text with

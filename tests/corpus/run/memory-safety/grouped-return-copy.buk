@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Returning a Copy Look parameter in parentheses copies it.
+module Main;
+func Id(x: i32): i32 { return (x); }
+struct P { V: i32; }
+func IdP(p: P): P { return ((p)); }
+export func Main(): i32 { return Id(20) + IdP(P { V: 22 }).V; }

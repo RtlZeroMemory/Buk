@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM155
+// A consuming aggregate match retires its subject through the one storage
+// transfer rule, so an active defer that needs the subject keeps it.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Pair { A: Token; B: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Read(p: Pair): i32 { return p.A.Value; }
+export func Main(): i32
+{
+    var seen: i32 = 0;
+    let p = Pair { A: Token { Value: 40 }, B: Token { Value: 2 } };
+    defer { seen = Read(p); }
+    return match p { Pair { A: a, B: b } => Own(take a) + Own(take b), };
+}

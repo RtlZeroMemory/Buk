@@ -866,8 +866,11 @@ module internal TypeDefinitions =
         | BuiltinTemplate BuiltinWeak -> definition (WeakType application.Arguments.Head)
         | BuiltinTemplate BuiltinSmallList ->
             definition (SmallListType(application.Arguments.Head, builtins.Unit, KnownExtent 0UL))
-        | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit) ->
-            ObligationDefinition(Some(obligationDefinition typeId false StructType))
+        // Views, tokens and pointers own no payload; whether each is move-only is
+        // the representation table's answer (write tokens are MoveOnly, OD2b).
+        | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit as builtin) ->
+            let _, _, moveOnly = builtinShape application.Arguments None builtin
+            ObligationDefinition(Some(obligationDefinition typeId moveOnly StructType))
         | DeclaredTemplate template -> ObligationDeclaration template
         | _ -> ObligationDefinition None
 

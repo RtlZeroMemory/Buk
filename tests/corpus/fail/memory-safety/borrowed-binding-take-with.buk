@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// A binding borrowed from a Look parameter is no `take ... with` source.
+module Main;
+@move_only struct Token { Value: i32; Extra: i32; }
+func Own(take t: Token): i32 { return t.Value + t.Extra; }
+func Steal(o: Option[Token]): i32
+{
+    if o is .Some(t)
+    {
+        return Own(take t with { Value: 1 });
+    }
+    return 0;
+}
+export func Main(): i32
+{
+    let o = Option[Token].Some(Token { Value: 41, Extra: 0 });
+    let r = Steal(o);
+    return match o { .Some(t) => r + t.Value, .None => 0, };
+}

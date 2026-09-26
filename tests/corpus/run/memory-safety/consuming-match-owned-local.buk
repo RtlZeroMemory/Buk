@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A consuming aggregate match of an owned local (here in parentheses)
+// transfers it to the pattern.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Pair { A: Token; B: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    let p = Pair { A: Token { Value: 40 }, B: Token { Value: 2 } };
+    return match (p) { Pair { A: a, B: b } => Own(take a) + Own(take b), };
+}
