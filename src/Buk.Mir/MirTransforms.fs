@@ -377,7 +377,13 @@ module internal MirTransforms =
             | MirRegisterCleanup(cleanupId, MirCallableCleanup(local, typeId)) ->
                 Ok(MirRegisterCleanup(cleanupId, MirCallableCleanup(local, eraseType typeId)))
             | MirRetireLocal(local, typeId) -> Ok(MirRetireLocal(local, eraseType typeId))
-            | MirStorageReclaim(local, typeId) -> Ok(MirStorageReclaim(local, eraseType typeId))
+            | MirStorageReclaim place ->
+                Ok(
+                    MirStorageReclaim
+                        { place with
+                            Type = eraseType place.Type
+                            FieldPath = place.FieldPath |> List.map (fun (owner, field) -> eraseType owner, field) }
+                )
             | declaration -> Ok declaration
 
         let terminator input =
@@ -1117,8 +1123,9 @@ module internal MirTransforms =
                 let concreteInstruction =
                     function
                     | MirDeclareLocal(_, _, typeId)
-                    | MirRetireLocal(_, typeId)
-                    | MirStorageReclaim(_, typeId) -> concreteId typeId
+                    | MirRetireLocal(_, typeId) -> concreteId typeId
+                    | MirStorageReclaim place ->
+                        concreteId place.Type && (place.FieldPath |> List.forall (fst >> concreteId))
                     | MirSnapshotLocal(_, value)
                     | MirStoreLocal(_, value)
                     | MirEvaluate value -> concreteValue value
@@ -3016,6 +3023,15 @@ module internal MirTransforms =
                         Blocks = function'.Blocks |> List.map (fun block -> rewritten[block.Id]) }
 
         let addReclaims (function': MirFunction) =
+            let changedParameters =
+                function'.Parameters
+                |> List.choose (fun parameter ->
+                    if parameter.Mode = Change then
+                        Some parameter.LocalId
+                    else
+                        None)
+                |> Set.ofList
+
             let localTypes =
                 (function'.Parameters
                  |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
@@ -3122,7 +3138,9 @@ module internal MirTransforms =
                     | MirStoreField(_, _, value) -> available <- retirements available value
                     | MirEvaluate value -> available <- retirements available value
                     | MirRetireLocal(local, _) -> available <- Set.remove local available
-                    | MirStorageReclaim(local, _) -> available <- Set.remove local available
+                    | MirStorageReclaim place when place.FieldPath.IsEmpty ->
+                        available <- Set.remove place.Root available
+                    | MirStorageReclaim _ -> ()
                     | MirRegisterCleanup _
                     | MirCancellationSnapshot _
                     | MirSuspendPoint _
@@ -3264,6 +3282,35 @@ module internal MirTransforms =
                                             MirCancellationSnapshot(kind, origins, actions, reclaims, reclaims)
                                         | other -> other) }
 
+                        let block =
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.mapi (fun index instruction ->
+                                        let before =
+                                            match beforeInstruction.TryGetValue((block.Id, index)) with
+                                            | true, available -> available
+                                            | _ -> Set.empty
+
+                                        match instruction with
+                                        | MirStoreLocal(local, value) when
+                                            boxTypes.Contains value.Type
+                                            && (before.Contains local || changedParameters.Contains local)
+                                            ->
+                                            [ MirStorageReclaim
+                                                  { Root = local
+                                                    FieldPath = []
+                                                    Type = value.Type }
+                                              instruction ]
+                                        | MirStoreField(local, path, value) when boxTypes.Contains value.Type ->
+                                            [ MirStorageReclaim
+                                                  { Root = local
+                                                    FieldPath = path
+                                                    Type = value.Type }
+                                              instruction ]
+                                        | _ -> [ instruction ])
+                                    |> List.concat }
+
                         match block.Terminator with
                         | Some(MirReturn value) ->
                             let available = retirements beforeTerminator[block.Id] value
@@ -3279,8 +3326,13 @@ module internal MirTransforms =
                                     @ (order
                                        |> List.rev
                                        |> List.choose (fun local ->
-                                           if available.Contains local then
-                                               Some(MirStorageReclaim(local, localTypes[local]))
+                                           if available.Contains local && not (changedParameters.Contains local) then
+                                               Some(
+                                                   MirStorageReclaim
+                                                       { Root = local
+                                                         FieldPath = []
+                                                         Type = localTypes[local] }
+                                               )
                                            else
                                                None)) }
                         | Some(MirFail value) ->
@@ -3297,8 +3349,13 @@ module internal MirTransforms =
                                     @ (order
                                        |> List.rev
                                        |> List.choose (fun local ->
-                                           if available.Contains local then
-                                               Some(MirStorageReclaim(local, localTypes[local]))
+                                           if available.Contains local && not (changedParameters.Contains local) then
+                                               Some(
+                                                   MirStorageReclaim
+                                                       { Root = local
+                                                         FieldPath = []
+                                                         Type = localTypes[local] }
+                                               )
                                            else
                                                None)) }
                         | Some MirPanic ->
@@ -3308,8 +3365,16 @@ module internal MirTransforms =
                                     @ (order
                                        |> List.rev
                                        |> List.choose (fun local ->
-                                           if beforeTerminator[block.Id].Contains local then
-                                               Some(MirStorageReclaim(local, localTypes[local]))
+                                           if
+                                               beforeTerminator[block.Id].Contains local
+                                               && not (changedParameters.Contains local)
+                                           then
+                                               Some(
+                                                   MirStorageReclaim
+                                                       { Root = local
+                                                         FieldPath = []
+                                                         Type = localTypes[local] }
+                                               )
                                            else
                                                None)) }
                         | Some(MirGoto target) ->
@@ -3324,8 +3389,14 @@ module internal MirTransforms =
                                            if
                                                beforeTerminator[block.Id].Contains local
                                                && not (retained.Contains local)
+                                               && not (changedParameters.Contains local)
                                            then
-                                               Some(MirStorageReclaim(local, localTypes[local]))
+                                               Some(
+                                                   MirStorageReclaim
+                                                       { Root = local
+                                                         FieldPath = []
+                                                         Type = localTypes[local] }
+                                               )
                                            else
                                                None)) }
                         | Some MirTrap -> block

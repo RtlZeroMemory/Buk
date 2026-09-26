@@ -1,0 +1,23 @@
+// corpus: fail
+// expect-error: SEM125 @ 20:26
+// A place reserved by an earlier Change argument cannot be changed by a call nested
+// in a later argument (two-phase reservation admits only shared Copy reads).
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Start: usize;
+    func Grow(change self, extra: usize): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+
+func Bump(change start: usize): usize { start += 1; return start; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 64], Start: 0 };
+    let span =
+        buffer.Grow(Bump(change buffer.Start));
+    span[0] = 42;
+    return i32.From(buffer.Bytes[0]);
+}

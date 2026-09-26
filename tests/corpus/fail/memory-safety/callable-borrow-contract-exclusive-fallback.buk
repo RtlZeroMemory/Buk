@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202
+// An incomplete callable contract still carries Change authority to its result.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 4] };
+    let pick: func(change Buffer): MutableSpan[u8] = Tail;
+    let tail = pick(change buffer);
+    let count = buffer.Bytes[0];
+    if count == 0 { if tail.Count() == 4 { return 42; } }
+    return 1;
+}

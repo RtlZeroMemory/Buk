@@ -1,0 +1,13 @@
+// corpus: check
+// A slot whose stated relation names a Shared owner as the result's source is
+// admitted at the declaration (OD3): a Shared owner can back a view.
+module Main;
+
+struct Cell { Value: i32; }
+
+interface Looking
+{
+    func Look(self, owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)];
+}
+
+export func Main(): i32 { return 42; }

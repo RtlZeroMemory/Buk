@@ -73,6 +73,10 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | A borrowed value escaping into storage, a result or a failure without an authenticated relation, or a borrowed call result kept in storage that is not direct immutable storage | Boundary export and store checks (`MirBorrow`) | User | `SEM351` at the escaping statement or exit |
 | An owner taken by a fallible call still live on its failure edge | Flow verifier (`MirFlowVerification`) | User | `SEM352` at the failing exit |
 | A call's invalidation of a parameter that the enclosing body-bearing contract does not declare: invalidation events are not inferred yet | Boundary event authentication (`MirBorrow`) | User, Unsupported category | `SEM353` at the call, suggesting `invalidated_by(...)` |
+| A borrowed result of a computed argument has no caller-owned place to keep it alive | MIR boundary loan recovery or fixed-array span binding | User | `SEM354` at the call, suggesting that the argument be bound to a local first |
+| An interface method returns borrowed data without sufficient stated source, authority and backing facts | Interface declaration completion | User | `SEM355` at the method declaration, suggesting explicit relation facts |
+| An implementation method does not refine its interface's borrowed-result facts | HIR admission (body relations are inferred there), presented by `HirSourceDiagnostics` | User | `SEM356` at the implementation method |
+| An indirect callable returns borrowed data without a complete source and exclusive-authority contract | Callable call binding | User | `SEM357` at the call, requesting exact result relations |
 | A call whose result borrows a Look argument that the same call also receives as Change | Boundary call checks (`MirBorrow`) | User | `SEM125` at the call |
 | Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
 

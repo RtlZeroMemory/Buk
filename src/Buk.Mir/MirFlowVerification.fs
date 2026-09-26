@@ -452,6 +452,7 @@ module internal MirFlowVerification =
                   DisjointPlaces = []
                   AffineFacts = []
                   DisjointLoans = []
+                  SameAuthorityLoans = []
                   SharedStrongClaims = []
                   SharedLoanBackings = []
                   SharedBackingReleases = []
@@ -691,6 +692,41 @@ module internal MirFlowVerification =
             isMustDrop Set.empty typeId && not (isStorageOwner typeId)
 
         let ownsStorage _ typeId = storageReachableTypes.Contains typeId
+
+        // The MIR reading of the binder's retire rule (canImplicitlyRetire): an old
+        // value may be overwritten in place when it is Copy, or carries no MustDrop
+        // obligation and reaches no reference count, erased owner or non-Copy callable,
+        // whose release is not a storage reclaim. Storage owners are reclaimed at the
+        // store (the adjacent MirStorageReclaim checked below).
+        let rec retirable visiting typeId =
+            if dispositionCopy Set.empty typeId then
+                true
+            elif Set.contains typeId visiting || isMustDrop Set.empty typeId then
+                false
+            else
+                let visiting = Set.add typeId visiting
+
+                match Map.tryFind typeId fixedArrays with
+                | Some array -> retirable visiting array.ElementTypeId
+                | None ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | None -> false
+                    | Some definition ->
+                        match definition.Kind with
+                        | MirShared _
+                        | MirWeak _
+                        | MirErasedInterface _
+                        | MirCallable _ -> false
+                        | MirBox payload
+                        | MirList payload
+                        | MirOwnedArray payload
+                        | MirOpaque payload
+                        | MirSmallList(payload, _, _)
+                        | MirSmallListIterator payload -> retirable visiting payload
+                        | _ ->
+                            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                            |> List.forall (fun field -> retirable visiting field.Type)
+
         let validIntrinsicCleanup = MirFacts.validIntrinsicCleanup typeDefinitions
 
         let isAllocatorImplementation =
@@ -1398,7 +1434,10 @@ module internal MirFlowVerification =
                 let rec hasUncheckedOperation (value: MirValue) =
                     (match value.Kind with
                      | MirUnary(MirNegate, _) -> true
-                     | MirBinary(_, MirFixedArrayIndex, { Kind = MirUnsignedConstant _ }) -> false
+                     | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
+                         match Map.tryFind left.Type fixedArrays with
+                         | Some { Length = KnownExtent length } when index < length -> false
+                         | _ -> true
                      | MirBinary(_, operation, _) -> requiresCheckedTerminator operation
                      | _ -> false)
                     || (MirValue.children value |> List.exists hasUncheckedOperation)
@@ -1454,7 +1493,6 @@ module internal MirFlowVerification =
                             callFacts
                             boundaryTypes
                             storageReachableTypes
-                            (expectedPhase = SemanticGeneric)
                             (expectedPhase = CodegenReady)
                             constantParameters
                             locals
@@ -1786,6 +1824,7 @@ module internal MirFlowVerification =
                                 match operation with
                                 | MirFixedArrayIntoIter -> true, false
                                 | MirListAddReserved
+                                | MirViewReplace
                                 | MirRetainedCallbackStart _
                                 | MirScopeSpawn _
                                 | MirStructuredChildStart _ -> false, true
@@ -1940,10 +1979,17 @@ module internal MirFlowVerification =
                             (projections |> List.forall (snd >> authenticatedProjection))
                             && exactRetirementCover function' true ownerType cover
 
-                    let validRollbackPlace assigned (place: MirRollbackPlace) =
+                    // An empty path on a MutView root names the view's payload, as it does
+                    // for MirStoreField; only a replacement reclaim may address it.
+                    let validPlace throughView assigned (place: MirRollbackPlace) =
                         let rec validPath current remaining =
                             match remaining with
-                            | [] -> current = place.Type
+                            | [] ->
+                                current = place.Type
+                                || (throughView
+                                    && place.FieldPath.IsEmpty
+                                    && (Map.tryFind current typeDefinitions
+                                        |> Option.exists (fun definition -> definition.Kind = MirMutView place.Type)))
                             | (owner, field) :: rest when current = owner ->
                                 let fieldOwner =
                                     Map.tryFind owner typeDefinitions
@@ -1965,6 +2011,8 @@ module internal MirFlowVerification =
                         Map.tryFind place.Root locals
                         |> Option.exists (fun root ->
                             Set.contains place.Root assigned && validPath root place.FieldPath)
+
+                    let validRollbackPlace = validPlace false
 
                     let checkInstruction (state: MirBlockState) instructionIndex instruction =
                         let mutable assigned = state.Assigned
@@ -2031,7 +2079,8 @@ module internal MirFlowVerification =
                                     <| Some "MIR046 owned invoke result requires one immediate disposition"
                                 elif
                                     isBox value.Type
-                                    && (assigned.Contains local
+                                    && (((expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                         && available.Contains local)
                                         || (match value.Kind with
                                             | MirLoadLocal _ -> true
                                             | _ -> false))
@@ -2251,9 +2300,16 @@ module internal MirFlowVerification =
                                         |> Option.exists (fun root -> validPath root path)
                                         |> not)
                                     || value.Type = builtins.Allocator
-                                    || (not (isCopy Set.empty value.Type) && not emptyUpdate)
-                                    || isBox value.Type
-                                    || (isMustDrop Set.empty value.Type && not emptyUpdate)
+                                    || (not emptyUpdate && not (retirable Set.empty value.Type))
+                                    || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                        && ownsStorage Set.empty value.Type
+                                        && (block.Instructions |> List.tryItem (instructionIndex - 1)
+                                            <> Some(
+                                                MirStorageReclaim
+                                                    { Root = local
+                                                      FieldPath = path
+                                                      Type = value.Type }
+                                            )))
                                 then
                                     setProblem flowState <| Some "MIR057 invalid field store"
                                 else
@@ -2387,7 +2443,9 @@ module internal MirFlowVerification =
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
                                 | Error error -> setProblem flowState <| Some error
-                            | MirStorageReclaim(local, typeId) when
+                            | MirStorageReclaim { Root = local
+                                                  FieldPath = []
+                                                  Type = typeId } when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && Map.tryFind local locals = Some typeId
                                 && ownsStorage Set.empty typeId
@@ -2397,6 +2455,24 @@ module internal MirFlowVerification =
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
                                 | Error error -> setProblem flowState <| Some error
+                            | MirStorageReclaim place when
+                                (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                && (not place.FieldPath.IsEmpty
+                                    || (Map.tryFind place.Root locals
+                                        |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                                        |> Option.exists (fun definition -> definition.Kind = MirMutView place.Type)))
+                                && validPlace true assigned place
+                                && ownsStorage Set.empty place.Type
+                                && not (isMustDrop Set.empty place.Type)
+                                && available.Contains place.Root
+                                && (block.Instructions
+                                    |> List.tryItem (instructionIndex + 1)
+                                    |> Option.exists (function
+                                        | MirStoreField(local, path, value) ->
+                                            local = place.Root && path = place.FieldPath && value.Type = place.Type
+                                        | _ -> false))
+                                ->
+                                ()
                             | MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, cancellation, invokeCancellation) when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && List.forall assigned.Contains liveLocals
@@ -2518,7 +2594,8 @@ module internal MirFlowVerification =
                                     flowState
                                     { Rule = FallibleTakeOwnerEscape
                                       FunctionId = function'.FunctionId
-                                      Location = Some(block.Id, block.Instructions.Length) }
+                                      Location = Some(block.Id, block.Instructions.Length)
+                                      SourceLocal = None }
                                     "MIR057 fallible Take owner escapes failure"
                             | Ok(), Ok _ -> ()
                             | Error value, _

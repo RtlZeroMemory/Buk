@@ -39,6 +39,7 @@ type BorrowRelationTests() =
           DisjointPlaces = []
           AffineFacts = []
           DisjointLoans = []
+          SameAuthorityLoans = []
           SharedStrongClaims = []
           SharedLoanBackings = []
           SharedBackingReleases = []
@@ -636,6 +637,70 @@ type BorrowRelationTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``same-authority loans coexist but still conflict with accesses``() =
+        let root = place 1 []
+        let source = loan 1
+        let reissued = loan 2
+
+        let twins =
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1; 1, 2 ]
+                [ { Loan = source
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = reissued
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 1 } ]
+                [ source, point 2; reissued, point 2 ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        Assert.Contains(
+            twins |> Relations.solve |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingLoans _ -> true
+                | _ -> false
+        )
+
+        let sameAuthority =
+            { twins with
+                SameAuthorityLoans = [ source, reissued ] }
+
+        Assert.Empty(Relations.solve sameAuthority |> _.Errors)
+
+        Assert.Contains(
+            Relations.solve
+                { sameAuthority with
+                    Accesses =
+                        [ { Point = point 1
+                            Place = root
+                            Kind = WriteAccess } ] }
+            |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingAccess(_, loan, WriteAccess) -> loan = source || loan = reissued
+                | _ -> false
+        )
+
+        Assert.Contains(
+            UnknownLoan(loan 99),
+            Relations.solve
+                { twins with
+                    SameAuthorityLoans = [ source, loan 99 ] }
+            |> _.Errors
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``Shared view follows the live strong claim set``() =
         let owner = place 1 []
         let sibling = place 2 []
@@ -1036,27 +1101,46 @@ type BorrowRelationTests() =
 
         Assert.Equal<RelationDescriptorError list>(
             [ BoundaryAuthorityMismatch parameter ],
-            RelationDescriptor.validateSignature false [ Look ] resetEffect
+            RelationDescriptor.validateSignature false [ Look ] [ false ] resetEffect
         )
 
-        Assert.Empty(RelationDescriptor.validateSignature false [ Change ] resetEffect)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Change ] [ false ] resetEffect)
 
         let releaseEffect =
             RelationDescriptor.create [ InvalidatedBy(parameter, Release parameter) ]
             |> Helpers.get
 
-        Assert.Empty(RelationDescriptor.validateSignature false [ Take ] releaseEffect)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Take ] [ false ] releaseEffect)
 
         Assert.Equal<RelationDescriptorError list>(
             [ BoundaryAuthorityMismatch parameter ],
-            RelationDescriptor.validateSignature false [ Change ] releaseEffect
+            RelationDescriptor.validateSignature false [ Change ] [ false ] releaseEffect
         )
 
         let resetDependency =
             RelationDescriptor.create [ InvalidatedBy(result, Reset parameter) ]
             |> Helpers.get
 
-        Assert.Empty(RelationDescriptor.validateSignature false [ Look ] resetDependency)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Look ] [ false ] resetDependency)
+
+        // A directly held write token passed by Look lends exclusive referent authority
+        // (OD2b); any other Look parameter cannot be an exclusive source.
+        let exclusiveParameter =
+            RelationDescriptor.create [ ExclusiveBorrow(result, parameter); BackedBy(result, [ parameter ]) ]
+            |> Helpers.get
+
+        Assert.Empty(RelationDescriptor.validateSignature false [ Look ] [ true ] exclusiveParameter)
+        Assert.Empty(RelationDescriptor.validateSignature false [ Change ] [ false ] exclusiveParameter)
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch parameter ],
+            RelationDescriptor.validateSignature false [ Look ] [ false ] exclusiveParameter
+        )
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch parameter ],
+            RelationDescriptor.validateSignature false [ Take ] [ true ] exclusiveParameter
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``disjoint refinement matches the finite region oracle``() =
@@ -1327,11 +1411,11 @@ type BorrowRelationTests() =
             RelationDescriptor.create [ SharedBorrow(result, [ environment ]) ]
             |> Helpers.get
 
-        Assert.Empty(RelationDescriptor.validateSignatureWithEnvironment false (Some Look) [] descriptor)
+        Assert.Empty(RelationDescriptor.validateSignatureWithEnvironment false (Some Look) [] [] descriptor)
 
         Assert.Equal<RelationDescriptorError list>(
             [ BoundaryAuthorityMismatch environment ],
-            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] descriptor
+            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] [] descriptor
         )
 
         let backingDescriptor =
@@ -1339,7 +1423,7 @@ type BorrowRelationTests() =
 
         Assert.Equal<RelationDescriptorError list>(
             [ BoundaryAuthorityMismatch environment ],
-            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] backingDescriptor
+            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] [] backingDescriptor
         )
 
         let target = { Root = ParameterRoot 0; Path = [] }
@@ -2079,7 +2163,7 @@ type BorrowRelationTests() =
         | Ok _ -> failwith "ambiguous Iterator Item was inferred"
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``HIR and MIR independently reject non-Copy field stores``() =
+    member _.``HIR and MIR independently reject MustDrop field stores``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -2093,7 +2177,9 @@ type BorrowRelationTests() =
 
         let makeTokenMoveOnly (definition: HirTypeDefinition) =
             if definition.Name = "Token" then
-                { definition with MoveOnlyRoot = true }
+                { definition with
+                    MoveOnlyRoot = true
+                    MustDropRoot = true }
             else
                 definition
 
@@ -2113,7 +2199,9 @@ type BorrowRelationTests() =
                             mir.Types
                             |> List.map (fun definition ->
                                 if definition.Name = "Token" then
-                                    { definition with MoveOnlyRoot = true }
+                                    { definition with
+                                        MoveOnlyRoot = true
+                                        MustDropRoot = true }
                                 else
                                     definition) })
                 validMir

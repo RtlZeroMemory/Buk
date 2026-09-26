@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:9
+// expect-error: SEM202 @ 16:9
+// A MutableSpan moved into an outer carrier keeps the first iteration's local borrowed.
+module Main;
+
+export func Main(): i32
+{
+    var seed: [u8; 4] = [42; 4];
+    var first = seed.AsMutableSpan();
+    var index: u8 = 0;
+    while index < 3
+    {
+        var local: [u8; 4] = [index; 4];
+        let current = local.AsMutableSpan();
+        if index == 0 { first = current; }
+        index += 1;
+    }
+    let item: u8 = match first.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

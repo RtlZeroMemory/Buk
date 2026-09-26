@@ -264,6 +264,16 @@ module internal MirFacts =
         | Some(owner, ownerType, path) when not path.IsEmpty && validProjection ownerType path -> Some owner
         | _ -> None
 
+    /// A view or span descriptor, shared or mutable: the builtin kinds that borrow
+    /// their referent by construction.
+    let isViewDescriptor (kind: MirTypeKind) =
+        match kind with
+        | MirView _
+        | MirMutView _
+        | MirSpan _
+        | MirMutableSpan _ -> true
+        | _ -> false
+
     let borrowReachableTypes
         includeRawPointers
         (checkWork: unit -> unit)
@@ -313,11 +323,8 @@ module internal MirFacts =
 
                  if
                      definition.Kind = MirViewStruct
+                     || isViewDescriptor definition.Kind
                      || (match definition.Kind with
-                         | MirView _
-                         | MirMutView _
-                         | MirSpan _
-                         | MirMutableSpan _ -> true
                          | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
                                          _) -> includeRawPointers
                          | _ -> false)
@@ -338,9 +345,12 @@ module internal MirFacts =
         let carriesBorrow typeId =
             typeId = builtins.StringView || borrowTypes.Contains typeId
 
-        CallableContract.callerRelations carriesBorrow (fun typeId ->
-            carriesBorrow typeId
-            || MirParameterPassing.borrowCapable definitions fixedArrays typeId)
+        CallableContract.callerRelations
+            carriesBorrow
+            (fun typeId ->
+                carriesBorrow typeId
+                || MirParameterPassing.borrowSource definitions fixedArrays typeId)
+            (MirParameterPassing.writeToken definitions)
 
     type ExactConformanceSelection =
         | NoExactConformance
@@ -521,7 +531,6 @@ module internal MirFacts =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
-        | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant _ }) -> valueHasCheckedIndex left
         | MirBinary(_,
                     (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
                     _) -> true
@@ -696,6 +705,33 @@ module internal MirFacts =
                     checkWork ()
                     yield instruction
         }
+
+    // A write token (MutView or MutableSpan) held in a named field of a struct reached
+    // from a local lends when it is read in place (OD2b): the holder keeps its token
+    // and the local that receives the raw field projection is a reborrow, not a second
+    // owner. The token carries no cleanup obligation; the borrow solver owns the
+    // exclusivity of the reborrow. Tuple elements are destructured, not lent.
+    let lendsHeldWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
+        let rec heldPlace (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal _ -> true
+            | MirField(receiver, _) -> heldPlace receiver
+            | _ -> false
+
+        let structOwner typeId =
+            let owner =
+                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                | Some(MirView payload | MirMutView payload) -> payload
+                | _ -> typeId
+
+            match Map.tryFind owner typeDefinitions |> Option.map _.Kind with
+            | Some(MirStruct | MirViewStruct) -> true
+            | _ -> false
+
+        match value.Kind, Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
+        | MirField(receiver, _), Some(MirMutView _ | MirMutableSpan _) ->
+            structOwner receiver.Type && heldPlace receiver
+        | _ -> false
 
     let snapshotSources checkWork (function': MirFunction) =
         function'.Blocks

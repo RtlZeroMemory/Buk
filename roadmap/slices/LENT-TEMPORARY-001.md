@@ -8,7 +8,7 @@
 | Unblocks | the natural `let view = Make().View();` shape for non-Copy values; callable arguments written as function names |
 | Decisions | P1 (correctness bugs first), DG1, VS1, VS3, VS4, VS5 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 5); lands only as part of it.
 

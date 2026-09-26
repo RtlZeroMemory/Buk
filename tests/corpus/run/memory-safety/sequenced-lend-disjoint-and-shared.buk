@@ -1,0 +1,47 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Disjoint Change arguments and a second Look may follow a lent owner.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    func From(self, change skip: usize): Span[u8]
+    {
+        skip += 1;
+        return self.Bytes.AsSpan()[skip..];
+    }
+}
+
+func Tail(source: Buffer, change skip: usize): Span[u8]
+{
+    skip += 1;
+    return source.Bytes.AsSpan()[skip..];
+}
+
+func Same(source: Buffer, mirror: Buffer): Span[u8]
+{
+    if mirror.Bytes[0] != source.Bytes[0] { panic; }
+    return source.Bytes.AsSpan();
+}
+
+func Free(source: Buffer, change skip: usize): Span[u8] { return Tail(source, change skip); }
+func Method(source: Buffer, change skip: usize): Span[u8] { return source.From(change skip); }
+
+export func Main(): i32
+{
+    let source = Buffer { Bytes: [7; 64] };
+    var first: usize = 0;
+    var second: usize = 0;
+    let free = Free(source, change first);
+    let method = Method(source, change second);
+    let shared = Same(source, source);
+    if first != 1 or second != 1 { return 1; }
+    if free.Count() != 63 or method.Count() != 63 or shared.Count() != 64 { return 2; }
+    let item: u8 = match free.GetChecked(5) { .None => 0, .Some(value) => value, };
+    if item == 7 { return 42; }
+    return 5;
+}

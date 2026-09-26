@@ -349,23 +349,27 @@ module internal ArgumentBinding =
     let createAccesses () =
         { Seen = Dictionary(StringComparer.Ordinal) }
 
-    let conflict (state: AccessState) mode retires operand =
+    // An earlier Change argument reserves its place until call entry (two-phase
+    // reservation): a later shared Copy read of the place is compatible, because it
+    // is evaluated into a copy before the reservation activates. A later write, move,
+    // Change or non-Copy Look (which could alias the changed place) conflicts. A lent
+    // Copy read keeps its place and is rejected by MIR's lent-argument check instead.
+    let conflictAt (state: AccessState) mode retires copy (name: string) path =
+        let sharedCopyRead = mode = Look && not retires && copy
+
+        match state.Seen.TryGetValue name with
+        | true, accesses ->
+            accesses
+            |> Seq.exists (fun (previousPath, previousMode, previousRetires, previousCopy) ->
+                overlaps previousPath path
+                && ((previousMode = Change && not sharedCopyRead)
+                    || previousRetires
+                    || ((mode = Change || retires) && not previousCopy)))
+        | _ -> false
+
+    let conflict (state: AccessState) mode retires copy operand =
         match localPlace operand with
-        | Some(token, path) ->
-            match state.Seen.TryGetValue token.Text with
-            | true, accesses ->
-                accesses
-                |> Seq.tryPick (fun (previousPath, previousMode, previousRetires, previousCopy) ->
-                    if
-                        overlaps previousPath path
-                        && (previousMode = Change
-                            || previousRetires
-                            || ((mode = Change || retires) && not previousCopy))
-                    then
-                        Some token
-                    else
-                        None)
-            | _ -> None
+        | Some(token, path) when conflictAt state mode retires copy token.Text path -> Some token
         | _ -> None
 
     let recordAccess (state: AccessState) (token: Token) path mode retires copy =

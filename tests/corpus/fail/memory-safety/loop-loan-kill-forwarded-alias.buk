@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:9
+// Forwarding a view through a call retains the original local backing.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+func Forward(bytes: Span[u8]): Span[u8] { return bytes; }
+
+export func Main(): i32
+{
+    let seed = Buffer { Bytes: [42; 4] };
+    var first = seed.Tail();
+    var index: u8 = 0;
+    while index < 3
+    {
+        let local = Buffer { Bytes: [index; 4] };
+        let current = local.Tail();
+        let alias = Forward(current);
+        if index == 0 { first = alias; }
+        index += 1;
+    }
+    let item: u8 = match first.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

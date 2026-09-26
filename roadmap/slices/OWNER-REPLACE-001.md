@@ -8,7 +8,7 @@
 | Unblocks | owners that grow by reallocation (`LineReader`, buffered writers, user collections); ordinary field and parameter updates of owned values |
 | Decisions | OC8 (owner ruling, 2026-09-25, amendment 9: the growing LineReader is the target), OG1, P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 9); lands only as part of it.
 

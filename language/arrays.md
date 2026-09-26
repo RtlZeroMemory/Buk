@@ -162,12 +162,17 @@ Direct assignment/replacement may retire an old obligation-free value. If the
 old T carries a semantic obligation, assignment cannot silently destroy it; use
 a replacement API that returns the old owner or otherwise proves its explicit
 disposition. A failed replacement must return/preserve the incoming taken owner
-under the ordinary fallible-Take law.
+under the ordinary fallible-Take law. Inside a generic body, an old value of an
+unproven type parameter is not known to be obligation-free, so a direct
+assignment, a `MutView[T].Set` or a `span[index] = value` over it is rejected
+with a diagnostic that suggests `Replace(take value)`, which returns the old
+owner to the caller.
 
 `span[index]` on a `MutableSpan[T]` is the same checked element place, with
-the span's runtime count as its extent. Through Change authority over the
-span, `span[index] = value` and every compound assignment write the element
-under the same obligation rule as fixed-array elements. A compound assignment
+the span's runtime count as its extent. With a directly held write token,
+including one passed by Look, `span[index] = value` and every compound
+assignment write the element under the same obligation rule as fixed-array
+elements. A compound assignment
 evaluates its destination once: the span place and the index are each
 evaluated exactly once, left to right, before the element is read, combined
 and written. A constant out-of-range index is a compile-time diagnostic only

@@ -46,6 +46,32 @@ module MirParameterPassing =
                 true
             | _ -> false)
 
+    /// Whether a parameter can be the source of a borrowed callable result when the
+    /// callable states no result fact (CallableContract.callerRelations): its own
+    /// storage can back a view, or it owns or captures storage that can (heap owners
+    /// and callable environments). HirTypeDefinition.borrowSource and the binder's
+    /// callable source check classify the same kinds.
+    let borrowSource
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        =
+        borrowCapable typeDefinitions fixedArrays typeId
+        || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirBox _ | MirList _ | MirOwnedArray _ | MirShared _ | MirCallable _) -> true
+            | _ -> false)
+
+    /// Whether each parameter type is a directly held write token (MutView, MutableSpan):
+    /// passed by Look it lends exclusive authority over its referent (OD2b), so a
+    /// boundary relation may name it as an exclusive source.
+    let writeToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+        | Some(MirMutView _ | MirMutableSpan _) -> true
+        | _ -> false
+
+    let writeTokens typeDefinitions (types: TypeId list) =
+        types |> List.map (writeToken typeDefinitions)
+
     /// The passing of each parameter in mode order. With a receiver, index 0 is the
     /// receiver and ParameterRoot indices exclude it, as in RelationDescriptor. A Look
     /// parameter is an address when a relation names it as a source and its own

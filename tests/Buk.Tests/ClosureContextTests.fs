@@ -127,7 +127,7 @@ type ClosureContextTests() =
 
         match Hir.verify builtins hir with
         | Ok _ when admitted -> Helpers.codegenReadySource source |> ignore
-        | Error problem when not admitted -> Assert.Contains("HIR044 non-Copy field update", problem)
+        | Error problem when not admitted -> Assert.Contains("HIR044 field update discarding an obligation", problem)
         | result -> failwithf "unexpected empty-case admission: %A" result
 
     [<Theory; Trait("Category", "Callable")>]

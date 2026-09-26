@@ -118,6 +118,7 @@ type MirBinaryOperator =
     | MirGreaterEqual
     | MirAnd
     | MirPointerWrite
+    | MirViewReplace
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
@@ -131,6 +132,7 @@ type MirBinaryOperator =
     | MirMutableSpanGetMutChecked
     | MirFixedArrayGetChecked
     | MirFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | MirFixedArrayIndex
     | MirFixedArrayIntoIter
     | MirListGetChecked
@@ -233,6 +235,15 @@ module internal MirValue =
         | MirBinary(left, _, right) -> [ left; right ]
         | _ -> []
 
+    /// A value with static storage: a string constant or a code address. It needs
+    /// no caller-owned place to back a borrow of it.
+    let isStaticConstant (value: MirValue) =
+        match value.Kind with
+        | MirStringConstant _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _ -> true
+        | _ -> false
+
     // Type IDs carried by a value besides nested values and value.Type. Instantiated
     // liveness must keep Discharge address subject/payload or MIR078 drops them.
     let typeOperands (value: MirValue) =
@@ -277,7 +288,7 @@ type MirInstruction =
     | MirRegisterCleanup of CleanupId * MirCleanupAction
     | MirRunCleanups of CleanupId list
     | MirRetireLocal of LocalId * TypeId
-    | MirStorageReclaim of LocalId * TypeId
+    | MirStorageReclaim of MirRollbackPlace
     | MirCancellationSnapshot of
         MirCancellationSnapshotKind *
         (MirCleanupOrigin * MirCleanupAction) list *
@@ -685,6 +696,8 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A borrowed call result would outlive an argument that has no caller-owned place.
+    | BorrowedTemporaryResult
     /// An owner taken by a fallible call is still live on the failure edge.
     | FallibleTakeOwnerEscape
     /// A call invalidates a parameter of the enclosing function, whose contract does not
@@ -700,12 +713,14 @@ type MirSourceRule =
 type MirRuleViolation =
     { Rule: MirSourceRule
       FunctionId: FunctionId
-      Location: (BlockId * int) option }
+      Location: (BlockId * int) option
+      SourceLocal: LocalId option }
 
 /// A rule violation with the source range of its point and of the enclosing function.
 type SourcedRuleViolation =
     { Violation: MirRuleViolation
       PointOrigin: TextRange option
+      SourceOrigin: TextRange option
       EnclosingFunctionOrigin: TextRange option }
 
 /// A rejection the source program causes, with the producer's witnesses in MIR terms.

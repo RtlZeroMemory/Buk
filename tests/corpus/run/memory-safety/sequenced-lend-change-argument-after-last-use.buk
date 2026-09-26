@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The same Change call is admitted after the loan's last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Set(change buffer: Buffer, value: u8) { buffer.Bytes[0] = value; }
+func View(other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }
+export func Main(): i32 {
+    var other = Buffer { Bytes: [2; 4] };
+    let r = View(other);
+    let first: u8 = match r.GetChecked(0) { .None => 1, .Some(value) => value, };
+    Set(change other, 40);
+    return i32.From(first) + i32.From(other.Bytes[0]);
+}

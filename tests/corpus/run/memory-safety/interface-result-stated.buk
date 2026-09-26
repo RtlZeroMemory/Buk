@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// Stated slot facts survive direct and bounded calls.
+module Main;
+
+interface Tailed
+{
+    func Tail(self): Span[u8] [relation result = .SharedFrom(self), pure, noalloc, no_panic, no_trap];
+}
+
+struct Buffer { Bytes: [u8; 8]; }
+conform Buffer to Tailed
+{
+    func Tail(self): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); }
+}
+
+func Through[T](value: T): usize requires T: Tailed { return value.Tail().Count(); }
+func Erased(value: erased Tailed): usize { return value.Tail().Count(); }
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 8] };
+    if buffer.Tail().Count() != 8 { return 2; }
+    if Through(buffer) != 8 { return 3; }
+    if Erased(buffer) != 8 { return 4; }
+    return 42;
+}

@@ -185,6 +185,7 @@ export func Main(): i32
               DisjointPlaces = []
               AffineFacts = []
               DisjointLoans = []
+              SameAuthorityLoans = []
               SharedStrongClaims = []
               SharedLoanBackings = []
               SharedBackingReleases = []
@@ -233,10 +234,13 @@ export func Main(): i32
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
-    [<InlineData("values[0] = Reset(change values);")>]
-    [<InlineData("Set(change values[0], Reset(change values));")>]
-    [<InlineData("values[0] = Consume(take values);")>]
-    member _.``indexed reservations reject overlapping writes and owner retirement``(operation: string) =
+    [<InlineData("values[0] = Reset(change values);", "SEM202|SEM117")>]
+    // The nested Change of the reserved array is rejected at the argument binder.
+    [<InlineData("Set(change values[0], Reset(change values));", "SEM125")>]
+    [<InlineData("values[0] = Consume(take values);", "SEM202|SEM117")>]
+    member _.``indexed reservations reject overlapping writes and owner retirement``
+        (operation: string, expected: string)
+        =
         let source =
             $"module Main; func Reset(change values: [i32; 1]): i32 {{ values = [0]; return 42; }} func Consume(take values: [i32; 1]): i32 {{ return values[0]; }} func Set(change target: i32, value: i32) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return 42; }}"
 
@@ -244,7 +248,8 @@ export func Main(): i32
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
         | Error(UserDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202" || diagnostic.Id = "SEM117")
+            let expectedIds = expected.Split('|')
+            Assert.Contains(diagnostics, fun diagnostic -> Array.contains diagnostic.Id expectedIds)
         | Error error -> failwithf "expected borrow/ownership diagnostics, got %A" error
         | Ok _ -> failwith "overlapping indexed reservation was admitted"
 
@@ -294,7 +299,7 @@ export func Main(): i32
     [<InlineData("var values: [Cell; 1] = [Cell { Value: 0 }]; values[0] = Cell { Value: 42 };")>]
     member _.``fixed-array indexed places reject immutable overlap take and resource replacement``(operation: string) =
         let source =
-            $"module Main; @move_only struct Cell {{ Value: i32; }} func Set(change left: i32, change right: i32) {{ left = right; }} func Consume(take value: i32) {{ value; }} export func Main(): i32 {{ {operation} return 42; }}"
+            $"module Main; @must_drop struct Cell {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Set(change left: i32, change right: i32) {{ left = right; }} func Consume(take value: i32) {{ value; }} export func Main(): i32 {{ {operation} return 42; }}"
 
         let root = Helpers.tempSourcePackage source
 

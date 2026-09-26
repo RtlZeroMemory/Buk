@@ -5,10 +5,10 @@
 | Lane | C |
 | Minimum review tier | C (place semantics) |
 | Depends on | none across lanes. The MutView methods belong to the permanent `MutView[T]` identity (its declaration block in `std/foundation-api.md`); DECL-VIEWS-001 (lane G) later moves the `MutableSpan[T]` declaration into Std.Kernel and carries the span index write with it |
-| Unblocks | span algorithms that write (copy, fill, reverse, sort); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
-| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), OG1, P1 |
+| Unblocks | span algorithms that write (copy, fill, reverse, sort) over concrete element types (generic ones wait for GENERIC-PANIC-EDGE-001, MS-VW1); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
+| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), OG1, P1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 10); lands only as part of it.
 
@@ -86,6 +86,17 @@ amendment 2. It adds no grammar.
   carrier) is rejected at the assignment with a diagnostic that points to the
   replacement API. This is the rule arrays.md already states for fixed-array
   elements; the old value is never silently abandoned.
+- **Unproven generic payloads (MS-VW1, decided under the owner's delegation on
+  26 September 2026).** Concrete types keep the full obligation rule: `Set`
+  and `span[index] = value` retire the old value only when its type is proven
+  free of required cleanup, including `u8` and plain structs. In a generic
+  body with an unproven `T`, both writes are rejected at the write with a
+  located user diagnostic: the old value's cleanup cannot be proven for `T`,
+  and the diagnostic suggests `Replace(take value)`. `Replace` returns the old
+  `T` for the caller to dispose. This rejection is the decided sound behavior.
+  The generic cleanup model and any possible restriction for discarding `T`
+  belong to `GENERIC-PANIC-EDGE-001`, which also owns generic `Set` and span
+  index writes as acceptance items. This slice adds no safe-to-retire bound.
 - **MutView methods.** They are members of the permanent `MutView[T]`
   identity (`status/compiler-primitives.json` lists View and MutView as
   permanent substrate), declared in its block of `std/foundation-api.md`.
@@ -184,9 +195,9 @@ amendment 2. It adds no grammar.
 | `Set` or `Replace` while a view derived from the same MutView's payload is live (`let items = slot.Items.AsSpan(); slot.Set(fresh); Use(items);`) | SEM202 |
 | One call passes the same token twice (`Both(slot, slot)` by Look, and a Look/Change pair) where the callee writes through one and reads a payload view of the other | rejected (SEM125 or SEM202) |
 | `Set` after the last use of every view of the old payload, with an owned payload that counts reclamations | native run: exactly one reclamation, never while a view is live |
-| `Set` on `MutView[T]` in a generic body whose `T` is not proven obligation-free | rejected at the call, naming the obligation requirement |
+| `Set` on `MutView[T]` or `span[index] = value` on `MutableSpan[T]` in a generic body whose `T` is unproven | rejected at the write with a located user diagnostic saying old-value cleanup cannot be proven for `T` and suggesting `Replace(take value)` |
 | `Get` on `MutView[T]` in a generic body without `T: Copy` proven | rejected |
-| A generic function writing through `MutableSpan[T]` and `MutView[T]` (with the bounds above) exported by a library and instantiated by a source-free consumer | same results as from source, native execution |
+| A generic function using `Replace` through a `MutView[T]` (including one obtained from `MutableSpan[T]`), exported by a library and instantiated by a source-free consumer | the old `T` is returned and disposed of exactly once; same results from source and source-free with native execution |
 | `Replace` on a `MutView` of a `@must_drop` payload | returns the old owner; the caller must dispose it (ignoring it is the ordinary unhandled-obligation diagnostic); native run shows exactly one cleanup of each value |
 | `span[index] = value` on a `MutableSpan` of a `@must_drop` element type | rejected with the replacement diagnostic |
 | Write through `Span[u8]`, `View[u8]`, or `Set`/`Replace` on a `View` | rejected (corpus `fail`) |

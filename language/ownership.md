@@ -6,6 +6,10 @@ resource obligations.
 
 Look reads and creates a shared loan for non-Copy values. Change grants an
 exclusive mutable loan without transfer. Take gives ownership to the callee.
+For a directly held `MutView[T]` or `MutableSpan[T]` write token, Look instead
+lends exclusive authority over its referent. The callee can write the referent
+but cannot replace or consume the caller's token. A token reached through Look
+access to a containing value is shared and cannot be upgraded by forwarding.
 
     func Observe(value: T) {}
     func Update(change value: T) {}
@@ -44,10 +48,11 @@ which destroys the environment), and on every Look or Change argument that
 can be a borrow source, each with the authority of its mode;
 where that reading is not sound for the result's shape, the call is rejected
 until the contract states its facts ([callables](callables.md#borrowed-callable-results)).
-A string literal argument is backed by
-static data, so a view of it outlives the call. A computed argument that is
-lent is held in a caller-frame temporary, and a view of it may be used within
-the statement that makes the call.
+A string literal or function address has static backing, so a result borrowing
+it outlives the call. A computed Copy argument lent by reference is held in a
+caller-owned place for as long as a result view uses it, including across a
+suspension. A computed non-Copy argument may lend within its call statement;
+to keep its view longer, bind the argument to a local first.
 
 A bare proven-Copy value can satisfy Take and remain live. A named non-Copy or
 unproven generic requires `take` and retires. Explicit `take` always retires,

@@ -214,6 +214,44 @@ the successor iteration. This layer must accept conditional get-or-insert,
 branch-local mutable reborrows, linked traversal, lending filters, and equivalent
 failure/Panic CFGs without weakening safety.
 
+Loans are static: a loan issued in a loop body stands for every iteration and
+is killed where its issuing store executes again. The implemented loop rules:
+
+- **Store recovery.** A store recovers the borrows of its value once, through
+  every borrow-capable local the value loads (aliases, moves, span narrowing
+  and aggregate fields) back to the reaching definition. It issues each
+  compiler-known view loan and each borrowing call's result loans again for
+  its own carrier (at the field path the value was found under), killed only
+  where this store executes again. The loaded local's loan is not forwarded
+  into that carrier. So a view kept in an outer carrier stays borrowed across
+  the backedge, and a later redeclaration or reborrow of its source conflicts
+  with it.
+- **One authority.** The loan issued again at a store and the loan issued
+  where its origin was evaluated may coexist (`SameAuthorityLoans`); each
+  still conflicts with accesses and with every other loan.
+- **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
+  source only where they are evaluated; an alias of their result is carried
+  by forwarding.
+- **Declaration kill.** A loan is also killed at a redeclaration that lies on
+  a cycle through its issue point, but only when every carrier root of the
+  loan (including carriers of loans derived from it) is redeclared on that
+  cycle.
+- **Joins.** A `catch`, `attempt` or value `match`/`if` join stored into a
+  carrier issues its operands' loans at the join store, so an earlier
+  iteration's loan ends where the join store executes again, whichever edge
+  reached it. A value kept live past the next call is still a conflict.
+- **Limitation.** Overwriting a carrier does not end loans issued elsewhere
+  for its previous value: `var v = a.Tail(); v = b.Tail();` followed by a
+  change of `a` while `v` is live is still rejected.
+
+Return and fail payloads are checked for local backing before they escape the
+frame, through nested aggregates, borrowing calls and immutable local
+initializers. A value the scan cannot classify counts as local backing.
+
+When a callable result borrows its environment, the result carrier continues
+the environment's capture loans through the result's last use. Invoking the
+callable does not end the captured source's guard while such a result lives.
+
 Cheap point-level analysis remains a valid fast path. Edge-sensitive solving is
 demand-driven for bodies where coarse joining creates a potential conflict.
 
@@ -430,6 +468,13 @@ Backend/optimizer consume verified conclusions and cannot reinterpret borrowing,
 disjointness, provenance, or crossing. LLVM alias/noalias/alignment facts may be
 emitted only from verified semantics whose validity spans the exact required
 scope.
+
+Write-token authority (a directly held `MutView` or `MutableSpan` lends
+exclusive referent authority; one reached through shared access is a shared
+downgrade) is decided by the binder. HIR verification does not yet re-derive the
+downgrade: HIR admits a write through any local token. Capsule bodies reach HIR
+under their authenticated hash, so this relies on the producing binder; recording
+the downgrade on HIR locals is the missing independent check.
 
 ## Meta boundary
 

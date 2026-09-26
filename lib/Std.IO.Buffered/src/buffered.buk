@@ -6,19 +6,19 @@ import Std.Memory.{BoundsError};
 
 const NoProgressCount: usize = 0;
 
-// Stand-in for the failure set `R.Error | LineTooLong` (IT1).
+// Stand-in for the failure set `R.Error | AllocError` (IT1).
 export union LineError[E]
 {
     Reader(E),
-    TooLong,
+    Allocation(AllocError),
 }
 
 const LineFeed: u8 = 10;
 const CarriageReturn: u8 = 13;
 const FirstByte: usize = 0;
 const ClearedByte: u8 = 0;
-// One byte beyond the capacity lets a read report end of input after a final
-// unterminated line that fills the capacity.
+// One byte beyond the capacity keeps the buffer nonempty, so doubling it on
+// growth always makes room.
 const EndProbeBytes: usize = 1;
 
 // A found line's content range inside the reader's buffer, and its length
@@ -31,17 +31,14 @@ struct LineRange
 }
 
 // Every byte of Bytes is initialized. [Start, Filled) is the buffered
-// remainder and [Start, Scanned) is known to hold no line feed. Skipping
-// discards bytes up to the next line feed after a TooLong report.
+// remainder and [Start, Scanned) is known to hold no line feed.
 struct LineState
 {
     Bytes: OwnedArray[u8];
-    Limit: usize;
     Start: usize;
     Filled: usize;
     Scanned: usize;
     Ended: bool;
-    Skipping: bool;
 }
 
 func ByteAt(bytes: Span[u8], index: usize): u8
@@ -90,47 +87,53 @@ func TakeFinalLine(change state: LineState): Option[LineRange]
     return .Some(range);
 }
 
-func Discard(change state: LineState)
+// Move bytes [start, filled) to the front of the buffer.
+func MoveToFront(change bytes: OwnedArray[u8], start: usize, filled: usize)
 {
-    state.Start = FirstByte;
-    state.Filled = FirstByte;
-    state.Scanned = FirstByte;
-}
-
-// Drop the rest of an overlong line; true once its line feed was consumed.
-func SkipOverlong(change state: LineState): bool
-{
-    let found = FindLineFeed(state);
-    if found is .Some(index)
-    {
-        state.Start = index + 1;
-        state.Scanned = state.Start;
-        state.Skipping = false;
-        return true;
-    }
-    Discard(change state);
-    return false;
-}
-
-// Make room after Filled by moving the remainder to the front. False when the
-// remainder already fills the buffer without a line feed.
-func PrepareSpace(change state: LineState): bool
-{
-    if state.Filled < state.Bytes.Count() { return true; }
-    if state.Start == FirstByte { return false; }
-    var source = state.Start;
+    let span = bytes.AsMutableSpan();
+    var source = start;
     var target = FirstByte;
-    while source < state.Filled
+    while source < filled
     {
-        let value = ByteAt(state.Bytes.AsSpan(), source);
-        state.Bytes.Set(target, value) catch { _ => panic, };
+        span[target] = span[source];
         source = source + 1;
         target = target + 1;
     }
-    state.Filled = state.Filled - state.Start;
-    state.Scanned = state.Scanned - state.Start;
-    state.Start = FirstByte;
-    return true;
+}
+
+// Copy the first count bytes of source to the front of target.
+func CopyPrefix(change target: OwnedArray[u8], source: Span[u8], count: usize)
+{
+    let span = target.AsMutableSpan();
+    var index = FirstByte;
+    while index < count
+    {
+        span[index] = ByteAt(source, index);
+        index = index + 1;
+    }
+}
+
+// Compact the remainder, then grow if it still fills the buffer. Allocate and
+// copy before replacing Bytes so a failed allocation leaves the line intact.
+func PrepareSpace(change state: LineState, in storage: Allocator) fails AllocError
+{
+    if state.Filled < state.Bytes.Count() { return; }
+    if state.Start > FirstByte
+    {
+        MoveToFront(change state.Bytes, state.Start, state.Filled);
+        state.Filled = state.Filled - state.Start;
+        state.Scanned = state.Scanned - state.Start;
+        state.Start = FirstByte;
+    }
+    if state.Filled < state.Bytes.Count() { return; }
+    // An allocation never exceeds half the address space, so doubling its
+    // count cannot overflow.
+    let count = state.Bytes.Count() + state.Bytes.Count();
+    var bytes = List[u8].Create(count);
+    while bytes.Count() < count { bytes.AddReserved(ClearedByte); }
+    var grown = OwnedArray[u8].FromList(take bytes);
+    CopyPrefix(change grown, state.Bytes.AsSpan(), state.Filled);
+    state.Bytes = grown;
 }
 
 // One read into the unfilled suffix of the buffer.
@@ -144,15 +147,12 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
     return count;
 }
 
-// Byte lines over one Reader. The capacity given to Create is the longest
-// line including its terminator, so a CR LF line needs one byte more than the
-// same line ending in LF; a final unterminated line fits when its content
-// does. The buffer is allocated once at Create and ReadLine never allocates.
+// Byte lines over one Reader. The capacity given to Create is the initial
+// buffer size; ReadLine grows it as needed.
 // The buffered remainder belongs to the input it was read from, so every
 // ReadLine call on one reader passes the same input. Lines are raw bytes with
 // no encoding check. LineReader is not an Iterator: a call after None or after
-// Reader(error) reads the input again, and a call after TooLong continues after
-// the discarded line.
+// Reader(error) or Allocation(error) reads the input again.
 @move_only export opaque LineReader: LineState
 {
     export func Create(capacity: usize, in storage: Allocator): LineReader fails AllocError
@@ -166,51 +166,38 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
             Value: LineState
             {
                 Bytes: OwnedArray[u8].FromList(take bytes),
-                Limit: capacity,
                 Start: FirstByte,
                 Filled: FirstByte,
                 Scanned: FirstByte,
                 Ended: false,
-                Skipping: false,
             },
         };
     }
 
     // The next line without its terminator, or None at end of input; the line
-    // borrows the reader until the next call. An overlong line fails TooLong
-    // and its bytes are discarded: the next call resumes after its line feed.
-    // Reader(error) keeps the buffered bytes, and the next call reads again.
-    export func ReadLine[R](change self, change input: R): Option[Span[u8]]
+    // borrows the reader until the next call. Reader(error) and
+    // Allocation(error) keep the buffered bytes for the next call.
+    export func ReadLine[R](change self, change input: R, in storage: Allocator): Option[Span[u8]]
         fails LineError[R.Error] requires R: Reader
     {
         loop
         {
-            var ready = true;
-            if self.Value.Skipping { ready = SkipOverlong(change self.Value); }
-            if ready
+            var found = TakeBufferedLine(change self.Value);
+            if found is .None and self.Value.Ended { found = TakeFinalLine(change self.Value); }
+            if found is .Some(range)
             {
-                var found = TakeBufferedLine(change self.Value);
-                if found is .None and self.Value.Ended { found = TakeFinalLine(change self.Value); }
-                if found is .Some(range)
-                {
-                    if range.Length > self.Value.Limit { fail LineError[R.Error].TooLong; }
-                    return .Some(self.Value.Bytes.AsSpan()[range.Start..range.End]);
-                }
+                return .Some(self.Value.Bytes.AsSpan()[range.Start..range.End]);
             }
             if self.Value.Ended
             {
-                // Not fused: the next call asks the input again. End of input also
-                // ends an overlong line, so bytes read later start a new line.
+                // Not fused: the next call asks the input again.
                 self.Value.Ended = false;
-                self.Value.Skipping = false;
                 return .None;
             }
-            if not PrepareSpace(change self.Value)
+            PrepareSpace(change self.Value) catch
             {
-                Discard(change self.Value);
-                self.Value.Skipping = true;
-                fail LineError[R.Error].TooLong;
-            }
+                error => fail LineError[R.Error].Allocation(take error),
+            };
             let count = ReadSpace(change input, change self.Value.Bytes, self.Value.Filled) catch
             {
                 error => fail LineError[R.Error].Reader(take error),

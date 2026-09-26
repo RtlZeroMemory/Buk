@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM355
+// A nested exclusive result cannot be justified by shared authority.
+module Main;
+
+interface Tailed
+{
+    func Tail(change self): Option[MutableSpan[u8]] [relation result = .SharedFrom(self)];
+}
+
+export func Main(): i32 { return 42; }

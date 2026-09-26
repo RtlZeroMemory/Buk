@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM202
+// The returned half keeps its caller's exclusive source loan live.
+module Main;
+
+func Spare(change bytes: [u8; 4]): MutableSpan[u8]
+{
+    var all = bytes.AsMutableSpan();
+    let (before, rest) = all.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let spare = Spare(change bytes);
+    let first = bytes[0];
+    if first == 0 { if spare.Count() == 3 { return 42; } }
+    return 1;
+}

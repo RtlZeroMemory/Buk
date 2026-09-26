@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A callable's Look argument that no result relation names keeps its early snapshot.
+module Main;
+
+struct Buffer { Start: usize; }
+
+func Observe(source: Buffer, start: usize): usize { return source.Start * 10 + start; }
+
+func Bump(change start: usize): usize { start += 1; return start; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Start: 3 };
+    let observe: func(Buffer, usize): usize = Observe;
+    let seen = observe(buffer, Bump(change buffer.Start));
+    if seen == 34 and buffer.Start == 4 { return 42; }
+    return i32.Truncate(seen);
+}

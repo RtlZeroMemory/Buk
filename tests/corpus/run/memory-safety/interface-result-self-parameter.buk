@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+view struct TestView { Value: i32; }
+interface Lending
+{
+    func Borrow(source: Self): TestView [relation result = .SharedFrom(source)];
+}
+
+struct Cell { Value: i32; }
+conform Cell to Lending
+{
+    func Borrow(source: Cell): TestView { return TestView { Value: source.Value }; }
+}
+
+func Through[T](source: T): i32 requires T: Lending { return T.Borrow(source).Value; }
+
+export func Main(): i32 { return Through(Cell { Value: 42 }); }

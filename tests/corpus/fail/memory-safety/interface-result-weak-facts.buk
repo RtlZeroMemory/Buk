@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM355
+// A mutable result requires exclusive authority.
+module Main;
+
+interface Tailed
+{
+    func Tail(change self): MutableSpan[u8] [relation result = .SharedFrom(self)];
+}
+
+export func Main(): i32 { return 42; }

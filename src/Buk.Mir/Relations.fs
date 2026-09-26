@@ -181,6 +181,10 @@ type RelationInput =
       DisjointPlaces: (Place * Place) list
       AffineFacts: (PointId * AffineFact) list
       DisjointLoans: (LoanId * LoanId) list
+      // Two static loans of one evaluated borrow: a loan re-issued for the carrier a
+      // store forwards it into, and its source. They never conflict with each other;
+      // each still conflicts with accesses and with every other loan.
+      SameAuthorityLoans: (LoanId * LoanId) list
       SharedStrongClaims: SharedStrongClaim list
       SharedLoanBackings: (LoanId * BackingId) list
       SharedBackingReleases: (PointId * Place * Place * BackingId) list
@@ -354,6 +358,7 @@ module Relations =
             + input.Accesses.Length
             + input.DisjointPlaces.Length
             + input.DisjointLoans.Length
+            + input.SameAuthorityLoans.Length
 
         let inputFactCount =
             [ relationCount
@@ -529,6 +534,19 @@ module Relations =
 
         let provenDisjointLoans left right =
             disjointLoanPairs.Contains(loanPair left right)
+
+        let sameAuthorityPairs =
+            input.SameAuthorityLoans
+            |> List.choose (fun (left, right) ->
+                match List.filter (allLoanIds.Contains >> not) [ left; right ] with
+                | [] -> Some(loanPair left right)
+                | unknown ->
+                    unknown |> List.iter (UnknownLoan >> errors.Add)
+                    None)
+            |> HashSet
+
+        let sameAuthority left right =
+            sameAuthorityPairs.Contains(loanPair left right)
 
         input.Edges
         |> List.collect (fun (source, target) -> [ source; target ])
@@ -997,6 +1015,7 @@ module Relations =
                     if
                         not (provenDisjoint leftPlace rightPlace)
                         && not (provenDisjointLoans left right)
+                        && not (sameAuthority left right)
                         && canCoexist left right
                     then
                         let coexistence = Set.intersect live[left] live[right]

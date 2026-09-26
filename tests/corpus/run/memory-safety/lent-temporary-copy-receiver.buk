@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A computed Copy receiver is materialized in caller-owned storage for a retained view.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 8];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan()[1..]; }
+}
+
+func Make(): Buffer { return Buffer { Bytes: [7; 8] }; }
+
+export func Main(): i32
+{
+    let tail = Make().Tail();
+    if tail.Count() == 7 { return 42; }
+    return 1;
+}

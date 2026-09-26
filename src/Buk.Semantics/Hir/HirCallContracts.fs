@@ -10,23 +10,28 @@ open System.Collections.Generic
 open Buk.Base
 
 type internal HirCallFacts =
-    { ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
-      CleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>
-      BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
-      BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
-      EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
-      InvalidTakeFailureDispositions: bool
-      BodyRoles: Map<FunctionId, ParameterRole list>
-      CallRelations: Map<FunctionId, RelationDescriptor>
-      CallAccessSummaries: Map<FunctionId, AccessSummary>
-      CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
-      InvalidCallExecutionMetadata: bool
-      CallExecutions: Map<FunctionId, ExecutionKind>
-      CallUnsafeObligations: Map<FunctionId, bool>
-      CallRuntimeHostEntries: Map<FunctionId, bool>
-      InvalidEffectMetadata: bool
-      InvalidInterfaceMetadata: bool
-      InvalidInterfaceMetadataDetail: string option }
+    {
+        ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
+        CleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>
+        BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
+        BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
+        EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
+        InvalidTakeFailureDispositions: bool
+        BodyRoles: Map<FunctionId, ParameterRole list>
+        CallRelations: Map<FunctionId, RelationDescriptor>
+        CallAccessSummaries: Map<FunctionId, AccessSummary>
+        CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+        InvalidCallExecutionMetadata: bool
+        CallExecutions: Map<FunctionId, ExecutionKind>
+        CallUnsafeObligations: Map<FunctionId, bool>
+        CallRuntimeHostEntries: Map<FunctionId, bool>
+        InvalidEffectMetadata: bool
+        InvalidInterfaceMetadata: bool
+        InvalidInterfaceMetadataDetail: string option
+        /// Conformance members (origin and name) whose relations do not refine their
+        /// slot's (OD3). A source-level classification of an interface-metadata rejection.
+        ConformanceRelationMismatches: (TextRange * string) list
+    }
 
 type internal HirContractChecks =
     { ValidFunctionApplicationMetadata: bool
@@ -2468,7 +2473,8 @@ module internal HirCallContracts =
             valid application.Target && valid application.Source
 
         let validAssociatedDescriptor descriptor =
-            RelationDescriptor.validateSignature true [ Change ] descriptor |> List.isEmpty
+            RelationDescriptor.validateSignature true [ Change ] [ false ] descriptor
+            |> List.isEmpty
             && (descriptor
                 |> RelationDescriptor.relations
                 |> List.collect RelationDescriptor.places
@@ -2738,6 +2744,7 @@ module internal HirCallContracts =
                  RelationDescriptor.validateSignature
                      body.HasReceiver
                      (body.Parameters |> List.map _.Mode)
+                     (HirTypeDefinition.writeTokens typeDefinitions (body.Parameters |> List.map _.Type))
                      body.Relations
                  |> List.isEmpty
                  |> not
@@ -2978,6 +2985,7 @@ module internal HirCallContracts =
                             || (RelationDescriptor.validateSignature
                                     method'.HasReceiver
                                     method'.ParameterModes
+                                    (HirTypeDefinition.writeTokens typeDefinitions method'.ParameterTypes)
                                     method'.Relations
                                 |> List.isEmpty
                                 |> not)
@@ -2996,6 +3004,7 @@ module internal HirCallContracts =
                                         RelationDescriptor.validateSignature
                                             method'.HasReceiver
                                             method'.ParameterModes
+                                            (HirTypeDefinition.writeTokens typeDefinitions method'.ParameterTypes)
                                             relations
                                         |> List.isEmpty
                                     )
@@ -3362,6 +3371,32 @@ module internal HirCallContracts =
                                     invalid
                                 | _ -> true))))
 
+        let conformanceRelationMismatches =
+            program.Conformances
+            |> List.collect (fun conformance ->
+                conformance.MethodBindings
+                |> List.choose (fun { Slot = slot; Target = target } ->
+                    match Map.tryFind slot interfaceMethods, Map.tryFind target dispositionBodies with
+                    | Some(interfaceId, _, method'), Some body when
+                        interfaceId = conformance.InterfaceId
+                        && method'.DefaultImplementation <> Some target
+                        && not (
+                            method'.DefaultImplementation
+                            |> Option.exists (fun templateId ->
+                                Map.tryFind target functionApplicationsById
+                                |> Option.exists (fun application -> application.TemplateFunctionId = templateId))
+                        )
+                        ->
+                        effectiveMethodRelations conformance.AssociatedRelations method'
+                        |> Option.bind (fun expected ->
+                            if method'.HasReceiver && not body.HasReceiver then
+                                RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                            else
+                                Some expected)
+                        |> Option.filter (fun expected -> not (RelationDescriptor.refines expected body.Relations))
+                        |> Option.map (fun _ -> body.Origin, body.Name)
+                    | _ -> None))
+
         let invalidInterfaceMetadataDetail =
             if not invalidInterfaceMetadata then
                 None
@@ -3463,6 +3498,7 @@ module internal HirCallContracts =
                                     RelationDescriptor.validateSignature
                                         method'.HasReceiver
                                         method'.ParameterModes
+                                        (HirTypeDefinition.writeTokens typeDefinitions method'.ParameterTypes)
                                         method'.Relations
                                     |> List.isEmpty
                                     |> not
@@ -3483,6 +3519,7 @@ module internal HirCallContracts =
                                             RelationDescriptor.validateSignature
                                                 method'.HasReceiver
                                                 method'.ParameterModes
+                                                (HirTypeDefinition.writeTokens typeDefinitions method'.ParameterTypes)
                                                 relations
                                             |> List.isEmpty
                                         )
@@ -3750,7 +3787,8 @@ module internal HirCallContracts =
           CallRuntimeHostEntries = callRuntimeHostEntries
           InvalidEffectMetadata = invalidEffectMetadata
           InvalidInterfaceMetadata = invalidInterfaceMetadata
-          InvalidInterfaceMetadataDetail = invalidInterfaceMetadataDetail }
+          InvalidInterfaceMetadataDetail = invalidInterfaceMetadataDetail
+          ConformanceRelationMismatches = conformanceRelationMismatches }
 
     let checkApplications
         (
@@ -4458,8 +4496,13 @@ module internal HirCallContracts =
                     || (import.OwnerTypeId
                         |> Option.exists (fun owner ->
                             isMustDrop Set.empty owner && importedCleanup owner import.FunctionId)))
-                && (RelationDescriptor.validateSignature import.HasReceiver import.ParameterModes import.Relations)
-                   |> List.isEmpty)
+                && List.isEmpty (
+                    RelationDescriptor.validateSignature
+                        import.HasReceiver
+                        import.ParameterModes
+                        (HirTypeDefinition.writeTokens typeDefinitions import.ParameterTypes)
+                        import.Relations
+                ))
 
         let bodyIds =
             (allBodies |> List.map _.BodyId)

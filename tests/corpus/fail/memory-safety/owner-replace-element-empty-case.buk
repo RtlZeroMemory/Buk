@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM203
+// An element place tracks no active case, so an obligation-bearing union cannot replace it.
+module Main;
+
+@must_drop struct Resource
+{
+    Value: i32;
+    @cleanup func Close(take self) { return; }
+}
+
+union Slot { Empty, Held(Resource) }
+
+func Store(change slots: [Slot; 2])
+{
+    slots[0] = Slot.Held(Resource { Value: 1 });
+}
+
+export func Main(): i32 { return 42; }

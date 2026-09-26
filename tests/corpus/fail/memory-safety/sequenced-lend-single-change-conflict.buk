@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 21:5
+// A returned exclusive view keeps the changed source unavailable.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer
+{
+    Bytes: [u8; 2];
+    func Tail(change self): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 2] };
+    let tail = buffer.Tail();
+    buffer.Bytes[1] = 42;
+    let first: u8 = match tail.GetChecked(0) { .None => 0, .Some(value) => value, };
+    return i32.From(first);
+}

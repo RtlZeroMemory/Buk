@@ -142,7 +142,10 @@ family.
 
 `View[T]` is Copy and grants shared observation. `MutView[T]` and
 `MutableSpan[T]` are MoveOnly exclusive tokens: assignment transfers the token,
-Change passing reborrows it, and Look access gives at most a shared downgrade.
+and Change passing reborrows it. Look passing of a directly held write token
+lends exclusive authority over its referent without permitting replacement or
+consumption of the token. Look access through a containing value grants only a
+shared downgrade; forwarding it cannot restore write authority.
 None transfers ownership of the viewed T. Union case replacement is an
 exclusive strong update resolving the old payload's loans and obligations;
 see [borrowing](borrowing.md#discriminant-sensitive-places-and-strong-updates).

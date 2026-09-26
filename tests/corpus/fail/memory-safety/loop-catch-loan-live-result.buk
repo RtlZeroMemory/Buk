@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-error: SEM202 @ 18:20
+// Carrying a prior line into the next iteration still blocks changing the reader.
+module Main;
+
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+import Std.Platform.{Input};
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    var previous: Option[Span[u8]] = .None;
+    loop
+    {
+        let next = lines.ReadLine(change input) catch { _ => .None, };
+        if next is .None { break; }
+        previous = next;
+    }
+    let count: usize = match previous { .None => 0, .Some(line) => line.Count(), };
+    return i32.Truncate(count);
+}

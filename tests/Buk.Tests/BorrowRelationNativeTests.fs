@@ -63,7 +63,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut returns request ordered views``() =
         let source =
-            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [2, 0]; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [2, 0]; var selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -77,7 +77,7 @@ type BorrowRelationNativeTests() =
     [<Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut rejects invalid index sets``(first: int, second: int, expected: int) =
         let source =
-            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; let selected = span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; var selected = span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -90,7 +90,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut handles one requested view``() =
         let source =
-            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let indices: [usize; 1] = [1]; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return Write(selected[0], 42); }"
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let indices: [usize; 1] = [1]; var selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return Write(selected[0], 42); }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -103,7 +103,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut handles an empty request``() =
         let source =
-            "module Main; struct Cell { Value: i32; } export func Main(): i32 { var values: [Cell; 1] = [Cell { Value: 1 }]; var span = values.AsMutableSpan(); let indices: [usize; 0] = []; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return 42; }"
+            "module Main; struct Cell { Value: i32; } export func Main(): i32 { var values: [Cell; 1] = [Cell { Value: 1 }]; var span = values.AsMutableSpan(); let indices: [usize; 0] = []; var selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return 42; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -116,7 +116,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List GetDisjointMut forwards its initialized span``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(3); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -131,7 +131,7 @@ type BorrowRelationNativeTests() =
         // MD1: a member file that sorts before every Kernel file makes another module the
         // package's primary module; the canonical function must still be found in Std.Kernel.
         let source =
-            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
 
         let root = Helpers.tempKernelSourcePackage source
         let kernel = Path.Combine(Path.GetDirectoryName root, "Std.Kernel")
@@ -157,7 +157,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``native fixed array GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); return values[2].Value * 100 + values[0].Value; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -170,7 +170,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``SmallList GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = SmallList[Cell, 3].Create(); values.Add(Cell { Value: 1 }) catch { _ => panic, }; values.Add(Cell { Value: 2 }) catch { _ => panic, }; values.Add(Cell { Value: 3 }) catch { _ => panic, }; let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -183,7 +183,7 @@ type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``OwnedArray GetDisjointMut forwards through MutableSpan``() =
         let source =
-            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; let selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
+            "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Cell].Create(3); source.AddReserved(Cell { Value: 1 }); source.AddReserved(Cell { Value: 2 }); source.AddReserved(Cell { Value: 3 }); var values = OwnedArray[Cell].FromList(take source); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; Write(selected[0], 20); Write(selected[1], 22); let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, }; let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; return first * 100 + second; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -220,16 +220,14 @@ type BorrowRelationNativeTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``MutableSpan SplitAtMut consumes its source and supports nested partitions``() =
+    member _.``MutableSpan SplitAtMut keeps its token and supports nested partitions``() =
         let context = Helpers.semanticContext ()
 
-        match
-            Helpers.bindKernelFixture
-                context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); let alias = span.GetMutChecked(0); return 42; }"
-        with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
-        | Ok _ -> failwith "SplitAtMut left its source span available"
+        Helpers.bindKernelFixture
+            context
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); let alias = span.GetMutChecked(0); return 42; }"
+        |> Helpers.get
+        |> ignore
 
         let source =
             "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Change(change span: MutableSpan[Cell], value: i32): i32 { return match span.GetMutChecked(0) { .None => 0, .Some(item) => Write(item, value), }; } export func Main(): i32 { var values: [Cell; 4] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }, Cell { Value: 4 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(2); let (first, second) = left.SplitAtMut(1); let (third, fourth) = right.SplitAtMut(1); return Change(change first, 9) + Change(change second, 10) + Change(change third, 11) + Change(change fourth, 12); }"
@@ -502,6 +500,36 @@ type BorrowRelationNativeTests() =
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Store'" diagnostics
         | result -> failwithf "expected SEM351 for a stored borrowed result, got %A" result
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``local escape diagnostics name the backing and locate the exit``() =
+        let cases =
+            [ "module Main; func Escape(): Span[u8] { let local: [u8; 4] = [7; 4]; return local.AsSpan(); } export func Main(): i32 { return 42; }"
+              "module Main; union EscapeError { Bad(Span[u8]) } struct Cell { Bytes: [u8; 4]; } func Get(cell: Cell): Span[u8] { return cell.Bytes.AsSpan(); } func Escape(): i32 fails EscapeError { let local = Cell { Bytes: [7; 4] }; fail EscapeError.Bad(Get(local)); } export func Main(): i32 { return 42; }" ]
+
+        for source in cases do
+            let root = Helpers.tempSourcePackage source
+
+            match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+            | Error(UserDiagnostics [ diagnostic ]) ->
+                Assert.Equal("SEM351", diagnostic.Id)
+                Assert.Contains("'local'", diagnostic.Message)
+                Assert.Contains("'local' is declared here", diagnostic.Related |> List.map _.Label)
+
+                let exitStart =
+                    let failed = source.IndexOf("fail EscapeError", StringComparison.Ordinal)
+
+                    if failed >= 0 then
+                        failed
+                    else
+                        source.IndexOf("return local.AsSpan", StringComparison.Ordinal)
+
+                let origin =
+                    diagnostic.Range
+                    |> Option.defaultWith (fun () -> failwith "SEM351 lacks exit origin")
+
+                Assert.InRange(origin.Start, exitStart, exitStart + 5)
+            | result -> failwithf "expected one located SEM351 naming local, got %A" result
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("reset", "Reset")>]
@@ -846,10 +874,10 @@ type BorrowRelationNativeTests() =
 
         match
             Helpers.bind
-                "module Main; @move_only struct Token { Value: i32; } struct Holder { Item: Token; } func Replace(change holder: Holder, take item: Token) { holder.Item = item; } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } } struct Holder { Item: Token; } func Replace(change holder: Holder, take item: Token) { holder.Item = item; } export func Main(): i32 { return 42; }"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM203")
-        | Ok _ -> failwith "non-Copy field replacement reached HIR"
+        | Ok _ -> failwith "MustDrop field replacement reached HIR"
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``boundary return loans import into MIR NLL``() =
@@ -930,7 +958,7 @@ type BorrowRelationNativeTests() =
         "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(change source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return cell.Value + borrowed.Value; }"
         |> assertConflict
 
-        "module Main; view struct TestView { Value: i32; } interface Lending { func Borrow(source: Self): TestView [borrows(result, source)]; func Edit(change source: Self); } struct Cell { Value: i32; } conform Cell to Lending { func Borrow(source: Cell): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change source: Cell) { source.Value = 42; } } func Use[T](change source: T): i32 requires T: Lending { let borrowed = T.Borrow(source); T.Edit(change source); return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Use[Cell](change cell); }"
+        "module Main; view struct TestView { Value: i32; } interface Lending { func Borrow(source: Self): TestView [relation result = .SharedFrom(source)]; func Edit(change source: Self); } struct Cell { Value: i32; } conform Cell to Lending { func Borrow(source: Cell): TestView [relation result = .SharedFrom(source)] { return TestView { Value: source.Value }; } func Edit(change source: Cell) { source.Value = 42; } } func Use[T](change source: T): i32 requires T: Lending { let borrowed = T.Borrow(source); T.Edit(change source); return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Use[Cell](change cell); }"
         |> assertConflict
 
         "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Read(borrowed: TestView, change source: Cell): i32 [pure, noalloc, no_panic, no_trap] { return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Read(Borrow(cell), change cell); }"
@@ -1184,7 +1212,7 @@ type BorrowRelationNativeTests() =
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Wrong(left: TestView, right: TestView): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } interface Choose { func Choose(left: Self, right: TestView): TestView [borrows(result, left)]; } conform Holder to Choose { func Choose(left: Holder, right: TestView): TestView [borrows(result, left)] { return right; } } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } interface Choose { func Choose(left: Self, right: TestView): TestView [relation result = .SharedFrom(left)]; } conform Holder to Choose { func Choose(left: Holder, right: TestView): TestView [relation result = .SharedFrom(left)] { return right; } } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
         let twoSourceIdentity =
@@ -1463,7 +1491,11 @@ type BorrowRelationNativeTests() =
                                 else
                                     function') })
             with
-            | Error problem when problem.StartsWith("MIR062") -> ()
+            | Error problem when
+                problem.StartsWith("MIR062")
+                || problem.StartsWith("MIR061 returned borrow is backed by a callee local")
+                ->
+                ()
             | Error problem -> failwith $"wrong scalar-join summary firewall: {problem}"
             | Ok _ -> failwith "forged scalar-join summary admitted"
 
@@ -2154,7 +2186,31 @@ export func Main(): i32 {
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free consumer lends by-value Look receivers and parameters by address``() =
         let consumer =
-            "module Main; import Views.Buffer.{Apply, Buffer, Fill, Holder, MarkOf}; func Churn(depth: i32): i32 { var filler: [i32; 256] = [9; 256]; if depth == 0 { return filler[3]; } return Churn(depth - 1) + filler[5] - filler[7]; } func Twice(buffer: Buffer): i32 { return buffer.Value + buffer.Value; } export func Main(): i32 { let first = Fill(20); let second = Fill(22); let holder = Holder[i32] { Items: [5; 8], Value: 3 }; let own = first.Mark(); let other = MarkOf(second); let held = holder.Get(); let noise = Churn(8); if noise != 9 { return 1; } if held != 3 { return 2; } if Apply(Twice, first) != 40 { return 3; } return own + other; }"
+            """module Main;
+import Views.Buffer.{Apply, Buffer, Fill, Holder, Mark, MarkFirst, Marking, MarkOf, Through};
+func Churn(depth: i32): i32 { var filler: [i32; 256] = [9; 256]; if depth == 0 { return filler[3]; } return Churn(depth - 1) + filler[5] - filler[7]; }
+func Twice(buffer: Buffer): i32 { return buffer.Value + buffer.Value; }
+func Forward(buffer: Buffer, depth: i32): View[i32] { if depth > 0 { return Forward(buffer, depth - 1); } return Through[Buffer](buffer, Churn(8)); }
+struct LocalBuffer { Value: i32; }
+conform LocalBuffer to Marking { func MarkLater(self, noise: i32): View[i32] [pure, noalloc, no_panic, no_trap] { return self.Value; } }
+func Erased(value: erased Marking, noise: i32): View[i32] [relation result = .SharedFrom(value)] { return value.MarkLater(noise); }
+export func Main(): i32 {
+    let first = Fill(20); let second = Fill(22);
+    let holder = Holder[i32] { Items: [5; 8], Value: 3 };
+    let own = first.Mark(); let other = MarkOf(second); let held = holder.Get();
+    let direct = MarkFirst(first, Churn(8));
+    let receiver = first.MarkLater(Churn(8));
+    let callable: Mark = MarkFirst;
+    let indirect = callable(first, Churn(8));
+    let bounded = Through[Buffer](first, Churn(8));
+    let forwarded = Forward(first, 2);
+    let local = LocalBuffer { Value: 20 };
+    let erasedResult = Erased(local, Churn(8));
+    let noise = Churn(8);
+    if noise != 9 or held != 3 or Apply(Twice, first) != 40 { return 1; }
+    if direct != 20 or receiver != 20 or indirect != 20 or bounded != 20 or forwarded != 20 or erasedResult != 20 { return 2; }
+    return own + other;
+}"""
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "views")
@@ -2163,7 +2219,17 @@ export func Main(): i32 {
 
         File.WriteAllText(
             librarySource,
-            "module Views.Buffer; export struct Buffer { Bytes: [i32; 64]; Value: i32; export func Mark(self): View[i32] { return self.Value; } } export func MarkOf(buffer: Buffer): View[i32] { return buffer.Value; } export func Fill(seed: i32): Buffer { return Buffer { Bytes: [seed; 64], Value: seed }; } export struct Holder[T] { Items: [T; 8]; Value: T; export func Get(self): View[T] { return self.Value; } } export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { return project(buffer); }"
+            """module Views.Buffer;
+export interface Marking { func MarkLater(self, noise: i32): View[i32] [relation result = .SharedFrom(self), pure, noalloc, no_panic, no_trap]; }
+export struct Buffer { Bytes: [i32; 64]; Value: i32; export func Mark(self): View[i32] { return self.Value; } }
+conform Buffer to Marking { func MarkLater(self, noise: i32): View[i32] [pure, noalloc, no_panic, no_trap] { return self.Value; } }
+export func MarkOf(buffer: Buffer): View[i32] { return buffer.Value; }
+export type Mark = func(Buffer, i32): View[i32];
+export func MarkFirst(buffer: Buffer, noise: i32): View[i32] [borrows(result, buffer), backed_by(result, buffer)] { return buffer.Value; }
+export func Through[T](value: T, noise: i32): View[i32] [relation result = .SharedFrom(value)] requires T: Marking { return value.MarkLater(noise); }
+export func Fill(seed: i32): Buffer { return Buffer { Bytes: [seed; 64], Value: seed }; }
+export struct Holder[T] { Items: [T; 8]; Value: T; export func Get(self): View[T] { return self.Value; } }
+export func Apply(func project(buffer: Buffer): i32, buffer: Buffer): i32 { return project(buffer); }"""
         )
 
         File.WriteAllText(
@@ -2197,3 +2263,331 @@ export func Main(): i32 {
                 (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+        let conflicts =
+            [ "module Main; import Views.Buffer.{Buffer,Fill,MarkFirst}; func Edit(change value: Buffer): i32 { value.Value = 0; return 9; } export func Main(): i32 { var buffer = Fill(20); let held = MarkFirst(buffer, Edit(change buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Buffer,Fill,Mark,MarkFirst}; func Edit(change value: Buffer): i32 { value.Value = 0; return 9; } export func Main(): i32 { var buffer = Fill(20); let callable: Mark = MarkFirst; let held = callable(buffer, Edit(change buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Buffer,Fill,Through}; func Edit(change value: Buffer): i32 { value.Value = 0; return 9; } export func Main(): i32 { var buffer = Fill(20); let held = Through[Buffer](buffer, Edit(change buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Marking}; struct LocalBuffer { Value: i32; } conform LocalBuffer to Marking { func MarkLater(self, noise: i32): View[i32] [pure, noalloc, no_panic, no_trap] { return self.Value; } } func Erased(value: erased Marking, noise: i32): View[i32] [relation result = .SharedFrom(value)] { return value.MarkLater(noise); } func Edit(change value: LocalBuffer): i32 { value.Value = 0; return 9; } export func Main(): i32 { var buffer = LocalBuffer { Value: 20 }; let held = Erased(buffer, Edit(change buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Buffer,Fill,MarkFirst}; func Consume(take value: Buffer): i32 { return 9; } export func Main(): i32 { let buffer = Fill(20); let held = MarkFirst(buffer, Consume(take buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Buffer,Fill,Mark,MarkFirst}; func Consume(take value: Buffer): i32 { return 9; } export func Main(): i32 { let buffer = Fill(20); let callable: Mark = MarkFirst; let held = callable(buffer, Consume(take buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Buffer,Fill,Through}; func Consume(take value: Buffer): i32 { return 9; } export func Main(): i32 { let buffer = Fill(20); let held = Through[Buffer](buffer, Consume(take buffer)); return held + 22; }"
+              "module Main; import Views.Buffer.{Marking}; struct LocalBuffer { Value: i32; } conform LocalBuffer to Marking { func MarkLater(self, noise: i32): View[i32] [pure, noalloc, no_panic, no_trap] { return self.Value; } } func Erased(value: erased Marking, noise: i32): View[i32] [relation result = .SharedFrom(value)] { return value.MarkLater(noise); } func Consume(take value: LocalBuffer): i32 { return 9; } export func Main(): i32 { let buffer = LocalBuffer { Value: 20 }; let held = Erased(buffer, Consume(take buffer)); return held + 22; }" ]
+
+        for index, source in conflicts |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes source)
+                    [ StableKey.create "viewsbuffer" |> Helpers.get, Path.Combine(output, "viewsbuffer.bki"), true ]
+            with
+            // OD1: a later argument that changes or moves the lent place is SEM125.
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+            | Error failure -> failwithf "unexpected source-free later argument failure %d: %A" index failure
+            | Ok _ -> failwithf "source-free later argument route %d lost its loan conflict" index
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free owner replacement and OwnedArray split keep their contracts``() =
+        let consumer =
+            """module Main;
+import Grow.Model.{Make, Spare, State};
+func GrowField(change state: State, in storage: Allocator) fails AllocError {
+    state.Bytes = Make(state.Bytes.Count() * 2);
+}
+func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator) fails AllocError {
+    bytes = Make(bytes.Count() * 2);
+}
+func GrowWhole(change state: State, in storage: Allocator) fails AllocError {
+    let filled = state.Filled;
+    state = State { Bytes: Make(state.Bytes.Count() * 2), Filled: filled };
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    var state = State { Bytes: Make(2), Filled: 0 };
+    GrowField(change state);
+    GrowParameter(change state.Bytes);
+    GrowWhole(change state);
+    var bytes = Make(4);
+    let spare = Spare(change bytes, 1);
+    if spare.Count() != 3 { return 0; }
+    return i32.Truncate(state.Bytes.Count()) + 26;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "grow")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Grow.Model; export struct State { Bytes: OwnedArray[u8]; Filled: usize; } export func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError { var bytes = List[u8].Create(count); while bytes.Count() < count { bytes.AddReserved(7); } return OwnedArray[u8].FromList(take bytes); } export func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"growmodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "grow = { path = \"grow\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "growmodel" |> Helpers.get, Path.Combine(output, "growmodel.bki"), true ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflict =
+            "module Main; import Grow.Model.{Make,Spare}; func Run(in storage: Allocator): i32 fails AllocError { var bytes = Make(4); let spare = Spare(change bytes, 1); let whole = bytes.AsSpan(); return i32.Truncate(whole.Count() + spare.Count()); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+        match
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 2)
+                (Encoding.UTF8.GetBytes conflict)
+                [ StableKey.create "growmodel" |> Helpers.get, Path.Combine(output, "growmodel.bki"), true ]
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | result -> failwithf "source-free OwnedArray split lost its source conflict: %A" result
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free write token lends exclusive referent and keeps shared downgrade``() =
+        let consumer =
+            "module Main; import Std.Kernel.{Option}; import Write.Model.{SwapSlot,WriteBoth}; export func Main(): i32 { var bytes: [u8; 2] = [0; 2]; let span = bytes.AsMutableSpan(); WriteBoth(span); let slot = match span.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let old = SwapSlot[u8](slot, 21); if bytes[0] != 21 { return 1; } return i32.From(old) + i32.From(bytes[1]); }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "write")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Write.Model; import Std.Kernel.{Option}; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(22); } export func WriteBoth(bytes: MutableSpan[u8]) { bytes[0] = 20; match bytes.GetMutChecked(1) { .None => panic, .Some(slot) => WriteSlot(slot), }; } export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"writemodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "write = { path = \"write\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "writemodel" |> Helpers.get, Path.Combine(output, "writemodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let downgraded =
+            "module Main; import Write.Model.{Holder,WriteSlot}; func Bad(holder: Holder) { WriteSlot(holder.Slot); } export func Main(): i32 { return 42; }"
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes downgraded) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected source-free shared downgrade failure: %A" failure
+        | Ok _ -> failwith "source-free shared access restored write authority"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free interface and split result facts preserve backing``() =
+        let consumer =
+            "module Main; import Tail.Model.{Buffer,Spare,Tailed,Through}; struct LocalBuffer { Bytes: [u8; 8]; } conform LocalBuffer to Tailed { func Tail(self): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); } } func Erased(value: erased Tailed): Span[u8] [relation result = .SharedFrom(value)] { return value.Tail(); } export func Main(): i32 { let buffer = Buffer { Bytes: [7; 8] }; if buffer.Tail().Count() != 8 { return 1; } if Through[Buffer](buffer).Count() != 8 { return 2; } let local = LocalBuffer { Bytes: [7; 8] }; if Erased(local).Count() != 8 { return 3; } var bytes: [u8; 4] = [0; 4]; let spare = Spare(change bytes, 1); spare[0] = 42; return i32.From(bytes[1]); }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "tail")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Tail.Model; export interface Tailed { func Tail(self): Span[u8] [relation result = .SharedFrom(self), pure, noalloc, no_panic, no_trap]; } export struct Buffer { Bytes: [u8; 8]; } conform Buffer to Tailed { func Tail(self): Span[u8] [pure, noalloc, no_panic, no_trap] { return self.Bytes.AsSpan(); } } export func Through[T](value: T): Span[u8] requires T: Tailed { return value.Tail(); } export func Spare(change bytes: [u8; 4], start: usize): MutableSpan[u8] { var all = bytes.AsMutableSpan(); let (prefix, rest) = all.SplitAtMut(start); return rest; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"tailmodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "\n[dependencies]\ntail = { path = \"tail\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "tailmodel" |> Helpers.get, Path.Combine(output, "tailmodel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflicts =
+            [ "module Main; import Tail.Model.{Buffer,Tailed}; func Touch(change buffer: Buffer) { buffer = Buffer { Bytes: [1; 8] }; } export func Main(): i32 { var buffer = Buffer { Bytes: [7; 8] }; let tail = buffer.Tail(); Touch(change buffer); return i32.Truncate(tail.Count()); }"
+              "module Main; import Tail.Model.{Buffer,Through}; func Touch(change buffer: Buffer) { buffer = Buffer { Bytes: [1; 8] }; } export func Main(): i32 { var buffer = Buffer { Bytes: [7; 8] }; let tail = Through[Buffer](buffer); Touch(change buffer); return i32.Truncate(tail.Count()); }"
+              "module Main; import Tail.Model.{Tailed}; struct LocalBuffer { Bytes: [u8; 8]; } conform LocalBuffer to Tailed { func Tail(self): Span[u8] [pure, noalloc,no_panic,no_trap] { return self.Bytes.AsSpan(); } } func Erased(value: erased Tailed): Span[u8] [relation result = .SharedFrom(value)] { return value.Tail(); } func Touch(change buffer: LocalBuffer) { buffer = LocalBuffer { Bytes: [1; 8] }; } export func Main(): i32 { var buffer = LocalBuffer { Bytes: [7; 8] }; let tail = Erased(buffer); Touch(change buffer); return i32.Truncate(tail.Count()); }"
+              "module Main; import Tail.Model.{Spare}; export func Main(): i32 { var bytes: [u8; 4] = [0; 4]; let spare = Spare(change bytes, 1); let first = bytes[0]; if first == 0 { return i32.Truncate(spare.Count()); } return 1; }" ]
+
+        for index, source in conflicts |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | result -> failwithf "source-free result route %d lost its source conflict: %A" index result
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``interface result diagnostic suggests only surviving sources``() =
+        let source =
+            "module Main; struct Buffer { Bytes: [u8; 8]; } interface Tailed { func Tail(take self, source: Buffer): Span[u8]; } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics [ diagnostic ]) ->
+            Assert.Equal("SEM355", diagnostic.Id)
+            Assert.Contains("SharedFrom(source)", diagnostic.Message)
+            Assert.DoesNotContain("SharedFrom(self)", diagnostic.Message)
+            Assert.DoesNotContain("infrastructure:", diagnostic.Message)
+        | result -> failwithf "expected SEM355 with only surviving source suggestions, got %A" result
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free caller sees result facts across interface and conformance packages``() =
+        let consumer =
+            "module Main; import Tail.Contract.{Tailed}; import Tail.Implementation.{Buffer}; func Through[T](value: T): usize requires T: Tailed { return value.Tail().Count(); } export func Main(): i32 { let buffer = Buffer { Bytes: [7; 8] }; if buffer.Tail().Count() == 8 and Through[Buffer](buffer) == 8 { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let contract = Path.Combine(root, "contract")
+        let implementation = Path.Combine(root, "implementation")
+        Directory.CreateDirectory(Path.Combine(contract, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(implementation, "src")) |> ignore
+        let contractSource = Path.Combine(contract, "src", "contract.buk")
+        let implementationSource = Path.Combine(implementation, "src", "implementation.buk")
+
+        File.WriteAllText(
+            contractSource,
+            "module Tail.Contract; export interface Tailed { func Tail(self): Span[u8] [relation result = .SharedFrom(self)]; }"
+        )
+
+        File.WriteAllText(
+            implementationSource,
+            "module Tail.Implementation; import Tail.Contract.{Tailed}; export struct Buffer { Bytes: [u8; 8]; } conform Buffer to Tailed { func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(contract, "buk.toml"),
+            "[package]\nname = \"tailcontract\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(implementation, "buk.toml"),
+            "[package]\nname = \"tailimplementation\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\ncontract = { path = \"../contract\" }\n"
+        )
+
+        File.AppendAllText(
+            Path.Combine(root, "buk.toml"),
+            "\n[dependencies]\ncontract = { path = \"contract\" }\nimplementation = { path = \"implementation\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete contractSource
+        File.Delete implementationSource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "tailcontract" |> Helpers.get, Path.Combine(output, "tailcontract.bki"), true
+              StableKey.create "tailimplementation" |> Helpers.get, Path.Combine(output, "tailimplementation.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflict =
+            "module Main; import Tail.Contract.{Tailed}; import Tail.Implementation.{Buffer}; export func Main(): i32 { var buffer = Buffer { Bytes: [7; 8] }; let tail = buffer.Tail(); buffer.Bytes[0] = 1; return i32.Truncate(tail.Count()); }"
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes conflict) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | result -> failwithf "three-package result source conflict was lost: %A" result

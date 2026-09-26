@@ -8,7 +8,7 @@
 | Unblocks | ordinary accumulation loops (`total = Combine(total, row.Counts)`) in the flagship and in Std |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 6); lands only as part of it.
 

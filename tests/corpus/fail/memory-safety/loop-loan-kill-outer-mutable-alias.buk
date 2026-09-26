@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:9
+// A MutableSpan of an outer array kept from the first iteration blocks the next reborrow.
+module Main;
+
+export func Main(): i32
+{
+    var seed: [u8; 4] = [42; 4];
+    var first = seed.AsMutableSpan();
+    var buffer: [u8; 4] = [0; 4];
+    var index: u8 = 0;
+    while index < 3
+    {
+        let current = buffer.AsMutableSpan();
+        if index == 0 { first = current; }
+        index += 1;
+    }
+    first[0] = 1;
+    return 42;
+}

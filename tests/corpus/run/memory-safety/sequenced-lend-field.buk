@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A lent field argument keeps the containing caller place through sequencing.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+struct Holder { Inner: Buffer; }
+
+func Tail(source: Buffer, skip: usize): Span[u8]
+{
+    return source.Bytes.AsSpan()[source.Start + skip..];
+}
+
+func Outer(holder: Holder): Span[u8] { return Tail(holder.Inner, 2); }
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 256] = [9; 256];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+export func Main(): i32
+{
+    let holder = Holder { Inner: Buffer { Bytes: [7; 64], Start: 40 } };
+    let tail = Outer(holder);
+    if Churn(8) != 9 { return 1; }
+    if tail.Count() != 22 { return 2; }
+    let item: u8 = match tail.GetChecked(5) { .None => 0, .Some(value) => value, };
+    if item == 7 { return 42; }
+    return 5;
+}

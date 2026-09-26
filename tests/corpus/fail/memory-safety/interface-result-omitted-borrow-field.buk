@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM355
+// Both borrowed result fields need source and backing facts.
+module Main;
+
+view struct Pair { Left: Span[u8]; Right: Span[u8]; }
+
+interface Tailed
+{
+    func Tail(self): Pair [borrows(result.Left, self), backed_by(result.Left, self)];
+}
+
+export func Main(): i32 { return 42; }

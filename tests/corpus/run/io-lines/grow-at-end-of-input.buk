@@ -1,13 +1,12 @@
 // corpus: run
 // deps: Std.IO, Std.IO.Buffered, Std.Kernel, Std.Platform
 // expect-exit: 42
-// expect-stdout: too long
+// expect-stdout: [abcdefg]
 // expect-stdout: end
 // expect-stdout: [b]
 // expect-stdout: end
 // expect-stdout:
-// End of input ends an overlong line too: the input reports end of input once in the
-// middle of "abcdefg", and the "b" line it serves afterwards is read, not skipped.
+// A line grows before a temporary end of input; a later call reads the next line.
 module Main;
 
 import Std.IO.{Reader};
@@ -34,14 +33,11 @@ struct Script
 
 func CopyInto(change buffer: MutableSpan[u8], source: Span[u8])
 {
-    unsafe "the source count was bounded by the destination count"
+    var index: usize = 0;
+    while index < source.Count()
     {
-        var index: usize = 0;
-        while index < source.Count()
-        {
-            buffer.AsPointer().Offset(index).Write(source.AsPointer().Offset(index).Read());
-            index += 1;
-        }
+        buffer[index] = match source.GetChecked(index) { .None => panic, .Some(value) => value, };
+        index += 1;
     }
 }
 
@@ -103,24 +99,24 @@ func Failed(change failure: i32, code: i32): Option[Span[u8]]
     return .None;
 }
 
-// Reads and prints one line; false at end of input. TooLong and reader
+// Reads and prints one line; false at end of input. Allocation and reader
 // failures print their name.
-func Step(change lines: LineReader, change input: Script, change output: Output): bool fails ConsoleError
+func Step(change lines: LineReader, change input: Script, change output: Output, in storage: Allocator): bool fails ConsoleError
 {
     var failure = 0;
     let next = lines.ReadLine(change input) catch
     {
-        .TooLong => Failed(change failure, 1),
+        .Allocation(_) => Failed(change failure, 1),
         .Reader(_) => Failed(change failure, 2),
     };
-    if failure == 1 { output.WriteLine("too long"); }
+    if failure == 1 { output.WriteLine("allocation failed"); }
     if failure == 2 { output.WriteLine("reader failed"); }
     if next is .Some(line) { Show(change output, line); }
     return failure != 0 or next is .Some(_);
 }
 
 // Every line until end of input; failures are printed and reading continues.
-func Drain(change lines: LineReader, change input: Script) fails ConsoleError
+func Drain(change lines: LineReader, change input: Script, in storage: Allocator) fails ConsoleError
 {
     var output = Output.Standard;
     var remaining = 64;

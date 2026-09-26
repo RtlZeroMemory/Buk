@@ -8,7 +8,7 @@
 | Unblocks | Std and user interfaces with view-returning methods (`Span[u8]`, `StringView`), across packages and through bounds |
 | Decisions | OD3 (owner ruling, 2026-09-25, amendment 3), OG1, DG1 (never an internal error on a user program), P1 (correctness first) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 8); lands only as part of it.
 

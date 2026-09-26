@@ -4468,7 +4468,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                             { block with
                                                 Instructions =
                                                     block.Instructions
-                                                    @ [ MirStorageReclaim(local, returningBoxType) ]
+                                                    @ [ MirStorageReclaim
+                                                            { Root = local
+                                                              FieldPath = []
+                                                              Type = returningBoxType } ]
                                                 Terminator = Some(MirReturn value) }
                                         | _ -> block) }) }
 

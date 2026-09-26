@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="ChildProcess.fs" />
     <Compile Include="ServiceModel.fs" />
+    <Compile Include="HirSourceDiagnostics.fs" />
     <Compile Include="MirSourceDiagnostics.fs" />
     <Compile Include="UserDataProtection.fs" />
     <Compile Include="FfiBindgen.fs" />

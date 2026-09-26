@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM202
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 4] };
+    var action: scoped func change(): MutableSpan[u8] = [change buffer] || buffer.Bytes.AsMutableSpan();
+    let tail = action();
+    let next = action();
+    if tail.Count() == 4 { return 42; }
+    return 0;
+}

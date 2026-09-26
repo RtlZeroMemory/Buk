@@ -933,7 +933,10 @@ type BindingHirTests() =
                         Some(body, local, value, declarationOrigin)
                     | _ -> None))
 
-        let forgedOverwrite =
+        // Replacing an obligation-free Box by assignment is admitted in HIR; MIR
+        // reclaims the old storage at the store (native evidence: the FFI counter
+        // test "view writes reclaim old storage and evaluate computed receivers once").
+        let boxReplacement =
             { allocation with
                 Bodies =
                     allocation.Bodies
@@ -951,9 +954,9 @@ type BindingHirTests() =
                         else
                             body) }
 
-        match Hir.verify allocationBuiltins forgedOverwrite with
-        | Error message -> Assert.Equal("HIR043 Box assignment requires owner replacement", message)
-        | Ok _ -> failwith "forged Box overwrite reached MIR"
+        match Hir.verify allocationBuiltins boxReplacement with
+        | Ok _ -> ()
+        | Error message -> failwithf "obligation-free Box replacement was rejected: %s" message
 
         let forgedFailure =
             { valid with

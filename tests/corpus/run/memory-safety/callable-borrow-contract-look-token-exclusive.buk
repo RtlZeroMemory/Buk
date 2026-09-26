@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// A lone Look write token of an incomplete callable contract is the result's
+// exclusive source; the returned view writes through to the caller's referent.
+module Main;
+
+func Rest(token: MutableSpan[u8]): MutableSpan[u8]
+{
+    let (head, rest) = token.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let token = bytes.AsMutableSpan();
+    let reborrow: func(MutableSpan[u8]): MutableSpan[u8] = Rest;
+    let rest = reborrow(token);
+    rest[0] = 39;
+    if rest.Count() != 3 { return 1; }
+    return i32.From(bytes[1]) + 3;
+}

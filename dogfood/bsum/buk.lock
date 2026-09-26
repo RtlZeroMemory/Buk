@@ -10,7 +10,7 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "2520b63e448ae6c72fe0cfdc1eb77e52b00aab427d78b3daaac54d32d3789404",
-      "sourceHash": "aee07941250bf4d9e9e321a3e868438e481d6f5ec6e6dec3fe31fdf7b1e363a2",
+      "sourceHash": "4d2a6a6908e49ebfd00031996303ea816d6c325dcae17d2e7863e140da02ea13",
       "sources": [
         {
           "path": "src/aggregate.buk",
@@ -30,10 +30,10 @@
         },
         {
           "path": "src/output.buk",
-          "hash": "7505767d3be9ac4d1bb5f82712c3d62018d14002be4673e963c2c2cb346befa2"
+          "hash": "702a297580f8a057b5c7c16ff9dcee339920b0791fe2b7dccb1da30f65789d46"
         }
       ],
-      "identity": "3cd24ec79ae37f4658844da79ecc2be14d96940d723964d471613cfe28e94bd6",
+      "identity": "86521363db3e9f999c0ed74284168743b52fcbc1101b93067be6114afc333dda",
       "dependencies": [
         {
           "alias": "io",

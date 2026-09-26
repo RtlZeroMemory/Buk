@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM355
+// Backing on Right does not justify a borrow on Left.
+module Main;
+
+view struct Pair { Left: Span[u8]; Right: Span[u8]; }
+
+interface Tailed
+{
+    func Tail(self): Pair [borrows(result.Left, self), backed_by(result.Right, self)];
+}
+
+export func Main(): i32 { return 42; }

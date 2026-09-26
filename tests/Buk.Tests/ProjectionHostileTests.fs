@@ -53,6 +53,214 @@ type ProjectionHostileTests() =
 
 
     [<Fact; Trait("Category", "Projection")>]
+    member _.``callable result relations cannot be weakened or dropped in a projected type``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export type Pick = func(change buffer: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(buffer)]; export type Read = func(buffer: Buffer): Span[u8] [relation result = .SharedFrom(buffer)];"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let relationHash predicate =
+            projected.Relations
+            |> List.find (fun summary -> RelationDescriptor.relations summary.Descriptor |> List.exists predicate)
+            |> _.Hash
+
+        let exclusive =
+            relationHash (function
+                | ExclusiveBorrow({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let shared =
+            relationHash (function
+                | SharedBorrow({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let forge replacement =
+            let mutable changed = false
+
+            let declarations =
+                projected.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration type' ->
+                        match type'.Kind with
+                        | CallableTypeContract(unsafeCallerObligation,
+                                               scoped,
+                                               escaping,
+                                               noAlloc,
+                                               nonBlocking,
+                                               noPanic,
+                                               noTrap,
+                                               invocation,
+                                               parameterModes,
+                                               parameters,
+                                               result,
+                                               failure,
+                                               execution,
+                                               effects,
+                                               relations,
+                                               accesses) when relations |> List.contains exclusive ->
+                            changed <- true
+
+                            { declaration with
+                                Shape =
+                                    TypeDeclaration
+                                        { type' with
+                                            Kind =
+                                                CallableTypeContract(
+                                                    unsafeCallerObligation,
+                                                    scoped,
+                                                    escaping,
+                                                    noAlloc,
+                                                    nonBlocking,
+                                                    noPanic,
+                                                    noTrap,
+                                                    invocation,
+                                                    parameterModes,
+                                                    parameters,
+                                                    result,
+                                                    failure,
+                                                    execution,
+                                                    effects,
+                                                    replacement,
+                                                    accesses
+                                                ) } }
+                        | _ -> declaration
+                    | _ -> declaration)
+
+            Assert.True(changed, "expected an exclusive callable type in the projected package")
+
+            { projected with
+                Declarations = declarations }
+
+        for name, relations in [ "weakened", [ shared ]; "dropped", [] ] do
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-callable-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                match Projection.emit ProjectionFixture.trust path (forge relations) with
+                | Error(VerificationFailed _) -> ()
+                | result -> failwithf "forged callable relation %s reached projection: %A" name result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``exclusive callable relation cannot name a Look source that is not a write token``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export type Pick = func(change buffer: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(buffer)]; export type Reborrow = func(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)];"
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        // Pick takes its Buffer by Change; Reborrow takes its token by Look.
+        let callableWith mode =
+            projected.Declarations
+            |> List.pick (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration type' ->
+                    match type'.Kind with
+                    | CallableTypeContract(_, _, _, _, _, _, _, _, parameterModes, parameters, _, _, _, _, _, _) when
+                        parameterModes = [ mode ]
+                        ->
+                        Some(declaration.Name, parameters)
+                    | _ -> None
+                | _ -> None)
+
+        let _, bufferParameters = callableWith Change
+        let reborrowName, _ = callableWith Look
+
+        // Reborrow keeps `.ExclusiveFrom(token)` and its Look mode, but its parameter
+        // becomes the Buffer struct: an exclusive source passed by Look that is not a
+        // directly held write token (OD2b).
+        let forged =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration type' when declaration.Name = reborrowName ->
+                            match type'.Kind with
+                            | CallableTypeContract(unsafeCallerObligation,
+                                                   scoped,
+                                                   escaping,
+                                                   noAlloc,
+                                                   nonBlocking,
+                                                   noPanic,
+                                                   noTrap,
+                                                   invocation,
+                                                   parameterModes,
+                                                   _,
+                                                   result,
+                                                   failure,
+                                                   execution,
+                                                   effects,
+                                                   relations,
+                                                   accesses) ->
+                                { declaration with
+                                    Shape =
+                                        TypeDeclaration
+                                            { type' with
+                                                Kind =
+                                                    CallableTypeContract(
+                                                        unsafeCallerObligation,
+                                                        scoped,
+                                                        escaping,
+                                                        noAlloc,
+                                                        nonBlocking,
+                                                        noPanic,
+                                                        noTrap,
+                                                        invocation,
+                                                        parameterModes,
+                                                        bufferParameters,
+                                                        result,
+                                                        failure,
+                                                        execution,
+                                                        effects,
+                                                        relations,
+                                                        accesses
+                                                    ) } }
+                            | _ -> declaration
+                        | _ -> declaration) }
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-callable-look-exclusive-{Guid.NewGuid():N}.bki")
+
+        try
+            match Projection.emit ProjectionFixture.trust path forged with
+            | Error(VerificationFailed _) -> ()
+            | result -> failwithf "exclusive relation from a Look struct source reached projection: %A" result
+        finally
+            if File.Exists path then
+                File.Delete path
+
+    [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
         let context = SemanticContext.create ()
 

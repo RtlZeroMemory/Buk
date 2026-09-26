@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Returning a borrow of a local through a Look parameter is still an escape.
+module Main;
+
+struct Cell { Bytes: [u8; 4]; }
+
+func Get(cell: Cell): Span[u8] { return cell.Bytes.AsSpan(); }
+
+func Escape(): Span[u8]
+{
+    let local = Cell { Bytes: [7; 4] };
+    return Get(local);
+}
+
+export func Main(): i32 { return 42; }

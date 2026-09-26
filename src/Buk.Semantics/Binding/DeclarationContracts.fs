@@ -229,6 +229,10 @@ module internal DeclarationContracts =
                     && not method'.ParameterModes.IsEmpty
                     && method'.ParameterModes.Head = Look
                     && method'.ParameterTypes.Head = interface'.SelfTypeId
+                    && (RelationDescriptor.relations method'.Relations
+                        |> List.forall (function
+                            | ExclusiveBorrow({ Root = ResultRoot }, _) -> false
+                            | _ -> true))
                     && not (containsSelf Set.empty method'.ResultType)
                     && (method'.ParameterTypes.Tail |> List.forall (containsSelf Set.empty >> not))))
 
@@ -238,7 +242,7 @@ module internal DeclarationContracts =
                     "SEM193"
                     tree
                     range
-                    "erased interface requires scoped pure/noalloc/no_panic/no_trap Look dispatch without associated contracts"
+                    "erased interface requires scoped pure/noalloc/no_panic/no_trap Look dispatch without associated contracts or exclusive-result facts"
             ),
             context
         else

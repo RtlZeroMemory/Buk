@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM202
+// The caller cannot access the token's referent while the exclusive result lives.
+module Main;
+
+func Rest(token: MutableSpan[u8]): MutableSpan[u8]
+{
+    let (head, rest) = token.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let token = bytes.AsMutableSpan();
+    let reborrow: func(MutableSpan[u8]): MutableSpan[u8] = Rest;
+    let rest = reborrow(token);
+    let seen = token[1];
+    rest[0] = 39;
+    return i32.From(bytes[1]) + 3;
+}

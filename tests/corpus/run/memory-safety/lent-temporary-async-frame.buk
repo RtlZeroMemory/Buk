@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A computed Copy argument lent across await stays in the caller frame.
+module Main;
+
+import Std.Kernel.{Range};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+func Make(): Buffer { return Buffer { Bytes: [7; 64], Start: 40 }; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func TailLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8]
+{
+    await runtime.Yield();
+    return buffer.Bytes.AsSpan()[buffer.Start..];
+}
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    let tail = await TailLater(runtime, Make());
+    if tail.Count() != 24 { return 1; }
+    let item: u8 = match tail.GetChecked(5) { .None => 0, .Some(value) => value, };
+    if item == 7 { return 42; }
+    return 2;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

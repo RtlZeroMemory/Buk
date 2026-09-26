@@ -1164,6 +1164,45 @@ module internal HirTypes =
         requiresOwnedDisposition false typeId
 
 
+    let canImplicitlyRetireWithFacts
+        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        isCopy
+        typeId
+        =
+        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions) Set.empty
+
+        let rec safe visited typeId =
+            if Set.contains typeId visited || isMustDrop typeId then
+                false
+            else
+                let visited = Set.add typeId visited
+
+                match Map.tryFind typeId fixedArrays with
+                | Some array -> ConstantExtent.isZero array.Length || safe visited array.ElementTypeId
+                | None ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | None -> isCopy typeId
+                    | Some definition ->
+                        match definition.Kind with
+                        | HirCallable _
+                        | HirShared _
+                        | HirWeak _
+                        | HirErasedInterface _ -> false
+                        | HirBox payload
+                        | HirList payload
+                        | HirOwnedArray payload
+                        | HirOpaque payload -> safe visited payload
+                        | HirSmallList(payload, _, _) -> safe visited payload
+                        | HirSmallListIterator representation -> safe visited representation
+                        | _ ->
+                            (definition.Fields |> List.forall (fun field -> safe visited field.Type))
+                            && (definition.Cases
+                                |> List.forall (fun case ->
+                                    case.Fields |> List.forall (fun field -> safe visited field.Type)))
+
+        safe Set.empty typeId
+
+
     let validResultApplicationWithFacts
         (applications: Map<TypeId, HirTypeApplication>, program: HirProgram, templates: Map<TypeId, HirTypeTemplate>)
         typeId
@@ -1597,8 +1636,12 @@ module internal HirTypes =
         | HirBinary(left, HirFixedArrayIntoIter, right) ->
             validTransferExpression cleanupOwner true left
             && validTransferExpression cleanupOwner false right
+        | HirBinary(left, (HirViewSet | HirViewReplace), right) ->
+            ordered [ left; right ]
+            && validTransferExpression cleanupOwner false left
+            && validTransferExpression cleanupOwner true right
         | HirBinary(left, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut), right) ->
-            validTransferExpression cleanupOwner true left
+            validTransferExpression cleanupOwner false left
             && validTransferExpression cleanupOwner false right
         | HirBinary(left, HirRetainedCallbackStart _, right) ->
             validTransferExpression cleanupOwner false left

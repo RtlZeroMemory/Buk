@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-exit: 42
+// A line caught with a constant arm into an outer carrier ends its borrow when overwritten.
+module Main;
+
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+import Std.Platform.{Input};
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    var count = 0;
+    var next: Option[Span[u8]] = .None;
+    loop
+    {
+        next = lines.ReadLine(change input) catch { _ => .None, };
+        if next is .None { break; }
+        count += 1;
+    }
+    return 42 + count;
+}

@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202
+// A bounded call preserves the slot's receiver loan.
+module Main;
+
+interface Tailed { func Tail(self): Span[u8] [relation result = .SharedFrom(self)]; }
+struct Buffer { Bytes: [u8; 8]; }
+conform Buffer to Tailed { func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }
+func Through[T](value: T): Span[u8] requires T: Tailed { return value.Tail(); }
+func Touch(change buffer: Buffer) { buffer.Bytes[0] = 1; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let tail = Through(buffer);
+    Touch(change buffer);
+    if tail.Count() == 8 { return 42; }
+    return 1;
+}

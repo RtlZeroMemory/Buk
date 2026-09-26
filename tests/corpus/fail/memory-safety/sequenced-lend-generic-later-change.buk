@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM125
+// A lent argument of a bounded generic call cannot be changed by a later argument (OD1).
+module Main;
+
+interface Marking { func MarkLater(self, noise: i32): View[i32] [relation result = .SharedFrom(self)]; }
+
+struct Buffer { Value: i32; }
+
+conform Buffer to Marking { func MarkLater(self, noise: i32): View[i32] { return self.Value; } }
+
+func Through[T](value: T, noise: i32): View[i32] [relation result = .SharedFrom(value)] requires T: Marking
+{
+    return value.MarkLater(noise);
+}
+
+func Edit(change value: Buffer): i32 { value.Value = 0; return 9; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Value: 20 };
+    let held = Through[Buffer](buffer, Edit(change buffer));
+    return held + 22;
+}

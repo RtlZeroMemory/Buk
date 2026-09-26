@@ -192,11 +192,8 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
     var widths = HeadingWidths();
     for row in rows
     {
-        // Copy the counts out of the row first: forwarding the loop item's
-        // field straight into Combine trips MIR061 (FOR-FIELD-FORWARD-001).
-        let counts = row.Counts;
-        total = Combine(total, counts);
-        widths = Widen(widths, counts);
+        total = Combine(total, row.Counts);
+        widths = Widen(widths, row.Counts);
     }
     widths = Widen(widths, total);
 

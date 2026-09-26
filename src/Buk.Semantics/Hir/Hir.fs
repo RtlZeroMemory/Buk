@@ -26,6 +26,7 @@ module Hir =
     let createUnchecked = HirLowering.createUnchecked
     let verify = HirVerification.verify
     let verifyLibrary = HirVerification.verifyLibrary
+    let verifyClassified = HirVerification.verifyClassified
     let value = HirVerification.value
     let requiresExecutableEntry = HirVerification.requiresExecutableEntry
 

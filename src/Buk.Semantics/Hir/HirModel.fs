@@ -119,7 +119,10 @@ type HirBinaryOperator =
     | HirMutableSpanGetMutChecked
     | HirFixedArrayGetChecked
     | HirFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | HirFixedArrayIndex
+    | HirViewSet
+    | HirViewReplace
     | HirFixedArrayIntoIter
     | HirListGetChecked
     | HirListAddReserved
@@ -409,6 +412,29 @@ module HirTypeDefinition =
         || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
             | Some(HirStruct | HirViewStruct | HirUnion | HirTuple _ | HirOpaque _ | HirSmallList _ | HirSmallListIterator _ | HirAtomic _) ->
                 true
+            | _ -> false)
+
+    /// Whether a type is a directly held write token (MutView, MutableSpan) that lends
+    /// exclusive referent authority by Look (MirParameterPassing.writeToken at MIR).
+    let writeToken (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+        | Some(HirMutView _ | HirMutableSpan _) -> true
+        | _ -> false
+
+    let writeTokens typeDefinitions (types: TypeId list) =
+        types |> List.map (writeToken typeDefinitions)
+
+    /// Whether a parameter can be the source of a borrowed callable result when the
+    /// callable states no result fact: its own storage can back a view, or it owns or
+    /// captures storage that can (MirParameterPassing.borrowSource at MIR).
+    let borrowSource
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (fixedArrays: Map<TypeId, HirFixedArray>)
+        typeId
+        =
+        borrowCapable typeDefinitions fixedArrays typeId
+        || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(HirBox _ | HirList _ | HirOwnedArray _ | HirShared _ | HirCallable _) -> true
             | _ -> false)
 
 type HirFunctionTemplate =

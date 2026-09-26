@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+module Main;
+
+struct State { Bytes: OwnedArray[u8]; }
+
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
+{
+    var bytes = List[u8].Create(count);
+    while bytes.Count() < count { bytes.AddReserved(7); }
+    return OwnedArray[u8].FromList(take bytes);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var state = State { Bytes: Make(2) };
+    let old = state.Bytes.AsSpan();
+    state.Bytes = Make(4);
+    if old.Count() == 2 { return 42; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -8,7 +8,7 @@
 | Unblocks | reading lines in a loop with typed-failure recovery (`LineReader.ReadLine` with `catch` or `attempt`) |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 2); lands only as part of it.
 

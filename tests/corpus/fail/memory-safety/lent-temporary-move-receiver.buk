@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354
+// A computed move-only receiver needs caller-owned storage for a retained view.
+module Main;
+
+import Std.Kernel.{Range};
+
+@move_only
+struct Owner
+{
+    Bytes: [u8; 64];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan()[0..4]; }
+}
+
+func Make(seed: u8): Owner { return Owner { Bytes: [seed; 64] }; }
+
+export func Main(): i32
+{
+    let head = Make(5).Head();
+    if head.Count() == 4 { return 42; }
+    return 1;
+}

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Set replaces an obligation-free owner and reclaims the retired buffer.
+module Main;
+
+import Std.Kernel.{Option};
+
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
+{
+    var values = List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let first = Make(2);
+    var slots: [OwnedArray[u8]; 1] = [take first];
+    let slot = match slots.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let grown = Make(3);
+    slot.Set(take grown);
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

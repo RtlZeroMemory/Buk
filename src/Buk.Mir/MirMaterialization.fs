@@ -2620,8 +2620,15 @@ module internal MirMaterialization =
                         | MirRunCleanups cleanupIds -> MirRunCleanups cleanupIds
                         | MirRetireLocal(localId, typeId) ->
                             MirRetireLocal(local localId, substituteType substitution typeId)
-                        | MirStorageReclaim(localId, typeId) ->
-                            MirStorageReclaim(local localId, substituteType substitution typeId)
+                        | MirStorageReclaim place ->
+                            MirStorageReclaim
+                                { Root = local place.Root
+                                  FieldPath =
+                                    place.FieldPath
+                                    |> List.map (fun (owner, field) ->
+                                        let replacement = substituteType substitution owner
+                                        replacement, substituteField owner replacement field)
+                                  Type = substituteType substitution place.Type }
                         | MirCancellationSnapshot(kind, origins, actions, reclaimOrigins, reclaims) ->
                             MirCancellationSnapshot(
                                 kind,

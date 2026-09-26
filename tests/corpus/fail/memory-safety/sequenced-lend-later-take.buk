@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// Moving another argument from the lent owner conflicts with its returned view.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Pick(source: Buffer, take consumed: Buffer): Span[u8]
+{
+    if consumed.Bytes[0] == 0 { panic; }
+    return source.Bytes.AsSpan();
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 4] };
+    let seen = Pick(buffer, take buffer);
+    if seen.Count() == 4 { return 42; }
+    return 1;
+}

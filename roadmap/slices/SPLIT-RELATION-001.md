@@ -8,7 +8,7 @@
 | Unblocks | helpers that hand out a suffix or prefix of a caller's `MutableSpan`; buffered readers in `Std.IO.Buffered` |
 | Decisions | P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 7); lands only as part of it.
 

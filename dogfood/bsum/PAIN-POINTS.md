@@ -5,12 +5,6 @@ existing slice when one owns the fix, or the spec or decision entry filed for
 it. When the owner lands, it migrates the bsum code named here and deletes the
 entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 
-## Compiler defects (bsum carries a workaround)
-
-| # | Pain point | Workaround in bsum | Owner |
-| --- | --- | --- | --- |
-| 2 | `total = Combine(total, row.Counts)` inside `for row in rows` is an internal compiler error (`MIR061 borrowed argument forwarding is not yet admitted`); swapping the arguments builds. | `WriteTable` copies `row.Counts` into a `let` first (`src/output.buk`). | [FOR-FIELD-FORWARD-001](../../roadmap/slices/FOR-FIELD-FORWARD-001.md) (new) |
-
 ## Missing API
 
 | # | Pain point | Workaround in bsum | Owner |

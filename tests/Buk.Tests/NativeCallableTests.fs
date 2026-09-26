@@ -693,9 +693,10 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
       Trait("Category", "Projection");
       Trait("Category", "SemanticCore")>]
     member _.``source-free callable consumer preserves borrowed environment result relation``() =
-        let root =
-            Helpers.tempSourcePackage
-                "module Main; import Environment.Model.{Observe,Work}; export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Observe(|| span); if count == 1 { return 42; } return 0; }"
+        let consumer =
+            "module Main; import Environment.Model.{Borrow,Observe,Work}; export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Observe(|| span); let action: Work = || span; let borrowed = Borrow(action); if count == 1 and borrowed.Count() == 1 { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage consumer
 
         let library = Path.Combine(root, "environment")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
@@ -705,7 +706,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
 
         File.WriteAllText(
             librarySource,
-            "module Environment.Model; export type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; export func Observe(work: Work): usize { let value = work(); return value.Count(); }"
+            "module Environment.Model; export type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; export func Observe(work: Work): usize { let value = work(); return value.Count(); } export func Borrow(work: Work): Span[i32] [relation result = .SharedFrom(work)] { return work(); }"
         )
 
         File.WriteAllText(
@@ -725,9 +726,6 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
         Assert.False(File.Exists librarySource)
         Assert.False(File.Exists consumerSource)
 
-        let consumer =
-            "module Main; import Environment.Model.{Observe,Work}; export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Observe(|| span); if count == 1 { return 42; } return 0; }"
-
         let compiled =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
@@ -744,6 +742,20 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
                 (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+        let conflict = consumer.Replace("if count == 1", "values[0] = 1; if count == 1")
+
+        match
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 2)
+                (Encoding.UTF8.GetBytes conflict)
+                [ StableKey.create "environmentmodel" |> Helpers.get, Path.Combine(output, "environmentmodel.bki"), true ]
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected source-free callable environment failure: %A" failure
+        | Ok _ -> failwith "source-free callable environment result lost its source loan"
 
     [<Theory;
       InlineData(false, false);
@@ -926,7 +938,7 @@ path = "vendor/counter{extension}"
     [<InlineData("type Work = func(): i32 suspends; interface Reader { func Read(self, callback: Work): i32 { return 11; } } struct Owner { func Read(self, callback: Work): i32 { return await callback(); } } conform Owner to Reader;",
                  "SEM233")>]
     [<InlineData("interface Reader { func Read(self): Span[u8] { panic; } } struct Owner { Bytes: [u8; 1]; func Read(self): Span[u8] { return self.Bytes.AsSpan(); } } conform Owner to Reader;",
-                 "HIR022 invalid interface or conformance identity")>]
+                 "SEM356")>]
     member _.``S04 incompatible settled callable contracts cannot fall back to defaults``
         (declarations: string, diagnostic: string)
         =
@@ -936,4 +948,212 @@ path = "vendor/counter{extension}"
         let result =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
-        Assert.Contains(diagnostic, sprintf "%A" result)
+        match result with
+        | Error(UserDiagnostics diagnostics) when diagnostic.StartsWith("SEM") ->
+            Assert.Contains(diagnostics, fun problem -> problem.Id = diagnostic)
+        | _ -> Assert.Contains(diagnostic, sprintf "%A" result)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free incomplete callable preserves exclusive result authority``() =
+        let consumer =
+            "module Main; import Callable.Model.{Buffer,MaybeTail,Pick,PickNested,PickTake,Reborrow,Rest,Same,Set,StatedReborrow,Tail,TailNested,View}; export func Main(): i32 { var buffer = Buffer { Bytes: [0; 4] }; let pick: Pick = Tail; let tail = pick(change buffer); var source = Buffer { Bytes: [7; 4] }; let action: PickTake = |value| value.Bytes.AsSpan(); let borrowed = action(source); var nestedSource = Buffer { Bytes: [1; 4] }; let nestedPick: PickNested = TailNested; let nested = nestedPick(nestedSource); let nestedCount = match nested { .Some(span) => span.Count(), .None => 0, }; var bytes: [u8; 4] = [0; 4]; let token = bytes.AsMutableSpan(); let reborrow: Reborrow = Rest; let rest = reborrow(token); rest[0] = 5; let stated: StatedReborrow = Rest; let last = stated(token); last[2] = 6; let same = Same(token); same[0] = 7; var other = Buffer { Bytes: [2; 4] }; let looked = View(other); let seenCount = looked.Count(); Set(change other, 30); if tail.Count() == 4 and borrowed.Count() == 4 and nestedCount == 4 and bytes[0] == 7 and bytes[1] == 5 and bytes[3] == 6 and seenCount == 4 and other.Bytes[0] == 30 { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "callable")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export union MaybeTail { None, Some(Span[u8]) } export type Pick = func(change Buffer): MutableSpan[u8]; export type PickNested = func(Buffer): MaybeTail; export type PickTake = scoped func take(Buffer): Span[u8]; export type Reborrow = func(MutableSpan[u8]): MutableSpan[u8]; export type StatedReborrow = func(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)]; export type PickToken = func(change Buffer, MutableSpan[u8]): MutableSpan[u8]; export func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); } export func TailNested(buffer: Buffer): MaybeTail { return .Some(buffer.Bytes.AsSpan()); } export func Rest(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)] { let (head, rest) = token.SplitAtMut(1); return rest; } export func Same(t: MutableSpan[u8]): MutableSpan[u8] { let (first, rest) = t.SplitAtMut(1); return first; } export func Set(change buffer: Buffer, value: u8) { buffer.Bytes[0] = value; } export func View(other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callablemodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "\n[dependencies]\ncallable = { path = \"callable\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "callablemodel" |> Helpers.get, Path.Combine(output, "callablemodel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflicting =
+            consumer.Replace(
+                "if tail.Count() == 4",
+                "let earlier = buffer.Bytes[0]; if earlier == 0 and tail.Count() == 4"
+            )
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes conflicting) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected source-free callable failure: %A" failure
+        | Ok _ -> failwith "source-free incomplete callable lost its exclusive result loan"
+
+        let takeConflict =
+            consumer.Replace(
+                "if tail.Count() == 4 and borrowed.Count() == 4",
+                "source.Bytes[0] = 1; if tail.Count() == 4 and borrowed.Count() == 4"
+            )
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 3) (Encoding.UTF8.GetBytes takeConflict) bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected source-free consuming callable failure: %A" failure
+        | Ok _ -> failwith "source-free consuming callable lost its surviving argument loan"
+
+        let nestedConflict =
+            consumer.Replace(
+                "let nestedCount = match nested",
+                "nestedSource.Bytes[0] = 2; let nestedCount = match nested"
+            )
+
+        match
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create 4)
+                (Encoding.UTF8.GetBytes nestedConflict)
+                bundle
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected source-free nested callable failure: %A" failure
+        | Ok _ -> failwith "source-free nested callable lost its borrowed result loan"
+
+        // A Look write token lends exclusive referent authority: the caller cannot touch
+        // the referent while the result lives, and beside a Change parameter the
+        // incomplete contract has two exclusive-capable sources (SEM357).
+        let tokenCases =
+            [ 5, consumer.Replace("rest[0] = 5;", "let seen = token[1]; rest[0] = seen;"), "SEM202"
+              7, consumer.Replace("same[0] = 7;", "let seen = token[2]; same[0] = seen;"), "SEM202"
+              // The imported Set's summary carries its element write: a Change
+              // argument conflicts with the imported View's live loan.
+              8,
+              consumer.Replace(
+                  "let seenCount = looked.Count(); Set(change other, 30);",
+                  "Set(change other, 30); let seenCount = looked.Count();"
+              ),
+              "SEM202"
+              6,
+              consumer
+                  .Replace("import Callable.Model.{", "import Callable.Model.{PickToken,")
+                  .Replace(
+                      "export func Main(): i32 {",
+                      "func Both(pick: PickToken, change buffer: Buffer, token: MutableSpan[u8]): usize { let tail = pick(change buffer, token); return tail.Count(); } export func Main(): i32 {"
+                  ),
+              "SEM357" ]
+
+        for index, source, expected in tokenCases do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create index)
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+            | Error failure -> failwithf "unexpected source-free write-token callable failure: %A" failure
+            | Ok _ -> failwithf "source-free write-token callable case %d was admitted" index
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Projection")>]
+    member _.``exclusive result slot cannot cross an erased interface boundary``() =
+        // Each erased slot's exclusive result is rejected with one deterministic code.
+        let rejected =
+            [ "module Main; import Callable.Model.{Picker}; func Bad(value: erased Picker) { return; } export func Main(): i32 { return 42; }",
+              "SEM193"
+              "module Main; import Callable.Model.{ArgPicker}; func Bad(value: erased ArgPicker) { return; } export func Main(): i32 { return 42; }",
+              "SEM193" ]
+
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; import Callable.Model.{ArgPicker,Buffer,Picker}; export func Main(): i32 { return 42; }"
+
+        let library = Path.Combine(root, "callable")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export interface Picker { func Pick(change self): MutableSpan[u8] [relation result = .ExclusiveFrom(self), pure, noalloc, no_panic, no_trap]; } export interface ArgPicker { func Pick(self, change buffer: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(buffer), pure, noalloc, no_panic, no_trap]; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callablemodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "\n[dependencies]\ncallable = { path = \"callable\" }\n")
+        let output = Path.Combine(root, "out")
+        let manifest = Path.Combine(root, "buk.toml")
+        Service.build manifest output |> Helpers.get |> ignore
+
+        for index, (source, expected) in rejected |> List.indexed do
+            File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+            match Service.build manifest (Path.Combine(root, $"rejected-{index}")) with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(
+                    diagnostics,
+                    fun diagnostic ->
+                        diagnostic.Id = expected
+                        && diagnostic.Range.IsSome
+                        && not (diagnostic.Message.Contains("internal compiler error"))
+                        && not (diagnostic.Message.Contains("infrastructure:"))
+                )
+            | Error failure -> failwithf "unexpected source erased-slot failure %d: %A" index failure
+            | Ok _ -> failwithf "exclusive result slot %d crossed a source erased interface boundary" index
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let bundle =
+            [ StableKey.create "callablemodel" |> Helpers.get, Path.Combine(output, "callablemodel.bki"), true ]
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        for index, (source, expected) in rejected |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(
+                    diagnostics,
+                    fun diagnostic ->
+                        diagnostic.Id = expected
+                        && diagnostic.Range.IsSome
+                        && not (diagnostic.Message.Contains("internal compiler error"))
+                        && not (diagnostic.Message.Contains("infrastructure:"))
+                )
+            | Error failure -> failwithf "unexpected source-free erased callable failure %d: %A" index failure
+            | Ok _ -> failwithf "exclusive result slot %d crossed a source-free erased interface boundary" index

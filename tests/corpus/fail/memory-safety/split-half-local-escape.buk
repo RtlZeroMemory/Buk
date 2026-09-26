@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM351
+// A half of a local array cannot cross the function boundary.
+module Main;
+
+func Bad(): MutableSpan[u8]
+{
+    var bytes: [u8; 4] = [0; 4];
+    var all = bytes.AsMutableSpan();
+    let (before, rest) = all.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32 { return 42; }

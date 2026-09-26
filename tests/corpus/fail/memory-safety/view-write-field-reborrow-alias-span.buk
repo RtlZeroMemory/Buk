@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A span read out of an owned holder field exclusively borrows that field: the
+// holder cannot write through the same token while the reborrow is live.
+module Main;
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [0; 2];
+    var holder = Holder { Span: bytes.AsMutableSpan() };
+    let span = holder.Span;
+    holder.Span[0] = 1;
+    span[0] = 42;
+    return 42;
+}

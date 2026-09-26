@@ -96,6 +96,18 @@ module internal LlvmFunctions =
                     unit.Runtime.Completion
 
             let blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
+            let locals = Dictionary<LocalId, LLVMValueRef>()
+
+            let localTypeIds =
+                (function'.Parameters
+                 |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+                @ (function'.Blocks
+                   |> List.collect (fun block ->
+                       block.Instructions
+                       |> List.choose (function
+                           | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                           | _ -> None)))
+                |> Map.ofList
 
             let asyncDispatch =
                 if suspending then
@@ -103,10 +115,25 @@ module internal LlvmFunctions =
                 else
                     None
 
+            let fieldAddress local path =
+                path
+                |> List.fold
+                    (fun address (owner, field) ->
+                        match mirTypes[owner].Kind with
+                        | MirMutView payload ->
+                            let backing = builder.BuildLoad2(pointerType, address, "mut_view")
+
+                            builder.BuildStructGEP2(
+                                llvmType payload,
+                                backing,
+                                fieldIndexes[field],
+                                "mut_view_field_address"
+                            )
+                        | _ -> builder.BuildStructGEP2(llvmType owner, address, fieldIndexes[field], "field_address"))
+                    locals[local]
+
             for block in function'.Blocks do
                 blocks.Add(block.Id, context.AppendBasicBlock(functionValue, $"bb{BlockId.value block.Id}"))
-
-            let locals = Dictionary<LocalId, LLVMValueRef>()
 
             let functionState: FunctionState =
                 { Builder = builder
@@ -473,27 +500,7 @@ module internal LlvmFunctions =
                             if path.IsEmpty then
                                 builder.BuildLoad2(pointerType, locals[local], "mut_view_payload")
                             else
-                                path
-                                |> List.fold
-                                    (fun address (owner, field) ->
-                                        match mirTypes[owner].Kind with
-                                        | MirMutView payload ->
-                                            let backing = builder.BuildLoad2(pointerType, address, "mut_view")
-
-                                            builder.BuildStructGEP2(
-                                                llvmType payload,
-                                                backing,
-                                                fieldIndexes[field],
-                                                "mut_view_field_address"
-                                            )
-                                        | _ ->
-                                            builder.BuildStructGEP2(
-                                                llvmType owner,
-                                                address,
-                                                fieldIndexes[field],
-                                                "field_address"
-                                            ))
-                                    locals[local]
+                                fieldAddress local path
 
                         builder.BuildStore(stored, destination) |> ignore
                     | MirEvaluate value -> emitValue functionState value |> ignore
@@ -502,9 +509,19 @@ module internal LlvmFunctions =
                     | MirCancellationSnapshot _
                     | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
                     | MirSuspendPoint _ -> ()
-                    | MirStorageReclaim(local, typeId) ->
-                        let owner = builder.BuildLoad2(llvmType typeId, locals[local], "reclaim_owner")
-                        (reclaimOwnedValue builder) typeId owner
+                    | MirStorageReclaim place ->
+                        let destination =
+                            match Map.tryFind place.Root localTypeIds with
+                            | Some typeId when place.FieldPath.IsEmpty && typeId <> place.Type ->
+                                match mirTypes[typeId].Kind with
+                                | MirMutView payload when payload = place.Type ->
+                                    builder.BuildLoad2(pointerType, locals[place.Root], "reclaim_view_payload")
+                                | _ -> invalidOp "verified reclaim has no mutable-view payload"
+                            | _ -> fieldAddress place.Root place.FieldPath
+
+                        let owner = builder.BuildLoad2(llvmType place.Type, destination, "reclaim_owner")
+
+                        (reclaimOwnedValue builder) place.Type owner
 
                 // These partial applications bind the current block without emitting IR.
                 // Invoke-slot preparation above still dominates every block and state target.

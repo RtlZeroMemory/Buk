@@ -302,6 +302,11 @@ contract says, so one callable type admits every target and coercion between
 callable types never changes the ABI. The result-borrow contract alone says
 what the result borrows; the passing rule never stands in for it.
 
+Erased interface slots admit Look receiver dispatch only. A slot whose
+exclusive-result contract needs Change authority cannot be erased: its
+declaration or erasure is rejected with a user diagnostic. Shared result
+facts cannot stand in for the missing exclusive authority.
+
 Callable signatures may publish the existing finite relation presentations for
 named input and nested result paths. Store normalized relation and relevant
 AccessSummary truth in callable identity; parameter names are presentation,
@@ -326,8 +331,12 @@ depending on the callable's environment with the authority of the invocation
 invocation destroys the environment, so the result cannot borrow it) and on
 every Look or Change argument that can be a borrow source, including through
 nested result paths, each with at least the authority of its mode: a Change
-argument yields an exclusive dependency. A shared-borrow reading alone is not
-sufficient for a result that may carry exclusive authority. Where the finite
+argument, or a directly held write token passed by Look, yields an exclusive
+dependency. A write token reached through a Look containing value is a shared
+downgrade and yields only a shared dependency. A shared-borrow reading alone is
+not sufficient for a result that may carry exclusive authority, and two or more
+exclusive-capable sources (Change arguments, Look write tokens, a Change
+invocation's environment) have no single exclusive reading. Where the finite
 relation algebra has no sound reading of the incomplete contract for the
 result's shape, the call, or the coercion that produced the contract, is
 rejected until the contract states its facts. This is how the caller reads an
@@ -340,8 +349,9 @@ into an environment that it destroys; SharedFrom(self) is not an escape waiver.
 Captures never silently acquire Take/Copy/Clone/Retain/Shared to make a result
 escape. Public explanation identifies the actual source and invalidator.
 
-This is the first prerequisite of S13's resource/lending consumer. Pull only a
-reproduced S11 correctness dependency earlier; do not expand S11 speculatively.
+Passing a directly held write token by Look to a callable lends exclusive
+referent authority. A token obtained through Look access to a containing value
+remains a shared downgrade through callable capture or forwarding.
 
 ## Named input spelling
 

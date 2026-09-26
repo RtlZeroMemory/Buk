@@ -108,29 +108,20 @@ yields byte lines from any Reader (decision SI3b):
     var lines = LineReader.Create(4096, in: storage);
     let line = lines.ReadLine(change input);
 
-`Create(capacity, in storage)` allocates the buffer once; `ReadLine(change
-self, change input: R): Option[Span[u8]] fails LineError[R.Error]` never
-allocates. A line ends at a line feed; a carriage return directly before it
+`Create(capacity, in storage)` allocates the initial buffer;
+`ReadLine(change self, change input: R, in storage): Option[Span[u8]] fails
+LineError[R.Error]` grows it when a line exceeds the initial capacity. A line
+ends at a line feed; a carriage return directly before it
 belongs to the terminator, any other carriage return is content, and a final
 unterminated line is a line. The yielded span excludes the terminator, borrows
 the reader until the next call and is raw bytes with no UTF-8 claim; text lines
 wait for checked UTF-8 admission ([UNICODE-001](../roadmap/slices/UNICODE-001.md)).
-The capacity is the longest line including its terminator, so a CR LF line needs
-one byte more than the same line ending in LF, and a final unterminated line fits
-when its content fits. An overlong line fails `TooLong`, its bytes are discarded
-and the next call resumes after its line feed. `Reader(error)` keeps the buffered
-bytes; the next call reads the input again. End of input also ends an overlong
-line, so bytes read after `None` start a new line. The buffered remainder
-belongs to one input, so every call on a reader passes the same input.
-LineReader is not an Iterator: a call after `None` or `Reader(error)` reads the
-input again, and a call after `TooLong` continues after the discarded line.
-The fixed capacity is the current bounded stage, not the final contract: the
-target LineReader grows its buffer to the longest line and has no `TooLong`
-(its failure set gains allocation failure instead), so code should not depend
-on `TooLong`.
-Today a loop that recovers from a failure with a value `catch` keeps the line's
-loan across the next iteration ([LOOP-CATCH-LOAN-001](../roadmap/slices/LOOP-CATCH-LOAN-001.md));
-read each line in a helper function until that lands.
+`capacity` is an initial capacity, including room for a terminator. Growth
+reclaims the replaced buffer at assignment. `LineError[E]` has `Reader(E)` and
+`Allocation(AllocError)` cases; either failure preserves buffered bytes so the
+next call can resume. The latter occurs before reading more input. A call after
+`None` also reads the input again. The buffered remainder belongs to one input,
+so every call on a reader passes the same input. LineReader is not an Iterator.
 
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());

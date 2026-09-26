@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-exit: 42
+// An attempted line result stops borrowing the reader after its last use.
+module Main;
+
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option, Result};
+import Std.Platform.{Input};
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    loop
+    {
+        let next = attempt lines.ReadLine(change input);
+        let line: Option[Span[u8]] = match next { .Ok(value) => value, .Err(_) => .None, };
+        if line is .None { break; }
+    }
+    return 42;
+}

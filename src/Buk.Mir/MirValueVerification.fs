@@ -101,7 +101,6 @@ module internal MirValueVerification =
         (callFacts: MirCallFacts)
         (boundaryTypes: MirBoundaryTypeFacts)
         (storageReachableTypes: Set<TypeId>)
-        (requireSplitTransfer: bool)
         (requireClosureCleanup: bool)
         (constantParameters: Map<TypeId, TypeId>)
         (locals: Map<LocalId, TypeId>)
@@ -1404,21 +1403,16 @@ module internal MirValueVerification =
                     else
                         Error "MIR071 invalid span slice"
                 | MirBinary(left, MirMutableSpanSplitAt, right) ->
-                    match left.Kind, Map.tryFind value.Type typeDefinitions with
-                    | MirTransfer(true, _, source), Some { Kind = MirTuple [ first; second ] } ->
-                        match Map.tryFind source.Type typeDefinitions with
-                        | Some { Kind = MirMutableSpan _ } when
-                            first = source.Type && second = source.Type && right.Type = builtins.USize
-                            ->
-                            verify left |> Result.bind (fun () -> verify right)
-                        | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
-                    | _, Some { Kind = MirTuple [ first; second ] } when not requireSplitTransfer ->
-                        match Map.tryFind left.Type typeDefinitions with
-                        | Some { Kind = MirMutableSpan _ } when
-                            first = left.Type && second = left.Type && right.Type = builtins.USize
-                            ->
-                            verify left |> Result.bind (fun () -> verify right)
-                        | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
+                    match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirMutableSpan _ }, Some { Kind = MirTuple [ first; second ] } when
+                        first = left.Type
+                        && second = left.Type
+                        && right.Type = builtins.USize
+                        && (match left.Kind with
+                            | MirLoadLocal _ -> true
+                            | _ -> mutablePlace left)
+                        ->
+                        verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
                 | MirBinary(left, MirMutableSpanGetDisjointMut, right) ->
                     let validResult =
@@ -1437,26 +1431,51 @@ module internal MirValueVerification =
                         | Some(MirMutView payload) -> payload
                         | _ -> left.Type
 
-                    match Map.tryFind arrayType fixedArrays with
-                    | Some array when right.Type = builtins.USize && place left ->
+                    match receiverKind with
+                    | Some(MirMutableSpan payload) when right.Type = builtins.USize && place left ->
+                        let directlyHeld =
+                            match left.Kind with
+                            | MirLoadLocal _ -> true
+                            | _ -> mutablePlace left
+
                         let validResult =
                             if
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirMutView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
                             then
-                                receiverKind = Some(MirMutView arrayType)
-                                || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                            elif isCopy Set.empty array.ElementTypeId then
-                                value.Type = array.ElementTypeId
+                                directlyHeld
+                            elif isCopy Set.empty payload then
+                                value.Type = payload
                             else
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirView payload)
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)
                         else
-                            Error "MIR073 invalid fixed-array index result"
-                    | _ -> Error "MIR073 invalid fixed-array index"
+                            Error "MIR073 invalid MutableSpan index result"
+                    | _ ->
+                        match Map.tryFind arrayType fixedArrays with
+                        | Some array when right.Type = builtins.USize && place left ->
+                            let validResult =
+                                if
+                                    Map.tryFind value.Type typeDefinitions
+                                    |> Option.exists (fun definition ->
+                                        definition.Kind = MirMutView array.ElementTypeId)
+                                then
+                                    receiverKind = Some(MirMutView arrayType)
+                                    || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
+                                elif isCopy Set.empty array.ElementTypeId then
+                                    value.Type = array.ElementTypeId
+                                else
+                                    Map.tryFind value.Type typeDefinitions
+                                    |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
+
+                            if validResult then
+                                verify left |> Result.bind (fun () -> verify right)
+                            else
+                                Error "MIR073 invalid fixed-array index result"
+                        | _ -> Error "MIR073 invalid fixed-array index"
                 | MirBinary(storage, MirRetainedCallbackStart primitiveTarget, operand) ->
                     let validSpawn =
                         hasConcurrencySignature
@@ -1806,6 +1825,17 @@ module internal MirValueVerification =
                         ->
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR079 invalid raw pointer write"
+                | MirBinary(left, MirViewReplace, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = MirMutView payload } when
+                        right.Type = payload
+                        && value.Type = payload
+                        && (match left.Kind with
+                            | MirLoadLocal _ -> true
+                            | _ -> mutablePlace left)
+                        ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR079 invalid MutView.Replace"
                 | MirBinary(left, MirPointerOffset, right) ->
                     match Map.tryFind left.Type typeDefinitions with
                     | Some { Kind = MirRawPointer((ReadPointer | MutablePointer), _) } when
@@ -2287,8 +2317,16 @@ module internal MirValueVerification =
                                 |> Seq.tryFind (fun definition -> definition.Kind = kind field.Type)
                                 |> Option.map _.TypeId
 
+                            // A field that holds a token (a view or a write token) is
+                            // read as that token through any receiver; the backend
+                            // lends a field only for a View/MutView of its declared type.
+                            let heldToken =
+                                match Map.tryFind field.Type typeDefinitions |> Option.map _.Kind with
+                                | Some(MirView _ | MirMutView _ | MirMutableSpan _) -> true
+                                | _ -> false
+
                             let expectedTypes =
-                                [ if isCopy Set.empty field.Type then
+                                [ if isCopy Set.empty field.Type || heldToken then
                                       field.Type
 
                                   match receiverDefinition with

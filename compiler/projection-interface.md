@@ -234,6 +234,14 @@ public exclusive results remain provably non-overlapping across interfaces and
 source-free packages. It is stable semantic contract truth, not a local range
 proof encoding.
 
+A bodyless interface slot whose result can carry a borrow must project enough
+stated relation facts to identify its source, backing and authority. Missing or
+weaker facts are rejected at the declaration; conformance members must refine
+the slot. Projected callable results retain stated exclusive, backed-by and
+nested-path facts. An incomplete callable contract is read conservatively by
+the caller and cannot silently turn a Change source into a shared result or
+restore write authority to a token reached through shared access.
+
 Associated relation descriptors are projected/normalizable compile-time values.
 Local LoanId, OriginId, RegionId, PointId, CFG edges, path predicates,
 partition/proof identities, raw provenance IDs, and arbitrary provenance residue

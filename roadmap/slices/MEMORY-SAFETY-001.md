@@ -5,10 +5,10 @@
 | Lane | C |
 | Minimum review tier | C (borrow solver, MIR lowering, boundary relations, ownership semantics) |
 | Depends on | none (VIEW-SELF-COPY-001 landed) |
-| Unblocks | RELATION-SOURCE-001 and the rest of lane C; every other lane in the next wave (MS1: they start after this lands); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
-| Decisions | MS1 (umbrella, runs first and alone, round cap), MS2 (lent-argument sequencing); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes), OD2a (B) with OD2b (exclusive referent authority of directly held write tokens), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
+| Unblocks | RELATION-SOURCE-001 and the rest of lane C (SCOPE-EXIT-LOAN-001 next); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
+| Decisions | MS1 (umbrella, drop rule and round cap; its "first and alone" order was superseded by SQ2, and the slice ran in wave 3 in parallel with other lanes), MS2 (lent-argument sequencing); MS-C1, MS-VW1 and MS-EC1 (decided under the owner's delegation, 2026-09-26); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes), OD2a (B) with OD2b (exclusive referent authority of directly held write tokens), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -29,7 +29,9 @@ found the rest. FLAGSHIP-001 filed item 6 on 24 September. Several share owners:
 solver, MIR argument sequencing and boundary relation contracts. Fixing them as
 separate slices would reopen the same files ten times, and one fix could hide
 another's defect (VS4 showed this). The owner directed on 25 September 2026
-that they land together, first and alone in the next wave (decision MS1).
+that they land together (decision MS1). MS1 first scheduled the slice alone; the
+owner then re-enabled parallel waves (SQ2), and it ran in wave 3 in parallel
+with other lanes.
 
 ## Work items
 
@@ -192,6 +194,8 @@ Across the whole slice:
   every item whose fix is sound only with it. The known edges:
   - item 1 (loop loans) → item 5 (lent temporaries; LENT-TEMPORARY-001 depends
     on it);
+  - item 1 (loop loans) → items 4, 7, 8 and 11 (each can return or forward a
+    borrowed result into a carrier that survives a loop backedge);
   - item 3 (local escape) → item 5 (its escape cases) and item 7 (the split
     half of a local);
   - item 4 (lent-argument sequencing) → item 5 (what may lend) and item 8
@@ -248,3 +252,32 @@ one follows the round-cap rule above), and update the lane C rows.
 The FOR-FIELD-FORWARD-001 workaround in bsum's `WriteTable`
 (`dogfood/bsum/src/output.buk`) is removed. bsum may read standard input by
 lines through the growing LineReader.
+
+## Landing notes
+
+- All eleven items landed; none was dropped. An external writer implemented
+  M1–M7 and two review rounds of repairs; the wave-3 orchestrator's lane writer
+  integrated the result after the rebase onto wave 3 and ran the tier-C
+  integration review.
+- Decisions recorded with this slice: MS-C1 (two Change sources through an
+  incomplete callable contract are SEM357), MS-VW1 (unproven generic `Set`,
+  element writes and assignment are rejected; the generic cleanup model moves to
+  GENERIC-PANIC-EDGE-001) and MS-EC1 (erased dispatch stays Look-only; exclusive
+  erased results move to ERASED-CHANGE-DISPATCH-001).
+- SEM356 is classified by HIR admission, where body relations are inferred,
+  and presented by the compiler on every build route.
+- Follow-ups filed for defects found during integration that reproduce before
+  this slice and fall outside its eleven items: RELATION-INFER-REASSIGN-001
+  (MIR062 in relation inference over reassigned views), SCOPE-EXIT-LOAN-001
+  (block and loop scope exits end no loans; carrier reassignment keeps old
+  loans), VIEW-TOKEN-EDGE-001 (internal errors and unresolved member calls on
+  view-token edge shapes, and HIR re-verification of the shared downgrade),
+  ERASED-CHANGE-DISPATCH-001, and the duplicated SEM202 reports under DIAG-003
+  item 23.
+- SEM125 for a lent argument changed by the same call is located at the call
+  and names the lent place; MIR values carry no argument origins, so it does
+  not point at the later argument.
+- A directly held write token passed by Look is an exclusive-capable source
+  (OD2b): a boundary relation may state `.ExclusiveFrom(token)`, inference
+  gives it exclusive origin, and an incomplete callable contract with it as the
+  only exclusive-capable source reads exclusive from it (MS-C1).

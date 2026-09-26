@@ -157,17 +157,65 @@ module internal MirRelationInference =
                         | AffineRangeProjection _ -> None))
                 (Some [])
 
+        let instructions = function'.Blocks |> instructionsWithWork checkWork |> Seq.toList
+
+        // A local's value is known only when it is stored once.
+        let storedValues =
+            instructions
+            |> List.choose (function
+                | MirSnapshotLocal(local, value)
+                | MirStoreLocal(local, value) -> Some(local, value)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.choose (fun (local, stores) ->
+                match stores with
+                | [ _, value ] -> Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+
+        let rec splitResult visiting (value: MirValue) =
+            match value.Kind with
+            | MirBinary(_, MirMutableSpanSplitAt, _) -> true
+            | MirLoadLocal local when not (Set.contains local visiting) ->
+                Map.tryFind local storedValues
+                |> Option.exists (splitResult (Set.add local visiting))
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested) -> splitResult visiting nested
+            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.exists (splitResult visiting)
+            | _ -> false
+
+        // Each half of a split borrows the whole split operand, so selecting a half
+        // adds no path to the operand's boundary place.
+        let originProjectionNames source =
+            match source.Projections with
+            | FieldProjection _ :: rest when
+                Map.tryFind source.Root storedValues |> Option.exists (splitResult Set.empty)
+                ->
+                projectionNames rest
+            | _ -> projectionNames source.Projections
+
+        // A directly held write token passed by Look lends exclusive authority over its
+        // referent (OD2b), so views derived from it are exclusive (as in HirRelations).
+        let writeTokens =
+            MirParameterPassing.writeTokens typeDefinitions (function'.Parameters |> List.map _.Type)
+
         let mutable origins =
-            function'.Parameters
+            Seq.zip function'.Parameters writeTokens
             |> Seq.indexed
-            |> mapWithWork checkWork (fun (index, parameter) ->
+            |> mapWithWork checkWork (fun (index, (parameter, writeToken)) ->
                 let root =
                     if function'.HasReceiver && index = 0 then
                         ReceiverRoot
                     else
                         ParameterRoot(index - if function'.HasReceiver then 1 else 0)
 
-                parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin parameter.Mode))
+                let mode =
+                    if parameter.Mode = Look && writeToken then
+                        Change
+                    else
+                        parameter.Mode
+
+                parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin mode))
 
         let snapshots = snapshotSources checkWork function'
 
@@ -189,7 +237,7 @@ module internal MirRelationInference =
             | Some source ->
                 Map.tryFind source.Root origins
                 |> Option.bind (fun (boundary, mode) ->
-                    projectionNames source.Projections
+                    originProjectionNames source
                     |> Option.map (fun path ->
                         { boundary with
                             Path = boundary.Path @ path },
@@ -279,8 +327,6 @@ module internal MirRelationInference =
             | MirSumCase(_, _, values) -> values |> List.forall owned
             | _ -> false
 
-        let instructions = function'.Blocks |> instructionsWithWork checkWork |> Seq.toList
-
         let storeCounts =
             instructions
             |> List.choose (function
@@ -292,6 +338,7 @@ module internal MirRelationInference =
 
         let stableCompilerBorrow (value: MirValue) =
             match value.Kind with
+            | MirField(receiver, _) when splitResult Set.empty receiver -> true
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        _) -> true
             | MirBinary(_, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> true
@@ -345,7 +392,7 @@ module internal MirRelationInference =
             | Some source ->
                 Map.tryFind source.Root joinedOrigins
                 |> Option.bind (fun values ->
-                    projectionNames source.Projections
+                    originProjectionNames source
                     |> Option.map (fun path ->
                         values
                         |> List.map (fun (boundary, mode) ->
@@ -498,7 +545,7 @@ module internal MirRelationInference =
             | Some source ->
                 match Map.tryFind source.Root localFacts with
                 | Some values ->
-                    projectionNames source.Projections
+                    originProjectionNames source
                     |> Option.map (fun path -> projectFacts target path values)
                 | None -> factsCore target value
             | None -> factsCore target value
@@ -682,7 +729,7 @@ module internal MirRelationInference =
             | Some source ->
                 match Map.tryFind source.Root sourceFactsByLocal with
                 | Some values ->
-                    projectionNames source.Projections
+                    originProjectionNames source
                     |> Option.map (fun path -> projectFacts target path values)
                 | None -> sourceFactsCore target value
             | None -> sourceFactsCore target value
@@ -1000,7 +1047,9 @@ module internal MirRelationInference =
                          (mutableLocals.Contains local
                           && Map.tryFind local storeCounts |> Option.defaultValue 0 > 1)
                          || changesValue value
-                     | MirStoreField _ -> true
+                     // A store of a value that cannot carry a borrow (a scalar
+                     // element or field) cannot replace a returned borrow's source.
+                     | MirStoreField(_, _, value) -> mayCarryRelation Set.empty value.Type || changesValue value
                      | MirEvaluate value -> changesValue value
                      | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
                          captures |> List.exists (fun (_, mode, _, _) -> mode = Change)
@@ -1120,6 +1169,10 @@ module internal MirRelationInference =
                                             else
                                                 borrow
                                         )
+                                    // One Change source gives an exclusive result unless the body
+                                    // may store a borrow into a place or pass a place by Change,
+                                    // which could replace the source of what it returns
+                                    // (HirRelations reads the same rule).
                                     elif
                                         sources.Length = 1
                                         && snd sources.Head = AccessOrigin Change

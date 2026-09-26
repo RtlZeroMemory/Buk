@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM355
+// A scalar parameter cannot back a span.
+module Main;
+
+interface Tailed
+{
+    func Tail(self, value: i32): Span[u8] [relation result = .SharedFrom(value)];
+}
+
+export func Main(): i32 { return 42; }

@@ -1781,39 +1781,64 @@ module internal LlvmTerminators =
             | MirMutableSpanGetDisjointMut ->
                 invalidOp "untyped MutableSpan.GetDisjointMut reached LLVM; typed failure lowering is required"
             | MirFixedArrayIndex ->
-                let arrayType, backing =
+                let spanPayload =
+                    match mirTypes.TryGetValue left.Type with
+                    | true, { Kind = MirMutableSpan payload } -> Some payload
+                    | _ -> None
+
+                let arrayType =
                     match mirTypes.TryGetValue left.Type with
                     | true, { Kind = MirView payload }
-                    | true, { Kind = MirMutView payload } -> payload, leftValue
-                    | _ -> left.Type, addressOf functionState left
+                    | true, { Kind = MirMutView payload } -> payload
+                    | _ -> left.Type
 
-                let payload, length =
-                    match layoutsByType[arrayType].Representation with
-                    | PlannedFixedArray(payload, length) -> payload, length
-                    | _ -> invalidOp "verified fixed-array index lacks fixed-array layout"
+                let payload, bound =
+                    match spanPayload with
+                    | Some payload -> payload, builder.BuildExtractValue(leftValue, 1u, "span_index_count")
+                    | None ->
+                        match layoutsByType[arrayType].Representation with
+                        | PlannedFixedArray(payload, length) ->
+                            payload, LLVMValueRef.CreateConstInt(context.Int64Type, length, false)
+                        | _ -> invalidOp "verified index lacks array or mutable span layout"
 
                 let valid = context.AppendBasicBlock(functionValue, "array_index_in_bounds")
 
                 builder.BuildCondBr(
-                    builder.BuildICmp(
-                        LLVMIntPredicate.LLVMIntULT,
-                        rightValue,
-                        LLVMValueRef.CreateConstInt(context.Int64Type, length, false),
-                        "array_index_valid"
-                    ),
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, rightValue, bound, "array_index_valid"),
                     valid,
                     blocks[panic]
                 )
                 |> ignore
 
                 builder.PositionAtEnd valid
-                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
-
-                let storage =
-                    builder.BuildStructGEP2(llvmType arrayType, backing, 0u, "array_storage")
 
                 let address =
-                    builder.BuildGEP2(innerType, storage, [| zero64; rightValue |], "array_element_address")
+                    match spanPayload with
+                    | Some _ ->
+                        builder.BuildGEP2(
+                            llvmType payload,
+                            builder.BuildExtractValue(leftValue, 0u, "span_index_base"),
+                            [| rightValue |],
+                            "span_element_address"
+                        )
+                    | None ->
+                        let length =
+                            match layoutsByType[arrayType].Representation with
+                            | PlannedFixedArray(_, length) -> length
+                            | _ -> invalidOp "verified fixed-array index lacks fixed-array layout"
+
+                        let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
+
+                        let backing =
+                            match mirTypes.TryGetValue left.Type with
+                            | true, { Kind = MirView _ }
+                            | true, { Kind = MirMutView _ } -> leftValue
+                            | _ -> addressOf functionState left
+
+                        let storage =
+                            builder.BuildStructGEP2(llvmType arrayType, backing, 0u, "array_storage")
+
+                        builder.BuildGEP2(innerType, storage, [| zero64; rightValue |], "array_element_address")
 
                 let indexed =
                     match mirTypes.TryGetValue resultType with

@@ -1,0 +1,66 @@
+// corpus: run
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel
+// expect-exit: 42
+// A failed growth preserves the buffered prefix for a later ReadLine call.
+module Main;
+
+import Std.IO.{Reader};
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+
+union ReadError { Broken }
+
+struct Script { Source: Span[u8]; Offset: usize; }
+
+conform Script to Reader
+{
+    type Error = ReadError;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails ReadError
+    {
+        var count = self.Source.Count() - self.Offset;
+        if count > buffer.Count() { count = buffer.Count(); }
+        var index: usize = 0;
+        while index < count
+        {
+            let value = match self.Source.GetChecked(self.Offset + index) { .None => panic, .Some(byte) => byte, };
+            buffer[index] = value;
+            index += 1;
+        }
+        self.Offset += count;
+        return count;
+    }
+}
+
+func Failed(change value: bool): Option[Span[u8]] { value = true; return .None; }
+
+func Verify(line: Span[u8]): i32
+{
+    let last: u8 = match line.GetChecked(3) { .None => 0, .Some(value) => value, };
+    if line.Count() == 4 and last == 100 { return 42; }
+    return 3;
+}
+
+func Run(in storage: Allocator): i32
+{
+    let text = "abcd\n";
+    var input = Script { Source: text.AsBytes(), Offset: 0 };
+    var lines = LineReader.Create(1) catch { _ => panic, };
+    var failed = false;
+    scratch 1 as temp
+    {
+        let ignored = lines.ReadLine(change input, in: temp) catch
+        {
+            .Allocation(_) => Failed(change failed),
+            .Reader(_) => panic,
+        };
+    }
+    if not failed { return 1; }
+    let next = lines.ReadLine(change input) catch { _ => panic, };
+    return match next
+    {
+        .None => 2,
+        .Some(line) => Verify(line),
+    };
+}
+
+export func Main(in storage: Allocator): i32 { return Run(); }

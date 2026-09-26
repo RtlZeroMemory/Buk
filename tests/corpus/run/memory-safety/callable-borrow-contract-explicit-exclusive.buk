@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+type Pick = func(change buffer: Buffer): MutableSpan[u8] [relation result = .ExclusiveFrom(buffer)];
+
+func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 4] };
+    let pick: Pick = Tail;
+    let tail = pick(change buffer);
+    if tail.Count() == 4 { return 42; }
+    return 0;
+}

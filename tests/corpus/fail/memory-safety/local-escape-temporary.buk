@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A computed receiver has no caller-owned backing when its view is returned.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan()[1..]; }
+}
+
+func Escape(): Span[u8] { return Buffer { Bytes: [7; 4] }.Tail(); }
+
+export func Main(): i32 { return 42; }

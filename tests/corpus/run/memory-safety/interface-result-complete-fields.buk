@@ -1,0 +1,29 @@
+// corpus: run
+// expect-exit: 42
+// Every borrowed result field has a stated source and backing.
+module Main;
+
+view struct Pair { Left: Span[u8]; Right: Span[u8]; }
+struct Buffer { Left: [u8; 8]; Right: [u8; 8]; }
+
+interface Paired
+{
+    func Both(self): Pair
+        [borrows(result.Left, self), backed_by(result.Left, self),
+         borrows(result.Right, self), backed_by(result.Right, self)];
+}
+
+conform Buffer to Paired
+{
+    func Both(self): Pair
+    {
+        return Pair { Left: self.Left.AsSpan(), Right: self.Right.AsSpan() };
+    }
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Left: [1; 8], Right: [2; 8] };
+    let pair = buffer.Both();
+    return i32.Truncate(pair.Left.Count() + pair.Right.Count()) + 26;
+}

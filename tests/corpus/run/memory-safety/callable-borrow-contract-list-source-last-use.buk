@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A span returned through an incomplete callable contract from a Change List ends at
+// its last use; the List may grow afterwards.
+module Main;
+
+import Std.Kernel.{Rejected};
+
+func Whole(change values: List[u8]): MutableSpan[u8] { return values.AsMutableSpan(); }
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(1);
+    values.AddReserved(1);
+    let whole: func(change List[u8]): MutableSpan[u8] = Whole;
+    let span = whole(change values);
+    span[0] = 40;
+    values.Add(2) catch { _ => panic, };
+    let first: u8 = match values.AsSpan().GetChecked(0) { .Some(value) => value, .None => 0, };
+    return i32.From(first) + i32.Truncate(values.Count());
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

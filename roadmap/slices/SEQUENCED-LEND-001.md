@@ -8,7 +8,7 @@
 | Unblocks | receiver methods with arguments that return a view of `self` (`buffer.TailFrom(skip)`) when the view is forwarded out of the calling function |
 | Decisions | P1 (wrong code first), VS1, VS5, MS2; OD1 and OC4 (owner rulings, 2026-09-25, amendment 1), OG1 |
 | Profile | stdlib-core |
-| Status | queued (wrong code, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 4); lands only as part of it.
 

@@ -22,7 +22,8 @@ type MirBorrowTests() =
         let rule =
             { Rule = BorrowedResultEscape
               FunctionId = FunctionId.create 1
-              Location = None }
+              Location = None
+              SourceLocal = None }
 
         let fresh () : BorrowRecoveryProblem = { Problem = None; Rule = None }
 

@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 25:9
+// A struct-returning borrowing call stored through an alias keeps the first iteration's local borrowed.
+module Main;
+
+struct Holder
+{
+    Bytes: Span[u8];
+}
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Wrap(self): Holder { return Holder { Bytes: self.Bytes.AsSpan() }; }
+}
+
+export func Main(): i32
+{
+    let seed = Buffer { Bytes: [42; 4] };
+    var holder = seed.Wrap();
+    var index: u8 = 0;
+    while index < 3
+    {
+        let local = Buffer { Bytes: [index; 4] };
+        let current = local.Wrap();
+        if index == 0 { holder = current; }
+        index += 1;
+    }
+    let item: u8 = match holder.Bytes.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

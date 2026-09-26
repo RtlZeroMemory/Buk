@@ -318,20 +318,42 @@ module RelationDescriptor =
         isUnspecified required
         || (not (isUnspecified actual) && refines required actual)
 
-    let validateSignatureWithEnvironment hasReceiver environmentMode parameterModes descriptor =
+    /// Checks a signature's relations against its parameter authority. `writeTokens`
+    /// follows `parameterModes` (receiver at zero) and marks the parameters whose type
+    /// is a directly held write token (MutView, MutableSpan): passing one by Look lends
+    /// exclusive authority over its referent, so it may be an exclusive source.
+    let validateSignatureWithEnvironment
+        hasReceiver
+        environmentMode
+        parameterModes
+        (writeTokens: bool list)
+        descriptor
+        =
         let relations = relations descriptor
         // Mode lists include a method receiver at zero; ParameterRoot indices exclude
         // it. Apply the offset at lookup without changing the stored boundary paths.
         let receiverOffset = if hasReceiver then 1 else 0
         let parameterCount = List.length parameterModes - receiverOffset
 
+        let modeIndex place =
+            match place.Root with
+            | ReceiverRoot when hasReceiver -> Some 0
+            | ParameterRoot index when index >= 0 && index < parameterCount -> Some(index + receiverOffset)
+            | _ -> None
+
         let mode place =
             match place.Root with
-            | ReceiverRoot when hasReceiver -> List.tryHead parameterModes
             | EnvironmentRoot -> environmentMode
-            | ParameterRoot index when index >= 0 && index < parameterCount ->
-                parameterModes |> List.tryItem (index + receiverOffset)
-            | _ -> None
+            | _ -> modeIndex place |> Option.bind (fun index -> List.tryItem index parameterModes)
+
+        let exclusiveAuthority place =
+            match mode place with
+            | Some Change -> true
+            | Some Look ->
+                modeIndex place
+                |> Option.bind (fun index -> List.tryItem index writeTokens)
+                |> Option.defaultValue false
+            | _ -> false
 
         let rootErrors place =
             match place.Root with
@@ -357,7 +379,8 @@ module RelationDescriptor =
                   for source in sources do
                       if mode source <> Some Look && mode source <> Some Change then
                           yield BoundaryAuthorityMismatch source
-              | ExclusiveBorrow(_, source) when mode source <> Some Change -> yield BoundaryAuthorityMismatch source
+              | ExclusiveBorrow(_, source) when not (exclusiveAuthority source) ->
+                  yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
                   let admitted =
                       match event, mode target with
@@ -371,8 +394,8 @@ module RelationDescriptor =
         |> List.distinct
         |> List.sort
 
-    let validateSignature hasReceiver parameterModes descriptor =
-        validateSignatureWithEnvironment hasReceiver None parameterModes descriptor
+    let validateSignature hasReceiver parameterModes writeTokens descriptor =
+        validateSignatureWithEnvironment hasReceiver None parameterModes writeTokens descriptor
 
     let independent = RelationDescriptor []
 

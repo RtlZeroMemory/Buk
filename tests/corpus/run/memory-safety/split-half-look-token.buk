@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// A split half of a Look-held write token is returned exclusive from the token and
+// writes through to the caller's referent.
+module Main;
+
+func Rest(second: MutableSpan[u8]): MutableSpan[u8]
+{
+    let (head, rest) = second.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let all = bytes.AsMutableSpan();
+    let rest = Rest(all);
+    rest[0] = 39;
+    return i32.From(bytes[1]) + 3;
+}

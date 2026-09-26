@@ -1019,6 +1019,7 @@
       "files": [
         "src/Buk.Compiler/ChildProcess.fs",
         "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Compiler/HirSourceDiagnostics.fs",
         "src/Buk.Compiler/MirSourceDiagnostics.fs",
         "src/Buk.Compiler/UserDataProtection.fs",
         "src/Buk.Compiler/FfiBindgen.fs",

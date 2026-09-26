@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:9
+// expect-error: SEM202
+// expect-error: SEM202
+// A loop item field cannot be forwarded after its backing is replaced.
+module Main;
+
+struct Pair { Left: usize; Right: usize; }
+struct Row { Counts: Pair; }
+
+func Combine(left: Pair, right: Pair): Pair
+{
+    return Pair { Left: left.Left + right.Left, Right: left.Right + right.Right };
+}
+
+export func Main(): i32
+{
+    var rows: [Row; 1] = [Row { Counts: Pair { Left: 20, Right: 22 } }];
+    let span = rows.AsMutableSpan();
+    var total = Pair { Left: 0, Right: 0 };
+    for row in span
+    {
+        rows[0] = Row { Counts: Pair { Left: 1, Right: 1 } };
+        total = Combine(total, row.Counts);
+    }
+    return i32.Truncate(total.Left + total.Right);
+}

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// The returned suffix of an owned array keeps the caller's backing alive.
+module Main;
+
+func Spare(change bytes: OwnedArray[u8], start: usize): MutableSpan[u8]
+{
+    var all = bytes.AsMutableSpan();
+    let (prefix, rest) = all.SplitAtMut(start);
+    return rest;
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = List[u8].Create(4);
+    list.AddReserved(0); list.AddReserved(0); list.AddReserved(0); list.AddReserved(0);
+    var bytes = OwnedArray[u8].FromList(take list);
+    let spare = Spare(change bytes, 1);
+    if spare.Count() == 3 { return 42; }
+    return 1;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

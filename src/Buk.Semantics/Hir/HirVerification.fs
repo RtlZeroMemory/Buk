@@ -11,6 +11,15 @@ open Buk.Base
 
 type VerifiedHir = private VerifiedHir of bool * HirProgram
 
+/// Why HIR admission rejected a program. A source-level rejection names the
+/// declaration a driver reports as a located user diagnostic.
+type HirRejection =
+    /// A conformance member (origin and name) whose relations do not refine its
+    /// interface slot's (SEM356).
+    | ConformanceRelationMismatch of TextRange * string
+    /// A compiler invariant failure.
+    | HirInvariant of string
+
 [<RequireQualifiedAccess>]
 module HirVerification =
     open HirFacts
@@ -401,44 +410,63 @@ module HirVerification =
         let validBoundaryDescriptor =
             HirTypes.validBoundaryDescriptorWithFacts (boundaryApplicationTemplates, typeDefinitions)
 
+        let signatureProblems (body: HirBody) =
+            RelationDescriptor.validateSignature
+                body.HasReceiver
+                (body.Parameters |> List.map _.Mode)
+                (HirTypeDefinition.writeTokens typeDefinitions (body.Parameters |> List.map _.Type))
+                body.Relations
+
+        let invalidBoundary (body: HirBody) =
+            not (signatureProblems body).IsEmpty
+            || not (
+                validBoundaryDescriptor
+                    body.HasReceiver
+                    (body.Parameters |> List.map _.Type)
+                    body.ResultType
+                    body.Relations
+            )
+
         let validType = HirTypes.validTypeWithFacts (builtins, userTypes)
 
+        let invariant message = Error(HirInvariant message)
+
         if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
-            Error "HIR005 program is empty"
+            invariant "HIR005 program is empty"
         elif invalidPrimitiveAuthority || invalidAuthenticatedIdentityAuthority then
-            Error "HIR055 compiler primitive authority mismatch"
+            invariant "HIR055 compiler primitive authority mismatch"
         elif invalidPrimitiveShape then
-            Error "HIR055 compiler primitive structural contract mismatch"
+            invariant "HIR055 compiler primitive structural contract mismatch"
         elif invalidConcurrencyPrimitiveAuthority || invalidConcurrencyPrimitiveShape then
-            Error "HIR080 concurrency primitive authority mismatch"
+            invariant "HIR080 concurrency primitive authority mismatch"
         elif invalidRuntimeLinkAuthority || invalidRuntimeLinkShape then
-            Error "HIR081 runtime link authority mismatch"
+            invariant "HIR081 runtime link authority mismatch"
         elif invalidCExportAuthority || invalidCExportContract then
-            Error "HIR061 invalid C export authority or execution contract"
+            invariant "HIR061 invalid C export authority or execution contract"
         elif invalidExecutionMetadata then
-            Error "HIR054 invalid execution metadata"
+            invariant "HIR054 invalid execution metadata"
         elif invalidNestedRuntimeHost then
-            Error "HIR083 nested RuntimeHost entry from a suspending activation"
+            invariant "HIR083 nested RuntimeHost entry from a suspending activation"
         elif invalidAwaitSemantics then
-            Error "HIR082 invalid await execution contract"
+            invariant "HIR082 invalid await execution contract"
         elif not validApplicationMetadata then
-            Error $"HIR023 invalid generic type application metadata: {preliminaryTypes.ApplicationMetadataFailure}"
+            invariant $"HIR023 invalid generic type application metadata: {preliminaryTypes.ApplicationMetadataFailure}"
         elif not validFunctionApplicationMetadata then
-            Error "HIR025 invalid generic function application metadata"
+            invariant "HIR025 invalid generic function application metadata"
         elif not validImportedFunctions then
-            Error "HIR052 invalid imported function contract"
+            invariant "HIR052 invalid imported function contract"
         elif invalidTransferPlacement then
-            Error "HIR048 invalid storage transfer placement"
+            invariant "HIR048 invalid storage transfer placement"
         elif invalidTakeFailureDispositions then
-            Error "HIR049 invalid fallible Take disposition"
+            invariant "HIR049 invalid fallible Take disposition"
         elif invalidScopedCallableEscape then
-            Error "HIR084 scoped callable escapes through a result or durable field"
+            invariant "HIR084 scoped callable escapes through a result or durable field"
         elif declaredTypeNames |> List.exists (fst >> Option.isNone) then
-            Error "HIR011 a named type has no declaring module"
+            invariant "HIR011 a named type has no declaring module"
         elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
-            Error "HIR011 duplicate type name in one module"
+            invariant "HIR011 duplicate type name in one module"
         elif invalidFixedArrays then
-            Error "HIR012 invalid fixed-array type"
+            invariant "HIR012 invalid fixed-array type"
         elif
             userTypes.Count <> typeIdentityCount
             || (Set.intersect
@@ -449,13 +477,13 @@ module HirVerification =
                 |> Set.isEmpty
                 |> not)
         then
-            Error "HIR011 duplicate type identity"
+            invariant "HIR011 duplicate type identity"
         elif
             bodyIds.Count <> allBodies.Length + program.FunctionApplications.Length
             || (localDefinitions |> Set.ofList |> Set.count) <> localDefinitions.Length
             || (cleanupDefinitions |> Set.ofList |> Set.count) <> cleanupDefinitions.Length
         then
-            Error "HIR020 duplicate semantic identity"
+            invariant "HIR020 duplicate semantic identity"
         elif
             fields.Count
             <> (programTypes
@@ -465,7 +493,7 @@ module HirVerification =
             || cases.Count
                <> (programTypes |> List.sumBy (fun definition -> definition.Cases.Length))
         then
-            Error
+            invariant
                 $"HIR012 invalid type definition identity count (fields {fields.Count}, expected {programTypes
                                                                                                   |> List.sumBy (fun definition ->
                                                                                                       definition.Fields.Length
@@ -473,66 +501,36 @@ module HirVerification =
         elif programTypes |> List.exists invalidTypeDefinition then
             let definition = programTypes |> List.find invalidTypeDefinition
 
-            Error
+            invariant
                 $"HIR012 invalid type definition '{definition.Name}' type={TypeId.value definition.TypeId} move={definition.MoveOnlyRoot} drop={definition.MustDropRoot} kind={definition.Kind} fields={definition.Fields
                                                                                                                                                                                                         |> List.map (fun field -> field.Name, TypeId.value field.Type, validType field.Type, containsBox Set.empty field.Type)}"
         elif
             programTypes
             |> List.exists (fun definition -> valueCycles.Contains definition.TypeId)
         then
-            Error "HIR012 cyclic type definition"
+            invariant "HIR012 cyclic type definition"
         elif invalidOpaqueTypePositions then
-            Error "HIR050 invalid opaque static type position"
+            invariant "HIR050 invalid opaque static type position"
         elif invalidHiddenInterfaceMetadata then
-            Error "HIR052 hidden type in interface or conformance metadata"
+            invariant "HIR052 hidden type in interface or conformance metadata"
         elif invalidInferredRelations then
-            Error(
+            invariant (
                 "HIR053 invalid inferred relation summary ("
                 + String.concat "; " invalidInferredRelationDetails
                 + ")"
             )
-        elif
-            allBodies
-            |> List.exists (fun body ->
-                RelationDescriptor.validateSignature
-                    body.HasReceiver
-                    (body.Parameters |> List.map _.Mode)
-                    body.Relations
-                |> List.isEmpty
-                |> not
-                || not (
-                    validBoundaryDescriptor
-                        body.HasReceiver
-                        (body.Parameters |> List.map _.Type)
-                        body.ResultType
-                        body.Relations
-                ))
-        then
-            let body =
-                allBodies
-                |> List.find (fun body ->
-                    RelationDescriptor.validateSignature
-                        body.HasReceiver
-                        (body.Parameters |> List.map _.Mode)
-                        body.Relations
-                    |> List.isEmpty
-                    |> not
-                    || not (
-                        validBoundaryDescriptor
-                            body.HasReceiver
-                            (body.Parameters |> List.map _.Type)
-                            body.ResultType
-                            body.Relations
-                    ))
+        elif allBodies |> List.exists invalidBoundary then
+            let body = allBodies |> List.find invalidBoundary
 
-            Error
-                $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({RelationDescriptor.validateSignature body.HasReceiver (body.Parameters |> List.map _.Mode) body.Relations})"
+            invariant
+                $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({signatureProblems body})"
         elif invalidInterfaceMetadata then
-            match callsFacts.InvalidInterfaceMetadataDetail with
-            | Some detail -> Error $"HIR022 invalid interface or conformance identity: {detail}"
-            | None -> Error "HIR022 invalid interface or conformance identity"
+            match callsFacts.ConformanceRelationMismatches, callsFacts.InvalidInterfaceMetadataDetail with
+            | (origin, name) :: _, _ -> Error(ConformanceRelationMismatch(origin, name))
+            | [], Some detail -> invariant $"HIR022 invalid interface or conformance identity: {detail}"
+            | [], None -> invariant "HIR022 invalid interface or conformance identity"
         elif invalidOpaqueMetadata then
-            Error "HIR050 invalid opaque static metadata"
+            invariant "HIR050 invalid opaque static metadata"
         elif invalidEffectMetadata then
             match
                 allBodies
@@ -546,17 +544,17 @@ module HirVerification =
                     ))
             with
             | Some body ->
-                Error
+                invariant
                     $"HIR051 invalid finite effect or Blocking metadata on function#{FunctionId.value body.FunctionId}: declared={body.Effects}/{body.Blocking}, actual={bodyEffectFacts body.FunctionId}, statements={body.Statements}"
-            | None -> Error "HIR051 invalid finite effect or Blocking metadata on an imported callable contract"
+            | None -> invariant "HIR051 invalid finite effect or Blocking metadata on an imported callable contract"
         elif invalidOpaquePackOrigins then
-            Error "HIR050 invalid opaque static pack origin"
+            invariant "HIR050 invalid opaque static pack origin"
         elif invalidErasedMetadata then
-            Error "HIR052 invalid erased interface metadata"
+            invariant "HIR052 invalid erased interface metadata"
         elif invalidErasedPackOrigins then
-            Error "HIR052 invalid erased interface pack origin"
+            invariant "HIR052 invalid erased interface pack origin"
         elif invalidErasedTypePositions then
-            Error "HIR052 invalid erased interface type position"
+            invariant "HIR052 invalid erased interface type position"
         elif
             allBodies
             |> List.tryFind (fun body ->
@@ -574,7 +572,7 @@ module HirVerification =
                         && not (effectBodySafe body.Pure Set.empty body.FunctionId))
                     || (body.NonBlocking && not (bodyNonBlocking Set.empty body.FunctionId)))
 
-            Error
+            invariant
                 $"HIR051 function#{FunctionId.value body.FunctionId} at {body.Origin.Start} exceeds declared effect ceiling (pure={body.Pure}, noalloc={body.NoAlloc}, nonblocking={body.NonBlocking}, statements={body.Statements})"
         elif
             (allBodies
@@ -587,7 +585,7 @@ module HirVerification =
                 |> List.countBy id
                 |> List.exists (fun (_, count) -> count <> 1))
         then
-            Error "HIR045 invalid cleanup role"
+            invariant "HIR045 invalid cleanup role"
         elif
             functions.Count
             <> allBodies.Length
@@ -613,12 +611,13 @@ module HirVerification =
                            | _ -> true
                        | _ -> true)
         then
-            Error "HIR006 invalid function identity"
+            invariant "HIR006 invalid function identity"
         else
             allBodies
             |> List.map (HirOwnershipVerification.verifyBody context)
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
+            |> Result.mapError HirInvariant
             |> Result.bind (fun () ->
                 if activeAssociatedSubstitutions.Failures.Count = 0 then
                     Ok(VerifiedHir(requireExecutableEntry, program))
@@ -626,10 +625,22 @@ module HirVerification =
                     activeAssociatedSubstitutions.Failures
                     |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
                     |> String.concat "\n"
-                    |> Error)
+                    |> invariant)
 
-    let verify builtins program = verifyCore true builtins program
-    let verifyLibrary builtins program = verifyCore false builtins program
+    let private message rejection =
+        match rejection with
+        | ConformanceRelationMismatch(_, name) ->
+            $"HIR022 conformance member '{name}' does not refine its interface slot's relations"
+        | HirInvariant message -> message
+
+    let verifyClassified requireExecutableEntry builtins program =
+        verifyCore requireExecutableEntry builtins program
+
+    let verify builtins program =
+        verifyCore true builtins program |> Result.mapError message
+
+    let verifyLibrary builtins program =
+        verifyCore false builtins program |> Result.mapError message
 
     let value (VerifiedHir(_, program)) = program
     let requiresExecutableEntry (VerifiedHir(required, _)) = required

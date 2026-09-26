@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM202
+// A token reached through a Look container is a shared downgrade: it cannot be
+// split into exclusive halves.
+module Main;
+
+struct Holder { Span: MutableSpan[u8]; }
+
+func Rest(holder: Holder): MutableSpan[u8]
+{
+    let (head, rest) = holder.Span.SplitAtMut(1);
+    return rest;
+}
+
+export func Main(): i32 { return 42; }

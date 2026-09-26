@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM356
+// The conformance member cannot widen the slot's declared backing source.
+module Main;
+
+interface Tailed { func Tail(self, other: Buffer): Span[u8] [relation result = .SharedFrom(self)]; }
+struct Buffer { Bytes: [u8; 8]; }
+conform Buffer to Tailed
+{
+    func Tail(self, other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }
+}
+
+export func Main(): i32 { return 42; }

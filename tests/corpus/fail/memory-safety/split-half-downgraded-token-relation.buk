@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM201
+// An exclusive result relation may name a Look source only when its type is a
+// directly held write token; a container holding one is not.
+module Main;
+
+struct Holder { Span: MutableSpan[u8]; }
+
+func Rest(holder: Holder): MutableSpan[u8] [relation result = .ExclusiveFrom(holder)] { return holder.Span; }
+
+export func Main(): i32 { return 42; }

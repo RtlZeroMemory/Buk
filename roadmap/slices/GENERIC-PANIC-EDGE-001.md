@@ -6,7 +6,7 @@
 | Minimum review tier | C (generics, ownership, public semantics) |
 | Depends on | MEMORY-SAFETY-001 |
 | Unblocks | the last internal route to MP1's rule (MIR055 at instantiation) |
-| Decisions | MP1, GC4 |
+| Decisions | MP1, GC4, MS-VW1 |
 | Profile | stdlib-core |
 | Status | queued (design gate) |
 
@@ -47,8 +47,22 @@ inferring such a bound from the body; whichever option is chosen, MP1's user
 diagnostic must be reached on every route (source, capsule, source-free), never
 MIR055.
 
+## Deferred from MEMORY-SAFETY-001 (MS-VW1)
+
+The same question decides generic writes that discard an old value. Today a
+`MutView[T].Set(value)`, a `span[index] = value` on `MutableSpan[T]`, and an
+assignment over a place of an unproven type parameter are rejected with a
+located diagnostic that names `Replace(take value)`, because the old value's
+cleanup cannot be proven for `T`. The option chosen here also settles whether an
+unbounded `T` may carry cleanup and which bound (if any) admits those writes;
+their acceptance (source, capsule and source-free, with native execution and an
+obligation-bearing negative instance) moves with it.
+
 ## Acceptance
 
 - The repro above is a located user diagnostic under the chosen option, in a
   source build and through a source-free capsule; a panic-free generic body stays
   admitted for MustDrop arguments.
+- Under the chosen option, a generic `Set`, span element write and place
+  assignment of `T` either run with exactly one retirement of the old value, or
+  keep the located diagnostic for every instantiation; the choice is recorded.

@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM203
+module Main;
+
+@must_drop struct Resource
+{
+    Value: i32;
+    @cleanup func Close(take self) { return; }
+}
+
+struct State { Item: Resource; }
+func Replace(change state: State)
+{
+    state.Item = Resource { Value: 42 };
+}
+
+export func Main(): i32 { return 42; }

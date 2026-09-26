@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A span read out of a Change parameter field exclusively borrows that field.
+module Main;
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+func Write(change holder: Holder)
+{
+    let span = holder.Span;
+    holder.Span[0] = 1;
+    span[0] = 42;
+}
+
+export func Main(): i32 { return 42; }

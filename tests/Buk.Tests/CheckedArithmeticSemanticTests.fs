@@ -643,7 +643,7 @@ type CheckedArithmeticSemanticTests() =
 
         match program |> Hir.lower |> Hir.verify (Helpers.builtins program.Module.Context) with
         | Ok _ when guarded -> ()
-        | Error problem when not guarded -> Assert.Contains("HIR044 non-Copy field update", problem)
+        | Error problem when not guarded -> Assert.Contains("HIR044 field update discarding an obligation", problem)
         | result -> failwithf "unexpected empty-case admission: %A" result
 
     [<Fact; Trait("Category", "SemanticCore")>]

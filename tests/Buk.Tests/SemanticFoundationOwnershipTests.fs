@@ -303,7 +303,7 @@ type SemanticFoundationOwnershipTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStorageReclaim(local, typeId) -> Some(local, typeId)
+                | MirStorageReclaim place -> Some(place.Root, place.Type)
                 | _ -> None)
 
         Assert.Single reclaims |> ignore

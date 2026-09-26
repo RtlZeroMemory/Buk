@@ -40,6 +40,9 @@ export view struct View[T]
 export view struct MutView[T]
 {
     export unsafe func FromRaw(pointer: MutPtr[T]): MutView[T];
+    export func Get(self): T;              // only for Copy T
+    export func Set(self, take value: T);  // only when old T has no semantic obligation
+    export func Replace(self, take value: T): T;
 }
 
 // FromRaw is the one raw-to-safe reconstruction family. It is unsafe and
@@ -61,7 +64,8 @@ export view struct MutableSpan[T]
     export unsafe func FromRaw(pointer: MutPtr[T], count: usize): MutableSpan[T];
     export func Count(self): usize;
     export func GetChecked(self, index: usize): Option[View[T]];
-    export func GetMutChecked(change self, index: usize): Option[MutView[T]];
+    export func GetMutChecked(self, index: usize): Option[MutView[T]];
+    export func SplitAtMut(self, index: usize): (MutableSpan[T], MutableSpan[T]);
     export func AsSpan(self): Span[T];
     export func Iter(self): opaque Iterator;
     export func Mut(change self): opaque Iterator;

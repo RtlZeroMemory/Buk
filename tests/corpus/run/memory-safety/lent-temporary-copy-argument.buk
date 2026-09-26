@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A computed Copy argument is materialized in caller-owned storage for a retained result.
+module Main;
+
+struct Buffer { Bytes: [u8; 8]; }
+func Make(): Buffer { return Buffer { Bytes: [7; 8] }; }
+func TailOf(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+
+export func Main(): i32
+{
+    let tail = TailOf(Make());
+    if tail.Count() == 8 { return 42; }
+    return 1;
+}

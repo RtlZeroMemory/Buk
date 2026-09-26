@@ -145,6 +145,12 @@ the same call-effect analysis proves the specialized target cannot panic.
 Raw aggregates have no implicit recursive Discharge policy; unsupported partial
 construction remains rejected before execution.
 
+Owner replacement retires only the old place. Its verified StorageReclaim plan
+names that local or field place, so assigning the new owner cannot reclaim the
+new value or silently discard an obligated old value. A `MutView.Set` uses the
+same plan for an obligation-free referent; `Replace` transfers the old owner to
+its result instead.
+
 Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
 other Never-producing terminators own divergence. MIR has no standalone Guard
 operation. Compile-time metadata has already been consumed and creates no
@@ -229,17 +235,23 @@ parameter is rejected (`ABI017`). The ABI plan records the passing of every
 local and imported function, interface slot and callable type; declarations,
 calls, callable adapters, closure and erased thunks, async entry ABIs and
 runtime-host programs read that record, and an adapter loads the value for a
-by-value target instead of lending a copy in its own frame. A computed
-argument lent by address to a synchronous call is a caller-frame temporary; an
-async child may borrow only a place its caller's async frame retains, and the
-backend fails closed otherwise.
+by-value target instead of lending a copy in its own frame. A computed Copy
+argument lent by address is materialized as a caller-owned MIR local, so a
+returned view retains that place across later statements and suspension. A
+computed non-Copy argument has only statement lifetime unless the source binds
+it to a local first. An async child may borrow only a place its caller's async
+frame retains.
 
-A caller applies `CallableContract.callerRelations` to a callable call: a
-contract that states no ownership or borrow fact about its result, whose
-result can carry a borrow, shares a borrow of the callable's environment
-(unless the invocation is `take`) and of every Look or Change argument that
-can be a borrow source. HIR relation
-inference, MIR relation inference and the borrow solver use this one rule. The
+A caller applies `CallableContract.callerRelations` to a callable call. Stated
+result facts retain their exact authority, backing sources and nested result
+paths. With no result fact, a borrow-capable result depends on each possible
+source: Look arguments lend shared authority, Change arguments exclusive
+authority, and the surviving callable environment lends according to its
+invocation mode. A `take` invocation cannot return a borrow of its destroyed
+environment. An exclusive result with multiple alternative Change sources
+requires explicit facts because conjunctive exclusive facts cannot represent
+that choice. HIR relation inference, MIR relation inference and the borrow
+solver use this one rule. The
 borrow solver rejects a call whose result borrows a lent Look argument when
 the same call receives any part of that argument's place as Change (`SEM125`), and issues no loan for a result that
 borrows a string literal argument, whose backing is static.

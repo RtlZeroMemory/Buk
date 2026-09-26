@@ -528,11 +528,12 @@ module internal Provenance =
                             { state with
                                 Live = Set.add local state.Live }
                     | MirRetireLocal(local, _)
-                    | MirStorageReclaim(local, _) ->
+                    | MirStorageReclaim { Root = local; FieldPath = [] } ->
                         state <-
                             { Facts = removeRoot local
                               Live = Set.remove local state.Live
                               Lost = state.Lost |> Set.filter (fun place -> place.Root <> local) }
+                    | MirStorageReclaim _ -> ()
                     | _ -> ()
 
             if error.IsNone then

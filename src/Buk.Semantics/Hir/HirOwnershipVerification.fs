@@ -43,6 +43,12 @@ module internal HirOwnershipVerification =
         let dispositionCopy =
             HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
 
+        let canImplicitlyRetire =
+            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
+                HirTypes.dispositionCopyUnderWithFacts
+                    (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                    typeId)
+
         let rec place (value: HirExpression) =
             match value.Kind with
             | HirLocal local -> Some(local, [])
@@ -123,8 +129,8 @@ module internal HirOwnershipVerification =
                                     |> List.exists (fun case ->
                                         case.Fields.IsEmpty && after.Contains(destination, case.CaseId))))
 
-                        if not (dispositionCopy Set.empty storedType) && not oldEmpty then
-                            Error "HIR044 non-Copy field update requires a proven empty active case"
+                        if not (canImplicitlyRetire storedType) && not oldEmpty then
+                            Error "HIR044 field update discarding an obligation requires a proven empty active case"
                         elif
                             not (dispositionCopy Set.empty storedType)
                             && exactCleanupOwners.Contains storedType
@@ -514,6 +520,10 @@ module internal HirOwnershipVerification =
                             let retiringOwner =
                                 directLocal |> Option.orElseWith (fun () -> singleFieldRoot passed)
 
+                            // A later shared Copy read is compatible with an earlier Change
+                            // reservation (ArgumentBinding.conflict, two-phase reservation).
+                            let sharedCopyRead = mode = Look && not retires && isCopy Set.empty passed.Type
+
                             let conflict =
                                 root
                                 |> Option.bind (fun (local: LocalId, field: ArgumentProjection list) ->
@@ -535,7 +545,7 @@ module internal HirOwnershipVerification =
                                             if
                                                 previousLocal = local
                                                 && overlaps
-                                                && (previousMode = Change
+                                                && ((previousMode = Change && not sharedCopyRead)
                                                     || previousRetires
                                                     || ((mode = Change || retires) && not previousCopy))
                                             then

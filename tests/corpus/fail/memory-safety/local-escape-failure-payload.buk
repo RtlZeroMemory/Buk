@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A failure payload cannot carry a view of a callee local through a nested call.
+module Main;
+
+union EscapeError { Bad(Span[u8]) }
+struct Cell { Bytes: [u8; 4]; }
+func Get(cell: Cell): Span[u8] { return cell.Bytes.AsSpan(); }
+
+func Escape(): i32 fails EscapeError
+{
+    let local = Cell { Bytes: [7; 4] };
+    fail EscapeError.Bad(Get(local));
+}
+
+export func Main(): i32
+{
+    return Escape() catch { .Bad(value) => i32.Truncate(value.Count()), };
+}

@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+union MaybeTail { None, Some(Span[u8]) }
+func Tail(buffer: Buffer): MaybeTail { return .Some(buffer.Bytes.AsSpan()); }
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [0; 4] };
+    let pick: func(Buffer): MaybeTail = Tail;
+    let tail = pick(buffer);
+    let read = buffer.Bytes[0];
+    let count = match tail { .Some(span) => span.Count(), .None => 0, };
+    if count == 4 { if read == 0 { return 42; } }
+    return 0;
+}

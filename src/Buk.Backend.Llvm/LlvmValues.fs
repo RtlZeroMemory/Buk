@@ -133,18 +133,43 @@ module internal LlvmValues =
         stringLiteral
         dischargeCallableEnvironment
         : AddressOf * EmitValue * PassArgument * PassArgument =
-        // The values whose addressOf is the storage that holds them. A field typed as a
-        // view is a view of that field: its value is the field's address, held nowhere.
+        // The aggregate a field or case payload belongs to: a view receiver projects
+        // from its referent.
+        let projectionOwner (receiver: MirValue) =
+            match mirTypes[receiver.Type].Kind with
+            | MirView payload
+            | MirMutView payload -> payload
+            | _ -> receiver.Type
+
+        // MIR encodes a projection that lends a field as a result of type View[T] or
+        // MutView[T] over the field's declared type T. Any other result is the field's
+        // own value, including a field that is itself declared as a view token.
+        let lendsField (receiver: MirValue) (field: FieldId) (resultType: TypeId) =
+            let owner = mirTypes[projectionOwner receiver]
+
+            let declared =
+                owner.Fields @ (owner.Cases |> List.collect _.Fields)
+                |> List.tryFind (fun candidate -> candidate.FieldId = field)
+                |> Option.map _.Type
+                |> Option.defaultWith (fun () -> invalidOp "verified field projection names no declared field")
+
+            match Map.tryFind resultType mirTypes |> Option.map _.Kind with
+            | Some(MirView payload)
+            | Some(MirMutView payload) -> payload = declared
+            | _ -> false
+
+        // The values whose addressOf is the storage that holds them. A projection that
+        // lends a field is a view of that field: its value is the field's address,
+        // held nowhere.
         let rec isPlace (value: MirValue) =
             match value.Kind with
             | MirLoadLocal _
             | MirUnary(MirViewRead, _) -> true
             | MirTransfer(_, _, nested) -> isPlace nested
-            | MirField(receiver, _) ->
-                match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
-                | Some(MirView _)
-                | Some(MirMutView _) -> false
-                | _ ->
+            | MirField(receiver, field) ->
+                if lendsField receiver field value.Type then
+                    false
+                else
                     match layoutsByType[receiver.Type].Representation with
                     | PlannedAddress _ -> true
                     | _ -> isPlace receiver
@@ -491,15 +516,15 @@ module internal LlvmValues =
                             "view_field_address"
                         )
 
-                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
-                    | Some(MirView _)
-                    | Some(MirMutView _) -> address
-                    | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_field")
+                    if lendsField receiver field value.Type then
+                        address
+                    else
+                        builder.BuildLoad2(llvmType value.Type, address, "view_field")
                 | _ ->
-                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
-                    | Some(MirView _)
-                    | Some(MirMutView _) -> addressOf functionState value
-                    | _ -> builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "field")
+                    if lendsField receiver field value.Type then
+                        addressOf functionState value
+                    else
+                        builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "field")
             | MirSumCase(typeId, caseId, payload) ->
                 match Map.tryFind typeId layoutsByType with
                 | Some { Representation = PlannedInteger integerType } ->
@@ -571,10 +596,10 @@ module internal LlvmValues =
                             "view_payload_address"
                         )
 
-                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
-                    | Some(MirView _)
-                    | Some(MirMutView _) -> address
-                    | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_payload")
+                    if lendsField receiver field value.Type then
+                        address
+                    else
+                        builder.BuildLoad2(llvmType value.Type, address, "view_payload")
                 | _ -> builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "payload")
             | MirInvokeSuccess predecessor ->
                 builder.BuildLoad2(llvmType value.Type, fst functionState.InvokeSlots[predecessor], "invoke_success")

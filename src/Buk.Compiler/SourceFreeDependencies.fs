@@ -978,6 +978,17 @@ module internal SourceFreeDependencies =
                                     | Ok() -> None
                                     | Error problem -> Some problem)
 
+                    // A directly held write token lends exclusive referent authority by Look.
+                    let writeToken key =
+                        Projection.typeApplications dependency.Bundle
+                        |> List.tryFind (fun application -> application.TypeKey = key)
+                        |> Option.bind (fun application ->
+                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey))
+                        |> Option.exists (function
+                            | MutView
+                            | MutableSpan -> true
+                            | _ -> false)
+
                     let invalidCallable =
                         contracts
                         |> List.choose (fun contract ->
@@ -998,6 +1009,7 @@ module internal SourceFreeDependencies =
                                 RelationDescriptor.validateSignature
                                     callable.HasReceiver
                                     (callable.Parameters |> List.map _.Mode)
+                                    (callable.Parameters |> List.map (_.TypeKey >> writeToken))
                                     descriptor
                                 |> List.isEmpty
                                 |> not)

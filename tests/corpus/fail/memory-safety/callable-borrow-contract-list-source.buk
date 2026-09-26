@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// expect-error: SEM202
+// An incomplete callable contract keeps a Change List argument as the result backing.
+module Main;
+
+import Std.Kernel.{Rejected};
+
+func Whole(change values: List[u8]): MutableSpan[u8] { return values.AsMutableSpan(); }
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(1);
+    values.AddReserved(1);
+    let whole: func(change List[u8]): MutableSpan[u8] = Whole;
+    let span = whole(change values);
+    values.Add(2) catch { _ => panic, };
+    span[0] = 5;
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

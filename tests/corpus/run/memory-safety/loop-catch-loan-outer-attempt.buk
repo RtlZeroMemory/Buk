@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-exit: 42
+// An attempted line stored into an outer carrier ends its borrow when overwritten.
+module Main;
+
+import Std.IO.Buffered.{LineError, LineReader};
+import Std.Kernel.{Option, Result};
+import Std.Platform.{Input, InputError};
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    var count = 0;
+    var next: Result[Option[Span[u8]], LineError[InputError]] = .Ok(.None);
+    loop
+    {
+        next = attempt lines.ReadLine(change input);
+        let line: Option[Span[u8]] = match next { .Ok(value) => value, .Err(_) => .None, };
+        if line is .None { break; }
+        count += 1;
+    }
+    return 42 + count;
+}

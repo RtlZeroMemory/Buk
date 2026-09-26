@@ -247,7 +247,7 @@ module internal MirAsync =
 
     let private instructionUses instruction =
         match instruction with
-        | MirStorageReclaim(local, _) -> Set.singleton local
+        | MirStorageReclaim place -> Set.singleton place.Root
         | _ ->
             instructionValues instruction
             |> List.fold (fun state value -> Set.union state (uses value)) Set.empty

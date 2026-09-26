@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// Replacing an obligation-free move-only element retires its old value.
+module Main;
+
+@move_only struct Cell { Value: i32; }
+
+export func Main(): i32
+{
+    var values: [Cell; 1] = [Cell { Value: 0 }];
+    values[0] = Cell { Value: 42 };
+    return values[0].Value;
+}

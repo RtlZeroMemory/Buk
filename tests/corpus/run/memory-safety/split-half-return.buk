@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A returned SplitAtMut half writes through to the caller's array.
+module Main;
+
+func Spare(change bytes: [u8; 4], start: usize): MutableSpan[u8]
+{
+    var all = bytes.AsMutableSpan();
+    let (prefix, rest) = all.SplitAtMut(start);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let spare = Spare(change bytes, 1);
+    let count = spare.Count();
+    spare[0] = 39;
+    if count == 3 { return i32.From(bytes[1]) + 3; }
+    return 1;
+}

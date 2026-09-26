@@ -8,7 +8,7 @@
 | Unblocks | trustworthy view-returning APIs; LENT-TEMPORARY-001's escape cases |
 | Decisions | P1 (wrong code first), VS1 |
 | Profile | stdlib-core |
-| Status | queued (wrong code, P1) |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 3); lands only as part of it.
 

@@ -364,7 +364,10 @@ type BoundBinaryOperator =
     | BoundMutableSpanGetMutChecked
     | BoundFixedArrayGetChecked
     | BoundFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | BoundFixedArrayIndex
+    | BoundViewSet
+    | BoundViewReplace
     | BoundFixedArrayIntoIter
     | BoundListGetChecked
     | BoundListAddReserved
@@ -859,23 +862,37 @@ type CallableContract =
 
 [<RequireQualifiedAccess>]
 module CallableContract =
+    let hasResultFact (contract: CallableContract) =
+        RelationDescriptor.relations contract.Relations
+        |> List.exists (function
+            | Owned { Root = ResultRoot }
+            | SharedBorrow({ Root = ResultRoot }, _)
+            | ExclusiveBorrow({ Root = ResultRoot }, _)
+            | BackedBy({ Root = ResultRoot }, _) -> true
+            | _ -> false)
+
     /// The relations a caller applies to a call through a callable value. A contract
     /// with no fact about its result is no independence proof, so a result that can
     /// carry a borrow borrows the environment and every Look or Change parameter that
     /// can be a borrow source. The facts keep the callable's own coordinates.
-    let callerRelations (carriesBorrow: TypeId -> bool) (borrowSource: TypeId -> bool) (contract: CallableContract) =
+    ///
+    /// The exclusive-capable sources are the Change parameters, the Look parameters
+    /// whose type is a directly held write token (`writeToken`: MutView, MutableSpan,
+    /// which lend exclusive referent authority), and a Change invocation's environment.
+    /// Exactly one of them is read as the result's exclusive source. With two or more
+    /// there is no sound finite reading: the shared reading returned then cannot hold
+    /// an exclusive result, so a caller that needs one rejects the call (SEM357). A
+    /// token reached through a shared containing value is a shared downgrade and only
+    /// ever a shared source.
+    let callerRelations
+        (carriesBorrow: TypeId -> bool)
+        (borrowSource: TypeId -> bool)
+        (writeToken: TypeId -> bool)
+        (contract: CallableContract)
+        =
         // Only an ownership or borrow fact about the result states where it comes from;
         // Disjoint or a crossing requirement alone says nothing about its backing.
-        let describesResult =
-            RelationDescriptor.relations contract.Relations
-            |> List.exists (function
-                | Owned { Root = ResultRoot }
-                | SharedBorrow({ Root = ResultRoot }, _)
-                | ExclusiveBorrow({ Root = ResultRoot }, _)
-                | BackedBy({ Root = ResultRoot }, _) -> true
-                | _ -> false)
-
-        if describesResult || not (carriesBorrow contract.ResultType) then
+        if hasResultFact contract || not (carriesBorrow contract.ResultType) then
             contract.Relations
         else
             let environment =
@@ -888,18 +905,34 @@ module CallableContract =
                 List.zip contract.ParameterModes contract.ParameterTypes
                 |> List.indexed
                 |> List.choose (fun (index, (mode, typeId)) ->
-                    if mode <> Take && borrowSource typeId then
-                        Some
+                    if mode <> Take && (borrowSource typeId || writeToken typeId) then
+                        Some(
                             { Root = ParameterRoot index
-                              Path = [] }
+                              Path = [] },
+                            mode = Change || writeToken typeId
+                        )
                     else
                         None)
 
-            match environment @ parameters with
+            let sources = environment @ (parameters |> List.map fst)
+
+            let changed =
+                [ if contract.Invocation = Change then
+                      yield { Root = EnvironmentRoot; Path = [] }
+
+                  yield!
+                      parameters
+                      |> List.choose (fun (source, exclusive) -> if exclusive then Some source else None) ]
+
+            let result = { Root = ResultRoot; Path = [] }
+
+            match sources with
             | [] -> contract.Relations
             | sources ->
                 RelationDescriptor.relations contract.Relations
-                @ [ SharedBorrow({ Root = ResultRoot; Path = [] }, sources) ]
+                @ (match changed with
+                   | [ source ] -> [ ExclusiveBorrow(result, source); BackedBy(result, sources) ]
+                   | _ -> [ SharedBorrow(result, sources) ])
                 |> RelationDescriptor.create
                 |> Result.defaultWith (fun _ -> invalidOp "conservative callable relations are not canonical")
 

@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 17:5
+// A function result cannot borrow its own fixed-array local.
+module Main;
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 256] = [9; 256];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+func Outer(seed: u8): Span[u8]
+{
+    let local: [u8; 64] = [seed; 64];
+    return local.AsSpan();
+}
+
+export func Main(): i32
+{
+    let tail = Outer(7);
+    let noise = Churn(8);
+    if noise != 9 { return 1; }
+    let item: u8 = match tail.GetChecked(3) { .None => 0, .Some(value) => value, };
+    if item == 7 { return 42; }
+    return 3;
+}

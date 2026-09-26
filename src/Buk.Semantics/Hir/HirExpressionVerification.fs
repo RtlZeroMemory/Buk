@@ -788,6 +788,12 @@ module internal HirExpressionVerification =
         let dispositionCopy =
             HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
 
+        let canImplicitlyRetire =
+            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
+                HirTypes.dispositionCopyUnderWithFacts
+                    (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                    typeId)
+
         let drainBodySafe =
             HirCallContracts.drainBodySafeWithFacts (
                 activeAssociatedSubstitutions,
@@ -2544,15 +2550,17 @@ module internal HirExpressionVerification =
                 else
                     Error "HIR055 invalid span slice"
             | HirBinary(left, HirMutableSpanSplitAt, right) ->
-                match left.Kind, Map.tryFind expression.Type typeDefinitions with
-                | HirTransfer(true, _, source), Some { Kind = HirTuple [ first; second ] } ->
-                    match Map.tryFind source.Type typeDefinitions with
-                    | Some { Kind = HirMutableSpan _ } when
-                        first = source.Type && second = source.Type && right.Type = builtins.USize
-                        ->
-                        verifyExpression locals left
-                        |> Result.bind (fun () -> verifyExpression locals right)
-                    | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
+                match Map.tryFind left.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                | Some { Kind = HirMutableSpan _ }, Some { Kind = HirTuple [ first; second ] } when
+                    first = left.Type
+                    && second = left.Type
+                    && right.Type = builtins.USize
+                    && (match left.Kind with
+                        | HirLocal _ -> true
+                        | _ -> mutablePlace left)
+                    ->
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
                 | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
             | HirBinary(left, HirMutableSpanGetDisjointMut, right) ->
                 match Map.tryFind expression.Type fixedArrays, Map.tryFind right.Type fixedArrays with
@@ -2590,27 +2598,67 @@ module internal HirExpressionVerification =
                     | Some(HirMutView payload) -> payload
                     | _ -> left.Type
 
-                match Map.tryFind arrayType fixedArrays with
-                | Some array when right.Type = builtins.USize ->
+                match Map.tryFind left.Type typeDefinitions |> Option.map _.Kind with
+                | Some(HirMutableSpan payload) when right.Type = builtins.USize ->
+                    let directlyHeld =
+                        match left.Kind with
+                        | HirLocal _ -> true
+                        | _ -> mutablePlace left
+
                     let validResult =
                         if
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
+                            |> Option.exists (fun definition -> definition.Kind = HirMutView payload)
                         then
-                            receiverKind = Some(HirMutView arrayType)
-                            || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
-                        elif dispositionCopy Set.empty array.ElementTypeId then
-                            expression.Type = array.ElementTypeId
+                            directlyHeld
+                        elif dispositionCopy Set.empty payload then
+                            expression.Type = payload
                         else
                             Map.tryFind expression.Type typeDefinitions
-                            |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
+                            |> Option.exists (fun definition -> definition.Kind = HirView payload)
 
                     if validResult then
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
                     else
-                        Error "HIR058 invalid fixed-array index result"
-                | _ -> Error "HIR058 invalid fixed-array index"
+                        Error "HIR058 invalid MutableSpan index result"
+                | _ ->
+                    match Map.tryFind arrayType fixedArrays with
+                    | Some array when right.Type = builtins.USize ->
+                        let validResult =
+                            if
+                                Map.tryFind expression.Type typeDefinitions
+                                |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
+                            then
+                                receiverKind = Some(HirMutView arrayType)
+                                || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
+                            elif dispositionCopy Set.empty array.ElementTypeId then
+                                expression.Type = array.ElementTypeId
+                            else
+                                Map.tryFind expression.Type typeDefinitions
+                                |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
+
+                        if validResult then
+                            verifyExpression locals left
+                            |> Result.bind (fun () -> verifyExpression locals right)
+                        else
+                            Error "HIR058 invalid fixed-array index result"
+                    | _ -> Error "HIR058 invalid fixed-array index"
+            | HirBinary(left, (HirViewSet | HirViewReplace as operation), right) ->
+                match Map.tryFind left.Type typeDefinitions |> Option.map _.Kind with
+                | Some(HirMutView payload) when
+                    right.Type = payload
+                    && (if operation = HirViewSet then
+                            expression.Type = builtins.Unit && canImplicitlyRetire payload
+                        else
+                            expression.Type = payload)
+                    && (match left.Kind with
+                        | HirLocal _ -> true
+                        | _ -> mutablePlace left)
+                    ->
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                | _ -> Error "HIR054 invalid MutView write authority or payload"
             | HirBinary(left, HirFixedArrayIntoIter, right) ->
                 match Map.tryFind left.Type fixedArrays, Map.tryFind expression.Type typeDefinitions with
                 | Some array, Some { Kind = HirSmallListIterator representation } ->
@@ -2909,12 +2957,16 @@ module internal HirExpressionVerification =
                                     operation)
                         | _ -> true)
                     ->
+                    // A field that holds a token (a view or a write token) is read as
+                    // that token; any other non-Copy field through a view receiver is
+                    // projected as a view of the field.
                     let expectedType =
                         if
                             dispositionCopy Set.empty fieldType
                             || (match Map.tryFind fieldType typeDefinitions |> Option.map _.Kind with
                                 | Some(HirView _)
-                                | Some(HirMutView _) -> true
+                                | Some(HirMutView _)
+                                | Some(HirMutableSpan _) -> true
                                 | _ -> false)
                         then
                             Some fieldType
@@ -3613,9 +3665,6 @@ module internal HirExpressionVerification =
                 typeDefinitions
             )
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
-
         let effectiveBody =
             HirCallContracts.effectiveBodyWithFacts (
                 activeAssociatedSubstitutions,
@@ -3645,6 +3694,13 @@ module internal HirExpressionVerification =
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
         let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let canImplicitlyRetire =
+            HirTypes.canImplicitlyRetireWithFacts (fixedArrays, typeDefinitions) (fun typeId ->
+                HirTypes.dispositionCopyUnderWithFacts
+                    (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                    typeId)
+
         let retiresLocal = retiresLocalWithFacts (context)
         let validOrigin = HirCallContracts.validOrigin
 
@@ -3806,8 +3862,6 @@ module internal HirExpressionVerification =
                     ->
                     verifyExpression locals value
                     |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
-                | HirAssignment(_, value, origin) when validOrigin origin && isBox value.Type ->
-                    Error "HIR043 Box assignment requires owner replacement"
                 | HirAssignment(local, value, origin) when
                     validOrigin origin
                     && isMustDrop Set.empty value.Type
@@ -3828,8 +3882,7 @@ module internal HirExpressionVerification =
                 | HirFieldAssignment(({ Kind = HirBinary(_, HirFixedArrayIndex, _) } as target), value, origin) when
                     validOrigin origin
                     && value.Type <> builtins.Allocator
-                    && dispositionCopy Set.empty value.Type
-                    && not (isMustDrop Set.empty value.Type)
+                    && canImplicitlyRetire value.Type
                     && (Map.tryFind target.Type typeDefinitions
                         |> Option.exists (fun definition -> definition.Kind = HirMutView value.Type))
                     ->
@@ -3845,10 +3898,7 @@ module internal HirExpressionVerification =
                     && not (externalSealedField target)
                     && target.Type = value.Type
                     && value.Type <> builtins.Allocator
-                    && ((dispositionCopy Set.empty value.Type
-                         && not (isBox value.Type)
-                         && not (isMustDrop Set.empty value.Type))
-                        || emptyCaseUpdateType value.Type)
+                    && (canImplicitlyRetire value.Type || emptyCaseUpdateType value.Type)
                     && (let rec writesThroughMutView (expression: HirExpression) =
                             match expression.Kind with
                             | HirField(receiver, _) ->

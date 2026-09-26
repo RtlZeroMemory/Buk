@@ -180,7 +180,13 @@ from the coarse anchor to those spans.
     write; the second report's "borrowed here" note points at the write itself.
     Report one SEM202 whose notes name the borrow and the later use. The corpus
     cases `tests/corpus/fail/views/look-receiver-view-blocks-mutation.buk` and
-    `callable-result-borrow-blocks-mutation.buk` then list SEM202 once.
+    `callable-result-borrow-blocks-mutation.buk` then list SEM202 once. The same
+    pair (one report naming the borrowing value, one "a borrow of it" report from
+    its carrier guard or backing loan) appears in the MEMORY-SAFETY-001 cases
+    `tests/corpus/fail/memory-safety/callable-borrow-contract-{look-capture,nested,take-argument,list-source}-conflict`
+    (the last is `callable-borrow-contract-list-source.buk`),
+    `interface-result-complete-fields-conflict.buk` and
+    `view-write-suspend-conflict.buk`; they list SEM202 once too.
 
 24. **A non-exported member of an imported type** (triaged by WAVE2-CLOSE-001
     from a CAPSULE-PRIVATE-DISPATCH-001 review). In another package,

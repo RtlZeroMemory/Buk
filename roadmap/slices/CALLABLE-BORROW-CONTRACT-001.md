@@ -5,10 +5,10 @@
 | Lane | C (inside MEMORY-SAFETY-001) |
 | Minimum review tier | C (boundary relation contracts, borrow solver, callable identity, projection) |
 | Depends on | none across lanes (MEMORY-SAFETY-001 M5; after SEQUENCED-LEND-001 in M3) |
-| Unblocks | callable values and erased interface slots that return views of mutable arguments or of their environment; the resource/lending consumers that build on callable result relations |
-| Decisions | OC3 (owner ruling, 2026-09-25, amendment 7), VS2, VS3, OG1, DG1, P1 |
+| Unblocks | callable values that return views of mutable arguments or of their environment, and erased interface slots that return shared views (exclusive erased results: ERASED-CHANGE-DISPATCH-001); the resource/lending consumers that build on callable result relations |
+| Decisions | OC3 (owner ruling, 2026-09-25, amendment 7), MS-C1, MS-EC1, VS2, VS3, OG1, DG1, P1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 11); lands only as part of it.
 
@@ -69,8 +69,12 @@ explicit callable result relation follows `language/callables.md`.
    invocation) that returns a view into its own environment: rejected, because
    the invocation destroys the environment. A `take` invocation whose result
    borrows only an argument that outlives the call builds.
-5. **Erased slot.** The same shapes through an `erased` interface value whose
-   slot has complete facts: the result keeps the slot's exact authority.
+5. **Erased slot (MS-EC1, decided under the owner's delegation on 26 September
+   2026).** An erased Look slot with complete shared result facts keeps its
+   exact backing across dispatch. A slot whose exclusive result needs Change
+   authority is rejected at declaration or erasure. Erased Change dispatch is
+   a later language feature, [ERASED-CHANGE-DISPATCH-001](ERASED-CHANGE-DISPATCH-001.md) in lane G, not part
+   of this soundness slice.
 
 ## Scope
 
@@ -140,9 +144,10 @@ explicit callable result relation follows `language/callables.md`.
 | Closure result borrowed from the environment returned out of the scope that owns the environment | rejected with a user diagnostic |
 | Regression 4: `take` invocation returning a view of its own environment | rejected with a user diagnostic |
 | `take` invocation whose result borrows only a Look argument that outlives the call | builds, exits 42 |
-| An exclusive result that could come from either of two Change arguments, incomplete contract | rejected with a diagnostic asking for explicit result facts, unless the design check records a sound conservative reading (then the conflicting-use rows apply to both sources) |
+| An exclusive result that could come from either of two Change arguments, incomplete contract | rejected at the coercion or call with SEM357, which asks for explicit result relations (MS-C1); a single-source incomplete contract keeps exclusive authority |
 | Coercion of a function with complete facts to a callable type with fewer facts, then a call that relies on the dropped facts | rejected, or the caller reads the target type's contract only (never the source function's facts) |
-| Regression 5: erased interface slot with complete exclusive facts | exclusive authority kept; conflicting use is SEM202 |
+| Erased interface slot with a shared result borrowed through its Look receiver | exact backing facts survive the erased call; native source and source-free runs succeed, and a use after invalidating the backing is SEM202 |
+| Erased interface slot whose exclusive result contract needs Change authority | rejected at declaration or erasure with a located SEM193 or SEM201 from source and source-free; no internal compiler error and no admission with shared facts |
 | The run rows through a library that exports the callable type and a function taking it, consumed source-free | same results (package tests) |
 | The run rows through a generic that receives the callable (bounded and capsule routes) | same results |
 | A callable with a non-borrowing result (`usize`) | unchanged |

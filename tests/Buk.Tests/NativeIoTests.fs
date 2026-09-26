@@ -425,11 +425,8 @@ export func Main(in storage: Allocator): i32
                   StableKey.create "Buk.Std.Platform" |> Helpers.get, Path.Combine(output, "Buk.Std.Platform.bki"), true ]
         with
         | Error(ConsumerDiagnostics diagnostics) ->
-            Assert.Contains(
-                diagnostics,
-                fun diagnostic -> diagnostic.Id = "SEM151" || diagnostic.Id = "MIR061" || diagnostic.Id = "MIR062"
-            )
-        | Error(ConsumerInvariant problem) -> Assert.Contains("MIR062", problem)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM351")
+        | Error(ConsumerInvariant problem) -> failwithf "unexpected consumer invariant: %s" problem
         | result -> failwithf "owner-backed PathView escaped local storage: %A" result
 
     [<Fact; Trait("Category", "SourceErgonomics"); Trait("Category", "Projection")>]
@@ -766,7 +763,7 @@ func Show(change output: Output, line: Span[u8]) fails ConsoleError
     output.Write("]\n");
 }
 
-union Outcome { Line, TooLong, End, Failed(InputError) }
+union Outcome { Line, Allocation, End, Failed(InputError) }
 
 func Record(change outcome: Outcome, value: Outcome): Option[Span[u8]]
 {
@@ -775,12 +772,12 @@ func Record(change outcome: Outcome, value: Outcome): Option[Span[u8]]
 }
 
 // One ReadLine per call, so each line's borrow ends inside this function.
-func Step(change lines: LineReader, change input: Input, change output: Output): Outcome fails ConsoleError
+func Step(change lines: LineReader, change input: Input, change output: Output, in storage: Allocator): Outcome fails ConsoleError
 {
     var outcome = Outcome.End;
     let next = lines.ReadLine(change input) catch
     {
-        .TooLong => Record(change outcome, .TooLong),
+        .Allocation(_) => Record(change outcome, .Allocation),
         .Reader(error) => Record(change outcome, .Failed(error)),
     };
     if next is .Some(line)
@@ -809,7 +806,7 @@ func Lines(in storage: Allocator): i32 fails ConsoleError
             output.WriteLine("end");
             return Success;
         }
-        if outcome is .TooLong { output.WriteLine("too long"); }
+        if outcome is .Allocation { output.WriteLine("allocation failed"); }
         if outcome is .Failed(error) { return Failure(error); }
     }
 }
@@ -917,8 +914,11 @@ export func Main(in storage: Allocator): i32
                 lines executable [ "alp"B; "ha\r"B; "\nbeta\n"B; "g"B; "am"B ]
             )
 
-            // 65 content bytes and an LF exceed the 64-byte capacity; the next line reads.
-            Assert.Equal((42, "too long\n[ok]\nend\n"), lines executable [ Array.create 65 (byte 'x'); "\nok\n"B ])
+            // Lines longer than the initial capacity survive growth in source and .bki consumers.
+            let longLine = String.replicate 65 "x"
+            Assert.Equal((42, $"[{longLine}]\n[ok]\nend\n"), lines executable [ Array.create 65 (byte 'x'); "\nok\n"B ])
+            Assert.Equal((42, $"[{longLine}]\nend\n"), lines executable [ Array.create 65 (byte 'x'); "\r\n"B ])
+            Assert.Equal((42, $"[{longLine}]\nend\n"), lines executable [ Array.create 65 (byte 'x') ])
 
             let exitCode, copied, standardError =
                 run executable [ "copy" ] [ large.[..99999]; large.[100000..] ]

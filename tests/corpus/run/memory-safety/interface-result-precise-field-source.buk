@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// A bodyless slot may name a precise borrow-bearing receiver field.
+module Main;
+
+struct Buffer { Bytes: [u8; 8]; Flag: i32; }
+interface Tailed
+{
+    func Tail(self, source: Buffer): Span[u8] [borrows(result, source.Bytes), backed_by(result, source.Bytes)];
+}
+conform Buffer to Tailed
+{
+    func Tail(self, source: Buffer): Span[u8] { return source.Bytes.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 8], Flag: 34 };
+    return i32.Truncate(buffer.Tail(buffer).Count()) + buffer.Flag;
+}

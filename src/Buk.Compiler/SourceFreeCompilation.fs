@@ -302,11 +302,11 @@ module internal SourceFreeCompilationHost =
                         | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
                         | ImportedCompletionInvalid problem -> ConsumerVerification problem))
                 |> Result.bind (
-                    (if requireExecutable then
-                         Hir.verify builtins
-                     else
-                         Hir.verifyLibrary builtins)
-                    >> Result.mapError ConsumerVerification
+                    Hir.verifyClassified requireExecutable builtins
+                    >> Result.mapError (fun rejection ->
+                        match HirSourceDiagnostics.failure text rejection with
+                        | Ok diagnostic -> ConsumerDiagnostics [ diagnostic ]
+                        | Error problem -> ConsumerVerification problem)
                 )
                 |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
             |> Result.bind (fun (text, bound, imports, types, hir) ->

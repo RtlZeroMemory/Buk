@@ -1,0 +1,43 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+
+struct State { Bytes: OwnedArray[u8]; Filled: usize; }
+
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
+{
+    var bytes = List[u8].Create(count);
+    while bytes.Count() < count { bytes.AddReserved(7); }
+    return OwnedArray[u8].FromList(take bytes);
+}
+
+func GrowField(change state: State, in storage: Allocator) fails AllocError
+{
+    let grown = Make(state.Bytes.Count() * 2);
+    state.Bytes = grown;
+}
+
+func GrowParameter(change bytes: OwnedArray[u8], in storage: Allocator) fails AllocError
+{
+    let grown = Make(bytes.Count() * 2);
+    bytes = grown;
+}
+
+func GrowWhole(change state: State, in storage: Allocator) fails AllocError
+{
+    let filled = state.Filled;
+    let grown = Make(state.Bytes.Count() * 2);
+    state = State { Bytes: take grown, Filled: filled };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var state = State { Bytes: Make(2), Filled: 0 };
+    GrowField(change state);
+    GrowParameter(change state.Bytes);
+    GrowWhole(change state);
+    return i32.Truncate(state.Bytes.Count()) + 26;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A loop item field can be forwarded next to a reassigned aggregate.
+module Main;
+
+struct Pair { Left: usize; Right: usize; }
+struct Row { Id: usize; Counts: Pair; }
+
+func Combine(total: Pair, next: Pair): Pair
+{
+    return Pair { Left: total.Left + next.Left, Right: total.Right + next.Right };
+}
+
+func Sum(rows: Span[Row]): usize
+{
+    var total = Pair { Left: 0, Right: 0 };
+    for row in rows
+    {
+        total = Combine(total, row.Counts);
+    }
+    return total.Left + total.Right;
+}
+
+export func Main(): i32
+{
+    let rows = [Row { Id: 0, Counts: Pair { Left: 20, Right: 22 } }];
+    if Sum(rows.AsSpan()) == 42 { return 42; }
+    return 1;
+}

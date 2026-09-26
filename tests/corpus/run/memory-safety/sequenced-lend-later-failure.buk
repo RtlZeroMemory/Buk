@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An abandoned call releases its earlier lent argument before the catch arm.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer { Bytes: [u8; 2]; }
+
+func Choose(source: Buffer, skip: usize): Span[u8] { return source.Bytes.AsSpan()[skip..]; }
+func Fail(): usize fails i32 { fail 1; }
+func Recover(change buffer: Buffer): Span[u8]
+{
+    buffer.Bytes[0] = 42;
+    return buffer.Bytes.AsSpan();
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 2] };
+    let tail = Choose(buffer, Fail()) catch { _ => Recover(change buffer), };
+    let first: u8 = match tail.GetChecked(0) { .None => 0, .Some(value) => value, };
+    buffer.Bytes[1] = 1;
+    return i32.From(first);
+}

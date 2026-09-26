@@ -229,13 +229,15 @@ module internal MirSourceDiagnostics =
               Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
               Notes = [ note ] })
 
-    // The producer names the rule and its point or function, but no witness pair, so the
-    // diagnostic says what the rule is and where; the witness spans are a later refinement.
+    // Rules keep their source point and any known local backing witness.
     let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
         violations
         |> List.map (fun sourced ->
             let functionName =
                 quoted "a closure" (functionNameIn tokens sourced.EnclosingFunctionOrigin)
+
+            let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
+            let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
 
             let id, message, advice =
                 match sourced.Violation.Rule with
@@ -249,8 +251,12 @@ module internal MirSourceDiagnostics =
                     "cross only values whose type allows the crossing, or keep the value on this side"
                 | BorrowedResultEscape ->
                     "SEM351",
-                    $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives what it borrows from",
+                    $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | BorrowedTemporaryResult ->
+                    "SEM354",
+                    $"a borrowed result in {functionName} outlives its computed argument",
+                    "bind the argument to a local first, then borrow from that local"
                 | FallibleTakeOwnerEscape ->
                     "SEM352",
                     $"an owner taken by a fallible call in {functionName} is still live when the call fails",
@@ -261,7 +267,7 @@ module internal MirSourceDiagnostics =
                     $"pin the invalidation with `invalidated_by(...)` on {functionName}"
                 | LentArgumentChanged ->
                     "SEM125",
-                    $"conflicting call authority in {functionName}: the call's result borrows an argument that the same call also changes",
+                    $"conflicting call authority in {functionName}: the call's result borrows {lentArgument}, which the same call also changes",
                     "pass a separate value to one of the two parameters, or call a function whose result does not borrow the looked-at argument"
 
             { Id = id
@@ -276,8 +282,15 @@ module internal MirSourceDiagnostics =
                 |> Option.map (fun _ -> Text.fileId source)
               Range = sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
               Message = message
-              Related = related [ sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
-              Notes = [ advice; "bukc does not yet report the exact spans for this rule" ] })
+              Related =
+                related
+                    [ sourced.SourceOrigin, $"{backing} is declared here"
+                      sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
+              Notes =
+                if sourced.SourceOrigin.IsSome then
+                    [ advice ]
+                else
+                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per conflicting activation of one borrowed item, using its most specific loan.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-exit: 42
+// A caught line borrow ends before the next loop iteration changes the reader.
+module Main;
+
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+import Std.Platform.{Input};
+
+func Fallback(change failed: bool): Option[Span[u8]]
+{
+    failed = true;
+    return .None;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    var count = 0;
+    loop
+    {
+        var failed = false;
+        let next = lines.ReadLine(change input) catch { _ => Fallback(change failed), };
+        if failed or next is .None { break; }
+        count += 1;
+    }
+    return 42 + count;
+}

@@ -260,6 +260,8 @@ module internal ProjectionRehydration =
             | "fixed-array-get-checked" -> Some HirFixedArrayGetChecked
             | "fixed-array-get-mut-checked" -> Some HirFixedArrayGetMutChecked
             | "fixed-array-index" -> Some HirFixedArrayIndex
+            | "view-set" -> Some HirViewSet
+            | "view-replace" -> Some HirViewReplace
             | "fixed-array-into-iter" -> Some HirFixedArrayIntoIter
             | "list-get-checked" -> Some HirListGetChecked
             | "list-add-reserved" -> Some HirListAddReserved

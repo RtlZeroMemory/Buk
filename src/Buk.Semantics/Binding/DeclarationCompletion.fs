@@ -191,6 +191,13 @@ module internal DeclarationCompletion =
         state.TrustedAuthority
         |> Option.bind (Ffi.trustedPrimitive state.RawFfiPackage key)
 
+    // A directly held write token passed by Look lends exclusive referent authority, so
+    // a boundary relation may name it as an exclusive source.
+    let private isWriteToken (state: State) typeId =
+        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+        | true, { Template = BuiltinTemplate(BuiltinMutView | BuiltinMutableSpan) } -> true
+        | _ -> false
+
     let private bindHeader
         (tree: SyntaxTree)
         (i32Type: TypeId)
@@ -202,6 +209,7 @@ module internal DeclarationCompletion =
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (validateBoundaryPath: TypeId -> string list -> bool)
+        (isWriteToken: TypeId -> bool)
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
@@ -245,12 +253,20 @@ module internal DeclarationCompletion =
 
                     typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
+                let writeToken root =
+                    match root with
+                    | ReceiverRoot -> receiverTypes |> List.tryHead |> Option.exists isWriteToken
+                    | ParameterRoot index -> explicitTypes |> List.tryItem index |> Option.exists isWriteToken
+                    | EnvironmentRoot
+                    | ResultRoot -> false
+
                 let relations =
                     bindFunctionRelations
                         syntax.Receiver
                         None
                         syntax.Parameters
                         validatePath
+                        writeToken
                         (fun _ -> None)
                         syntax.Effects
 
@@ -978,6 +994,7 @@ module internal DeclarationCompletion =
                     failureType
                     declaredEffects
                     (validateBoundaryPath state bindInitializer)
+                    (isWriteToken state)
                 |> Result.map (requestCallableType state)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
                 TypeSyntaxBinding.resolveAssociatedName state.Tree state.Builtins substitution syntax qualified
@@ -2157,14 +2174,311 @@ module internal DeclarationCompletion =
                         typeId
                         |> Option.exists (fun typeId -> (validateBoundaryPath state bindInitializer) typeId path)
 
+                    let writeToken root =
+                        match root with
+                        | ParameterRoot index ->
+                            explicitParameterTypes
+                            |> List.tryItem index
+                            |> Option.exists (isWriteToken state)
+                        | _ -> false
+
                     let relationResult =
                         bindFunctionRelations
                             syntax.Receiver
                             None
                             syntax.Parameters
                             validatePath
+                            writeToken
                             (fun name -> InterfaceBinding.tryRelation draft name)
                             syntax.Effects
+
+                    let fixedArrays =
+                        SemanticTypeCatalog.fixedArrays state.TypeCatalog
+                        |> Seq.map (fun array -> array.TypeId, array)
+                        |> Map.ofSeq
+
+                    let builtinApplication typeId =
+                        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                        | true, { Template = BuiltinTemplate builtin } -> Some builtin
+                        | _ -> None
+
+                    let rec carriesBorrow visiting typeId =
+                        if typeId = state.Builtins.StringView then
+                            true
+                        elif Set.contains typeId visiting then
+                            false
+                        else
+                            let visiting = Set.add typeId visiting
+
+                            match builtinApplication typeId with
+                            | Some(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan) -> true
+                            | _ ->
+                                match Map.tryFind typeId fixedArrays with
+                                | Some array when not (ConstantExtent.isZero array.Length) ->
+                                    carriesBorrow visiting array.ElementTypeId
+                                | _ ->
+                                    (tryObligationDefinition state bindInitializer) typeId
+                                    |> Option.exists (fun (definition: SemanticTypeDefinition) ->
+                                        match definition.Kind with
+                                        | ViewType _
+                                        | MutViewType _
+                                        | SpanType _
+                                        | MutableSpanType _
+                                        | ViewStructType
+                                        | RawPointerType((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
+                                                         _) -> true
+                                        | _ ->
+                                            (definition.Fields
+                                             |> List.exists (fun field -> carriesBorrow visiting field.Type))
+                                            || (definition.Cases
+                                                |> List.exists (fun case ->
+                                                    case.Fields
+                                                    |> List.exists (fun field -> carriesBorrow visiting field.Type))))
+
+                    // The borrow sources of MirParameterPassing.borrowSource and the
+                    // binder's callable check: storage that can back a view, heap
+                    // owners, shared owners and callable environments.
+                    let canLend typeId =
+                        Map.containsKey typeId fixedArrays
+                        || carriesBorrow Set.empty typeId
+                        || (match builtinApplication typeId with
+                            | Some(BuiltinBox | BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator | BuiltinShared | BuiltinAtomic) ->
+                                true
+                            | _ -> false)
+                        || ((tryObligationDefinition state bindInitializer) typeId
+                            |> Option.exists (fun (definition: SemanticTypeDefinition) ->
+                                match definition.Kind with
+                                | StructType
+                                | ViewStructType
+                                | UnionType
+                                | TupleType _ ->
+                                    not definition.Fields.IsEmpty
+                                    || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
+                                | OpaqueType _
+                                | BoxType _
+                                | ListType _
+                                | SmallListType _
+                                | SmallListIteratorType _
+                                | OwnedArrayType _
+                                | SharedType _
+                                | AtomicType _
+                                | CallableType _ -> true
+                                | _ -> false))
+
+                    if syntax.DeclarationOnly && carriesBorrow Set.empty resultType then
+                        match relationResult with
+                        | Ok(relations, applications, _) ->
+                            let resultFacts =
+                                RelationDescriptor.relations relations
+                                |> List.filter (function
+                                    | SharedBorrow({ Root = ResultRoot }, _)
+                                    | ExclusiveBorrow({ Root = ResultRoot }, _)
+                                    | BackedBy({ Root = ResultRoot }, _) -> true
+                                    | _ -> false)
+
+                            let sourceValid source =
+                                let sourceType, mode =
+                                    match source.Root with
+                                    | ReceiverRoot when syntax.Receiver.IsSome ->
+                                        Some header.SelfTypeId, syntax.Receiver
+                                    | ParameterRoot index ->
+                                        explicitParameterTypes |> List.tryItem index,
+                                        syntax.Parameters |> List.tryItem index |> Option.map _.Mode
+                                    | _ -> None, None
+
+                                mode <> Some Take
+                                && sourceType
+                                   |> Option.exists (fun typeId ->
+                                       (source.Root = ReceiverRoot || typeId = header.SelfTypeId || canLend typeId)
+                                       && (validateBoundaryPath state bindInitializer) typeId source.Path)
+
+                            let rec exclusiveBorrow visiting typeId =
+                                if Set.contains typeId visiting then
+                                    false
+                                else
+                                    let visiting = Set.add typeId visiting
+
+                                    match builtinApplication typeId with
+                                    | Some(BuiltinMutView | BuiltinMutableSpan) -> true
+                                    | _ ->
+                                        match Map.tryFind typeId fixedArrays with
+                                        | Some array when not (ConstantExtent.isZero array.Length) ->
+                                            exclusiveBorrow visiting array.ElementTypeId
+                                        | _ ->
+                                            (tryObligationDefinition state bindInitializer) typeId
+                                            |> Option.exists (fun (definition: SemanticTypeDefinition) ->
+                                                match definition.Kind with
+                                                | MutViewType _
+                                                | MutableSpanType _ -> true
+                                                | _ ->
+                                                    (definition.Fields
+                                                     |> List.exists (fun field -> exclusiveBorrow visiting field.Type))
+                                                    || (definition.Cases
+                                                        |> List.exists (fun case ->
+                                                            case.Fields
+                                                            |> List.exists (fun field ->
+                                                                exclusiveBorrow visiting field.Type))))
+
+                            let rec resultPathTypes typeId path =
+                                match path with
+                                | [] -> [ typeId ]
+                                | name :: rest ->
+                                    match (tryObligationDefinition state bindInitializer) typeId with
+                                    | Some definition when
+                                        definition.Kind = StructType || definition.Kind = ViewStructType
+                                        ->
+                                        definition.Fields
+                                        |> List.filter (fun field -> field.Name = name)
+                                        |> List.collect (fun field -> resultPathTypes field.Type rest)
+                                    | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
+                                        definition.Cases
+                                        |> List.filter (fun case -> case.Name = name)
+                                        |> List.collect (fun case ->
+                                            match rest with
+                                            | [] -> case.Fields |> List.map _.Type
+                                            | fieldName :: fieldRest ->
+                                                let named =
+                                                    case.Fields |> List.filter (fun field -> field.Name = fieldName)
+
+                                                let fields =
+                                                    if named.IsEmpty && case.Fields.Length = 1 then
+                                                        case.Fields
+                                                    else
+                                                        named
+
+                                                fields
+                                                |> List.collect (fun field ->
+                                                    resultPathTypes
+                                                        field.Type
+                                                        (if named.IsEmpty then rest else fieldRest)))
+                                    | _ -> []
+
+                            let exclusiveResult = exclusiveBorrow Set.empty resultType
+
+                            let covers backing target =
+                                backing.Root = target.Root
+                                && (List.length backing.Path <= List.length target.Path)
+                                && (List.take (List.length backing.Path) target.Path = backing.Path)
+
+                            let borrowFacts =
+                                resultFacts
+                                |> List.choose (function
+                                    | SharedBorrow(target, sources) -> Some(target, sources, false)
+                                    | ExclusiveBorrow(target, source) -> Some(target, [ source ], true)
+                                    | _ -> None)
+
+                            let rec borrowPathsCovered visiting typeId path =
+                                if
+                                    borrowFacts
+                                    |> List.exists (fun (target, _, _) ->
+                                        List.length target.Path <= List.length path
+                                        && List.take (List.length target.Path) path = target.Path)
+                                then
+                                    true
+                                elif Set.contains typeId visiting then
+                                    false
+                                else
+                                    let visiting = Set.add typeId visiting
+
+                                    let coveredField prefix (field: SemanticField) =
+                                        not (carriesBorrow Set.empty field.Type)
+                                        || borrowPathsCovered visiting field.Type (prefix @ [ field.Name ])
+
+                                    match (tryObligationDefinition state bindInitializer) typeId with
+                                    | Some definition when
+                                        definition.Kind = StructType || definition.Kind = ViewStructType
+                                        ->
+                                        if definition.Fields.IsEmpty then
+                                            not (carriesBorrow Set.empty typeId)
+                                        else
+                                            definition.Fields |> List.forall (coveredField path)
+                                    | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
+                                        definition.Cases
+                                        |> List.forall (fun case ->
+                                            let casePath = path @ [ case.Name ]
+
+                                            if case.Fields.Length = 1 then
+                                                let field = case.Fields.Head
+
+                                                not (carriesBorrow Set.empty field.Type)
+                                                || borrowPathsCovered visiting field.Type casePath
+                                            else
+                                                case.Fields |> List.forall (coveredField casePath))
+                                    | _ -> not (carriesBorrow Set.empty typeId)
+
+                            let hasSufficientFacts =
+                                not borrowFacts.IsEmpty
+                                && borrowPathsCovered Set.empty resultType []
+                                && (borrowFacts
+                                    |> List.forall (fun (target, sources, exclusive) ->
+                                        not sources.IsEmpty
+                                        && List.forall sourceValid sources
+                                        && (exclusive
+                                            || not (
+                                                resultPathTypes resultType target.Path
+                                                |> List.exists (exclusiveBorrow Set.empty)
+                                            ))
+                                        && (resultFacts
+                                            |> List.exists (function
+                                                | BackedBy(backingTarget, backing) ->
+                                                    covers backingTarget target
+                                                    && List.forall sourceValid backing
+                                                    && List.forall (fun source -> List.contains source backing) sources
+                                                | _ -> false))))
+
+                            let applied =
+                                applications
+                                |> List.exists (fun application -> application.Target.Root = ResultRoot)
+
+                            if not applied && not hasSufficientFacts then
+                                let sources =
+                                    // Only sources that can back the result's authority are
+                                    // suggested; an unnamed parameter cannot be written as one.
+                                    let canSource mode =
+                                        mode <> Take && (not exclusiveResult || mode = Change)
+
+                                    [ match syntax.Receiver with
+                                      | Some mode when canSource mode -> yield "self", mode
+                                      | _ -> ()
+
+                                      for index, parameter in syntax.Parameters |> List.indexed do
+                                          match parameter.Name with
+                                          | Some parameterName when
+                                              canSource parameter.Mode
+                                              && (explicitParameterTypes
+                                                  |> List.tryItem index
+                                                  |> Option.exists (fun typeId ->
+                                                      typeId = header.SelfTypeId || canLend typeId))
+                                              ->
+                                              yield parameterName.Text, parameter.Mode
+                                          | _ -> () ]
+
+                                let suggestions =
+                                    sources
+                                    |> List.map (fun (source, mode) ->
+                                        let relation =
+                                            if exclusiveResult && mode = Change then
+                                                "ExclusiveFrom"
+                                            else
+                                                "SharedFrom"
+
+                                        $"[relation result = .{relation}({source})]")
+
+                                let advice =
+                                    if suggestions.IsEmpty then
+                                        "declare a valid result relation"
+                                    else
+                                        let examples = String.concat " or " suggestions
+                                        $"declare a result relation such as {examples}"
+
+                                InterfaceBinding.addProblem
+                                    draft
+                                    (diagnostic
+                                        "SEM355"
+                                        state.Tree
+                                        name.Range
+                                        $"interface method '{name.Text}' returns a borrowed result; {advice}")
+                        | Error _ -> ()
 
                     InterfaceBinding.finishMethod draft method' relationResult
 
@@ -2431,6 +2745,7 @@ module internal DeclarationCompletion =
                     (resolveParameterType constraints)
                     (resolveResultType constraints)
                     (validateBoundaryPath state bindInitializer)
+                    (isWriteToken state)
                     allocate
                     syntax
             with
@@ -4330,6 +4645,7 @@ module internal DeclarationCompletion =
                             ((resolveType state bindInitializer) Map.empty methodSubstitution)
                             ((resolveType state bindInitializer) Map.empty methodSubstitution)
                             (validateBoundaryPath state bindInitializer)
+                            (isWriteToken state)
                             allocate
                             methodSyntax
                     with

@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM357
+// A token inside a Look struct is a shared downgrade, not an exclusive source, so
+// a writable result has no exclusive reading.
+module Main;
+
+struct Holder { Token: MutableSpan[u8]; }
+
+func Use(func project(holder: Holder): MutableSpan[u8], holder: Holder): usize
+{
+    let token = project(holder);
+    return token.Count();
+}
+
+export func Main(): i32
+{
+    return 42;
+}

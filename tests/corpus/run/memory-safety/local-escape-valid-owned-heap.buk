@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A local's owned heap storage moves out with the result and may be returned.
+module Main;
+
+func Make(seed: u8, in storage: Allocator): List[u8] fails AllocError
+{
+    var bytes = List[u8].Create(4);
+    while bytes.Count() < 4 { bytes.AddReserved(seed); }
+    return bytes;
+}
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 128] = [9; 128];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let owned = Make(42);
+    let noise = Churn(6);
+    if noise != 9 { return 1; }
+    let item: u8 = match owned.AsSpan().GetChecked(3) { .None => 0, .Some(value) => value, };
+    return i32.From(item);
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

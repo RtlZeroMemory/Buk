@@ -1,0 +1,22 @@
+// corpus: fail
+// expect-error: SEM357
+// A Change parameter and a Look write token are both exclusive-capable sources of
+// an incomplete callable result, so the caller has no sound reading.
+module Main;
+
+func Pick(change left: [u8; 4], right: MutableSpan[u8]): MutableSpan[u8]
+{
+    let (head, rest) = right.SplitAtMut(0);
+    return rest;
+}
+
+export func Main(): i32
+{
+    var left: [u8; 4] = [0; 4];
+    var right: [u8; 4] = [0; 4];
+    let token = right.AsMutableSpan();
+    let pick: func(change [u8; 4], MutableSpan[u8]): MutableSpan[u8] = Pick;
+    let tail = pick(change left, token);
+    tail[0] = 42;
+    return i32.From(right[0]);
+}

@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// A single-Change operation may change its argument and then return an exclusive
+// borrow of it (OD1); a method and a free function.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 2];
+    func Tail(change self): MutableSpan[u8] { self.Bytes[0] = 1; return self.Bytes.AsMutableSpan(); }
+}
+
+func Spare(change bytes: [u8; 4]): MutableSpan[u8] { bytes[0] = 1; return bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 2] };
+    let tail = buffer.Tail();
+    tail[1] = 41;
+    var bytes: [u8; 4] = [0; 4];
+    let spare = Spare(change bytes);
+    spare[2] = 0;
+    return i32.From(buffer.Bytes[1]) + i32.From(bytes[0]);
+}

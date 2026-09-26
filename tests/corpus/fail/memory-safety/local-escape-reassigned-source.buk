@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A view of a local escapes even when the variable it was narrowed from is reassigned.
+module Main;
+
+func Escape(param: Span[u8]): Span[u8]
+{
+    let local: [u8; 4] = [7; 4];
+    var source = local.AsSpan();
+    let tail = source[1..];
+    source = param;
+    return tail;
+}
+
+export func Main(): i32 { return 42; }

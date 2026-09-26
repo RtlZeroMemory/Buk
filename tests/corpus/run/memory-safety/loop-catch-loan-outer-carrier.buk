@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.IO.Buffered, Std.Kernel, Std.Platform
+// expect-exit: 42
+// A caught line stored into an outer carrier stops borrowing the reader once overwritten.
+module Main;
+
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+import Std.Platform.{Input};
+
+func Fallback(change failed: bool): Option[Span[u8]]
+{
+    failed = true;
+    return .None;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var input = Input.Standard;
+    var lines = LineReader.Create(64) catch { _ => panic, };
+    var count = 0;
+    var next: Option[Span[u8]] = .None;
+    loop
+    {
+        var failed = false;
+        next = lines.ReadLine(change input) catch { _ => Fallback(change failed), };
+        if failed or next is .None { break; }
+        count += 1;
+    }
+    return 42 + count;
+}

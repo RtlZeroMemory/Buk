@@ -2431,7 +2431,8 @@ module internal MirContracts =
                 valid application.Target && valid application.Source
 
             let validAssociatedDescriptor descriptor =
-                RelationDescriptor.validateSignature true [ Change ] descriptor |> List.isEmpty
+                RelationDescriptor.validateSignature true [ Change ] [ false ] descriptor
+                |> List.isEmpty
                 && (descriptor
                     |> RelationDescriptor.relations
                     |> List.collect RelationDescriptor.places
@@ -2601,6 +2602,7 @@ module internal MirContracts =
                     RelationDescriptor.validateSignature
                         function'.HasReceiver
                         (function'.Parameters |> List.map _.Mode)
+                        (MirParameterPassing.writeTokens typeDefinitions (function'.Parameters |> List.map _.Type))
                         function'.Relations
                     |> List.isEmpty
                     |> not
@@ -2830,6 +2832,7 @@ module internal MirContracts =
                             || (RelationDescriptor.validateSignature
                                     method'.HasReceiver
                                     method'.ParameterModes
+                                    (MirParameterPassing.writeTokens typeDefinitions method'.ParameterTypes)
                                     method'.Relations
                                 |> List.isEmpty
                                 |> not)
@@ -2848,6 +2851,7 @@ module internal MirContracts =
                                         RelationDescriptor.validateSignature
                                             method'.HasReceiver
                                             method'.ParameterModes
+                                            (MirParameterPassing.writeTokens typeDefinitions method'.ParameterTypes)
                                             relations
                                         |> List.isEmpty
                                     )
@@ -3174,6 +3178,9 @@ module internal MirContracts =
                             RelationDescriptor.validateSignature
                                 function'.HasReceiver
                                 (function'.Parameters |> List.map _.Mode)
+                                (MirParameterPassing.writeTokens
+                                    typeDefinitions
+                                    (function'.Parameters |> List.map _.Type))
                                 function'.Relations
 
                         if not problems.IsEmpty then

@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Copy Look argument not named by the result keeps its early snapshot.
+module Main;
+
+struct Buffer { Start: usize; }
+
+func Observe(source: Buffer, change start: usize): usize
+{
+    start += 1;
+    return source.Start + start;
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Start: 0 };
+    let seen = Observe(buffer, change buffer.Start);
+    if seen == 1 and buffer.Start == 1 { return 42; }
+    return 1;
+}

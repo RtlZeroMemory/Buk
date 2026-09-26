@@ -63,9 +63,13 @@ activates.
 Reservation activates at the callee-entry terminator. Invocation completion
 kills the active reborrow unless projected return backing carries it onward.
 
-MutableSpan[T] and similar values are MoveOnly write tokens. Passing them
-creates an exclusive reborrow; assignment moves them. Look access to a stored
-exclusive view yields at most a shared downgrade. APIs may return multiple
+MutableSpan[T] and similar values are MoveOnly write tokens. Passing a directly
+held token by Look lends exclusive referent authority, while Change can also
+replace its descriptor; assignment moves the token. Look access through a
+containing value yields a shared downgrade that cannot write, even after
+forwarding. Overlapping backing determines conflicts across aliases; proven
+disjoint subviews may write independently. A returned subview keeps the loan of
+its source live, including across suspension. APIs may return multiple
 exclusive views only with authenticated `Disjoint` facts.
 
 ## Boundary relation algebra
@@ -380,7 +384,9 @@ The normal presentations are:
 ```
 
 They normalize to shared/exclusive borrow + backing, optional next-conflicting-
-Change invalidation, or RetainedUntil respectively. They are compiler-known,
+Change invalidation, or RetainedUntil respectively. An exclusive source is a
+Change parameter or a directly held write token passed by Look, which lends
+exclusive referent authority. They are compiler-known,
 not user-extensible, and do not form a source algebra with operators,
 quantifiers, or composition.
 

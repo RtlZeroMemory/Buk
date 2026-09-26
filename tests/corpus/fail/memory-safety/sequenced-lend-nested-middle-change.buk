@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// A nested Change remains visible after its scalar result is sequenced.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; Start: usize; }
+func Bump(change value: usize): usize { value += 1; return value; }
+func Tail(source: Buffer, skip: usize, extra: usize): Span[u8]
+{
+    return source.Bytes.AsSpan()[skip + extra..];
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 4], Start: 0 };
+    let seen = Tail(buffer, Bump(change buffer.Start), 0);
+    if seen.Count() == 3 { return 42; }
+    return 1;
+}

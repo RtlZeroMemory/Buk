@@ -1,0 +1,65 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Field forwarding works with swapped arguments, List iteration, nested fields and while indexing.
+module Main;
+
+struct Pair { Left: usize; Right: usize; }
+struct Row { Id: usize; Counts: Pair; }
+
+func Combine(left: Pair, right: Pair): Pair
+{
+    return Pair { Left: left.Left + right.Left, Right: left.Right + right.Right };
+}
+
+func CombineScalar(left: usize, right: usize): usize { return left + right; }
+
+func Swapped(rows: Span[Row]): usize
+{
+    var total = Pair { Left: 0, Right: 0 };
+    for row in rows { total = Combine(row.Counts, total); }
+    return total.Left + total.Right;
+}
+
+func Listed(in storage: Allocator): usize fails AllocError
+{
+    var rows = List[Row].Create(1);
+    rows.AddReserved(Row { Id: 0, Counts: Pair { Left: 20, Right: 22 } });
+    var total = Pair { Left: 0, Right: 0 };
+    for row in take rows { total = Combine(total, row.Counts); }
+    return total.Left + total.Right;
+}
+
+func Nested(rows: Span[Row]): usize
+{
+    var total: usize = 0;
+    for row in rows
+    {
+        total = CombineScalar(total, row.Counts.Left);
+        total = CombineScalar(total, row.Counts.Right);
+    }
+    return total;
+}
+
+func Indexed(rows: [Row; 1]): usize
+{
+    var total = Pair { Left: 0, Right: 0 };
+    var index: usize = 0;
+    while index < 1
+    {
+        total = Combine(total, rows[index].Counts);
+        index += 1;
+    }
+    return total.Left + total.Right;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let rows = [Row { Id: 0, Counts: Pair { Left: 20, Right: 22 } }];
+    if Swapped(rows.AsSpan()) != 42 { return 1; }
+    let listed = Listed() catch { _ => 0, };
+    if listed != 42 { return 2; }
+    if Nested(rows.AsSpan()) != 42 { return 3; }
+    if Indexed(rows) != 42 { return 4; }
+    return 42;
+}

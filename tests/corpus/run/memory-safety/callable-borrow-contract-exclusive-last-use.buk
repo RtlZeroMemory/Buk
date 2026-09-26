@@ -1,0 +1,17 @@
+// corpus: run
+// expect-exit: 42
+// The exclusive fallback ends after the result's last use.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 4] };
+    let pick: func(change Buffer): MutableSpan[u8] = Tail;
+    let tail = pick(change buffer);
+    let count = tail.Count();
+    if count == 4 { if buffer.Bytes[0] == 0 { return 42; } }
+    return 1;
+}

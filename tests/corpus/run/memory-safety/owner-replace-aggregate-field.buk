@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Assigning an aggregate that owns storage over a field or a local replaces it.
+module Main;
+
+struct Inner { Values: List[u32]; }
+struct Outer { Inner: Inner; }
+
+func Make(count: usize, in storage: Allocator): Inner fails AllocError
+{
+    var values = List[u32].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return Inner { Values: take values };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var outer = Outer { Inner: Make(2) };
+    outer.Inner = Make(4);
+    var whole = Make(1);
+    whole = Make(38);
+    return i32.Truncate(outer.Inner.Values.Count() + whole.Values.Count());
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

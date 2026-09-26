@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// Exclusive-from-a-Look-token is expressible on a function and a callable type.
+module Main;
+
+func Rest(second: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(second)]
+{
+    let (head, rest) = second.SplitAtMut(1);
+    return rest;
+}
+
+type Reborrow = func(second: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(second)];
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let all = bytes.AsMutableSpan();
+    let reborrow: Reborrow = Rest;
+    let rest = reborrow(all);
+    rest[0] = 39;
+    return i32.From(bytes[1]) + 3;
+}

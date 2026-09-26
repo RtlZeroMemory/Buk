@@ -495,7 +495,7 @@ export func Main(): i32 { return 42; }
         match scenario, Service.build manifest (Path.Combine(root, "out")) with
         | "escape", Error problem ->
             let message = sprintf "%A" problem
-            Assert.True(message.Contains "MIR062 invalid inferred relation summary", message)
+            Assert.True(message.Contains "SEM351", message)
         | "escape", Ok _ -> failwith "a view escaped its local owned snapshot"
         | _, Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         | _, Error problem -> failwithf "%A" problem

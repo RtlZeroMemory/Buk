@@ -150,6 +150,7 @@ module internal SignatureBinding =
         (environmentMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
+        (writeToken: BoundaryRoot -> bool)
         (resolveApplied: string -> AssociatedRelationValue option)
         (items: BracketItemSyntax list)
         =
@@ -305,7 +306,9 @@ module internal SignatureBinding =
 
         // The finite source presentations expand into the same exact relation
         // atoms as explicit contracts. Shared observation may come from Look or
-        // Change, but exclusive access requires Change; no Take is inferred here.
+        // Change. Exclusive access requires Change, or a directly held write token
+        // passed by Look, which lends exclusive referent authority; no Take is
+        // inferred here.
         let bindPresentation (item: BracketItemSyntax) =
             match item.Tokens with
             | { Text = "relation" } :: rest ->
@@ -333,7 +336,11 @@ module internal SignatureBinding =
                             let exclusive () =
                                 match sourceMode source with
                                 | Some Change -> Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
-                                | _ -> Error "exclusive relation presentation source must use Change authority"
+                                | Some Look when writeToken source.Root ->
+                                    Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
+                                | _ ->
+                                    Error
+                                        "exclusive relation presentation source must use Change authority or be a write token passed by Look"
 
                             match name with
                             | "SharedFrom" -> shared ()

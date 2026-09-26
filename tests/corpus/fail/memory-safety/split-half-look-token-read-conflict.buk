@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM202
+// The split half is an exclusive borrow of the Look-held token's referent: the
+// caller cannot read through the token while the half lives.
+module Main;
+
+func Same(t: MutableSpan[u8]): MutableSpan[u8] { let (first, rest) = t.SplitAtMut(1); return first; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [0; 4];
+    let t = bytes.AsMutableSpan();
+    let first = Same(t);
+    let seen = t[2];
+    first[0] = seen;
+    return 42;
+}

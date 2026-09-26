@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// A later nested call cannot change backing already lent by an earlier argument.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 4]; Start: usize; }
+
+func Bump(change value: usize): usize { value += 1; return value; }
+func Tail(source: Buffer, skip: usize): Span[u8] { return source.Bytes.AsSpan()[skip..]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 4], Start: 0 };
+    let seen = Tail(buffer, Bump(change buffer.Start));
+    if seen.Count() == 3 { return 42; }
+    return 1;
+}

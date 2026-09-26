@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A view of a parameter, narrowed through a local alias, may be returned.
+module Main;
+
+func Tail(bytes: Span[u8]): Span[u8]
+{
+    let local = bytes;
+    return local[1..];
+}
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 128] = [9; 128];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+export func Main(): i32
+{
+    let values: [u8; 4] = [7, 42, 9, 9];
+    let tail = Tail(values.AsSpan());
+    let noise = Churn(6);
+    if noise != 9 { return 1; }
+    let item: u8 = match tail.GetChecked(0) { .None => 0, .Some(value) => value, };
+    return i32.From(item);
+}

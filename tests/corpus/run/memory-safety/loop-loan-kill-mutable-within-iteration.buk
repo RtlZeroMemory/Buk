@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A mutable view intermediary used only inside its iteration releases the local.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    var total: i32 = 0;
+    var index: u8 = 0;
+    while index < 3
+    {
+        let local = Buffer { Bytes: [14; 4] };
+        var current = local.Tail();
+        let alias = current;
+        let item: u8 = match alias.GetChecked(1) { .None => 0, .Some(value) => value, };
+        total += i32.From(item);
+        index += 1;
+    }
+    return total;
+}

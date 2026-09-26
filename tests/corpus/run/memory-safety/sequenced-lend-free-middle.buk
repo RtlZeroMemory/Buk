@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A lent middle argument remains at its caller place through later arguments.
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 64]; Start: usize; }
+
+func Tail(skip: usize, source: Buffer, extra: usize): Span[u8]
+{
+    return source.Bytes.AsSpan()[source.Start + skip + extra..];
+}
+
+func Outer(source: Buffer): Span[u8] { return Tail(1, source, 1); }
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 256] = [9; 256];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+export func Main(): i32
+{
+    let source = Buffer { Bytes: [7; 64], Start: 40 };
+    let tail = Outer(source);
+    if Churn(8) != 9 { return 1; }
+    if tail.Count() != 22 { return 2; }
+    let item: u8 = match tail.GetChecked(5) { .None => 0, .Some(value) => value, };
+    if item == 7 { return 42; }
+    return 5;
+}

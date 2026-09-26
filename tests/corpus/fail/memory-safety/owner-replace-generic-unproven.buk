@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM149
+// An unknown generic payload cannot be silently retired by assignment.
+module Main;
+
+func Replace[T](change current: T, next: T) { current = next; }
+
+export func Main(): i32 { return 42; }

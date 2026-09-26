@@ -140,8 +140,9 @@ Corpus run, compile-fail and check cases for every acceptance bullet; existing
 
 ## Adoption list
 
-- `Std.IO.Buffered.LineError[E] { Reader(E), TooLong }` is a stand-in for the
-  failure set `R.Error | LineTooLong` of `LineReader.ReadLine` (decisions SI3 and SI3b).
+- `Std.IO.Buffered.LineError[E] { Reader(E), Allocation(AllocError) }` is a
+  stand-in for the failure set `R.Error | AllocError` of `LineReader.ReadLine`
+  (decisions SI3 and SI3b).
 
 ## Documents and ledgers to update
 

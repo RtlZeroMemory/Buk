@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:9
+// A view retained outside a loop must keep the first iteration's local borrowed.
+module Main;
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var first = seed.AsSpan();
+    var index: u8 = 0;
+    while index < 3
+    {
+        let local: [u8; 4] = [index; 4];
+        let current = local.AsSpan();
+        if index == 0 { first = current; }
+        index = index + 1;
+    }
+    let item: u8 = match first.GetChecked(1) { .None => 9, .Some(value) => value, };
+    if item == 0 { return 42; }
+    if item == 2 { return 2; }
+    return 5;
+}

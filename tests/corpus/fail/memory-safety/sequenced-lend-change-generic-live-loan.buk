@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A generic callee's Change parameter conflicts with a live loan of its argument.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Put[T](change slot: T, value: T) requires T: Copy { slot = value; }
+func View(other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }
+export func Main(): i32 {
+    var other = Buffer { Bytes: [2; 4] };
+    let r = View(other);
+    Put(change other, Buffer { Bytes: [30; 4] });
+    let first: u8 = match r.GetChecked(0) { .None => 1, .Some(value) => value, };
+    return i32.From(first);
+}

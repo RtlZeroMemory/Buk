@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Assignment replaces an obligation-free local owner; the counting FFI test
+// "view writes reclaim old storage and evaluate computed receivers once" checks
+// that the old buffer is reclaimed exactly once.
+module Main;
+
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError
+{
+    var bytes = List[u8].Create(count);
+    while bytes.Count() < count { bytes.AddReserved(7); }
+    return OwnedArray[u8].FromList(take bytes);
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var bytes = Make(2);
+    bytes = Make(4);
+    return i32.Truncate(bytes.Count()) + 38;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

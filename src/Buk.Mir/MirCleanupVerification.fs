@@ -107,8 +107,9 @@ module internal MirCleanupVerification =
 
             for local, value in stores do
                 if
-                    projectionRoot value
-                    |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
+                    (projectionRoot value
+                     |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
+                     || lendsHeldWriteToken typeDefinitions value)
                     && Map.tryFind local localTypes |> Option.exists isBorrowedType
                 then
                     let next = Set.add local borrowed
@@ -804,6 +805,10 @@ module internal MirCleanupVerification =
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) ->
             validTransferValue true left && validTransferValue false right
+        | MirBinary(left, MirViewReplace, right) ->
+            ordered [ left; right ]
+            && validTransferValue false left
+            && validTransferValue true right
         | MirBinary(left, MirRetainedCallbackStart _, right) ->
             validTransferValue false left && validTransferValue true right
         | MirBinary(left, (MirScopeSpawn _ | MirStructuredChildStart _), right) ->
@@ -1063,6 +1068,7 @@ module internal MirCleanupVerification =
                             | MirCasePayload _ ->
                                 projectionRoot value
                                 |> Option.exists (fun local -> borrowedPatternLocals.Contains local)
+                                || lendsHeldWriteToken effectiveTypeDefinitions value
                             | _ -> false)
 
                     let validExplicitLocalTransfer (value: MirValue) =
@@ -1265,7 +1271,7 @@ module internal MirCleanupVerification =
                                          && not definition.MoveOnlyRoot
                                          && not definition.MustDropRoot)
 
-                                 not (validTransferValue unionUpdate value)
+                                 not (validTransferValue unionUpdate value || validExplicitLocalTransfer value)
                              | MirEvaluate value ->
                                  not (
                                      validTransferValue false value

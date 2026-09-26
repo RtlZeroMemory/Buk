@@ -1,0 +1,55 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A bare type-parameter argument of a generic application, and a generic receiver
+// with a later interface argument, are lent: a view forwarded out of the enclosing
+// function reads the caller's buffer after stack churn.
+module Main;
+
+interface Tailed
+{
+    func Tail(self): Span[u8] [relation result = .SharedFrom(self)];
+    func TailFrom(self, skip: usize): Span[u8] [relation result = .SharedFrom(self)];
+}
+
+struct Buffer { Bytes: [u8; 64]; }
+
+conform Buffer to Tailed
+{
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+    func TailFrom(self, skip: usize): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+func Get[T](value: T, skip: usize): Span[u8] [relation result = .SharedFrom(value)] requires T: Tailed
+{
+    return value.Tail();
+}
+
+func Through[T](value: T): Span[u8] [relation result = .SharedFrom(value)] requires T: Tailed
+{
+    return value.TailFrom(2);
+}
+
+func OuterGet(buffer: Buffer): Span[u8] { return Get[Buffer](buffer, 2); }
+
+func OuterThrough(buffer: Buffer): Span[u8] { return Through[Buffer](buffer); }
+
+func Churn(depth: i32): i32
+{
+    var filler: [i32; 256] = [9; 256];
+    if depth == 0 { return filler[3]; }
+    return Churn(depth - 1) + filler[5] - filler[7];
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 64] };
+    let got = OuterGet(buffer);
+    let through = OuterThrough(buffer);
+    let noise = Churn(8);
+    if noise != 9 { return 1; }
+    let first: u8 = match got.GetChecked(5) { .None => 0, .Some(value) => value, };
+    let second: u8 = match through.GetChecked(5) { .None => 0, .Some(value) => value, };
+    if first == 7 and second == 7 { return 42; }
+    return 5;
+}

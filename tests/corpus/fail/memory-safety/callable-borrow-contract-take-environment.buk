@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM357
+// An incomplete consuming contract cannot prove that the result avoids captures.
+module Main;
+
+export func Main(): i32
+{
+    let values: [u8; 4] = [1; 4];
+    let action: scoped func take(): Span[u8] = [values] || values.AsSpan();
+    let tail = action();
+    if tail.Count() == 4 { return 42; }
+    return 0;
+}

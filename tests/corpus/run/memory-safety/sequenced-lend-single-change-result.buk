@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+// A single Change may return an exclusive view; the view retains its source.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 2];
+    func Tail(change self): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [0; 2] };
+    let tail = buffer.Tail();
+    tail[1] = 42;
+    return i32.From(buffer.Bytes[1]);
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// Consuming the callable does not consume a surviving borrowed argument.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [42; 4] };
+    let action: scoped func take(Buffer): Span[u8] = |value| value.Bytes.AsSpan();
+    let tail = action(buffer);
+    buffer.Bytes[0] = 1;
+    let item: u8 = match tail.GetChecked(0) { .None => 0, .Some(value) => value, };
+    return i32.From(item);
+}

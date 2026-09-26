@@ -178,13 +178,17 @@ module internal HirRelations =
 
         let borrowSource typeId =
             mayCarryRelation Set.empty typeId
-            || HirTypeDefinition.borrowCapable typeDefinitions fixedArrays typeId
+            || HirTypeDefinition.borrowSource typeDefinitions fixedArrays typeId
 
         // The relations a caller applies to a callable call; None when the contract
         // states none and its result cannot carry a borrow.
         let callableCallRelations contract =
             let relations =
-                CallableContract.callerRelations (mayCarryRelation Set.empty) borrowSource contract
+                CallableContract.callerRelations
+                    (mayCarryRelation Set.empty)
+                    borrowSource
+                    (HirTypeDefinition.writeToken typeDefinitions)
+                    contract
 
             if RelationDescriptor.isUnspecified relations then
                 None
@@ -260,21 +264,44 @@ module internal HirRelations =
                         | HirOpaque _ -> true
                         | _ -> false)
 
+                // A directly held write token passed by Look lends exclusive authority
+                // over its referent (OD2b), so views derived from it are exclusive.
+                let writeTokens =
+                    HirTypeDefinition.writeTokens typeDefinitions (body.Parameters |> List.map _.Type)
+
                 let mutable origins =
-                    body.Parameters
+                    List.zip body.Parameters writeTokens
                     |> List.indexed
-                    |> List.map (fun (index, parameter) ->
+                    |> List.map (fun (index, (parameter, writeToken)) ->
                         let root =
                             if body.HasReceiver && index = 0 then
                                 ReceiverRoot
                             else
                                 ParameterRoot(index - offset)
 
-                        parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin parameter.Mode))
+                        let mode =
+                            if parameter.Mode = Look && writeToken then
+                                Change
+                            else
+                                parameter.Mode
+
+                        parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin mode))
                     |> Map.ofList
 
                 let mutable localFacts =
                     Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list>
+
+                let mutable splitAliases = Map.empty<LocalId, HirExpression>
+
+                let rec isSplitResult visiting (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirBinary(_, HirMutableSpanSplitAt, _) -> true
+                    | HirLocal local when not (Set.contains local visiting) ->
+                        Map.tryFind local splitAliases
+                        |> Option.exists (isSplitResult (Set.add local visiting))
+                    | HirPass(_, _, _, _, value)
+                    | HirTransfer(_, _, value) -> isSplitResult visiting value
+                    | _ -> false
 
                 let rec origin (expression: HirExpression) =
                     match expression.Kind with
@@ -315,11 +342,16 @@ module internal HirRelations =
                             Map.tryFind field fieldNames
                             |> Option.map (fun name ->
                                 let projectedPath =
-                                    match opaqueBoundary place, Map.tryFind value.Type typeDefinitions with
-                                    | true, _ -> place.Path
-                                    | false, Some { Kind = HirOpaque _ }
-                                    | false, Some { Kind = HirView _ }
-                                    | false, Some { Kind = HirMutView _ } -> place.Path
+                                    match
+                                        isSplitResult Set.empty value,
+                                        opaqueBoundary place,
+                                        Map.tryFind value.Type typeDefinitions
+                                    with
+                                    | true, _, _ -> place.Path
+                                    | false, true, _ -> place.Path
+                                    | false, false, Some { Kind = HirOpaque _ }
+                                    | false, false, Some { Kind = HirView _ }
+                                    | false, false, Some { Kind = HirMutView _ } -> place.Path
                                     | _ -> place.Path @ [ name ]
 
                                 let mode =
@@ -469,6 +501,7 @@ module internal HirRelations =
                     | HirErasedPack(_, _, value)
                     | HirUnary(_, value)
                     | HirField(value, _) -> changesExpression value
+                    | HirBinary(_, (HirViewSet | HirViewReplace), _) -> true
                     | HirBinary(left, _, right) -> changesExpression left || changesExpression right
                     | HirProduct(_, fields) -> fields |> List.exists (snd >> changesExpression)
                     | HirFixedArray values -> values |> List.exists changesExpression
@@ -504,8 +537,9 @@ module internal HirRelations =
                 let rec changes statements =
                     statements
                     |> List.exists (function
-                        | HirAssignment _
-                        | HirFieldAssignment _ -> true
+                        | HirAssignment(_, value, _)
+                        | HirFieldAssignment(_, value, _) ->
+                            mayCarryRelation Set.empty value.Type || changesExpression value
                         | HirLocalDeclaration(_, _, value, _)
                         | HirExpressionStatement(value, _)
                         | HirReturn(_, value, _) -> changesExpression value
@@ -783,6 +817,15 @@ module internal HirRelations =
                                     | None when RelationDescriptor.relations relations |> List.isEmpty -> Some []
                                     | None -> None)
                             | _ -> None)
+                    | HirBinary(source, HirMutableSpanSplitAt, _) ->
+                        origin source
+                        |> Option.map (fun backing ->
+                            [ { target with
+                                  Path = target.Path @ [ "0" ] },
+                              backing
+                              { target with
+                                  Path = target.Path @ [ "1" ] },
+                              backing ])
                     | HirMutableSpanGetDisjointMutChecked(left, _, _, _, _, _)
                     | HirBinary(left, HirMutableSpanGetDisjointMut, _) -> facts target left
                     | _ ->
@@ -988,6 +1031,8 @@ module internal HirRelations =
                             Some(local, value)
                         else
                             None)
+
+                splitAliases <- aliases |> Map.ofList
 
                 scalarAliases <- aliases |> Map.ofList
 
@@ -1258,6 +1303,11 @@ module internal HirRelations =
                                                 else
                                                     borrow
                                             )
+                                        // One Change source gives an exclusive result unless the body
+                                        // may store a borrow into a place or pass a place by Change,
+                                        // which could replace the source of what it returns. A scalar
+                                        // write does not (OD1: a single-Change operation may change its
+                                        // argument and then return a borrow of it).
                                         elif
                                             sources.Length = 1
                                             && snd sources.Head = AccessOrigin Change

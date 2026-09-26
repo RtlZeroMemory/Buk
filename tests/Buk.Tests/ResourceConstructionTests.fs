@@ -455,7 +455,7 @@ type ResourceConstructionTests() =
                 let instruction =
                     function
                     | MirStoreLocal(local, _) when local = owner -> None
-                    | MirStorageReclaim(local, _) when local = owner -> None
+                    | MirStorageReclaim place when place.Root = owner -> None
                     | MirRetireLocal(local, _) when local = owner -> None
                     | MirStoreLocal(local, ({ Kind = MirBinary(_, MirSpanGetChecked, index) } as value)) ->
                         changed <- true
@@ -708,8 +708,8 @@ type ResourceConstructionTests() =
                                                 | MirDeclareLocal(local, _, _)
                                                 | MirStoreLocal(local, _)
                                                 | MirSnapshotLocal(local, _)
-                                                | MirRetireLocal(local, _)
-                                                | MirStorageReclaim(local, _) when ownerLocals.Contains local -> []
+                                                | MirRetireLocal(local, _) when ownerLocals.Contains local -> []
+                                                | MirStorageReclaim place when ownerLocals.Contains place.Root -> []
                                                 | other -> [ other ]) }) }) }
 
         let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic

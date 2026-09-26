@@ -35,6 +35,8 @@ module internal MirLowering =
         (cases: Map<CaseId, HirCaseDefinition>)
         (exactCleanupOwners: Set<TypeId>)
         (cleanupFunctions: Map<TypeId, FunctionId>)
+        (lendCapable: TypeId -> bool)
+        (functionPassing: Map<FunctionId, MirParameterPassing list>)
         (panicFunctions: Set<FunctionId>)
         (panicInterfaceMethods: Set<FunctionId>)
         (interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>)
@@ -154,6 +156,63 @@ module internal MirLowering =
 
         let borrowedPatternLocals =
             HirBorrowedFacts.borrowedPatternLocals unresolvedTypes builtins fixedArrays typeDefinitions body
+
+        let directPassing target =
+            Map.tryFind target functionPassing |> Option.defaultValue []
+
+        // An interface slot's signature names Self and the interface parameters; the
+        // call's subject and interface arguments decide what its arguments can lend.
+        let interfacePassing target subject (interfaceArguments: TypeId list) =
+            interfaceMethods
+            |> Map.tryFind target
+            |> Option.map (fun (_, interface', method') ->
+                let substitution =
+                    Seq.zip (interface'.Parameters |> List.map _.TypeId) interfaceArguments
+                    |> Map.ofSeq
+                    |> Map.add interface'.SelfTypeId subject
+
+                MirParameterPassing.ofSignature
+                    lendCapable
+                    method'.HasReceiver
+                    method'.ParameterModes
+                    (method'.ParameterTypes
+                     |> List.map (fun typeId -> Map.tryFind typeId substitution |> Option.defaultValue typeId))
+                    method'.Relations)
+            |> Option.defaultValue []
+
+        let callablePassing (callable: HirExpression) =
+            match Map.tryFind callable.Type typeDefinitions with
+            | Some { Kind = HirCallable contract } -> MirParameterPassing.ofCallable lendCapable contract
+            | _ -> []
+
+        // The arguments a callable call lends (OD1). Its by-address ABI is no lending: a
+        // Look argument is lent only when the result facts name it, or, for a contract
+        // with no result fact, when the result can carry a borrow at all.
+        let callableLending (callable: HirExpression) =
+            match Map.tryFind callable.Type typeDefinitions with
+            | Some { Kind = HirCallable contract } ->
+                let named =
+                    if CallableContract.hasResultFact contract then
+                        RelationDescriptor.relations contract.Relations
+                        |> List.collect (function
+                            | SharedBorrow({ Root = ResultRoot }, sources)
+                            | BackedBy({ Root = ResultRoot }, sources) -> sources |> List.map _.Root
+                            | ExclusiveBorrow({ Root = ResultRoot }, source) -> [ source.Root ]
+                            | _ -> [])
+                        |> Set.ofList
+                        |> Some
+                    else
+                        None
+
+                List.zip (callablePassing callable) (List.indexed contract.ParameterModes)
+                |> List.map (fun (passing, (index, _)) ->
+                    let lent =
+                        match named with
+                        | Some roots -> roots.Contains(ParameterRoot index)
+                        | None -> carriesView contract.ResultType
+
+                    if lent then passing else PassByValue)
+            | _ -> []
 
         let rec intrinsicCleanup visiting typeId =
             if Set.contains typeId visiting then
@@ -699,6 +758,22 @@ module internal MirLowering =
             | _ -> block, snapshotValue origin block value
 
         let rec lowerExpressions block expressions =
+            lowerExpressionsWithPassing [] block expressions
+
+        and lowerExpressionsWithPassing passing block expressions =
+            lowerExpressionsWithLending passing passing block expressions
+
+        // `passing` is the call ABI; `lending` marks, as PassByAddress, the Look arguments
+        // the call lends. A lent argument keeps its place; every other argument is
+        // sequenced by snapshot.
+        and lowerExpressionsWithLending passing lending block expressions =
+            let rec addressable (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal _ -> true
+                | MirField(receiver, _)
+                | MirCasePayload(receiver, _, _, _) -> addressable receiver
+                | _ -> false
+
             match expressions with
             | [] -> block, []
             | expression :: rest ->
@@ -707,13 +782,43 @@ module internal MirLowering =
                 if block.Terminator.IsSome then
                     block, [ value ]
                 else
+                    let value =
+                        match value.Kind with
+                        | MirPass(index, Look, false, None, passed) when
+                            List.tryItem index passing = Some PassByAddress
+                            && not (addressable passed)
+                            && isCopy Set.empty passed.Type
+                            && not (MirValue.isStaticConstant passed)
+                            ->
+                            let local = allocateLocal ()
+                            addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, passed.Type))
+                            addSourceInstruction expression.Origin block (MirStoreLocal(local, passed))
+
+                            { value with
+                                Kind =
+                                    MirPass(
+                                        index,
+                                        Look,
+                                        false,
+                                        None,
+                                        { Kind = MirLoadLocal local
+                                          Type = passed.Type }
+                                    ) }
+                        | _ -> value
+
+                    let keepLentPlace =
+                        match expression.Kind, value.Kind with
+                        | HirPass(index, Look, _, _, _), MirPass(_, Look, _, _, passed) ->
+                            List.tryItem index lending = Some PassByAddress && addressable passed
+                        | _ -> false
+
                     let block, value =
-                        if rest.IsEmpty then
+                        if rest.IsEmpty || keepLentPlace then
                             block, value
                         else
                             sequenceValue expression.Origin block value
 
-                    let block, values = lowerExpressions block rest
+                    let block, values = lowerExpressionsWithLending passing lending block rest
                     block, value :: values
 
         and lowerPlaceOperands block receiver operands =
@@ -1193,7 +1298,8 @@ module internal MirLowering =
                     )
                   Type = expression.Type }
             | HirCall(target, None, None, arguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1213,7 +1319,12 @@ module internal MirLowering =
                     { Kind = MirCall(target, arguments)
                       Type = expression.Type }
             | HirCallableCall(callable, None, None, arguments) ->
-                let block, values = lowerExpressions block (callable :: arguments)
+                let block, values =
+                    lowerExpressionsWithLending
+                        (callablePassing callable)
+                        (callableLending callable)
+                        block
+                        (callable :: arguments)
 
                 let contract =
                     match typeDefinitions[values.Head.Type].Kind with
@@ -1241,7 +1352,12 @@ module internal MirLowering =
                     { Kind = MirInvokeSuccess predecessor
                       Type = expression.Type }
             | HirCallableCall(callable, Some failureType, Some(HirPropagate conversion), arguments) ->
-                let block, values = lowerExpressions block (callable :: arguments)
+                let block, values =
+                    lowerExpressionsWithLending
+                        (callablePassing callable)
+                        (callableLending callable)
+                        block
+                        (callable :: arguments)
 
                 let contract =
                     match typeDefinitions[values.Head.Type].Kind with
@@ -1287,7 +1403,12 @@ module internal MirLowering =
                     { Kind = MirInvokeSuccess predecessor
                       Type = expression.Type }
             | HirCallableCall(callable, Some failureType, Some HirCapture, arguments) ->
-                let block, values = lowerExpressions block (callable :: arguments)
+                let block, values =
+                    lowerExpressionsWithLending
+                        (callablePassing callable)
+                        (callableLending callable)
+                        block
+                        (callable :: arguments)
 
                 let contract =
                     match typeDefinitions[values.Head.Type].Kind with
@@ -1625,7 +1746,8 @@ module internal MirLowering =
                     { Kind = MirInvokeSuccess predecessor
                       Type = expression.Type }
             | HirCall(target, Some failureType, Some(HirPropagate conversion), arguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1670,7 +1792,8 @@ module internal MirLowering =
                     { Kind = MirInvokeSuccess predecessor
                       Type = expression.Type }
             | HirCall(target, Some failureType, Some HirCapture, arguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1723,7 +1846,8 @@ module internal MirLowering =
                                Some(HirPropagate conversion),
                                arguments,
                                interfaceArguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (interfacePassing target subject interfaceArguments) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1788,7 +1912,8 @@ module internal MirLowering =
                                Some HirCapture,
                                arguments,
                                interfaceArguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (interfacePassing target subject interfaceArguments) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1848,7 +1973,8 @@ module internal MirLowering =
                     | Some _ -> invalidOp "captured interface failure call has the wrong boundary type"
                     | None -> invalidOp "captured interface failure call escaped catch/attempt HIR"
             | HirInterfaceCall(subject, interfaceId, target, None, None, arguments, interfaceArguments) ->
-                let block, arguments = lowerExpressions block arguments
+                let block, arguments =
+                    lowerExpressionsWithPassing (interfacePassing target subject interfaceArguments) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -2265,6 +2391,39 @@ module internal MirLowering =
                 joined,
                 { Kind = MirLoadLocal local
                   Type = builtins.Bool }
+            | HirBinary(receiver, HirViewSet, value) ->
+                let block, address = lowerExpression block receiver
+
+                if block.Terminator.IsNone then
+                    let local =
+                        match address.Kind with
+                        | MirLoadLocal local -> local
+                        | _ ->
+                            let local = allocateLocal ()
+                            addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, address.Type))
+
+                            addSourceInstruction
+                                expression.Origin
+                                block
+                                (MirStoreLocal(local, transferOwnedLocal address))
+
+                            local
+
+                    let block, stored = lowerExpression block value
+
+                    if block.Terminator.IsNone then
+                        addSourceInstruction
+                            expression.Origin
+                            block
+                            (MirStoreField(local, [], transferOwnedLocal stored))
+
+                    block,
+                    { Kind = MirUnitConstant
+                      Type = builtins.Unit }
+                else
+                    block,
+                    { Kind = MirUnitConstant
+                      Type = builtins.Unit }
             | HirBinary(left, operation, right) ->
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
@@ -2306,6 +2465,7 @@ module internal MirLowering =
                     | HirGreater
                     | HirGreaterEqual
                     | HirPointerWrite
+                    | HirViewReplace
                     | HirPointerOffset
                     | HirStringGetByteChecked
                     | HirSpanPrefix
@@ -2336,6 +2496,8 @@ module internal MirLowering =
                     match operation with
                     | HirAnd
                     | HirOr -> invalidOp "short-circuit operation escaped condition lowering"
+                    | HirViewSet -> invalidOp "MutView.Set escaped place lowering"
+                    | HirViewReplace -> MirViewReplace
                     | HirAdd -> MirAdd
                     | HirSubtract -> MirSubtract
                     | HirMultiply -> MirMultiply
@@ -2894,7 +3056,7 @@ module internal MirLowering =
                         match block.Terminator, destination with
                         | Some _, _ -> None, nextActive
                         | None, Some(local, path) ->
-                            addSourceInstruction origin block (MirStoreField(local, path, value))
+                            addSourceInstruction origin block (MirStoreField(local, path, transferOwnedLocal value))
                             Some block, nextActive
                         | None, None -> invalidOp "verified HIR field assignment has no local place root"
                     | HirExpressionStatement(expression, origin) ->
@@ -3602,20 +3764,98 @@ module internal MirLowering =
                           None) ]
             |> Map.ofList
 
+        let typeParameters =
+            Set.ofList
+                [ yield!
+                      hir.FunctionTemplates
+                      |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                  yield!
+                      hir.TypeTemplates
+                      |> List.collect (fun template -> template.Parameters |> List.map _.TypeId) ]
+
+        // Self and interface parameters stay generic inside default method bodies.
+        let interfaceParameters =
+            hir.Interfaces
+            |> List.collect (fun interface' -> interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId))
+            |> Set.ofList
+
+        // A Look parameter of a type parameter may be instantiated with an aggregate
+        // that the specialized call receives by address, so lending counts it (OD1).
+        let lendCapable typeId =
+            HirTypeDefinition.borrowCapable typeDefinitions fixedArrays typeId
+            || typeParameters.Contains typeId
+            || interfaceParameters.Contains typeId
+
+        let signaturePassing hasReceiver modes types relations =
+            MirParameterPassing.ofSignature lendCapable hasReceiver modes types relations
+
+        let templatesByFunction =
+            hir.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
+
+        let functionPassing =
+            [ for body in hir.Bodies do
+                  yield
+                      body.FunctionId,
+                      signaturePassing
+                          body.HasReceiver
+                          (body.Parameters |> List.map _.Mode)
+                          (body.Parameters |> List.map _.Type)
+                          body.Relations
+              for template in hir.FunctionTemplates do
+                  let body = template.Body
+
+                  yield
+                      body.FunctionId,
+                      signaturePassing
+                          body.HasReceiver
+                          (body.Parameters |> List.map _.Mode)
+                          (body.Parameters |> List.map _.Type)
+                          body.Relations
+              for application in hir.FunctionApplications do
+                  match Map.tryFind application.TemplateFunctionId templatesByFunction with
+                  | Some template ->
+                      let body = template.Body
+
+                      // The application's own parameter types: a bare `T` lends as the
+                      // type it is instantiated with.
+                      let substitution =
+                          Seq.zip (template.Parameters |> List.map _.TypeId) application.Arguments
+                          |> Map.ofSeq
+
+                      yield
+                          application.FunctionId,
+                          signaturePassing
+                              body.HasReceiver
+                              (body.Parameters |> List.map _.Mode)
+                              (body.Parameters
+                               |> List.map (fun parameter ->
+                                   Map.tryFind parameter.Type substitution |> Option.defaultValue parameter.Type))
+                              body.Relations
+                  | None -> ()
+              for imported in hir.ImportedFunctions do
+                  yield
+                      imported.FunctionId,
+                      signaturePassing
+                          imported.HasReceiver
+                          imported.ParameterModes
+                          imported.ParameterTypes
+                          (if imported.Ffi.IsSome then
+                               RelationDescriptor.independent
+                           else
+                               imported.Relations) ]
+            |> Map.ofList
+
         let lowerBody =
             lowerFunction
                 allocateLocal
-                (Set.ofList
-                    [ yield!
-                          hir.FunctionTemplates
-                          |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
-                      yield!
-                          hir.TypeTemplates
-                          |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
-                      yield!
-                          hir.TypeApplications
-                          |> List.filter (fun application -> not application.Concrete)
-                          |> List.map _.TypeId ])
+                (Set.union
+                    typeParameters
+                    (hir.TypeApplications
+                     |> List.filter (fun application -> not application.Concrete)
+                     |> List.map _.TypeId
+                     |> Set.ofList))
                 (Hir.copyBoundTypes hir)
                 builtins
                 (fun typeId -> Map.tryFind NeverType hir.AuthenticatedTypes = Some typeId)
@@ -3634,6 +3874,8 @@ module internal MirLowering =
                     @ (hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
                 ))
                 cleanupFunctions
+                lendCapable
+                functionPassing
                 panicFunctions
                 panicInterfaceMethods
                 interfaceMethods

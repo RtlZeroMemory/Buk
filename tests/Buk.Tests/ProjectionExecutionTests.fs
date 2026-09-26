@@ -2327,7 +2327,8 @@ export func Snapshot[T](ignored: T): i32
                         "module Main; import Model.Core.{Borrow, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
-            | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM354")
             | result -> failwithf "expected imported loan conflict, got %A" result
 
             match
@@ -2338,7 +2339,8 @@ export func Snapshot[T](ignored: T): i32
                         "module Main; import Model.Core.{Borrow, BorrowFallible, Cell, Exclusive}; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     dependency
             with
-            | Error(ConsumerInvariant problem) when problem.StartsWith("MIR061") -> ()
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM354")
             | result -> failwithf "expected imported invoke loan conflict, got %A" result
 
             let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get

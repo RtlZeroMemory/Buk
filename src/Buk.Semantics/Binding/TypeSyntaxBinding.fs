@@ -690,6 +690,7 @@ module internal TypeSyntaxBinding =
         failureType
         (declaredEffects: Result<DeclaredEffects, string>)
         (validateBoundaryPath: TypeId -> string list -> bool)
+        (isWriteToken: TypeId -> bool)
         =
         match collectResults parameterTypes, resultType, failureType, declaredEffects with
         | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
@@ -723,11 +724,17 @@ module internal TypeSyntaxBinding =
                 | EnvironmentRoot -> List.isEmpty path
                 | _ -> typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
+            let writeToken root =
+                match root with
+                | ParameterRoot index -> parameterTypes |> List.tryItem index |> Option.exists isWriteToken
+                | _ -> false
+
             SignatureBinding.bindFunctionRelations
                 None
                 (Some callable.Invocation)
                 parameters
                 validatePath
+                writeToken
                 (fun _ -> None)
                 callable.Effects
             |> Result.bind (fun (relations, _, accesses) ->
@@ -736,6 +743,7 @@ module internal TypeSyntaxBinding =
                         false
                         (Some callable.Invocation)
                         (callable.Parameters |> List.map _.Mode)
+                        (parameterTypes |> List.map isWriteToken)
                         relations
                 with
                 | [] -> Ok(relations, accesses)
