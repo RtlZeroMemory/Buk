@@ -530,6 +530,56 @@ type HirFixedArray =
 
 [<RequireQualifiedAccess>]
 module HirTypeDefinition =
+    /// HIR's adapter onto the ownership catalog (BA4): a HirTypeKind as an ownership
+    /// representation, the twin of OwnershipObligations.semanticRepresentation.
+    let ownershipRepresentation kind inlineOpaque =
+        match kind with
+        | HirStruct
+        | HirViewStruct
+        | HirEnum
+        | HirFlagsEnum
+        | HirUnion
+        | HirTuple _
+        | HirCallable _
+        | HirCFunctionPointer _ -> DeclaredRepresentation
+        | HirOpaque _ when inlineOpaque -> DeclaredRepresentation
+        | HirOpaque representation -> OpaqueRepresentation representation
+        | HirErasedInterface _ -> ErasedRepresentation
+        | HirBox payload -> BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ])
+        | HirView payload -> BuiltinRepresentation(BuiltinTypeIdentity.View, [ payload ])
+        | HirMutView payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutView, [ payload ])
+        | HirSpan payload -> BuiltinRepresentation(BuiltinTypeIdentity.Span, [ payload ])
+        | HirMutableSpan payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutableSpan, [ payload ])
+        | HirList payload -> BuiltinRepresentation(BuiltinTypeIdentity.List, [ payload ])
+        | HirSmallList(payload, _, _) -> BuiltinRepresentation(BuiltinTypeIdentity.SmallList, [ payload ])
+        | HirSmallListIterator representation ->
+            BuiltinRepresentation(BuiltinTypeIdentity.SmallListIterator, [ representation ])
+        | HirOwnedArray payload -> BuiltinRepresentation(BuiltinTypeIdentity.OwnedArray, [ payload ])
+        | HirShared payload -> BuiltinRepresentation(BuiltinTypeIdentity.Shared, [ payload ])
+        | HirWeak payload -> BuiltinRepresentation(BuiltinTypeIdentity.Weak, [ payload ])
+        | HirAtomic payload -> BuiltinRepresentation(BuiltinTypeIdentity.Atomic, [ payload ])
+        | HirRawPointer(pointer, payload) ->
+            BuiltinRepresentation(OwnershipObligations.pointerIdentity pointer, [ payload ])
+
+    let private storedMembers (definition: HirTypeDefinition) =
+        definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type
+
+    let private representation (definition: HirTypeDefinition) =
+        ownershipRepresentation definition.Kind definition.InlineOpaque
+
+    /// The Copy, cleanup (MustDrop) and owned-disposition shapes of a HIR definition.
+    let copyShape (definition: HirTypeDefinition) =
+        representation definition
+        |> OwnershipObligations.copyShape definition.MoveOnlyRoot definition.MustDropRoot (storedMembers definition)
+
+    let cleanupShape (definition: HirTypeDefinition) =
+        representation definition
+        |> OwnershipObligations.cleanupShape definition.MustDropRoot (storedMembers definition)
+
+    let ownedDispositionShape (definition: HirTypeDefinition) =
+        representation definition
+        |> OwnershipObligations.ownedDispositionShape definition.MustDropRoot (storedMembers definition)
+
     /// Whether a value's own storage can back a view: an aggregate with fields, cases
     /// or elements. Scalars, enums and handle types lend only what they point to.
     let borrowCapable

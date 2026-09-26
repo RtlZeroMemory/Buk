@@ -1266,17 +1266,21 @@ module internal FunctionSummaries =
 
         exitCeilings
 
-    // `available` is the constraint scope: a type parameter it bounds by Copy is Copy.
-    let private dispositionCopyUnder builtins definitionsById fixedArrays available typeId =
+    // `bounds` is the constraint scope's proven Copy bound (GC4), never an assumed empty one.
+    let private dispositionCopyUnder builtins definitionsById fixedArrays bounds typeId =
         OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                TypeDefinitions.dispositionCopyBuiltin builtins typeId
-                || GenericBounds.provesCopy available typeId)
+            bounds
+            (OwnershipObligations.isCopyScalar builtins)
             (TypeDefinitions.dispositionCopyShape definitionsById fixedArrays)
             typeId
 
-    let private dispositionCopy builtins definitionsById fixedArrays typeId =
-        dispositionCopyUnder builtins definitionsById fixedArrays [] typeId
+    // The Copy bound of a function's own `requires` rows; a function without a header
+    // (none today) has no Copy rows in scope.
+    let private functionCopyBounds (headers: Map<FunctionId, FunctionHeader>) functionId =
+        Map.tryFind functionId headers
+        |> Option.map _.Constraints
+        |> Option.defaultValue []
+        |> GenericBounds.copyBounds
 
     // Publication consumes solved Take facts. Declaration-dependent target matching
     // remains upstream; these maps never initiate a new conformance demand.
@@ -1291,13 +1295,15 @@ module internal FunctionSummaries =
           Analyses: Map<FunctionId * int, Set<TakeFailureDisposition> * Set<FunctionId * int>>
           Summaries: Map<FunctionId * int, Set<TakeFailureDisposition>> }
 
-    let requiredParameters builtins definitionsById fixedArrays (function': BoundFunction) =
+    let requiredParameters builtins definitionsById fixedArrays headers (function': BoundFunction) =
+        let bounds = functionCopyBounds headers function'.FunctionId
+
         function'.Parameters
         |> List.mapi (fun index parameter -> index, parameter)
         |> List.filter (fun (_, parameter) ->
             function'.FailureType.IsSome
             && parameter.Mode = Take
-            && not (dispositionCopy builtins definitionsById fixedArrays parameter.Type))
+            && not (dispositionCopyUnder builtins definitionsById fixedArrays bounds parameter.Type))
 
     let finalizeFunction (inputs: PublicationInputs) (function': BoundFunction) =
         let actualEffects = bodyEffectFacts inputs.Effects Set.empty function'.FunctionId
@@ -1320,7 +1326,7 @@ module internal FunctionSummaries =
             declaredEffects.Blocking |> Option.defaultValue actualEffects.Blocking
 
         let dispositions =
-            requiredParameters inputs.Builtins inputs.Definitions inputs.Arrays function'
+            requiredParameters inputs.Builtins inputs.Definitions inputs.Arrays inputs.Ceilings function'
             |> List.map (fun (index, parameter) ->
                 let key = function'.FunctionId, index
 
@@ -1379,7 +1385,14 @@ module internal FunctionSummaries =
                 |> List.choose (fun (index, (mode, typeId)) ->
                     if
                         mode = Take
-                        && not (dispositionCopy inputs.Builtins inputs.Definitions inputs.Arrays typeId)
+                        && not (
+                            dispositionCopyUnder
+                                inputs.Builtins
+                                inputs.Definitions
+                                inputs.Arrays
+                                (functionCopyBounds inputs.Ceilings functionId)
+                                typeId
+                        )
                     then
                         Map.tryFind (functionId, index) inputs.Summaries
                         |> Option.map (Set.toList >> fun values -> index, values)
@@ -1431,7 +1444,12 @@ module internal FunctionSummaries =
                                     |> List.exists (fun (mode, typeId) ->
                                         mode = Take
                                         && not (
-                                            dispositionCopy inputs.Builtins inputs.Definitions inputs.Arrays typeId
+                                            dispositionCopyUnder
+                                                inputs.Builtins
+                                                inputs.Definitions
+                                                inputs.Arrays
+                                                (functionCopyBounds inputs.Ceilings method'.FunctionId)
+                                                typeId
                                         )))
                                 && (dispositions.IsEmpty || candidates |> List.exists ((<>) dispositions))
                             then
@@ -1483,7 +1501,7 @@ module internal FunctionSummaries =
                     |> Option.filter (fun bindings ->
                         DeclarationCompletion.conformancePrerequisitesSatisfiedWith
                             declarationState
-                            (dispositionCopyUnder declarationState.Builtins definitionsById fixedArrays)
+                            (GenericBounds.copyBounds >> dispositionCopyUnder declarationState.Builtins definitionsById fixedArrays)
                             []
                             bindings
                             conformance.Constraints
@@ -1729,7 +1747,11 @@ module internal FunctionSummaries =
             sequence function'.Body.Statements
 
         let requiredParameters =
-            requiredParameters declarationState.Builtins definitionsById fixedArrays
+            requiredParameters
+                declarationState.Builtins
+                definitionsById
+                fixedArrays
+                (declarationState.Headers |> Seq.map (fun header -> header.FunctionId, header) |> Map.ofSeq)
 
         let analyses =
             allBoundFunctions

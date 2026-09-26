@@ -2981,23 +2981,21 @@ module internal DeclarationCompletion =
             (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog)
             typeId
 
-    and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) _ typeId =
+    // A type parameter has no declaration here: its obligation is checked at instantiation.
+    and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         OwnershipObligations.requiresCleanup
+            UnknownHasNoCleanup
+            (OwnershipObligations.isCopyScalar state.Builtins)
             (fun typeId ->
                 match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
-                | Some array ->
-                    Some(
-                        match array.Length with
-                        | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                        | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
-                    )
+                | Some array -> Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                 | None ->
                     (match (findDefinition state bindInitializer) typeId with
                      | Ok definition -> definition
                      | Error problems ->
                          state.Errors.AddRange problems
                          None)
-                    |> Option.map TypeDefinitions.cleanupAggregate)
+                    |> Option.map OwnershipObligations.semanticCleanupShape)
             typeId
 
     and crossingFacts (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
@@ -3240,20 +3238,14 @@ module internal DeclarationCompletion =
         typeId
         =
         OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                TypeDefinitions.dispositionCopyBuiltin state.Builtins typeId
-                || GenericBounds.provesCopy availableConstraints typeId)
+            (GenericBounds.copyBounds availableConstraints)
+            (OwnershipObligations.isCopyScalar state.Builtins)
             (fun typeId ->
                 match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
-                | Some array ->
-                    Some(
-                        match array.Length with
-                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])
-                    )
+                | Some array -> Some(OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId)
                 | None ->
                     (tryObligationDefinition state bindInitializer) typeId
-                    |> Option.map TypeDefinitions.dispositionCopyDefinition)
+                    |> Option.map OwnershipObligations.semanticCopyShape)
             typeId
 
     // The bounds a generic type declares (`struct Cell[T] requires T: Copy`), checked where a value
@@ -3725,7 +3717,7 @@ module internal DeclarationCompletion =
 
         for cleanup in values do
             let ownerAdmitted =
-                owner |> Option.map ((isMustDrop state bindInitializer) Set.empty)
+                owner |> Option.map (isMustDrop state bindInitializer)
 
             DeclarationContracts.finishCleanupMember draft state.Builtins.Unit cleanup ownerAdmitted
 
@@ -3783,7 +3775,7 @@ module internal DeclarationCompletion =
                 | StorageBinding.NoCollectionCleanup -> None
                 | StorageBinding.ReferenceCleanup operation -> Some(operation, "Release")
                 | StorageBinding.PayloadCleanup(payload, operation) ->
-                    if (isMustDrop state bindInitializer) Set.empty payload then
+                    if (isMustDrop state bindInitializer) payload then
                         Some(operation, "DischargeRemaining")
                     else
                         None
@@ -3795,7 +3787,7 @@ module internal DeclarationCompletion =
                     | Ok definition ->
                         StorageBinding.iteratorCleanupPayload definition
                         |> Option.bind (fun payload ->
-                            if (isMustDrop state bindInitializer) Set.empty payload then
+                            if (isMustDrop state bindInitializer) payload then
                                 Some(BoundSmallListDischargeRemaining, "DischargeRemaining")
                             else
                                 None)
@@ -5998,7 +5990,7 @@ module internal DeclarationCompletion =
                 | problem :: _ -> problem
                 | [] -> invalidOp "type completion omitted its diagnostic")
             |> Result.bind (fun definition ->
-                let isMustDrop = (isMustDrop state bindInitializer) Set.empty value.Type
+                let isMustDrop = (isMustDrop state bindInitializer) value.Type
 
                 MemberBinding.completeOpaqueReturn tree state.BoundaryContracts opaqueType value isMustDrop definition))
 

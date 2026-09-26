@@ -28,10 +28,258 @@ type CleanupShape<'typeId> =
     | CleanupAggregate of mustDropRoot: bool * members: 'typeId list
     | CleanupFixedArray of length: uint64 * elementType: 'typeId
 
+/// What a MustDrop query answers for a type with no shape (a type parameter, a missing
+/// definition): unknown is never silently proven absence (BA4), so each caller names it.
+type UnknownCleanup =
+    | UnknownRequiresCleanup
+    | UnknownHasNoCleanup
+
+/// The ownership class of a builtin identity: the one builtin ownership table (BA4).
+[<RequireQualifiedAccess>]
+type BuiltinOwnership =
+    /// Integers, bool, Rune, Unit, StringView, AllocError and the C scalars: Copy.
+    | CopyScalar
+    /// View, Span and the read, mutable and nullable raw pointers: Copy.
+    | CopyView
+    /// MutView and MutableSpan (OD2b): MoveOnly, never Copy.
+    | WriteToken
+    /// Atomic, Out, OutPtr and Uninit: MoveOnly.
+    | MoveOnlyValue
+    /// Box, List and OwnedArray: storage owners with StorageReclaim, never Copy.
+    | StorageOwner
+    /// The Allocator protocol value: an erased interface, never Copy, no obligation.
+    | ErasedInterface
+    /// Shared and Weak: MoveOnly MustDrop ownership claims.
+    | SharedClaim
+    /// SmallList: inline value storage, Copy exactly when its payload is Copy; its root is
+    /// MoveOnly for the Take-self cleanup invocation.
+    | InlineCollection
+    /// The SmallList consuming iterator: MoveOnly, cleanup through its representation.
+    | InlineIterator
+
+/// A type kind as the ownership predicates see it; each layer's catalog has one adapter
+/// onto it (TypeDefinitions, HirTypeDefinition, MirFacts, the projection index).
+type OwnershipRepresentation<'typeId> =
+    /// A builtin application with its type arguments (SmallList: its payload only).
+    | BuiltinRepresentation of BuiltinTypeIdentity * payload: 'typeId list
+    /// An erased interface value.
+    | ErasedRepresentation
+    /// A representation-hidden opaque type whose representation is stored out of line.
+    | OpaqueRepresentation of representation: 'typeId
+    /// A declared or structural type: its stored fields and case fields are its members.
+    | DeclaredRepresentation
+
 [<RequireQualifiedAccess>]
 module OwnershipObligations =
     let private maxNodes = 16384
     let private maxEdges = 65536
+
+    /// The one builtin ownership table: exhaustive, so a new builtin needs a decision.
+    let builtinOwnership identity =
+        match identity with
+        | BuiltinTypeIdentity.I8
+        | BuiltinTypeIdentity.I16
+        | BuiltinTypeIdentity.I32
+        | BuiltinTypeIdentity.I64
+        | BuiltinTypeIdentity.ISize
+        | BuiltinTypeIdentity.U8
+        | BuiltinTypeIdentity.U16
+        | BuiltinTypeIdentity.U32
+        | BuiltinTypeIdentity.U64
+        | BuiltinTypeIdentity.USize
+        | BuiltinTypeIdentity.Bool
+        | BuiltinTypeIdentity.Rune
+        | BuiltinTypeIdentity.Unit
+        | BuiltinTypeIdentity.StringView
+        | BuiltinTypeIdentity.AllocError
+        | BuiltinTypeIdentity.CVoid
+        | BuiltinTypeIdentity.CChar
+        | BuiltinTypeIdentity.CSChar
+        | BuiltinTypeIdentity.CUChar
+        | BuiltinTypeIdentity.CShort
+        | BuiltinTypeIdentity.CUShort
+        | BuiltinTypeIdentity.CInt
+        | BuiltinTypeIdentity.CUInt
+        | BuiltinTypeIdentity.CLong
+        | BuiltinTypeIdentity.CULong
+        | BuiltinTypeIdentity.CLongLong
+        | BuiltinTypeIdentity.CULongLong
+        | BuiltinTypeIdentity.CSize
+        | BuiltinTypeIdentity.CSSize
+        | BuiltinTypeIdentity.CFloat
+        | BuiltinTypeIdentity.CDouble
+        | BuiltinTypeIdentity.CWChar
+        | BuiltinTypeIdentity.CBool -> BuiltinOwnership.CopyScalar
+        | BuiltinTypeIdentity.View
+        | BuiltinTypeIdentity.Span
+        | BuiltinTypeIdentity.Ptr
+        | BuiltinTypeIdentity.MutPtr
+        | BuiltinTypeIdentity.NullablePtr
+        | BuiltinTypeIdentity.NullableMutPtr -> BuiltinOwnership.CopyView
+        | BuiltinTypeIdentity.MutView
+        | BuiltinTypeIdentity.MutableSpan -> BuiltinOwnership.WriteToken
+        | BuiltinTypeIdentity.Atomic
+        | BuiltinTypeIdentity.Out
+        | BuiltinTypeIdentity.OutPtr
+        | BuiltinTypeIdentity.Uninit -> BuiltinOwnership.MoveOnlyValue
+        | BuiltinTypeIdentity.Box
+        | BuiltinTypeIdentity.List
+        | BuiltinTypeIdentity.OwnedArray -> BuiltinOwnership.StorageOwner
+        | BuiltinTypeIdentity.Allocator -> BuiltinOwnership.ErasedInterface
+        | BuiltinTypeIdentity.Shared
+        | BuiltinTypeIdentity.Weak -> BuiltinOwnership.SharedClaim
+        | BuiltinTypeIdentity.SmallList -> BuiltinOwnership.InlineCollection
+        | BuiltinTypeIdentity.SmallListIterator -> BuiltinOwnership.InlineIterator
+
+    /// Whether a builtin application's root is MoveOnly: the representation tables' flag.
+    let builtinMoveOnlyRoot identity =
+        match builtinOwnership identity with
+        | BuiltinOwnership.CopyScalar
+        | BuiltinOwnership.CopyView
+        | BuiltinOwnership.ErasedInterface -> false
+        | BuiltinOwnership.WriteToken
+        | BuiltinOwnership.MoveOnlyValue
+        | BuiltinOwnership.StorageOwner
+        | BuiltinOwnership.SharedClaim
+        | BuiltinOwnership.InlineCollection
+        | BuiltinOwnership.InlineIterator -> true
+
+    /// Whether a builtin application's root is MustDrop: only the Shared and Weak claims.
+    let builtinMustDropRoot identity =
+        builtinOwnership identity = BuiltinOwnership.SharedClaim
+
+    /// The builtin identity of a raw pointer kind.
+    let pointerIdentity kind =
+        match kind with
+        | ReadPointer -> BuiltinTypeIdentity.Ptr
+        | MutablePointer -> BuiltinTypeIdentity.MutPtr
+        | NullableReadPointer -> BuiltinTypeIdentity.NullablePtr
+        | NullableMutablePointer -> BuiltinTypeIdentity.NullableMutPtr
+        | OutValue -> BuiltinTypeIdentity.Out
+        | OutPointer -> BuiltinTypeIdentity.OutPtr
+        | Uninitialized -> BuiltinTypeIdentity.Uninit
+
+    /// A builtin Copy scalar of this context: the table's CopyScalar identities.
+    let isCopyScalar (builtins: BuiltinTypes) typeId =
+        BuiltinTypes.tryIdentity builtins typeId
+        |> Option.exists (fun identity -> builtinOwnership identity = BuiltinOwnership.CopyScalar)
+
+    /// A builtin Copy scalar named by its stable key (the projection catalog).
+    let isCopyScalarKey key =
+        BuiltinTypeIdentity.tryParseStableKey key
+        |> Option.exists (fun identity -> builtinOwnership identity = BuiltinOwnership.CopyScalar)
+
+    /// The Copy shape of a representation. Declared types use their root flags and
+    /// stored members; builtins use the table, whatever flags their definition carries.
+    let copyShape moveOnlyRoot mustDropRoot (storedMembers: 'typeId list) representation =
+        match representation with
+        | BuiltinRepresentation(identity, payload) ->
+            match builtinOwnership identity with
+            | BuiltinOwnership.CopyScalar
+            | BuiltinOwnership.CopyView -> DispositionAggregate(false, false, [])
+            | BuiltinOwnership.StorageOwner
+            | BuiltinOwnership.ErasedInterface -> DispositionStorageOwner
+            | BuiltinOwnership.WriteToken
+            | BuiltinOwnership.MoveOnlyValue
+            | BuiltinOwnership.InlineIterator -> DispositionAggregate(true, false, [])
+            | BuiltinOwnership.SharedClaim -> DispositionAggregate(true, true, [])
+            | BuiltinOwnership.InlineCollection -> DispositionAggregate(false, false, payload)
+        | ErasedRepresentation -> DispositionStorageOwner
+        | OpaqueRepresentation representation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, [ representation ])
+        | DeclaredRepresentation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, storedMembers)
+
+    /// The cleanup (MustDrop) shape of a representation: collections and the inline
+    /// iterator carry their payload's obligation; Box, views and pointers carry none;
+    /// Shared and Weak are MustDrop roots. StorageReclaim is a separate question.
+    let cleanupShape mustDropRoot (storedMembers: 'typeId list) representation =
+        match representation with
+        | BuiltinRepresentation(identity, payload) ->
+            match builtinOwnership identity with
+            | BuiltinOwnership.InlineCollection
+            | BuiltinOwnership.InlineIterator -> CleanupAggregate(false, payload)
+            | BuiltinOwnership.StorageOwner when identity <> BuiltinTypeIdentity.Box -> CleanupAggregate(false, payload)
+            | BuiltinOwnership.SharedClaim -> CleanupAggregate(true, [])
+            | BuiltinOwnership.StorageOwner
+            | BuiltinOwnership.CopyScalar
+            | BuiltinOwnership.CopyView
+            | BuiltinOwnership.WriteToken
+            | BuiltinOwnership.MoveOnlyValue
+            | BuiltinOwnership.ErasedInterface -> CleanupAggregate(false, [])
+        | ErasedRepresentation -> CleanupAggregate(mustDropRoot, storedMembers)
+        | OpaqueRepresentation representation -> CleanupAggregate(mustDropRoot, representation :: storedMembers)
+        | DeclaredRepresentation -> CleanupAggregate(mustDropRoot, storedMembers)
+
+    /// Owned disposition, a distinct question from MustDrop: a storage owner (Box, List,
+    /// OwnedArray) also needs disposal, by StorageReclaim.
+    let ownedDispositionShape mustDropRoot (storedMembers: 'typeId list) representation =
+        match representation with
+        | BuiltinRepresentation(identity, _) when builtinOwnership identity = BuiltinOwnership.StorageOwner ->
+            CleanupAggregate(true, [])
+        | BuiltinRepresentation _
+        | ErasedRepresentation
+        | OpaqueRepresentation _
+        | DeclaredRepresentation -> cleanupShape mustDropRoot storedMembers representation
+
+    /// The fixed-array rule: `[T; 0]` holds no element, so it is Copy and carries no
+    /// obligation whatever T is; a positive or dependent length carries its element's.
+    let fixedArrayCopyShape extent (elementType: 'typeId) =
+        match extent with
+        | KnownExtent length -> DispositionFixedArray(length, elementType)
+        | DependentExtent _ -> DispositionAggregate(false, false, [ elementType ])
+
+    let fixedArrayCleanupShape extent (elementType: 'typeId) =
+        match extent with
+        | KnownExtent length -> CleanupFixedArray(length, elementType)
+        | DependentExtent _ -> CleanupAggregate(false, [ elementType ])
+
+    /// The binder catalog's adapter (BA4): a SemanticTypeKind as an ownership representation.
+    /// HirTypeDefinition.ownershipRepresentation and MirFacts.ownershipRepresentation are its
+    /// twins over the HIR and MIR kinds; OwnershipAgreementTests checks all three agree.
+    let semanticRepresentation kind inlineOpaque =
+        match kind with
+        | StructType
+        | ViewStructType
+        | EnumType
+        | FlagsEnumType
+        | UnionType
+        | TupleType _
+        | CallableType _
+        | CFunctionPointerType _ -> DeclaredRepresentation
+        | OpaqueType _ when inlineOpaque -> DeclaredRepresentation
+        | OpaqueType representation -> OpaqueRepresentation representation
+        | ErasedInterfaceType _ -> ErasedRepresentation
+        | BoxType payload -> BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ])
+        | ViewType payload -> BuiltinRepresentation(BuiltinTypeIdentity.View, [ payload ])
+        | MutViewType payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutView, [ payload ])
+        | SpanType payload -> BuiltinRepresentation(BuiltinTypeIdentity.Span, [ payload ])
+        | MutableSpanType payload -> BuiltinRepresentation(BuiltinTypeIdentity.MutableSpan, [ payload ])
+        | ListType payload -> BuiltinRepresentation(BuiltinTypeIdentity.List, [ payload ])
+        | SmallListType(payload, _, _) -> BuiltinRepresentation(BuiltinTypeIdentity.SmallList, [ payload ])
+        | SmallListIteratorType representation ->
+            BuiltinRepresentation(BuiltinTypeIdentity.SmallListIterator, [ representation ])
+        | OwnedArrayType payload -> BuiltinRepresentation(BuiltinTypeIdentity.OwnedArray, [ payload ])
+        | SharedType payload -> BuiltinRepresentation(BuiltinTypeIdentity.Shared, [ payload ])
+        | WeakType payload -> BuiltinRepresentation(BuiltinTypeIdentity.Weak, [ payload ])
+        | AtomicType payload -> BuiltinRepresentation(BuiltinTypeIdentity.Atomic, [ payload ])
+        | RawPointerType(pointer, payload) -> BuiltinRepresentation(pointerIdentity pointer, [ payload ])
+
+    let private semanticStoredMembers (definition: SemanticTypeDefinition) =
+        definition.Fields @ (definition.Cases |> List.collect _.Fields) |> List.map _.Type
+
+    /// The Copy shape of a binder definition.
+    let semanticCopyShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> copyShape definition.MoveOnlyRoot definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The cleanup shape of a binder definition.
+    let semanticCleanupShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> cleanupShape definition.MustDropRoot (semanticStoredMembers definition)
+
+    /// The owned-disposition shape of a binder definition.
+    let semanticOwnedDispositionShape (definition: SemanticTypeDefinition) =
+        semanticRepresentation definition.Kind definition.InlineOpaque
+        |> ownedDispositionShape definition.MustDropRoot (semanticStoredMembers definition)
 
     // Test exits against ownership accumulated from earlier values. A value that first
     // transfers ownership and may exit does not count as an exit after that transfer.
@@ -44,9 +292,10 @@ module OwnershipObligations =
         scan false values
 
     // Visit each reachable type once: 16,384 nodes and 65,536 counted member edges.
-    // Missing shapes and empty fixed arrays add no cleanup; exhaustion requires it.
-    // Positive array length visits the element once, not once per stored element.
-    let requiresCleanup tryShape root =
+    // Copy scalars and empty fixed arrays add no cleanup; a type without a shape takes the
+    // caller's named unknown policy; exhaustion requires cleanup. A positive array length
+    // visits the element once, not once per stored element.
+    let requiresCleanup unknown isCopyScalar tryShape root =
         let seen = HashSet<_>()
         let pending = Stack<_>()
         let mutable nodes = 0
@@ -71,8 +320,12 @@ module OwnershipObligations =
 
                         if bounded then
                             members |> List.iter pending.Push
-                    | Some(CleanupFixedArray(0UL, _))
-                    | None -> ()
+                    | Some(CleanupFixedArray(0UL, _)) -> ()
+                    | None when isCopyScalar typeId -> ()
+                    | None ->
+                        match unknown with
+                        | UnknownRequiresCleanup -> required <- true
+                        | UnknownHasNoCleanup -> ()
                     | Some(CleanupFixedArray(_, elementType)) ->
                         edges <- edges + 1
                         bounded <- edges <= maxEdges
@@ -86,7 +339,10 @@ module OwnershipObligations =
     // provisionally satisfies Copy; a completed member result takes precedence.
     // This is a traversal rule, not a second fixed-point solver. Root move/drop flags,
     // storage owners and unknown shapes reject Copy; either graph limit also rejects it.
-    let isDispositionCopy isBuiltin tryShape root =
+    let isDispositionCopy (bounds: CopyBounds<'typeId>) isCopyScalar tryShape (root: 'typeId) =
+        let isBuiltin typeId =
+            CopyBounds.proves typeId bounds || isCopyScalar typeId
+
         let results = Dictionary<_, bool>()
         let active = HashSet<_>()
         let stack = Stack<_>()
@@ -195,18 +451,22 @@ module OwnershipObligations =
                     | Some definition when definition.MustDropRoot -> classified[current] <- CleanupObligation
                     | Some definition ->
                         let representation, representationMembers =
-                            match definition.Kind with
-                            | BoxType _
-                            | ListType _
-                            | OwnedArrayType _ -> StorageReclaimObligation, []
-                            | SharedType _
-                            | WeakType _ -> CleanupObligation, []
-                            | CallableType _ -> CallableEnvironmentObligation, []
-                            | SmallListType(payload, _, _) -> NoDispositionObligation, [ payload ]
-                            | OpaqueType payload when not definition.InlineOpaque ->
-                                NoDispositionObligation, [ payload ]
-                            | OpaqueType _ -> NoDispositionObligation, []
-                            | _ -> NoDispositionObligation, []
+                            match definition.Kind, semanticRepresentation definition.Kind definition.InlineOpaque with
+                            | CallableType _, _ -> CallableEnvironmentObligation, []
+                            | _, BuiltinRepresentation(identity, payload) ->
+                                match builtinOwnership identity with
+                                | BuiltinOwnership.StorageOwner -> StorageReclaimObligation, []
+                                | BuiltinOwnership.SharedClaim -> CleanupObligation, []
+                                | BuiltinOwnership.InlineCollection -> NoDispositionObligation, payload
+                                | BuiltinOwnership.CopyScalar
+                                | BuiltinOwnership.CopyView
+                                | BuiltinOwnership.WriteToken
+                                | BuiltinOwnership.MoveOnlyValue
+                                | BuiltinOwnership.ErasedInterface
+                                | BuiltinOwnership.InlineIterator -> NoDispositionObligation, []
+                            | _, OpaqueRepresentation payload -> NoDispositionObligation, [ payload ]
+                            | _, ErasedRepresentation
+                            | _, DeclaredRepresentation -> NoDispositionObligation, []
 
                         let members =
                             representationMembers

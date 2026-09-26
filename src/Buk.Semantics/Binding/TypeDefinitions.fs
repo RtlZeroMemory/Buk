@@ -636,27 +636,41 @@ module internal TypeDefinitions =
     // a speculative body query returns None when the admitted array is absent.
     let private builtinShape (arguments: TypeId list) (storage: SemanticFixedArray option) builtin =
         match builtin with
-        | BuiltinBox -> "Box", BoxType arguments.Head, true
-        | BuiltinView -> "View", ViewType arguments.Head, false
-        | BuiltinMutView -> "MutView", MutViewType arguments.Head, true
-        | BuiltinSpan -> "Span", SpanType arguments.Head, false
-        | BuiltinMutableSpan -> "MutableSpan", MutableSpanType arguments.Head, true
-        | BuiltinList -> "List", ListType arguments.Head, true
-        | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType arguments.Head, true
-        | BuiltinShared -> "Shared", SharedType arguments.Head, true
-        | BuiltinWeak -> "Weak", WeakType arguments.Head, true
-        | BuiltinAtomic -> "Atomic", AtomicType arguments.Head, true
-        | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, arguments.Head), false
-        | BuiltinMutPtr -> "MutPtr", RawPointerType(MutablePointer, arguments.Head), false
-        | BuiltinNullablePtr -> "NullablePtr", RawPointerType(NullableReadPointer, arguments.Head), false
-        | BuiltinNullableMutPtr -> "NullableMutPtr", RawPointerType(NullableMutablePointer, arguments.Head), false
-        | BuiltinOut -> "Out", RawPointerType(OutValue, arguments.Head), true
-        | BuiltinOutPtr -> "OutPtr", RawPointerType(OutPointer, arguments.Head), true
-        | BuiltinUninit -> "Uninit", RawPointerType(Uninitialized, arguments.Head), true
-        | BuiltinSmallListIterator -> "<SmallList.IntoIter>", SmallListIteratorType arguments.Head, true
+        | BuiltinBox -> "Box", BoxType arguments.Head
+        | BuiltinView -> "View", ViewType arguments.Head
+        | BuiltinMutView -> "MutView", MutViewType arguments.Head
+        | BuiltinSpan -> "Span", SpanType arguments.Head
+        | BuiltinMutableSpan -> "MutableSpan", MutableSpanType arguments.Head
+        | BuiltinList -> "List", ListType arguments.Head
+        | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType arguments.Head
+        | BuiltinShared -> "Shared", SharedType arguments.Head
+        | BuiltinWeak -> "Weak", WeakType arguments.Head
+        | BuiltinAtomic -> "Atomic", AtomicType arguments.Head
+        | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, arguments.Head)
+        | BuiltinMutPtr -> "MutPtr", RawPointerType(MutablePointer, arguments.Head)
+        | BuiltinNullablePtr -> "NullablePtr", RawPointerType(NullableReadPointer, arguments.Head)
+        | BuiltinNullableMutPtr -> "NullableMutPtr", RawPointerType(NullableMutablePointer, arguments.Head)
+        | BuiltinOut -> "Out", RawPointerType(OutValue, arguments.Head)
+        | BuiltinOutPtr -> "OutPtr", RawPointerType(OutPointer, arguments.Head)
+        | BuiltinUninit -> "Uninit", RawPointerType(Uninitialized, arguments.Head)
+        | BuiltinSmallListIterator -> "<SmallList.IntoIter>", SmallListIteratorType arguments.Head
         | BuiltinSmallList ->
             let storage = Option.get storage
-            "SmallList", SmallListType(arguments[0], storage.TypeId, storage.Length), true
+            "SmallList", SmallListType(arguments[0], storage.TypeId, storage.Length)
+
+    let private builtinMoveOnly kind =
+        match OwnershipObligations.semanticRepresentation kind false with
+        | BuiltinRepresentation(identity, _) -> OwnershipObligations.builtinMoveOnlyRoot identity
+        | ErasedRepresentation
+        | OpaqueRepresentation _
+        | DeclaredRepresentation -> false
+
+    let private builtinMustDrop kind =
+        match OwnershipObligations.semanticRepresentation kind false with
+        | BuiltinRepresentation(identity, _) -> OwnershipObligations.builtinMustDropRoot identity
+        | ErasedRepresentation
+        | OpaqueRepresentation _
+        | DeclaredRepresentation -> false
 
     // Builtin representations require no declaration demand; their admitted
     // arguments already identify payload and (for SmallList) fixed storage.
@@ -674,7 +688,7 @@ module internal TypeDefinitions =
                 |> Some
             | _ -> None
 
-        let name, kind, moveOnly = builtinShape application.Arguments storage builtin
+        let name, kind = builtinShape application.Arguments storage builtin
 
         addApplication
             state
@@ -687,8 +701,8 @@ module internal TypeDefinitions =
                ModuleOwned = false
                Kind = kind
                Representation = None
-               MoveOnlyRoot = moveOnly
-               MustDropRoot = Ownership.isClaim kind
+               MoveOnlyRoot = builtinMoveOnly kind
+               MustDropRoot = builtinMustDrop kind
                NoSendRoot = false
                NoSuspendRoot = false
                Fields = []
@@ -713,8 +727,8 @@ module internal TypeDefinitions =
             if builtin = BuiltinSmallList && storage.IsNone then
                 None
             else
-                let _, kind, moveOnly = builtinShape application.Arguments storage builtin
-                Some(kind, moveOnly)
+                let _, kind = builtinShape application.Arguments storage builtin
+                Some(kind, builtinMoveOnly kind)
         | _ -> None
 
     // A materialization preserves imported member identities when available.
@@ -831,13 +845,18 @@ module internal TypeDefinitions =
 
     let builtinObligation builtins typeId =
         match BuiltinTypes.tryIdentity builtins typeId with
-        | Some BuiltinTypeIdentity.Box
-        | Some BuiltinTypeIdentity.List
-        | Some BuiltinTypeIdentity.OwnedArray
-        | Some BuiltinTypeIdentity.Shared
-        | Some BuiltinTypeIdentity.Weak -> ObligationDefinition None
-        | Some _ -> ObligationDefinition(Some(obligationDefinition typeId false StructType))
         | None -> ObligationDeclaration typeId
+        | Some identity ->
+            match OwnershipObligations.builtinOwnership identity with
+            | BuiltinOwnership.StorageOwner
+            | BuiltinOwnership.SharedClaim -> ObligationDefinition None
+            | BuiltinOwnership.CopyScalar
+            | BuiltinOwnership.CopyView
+            | BuiltinOwnership.WriteToken
+            | BuiltinOwnership.MoveOnlyValue
+            | BuiltinOwnership.ErasedInterface
+            | BuiltinOwnership.InlineCollection
+            | BuiltinOwnership.InlineIterator -> ObligationDefinition(Some(obligationDefinition typeId false StructType))
 
     let tryStructuralObligation catalog typeId =
         SemanticTypeCatalog.knownCallables catalog
@@ -854,37 +873,18 @@ module internal TypeDefinitions =
                 else
                     obligationDefinition typeId true (OpaqueType array.ElementTypeId)))
 
+    // A builtin application's obligation definition carries its representation kind and
+    // the ownership table's MoveOnly root (write tokens are MoveOnly, OD2b).
     let applicationObligation (builtins: BuiltinTypes) typeId (application: TypeApplicationDraft) =
         let definition kind =
-            ObligationDefinition(Some(obligationDefinition typeId true kind))
+            ObligationDefinition(Some(obligationDefinition typeId (builtinMoveOnly kind) kind))
 
         match application.Template with
-        | BuiltinTemplate BuiltinBox -> definition (BoxType application.Arguments.Head)
-        | BuiltinTemplate BuiltinList -> definition (ListType application.Arguments.Head)
-        | BuiltinTemplate BuiltinOwnedArray -> definition (OwnedArrayType application.Arguments.Head)
-        | BuiltinTemplate BuiltinShared -> definition (SharedType application.Arguments.Head)
-        | BuiltinTemplate BuiltinWeak -> definition (WeakType application.Arguments.Head)
         | BuiltinTemplate BuiltinSmallList ->
             definition (SmallListType(application.Arguments.Head, builtins.Unit, KnownExtent 0UL))
-        // Views, tokens and pointers own no payload; whether each is move-only is
-        // the representation table's answer (write tokens are MoveOnly, OD2b).
-        | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit as builtin) ->
-            let _, _, moveOnly = builtinShape application.Arguments None builtin
-            ObligationDefinition(Some(obligationDefinition typeId moveOnly StructType))
+        | BuiltinTemplate builtin -> definition (builtinShape application.Arguments None builtin |> snd)
         | DeclaredTemplate template -> ObligationDeclaration template
         | _ -> ObligationDefinition None
-
-    let cleanupAggregate (definition: SemanticTypeDefinition) =
-        let representation =
-            match definition.Kind with
-            | ListType payload
-            | OwnedArrayType payload
-            | SmallListType(payload, _, _) -> [ payload ]
-            | SmallListIteratorType representation -> [ representation ]
-            | OpaqueType representation when not definition.InlineOpaque -> [ representation ]
-            | _ -> []
-
-        CleanupAggregate(definition.MustDropRoot, representation @ (storedFields definition |> List.map _.Type))
 
     // These checks consume the current declaration facts without completing or
     // interning types. Graph roots and stored edges retain their snapshot order.
@@ -1206,47 +1206,18 @@ module internal TypeDefinitions =
 
     // Declaration disposition queries use their original completed-definition
     // snapshot and consult the live fixed-array sequence only on a definition miss.
-    // OwnershipObligations still owns traversal, cycle handling and work bounds.
-    let dispositionCopyBuiltin (builtins: BuiltinTypes) typeId =
-        IntegerConversion.isPrimitiveScalar builtins typeId
-        || typeId = builtins.Bool
-        || typeId = builtins.Unit
-        || typeId = builtins.StringView
-        || typeId = builtins.AllocError
-        || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
-
-    // Source bodies and declaration snapshots classify the same completed representation.
-    // Lookup order stays with each caller; this function performs no declaration demand.
-    let dispositionCopyDefinition (definition: SemanticTypeDefinition) =
-        match definition.Kind with
-        | BoxType _
-        | ListType _
-        | OwnedArrayType _
-        | ErasedInterfaceType _ -> DispositionStorageOwner
-        | SmallListType(payload, _, _) -> DispositionAggregate(false, false, [ payload ])
-        | OpaqueType representation when not definition.InlineOpaque ->
-            DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
-        | _ ->
-            DispositionAggregate(
-                definition.MoveOnlyRoot,
-                definition.MustDropRoot,
-                storedFields definition |> List.map _.Type
-            )
-
+    // OwnershipObligations owns the shapes, traversal, cycle handling and work bounds.
     let dispositionCopyShape
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
         (fixedArrays: seq<SemanticFixedArray>)
         typeId
         =
         match Map.tryFind typeId definitionsById with
-        | Some definition -> Some(dispositionCopyDefinition definition)
+        | Some definition -> Some(OwnershipObligations.semanticCopyShape definition)
         | None ->
             fixedArrays
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
-            |> Option.map (fun array ->
-                (match array.Length with
-                 | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                 | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+            |> Option.map (fun array -> OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId)
 
     // Called after the driver's definition demand. Read live application/array
     // facts in the original order; no whole-graph snapshot or completion here.
@@ -1382,31 +1353,6 @@ module internal TypeDefinitions =
 
             Some application
         | None -> None
-
-    // Body cleanup includes opaque representation only for owned-storage queries.
-    // This differs from declaration cleanupAggregate; do not substitute that policy here.
-    let bodyCleanupAggregate includeStorage (definition: SemanticTypeDefinition) =
-        let representation =
-            match definition.Kind with
-            | ListType payload
-            | OwnedArrayType payload
-            | SmallListType(payload, _, _) -> [ payload ]
-            | SmallListIteratorType representation -> [ representation ]
-            | OpaqueType representation when includeStorage && not definition.InlineOpaque -> [ representation ]
-            | _ -> []
-
-        CleanupAggregate(
-            definition.MustDropRoot
-            || (includeStorage
-                && (match definition.Kind with
-                    | BoxType _
-                    | ListType _
-                    | OwnedArrayType _ -> true
-                    | _ -> false)),
-            representation
-            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-               |> List.map _.Type)
-        )
 
     // Body closure-obligation checking first performs its ordinary definition
     // demand. Only a missing definition gets this empty builtin fallback; unlike

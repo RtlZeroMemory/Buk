@@ -739,7 +739,7 @@ module Binding =
                     for header in typeHeaders do
                         errors.AddRange(DeclarationContracts.typeAttributeProblems tree header)
 
-                        if header.Syntax.Kind = ViewStructDeclaration && isMustDrop Set.empty header.TypeId then
+                        if header.Syntax.Kind = ViewStructDeclaration && isMustDrop header.TypeId then
                             errors.Add(
                                 diagnostic
                                     "SEM158"

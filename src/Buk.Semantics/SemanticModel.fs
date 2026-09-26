@@ -1512,6 +1512,21 @@ type SemanticConstraint =
       InterfaceId: InterfaceId
       Arguments: TypeId list }
 
+/// The type parameters a `requires T: Copy` in scope proves Copy (decision GC4), as the one
+/// required bound argument of every Copy query (BA4). Only the admission owners build it:
+/// GenericBounds from constraint rows, and the projection verifiers from their key rows;
+/// `concrete` states a monomorphic context, where no type parameter is in scope.
+/// OwnershipDefinitionGateTests keeps both constructors to their allowlisted call sites.
+type CopyBounds<'typeId when 'typeId: comparison> = private CopyBounds of Set<'typeId>
+
+[<RequireQualifiedAccess>]
+module CopyBounds =
+    let concrete<'typeId when 'typeId: comparison> : CopyBounds<'typeId> = CopyBounds Set.empty
+
+    let proven (subjects: Set<'typeId>) = CopyBounds subjects
+
+    let proves typeId (CopyBounds subjects) = subjects.Contains typeId
+
 // GenericBounds reads the builtin predicate rows of a constraint list (decision GC4). A
 // `requires T: Copy` row makes T proven-Copy wherever that list is in scope; every Copy check
 // that sees a generic parameter consults it instead of treating the parameter as Copy.
@@ -1531,6 +1546,10 @@ module GenericBounds =
     let copyBoundSubjects (constraints: SemanticConstraint seq) =
         constraints |> Seq.filter isCopyBound |> Seq.map _.Subject |> Set.ofSeq
 
+    /// The proven Copy bound of a constraint scope.
+    let copyBounds (constraints: SemanticConstraint seq) =
+        copyBoundSubjects constraints |> CopyBounds.proven
+
     /// The bounded parameters of a program: the subjects of every Copy row of its function
     /// templates and conformances, given as (subject, interface, arguments). Parameter type
     /// identities are unique per declaration, and a conformance's members share its parameters.
@@ -1542,6 +1561,10 @@ module GenericBounds =
             else
                 None)
         |> Set.ofSeq
+
+    /// The proven Copy bound of a program's Copy rows.
+    let copyBoundsOf (rows: seq<TypeId * InterfaceId * 'argument list>) =
+        copyBoundSubjectsOf rows |> CopyBounds.proven
 
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition

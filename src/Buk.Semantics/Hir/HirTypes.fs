@@ -1109,59 +1109,33 @@ module internal HirTypes =
             | _ -> false)
 
 
+    // MustDrop (includeStorage false) and owned disposition (MustDrop or StorageReclaim,
+    // includeStorage true) over the one catalog shape; a type parameter's obligation is
+    // checked at instantiation, as in the binder.
     let requiresOwnedDispositionWithFacts
-        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (builtins: BuiltinTypes, fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
         includeStorage
         typeId
         =
         OwnershipObligations.requiresCleanup
+            UnknownHasNoCleanup
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match Map.tryFind typeId typeDefinitions with
-                | None when fixedArrays.ContainsKey typeId ->
-                    let array = fixedArrays[typeId]
-
-                    Some(
-                        (match array.Length with
-                         | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
-                         | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ]))
-                    )
-                | None -> None
-                | Some definition ->
-                    let representation =
-                        match definition.Kind with
-                        | HirList payload
-                        | HirOwnedArray payload
-                        | HirSmallList(payload, _, _) -> [ payload ]
-                        | HirSmallListIterator representation -> [ representation ]
-                        | HirOpaque representation when not definition.InlineOpaque -> [ representation ]
-                        | _ -> []
-
-                    Some(
-                        CleanupAggregate(
-                            definition.MustDropRoot
-                            || (includeStorage
-                                && (match definition.Kind with
-                                    | HirBox _
-                                    | HirList _
-                                    | HirOwnedArray _ -> true
-                                    | _ -> false)),
-                            representation
-                            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                               |> List.map _.Type)
-                        )
-                    ))
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array ->
+                        OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+                | Some definition when includeStorage -> Some(HirTypeDefinition.ownedDispositionShape definition)
+                | Some definition -> Some(HirTypeDefinition.cleanupShape definition))
             typeId
 
 
     let isMustDropWithFacts
-        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
-        _
+        (builtins: BuiltinTypes, fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
         typeId
         =
-        let requiresOwnedDisposition =
-            requiresOwnedDispositionWithFacts (fixedArrays, typeDefinitions)
-
-        requiresOwnedDisposition false typeId
+        requiresOwnedDispositionWithFacts (builtins, fixedArrays, typeDefinitions) false typeId
 
 
     let canImplicitlyRetireWithFacts
@@ -1312,74 +1286,27 @@ module internal HirTypes =
                 @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
 
 
-    // `copyBound` holds the type parameters a `requires T: Copy` bound proves Copy (decision GC4);
-    // every other type parameter has no shape and is not Copy.
+    // `copyBound` is the body's proven Copy bound (decision GC4); every other type
+    // parameter has no shape and is not Copy. A concrete context passes CopyBounds.concrete.
     let dispositionCopyUnderWithFacts
         (
             builtins: BuiltinTypes,
             fixedArrays: Map<TypeId, HirFixedArray>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>,
-            copyBound: Set<TypeId>
+            copyBound: CopyBounds<TypeId>
         )
         root
         =
-        (OwnershipObligations.isDispositionCopy
-            (fun typeId ->
-                copyBound.Contains typeId
-                || IntegerConversion.isPrimitiveScalar builtins typeId
-                || typeId = builtins.Bool
-                || typeId = builtins.Unit
-                || typeId = builtins.StringView
-                || typeId = builtins.AllocError
-                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+        OwnershipObligations.isDispositionCopy
+            copyBound
+            (OwnershipObligations.isCopyScalar builtins)
             (fun typeId ->
                 match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = HirBox _ }
-                | Some { Kind = HirList _ }
-                | Some { Kind = HirOwnedArray _ }
-                | Some { Kind = HirErasedInterface _ } -> Some DispositionStorageOwner
-                | Some { Kind = HirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-                | Some definition ->
-                    Some(
-                        DispositionAggregate(
-                            definition.MoveOnlyRoot,
-                            definition.MustDropRoot,
-                            (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                            |> List.map _.Type
-                        )
-                    )
+                | Some definition -> Some(HirTypeDefinition.copyShape definition)
                 | None ->
                     Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array ->
-                        (match array.Length with
-                         | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                         | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))))
+                    |> Option.map (fun array -> OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
             root
-
-    let dispositionCopyCoreWithFacts
-        (
-            builtins: BuiltinTypes,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        root
-        =
-        dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, Set.empty) root
-
-
-    let dispositionCopyWithFacts
-        (
-            builtins: BuiltinTypes,
-            fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
-        )
-        _
-        typeId
-        =
-        let dispositionCopyCore =
-            dispositionCopyCoreWithFacts (builtins, fixedArrays, typeDefinitions)
-
-        dispositionCopyCore typeId
 
 
     let emptyCaseUpdateTypeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
