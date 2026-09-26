@@ -57,14 +57,23 @@ type BindingHirTests() =
 
         Assert.True(Result.isOk admitted)
 
-        let rejected =
+        // Two-phase reservation: a later shared Copy read of the reserved place is
+        // compatible (language/borrowing.md); overlapping reservations are not.
+        let twoPhase =
             "module Main; struct Pair { Left: i32; Right: i32; } func ChangeAndObserve(change changed: i32, observed: i32) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ChangeAndObserve(change pair.Left, pair.Left); return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+
+        Assert.True(Result.isOk twoPhase)
+
+        let rejected =
+            "module Main; struct Pair { Left: i32; Right: i32; } func ChangeBoth(change changed: i32, change other: i32) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ChangeBoth(change pair.Left, change pair.Left); return 42; }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
         match rejected with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
-        | Ok _ -> failwith "overlapping Change and Look authority was admitted"
+        | Ok _ -> failwith "overlapping Change reservations were admitted"
 
     [<Fact;
       Trait("Category", "Semantics");

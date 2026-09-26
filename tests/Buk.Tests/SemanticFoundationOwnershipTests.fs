@@ -450,7 +450,9 @@ type SemanticFoundationOwnershipTests() =
                  "SEM124")>]
     [<InlineData("module Main; func Both(change left: i32, change right: i32): i32 { return left + right; } export func Main(): i32 { var value = 21; return Both(change value, change value); }",
                  "SEM125")>]
-    [<InlineData("module Main; func Ordered(change left: i32, right: i32): i32 { return left + right; } export func Main(): i32 { var value = 21; return Ordered(change value, value); }",
+    // A later shared Copy read of a reserved place is admitted (two-phase reservation);
+    // a Change nested in a later argument is not.
+    [<InlineData("module Main; func Bump(change value: i32): i32 { value += 1; return value; } func Ordered(change left: i32, right: i32): i32 { return left + right; } export func Main(): i32 { var value = 21; return Ordered(change value, Bump(change value)); }",
                  "SEM125")>]
     [<InlineData("module Main; struct Owner[T] { Value: T; } func Both[T](change owner: Owner[T], value: T): T { return value; } func Forward[T](change owner: Owner[T]): T { return Both[T](change owner, owner.Value); } export func Main(): i32 { return 42; }",
                  "SEM125")>]
