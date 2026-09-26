@@ -134,38 +134,59 @@ distinct request-work charges. The memo's traces record those charges, and
 replay applies the same once-per-identity rule, so a session's charged bytes
 equal the sum of its distinct bundles whatever the memo already held.
 `bukc measure native` reports `import-admission-hit` and `-miss` spans.
-Projection trust remains the per-process ephemeral signer, so this memo cannot
-outlive its process; cross-process reuse belongs to the persistent stage below
-and first requires stable local producer trust.
+Projection trust remains the per-process ephemeral signer, so the memo itself
+cannot outlive its process; cross-process reuse goes through the persistent
+store below.
 
-Persistent caching is a later delivery stage, not current readiness. Before it
-is admitted it must bind all inputs through stable cache keys, hostile-decode
-bounded payloads, authenticate/verify content and compiler cohort, reject
-mismatch/corruption, rehydrate local IDs, and remain explainable.
+The persistent library store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5)
+is implemented. It is the second tier of the memo: an in-memory miss looks the
+key up in the store before compiling, and a fresh compilation is published to
+it. One per-user local key authenticates it. The key is an HMAC-SHA256 secret,
+protected with current-user DPAPI on Windows and kept in a user-only file (mode
+0600, in a mode-0700 directory under the user's configuration directory) on
+Linux. A group- or world-accessible, foreign-owned or non-plain key or
+directory is refused with a repair message. macOS (login Keychain) and other
+hosts have no admitted store, so the cache is off there. Each entry is one file
+whose HMAC binds the cache schema, the key identifier and the complete library
+key (the in-process key above, which keeps full source identity, OC11) to the
+exact producer-verified `.bki` bytes, the native-object bytes and the
+request-work trace. An interface and an object from different entries can
+therefore never be paired, and an entry renamed to another key is rejected.
+Entries are published by atomic rename from a private temporary file in the
+store directory and read once with bounds into a private array. A missing,
+unreadable or malformed key disables the store for the build and never falls
+back to unsigned entries; a missing key is generated once and a refused key is
+never replaced.
 
-The persistent artifact cache is authenticated by one per-user local signing
-key. Each entry signs a manifest that binds its cache input identity to the
-exact `.bki` bytes and native-object bytes of that build and to every other
-payload a consumer requires from it, so an interface and an object from
-different entries can never be paired. The input identity is complete: it
-covers everything the in-process library key covers, including full source
-identity, the compiler build and projection cohort, target, profile,
-toolchain and grant scopes, plus the cache schema. Entries are published by
-atomic rename, read once with bounds into an immutable image, and pass the
-ordinary authenticate/verify admission; each consumer then applies its own
-target and authority checks. A producer publishes exactly the bytes it
-verified, never a second read. Corrupt, substituted, foreign-key or
-mismatched entries are rejected and rebuilt.
+On a hit, the cached bundle, signed by the process that produced it, is
+re-signed with this process's ephemeral projection signer. Only the manifest's
+authority and signature change; every section and the public contract stay the
+same. The bundle then passes the producer's ordinary authenticate/verify
+admission. The memo retains, and the build materializes, exactly the admitted
+image bytes, and each consumer then applies its own target and authority checks
+(OC12). The producer likewise retains exactly the image it verified (the file is
+read once, so a change during verification cannot be retained). A corrupt,
+truncated, substituted, foreign-key or rotated-key entry, or one whose bundle
+fails admission, is rejected with a recorded reason and rebuilt. The authority
+bracket around a compilation fails closed, so a library compiled while grants
+changed is neither retained nor published.
 
-Key storage: on Windows the key is protected with DPAPI in user scope; on
-Linux it is a user-owned file with mode 0600 in a user-only directory under
-the user's configuration directory, and a group- or world-accessible key or
-directory is refused; on macOS, when that target is admitted, it lives in the
-user's login Keychain. An unreadable or missing store disables the cache for
-the build; it never falls back to unsigned entries. A per-user key is not a
-security boundary against arbitrary code running as the same user, which can
-use the key. Cache trust is separate from distribution trust: a cache hit never
-makes an artifact distributable and never satisfies a producer pin.
+The store is `%LOCALAPPDATA%\Buk\cache\library-v1` (Linux:
+`$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
+overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
+2 GiB, least recently used whole entries evicted; `0` turns it off).
+`bukc cache clean [--rotate-key]` removes every entry and optionally the key.
+Only the bukc host attaches the store. In-process hosts and aggregate sessions
+(the numeric policy, PC4) do not use it. `bukc measure native` reports
+`library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
+`-publish` spans and reason counters.
+
+A per-user key is not a security boundary against arbitrary code running as the
+same user, which can read or use the key. Cache trust is separate from
+distribution trust: the cache key is an HMAC secret, never a projection
+signer, and a hit's staged bundle is signed only by the ephemeral key of the
+process that used it. A hit therefore never makes an artifact distributable and
+never satisfies a producer pin.
 
 Tests edit private/public/docs-only inputs, prove cutoff, rehydrate an unchanged
 product into new snapshot IDs, reject cross-snapshot dense-ID mixing, and prove

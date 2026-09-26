@@ -479,19 +479,17 @@ module internal PackageCompilation =
         )
 
     // The producer re-admits its emitted interface through the ordinary consumer route
-    // before the bytes may be retained. Bytes are read on both sides of that check and
-    // must agree, so the retained copy is exactly what was authenticated and verified.
+    // before the bytes may be retained. The file is read once into a bounded image; that
+    // image is what admission authenticates and verifies and what the producer retains, so
+    // a file that changes during verification can never be retained in place of it.
+    let verifiedImageBytes work trust package cohort image =
+        loadLibraryImage work trust package cohort image (SemanticContext.create ())
+        |> Result.map (fun _ -> Projection.imageBytes image)
+
     let private verifiedBundleBytes work trust package cohort bundlePath =
-        let emitted = File.ReadAllBytes bundlePath
-
-        loadLibraryDependency work trust package cohort bundlePath (SemanticContext.create ())
-        |> Result.bind (fun _ ->
-            let current = File.ReadAllBytes bundlePath
-
-            if MemoryExtensions.SequenceEqual(ReadOnlySpan<byte> current, ReadOnlySpan<byte> emitted) then
-                Ok emitted
-            else
-                Error(InfrastructureFailure "BKI406 staged package interface changed during producer verification"))
+        Projection.readImage bundlePath
+        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+        |> Result.bind (verifiedImageBytes work trust package cohort)
 
     let compileLeafLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()
@@ -880,6 +878,24 @@ module internal PackageCompilation =
                                     { LibraryCompilationMemo.Bundle = bundle
                                       LibraryCompilationMemo.Object = compilation.Artifact.ObjectBytes })))))))
 
+    /// Runs compile and then rereads the authority inputs (grant and receipt content identities)
+    /// that were read before it: a product compiled while they changed fails closed, so it is
+    /// neither retained nor published under a key that records the earlier authority scope.
+    let authorityBracketed
+        (authorityInputs: unit -> Result<'authority, CompilerFailure>)
+        (authority: 'authority)
+        (compile: unit -> Result<'product, CompilerFailure>)
+        ()
+        =
+        compile ()
+        |> Result.bind (fun product ->
+            authorityInputs ()
+            |> Result.bind (fun current ->
+                if current = authority then
+                    Ok product
+                else
+                    Error(InfrastructureFailure "authority inputs changed during library compilation")))
+
     /// One dependency materialized into a build's staging directory. Key is its memo
     /// content address, which a dependent library's key includes.
     type CompiledLibrary =
@@ -1014,21 +1030,32 @@ module internal PackageCompilation =
 
                         product |> Result.mapError attribute
 
+                    // A persistent entry authenticated by the per-user cache key carries a
+                    // bundle signed by the process that produced it. It is re-signed with this
+                    // process's projection signer and must then pass the producer's ordinary
+                    // admission, exactly like a freshly emitted bundle; the admitted image's
+                    // bytes are what the memo retains and this build materializes.
+                    let admitStored (bytes: byte array) =
+                        match
+                            StableKey.create snapshot.Manifest.Name,
+                            Projection.imageOfBytes bytes |> Result.bind (Projection.reseal signer)
+                        with
+                        | Error _, _
+                        | _, Error _ -> Error "malformed-interface"
+                        | Ok package, Ok image ->
+                            verifiedImageBytes work trust package cohort image
+                            |> Result.mapError (fun _ -> "admission")
+
                     // The memo never retains a failure, so every failing request compiles on
                     // the miss path and receives this attribution, including PRJ032. A hit is a
                     // retained success whose key records the authority scope it bound under;
                     // a missing or stale grant changes that scope and therefore misses.
-                    LibraryCompilationMemo.obtain memo work key (fun () ->
-                        compileLibrary ()
-                        |> Result.bind (fun product ->
-                            authorityInputs ()
-                            |> Result.bind (fun current ->
-                                if current = authority then
-                                    Ok product
-                                else
-                                    Error(
-                                        InfrastructureFailure "authority inputs changed during library compilation"
-                                    ))))
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        key
+                        admitStored
+                        (authorityBracketed authorityInputs authority compileLibrary)
                     |> Result.map (fun artifact ->
                         let bundlePath, objectPath = libraryPaths staging snapshot
                         LibraryCompilationMemo.materialize artifact bundlePath objectPath

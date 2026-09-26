@@ -224,6 +224,12 @@ module Program =
 
         let format = CommandLine.diagnosticFormat invocation
 
+        // Builds reuse dependency libraries through the per-user persistent cache. When the key
+        // store makes it unavailable the build proceeds without it and human output says why.
+        Service.attachPersistentLibraryCache (fun reason message ->
+            if format = CommandLine.DiagnosticFormat.Human then
+                Console.Error.WriteLine $"warning: persistent library cache disabled ({reason}): {message}")
+
         // Failures of a command over one manifest render against that manifest's root source.
         let failFor (manifest: string option) failure =
             printFailure
@@ -384,6 +390,12 @@ module Program =
                 else
                     status
             | Error failure -> printText (Some manifest) (Error failure)
+        | [ "cache"; "clean" ], [] ->
+            match Service.cleanLibraryCache (CommandLine.hasSwitch CommandLine.Flag.RotateKey invocation) with
+            | Ok summary ->
+                Console.WriteLine summary
+                0
+            | Error message -> failFor None (InfrastructureFailure $"CACHE002 {message}")
         | path, _ ->
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"

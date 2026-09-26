@@ -102,6 +102,7 @@
     <Compile Include="NativeStdTests.fs" />
     <Compile Include="LibraryCompilationMemoTests.fs" />
     <Compile Include="ImportAdmissionTests.fs" />
+    <Compile Include="LibraryArtifactCacheTests.fs" />
     <Compile Include="NativeDogfoodTests.fs" />
     <Compile Include="NativeExecutionTests.fs" />
     <Compile Include="NativePublishedReaderTests.fs" />

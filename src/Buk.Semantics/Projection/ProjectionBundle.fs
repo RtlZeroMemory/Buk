@@ -552,6 +552,44 @@ module internal ProjectionBundle =
 
     let openBundle (path: string) = readImage path |> Result.bind openImage
 
+    // An image from bytes already held in memory: the same size bound as a file read, over a
+    // private copy, so a caller that later changes its array cannot change the image.
+    let imageOfBytes (bytes: byte array) =
+        if int64 bytes.Length > maxArchiveBytes then
+            Error(Malformed "BKI127 bundle exceeds size limit")
+        else
+            let copy = Array.copy bytes
+
+            Ok
+                { Bytes = copy
+                  Identity = ContentHash.ofBytes copy }
+
+    let imageBytes (image: BundleImage) = Array.copy image.Bytes
+
+    // Re-signs an intact archive's manifest with signer, keeping its package, cohort, public
+    // contract and every section byte. The image must open as a canonical archive whose manifest
+    // references match its directory, and each section is reloaded through its hash check. This
+    // authenticates nothing: its caller vouches for the bytes (the persistent library cache after
+    // it authenticated the entry holding them), and the result still has to pass authenticate and
+    // verify like any emitted bundle. It gives a signer holder no power emit does not already give.
+    let reseal (signer: ProjectionSigner) (image: BundleImage) =
+        openImage image
+        |> Result.bind (fun parsed ->
+            parsed.Manifest.Sections
+            |> List.map (fun (name, _) -> loadSection parsed name |> Result.map (fun bytes -> name, bytes))
+            |> collect
+            |> Result.bind (fun sections ->
+                let manifest =
+                    encodeManifest
+                        signer
+                        parsed.Manifest.Package
+                        parsed.Manifest.Cohort
+                        parsed.Manifest.PublicContract
+                        parsed.Manifest.Sections
+
+                encodeArchive (("manifest", manifest) :: sections)))
+        |> Result.bind imageOfBytes
+
     let authenticate
         (trust: ProjectionTrust)
         (expectedPackage: StableKey)

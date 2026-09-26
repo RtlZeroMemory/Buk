@@ -1020,6 +1020,7 @@
         "src/Buk.Compiler/ChildProcess.fs",
         "src/Buk.Compiler/ServiceModel.fs",
         "src/Buk.Compiler/MirSourceDiagnostics.fs",
+        "src/Buk.Compiler/UserDataProtection.fs",
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",
         "src/Buk.Compiler/SemanticExplanations.fs",
@@ -1031,6 +1032,8 @@
         "src/Buk.Compiler/SourceFreeDependencies.fs",
         "src/Buk.Compiler/DependencyImports.fs",
         "src/Buk.Compiler/SourceFreeCompilation.fs",
+        "src/Buk.Compiler/LibraryCacheKey.fs",
+        "src/Buk.Compiler/LibraryArtifactStore.fs",
         "src/Buk.Compiler/LibraryCompilationMemo.fs",
         "src/Buk.Compiler/PackageCompilation.fs",
         "src/Buk.Compiler/NumericPolicyService.fs",
@@ -1053,7 +1056,7 @@
         "codegen",
         "llvm"
       ],
-      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. ImportAdmission retains one admission outcome (an immutable admitted .bki image or its rejection) per admission identity for one CompilationWork, and hands each consumer of an admitted image its own handle. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
+      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. When the bukc host attaches it, LibraryArtifactStore persists those libraries per user across processes as single-file entries authenticated by the LibraryCacheKey HMAC key (DPAPI user scope on Windows, a user-only file on Linux; UserDataProtection owns DPAPI for it and FfiBindgen); a hit is re-signed with the process signer and re-admitted before use. ImportAdmission retains one admission outcome (an immutable admitted .bki image or its rejection) per admission identity for one CompilationWork, and hands each consumer of an admitted image its own handle. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
       "constructs": []
     }
   ],

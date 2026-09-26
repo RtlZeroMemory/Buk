@@ -57,6 +57,10 @@ module private LibraryMemoFixture =
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
 
+    // These memos have no persistent store attached, so no stored entry is ever admitted.
+    let noStore (_: byte array) : Result<byte array, string> =
+        failwith "a memo without a persistent store never admits stored entries"
+
     // The app root and its leaf library as the loader admits them; no linker is involved.
     let snapshots root =
         let target = Target.admittedHost () |> Helpers.get
@@ -520,6 +524,7 @@ type LibraryCompilationMemoTests() =
                     memo
                     request
                     (LibraryCompilationMemo.key root work snapshot [])
+                    LibraryMemoFixture.noStore
                     (fun () ->
                         compilations <- compilations + 1
                         Ok LibraryMemoFixture.product))
@@ -580,7 +585,7 @@ type LibraryCompilationMemoTests() =
                 let work = LibraryMemoFixture.work QueryLimits.defaults
 
                 LibraryMemoFixture.inQuery work (fun () ->
-                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
                         compiling.Set()
                         Assert.True(finish.Wait timeout)
                         Ok LibraryMemoFixture.product)))
@@ -595,7 +600,7 @@ type LibraryCompilationMemoTests() =
                 LibraryMemoFixture.inQuery waiterWork (fun () ->
                     waiting.Set()
 
-                    LibraryCompilationMemo.obtain memo waiterWork key (fun () ->
+                    LibraryCompilationMemo.obtain memo waiterWork key LibraryMemoFixture.noStore (fun () ->
                         failwith "a cancelled waiter must not compile")))
 
         // Past the evaluation's own cancellation check, the waiter's only cancellation point
@@ -616,7 +621,8 @@ type LibraryCompilationMemoTests() =
         let later = LibraryMemoFixture.work QueryLimits.defaults
 
         LibraryMemoFixture.inQuery later (fun () ->
-            LibraryCompilationMemo.obtain memo later key (fun () -> failwith "a retained key must hit"))
+            LibraryCompilationMemo.obtain memo later key LibraryMemoFixture.noStore (fun () ->
+                failwith "a retained key must hit"))
         |> Helpers.get
         |> ignore
 
@@ -650,7 +656,7 @@ type LibraryCompilationMemoTests() =
                 LibraryMemoFixture.inQuery work (fun () ->
                     charge work prior
 
-                    LibraryCompilationMemo.obtain memo work key (fun () ->
+                    LibraryCompilationMemo.obtain memo work key LibraryMemoFixture.noStore (fun () ->
                         compilations <- compilations + 1
                         charge work 10
                         Ok LibraryMemoFixture.product))

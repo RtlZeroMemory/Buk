@@ -16,6 +16,7 @@
     <Compile Include="ChildProcess.fs" />
     <Compile Include="ServiceModel.fs" />
     <Compile Include="MirSourceDiagnostics.fs" />
+    <Compile Include="UserDataProtection.fs" />
     <Compile Include="FfiBindgen.fs" />
     <Compile Include="SemanticServices.fs" />
     <Compile Include="SemanticExplanations.fs" />
@@ -27,6 +28,8 @@
     <Compile Include="SourceFreeDependencies.fs" />
     <Compile Include="DependencyImports.fs" />
     <Compile Include="SourceFreeCompilation.fs" />
+    <Compile Include="LibraryCacheKey.fs" />
+    <Compile Include="LibraryArtifactStore.fs" />
     <Compile Include="LibraryCompilationMemo.fs" />
     <Compile Include="PackageCompilation.fs" />
     <Compile Include="NumericPolicyService.fs" />

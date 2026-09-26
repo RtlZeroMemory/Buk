@@ -9,8 +9,10 @@ explain, maps, and tests. A clean build is a cold cache.
 [PERF-DEV-001](../roadmap/history/development-throughput-plan.md) added opt-in nested
 phase timing on the existing QueryExecutor (`Measure` / `PhaseRecords`) without
 changing keys, fingerprints or cache admission. Disabled measurement remains a
-no-op. Persistent caching is still deferred until this path is implemented and
-adversarially verified.
+no-op. Persistent caching of query results is still deferred until this path is
+implemented and adversarially verified. The persistent store of whole compiled
+dependency libraries (COMPILER-CACHE-001) is a separate, implemented tier; see
+[incremental compilation](incremental-compilation.md).
 
 WorkspaceSnapshot contains exact identities for source/overlays, manifests,
 package graph, native resolution graph, features, target, profile, imported
@@ -22,8 +24,8 @@ retained across snapshots uses stable package/module/definition/type-shape/
 conformance/body-content keys or canonical content hashes for public contracts,
 relations, generic/meta capsules, target overlays, tooling, and native closure.
 Cache hits decode and verify the stable form, then rehydrate fresh local IDs;
-foreign dense IDs are rejected. Persistent caching is deferred until this path
-is implemented and adversarially verified.
+foreign dense IDs are rejected. Persistent caching of query results is deferred
+until this path is implemented and adversarially verified.
 
 Each record contains kind/key, snapshot/target identity, observed dependencies,
 result fingerprint, duration/counters, cancellation, cache disposition, and

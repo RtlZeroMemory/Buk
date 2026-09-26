@@ -7,13 +7,17 @@
 // key compile it once.
 // Why and how:
 // Native builds recompiled every unchanged Std dependency from source. Projection trust is the
-// process-ephemeral signer, so only bytes produced and verified by this process are reusable, and
-// nothing is persisted. The memo keeps private copies and never exposes them: PackageCompilation
-// writes fresh per-build files, and consumers still admit every bundle through ProjectionBundle
+// process-ephemeral signer, so only bytes produced and verified by this process are reusable in
+// memory. The memo keeps private copies and never exposes them: PackageCompilation writes fresh
+// per-build files, and consumers still admit every bundle through ProjectionBundle
 // open/authenticate/verify from those files. A hit skips only the producer's post-emission check of
 // bytes that already passed it under the same trust. Failed, cancelled and capacity-limited
 // compilations are never retained, and a hit replays the recorded request work so budgets and
-// statistics match a recompilation.
+// statistics match a recompilation. A host may attach the persistent LibraryArtifactStore
+// (decision OD4): an in-memory miss then consults it before compiling, a stored entry is
+// re-admitted by the caller's admitStored under this process's trust before it is served, and a
+// fresh compilation is published to it. Aggregate-work sessions never use it, because their traces
+// name admission identities that depend on the producing process's trust.
 namespace Buk.Compiler
 
 open System
@@ -56,12 +60,14 @@ module internal LibraryCompilationMemo =
           mutable Users: int }
 
     /// A bounded LRU of retained compilations; Capacity 0 disables retention and gating.
+    /// Store is the persistent tier a host attached, resolved on first use.
     type LibraryMemo =
         private
             { Capacity: int
               Lock: obj
               Slots: Dictionary<ContentHash, Slot>
-              Recency: LinkedList<Slot> }
+              Recency: LinkedList<Slot>
+              mutable Store: Lazy<LibraryArtifactStore.Configuration> option }
 
     let create capacity =
         if capacity < 0 then
@@ -70,7 +76,13 @@ module internal LibraryCompilationMemo =
         { Capacity = capacity
           Lock = obj ()
           Slots = Dictionary<ContentHash, Slot>()
-          Recency = LinkedList<Slot>() }
+          Recency = LinkedList<Slot>()
+          Store = None }
+
+    /// Attaches the persistent tier. Hosts (the bukc CLI) attach it once before building;
+    /// a memo without one never reads or writes persistent state.
+    let attachStore memo (configuration: Lazy<LibraryArtifactStore.Configuration>) =
+        lock memo.Lock (fun () -> memo.Store <- Some configuration)
 
     let defaultCapacity = 64
 
@@ -97,23 +109,63 @@ module internal LibraryCompilationMemo =
 
     let keyValue (LibraryKey key) = key
 
-    // Each loaded compiler assembly contributes its module version id. The ids are fixed
-    // for the process, so they cannot change an in-process lookup; they make the key name
-    // the exact compiler build that produced the artifact.
+    /// Attaches the configured per-user store to the process-wide memo. The configuration is
+    /// resolved on first use; report receives the reason and repair message once when the key
+    /// store makes the cache unavailable (not when a setting disabled it).
+    let attachConfiguredStore (report: string -> string -> unit) =
+        attachStore
+            shared
+            (lazy
+                (let configuration = LibraryArtifactStore.configure ()
+
+                 match configuration with
+                 | LibraryArtifactStore.Disabled problem when problem.Reason <> "disabled-by-setting" ->
+                     report problem.Reason problem.Message
+                 | _ -> ()
+
+                 configuration))
+
+    // The dependency manifests the host resolved its assemblies from (bukc.deps.json), which pin
+    // the LLVM and LLVMSharp package versions the backend loads. Without them the identity is
+    // unique to this process, so nothing it keys can be reused by another process.
+    let private dependencyManifests () =
+        let files =
+            match AppContext.GetData "APP_CONTEXT_DEPS_FILES" with
+            | :? string as value ->
+                value.Split(IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                |> Array.sort
+            | _ -> [||]
+
+        try
+            if files.Length = 0 then
+                "unavailable:" + Guid.NewGuid().ToString("N")
+            else
+                files
+                |> Array.map (fun path -> ContentHash.ofBytes (IO.File.ReadAllBytes path) |> ContentHash.value)
+                |> String.concat ";"
+        with
+        | :? IO.IOException
+        | :? UnauthorizedAccessException -> "unavailable:" + Guid.NewGuid().ToString("N")
+
+    // Each loaded compiler assembly contributes its module version id, and the host's
+    // dependency manifests the native LLVM package identity. They are fixed for the process,
+    // so they cannot change an in-process lookup; they make the key name the exact compiler
+    // build that produced the artifact, which the persistent store relies on across processes.
     let private compilerBuild =
         lazy
-            ([ typeof<ContentHash>
-               typeof<SourceText>
-               typeof<WorkspaceSnapshot>
-               typeof<QueryExecutor>
-               typeof<VerifiedCodegenReady>
-               typeof<CodegenUnit>
-               typeof<BackendArtifact>
-               typeof<LibraryKey> ]
-             |> List.map (fun marker ->
-                 marker.Assembly.GetName().Name
-                 + "="
-                 + marker.Assembly.ManifestModule.ModuleVersionId.ToString("N"))
+            (([ typeof<ContentHash>
+                typeof<SourceText>
+                typeof<WorkspaceSnapshot>
+                typeof<QueryExecutor>
+                typeof<VerifiedCodegenReady>
+                typeof<CodegenUnit>
+                typeof<BackendArtifact>
+                typeof<LibraryKey> ]
+              |> List.map (fun marker ->
+                  marker.Assembly.GetName().Name
+                  + "="
+                  + marker.Assembly.ManifestModule.ModuleVersionId.ToString("N")))
+             @ [ "deps=" + dependencyManifests () ]
              |> String.concat ",")
 
     // Authority reaches library compilation only through these three root-scoped grants.
@@ -148,7 +200,7 @@ module internal LibraryCompilationMemo =
             text.Append(name).Append('=').Append(value.Length).Append(':').Append(value).Append('\n')
             |> ignore
 
-        field "schema" "buk.library-memo.v1"
+        field "schema" "buk.library-memo.v2"
         field "compiler" compilerBuild.Value
         field "cohort" projectionCohort
         field "package" (ContentHash.value snapshot.Identity)
@@ -232,24 +284,105 @@ module internal LibraryCompilationMemo =
                 if evicted.Users = 0 then
                     memo.Slots.Remove evicted.Key |> ignore)
 
-    /// Returns the retained compilation for key or runs compile once to produce it.
+    // The persistent tier for this request: none without an attached store or in an aggregate
+    // session, otherwise the host's resolved configuration.
+    let private storeFor memo (work: CompilationWork) =
+        match lock memo.Lock (fun () -> memo.Store) with
+        | Some configuration when not work.BoundAggregateWork -> Some configuration.Value
+        | _ -> None
+
+    // Compiles under a work capture and publishes the verified product to the store, if any.
+    // A publication failure is recorded and never fails the build that produced the product.
+    let private compileAndPublish
+        (work: CompilationWork)
+        key
+        store
+        (compile: unit -> Result<LibraryProduct, CompilerFailure>)
+        =
+        let product, charges = work.Queries.CaptureWork compile
+
+        product
+        |> Result.map (fun product ->
+            let artifact = retain product charges
+
+            match store with
+            | Some store ->
+                match
+                    work.Queries.Measure(
+                        "library-store-publish",
+                        fun () ->
+                            LibraryArtifactStore.publish
+                                store
+                                key
+                                { LibraryArtifactStore.Bundle = artifact.Product.Bundle
+                                  LibraryArtifactStore.Object = artifact.Product.Object
+                                  LibraryArtifactStore.Work = charges }
+                    )
+                with
+                | Ok() -> ()
+                | Error reason -> work.Queries.Count("library-store-publish-failed:" + reason)
+            | None -> ()
+
+            artifact)
+
+    // Produces an artifact on an in-memory miss: a stored entry that admitStored re-admits under
+    // this process's trust is served with its recorded trace replayed; anything else compiles.
+    // Spans library-store-hit/-miss/-rejected/-disabled and counters naming the rejection or
+    // disabling reason record the disposition.
+    let private produce memo (work: CompilationWork) key admitStored compile =
+        match storeFor memo work with
+        | None -> compileAndPublish work key None compile
+        | Some(LibraryArtifactStore.Disabled problem) ->
+            work.Queries.Count("library-store-disabled:" + problem.Reason)
+            work.Queries.Measure("library-store-disabled", fun () -> compileAndPublish work key None compile)
+        | Some(LibraryArtifactStore.Enabled store) ->
+            let rejected reason =
+                work.Queries.Count("library-store-rejected:" + reason)
+
+                work.Queries.Measure(
+                    "library-store-rejected",
+                    fun () -> compileAndPublish work key (Some store) compile
+                )
+
+            match work.Queries.Measure("library-store-lookup", fun () -> LibraryArtifactStore.lookup store key) with
+            | LibraryArtifactStore.Miss ->
+                work.Queries.Measure("library-store-miss", fun () -> compileAndPublish work key (Some store) compile)
+            | LibraryArtifactStore.Rejected reason -> rejected reason
+            | LibraryArtifactStore.Hit entry ->
+                match work.Queries.Measure("library-store-admit", fun () -> admitStored entry.Bundle) with
+                | Error reason -> rejected reason
+                | Ok bundle ->
+                    work.Queries.Measure(
+                        "library-store-hit",
+                        fun () ->
+                            work.Queries.ReplayWork(work.Cancellation, entry.Work)
+                            |> CompilerFailure.ofQueryResult
+                            |> Result.map (fun () ->
+                                retain
+                                    { Bundle = bundle
+                                      Object = entry.Object }
+                                    entry.Work)
+                    )
+
+    /// Returns the retained compilation for key or produces it once.
     ///
-    /// Callers of one key serialize on its gate: the first compiles while later callers
-    /// wait (cancellably) and then hit. Only a successful product is published, so a
-    /// failure, cancellation or capacity outcome belongs to its own request and the next
-    /// caller compiles again. A hit replays the producer's request-work trace before it is
-    /// served. Spans library-cache-hit/miss/wait/disabled record the disposition.
+    /// Callers of one key serialize on its gate: the first produces while later callers
+    /// wait (cancellably) and then hit. Producing consults the attached persistent store,
+    /// whose entries admitStored must re-admit (returning the admitted bundle bytes or a
+    /// rejection reason), and otherwise runs compile. Only a successful product is retained
+    /// and published, so a failure, cancellation or capacity outcome belongs to its own
+    /// request and the next caller compiles again. A hit replays the producer's request-work
+    /// trace before it is served. Spans library-cache-hit/miss/wait/disabled record the
+    /// in-memory disposition.
     let obtain
         memo
         (work: CompilationWork)
         (LibraryKey key)
+        (admitStored: byte array -> Result<byte array, string>)
         (compile: unit -> Result<LibraryProduct, CompilerFailure>)
         =
         if memo.Capacity = 0 then
-            work.Queries.Measure(
-                "library-cache-disabled",
-                fun () -> compile () |> Result.map (fun product -> retain product [])
-            )
+            work.Queries.Measure("library-cache-disabled", fun () -> produce memo work key admitStored compile)
         else
             let slot = enter memo key
 
@@ -270,11 +403,8 @@ module internal LibraryCompilationMemo =
                         work.Queries.Measure(
                             "library-cache-miss",
                             fun () ->
-                                let product, charges = work.Queries.CaptureWork compile
-
-                                product
-                                |> Result.map (fun product ->
-                                    let artifact = retain product charges
+                                produce memo work key admitStored compile
+                                |> Result.map (fun artifact ->
                                     publish memo slot artifact
                                     artifact)
                         )

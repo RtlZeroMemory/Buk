@@ -54,31 +54,34 @@ module internal ImportAdmission =
                 session.Outcomes.Add(identity, outcome)
                 outcome)
 
-    /// Admits the bundle at path for one consumer and returns that consumer's own handle.
+    /// Admits one bounded bundle image for one consumer and returns that consumer's own handle.
     ///
-    /// The image is read once and its admission identity charged through charge (identity text,
-    /// image length) before any reuse, so a session's budget counts each distinct admission once
-    /// whether it is admitted here or reached through a replayed trace. An identity is admitted
-    /// at most once per session: admission is a function of the identity's inputs, so its
-    /// outcome, a shared admission or its rejection, is exactly the outcome for every later
-    /// consumer of that identity. Any other image is opened, authenticated and verified afresh.
-    /// Spans import-admission-hit/-miss record the disposition.
-    let admit session (queries: QueryExecutor) charge trust package cohort path =
+    /// The image's admission identity is charged through charge (identity text, image length)
+    /// before any reuse, so a session's budget counts each distinct admission once whether it is
+    /// admitted here or reached through a replayed trace. An identity is admitted at most once per
+    /// session: admission is a function of the identity's inputs, so its outcome, a shared
+    /// admission or its rejection, is exactly the outcome for every later consumer of that
+    /// identity. Any other image is opened, authenticated and verified afresh. Spans
+    /// import-admission-hit/-miss record the disposition.
+    let admitImage session (queries: QueryExecutor) charge trust package cohort image =
+        let inputs = Projection.admissionInputs trust package cohort image
+        let identity = Projection.admissionIdentity inputs
+
+        charge ("bki-admission:" + ContentHash.value identity) (Projection.imageLength image)
+        |> Result.bind (fun () ->
+            let outcome =
+                match retained session identity with
+                | Some outcome -> queries.Measure("import-admission-hit", fun () -> outcome)
+                | None ->
+                    queries.Measure(
+                        "import-admission-miss",
+                        fun () -> Projection.admit inputs |> publish session identity
+                    )
+
+            outcome |> Result.mapError admissionFailure |> Result.map Projection.consume)
+
+    /// Reads the bundle at path once into a bounded image and admits it through admitImage.
+    let admit session queries charge trust package cohort path =
         Projection.readImage path
         |> Result.mapError admissionFailure
-        |> Result.bind (fun image ->
-            let inputs = Projection.admissionInputs trust package cohort image
-            let identity = Projection.admissionIdentity inputs
-
-            charge ("bki-admission:" + ContentHash.value identity) (Projection.imageLength image)
-            |> Result.bind (fun () ->
-                let outcome =
-                    match retained session identity with
-                    | Some outcome -> queries.Measure("import-admission-hit", fun () -> outcome)
-                    | None ->
-                        queries.Measure(
-                            "import-admission-miss",
-                            fun () -> Projection.admit inputs |> publish session identity
-                        )
-
-                outcome |> Result.mapError admissionFailure |> Result.map Projection.consume))
+        |> Result.bind (admitImage session queries charge trust package cohort)

@@ -23,6 +23,14 @@ module internal ProjectionBundle =
     val emit: ProjectionSigner -> string -> ProjectionInput -> Result<ContentHash, BkiError>
     val readImage: string -> Result<BundleImage, BkiError>
     val imageLength: BundleImage -> int64
+    /// A bounded private image of bytes already held in memory.
+    val imageOfBytes: byte array -> Result<BundleImage, BkiError>
+    /// A copy of the image's exact bytes.
+    val imageBytes: BundleImage -> byte array
+    /// Re-signs an intact archive's manifest with the signer, keeping every section; the result
+    /// still needs authenticate and verify. Only a caller that authenticated the bytes by other
+    /// means (the persistent library cache) may vouch for them this way.
+    val reseal: ProjectionSigner -> BundleImage -> Result<BundleImage, BkiError>
     val openBundle: string -> Result<ParsedBundle, BkiError>
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>

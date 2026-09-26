@@ -64,74 +64,6 @@ type ResolvedAuthorityGrant =
 
 [<RequireQualifiedAccess>]
 module FfiBindgen =
-    [<Struct; StructLayout(LayoutKind.Sequential)>]
-    type DataBlob =
-        val mutable Size: int
-        val mutable Data: nativeint
-
-        new(size, data) = { Size = size; Data = data }
-
-    [<DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)>]
-    extern bool CryptProtectData(
-        DataBlob& input,
-        string description,
-        DataBlob& entropy,
-        nativeint reserved,
-        nativeint prompt,
-        uint32 flags,
-        DataBlob& output
-    )
-
-    [<DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)>]
-    extern bool CryptUnprotectData(
-        DataBlob& input,
-        nativeint description,
-        DataBlob& entropy,
-        nativeint reserved,
-        nativeint prompt,
-        uint32 flags,
-        DataBlob& output
-    )
-
-    [<DllImport("kernel32.dll")>]
-    extern nativeint LocalFree(nativeint memory)
-
-    // Both managed inputs remain pinned until the native call and output copy finish.
-    // DPAPI owns the returned buffer, so release it with LocalFree even on copy failure.
-    let private dataProtection unprotect (input: byte array) (entropy: byte array) =
-        let inputHandle = GCHandle.Alloc(input, GCHandleType.Pinned)
-        let entropyHandle = GCHandle.Alloc(entropy, GCHandleType.Pinned)
-        let mutable output = DataBlob(0, 0n)
-
-        try
-            let mutable inputBlob = DataBlob(input.Length, inputHandle.AddrOfPinnedObject())
-
-            let mutable entropyBlob =
-                DataBlob(entropy.Length, entropyHandle.AddrOfPinnedObject())
-
-            let succeeded =
-                if unprotect then
-                    CryptUnprotectData(&inputBlob, 0n, &entropyBlob, 0n, 0n, 1u, &output)
-                else
-                    CryptProtectData(&inputBlob, null, &entropyBlob, 0n, 0n, 1u, &output)
-
-            if not succeeded then
-                raise (CryptographicException(Marshal.GetLastWin32Error()))
-
-            let result = Array.zeroCreate<byte> output.Size
-            Marshal.Copy(output.Data, result, 0, result.Length)
-            result
-        finally
-            if output.Data <> 0n then
-                LocalFree output.Data |> ignore
-
-            entropyHandle.Free()
-            inputHandle.Free()
-
-    let private protectCurrentUser input entropy = dataProtection false input entropy
-
-    let private unprotectCurrentUser input entropy = dataProtection true input entropy
-
     let private signatureEntropy (purpose: string) =
         Encoding.UTF8.GetBytes("buk-authority-v1:" + purpose)
 
@@ -152,7 +84,7 @@ module FfiBindgen =
         let bytes = Encoding.UTF8.GetBytes payload
 
         if OperatingSystem.IsWindows() then
-            protectCurrentUser bytes (signatureEntropy purpose)
+            UserDataProtection.protect bytes (signatureEntropy purpose)
             |> Convert.ToBase64String
             |> fun value -> "dpapi:" + value
         else
@@ -174,7 +106,7 @@ module FfiBindgen =
                 let actual =
                     signature.Substring("dpapi:".Length)
                     |> Convert.FromBase64String
-                    |> fun value -> unprotectCurrentUser value (signatureEntropy purpose)
+                    |> fun value -> UserDataProtection.unprotect value (signatureEntropy purpose)
 
                 CryptographicOperations.FixedTimeEquals(actual, Encoding.UTF8.GetBytes payload)
             elif

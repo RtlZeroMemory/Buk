@@ -1,0 +1,1048 @@
+// What this file is:
+// Persistent library cache tests (COMPILER-CACHE-001, decision OD4). `LibraryArtifactCacheTests` is one xUnit class.
+// What it does:
+// Drives the real bukc host in separate processes against a private cache and key directory per
+// test (BUK_CACHE_DIR, BUK_CACHE_KEY_DIR) and checks fresh-process reuse with native execution,
+// corruption, interface/object substitution, foreign and rotated keys, changed inputs and authority,
+// concurrent and interrupted writes, the key store's failure modes, eviction and `bukc cache clean`.
+// In-process cases pin the Linux permission decision, bundle resealing, the producer's retention of
+// exactly the verified image and the separation of cache trust from any bundle trust.
+// Why and how:
+// A cache hit is only a trust source: every cell must show that a damaged, substituted or
+// mismatched entry is rejected with a recorded reason and rebuilt, and that a reused build is
+// byte-identical to and behaves like a cold one. `bukc measure native` reports the store's spans and
+// the reason counters; the measured executable is run by the measurement itself.
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open System.Threading
+open System.Threading.Tasks
+open Buk.Base
+open Buk.Compiler
+open Buk.Semantics
+open Xunit
+
+module private CacheFixture =
+    let write root (relative: string) (text: string) =
+        let path = Path.Combine(root, relative)
+        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+        File.WriteAllText(path, text)
+
+    // cache-app -> cache-mid -> cache-base covers the leaf and dependent library routes.
+    let create () =
+        let root = Helpers.testArtifactRoot "library-cache"
+        write root "base/buk.toml" "[package]\nname = \"cache-base\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            root
+            "base/src/base.buk"
+            "module Cache.Base; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(40); }"
+
+        write
+            root
+            "mid/buk.toml"
+            "[package]\nname = \"cache-mid\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nbase = { path = \"../base\" }\n"
+
+        write
+            root
+            "mid/src/mid.buk"
+            "module Cache.Mid; import Cache.Base.{Base}; export func Mid(): i32 { return Base() + 2; }"
+
+        write
+            root
+            "app/buk.toml"
+            "[package]\nname = \"cache-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmid = { path = \"../mid\" }\n"
+
+        write root "app/src/main.buk" "module Main; import Cache.Mid.{Mid}; export func Main(): i32 { return Mid(); }"
+        root
+
+    let manifest root = Path.Combine(root, "app", "buk.toml")
+
+    /// A private store and key directory for one test.
+    type Environment =
+        { Cache: string
+          Keys: string
+          Settings: (string * string) list }
+
+    let environment root =
+        let cache = Path.Combine(root, "cache")
+        let keys = Path.Combine(root, "keys")
+
+        { Cache = cache
+          Keys = keys
+          Settings = [ "BUK_CACHE_DIR", cache; "BUK_CACHE_KEY_DIR", keys ] }
+
+    let withSetting name value (environment: Environment) =
+        { environment with
+            Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
+
+    let entries (environment: Environment) =
+        let directory = Path.Combine(environment.Cache, "library-v1")
+
+        if Directory.Exists directory then
+            Directory.GetFiles(directory, "*.entry") |> Array.sort
+        else
+            [||]
+
+    let temporaries (environment: Environment) =
+        let directory = Path.Combine(environment.Cache, "library-v1")
+
+        if Directory.Exists directory then
+            Directory.GetFiles(directory, "*.tmp")
+        else
+            [||]
+
+    let compiler () =
+        Path.Combine(
+            Helpers.repositoryRoot AppContext.BaseDirectory,
+            "src",
+            "Buk.Compiler",
+            "bin",
+            "Release",
+            "net10.0",
+            (if OperatingSystem.IsWindows() then
+                 "win-x64"
+             else
+                 "linux-x64"),
+            (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
+        )
+
+    // Runs the real bukc host with the environment's settings. Standard input is a closed pipe,
+    // so a measured executable never waits on the test host's input.
+    let bukcIn (environment: Environment) (arguments: string list) =
+        let start =
+            ProcessStartInfo(
+                compiler (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = Path.GetTempPath()
+            )
+
+        arguments |> List.iter start.ArgumentList.Add
+
+        for name, value in environment.Settings do
+            start.Environment[name] <- value
+
+        use child = Process.Start start
+        child.StandardInput.Close()
+        let output = child.StandardOutput.ReadToEndAsync()
+        let error = child.StandardError.ReadToEndAsync()
+        child.WaitForExit()
+        child.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult()
+
+    /// One measured build: spans by name with call counts, counters, the executed exit code and
+    /// the executable's bytes.
+    type Sample =
+        { Spans: Map<string, int64>
+          Counters: Map<string, int64>
+          ExitCode: int
+          Executable: byte array
+          Error: string }
+
+    let measure (environment: Environment) manifest (buildOut: string) =
+        let sample = Path.Combine(buildOut + "-sample", "sample.json")
+
+        let exitCode, _, error =
+            bukcIn environment [ "measure"; "native"; manifest; "--out"; sample; "--build-out"; buildOut ]
+
+        Assert.True((exitCode = 0), $"bukc measure failed ({exitCode}): {error}")
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+        let json = document.RootElement
+
+        let named (property: string) (value: string) =
+            json.GetProperty(property).EnumerateArray()
+            |> Seq.map (fun item -> item.GetProperty("name").GetString(), item.GetProperty(value).GetInt64())
+            |> Map.ofSeq
+
+        let executable =
+            Directory.GetFiles(
+                buildOut,
+                (if OperatingSystem.IsWindows() then
+                     "*.exe"
+                 else
+                     "cache-app*")
+            )
+            |> Array.exactlyOne
+
+        { Spans = named "phases" "callCount"
+          Counters = named "counters" "value"
+          ExitCode = json.GetProperty("executionExitCode").GetInt32()
+          Executable = File.ReadAllBytes executable
+          Error = error }
+
+    let span name (sample: Sample) =
+        sample.Spans |> Map.tryFind name |> Option.defaultValue 0L
+
+    let counter name (sample: Sample) =
+        sample.Counters |> Map.tryFind name |> Option.defaultValue 0L
+
+    // The library compiler's own spans: absent when every library came from the store.
+    let compiledLibraries (sample: Sample) =
+        span "leaf-parse-bind" sample + span "final-projection" sample
+
+    // Entry layout (LibraryArtifactStore): magic 8, key id 32, library key 64, three i32 lengths,
+    // then bundle, object and trace, then a 32-byte HMAC.
+    let headerLength = 8 + 32 + 64 + 12
+
+    let regions (bytes: byte array) =
+        let length offset = BitConverter.ToInt32(bytes, offset)
+        let bundle = length 104
+        let object = length 108
+        let trace = length 112
+        bundle, object, trace
+
+    let flip (path: string) offset =
+        let bytes = File.ReadAllBytes path
+        bytes[offset] <- bytes[offset] ^^^ 0x5Auy
+        File.WriteAllBytes(path, bytes)
+
+open CacheFixture
+
+[<Trait("Slice", "native"); Trait("Category", "LibraryCache")>]
+type LibraryArtifactCacheTests() =
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``a fresh process reuses every library and builds the identical executable``() =
+        let root = create ()
+        let environment = environment root
+        let cold = measure environment (manifest root) (Path.Combine(root, "cold"))
+
+        Assert.Equal(2L, span "library-store-miss" cold)
+        Assert.Equal(2L, span "library-store-publish" cold)
+        Assert.True(compiledLibraries cold > 0L)
+        Assert.Equal(2, (entries environment).Length)
+        Assert.Empty(temporaries environment)
+
+        let warm = measure environment (manifest root) (Path.Combine(root, "warm"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+        Assert.Equal(0L, span "library-store-miss" warm)
+        Assert.Equal(0L, compiledLibraries warm)
+        Assert.Equal<byte>(cold.Executable, warm.Executable)
+        Assert.Equal(42, cold.ExitCode)
+        Assert.Equal(42, warm.ExitCode)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``damaged or truncated entries are rejected with a reason and rebuilt``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        let cold = measure environment manifest (Path.Combine(root, "cold"))
+
+        let pristine =
+            entries environment |> Array.map (fun path -> path, File.ReadAllBytes path)
+
+        let restore () =
+            for path, bytes in pristine do
+                File.WriteAllBytes(path, bytes)
+
+        // Each damage applies to both entries; the region offsets come from each entry's header.
+        let damages: (string * string * (string -> unit)) list =
+            [ "bundle byte", "authentication", (fun path -> flip path headerLength)
+              "object byte",
+              "authentication",
+              (fun path ->
+                  let bundle, _, _ = regions (File.ReadAllBytes path)
+                  flip path (headerLength + bundle))
+              "trace byte",
+              "authentication",
+              (fun path ->
+                  let bundle, object, _ = regions (File.ReadAllBytes path)
+                  flip path (headerLength + bundle + object))
+              "authentication code", "authentication", (fun path -> flip path ((File.ReadAllBytes path).Length - 1))
+              "library key", "authentication", (fun path -> flip path 40)
+              "length field", "malformed", (fun path -> flip path 107)
+              "truncation",
+              "truncated",
+              (fun path ->
+                  let bytes = File.ReadAllBytes path
+                  File.WriteAllBytes(path, bytes[.. bytes.Length / 2]))
+              "magic", "malformed", (fun path -> flip path 0) ]
+
+        for name, reason, damage in damages do
+            restore ()
+
+            for path, _ in pristine do
+                damage path
+
+            let sample =
+                measure environment manifest (Path.Combine(root, "damaged-" + name.Replace(' ', '-')))
+
+            Assert.True((2L = counter ("library-store-rejected:" + reason) sample), $"{name}: {sample.Counters}")
+            Assert.Equal(0L, span "library-store-hit" sample)
+            Assert.Equal(2L, span "library-store-publish" sample)
+            Assert.True(compiledLibraries sample > 0L, name)
+            Assert.Equal<byte>(cold.Executable, sample.Executable)
+            Assert.Equal(42, sample.ExitCode)
+
+        // The rebuilt entries are complete and valid again.
+        let warm = measure environment manifest (Path.Combine(root, "rebuilt"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an interface or object from another validly signed entry never pairs with this one``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        let cold = measure environment manifest (Path.Combine(root, "cold"))
+
+        let first, second =
+            match entries environment with
+            | [| a; b |] -> a, b
+            | other -> failwithf "%A" other
+
+        let firstBytes = File.ReadAllBytes first
+        let secondBytes = File.ReadAllBytes second
+
+        let parts (bytes: byte array) =
+            let bundle, object, trace = regions bytes
+            let header = bytes[.. headerLength - 1]
+            let bundleBytes = bytes[headerLength .. headerLength + bundle - 1]
+            let objectBytes = bytes[headerLength + bundle .. headerLength + bundle + object - 1]
+
+            let traceBytes =
+                bytes[headerLength + bundle + object .. headerLength + bundle + object + trace - 1]
+
+            header, bundleBytes, objectBytes, traceBytes, bytes[bytes.Length - 32 ..]
+
+        let assemble (header: byte array) (bundle: byte array) (object: byte array) (trace: byte array) mac =
+            let header = Array.copy header
+            BitConverter.GetBytes(bundle.Length).CopyTo(header, 104)
+            BitConverter.GetBytes(object.Length).CopyTo(header, 108)
+            BitConverter.GetBytes(trace.Length).CopyTo(header, 112)
+            Array.concat [ header; bundle; object; trace; mac ]
+
+        let h1, b1, o1, t1, m1 = parts firstBytes
+        let h2, b2, o2, t2, m2 = parts secondBytes
+
+        let substitutions =
+            [ "second's object in first", assemble h1 b1 o2 t1 m1, assemble h2 b2 o1 t2 m2, "authentication"
+              "second's interface in first", assemble h1 b2 o1 t1 m1, assemble h2 b1 o2 t2 m2, "authentication"
+              // Each whole entry is validly signed, but it names the other library key.
+              "swapped entries", secondBytes, firstBytes, "key-mismatch" ]
+
+        for name, forFirst, forSecond, reason in substitutions do
+            File.WriteAllBytes(first, forFirst)
+            File.WriteAllBytes(second, forSecond)
+
+            let sample =
+                measure environment manifest (Path.Combine(root, name.Replace(' ', '-').Replace("'", "")))
+
+            Assert.True((2L = counter ("library-store-rejected:" + reason) sample), $"{name}: {sample.Counters}")
+            Assert.Equal(0L, span "library-store-hit" sample)
+            Assert.Equal<byte>(cold.Executable, sample.Executable)
+            Assert.Equal(42, sample.ExitCode)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``entries signed by another or a rotated key are rejected and rebuilt``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        measure environment manifest (Path.Combine(root, "cold")) |> ignore
+
+        // Another user's key: a different key directory over the same store.
+        let foreign =
+            environment
+            |> withSetting "BUK_CACHE_KEY_DIR" (Path.Combine(root, "other-keys"))
+
+        let other = measure foreign manifest (Path.Combine(root, "foreign"))
+        Assert.Equal(2L, counter "library-store-rejected:foreign-key" other)
+        Assert.Equal(2L, span "library-store-publish" other)
+
+        // The original key now meets entries the other key signed.
+        let back = measure environment manifest (Path.Combine(root, "back"))
+        Assert.Equal(2L, counter "library-store-rejected:foreign-key" back)
+
+        // Rotation deletes the key and every entry; entries kept aside meet the new key.
+        let kept =
+            entries environment |> Array.map (fun path -> path, File.ReadAllBytes path)
+
+        let exitCode, output, error =
+            bukcIn environment [ "cache"; "clean"; "--rotate-key" ]
+
+        Assert.True((exitCode = 0), error)
+        Assert.Contains("removed 2 library cache entries", output)
+        Assert.Contains("deleted the cache key", output)
+        Assert.Empty(entries environment)
+        Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
+
+        for path, bytes in kept do
+            File.WriteAllBytes(path, bytes)
+
+        let rotated = measure environment manifest (Path.Combine(root, "rotated"))
+        Assert.Equal(2L, counter "library-store-rejected:foreign-key" rotated)
+        Assert.Equal(42, rotated.ExitCode)
+        Assert.True(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``changed sources, manifests, dependencies and profiles miss exactly the affected libraries``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        measure environment manifest (Path.Combine(root, "cold")) |> ignore
+
+        let expect name hits misses =
+            let sample = measure environment manifest (Path.Combine(root, name))
+            Assert.True((hits = span "library-store-hit" sample), $"{name} hits: {sample.Spans}")
+            Assert.True((misses = span "library-store-miss" sample), $"{name} misses: {sample.Spans}")
+            sample
+
+        // One source byte of the dependent library: the leaf still hits.
+        write
+            root
+            "mid/src/mid.buk"
+            "module Cache.Mid; import Cache.Base.{Base}; export func Mid(): i32 { return Base() + 3; }"
+
+        Assert.Equal(43, (expect "mid-source" 1L 1L).ExitCode)
+
+        // One source byte of the leaf changes its key and, through it, the dependent's key.
+        write
+            root
+            "base/src/base.buk"
+            "module Cache.Base; func Keep[T](value: T): T requires T: Copy { return value; } export func Base(): i32 { return Keep(41); }"
+
+        Assert.Equal(44, (expect "base-source" 0L 2L).ExitCode)
+
+        // A manifest byte (a comment) of the leaf.
+        write root "base/buk.toml" "# edited\n[package]\nname = \"cache-base\"\nkind = \"library\"\nroot = \"src\"\n"
+        expect "base-manifest" 0L 2L |> ignore
+
+        // A changed dependency edge: mid gains a second dependency on an identical copy.
+        write root "extra/buk.toml" "[package]\nname = \"cache-extra\"\nkind = \"library\"\nroot = \"src\"\n"
+        write root "extra/src/extra.buk" "module Cache.Extra; export func Extra(): i32 { return 0; }"
+
+        write
+            root
+            "mid/buk.toml"
+            "[package]\nname = \"cache-mid\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nbase = { path = \"../base\" }\nextra = { path = \"../extra\" }\n"
+
+        expect "mid-dependency" 1L 2L |> ignore
+
+        // Another optimization profile is another key for every library.
+        let sample = Path.Combine(root, "o2-sample", "sample.json")
+
+        let exitCode, _, error =
+            bukcIn
+                environment
+                [ "measure"
+                  "native"
+                  manifest
+                  "--profile"
+                  "o2"
+                  "--out"
+                  sample
+                  "--build-out"
+                  Path.Combine(root, "o2") ]
+
+        Assert.True((exitCode = 0), error)
+        let text = File.ReadAllText sample
+        Assert.Contains("\"library-store-miss\"", text)
+        Assert.DoesNotContain("\"library-store-hit\"", text)
+
+        // Unchanged inputs hit again.
+        expect "unchanged" 3L 0L |> ignore
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member _.``grant scopes key entries and each consumer applies its own authority``() =
+        let root = Helpers.testArtifactRoot "library-cache-authority"
+        write root "trusted/buk.toml" "[package]\nname = \"cache-trusted\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        write
+            root
+            "trusted/src/trusted.buk"
+            "module Cache.Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
+
+        let app name =
+            write
+                root
+                $"{name}/buk.toml"
+                $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntrusted = {{ path = \"../trusted\" }}\n"
+
+            write
+                root
+                $"{name}/src/main.buk"
+                "module Main; import Cache.Trusted.{Boundary}; export func Main(): i32 { return 42; }"
+
+            Path.Combine(root, name, "buk.toml")
+
+        let granted = app "granted-app"
+        let other = app "other-app"
+        let ungranted = app "ungranted-app"
+        let environment = environment root
+
+        for manifest in [ granted; other ] do
+            Service.grantResolvedAuthority manifest [ "cache-trusted" ]
+            |> Helpers.get
+            |> ignore
+
+        let grantedSample = measure environment granted (Path.Combine(root, "granted-out"))
+        Assert.Equal(1L, span "library-store-publish" grantedSample)
+
+        // Another root whose grant authorizes the same scope shares the entry.
+        let otherSample = measure environment other (Path.Combine(root, "other-out"))
+        Assert.Equal(1L, span "library-store-hit" otherSample)
+
+        // Without a grant the key differs: the granted entry is never served, and the library is
+        // compiled under no authority by this consumer's own check, exactly as with no cache.
+        let fresh = environment |> withSetting "BUK_CACHE_MAX_BYTES" "0"
+
+        let expected =
+            bukcIn fresh [ "build"; ungranted; "--out"; Path.Combine(root, "ungranted-fresh") ]
+
+        let before = entries environment
+
+        let actual =
+            bukcIn environment [ "build"; ungranted; "--out"; Path.Combine(root, "ungranted-out") ]
+
+        let exitOf (code, _, _) = code
+        Assert.Equal(exitOf expected, exitOf actual)
+
+        if exitOf actual <> 0 then
+            let _, _, error = actual
+            Assert.Contains("PRJ032", error)
+            Assert.Equal<string array>(before, entries environment)
+        else
+            Assert.Equal(before.Length + 1, (entries environment).Length)
+
+        // Granting that root adds the scope to its key: it now shares the granted entry and
+        // passes its own authority check.
+        Service.grantResolvedAuthority ungranted [ "cache-trusted" ]
+        |> Helpers.get
+        |> ignore
+
+        let nowGranted =
+            measure environment ungranted (Path.Combine(root, "now-granted-out"))
+
+        Assert.Equal(1L, span "library-store-hit" nowGranted)
+        Assert.Equal(42, nowGranted.ExitCode)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``concurrent writers of one key both succeed and leave one complete entry``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+
+        let builds =
+            [ 1..3 ]
+            |> List.map (fun index ->
+                Task.Run(fun () -> measure environment manifest (Path.Combine(root, $"concurrent-{index}"))))
+            |> Array.ofList
+
+        Task.WaitAll(builds |> Array.map (fun task -> task :> Task))
+
+        for build in builds do
+            Assert.Equal(42, build.Result.ExitCode)
+
+        Assert.Equal(2, (entries environment).Length)
+        Assert.Empty(temporaries environment)
+
+        let warm = measure environment manifest (Path.Combine(root, "after"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+        Assert.Equal<byte>(builds[0].Result.Executable, warm.Executable)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an interrupted write leaves no visible entry and the next build publishes normally``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        measure environment manifest (Path.Combine(root, "cold")) |> ignore
+
+        // A writer killed between writing and renaming leaves its private temporary file (here a
+        // partial copy of a real entry) and no entry under the key.
+        let entry = entries environment |> Array.head
+        let bytes = File.ReadAllBytes entry
+        let temporary = entry.Replace(".entry", "." + Guid.NewGuid().ToString("N") + ".tmp")
+        File.WriteAllBytes(temporary, bytes[.. bytes.Length / 3])
+        File.Delete entry
+
+        let next = measure environment manifest (Path.Combine(root, "next"))
+        Assert.Equal(1L, span "library-store-miss" next)
+        Assert.Equal(1L, span "library-store-hit" next)
+
+        Assert.Equal(
+            0L,
+            next.Counters
+            |> Map.filter (fun name _ -> name.StartsWith "library-store-rejected")
+            |> Map.count
+            |> int64
+        )
+
+        Assert.True(File.Exists entry)
+
+        // Entries are not byte-reproducible (each producer signs its interface with its own
+        // ephemeral key); the republished entry is valid and complete.
+        let reused = measure environment manifest (Path.Combine(root, "reused"))
+        Assert.Equal(2L, span "library-store-hit" reused)
+
+        // A stale orphan is removed by a later publication; a young one may belong to a live writer.
+        File.SetLastWriteTimeUtc(temporary, DateTime.UtcNow.AddHours -2.0)
+        File.Delete entry
+        measure environment manifest (Path.Combine(root, "cleanup")) |> ignore
+        Assert.False(File.Exists temporary)
+        Assert.Equal(2, (entries environment).Length)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an unusable key store disables the cache for the build and never falls back to unsigned entries``() =
+        let root = create ()
+        let manifest = manifest root
+
+        // The key directory cannot be created: a file occupies its path.
+        let blocked =
+            environment root
+            |> withSetting "BUK_CACHE_KEY_DIR" (Path.Combine(root, "blocked"))
+
+        File.WriteAllText(Path.Combine(root, "blocked"), "not a directory")
+        let sample = measure blocked manifest (Path.Combine(root, "blocked-out"))
+        Assert.Equal(2L, counter "library-store-disabled:key-unwritable" sample)
+        Assert.Equal(0L, span "library-store-lookup" sample)
+        Assert.Empty(entries blocked)
+        Assert.Equal(42, sample.ExitCode)
+
+        let exitCode, _, error =
+            bukcIn blocked [ "build"; manifest; "--out"; Path.Combine(root, "blocked-build") ]
+
+        Assert.Equal(0, exitCode)
+        Assert.Contains("warning: persistent library cache disabled (key-unwritable)", error)
+
+        // A malformed key is reported and left untouched, never silently replaced.
+        let malformed = environment root
+        Directory.CreateDirectory malformed.Keys |> ignore
+        let keyPath = Path.Combine(malformed.Keys, "library-cache.key")
+        File.WriteAllBytes(keyPath, "BUKCKEY1garbage"B)
+        let damaged = measure malformed manifest (Path.Combine(root, "malformed-out"))
+
+        Assert.True(
+            (2L = counter "library-store-disabled:key-unreadable" damaged
+                  + counter "library-store-disabled:key-malformed" damaged),
+            $"{damaged.Counters}"
+        )
+
+        Assert.Empty(entries malformed)
+        Assert.Equal<byte>("BUKCKEY1garbage"B, File.ReadAllBytes keyPath)
+
+        // BUK_CACHE_MAX_BYTES=0 is the off switch: nothing is read or written and no warning.
+        let off = environment root |> withSetting "BUK_CACHE_MAX_BYTES" "0"
+        let offSample = measure off manifest (Path.Combine(root, "off-out"))
+        Assert.Equal(2L, counter "library-store-disabled:disabled-by-setting" offSample)
+
+        let offExit, _, offError =
+            bukcIn off [ "build"; manifest; "--out"; Path.Combine(root, "off-build") ]
+
+        Assert.Equal(0, offExit)
+        Assert.DoesNotContain("warning", offError)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``the size cap evicts whole least recently used entries``() =
+        let root = create ()
+        let manifest = manifest root
+        let measureEnvironment = environment root
+        measure measureEnvironment manifest (Path.Combine(root, "cold")) |> ignore
+
+        let sizes =
+            entries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
+
+        // A cap that holds the larger entry but not both keeps exactly one complete entry.
+        let capped =
+            { environment root with
+                Cache = Path.Combine(root, "capped") }
+            |> withSetting "BUK_CACHE_DIR" (Path.Combine(root, "capped"))
+            |> withSetting "BUK_CACHE_MAX_BYTES" (string (Array.max sizes + 1L))
+
+        measure capped manifest (Path.Combine(root, "capped-out")) |> ignore
+
+        // Windows may defer the deletion of a retired file another process still has open.
+        let settled = Stopwatch.StartNew()
+
+        while (entries capped).Length > 1 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+            Thread.Sleep 50
+
+        let kept = entries capped
+        Assert.Equal(1, kept.Length)
+        Assert.True(FileInfo(kept[0]).Length <= Array.max sizes + 1L)
+
+        // The survivor is a complete, valid entry: without the cap it hits and the evicted
+        // library alone is rebuilt.
+        let roomy =
+            { capped with
+                Settings = capped.Settings |> List.filter (fst >> (<>) "BUK_CACHE_MAX_BYTES") }
+
+        let again = measure roomy manifest (Path.Combine(root, "capped-again"))
+        Assert.Equal(1L, span "library-store-hit" again)
+        Assert.Equal(1L, span "library-store-miss" again)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``bsum reuses its Std graph in a fresh process and behaves like a cold build``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let root = Helpers.testArtifactRoot "library-cache-bsum"
+
+        let copy (source: string) (target: string) =
+            for file in Directory.GetFiles(source, "*", SearchOption.AllDirectories) do
+                let relative = Path.GetRelativePath(source, file)
+
+                let generated =
+                    relative.Split([| '\\'; '/' |])
+                    |> Array.exists (fun part -> part = ".buk" || part = "bin" || part = "obj")
+
+                if not generated && Path.GetFileName file <> "buk.lock" then
+                    let destination = Path.Combine(target, relative)
+                    Directory.CreateDirectory(Path.GetDirectoryName destination) |> ignore
+                    File.Copy(file, destination)
+
+        copy (Path.Combine(repository, "lib")) (Path.Combine(root, "lib"))
+        copy (Path.Combine(repository, "dogfood", "bsum")) (Path.Combine(root, "dogfood", "bsum"))
+        let manifest = Path.Combine(root, "dogfood", "bsum", "buk.toml")
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let environment = environment root
+        let input = Path.Combine(root, "sales.csv")
+        File.WriteAllText(input, "region,item,units\nnorth,\"widget, large\",4\n\nsouth,gadget,7\n")
+
+        let build name =
+            let output = Path.Combine(root, name)
+            let exitCode, _, error = bukcIn environment [ "build"; manifest; "--out"; output ]
+            Assert.True((exitCode = 0), error)
+            let executable = Directory.GetFiles(output, "*bsum*.exe") |> Array.tryHead
+
+            let executable =
+                executable
+                |> Option.defaultWith (fun () ->
+                    Directory.GetFiles(output)
+                    |> Array.find (fun path -> Path.GetFileName(path).Contains "Bsum"))
+
+            let start =
+                ProcessStartInfo(
+                    executable,
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            start.ArgumentList.Add input
+            use child = Process.Start start
+            child.StandardInput.Close()
+            let output' = child.StandardOutput.ReadToEnd()
+            child.WaitForExit()
+            File.ReadAllBytes executable, child.ExitCode, output'
+
+        let coldExecutable, coldExit, coldOutput = build "cold"
+        let published = (entries environment).Length
+        Assert.True(published >= 3, $"{published} entries")
+
+        // The warm measurement hits every dependency and compiles no library.
+        let warmMeasure = Path.Combine(root, "warm-measured-sample", "sample.json")
+
+        let measured, _, measureError =
+            bukcIn environment [ "measure"; "native"; manifest; "--out"; warmMeasure ]
+
+        Assert.True((measured = 0), measureError)
+        use document = JsonDocument.Parse(File.ReadAllText warmMeasure)
+
+        let calls name =
+            document.RootElement.GetProperty("phases").EnumerateArray()
+            |> Seq.tryFind (fun phase -> phase.GetProperty("name").GetString() = name)
+            |> Option.map (fun phase -> phase.GetProperty("callCount").GetInt64())
+            |> Option.defaultValue 0L
+
+        Assert.Equal(int64 published, calls "library-store-hit")
+        Assert.Equal(0L, calls "library-store-miss")
+        Assert.Equal(0L, calls "leaf-parse-bind")
+        let warmExecutable, warmExit, warmOutput = build "warm"
+        Assert.Equal<byte>(coldExecutable, warmExecutable)
+        Assert.Equal(coldExit, warmExit)
+        Assert.Equal(coldOutput, warmOutput)
+        Assert.Equal(0, warmExit)
+        Assert.Contains("sales.csv", warmOutput)
+        Assert.Equal(published, (entries environment).Length)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``cached interfaces never authenticate outside the process that resealed them``() =
+        let root = create ()
+        let environment = environment root
+        measure environment (manifest root) (Path.Combine(root, "cold")) |> ignore
+        let warm = Path.Combine(root, "warm")
+        let sample = measure environment (manifest root) warm
+        Assert.Equal(2L, span "library-store-hit" sample)
+
+        // The staged interface a hit produced is signed by that bukc process's ephemeral key:
+        // this process's trust, and so any producer pin, refuses it.
+        let bundle = Path.Combine(warm, "cache-base.bki")
+        let package = StableKey.create "cache-base" |> Helpers.get
+
+        match
+            Projection.openBundle bundle
+            |> Result.bind (
+                Projection.authenticate CompilationHost.localProjectionTrust package CompilationHost.projectionCohort
+            )
+        with
+        | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
+        | other -> failwithf "a resealed cache interface authenticated outside its process: %A" other
+
+        // A cache entry is not a bundle under any trust.
+        match Projection.openBundle (entries environment |> Array.head) with
+        | Error(Malformed message) -> Assert.Contains("BKI128", message)
+        | other -> failwithf "a cache entry opened as a bundle: %A" other
+
+    [<Fact>]
+    member _.``the Linux key policy refuses shared, foreign and non-plain key paths``() =
+        let entry mode owner directory =
+            { LibraryCacheKey.Mode = mode
+              LibraryCacheKey.Owner = owner
+              LibraryCacheKey.IsDirectory = directory
+              LibraryCacheKey.IsRegularFile = not directory }
+
+        let decide directory path entry' =
+            match LibraryCacheKey.unixPolicy directory path 1000u entry' with
+            | Ok() -> "ok"
+            | Error problem -> problem.Reason
+
+        Assert.Equal("ok", decide true "/home/u/.config/buk" (entry 0o700 1000u true))
+        Assert.Equal("ok", decide false "/home/u/.config/buk/library-cache.key" (entry 0o600 1000u false))
+        Assert.Equal("ok", decide false "/k" (entry 0o400 1000u false))
+
+        for mode in [ 0o640; 0o604; 0o660; 0o666; 0o610; 0o601 ] do
+            Assert.Equal("key-store-permissions", decide false "/k" (entry mode 1000u false))
+
+        for mode in [ 0o750; 0o705; 0o770; 0o777 ] do
+            Assert.Equal("key-store-permissions", decide true "/d" (entry mode 1000u true))
+
+        Assert.Equal("key-store-owner", decide false "/k" (entry 0o600 0u false))
+        Assert.Equal("key-store-owner", decide true "/d" (entry 0o700 1001u true))
+        Assert.Equal("key-store-kind", decide false "/k" (entry 0o600 1000u true))
+        Assert.Equal("key-store-kind", decide true "/d" (entry 0o700 1000u false))
+
+        // A symlink is neither a plain file nor a directory.
+        let link =
+            { LibraryCacheKey.Mode = 0o777
+              LibraryCacheKey.Owner = 1000u
+              LibraryCacheKey.IsDirectory = false
+              LibraryCacheKey.IsRegularFile = false }
+
+        Assert.Equal("key-store-kind", decide false "/k" link)
+
+        match LibraryCacheKey.unixPolicy false "/k" 1000u (entry 0o644 1000u false) with
+        | Error problem -> Assert.Contains("chmod 600 '/k'", problem.Message)
+        | Ok() -> failwith "a world-readable key was accepted"
+
+    [<Fact>]
+    member _.``the key store creates one key, reuses it and rotates it``() =
+        let root = Helpers.testArtifactRoot "library-cache-key"
+        let directory = Path.Combine(root, "keys")
+
+        let first =
+            LibraryCacheKey.obtainIn directory |> Result.mapError _.Message |> Helpers.get
+
+        let second =
+            LibraryCacheKey.obtainIn directory |> Result.mapError _.Message |> Helpers.get
+
+        Assert.Equal<byte>(LibraryCacheKey.keyId first, LibraryCacheKey.keyId second)
+
+        // Concurrent first builds agree on one key.
+        let racing = Path.Combine(root, "racing")
+
+        let ids =
+            Array.init 8 (fun _ ->
+                Task.Run(fun () ->
+                    LibraryCacheKey.obtainIn racing
+                    |> Result.mapError _.Message
+                    |> Helpers.get
+                    |> LibraryCacheKey.keyId))
+            |> Array.map _.Result
+
+        Assert.Single(ids |> Array.distinctBy Convert.ToHexString) |> ignore
+
+        Assert.True(LibraryCacheKey.rotateIn directory)
+        Assert.False(LibraryCacheKey.rotateIn directory)
+
+        let rotated =
+            LibraryCacheKey.obtainIn directory |> Result.mapError _.Message |> Helpers.get
+
+        Assert.NotEqual<byte>(LibraryCacheKey.keyId first, LibraryCacheKey.keyId rotated)
+
+        if OperatingSystem.IsWindows() then
+            // The stored key is DPAPI-protected, never the raw secret.
+            let stored = File.ReadAllBytes(Path.Combine(directory, "library-cache.key"))
+            Assert.True(stored.Length > 8 + 32)
+
+    [<Fact>]
+    member _.``store settings fail closed``() =
+        Assert.Equal(LibraryArtifactStore.defaultMaxBytes, LibraryArtifactStore.configuredMaxBytes null)
+        Assert.Equal(LibraryArtifactStore.defaultMaxBytes, LibraryArtifactStore.configuredMaxBytes " ")
+        Assert.Equal(4096L, LibraryArtifactStore.configuredMaxBytes "4096")
+        Assert.Equal(0L, LibraryArtifactStore.configuredMaxBytes "0")
+
+        for invalid in [ "-1"; "4k"; "1e9"; "0x10"; "99999999999999999999" ] do
+            Assert.Equal(0L, LibraryArtifactStore.configuredMaxBytes invalid)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``resealing keeps every section and changes only the signing authority``() =
+        let root = create ()
+        let output = Path.Combine(root, "out")
+        Service.build (manifest root) output |> Helpers.get |> ignore
+        let bundle = Path.Combine(output, "cache-base.bki")
+        let package = StableKey.create "cache-base" |> Helpers.get
+        let image = Projection.readImage bundle |> Helpers.get
+        let signer, trust = ProjectionAuthority.createEphemeral ()
+        let resealed = Projection.reseal signer image |> Helpers.get
+
+        let admitted trust image =
+            Projection.admissionInputs trust package CompilationHost.projectionCohort image
+            |> Projection.admit
+            |> Result.map (Projection.consume >> Projection.publicContract)
+
+        let original = admitted CompilationHost.localProjectionTrust image |> Helpers.get
+        Assert.Equal(original, admitted trust resealed |> Helpers.get)
+
+        match admitted CompilationHost.localProjectionTrust resealed with
+        | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
+        | other -> failwithf "a resealed bundle kept its old authority: %A" other
+
+        // A damaged section is never resealed.
+        let bytes = Projection.imageBytes image
+        bytes[bytes.Length - 1] <- bytes[bytes.Length - 1] ^^^ 1uy
+
+        match Projection.imageOfBytes bytes |> Result.bind (Projection.reseal signer) with
+        | Error(HashMismatch _) -> ()
+        | other -> failwithf "a damaged bundle was resealed: %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``the producer retains exactly the image it verified, whatever the file holds later``() =
+        let root = create ()
+        let output = Path.Combine(root, "out")
+        Service.build (manifest root) output |> Helpers.get |> ignore
+        let bundle = Path.Combine(output, "cache-base.bki")
+        let other = Path.Combine(output, "cache-mid.bki")
+        let package = StableKey.create "cache-base" |> Helpers.get
+        let verified = File.ReadAllBytes bundle
+        let image = Projection.readImage bundle |> Helpers.get
+
+        // A → B during verification: the file now holds another valid bundle.
+        File.Copy(other, bundle, true)
+
+        let work =
+            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+        let retained =
+            work.Queries.Evaluate(
+                QueryKey.create "producer-race",
+                work.Cancellation,
+                (fun () ->
+                    PackageCompilation.verifiedImageBytes
+                        work
+                        CompilationHost.localProjectionTrust
+                        package
+                        CompilationHost.projectionCohort
+                        image),
+                fun (bytes: byte array) -> ContentHash.ofBytes bytes
+            )
+            |> CompilerFailure.ofQueryResult
+            |> Helpers.get
+
+        Assert.Equal<byte>(verified, retained)
+
+    // Memo-level cases drive LibraryCompilationMemo with an attached store directly, so the
+    // authority bracket's failure path is deterministic.
+    member private _.MemoWithStore(root: string) =
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "memo-keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let store =
+            LibraryArtifactStore.open' (Path.Combine(root, "memo-store")) key LibraryArtifactStore.defaultMaxBytes
+
+        let memo = LibraryCompilationMemo.create 8
+        LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
+        memo, Path.Combine(root, "memo-store")
+
+    [<Fact; Trait("Category", "Native")>]
+    member this.``authority inputs that change during compilation fail closed and nothing is retained or published``() =
+        let root = create ()
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let app =
+            Buk.Project.Loader.load (manifest root) target "release" "cache-test-toolchain"
+            |> Helpers.get
+
+        let library = app.Dependencies |> List.exactlyOne |> snd
+        let memo, storeDirectory = this.MemoWithStore root
+
+        let request () =
+            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+        let product: LibraryCompilationMemo.LibraryProduct =
+            { Bundle = [| 1uy; 2uy |]
+              Object = [| 3uy |] }
+
+        let obtain (work: CompilationHost.CompilationWork) inputs compile =
+            work.Queries.Evaluate(
+                QueryKey.create "Library:cache-test",
+                work.Cancellation,
+                (fun () ->
+                    LibraryCompilationMemo.obtain
+                        memo
+                        work
+                        (LibraryCompilationMemo.key app work library [])
+                        (fun bytes -> Ok bytes)
+                        (PackageCompilation.authorityBracketed inputs "grant-A" compile)),
+                fun _ -> ContentHash.ofString "cache-test"
+            )
+            |> CompilerFailure.ofQueryResult
+
+        let mutable compilations = 0
+
+        let compile () =
+            compilations <- compilations + 1
+            Ok product
+
+        // The grant changes from A to B while the library compiles.
+        match obtain (request ()) (fun () -> Ok "grant-B") compile with
+        | Error(InfrastructureFailure message) ->
+            Assert.Equal("authority inputs changed during library compilation", message)
+        | other -> failwithf "a library compiled across an authority change was accepted: %A" other
+
+        Assert.Equal(0, LibraryCompilationMemo.count memo)
+
+        Assert.False(
+            Directory.Exists storeDirectory
+            && Directory.GetFiles(storeDirectory, "*.entry").Length > 0
+        )
+
+        // Unchanged authority compiles again (nothing was retained) and publishes.
+        obtain (request ()) (fun () -> Ok "grant-A") compile |> Helpers.get |> ignore
+        Assert.Equal(2, compilations)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+        Assert.Single(Directory.GetFiles(storeDirectory, "*.entry")) |> ignore
+
+        // A new memo over the same store (a fresh process's view) serves the entry without compiling.
+        let fresh, _ = this.MemoWithStore root
+
+        let served =
+            let work = request ()
+
+            work.Queries.Evaluate(
+                QueryKey.create "Library:cache-test-fresh",
+                work.Cancellation,
+                (fun () ->
+                    LibraryCompilationMemo.obtain
+                        fresh
+                        work
+                        (LibraryCompilationMemo.key app work library [])
+                        (fun bytes -> Ok bytes)
+                        (fun () -> failwith "a stored entry must be served")),
+                fun _ -> ContentHash.ofString "cache-test"
+            )
+            |> CompilerFailure.ofQueryResult
+
+        Assert.True(Result.isOk served)
+        Assert.Equal(2, compilations)

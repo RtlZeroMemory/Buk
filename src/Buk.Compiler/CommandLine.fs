@@ -63,6 +63,7 @@ module CommandLine =
         | Strict
         | Raw
         | Json
+        | RotateKey
         | Help
 
     let spelling flag =
@@ -78,6 +79,7 @@ module CommandLine =
         | Flag.Strict -> "--strict"
         | Flag.Raw -> "--raw"
         | Flag.Json -> "--json"
+        | Flag.RotateKey -> "--rotate-key"
         | Flag.Help -> "--help"
 
     /// Whether a parsed invocation carries the switch.
@@ -121,6 +123,7 @@ module CommandLine =
         | Flag.Strict
         | Flag.Raw
         | Flag.Json
+        | Flag.RotateKey
         | Flag.Help -> false
 
     /// Spellings of the flags that take a value.
@@ -160,6 +163,7 @@ module CommandLine =
           command [ "explain" ] 2 (Some 3) [] [] [ "--json" ]
           command [ "concurrency-map" ] 1 (Some 1) [] [] []
           command [ "facts" ] 2 (Some 2) [] [] []
+          command [ "cache"; "clean" ] 0 (Some 0) [] [] [ "--rotate-key" ]
           command [ "help" ] 0 None [] [] [] ]
 
     let private profiles = "baseline|o2|o3|size|size-aggressive"
@@ -186,12 +190,17 @@ module CommandLine =
               "  bukc explain <ffi|concurrency> <buk.toml>"
               "  bukc concurrency-map <buk.toml>"
               "  bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+              "  bukc cache clean [--rotate-key]"
               "  bukc help | bukc --help"
               ""
               "Flags may appear in any order. Every command also accepts --diagnostics human|json"
               "(failures and usage errors on stderr; json writes one buk.cli-diagnostics.v1 object)."
               "Exit codes: 0 success, 1 source diagnostics or strict policy failure, 2 infrastructure,"
-              "3 cancelled, 4 capacity, 5 internal compiler error, 64 usage error." ]
+              "3 cancelled, 4 capacity, 5 internal compiler error, 64 usage error."
+              ""
+              "Builds reuse compiled dependency libraries from the per-user persistent cache, whose"
+              "entries a per-user key authenticates. BUK_CACHE_MAX_BYTES sets its size cap (default"
+              "2 GiB; 0 turns it off), BUK_CACHE_DIR its location and BUK_CACHE_KEY_DIR its key directory." ]
 
     // Tokens that begin with "--" are flags; a value flag consumes the next token verbatim.
     // An error also returns the options read before it, which select the error's format.

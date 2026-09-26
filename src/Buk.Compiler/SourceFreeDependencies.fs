@@ -533,17 +533,25 @@ module internal SourceFreeDependencies =
     // Library imports admit through the session's ImportAdmission, so a bundle is decoded and
     // verified once per session and an aggregate session charges its bytes once per distinct
     // admission; each consumer still rehydrates the shared admission into its own context.
+    let private importCharge work identity bytes =
+        if work.BoundAggregateWork then
+            work.Queries.ChargeDistinctWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, identity, bytes)
+            |> CompilerFailure.ofQueryResult
+        else
+            Ok()
+
     let loadLibraryDependency work trustKey package cohort bundlePath context =
         work.Cancellation.ThrowIfCancellationRequested()
 
-        let charge identity bytes =
-            if work.BoundAggregateWork then
-                work.Queries.ChargeDistinctWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, identity, bytes)
-                |> CompilerFailure.ofQueryResult
-            else
-                Ok()
+        ImportAdmission.admit work.Imports work.Queries (importCharge work) trustKey package cohort bundlePath
+        |> Result.map (rehydrateSourceFreeDependency context cohort)
 
-        ImportAdmission.admit work.Imports work.Queries charge trustKey package cohort bundlePath
+    // The same session admission for an image the caller already holds, so the bytes it
+    // retains are exactly the bytes admitted.
+    let loadLibraryImage work trustKey package cohort image context =
+        work.Cancellation.ThrowIfCancellationRequested()
+
+        ImportAdmission.admitImage work.Imports work.Queries (importCharge work) trustKey package cohort image
         |> Result.map (rehydrateSourceFreeDependency context cohort)
 
     // `reached` holds every identity the consumer's selected closures reach across all

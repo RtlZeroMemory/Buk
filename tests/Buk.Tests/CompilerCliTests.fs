@@ -98,6 +98,8 @@ type CompilerCliTests() =
     [<InlineData("numeric-policy|lib|--out|r.json|--strict", "numeric-policy [lib] --out=r.json --strict")>]
     [<InlineData("numeric-policy|--strict|--out|r.json|lib", "numeric-policy [lib] --out=r.json --strict")>]
     [<InlineData("numeric-policy|verify-inputs|lib|r.json", "numeric-policy verify-inputs [lib;r.json]")>]
+    [<InlineData("cache|clean", "cache clean []")>]
+    [<InlineData("cache|clean|--rotate-key", "cache clean [] --rotate-key")>]
     [<InlineData("build|m|--out|o", "build [m] --out=o")>]
     [<InlineData("build|m|--out|o|--profile|o2", "build [m] --out=o --profile=o2")>]
     [<InlineData("build|m|--profile|o2|--out|o", "build [m] --out=o --profile=o2")>]
@@ -194,6 +196,8 @@ type CompilerCliTests() =
     [<InlineData("authority|grant|m", "usage: 'authority grant' is missing an argument")>]
     [<InlineData("numeric-policy|verify-inputs|lib", "usage: 'numeric-policy verify-inputs' is missing an argument")>]
     [<InlineData("ffi|bindgen|h.h|--module|M|--out|f", "usage: 'ffi bindgen' requires '--link'")>]
+    [<InlineData("cache|clean|x", "usage: 'cache clean' has too many arguments")>]
+    [<InlineData("build|m|--out|a|--rotate-key", "usage: 'build' does not accept '--rotate-key'")>]
     [<InlineData("build|m|--out|a|--diagnostics|xml", "usage: '--diagnostics' must be 'human' or 'json', not 'xml'")>]
     member _.``malformed invocations are usage errors``(arguments: string, expected: string) =
         let values = if arguments = "" then [||] else arguments.Split '|'
@@ -721,7 +725,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(12, spellings.Count)
+        Assert.Equal(13, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 

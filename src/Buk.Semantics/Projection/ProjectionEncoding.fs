@@ -3260,7 +3260,9 @@ module internal ProjectionCodec =
         )
         && Regex.IsMatch(name, "^[a-z0-9][a-z0-9._/-]*$", RegexOptions.CultureInvariant)
 
-    let writeArchive (path: string) (sections: (string * byte array) list) =
+    // Encodes the canonical archive: magic, section count, a directory sorted by name with each
+    // section's offset, length and content hash, then the section bytes in directory order.
+    let encodeArchive (sections: (string * byte array) list) =
         let sections = sections |> List.sortBy fst
 
         if
@@ -3281,7 +3283,7 @@ module internal ProjectionCodec =
 
             let mutable offset = int64 (magic.Length + 4 + directoryLength)
 
-            use stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)
+            use stream = new MemoryStream()
             stream.Write magic
             let count = Array.zeroCreate<byte> 4
             BinaryPrimitives.WriteInt32LittleEndian(count, entries.Length)
@@ -3305,4 +3307,10 @@ module internal ProjectionCodec =
             for _, bytes, _ in entries do
                 stream.Write bytes
 
-            Ok()
+            Ok(stream.ToArray())
+
+    let writeArchive (path: string) (sections: (string * byte array) list) =
+        encodeArchive sections
+        |> Result.map (fun bytes ->
+            use stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)
+            stream.Write bytes)
