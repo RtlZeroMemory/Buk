@@ -2901,6 +2901,12 @@ module internal DeclarationCompletion =
 
         let identity (header: FunctionHeader) = $"function:{header.FunctionId}"
 
+        // A member called directly: the owner's own, or a template member whose owner arguments
+        // infer from `owner`. Any other member of an applying conformance (for example one whose
+        // head binds a constant parameter) is reached through the interface route.
+        let direct (header: FunctionHeader) =
+            header.OwnerTypeId = Some owner || ownedBy header
+
         let visible (header: FunctionHeader) =
             ModuleScope.memberVisible
                 state.Scope
@@ -3084,7 +3090,9 @@ module internal DeclarationCompletion =
 
                             let candidate =
                                 match explicit |> Option.orElse boundInherent with
-                                | Some header -> conformanceMember (Some header) source (identity header)
+                                | Some header when direct header ->
+                                    conformanceMember (Some header) source (identity header)
+                                | Some header -> conformanceMember None source (identity header)
                                 | None -> conformanceMember None source $"conformance:{draft.ConformanceId}"
 
                             draft.ConformanceId,
@@ -3114,7 +3122,9 @@ module internal DeclarationCompletion =
                                     | DefaultFulfillment, _
                                     | _, None ->
                                         conformanceMember None source $"conformance:{conformance.ConformanceId}"
-                                    | _, Some header -> conformanceMember (Some header) source (identity header)
+                                    | _, Some header when direct header ->
+                                        conformanceMember (Some header) source (identity header)
+                                    | _, Some header -> conformanceMember None source (identity header)
 
                                 conformance.ConformanceId,
                                 conformance.ParentConformanceId,

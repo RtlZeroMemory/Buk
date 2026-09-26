@@ -1,0 +1,16 @@
+// corpus: run
+// A template with a constant parameter offers its inherent members to an application (tier 1,
+// decision MR3): `Arr[0]` calls the template's Get.
+module Main;
+
+struct Arr[const N: usize]
+{
+    V: i32;
+
+    func Get(self): i32 { return self.V; }
+}
+
+export func Main(): i32
+{
+    return Arr[0] { V: 42 }.Get();
+}

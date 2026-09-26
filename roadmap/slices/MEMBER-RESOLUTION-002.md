@@ -133,3 +133,21 @@ lane rows.
 ## Flagship use
 
 None required.
+
+## Landed note
+
+- **Budget (measured on this machine, 26 September 2026, while other lanes ran
+  tests, so wall times carry that noise).** `bukc measure native
+  dogfood/bsum/buk.toml`, base origin/main 1479a428 against the candidate,
+  interleaved three times each: managed allocations 12.325/12.326/12.326 GB
+  (base) against 12.278/12.285/12.268 GB (candidate, -0.4%); wall
+  17.8/18.6/16.4 s against 18.7/17.5/16.8 s (within noise). Before two owner
+  fixes (an allocation-free key-grammar check, and one conformance-verification
+  context per selected closure instead of one per conformance in
+  `SourceFreeDependencies`) the candidate measured +1.2%. Numeric-policy
+  imported bytes: 12,724,047 against 12,804,777 (+0.63%, deterministic), which
+  is exactly the new `conformance-index` section; bundle and admission counts
+  are unchanged. BKI-ENCODING-001 compacts every section, this one included.
+- **Found defect.** A conformance with a constant-parameter head ICEs (MIR031)
+  in every call form, before and after this slice:
+  [CONST-HEAD-DISPATCH-001](CONST-HEAD-DISPATCH-001.md) (lane G).
