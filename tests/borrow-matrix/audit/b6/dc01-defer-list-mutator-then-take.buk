@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM155
+// Audit expectation: reject (list is captured by the defer; moving it afterwards must be rejected)
+module Main;
+import Std.Kernel.{Rejected};
+func Consume(take l: List[u8]): i32 { return i32.Truncate(l.Count()); }
+func Run(in storage: Allocator): i32
+{
+    var list = List[u8].Create(2) catch { _ => trap, };
+    defer { list.AddReserved(1); }
+    return Consume(take list) + 42;
+}
+export func Main(in storage: Allocator): i32 { return Run(); }

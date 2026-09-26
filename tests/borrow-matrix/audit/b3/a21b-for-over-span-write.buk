@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202 (write to source while iterating its span)
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var total: i32 = 0;
+    for x in a.AsSpan()
+    {
+        a[0] = 7;
+        let value: u8 = x;
+        total = total + i32.From(value);
+    }
+    return total - 126;
+}

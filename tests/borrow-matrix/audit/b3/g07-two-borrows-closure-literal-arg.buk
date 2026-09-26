@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125|SEM202
+// hole: H-05
+// Audit expectation: SEM125 or SEM202 (closure capture borrow beside exclusive created borrow)
+module Main;
+func Run(x: MutableSpan[u8], f: scoped func(): usize): usize { return x.Count() + f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(a.AsMutableSpan(), || a.AsSpan().Count());
+    return i32.Truncate(n) + 34;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (defer reads a view of a after a is written)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Run(change a: [u8; 4], change out: u8): i32
+{
+    let v = a.AsSpan();
+    defer { out = ReadS(v); }
+    a[0] = 7;
+    return 1;
+}
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o: u8 = 0; let r = Run(change a, change o); return i32.From(o) + r; }

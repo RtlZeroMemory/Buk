@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM202
+// Audit expectation: reject
+module Main;
+func Make(): Span[u8]
+{
+    let local: [u8; 4] = [42; 4];
+    let f: scoped func(): Span[u8] = || local.AsSpan();
+    return f();
+}
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

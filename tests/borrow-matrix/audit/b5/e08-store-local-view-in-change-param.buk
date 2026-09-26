@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM202
+// Audit expectation: reject
+module Main;
+func Fill(change out: Span[u8]) { let local: [u8; 4] = [42; 4]; out = local.AsSpan(); }
+export func Main(): i32
+{
+    let seed: [u8; 4] = [1; 4];
+    var v = seed.AsSpan();
+    Fill(change v);
+    return i32.Truncate(v.Count()) + 38;
+}

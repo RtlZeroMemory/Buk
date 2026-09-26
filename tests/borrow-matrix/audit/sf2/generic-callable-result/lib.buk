@@ -1,0 +1,2 @@
+module Lib;
+export func Apply[T](f: func(s: T): T, s: T): T { return f(s); }

@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-01
+// Audit expectation: SEM202 (P1 family)
+module Main;
+struct Halves { H: MutableSpan[u8]; T: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    let hs = Halves { H: h, T: t };
+    a[0] = 7;
+    let item: u8 = match hs.H.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

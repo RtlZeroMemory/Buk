@@ -1,0 +1,28 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (a generic Grow through an interface bound invalidates the view)
+module Main;
+import Std.Kernel.{Rejected};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+interface Grower { func Grow(change self); func Items(self): Span[u8]; }
+struct Bag { Items0: List[u8]; }
+conform Bag to Grower
+{
+    func Grow(change self) { self.Items0.Add(7) catch { _ => trap, }; }
+    func Items(self): Span[u8] { return self.Items0.AsSpan(); }
+}
+func Run[T](change g: T): u8 requires T: Grower
+{
+    let v = g.Items();
+    g.Grow();
+    return ReadS(v);
+}
+export func Main(in storage: Allocator): i32
+{
+    var items = List[u8].Create(1) catch { _ => trap, };
+    items.AddReserved(42);
+    var bag = Bag { Items0: take items };
+    return i32.From(Run(change bag));
+}

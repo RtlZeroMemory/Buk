@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM170
+// Audit expectation: reject (SEM170: a runtime index may panic while the owner is unregistered)
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Keep(take h: Handle, a: [u8; 4], i: usize): i32 { let y = a[i]; use kept = take h; return kept.Value + i32.From(y) - 42; }
+export func Main(): i32 { let a: [u8; 4] = [42; 4]; return Keep(Handle { Value: 42 }, a, 1); }

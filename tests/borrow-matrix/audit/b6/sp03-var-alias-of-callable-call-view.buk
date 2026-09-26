@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let mk: scoped func(): Span[u8] = || a.AsSpan();
+    var v = mk();
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

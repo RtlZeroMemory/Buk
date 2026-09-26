@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+func G[T](change arr: [T; 4], x: T): usize requires T: Copy
+{
+    let v = arr.AsSpan();
+    arr[0] = x;
+    return v.Count();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let seven: u8 = 7;
+    return i32.Truncate(G(change a, seven)) + 38;
+}

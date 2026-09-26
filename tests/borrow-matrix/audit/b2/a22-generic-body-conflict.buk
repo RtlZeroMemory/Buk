@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM019); b3/a22b is the corrected probe
+// Audit expectation: SEM202
+module Main;
+func G[T](change arr: [T; 4], x: T): usize requires T: Copy
+{
+    let v = arr.AsSpan();
+    arr[0] = x;
+    return v.Count();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return i32.Truncate(G(change a, 7)) + 38;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM205); b3/a21b is the corrected probe
+// Audit expectation: SEM202
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var total: i32 = 0;
+    for x in a.AsSpan()
+    {
+        a[0] = 7;
+        total = total + i32.From(x);
+    }
+    return total - 126;
+}

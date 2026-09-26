@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125|SEM202
+// hole: H-05
+// Audit expectation: SEM125 (closure capture of a beside an exclusive created borrow of a)
+module Main;
+func Run(x: MutableSpan[u8], f: scoped func(): u8): u8
+{
+    let first = match x.GetMutChecked(0) { .Some(slot) => slot, .None => trap, };
+    return f();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(a.AsMutableSpan(), || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

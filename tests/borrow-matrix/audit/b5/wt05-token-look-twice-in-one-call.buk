@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Audit expectation: reject (the same token lent twice exclusively in one call)
+module Main;
+func Two(x: MutableSpan[u8], y: MutableSpan[u8]): usize { return x.Count() + y.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    return i32.Truncate(Two(m, m)) + 34;
+}

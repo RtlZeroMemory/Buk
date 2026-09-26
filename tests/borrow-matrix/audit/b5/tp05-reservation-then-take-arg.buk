@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Audit expectation: reject (move of reserved place)
+module Main;
+struct B { Bytes: [u8; 4]; }
+func Put(change x: B, y: B): u8 { return 1; }
+func Own(take x: B): B { return x; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let r = Put(change b, Own(take b));
+    return i32.From(r) + 41;
+}

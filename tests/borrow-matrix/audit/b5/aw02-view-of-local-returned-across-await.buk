@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: reject SEM351|SEM349|SEM202
+// Audit expectation: reject (view of a callee local returned after await)
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Later[C](runtime: Runtime[C]): Span[u8]
+{
+    let local: [u8; 4] = [42; 4];
+    await runtime.Yield();
+    return local.AsSpan();
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    let v = await Later(runtime);
+    return i32.Truncate(v.Count()) + 38;
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

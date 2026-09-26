@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-01
+// Audit expectation: reject (split half returned through .bki keeps the array borrowed)
+module Main;
+import Lib.{FrontHalf};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var whole = a.AsMutableSpan();
+    let h = FrontHalf(change whole);
+    a[0] = 7;
+    return i32.From(ReadX(h));
+}

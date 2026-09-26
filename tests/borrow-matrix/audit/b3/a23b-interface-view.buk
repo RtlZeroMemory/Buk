@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+interface HasView { func View(self): Span[u8]; }
+struct B { Bytes: [u8; 4]; }
+conform B to HasView { func View(self): Span[u8] { return self.Bytes.AsSpan(); } }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let v = b.View();
+    b.Bytes[0] = 7;
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

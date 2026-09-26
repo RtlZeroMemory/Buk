@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// Audit expectation: SEM202 (match arm binding outlives the arm)
+module Main;
+import Std.Kernel.{Option};
+func Get(i: u8): Option[[u8; 4]] { return .Some([i; 4]); }
+func Keep(change out: Span[u8], s: Span[u8]): i32 [relation out = .SharedFrom(s)] { out = s; return 1; }
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    let n: i32 = match Get(10) { .Some(arr) => Keep(change outer, arr.AsSpan()), .None => 0, };
+    let item: u8 = match outer.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item) + n;
+}

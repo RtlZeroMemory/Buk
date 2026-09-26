@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Audit expectation: accept:42
+module Main;
+struct Cell[T] { Value: T; func Get(self): T requires T: Copy { return self.Value; } }
+export func Main(): i32 { let c = Cell[u8] { Value: 42 }; return i32.From(c.Get()); }

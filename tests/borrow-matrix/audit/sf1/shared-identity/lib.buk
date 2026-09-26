@@ -1,0 +1,2 @@
+module Lib;
+export func Tail(s: Span[u8]): Span[u8] { return s[1..]; }

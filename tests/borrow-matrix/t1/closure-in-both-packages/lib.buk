@@ -1,0 +1,2 @@
+module Lib;
+export func Twice(n: i32): i32 { let f: scoped func(): i32 = || n + n; return f(); }

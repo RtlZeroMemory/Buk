@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM202
+// hole: H-04
+// Audit expectation: reject
+module Main;
+func PassG[T](take x: T): T { return x; }
+func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return PassG(take local.AsMutableSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

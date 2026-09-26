@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-25
+// Audit expectation: accept:42 (Bump changes only Count; the loan is on Bytes)
+module Main;
+struct B { Bytes: [u8; 4]; Count: u8; func Bump(change self) { self.Count = self.Count + 1; } }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { var b = B { Bytes: [42; 4], Count: 0 }; let v = b.Bytes.AsMutableSpan(); b.Bump(); return i32.From(ReadX(v)); }

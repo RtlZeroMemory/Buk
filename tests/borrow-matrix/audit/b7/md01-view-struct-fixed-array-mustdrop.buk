@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM158
+// hole: H-13
+// Audit expectation: reject (SEM158: a view struct cannot hold MustDrop elements)
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+view struct V { Items: [Handle; 2]; }
+export func Main(): i32 { return 42; }

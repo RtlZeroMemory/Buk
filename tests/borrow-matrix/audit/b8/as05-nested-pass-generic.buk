@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM203: a generic store, MS-VW1); not a summary probe
+// Audit expectation: reject (nested change pass inside a generic function)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Inner[T](change x: [T; 4], y: T): i32 { x[0] = y; return 0; }
+func Outer(n: i32): i32 { return n; }
+func F[T](change p: [T; 4], y: T): i32 requires T: Copy { let k = p[1]; return Outer(Inner(change p, y)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let seven: u8 = 7;
+    let z = F(change a, seven);
+    return i32.From(ReadS(v)) + z;
+}

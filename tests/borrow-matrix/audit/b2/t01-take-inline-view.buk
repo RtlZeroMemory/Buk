@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-04
+// Audit expectation: SEM202 (P1 known TAKE-VIEW-RETURN-LOAN-001)
+module Main;
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = Pass(take a.AsMutableSpan());
+    a[0] = 7;
+    let item: u8 = match p.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

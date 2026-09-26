@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM207|SEM351
+// Audit expectation: reject (generic Map over a view-returning callable)
+module Main;
+import Std.Kernel.{Option};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func MapO[T, U](o: Option[T], f: func(x: T): U): Option[U] { return match o { .None => .None, .Some(x) => .Some(f(x)), }; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[Span[u8]] = .Some(a.AsSpan());
+    let m = MapO(o, Id);
+    a[0] = 7;
+    return match m { .None => 1, .Some(v) => i32.From(ReadS(v)), };
+}

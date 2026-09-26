@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (syntax errors); b2/a12b is the corrected probe
+// Audit expectation: SEM202
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let flag = true;
+    match flag { true => { a[0] = 7; }, false => {}, };
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

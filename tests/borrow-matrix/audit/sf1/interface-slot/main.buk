@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (EL1 slot reading through a generic library caller)
+module Main;
+import Lib.{HasView, ViewOf};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+struct B { Bytes: [u8; 4]; }
+conform B to HasView { func View(self): Span[u8] { return self.Bytes.AsSpan(); } }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let v = ViewOf(b);
+    b.Bytes[0] = 7;
+    return i32.From(ReadS(v));
+}

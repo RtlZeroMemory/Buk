@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (shared downgrade cannot regain write authority through a generic)
+module Main;
+struct Holder { S: MutableSpan[u8]; }
+func SplitG[T](x: T, f: func(v: T): usize): usize { return f(x); }
+func Split(h: Holder): usize { let (x, y) = h.S.SplitAtMut(1); return x.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { S: a.AsMutableSpan() };
+    return i32.Truncate(SplitG(h, Split)) + 41;
+}

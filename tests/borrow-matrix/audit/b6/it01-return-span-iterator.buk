@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM010: the iterator type name)
+// Audit expectation: reject (the iterator borrows a)
+module Main;
+func Iterate(s: Span[u8]): SpanIter[u8] { return s.Iter(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var it = Iterate(a.AsSpan());
+    a[0] = 7;
+    let first: u8 = match it.Next() { .Some(x) => x, .None => 9, };
+    return i32.From(first);
+}

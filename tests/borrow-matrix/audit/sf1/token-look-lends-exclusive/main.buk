@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported the audit left this for manual review (returning a Look token parameter)
+// Audit expectation: MANUAL (returning a Look token param; see SEM207 rules)
+module Main;
+import Lib.{Front};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let f = Front(m);
+    return i32.From(ReadX(f));
+}

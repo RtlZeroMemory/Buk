@@ -1,0 +1,2 @@
+module Lib;
+export func Excl(change x: [u8; 4]): MutableSpan[u8] { return x.AsMutableSpan(); }

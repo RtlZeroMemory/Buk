@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (a block arm)
+// Audit expectation: reject (failure payload borrows the argument; write in handler then use)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Bad(s: Span[u8]): i32 fails Span[u8] { fail s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Bad(a.AsSpan()) catch { s => { a[0] = 7; i32.From(ReadS(s)) }, };
+    return n;
+}

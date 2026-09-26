@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM039: views[0].X)
+// Audit expectation: reject
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var s = a.AsMutableSpan();
+    let idx: [usize; 2] = [0, 1];
+    var views = s.GetDisjointMut(idx) catch { _ => trap, };
+    a[0] = P { X: 7 };
+    let first = views[0];
+    let x: u8 = first.X;
+    return i32.From(x);
+}

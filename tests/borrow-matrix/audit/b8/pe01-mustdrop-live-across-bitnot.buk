@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-24
+// Audit expectation: accept:42 (BitNot cannot panic; binder counts it as a panic edge)
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Keep(take h: Handle, x: u8): i32 { let y = ~x; use kept = take h; return kept.Value + i32.From(y) - 213; }
+export func Main(): i32 { return Keep(Handle { Value: 42 }, 42); }

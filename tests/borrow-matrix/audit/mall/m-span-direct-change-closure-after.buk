@@ -1,0 +1,43 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// matrix: C=span K=direct W=change X=closure U=after
+// Audit expectation: reject
+module Main;
+import Std.Kernel.{Option, Range};
+struct B
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    func Poke(change self) { self.Bytes[0] = 7; }
+    func Bump(change self) { self.Count = self.Count + 1; }
+    func ViewS(self): Span[u8] { return self.Bytes.AsSpan(); }
+    func ViewX(change self): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+interface HasView { func IView(self): Span[u8]; }
+conform B to HasView { func IView(self): Span[u8] { return self.Bytes.AsSpan(); } }
+struct HS { S: Span[u8]; }
+struct HX { S: MutableSpan[u8]; }
+func Poke(change x: B) { x.Bytes[0] = 7; }
+func PokeR(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func Consume(take x: B): i32 { return 0; }
+func Fallible(): i32 fails i32 { fail 3; }
+func IdS(s: Span[u8]): Span[u8] { return s; }
+func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func IdG[T](take x: T): T { return x; }
+func HeadS(s: Span[u8]): Span[u8] { return s[0..2]; }
+func ExclOf(change x: B): MutableSpan[u8] { return x.Bytes.AsMutableSpan(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    var c = B { Bytes: [5; 4], Count: 0 };
+    let other: [u8; 4] = [9; 4];
+    let flag = true;
+    var extra: i32 = 0;
+    let v = b.Bytes.AsSpan();
+    var act: scoped func change() = || { Poke(change b); };
+    act();
+    let item: u8 = ReadS(v);
+    return i32.From(item) + extra;
+}

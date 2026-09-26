@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (MutView[[P; 2]] has no AsMutableSpan)
+// Audit expectation: reject (shared downgrade: no AsMutableSpan)
+module Main;
+struct P { X: u8; }
+struct Holder { V: MutView[[P; 2]]; }
+func Poke(h: Holder): i32
+{
+    var m = h.V.AsMutableSpan();
+    let slot = match m.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    slot.X = 7;
+    return 0;
+}
+export func Main(): i32
+{
+    var outer: [[P; 2]; 1] = [[P { X: 42 }; 2]; 1];
+    var span = outer.AsMutableSpan();
+    let view = match span.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    let h = Holder { V: view };
+    let r = Poke(h);
+    let inner = outer[0];
+    let p = inner[0];
+    return i32.From(p.X) + r;
+}

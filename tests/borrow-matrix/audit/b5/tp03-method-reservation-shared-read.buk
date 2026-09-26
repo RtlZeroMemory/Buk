@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 46
+// Audit expectation: accept:46 (receiver change reservation, shared read of receiver field in argument)
+module Main;
+struct B
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    func Add(change self, v: u8) { self.Count = self.Count + v; }
+}
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 4 };
+    b.Add(b.Count);
+    let c = b.Count;
+    return i32.From(c) + 38;
+}

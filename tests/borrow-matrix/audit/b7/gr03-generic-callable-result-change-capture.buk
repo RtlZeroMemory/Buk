@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM122: needs change f)
+// Audit expectation: reject (Call's result borrows a exclusively through f's environment)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Call[T](f: scoped func change(): T): T { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Call(|| a.AsMutableSpan());
+    let r = a[0];
+    return i32.From(ReadX(v)) + i32.From(r) - 42;
+}

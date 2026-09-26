@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported binder limit (SEM124: field transfer requires Phase 3 place analysis)
+// Audit expectation: accept:43 (source-free access summary keeps place sensitivity)
+module Main;
+import Lib.{Buffer};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var b = Buffer { Bytes: [42; 4], Count: 0 };
+    let v = b.View();
+    b.Bump();
+    return i32.From(ReadS(v)) + i32.From(b.Count);
+}

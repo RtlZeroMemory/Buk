@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM095|SEM202
+// Audit expectation: reject (a struct holding a MutableSpan is not Copy)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+struct Holder { S: MutableSpan[u8]; }
+func Dup[T](x: T): T requires T: Copy { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { S: a.AsMutableSpan() };
+    let d = Dup(h);
+    return i32.From(ReadX(d.S)) + i32.From(ReadX(h.S)) - 42;
+}

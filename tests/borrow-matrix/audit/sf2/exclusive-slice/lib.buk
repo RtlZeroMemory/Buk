@@ -1,0 +1,3 @@
+module Lib;
+import Std.Kernel.{Range};
+export func Front(change s: MutableSpan[u8]): MutableSpan[u8] { return (change s)[0..2]; }

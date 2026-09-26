@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported binder limit (SEM124: field transfer requires Phase 3 place analysis)
+// Audit expectation: accept:7 (closure writes a struct field)
+module Main;
+struct B { X: u8; }
+export func Main(): i32
+{
+    var b = B { X: 42 };
+    var w: scoped func change() = || { b.X = 7; };
+    w();
+    return i32.From(b.X);
+}

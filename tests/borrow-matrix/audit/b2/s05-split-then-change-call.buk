@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-01
+// Audit expectation: SEM202 (P1 family)
+module Main;
+func Poke(change b: [u8; 4]) { b[0] = 7; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    Poke(change a);
+    let item: u8 = match h.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item) + i32.Truncate(t.Count()) - 2;
+}

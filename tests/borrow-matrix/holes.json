@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "buk.borrow-holes.v1",
+  "source": "roadmap/assessments/borrow-audit-2026-09.md section 7.1; story slices from roadmap/slices/BORROW-STORY-001.md",
+  "holes": [
+    {
+      "id": "H-01",
+      "title": "A split half does not keep its source borrowed",
+      "severity": "P1",
+      "spec": "SPLIT-SOURCE-WRITE-001",
+      "slice": "M1"
+    },
+    {
+      "id": "H-02",
+      "title": "A var alias of a split half carries no loan",
+      "severity": "P1",
+      "spec": "SPLIT-SOURCE-WRITE-001",
+      "slice": "M1"
+    },
+    {
+      "id": "H-03",
+      "title": "Nested-loop declaration kill ends a live loan",
+      "severity": "P1",
+      "spec": "DECLARATION-KILL-001",
+      "slice": "M1"
+    },
+    {
+      "id": "H-04",
+      "title": "A view passed by take and returned loses its loans",
+      "severity": "P1",
+      "spec": "TAKE-VIEW-RETURN-LOAN-001",
+      "slice": "M4"
+    },
+    {
+      "id": "H-05",
+      "title": "A closure literal argument is not a created borrow (SEM125)",
+      "severity": "P1",
+      "spec": "ARGUMENT-CLOSURE-LOAN-001",
+      "slice": "M3"
+    },
+    {
+      "id": "H-06",
+      "title": "Access summaries miss nested and element passes",
+      "severity": "P1",
+      "spec": "CALL-ACCESS-001",
+      "slice": "M2"
+    },
+    {
+      "id": "H-07",
+      "title": "An empty imported access summary is trusted as no access",
+      "severity": "P1",
+      "spec": "CALL-ACCESS-001",
+      "slice": "M2"
+    },
+    {
+      "id": "H-08",
+      "title": "Calls through callable values apply no Change or Take access",
+      "severity": "P1",
+      "spec": "CALL-ACCESS-001",
+      "slice": "M2"
+    },
+    {
+      "id": "H-09",
+      "title": "Affine index facts go stale",
+      "severity": "P1",
+      "spec": "AFFINE-INDEX-FACT-001",
+      "slice": "M1"
+    },
+    {
+      "id": "H-10",
+      "title": "A generic callable's result is read as independent",
+      "severity": "P1",
+      "spec": "GENERIC-CALLABLE-RESULT-001",
+      "slice": "B3"
+    },
+    {
+      "id": "H-11",
+      "title": "An exclusive subslice is not a reborrow",
+      "severity": "P1",
+      "spec": "SPLIT-SOURCE-WRITE-001",
+      "slice": "M1"
+    },
+    {
+      "id": "H-12",
+      "title": "take p with {...} transfers a Look parameter",
+      "severity": "P1",
+      "spec": "LOOK-TRANSFER-WITH-001",
+      "slice": "B1"
+    },
+    {
+      "id": "H-13",
+      "title": "A view struct may hold MustDrop elements in a fixed array",
+      "severity": "P1",
+      "spec": "BORROW-OWNERS-005",
+      "slice": "B1"
+    },
+    {
+      "id": "H-14",
+      "title": "A generic take identity of a shared view: internal error",
+      "severity": "P2",
+      "spec": "TAKE-VIEW-RETURN-LOAN-001",
+      "slice": "M4"
+    },
+    {
+      "id": "H-15",
+      "title": "A closure writing an element (HIR058); a defer calling a callable local (HIR051)",
+      "severity": "P2",
+      "spec": "BORROW-OWNERS-004",
+      "slice": "B2"
+    },
+    {
+      "id": "H-16",
+      "title": "A defer writing a change parameter: MIR048",
+      "severity": "P2",
+      "spec": "BORROW-OWNERS-004",
+      "slice": "B2"
+    },
+    {
+      "id": "H-17",
+      "title": "requires T: Copy admits write tokens (MIR032, MIR061)",
+      "severity": "P2",
+      "spec": "BORROW-OWNERS-005",
+      "slice": "B1"
+    },
+    {
+      "id": "H-18",
+      "title": "A counted var makes relation inference fail (MIR062)",
+      "severity": "P2",
+      "spec": "RELATION-INFER-REASSIGN-001",
+      "slice": "B3"
+    },
+    {
+      "id": "H-19",
+      "title": "return (s) of a Look token: MIR032",
+      "severity": "P2",
+      "spec": "VIEW-TOKEN-EDGE-001",
+      "slice": "B1"
+    },
+    {
+      "id": "H-20",
+      "title": "Generic callable routes: MIR062, MIR061",
+      "severity": "P2",
+      "spec": "GENERIC-CALLABLE-RESULT-001",
+      "slice": "B3"
+    },
+    {
+      "id": "H-21",
+      "title": "A Copy-bounded for over a span: HIR054",
+      "severity": "P2",
+      "spec": "COPY-BOUND-VIEW-READ-001",
+      "slice": "B3"
+    },
+    {
+      "id": "H-22",
+      "title": "One conflict reported as 2 to 25 SEM202s",
+      "severity": "P3",
+      "spec": "DIAG-003",
+      "slice": "none"
+    },
+    {
+      "id": "H-23",
+      "title": "SEM202 located at the function header",
+      "severity": "P3",
+      "spec": "DIAG-003",
+      "slice": "none"
+    },
+    {
+      "id": "H-24",
+      "title": "~x counted as a Panic edge (false SEM170)",
+      "severity": "P3",
+      "spec": "BORROW-OWNERS-006",
+      "slice": "B1"
+    },
+    {
+      "id": "H-25",
+      "title": "An exclusive view of one field conflicts with a method that changes another",
+      "severity": "P3",
+      "spec": "BORROW-OWNERS-001",
+      "slice": "M2"
+    },
+    {
+      "id": "H-26",
+      "title": "A taken exclusive call result is reported as escaping (false SEM351)",
+      "severity": "P3",
+      "spec": "TAKE-VIEW-RETURN-LOAN-001",
+      "slice": "M4"
+    }
+  ]
+}

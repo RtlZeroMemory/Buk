@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Audit expectation: reject (change a reserved, then an argument creates a view of a that the call keeps)
+module Main;
+func Put(change x: [u8; 4], s: Span[u8]): u8 { x[0] = 7; return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let r = Put(change a, a.AsSpan());
+    return i32.From(r);
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-16
+// Audit expectation: accept:42 (defer runs at exit, after the last use)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Run(change a: [u8; 4]): i32
+{
+    defer { a[0] = 7; }
+    let v = a.AsSpan();
+    return i32.From(ReadS(v));
+}
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return Run(change a); }

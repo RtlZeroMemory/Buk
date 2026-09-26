@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM122)
+// Audit expectation: SEM125 (closure change capture of a beside a view of a in one call)
+module Main;
+func Run(v: Span[u8], f: scoped func change()): u8
+{
+    f();
+    return match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(a.AsSpan(), || { a[0] = 7; });
+    return i32.From(n);
+}

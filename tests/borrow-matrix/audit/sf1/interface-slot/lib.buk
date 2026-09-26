@@ -1,0 +1,3 @@
+module Lib;
+export interface HasView { func View(self): Span[u8]; }
+export func ViewOf[T](x: T): Span[u8] requires T: HasView { return x.View(); }

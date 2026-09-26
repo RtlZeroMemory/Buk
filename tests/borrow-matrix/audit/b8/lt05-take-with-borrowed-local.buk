@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM118|SEM207
+// Audit expectation: reject (a local bound from a Look parameter's field cannot be transferred)
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T0: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(h: Holder): i32 { return Own(take h.T0 with { Value: 1 }); }
+export func Main(): i32 { let h = Holder { T0: Token { Value: 41 } }; let r = Steal(h); return r + h.T0.Value; }

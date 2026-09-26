@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM207: the identity returns a Look parameter); b4/g02b is the corrected probe
+// Audit expectation: SEM125 (created borrows reach the argument through a borrowing call)
+module Main;
+func Id(s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Both(x: MutableSpan[u8], y: Span[u8]): usize { return x.Count() + y.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Both(Id(a.AsMutableSpan()), a.AsSpan());
+    return i32.Truncate(n) + 34;
+}

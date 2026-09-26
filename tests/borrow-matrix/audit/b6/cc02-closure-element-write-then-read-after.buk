@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// hole: H-15
+// Audit expectation: accept:7 (closure writes a[0]; later read of a sees 7)
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var w: scoped func change() = || { a[0] = 7; };
+    w();
+    return i32.From(a[0]);
+}

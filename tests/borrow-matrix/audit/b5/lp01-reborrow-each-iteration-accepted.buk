@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Audit expectation: accept:42 (a fresh view each iteration; write between iterations after last use)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var i: usize = 0;
+    var seen: u8 = 0;
+    while i < 3
+    {
+        let v = a.AsSpan();
+        seen = ReadS(v);
+        a[1] = 7;
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

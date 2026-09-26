@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// Audit expectation: reject (failure payload borrows the argument; write between catch and use)
+module Main;
+import Std.Kernel.{Option};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Bad(s: Span[u8]): Option[Span[u8]] fails Span[u8] { fail s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o = Bad(a.AsSpan()) catch { s => .Some(s), };
+    a[0] = 7;
+    return match o { .None => 1, .Some(s) => i32.From(ReadS(s)), };
+}

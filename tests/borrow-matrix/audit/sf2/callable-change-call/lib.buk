@@ -1,0 +1,3 @@
+module Lib;
+import Std.Kernel.{Rejected};
+export func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }

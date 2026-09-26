@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: reject SEM202|SEM349
+// Audit expectation: reject (write while view live across await)
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Work[C](runtime: Runtime[C]): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    await runtime.Yield();
+    a[0] = 7;
+    let first = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(first);
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Work(runtime); }
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

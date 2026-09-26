@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125|SEM202
+// hole: H-05
+// Audit expectation: SEM125 (closure Look capture of a beside change a in one call)
+module Main;
+func Run(change x: [u8; 4], f: scoped func(): u8): u8
+{
+    x[0] = 7;
+    return f();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = Run(change a, || match a.GetChecked(0) { .None => 9, .Some(v) => v, });
+    return i32.From(n);
+}

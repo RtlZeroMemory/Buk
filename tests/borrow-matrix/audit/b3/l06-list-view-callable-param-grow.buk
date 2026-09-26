@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM206); b4/l06b is the corrected probe
+// Audit expectation: SEM202
+module Main;
+func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }
+func Apply(f: func(change l: List[u8]), change l: List[u8]) { f(change l); }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let v = list.AsSpan();
+    Apply(Grow, change list);
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

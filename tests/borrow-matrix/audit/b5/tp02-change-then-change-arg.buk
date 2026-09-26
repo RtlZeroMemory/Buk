@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Audit expectation: reject (overlapping reservation: change a twice in one call)
+module Main;
+func Grab(change x: [u8; 4]): u8 { x[0] = 1; return 7; }
+func Put(change x: [u8; 4], v: u8) { x[1] = v; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    Put(change a, Grab(change a));
+    return i32.From(a[1]);
+}

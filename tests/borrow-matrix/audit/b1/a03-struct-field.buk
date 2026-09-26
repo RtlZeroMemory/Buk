@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+struct H { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { S: a.AsSpan() };
+    a[0] = 7;
+    let item: u8 = match h.S.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

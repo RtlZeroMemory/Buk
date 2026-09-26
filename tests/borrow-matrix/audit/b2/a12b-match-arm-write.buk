@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+func Poke(change b: [u8; 4]): i32 { b[0] = 7; return 0; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let flag = true;
+    let z = match flag { true => Poke(change a), false => 0, };
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item) + z;
+}

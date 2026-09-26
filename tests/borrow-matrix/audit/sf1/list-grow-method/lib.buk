@@ -1,0 +1,7 @@
+module Lib;
+import Std.Kernel.{Rejected};
+export struct Bag
+{
+    Items: List[u8];
+    export func Grow(change self) { self.Items.Add(7) catch { _ => trap, }; }
+}

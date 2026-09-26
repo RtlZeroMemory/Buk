@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-15
+// Audit expectation: reject or accept:42 (defer calls a callable local; capture must be recorded)
+module Main;
+func Run(): i32
+{
+    var count: i32 = 0;
+    var bump: scoped func change() = || { count = count + 1; };
+    defer { bump(); }
+    return 42;
+}
+export func Main(): i32 { return Run(); }

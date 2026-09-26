@@ -1,0 +1,6 @@
+module Lib;
+export func Front(s: MutableSpan[u8]): MutableSpan[u8]
+{
+    var t = s;
+    return t;
+}

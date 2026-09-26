@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-10
+// Audit expectation: reject (generic callable result through .bki)
+module Main;
+import Lib.{Apply};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Apply(Id, a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

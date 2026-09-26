@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM105, SEM299: a closure in a struct needs a type)
+// Audit expectation: reject (closure in a struct literal borrows list; Add while holder live)
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { F: scoped func(): usize; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let h = Holder { F: || list.Count() };
+    list.Add(7) catch { _ => trap, };
+    return i32.Truncate(h.F()) + 40;
+}

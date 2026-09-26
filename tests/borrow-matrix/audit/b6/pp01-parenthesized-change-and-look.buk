@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Audit expectation: reject (SEM125: change a and a Look of a in one call)
+module Main;
+func Two(change x: [u8; 4], y: [u8; 4]): u8 { x[0] = 7; return y[0]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return i32.From(Two(change a, (a)));
+}

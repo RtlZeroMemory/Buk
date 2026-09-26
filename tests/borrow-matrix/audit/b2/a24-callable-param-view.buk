@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+func Apply(f: func(s: Span[u8]): Span[u8], s: Span[u8]): Span[u8] { return f(s); }
+func Tail(s: Span[u8]): Span[u8] { return s[1..]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = Apply(Tail, a.AsSpan());
+    a[1] = 7;
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

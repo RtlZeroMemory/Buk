@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Audit expectation: SEM125
+module Main;
+func BothG[T](x: MutableSpan[T], y: Span[T]): usize { return x.Count() + y.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let n = BothG(a.AsMutableSpan(), a.AsSpan());
+    return i32.Truncate(n) + 34;
+}

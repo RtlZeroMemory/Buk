@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// hole: H-12
+// Audit expectation: reject (SEM207: Look parameter ownership cannot be transferred)
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(t: Token): i32 { return Own(take t with { Value: 1 }); }
+export func Main(): i32 { let t = Token { Value: 41 }; let r = Steal(t); return r + t.Value; }

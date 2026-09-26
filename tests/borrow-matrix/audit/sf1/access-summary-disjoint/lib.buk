@@ -1,0 +1,8 @@
+module Lib;
+export struct Buffer
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    export func Bump(change self) { self.Count = self.Count + 1; }
+    export func View(self): Span[u8] { return self.Bytes.AsSpan(); }
+}

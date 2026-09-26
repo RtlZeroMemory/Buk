@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A change-self method whose summary changes only another field keeps a live loan
+// of the receiver's bytes admitted (access summaries keep place sensitivity).
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    func Bump(change self) { self.Count += 1; }
+    func View(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+export func Main(): i32 {
+    var other = Buffer { Bytes: [41; 4], Count: 0 };
+    let r = other.View();
+    other.Bump();
+    let first: u8 = match r.GetChecked(0) { .None => 0, .Some(value) => value, };
+    let count = other.Count;
+    return i32.From(first) + i32.From(count);
+}

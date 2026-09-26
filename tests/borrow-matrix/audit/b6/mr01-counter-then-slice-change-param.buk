@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM019: a plain slice of a MutableSpan is a Span); b7/mr01b is the corrected probe
+// Audit expectation: accept:43 (valid: counts with a var then returns a slice of a change param)
+module Main;
+import Std.Kernel.{Range};
+func Tail(change items: MutableSpan[u8]): MutableSpan[u8]
+{
+    var i: usize = 0;
+    while i < 2 { i = i + 1; }
+    return items[i..];
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let t = Tail(change m);
+    return i32.Truncate(t.Count()) + 41;
+}

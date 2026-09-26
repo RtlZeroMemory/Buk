@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM202
+// hole: H-20
+// Audit expectation: reject (a view of a local escapes through a generic callable)
+module Main;
+func Call[T](f: scoped func(): T): T { return f(); }
+func Make(): Span[u8] { let local: [u8; 4] = [42; 4]; return Call(|| local.AsSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

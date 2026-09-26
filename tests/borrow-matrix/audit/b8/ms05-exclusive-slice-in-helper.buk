@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject
+module Main;
+import Std.Kernel.{Range};
+struct P { X: u8; }
+func Front(change s: MutableSpan[P]): MutableSpan[P] { return (change s)[0..2]; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var ms = a.AsMutableSpan();
+    let x = Front(change ms);
+    let y = (change ms)[0..2];
+    let sx = match x.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    let sy = match y.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    sx.X = 7;
+    let seen: u8 = sy.X;
+    return i32.From(seen);
+}

@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-20
+// Audit expectation: reject
+module Main;
+import Std.Kernel.{Rejected};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Grow(change l: List[u8]) { l.Add(7) catch { _ => trap, }; }
+func ApplyG[T](f: func(change x: T), change x: T, v: Span[u8]): u8 { f(change x); return ReadS(v); }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    let v = list.AsSpan();
+    return i32.From(ApplyG(Grow, change list, v));
+}

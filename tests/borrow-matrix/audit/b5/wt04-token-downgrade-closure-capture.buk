@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM015)
+// Audit expectation: reject (Look-captured token is a shared downgrade)
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let f: scoped func(): usize = || { let (x, y) = m.SplitAtMut(1); return x.Count(); };
+    return i32.Truncate(f()) + 41;
+}

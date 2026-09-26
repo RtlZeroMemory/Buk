@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM122)
+// Audit expectation: reject (SEM125)
+module Main;
+func Two(change x: [u8; 4], change y: [u8; 4]) { x[0] = 7; y[0] = 8; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    Two(change a, change (a));
+    return i32.From(a[0]);
+}

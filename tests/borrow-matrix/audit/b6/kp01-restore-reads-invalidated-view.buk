@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (s is read in its own re-store after the list reallocates)
+module Main;
+import Std.Kernel.{Rejected, Range};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(1) catch { _ => trap, };
+    list.AddReserved(42);
+    var s = list.AsSpan();
+    list.Add(9) catch { _ => trap, };
+    s = s[0..1];
+    return i32.From(ReadS(s));
+}

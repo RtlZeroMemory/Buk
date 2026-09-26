@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM019: inference)
+// Audit expectation: reject (SEM207: unproven T copied out of Look storage)
+module Main;
+func First[T](s: Span[T]): T { return match s.GetChecked(0) { .None => trap, .Some(v) => v, }; }
+export func Main(): i32 { let a: [u8; 4] = [42; 4]; return i32.From(First(a.AsSpan())); }

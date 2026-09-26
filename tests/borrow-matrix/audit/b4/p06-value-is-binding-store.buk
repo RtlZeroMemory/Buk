@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// Audit expectation: SEM202 or SEM351 (value-position is binding stored through a change parameter)
+module Main;
+import Std.Kernel.{Option};
+func Get(i: u8): Option[[u8; 4]] { return .Some([i; 4]); }
+func Keep(change out: Span[u8], s: Span[u8]): bool [relation out = .SharedFrom(s)] { out = s; return true; }
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    var i: u8 = 0;
+    var seen: u8 = 0;
+    while i < 2
+    {
+        if i == 1 { seen = match outer.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+        let ok = Get(i + 10) is .Some(arr) and Keep(change outer, arr.AsSpan());
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

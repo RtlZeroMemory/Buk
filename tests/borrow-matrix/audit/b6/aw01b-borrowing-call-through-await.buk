@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: reject SEM349|SEM202
+// Audit expectation: reject (the awaited result borrows a)
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func First[C](runtime: Runtime[C], s: Span[u8]): Span[u8]
+{
+    await runtime.Yield();
+    return s;
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var a: [u8; 4] = [42; 4];
+    let w = await First(runtime, a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(w));
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

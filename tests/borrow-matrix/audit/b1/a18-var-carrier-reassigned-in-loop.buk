@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Audit expectation: SEM202
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var v = b.AsSpan();
+    var i: usize = 0;
+    while i < 2 { if i == 1 { a[0] = 7; } v = a.AsSpan(); i = i + 1; }
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

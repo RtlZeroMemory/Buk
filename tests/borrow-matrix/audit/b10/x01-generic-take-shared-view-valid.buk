@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-14
+// Audit expectation: accept:42 (valid: a shared view through a generic take identity)
+module Main;
+func IdG[T](take x: T): T { return x; }
+export func Main(): i32 { let a: [u8; 4] = [42; 4]; let v = IdG(take a.AsSpan()); return i32.Truncate(v.Count()) + 38; }

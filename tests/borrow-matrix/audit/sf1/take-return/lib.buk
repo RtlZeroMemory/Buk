@@ -1,0 +1,2 @@
+module Lib;
+export func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }

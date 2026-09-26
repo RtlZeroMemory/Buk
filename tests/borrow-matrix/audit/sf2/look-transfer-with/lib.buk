@@ -1,0 +1,4 @@
+module Lib;
+export @move_only struct Token { Value: i32; }
+export func Own(take t: Token): i32 { return t.Value; }
+export func Steal(t: Token): i32 { return Own(take t with { Value: 1 }); }

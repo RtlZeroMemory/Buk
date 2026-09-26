@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM019: inference)
+// Audit expectation: accept:42 (COPY-BOUND-VIEW-READ-001 shape: Copy-bounded read through a view)
+module Main;
+func First[T](s: Span[T]): T requires T: Copy { return match s.GetChecked(0) { .None => trap, .Some(v) => v, }; }
+export func Main(): i32 { let a: [u8; 4] = [42; 4]; return i32.From(First(a.AsSpan())); }

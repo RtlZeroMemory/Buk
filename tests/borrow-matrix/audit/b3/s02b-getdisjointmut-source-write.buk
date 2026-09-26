@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM014)
+// Audit expectation: SEM202 (P1 family SPLIT-SOURCE-WRITE-001)
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var v = a.AsMutableSpan();
+    let views = v.GetDisjointMut([0, 1]) catch { _ => trap, };
+    a[0] = P { X: 7 };
+    let first = views[0];
+    return i32.From(first.X);
+}

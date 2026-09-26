@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM173: an aggregate of two fallible fields)
+// Audit expectation: accepted exit 42 (Grow changes only Other; access summary keeps place sensitivity)
+module Main;
+import Std.Kernel.{Rejected};
+struct Bag
+{
+    Items: List[u8];
+    Other: List[u8];
+    func GrowOther(change self) { self.Other.Add(7) catch { _ => trap, }; }
+}
+export func Main(in storage: Allocator): i32
+{
+    var bag = Bag { Items: List[u8].Create(1) catch { _ => trap, }, Other: List[u8].Create(1) catch { _ => trap, } };
+    bag.Items.AddReserved(42);
+    let v = bag.Items.AsSpan();
+    bag.GrowOther();
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-22
+// Audit expectation: reject (i and j both reach index 1 in the second iteration)
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var arr: [P; 4] = [P { X: 42 }; 4];
+    var i: usize = 0;
+    var seen: u8 = 0;
+    while i < 2
+    {
+        let a = match arr.GetMutChecked(1) { .Some(s) => s, .None => trap, };
+        let b = match arr.GetMutChecked(i) { .Some(s) => s, .None => trap, };
+        a.X = 7;
+        seen = b.X;
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

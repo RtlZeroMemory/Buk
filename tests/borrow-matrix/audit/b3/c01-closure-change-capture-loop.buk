@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// Audit expectation: SEM202 (closure change capture across a loop)
+module Main;
+export func Main(): i32
+{
+    let first: [u8; 4] = [42; 4];
+    var carrier = first.AsSpan();
+    var i: usize = 0;
+    while i < 2
+    {
+        let local: [u8; 4] = [7; 4];
+        var set: scoped func change() = || { carrier = local.AsSpan(); };
+        set();
+        i = i + 1;
+    }
+    let item: u8 = match carrier.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item);
+}

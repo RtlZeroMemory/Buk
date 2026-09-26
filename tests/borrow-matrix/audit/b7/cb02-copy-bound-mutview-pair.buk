@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM095
+// hole: H-17
+// Audit expectation: reject (two exclusive MutViews of one element through a Copy-bounded generic)
+module Main;
+struct P { X: u8; }
+struct Two[T] { A: T; B: T; }
+func Both[T](x: T): Two[T] requires T: Copy { return Two[T] { A: x, B: x }; }
+export func Main(): i32
+{
+    var arr: [P; 2] = [P { X: 42 }; 2];
+    let slot = match arr.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    let t = Both(slot);
+    t.A.X = 7;
+    let seen: u8 = t.B.X;
+    return i32.From(seen);
+}

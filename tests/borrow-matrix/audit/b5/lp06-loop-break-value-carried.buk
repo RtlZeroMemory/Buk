@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// Audit expectation: reject (view of loop-body local escapes through break)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [1; 4];
+    var v = seed.AsSpan();
+    loop
+    {
+        let local: [u8; 4] = [42; 4];
+        v = local.AsSpan();
+        break;
+    }
+    return i32.From(ReadS(v));
+}

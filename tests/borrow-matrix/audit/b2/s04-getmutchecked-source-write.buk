@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (a syntax error); b4/s04c is the corrected probe
+// Audit expectation: SEM202
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var v = a.AsMutableSpan();
+    let slot = match v.GetMutChecked(0) { .Some(item) => item, .None => return 3, };
+    a[0] = P { X: 7 };
+    return i32.From(slot.X);
+}

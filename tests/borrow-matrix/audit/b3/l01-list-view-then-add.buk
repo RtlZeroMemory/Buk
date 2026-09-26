@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM206); b4/l01b is the corrected probe
+// Audit expectation: SEM202 (use after reallocation)
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let v = list.AsSpan();
+    list.Add(7) catch { _ => trap, };
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

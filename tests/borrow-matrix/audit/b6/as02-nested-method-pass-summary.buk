@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-06
+// Audit expectation: reject (nested change-self method call inside another call's argument)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+struct B { Bytes: [u8; 4]; func Poke(change self): i32 { self.Bytes[0] = 7; return 0; } }
+func Outer(n: i32): i32 { return n; }
+func F(change p: B): i32 { let k = p.Bytes[1]; return Outer(p.Poke()) + i32.From(k) - 42; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let v = b.Bytes.AsSpan();
+    let z = F(change b);
+    return i32.From(ReadS(v)) + z;
+}

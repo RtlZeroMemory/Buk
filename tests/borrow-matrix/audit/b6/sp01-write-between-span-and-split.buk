@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// hole: H-01
+// Audit expectation: reject (the span s is live across the write of a; the split must not erase its loan)
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var s = a.AsMutableSpan();
+    a[0] = 7;
+    let (h, t) = s.SplitAtMut(2);
+    return i32.From(ReadX(h)) + i32.Truncate(t.Count()) - 2;
+}

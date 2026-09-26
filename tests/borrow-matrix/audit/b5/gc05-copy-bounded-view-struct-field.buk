@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported probe error (SEM019: inference)
+// Audit expectation: accept:42
+module Main;
+struct Pair[T] { A: T; B: T; }
+func FirstA[T](s: Span[Pair[T]]): T requires T: Copy { return match s.GetChecked(0) { .None => trap, .Some(p) => p.A, }; }
+export func Main(): i32 { let a: [Pair[u8]; 2] = [Pair[u8] { A: 42, B: 1 }; 2]; return i32.From(FirstA(a.AsSpan())); }

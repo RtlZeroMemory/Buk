@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: SEM202
+module Main;
+import Std.Kernel.{Option};
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[Span[u8]] = .Some(a.AsSpan());
+    if o is .Some(s)
+    {
+        a[0] = 7;
+        let item: u8 = match s.GetChecked(0) { .None => 9, .Some(x) => x, };
+        return i32.From(item);
+    }
+    return 1;
+}

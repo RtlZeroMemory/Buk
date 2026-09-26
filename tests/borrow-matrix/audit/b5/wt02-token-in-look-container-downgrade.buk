@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Audit expectation: reject (token reached through a Look container is a shared downgrade; cannot split)
+module Main;
+struct Holder { S: MutableSpan[u8]; }
+func Split(h: Holder): usize { let (x, y) = h.S.SplitAtMut(1); return x.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { S: a.AsMutableSpan() };
+    return i32.Truncate(Split(h)) + 41;
+}

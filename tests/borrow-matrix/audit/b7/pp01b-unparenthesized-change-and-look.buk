@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Audit expectation: MANUAL compare with pp01 (parenthesized form accepted, exit 42)
+module Main;
+func Two(change x: [u8; 4], y: [u8; 4]): u8 { x[0] = 7; return y[0]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return i32.From(Two(change a, a));
+}

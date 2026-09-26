@@ -117,5 +117,6 @@
     <Compile Include="MemberResolutionTests.fs" />
     <Compile Include="CorpusTests.fs" />
     <Compile Include="ScalarsGeneratorTests.fs" />
+    <Compile Include="BorrowMatrixToolTests.fs" />
   </ItemGroup>
 </Project>
