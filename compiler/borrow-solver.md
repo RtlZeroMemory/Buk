@@ -272,9 +272,12 @@ is killed where its issuing store executes again. The implemented loop rules:
   evaluated, and the places the call lends (Change arguments, directly held
   write tokens, lent Look places), are all live at the call but never meet as
   loans. Two that overlap, where either is exclusive and at least one is a
-  created borrow, are conflicting call authority (SEM125). A created borrow
-  reaches the argument through aggregates, wrappers and calls whose result
-  borrows; one consumed by a nested call that returns no borrow has ended.
+  created borrow, are conflicting call authority (SEM125). A created borrow is
+  a compiler-known view or the result of a call whose result relation borrows
+  (a borrow of the places that relation names, exclusive for
+  `ExclusiveBorrow`); it reaches the argument through aggregates, wrappers,
+  sequencing temporaries and further borrowing calls. One consumed by a nested
+  call that returns no borrow has ended.
 - **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
   source only where they are evaluated; an alias of their result is carried
   by forwarding.
@@ -293,10 +296,14 @@ is killed where its issuing store executes again. The implemented loop rules:
   an `if` or `while`, kept past that scope, through a `break` or `continue`, or
   across the backedge, is rejected at the scope end. The store that initializes
   the local's next declaration begins new storage and is not a second write of
-  the old one. Limitations: the bindings of a negated or `or` test, and of an
-  `is` test inside a value expression, end with the enclosing statement list;
-  a pattern binding has no source range, so its SEM202 says "the borrowed
-  place" instead of its name. The cyclic-redeclaration kill above predates
+  the old one. Limitations: the bindings of a negated or `or` test, of a match
+  guard, and of an `is` test inside a value expression get no scope end yet
+  (their frame slots stay function-lifetime), since no single scope end is
+  definitely assigned on every path; a pattern binding has no source range, so
+  its SEM202 says "the borrowed place" instead of its name; and a Look binding
+  of a non-Copy payload is a copy of the payload in its own slot, so a view of
+  it ends with the arm or branch even though the language lends the payload in
+  place (`language/control-patterns.md`). The cyclic-redeclaration kill above predates
   scope ends and could be expressed through them (a follow-up in
   MEMORY-SAFETY-003).
 

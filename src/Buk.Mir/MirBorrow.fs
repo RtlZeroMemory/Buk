@@ -3448,16 +3448,12 @@ module internal MirBorrow =
         // Every borrow created while one call's arguments are evaluated is live at the
         // call, as is every place the call lends. Inside one call they never meet as
         // loans, so two that overlap, where either is exclusive and at least one is a
-        // borrow created in the arguments, are conflicting call authority. A borrow
-        // reaches the argument through aggregates, wrappers and calls whose result
-        // borrows; one consumed by a nested call that returns no borrow has ended.
+        // borrow created in the arguments, are conflicting call authority. A created
+        // borrow is a compiler-known view or a borrowing call's result (a borrow of the
+        // places its result relation names); it reaches the argument through
+        // aggregates, wrappers, sequencing temporaries and further borrowing calls.
+        // One consumed by a nested call that returns no borrow has ended.
         let argumentAffineValue = affineValueFor blocks origins.Initializers
-
-        let writeToken typeId =
-            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(MirMutableSpan _)
-            | Some(MirMutView _) -> true
-            | _ -> false
 
         let rejectArgumentBorrows pointId (_, _, _, _, arguments: MirValue list) =
             let rec created (value: MirValue) =
@@ -3477,10 +3473,30 @@ module internal MirBorrow =
                     | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
                     | MirFixedArrayValue items
                     | MirSumCase(_, _, items) -> items |> List.collect created
+                    // An argument sequenced into a temporary is the value evaluated there.
+                    | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
+                        created origins.Snapshots[local]
                     | _ ->
-                        match directCall value with
-                        | Some((_, _, _, _, nestedArguments) as call) when borrowsResult call ->
-                            nestedArguments |> List.collect created
+                        match resolvedCall value with
+                        | Some((hasReceiver, _, relations, _, nestedArguments) as call) when borrowsResult call ->
+                            // The call's result borrows the argument places its result
+                            // relation names, exclusively for an ExclusiveBorrow.
+                            let results =
+                                RelationDescriptor.relations relations
+                                |> List.collect (function
+                                    | ExclusiveBorrow({ Root = ResultRoot }, source) -> [ source, true ]
+                                    | SharedBorrow({ Root = ResultRoot }, sources)
+                                    | BackedBy({ Root = ResultRoot }, sources) ->
+                                        sources |> List.map (fun source -> source, false)
+                                    | _ -> [])
+                                |> List.choose (fun (source, exclusive) ->
+                                    boundaryPlace hasReceiver nestedArguments source
+                                    |> Option.map (fun place -> place, exclusive))
+                                // One result: several facts about one source are one borrow.
+                                |> List.groupBy fst
+                                |> List.map (fun (place, facts) -> place, facts |> List.exists snd)
+
+                            results @ (nestedArguments |> List.collect created)
                         | _ -> []
 
             // A pass of a named place; a pass of a created borrow is counted above.
@@ -3494,7 +3510,8 @@ module internal MirBorrow =
                 match value.Kind with
                 | MirPass(_, mode, _, _, nested) when named nested ->
                     match place [] nested with
-                    | Some source when mode = Change || writeToken nested.Type -> [ source, true ]
+                    | Some source when mode = Change || MirParameterPassing.writeToken typeDefinitions nested.Type ->
+                        [ source, true ]
                     | Some source when mode = Look && lendsLocalStorage nested -> [ source, false ]
                     | _ -> []
                 | _ -> []

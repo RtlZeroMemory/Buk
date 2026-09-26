@@ -2,7 +2,9 @@
 // BoundFlow owns source-independent bound-body dependency, local and flow facts.
 // What it does:
 // Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
-// plus application dependencies for generated bodies and cleanup consumers.
+// plus application dependencies for generated bodies and cleanup consumers. Owns the one
+// classification of receiver-changing operators (changedReceiver) that access-summary
+// inference and closure capture inference share.
 // Why and how:
 // One structural child view (expressionChildren) serves every demand collector:
 // calls, interface calls, drain targets and application locals add their own

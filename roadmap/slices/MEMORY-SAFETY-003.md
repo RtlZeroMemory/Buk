@@ -42,8 +42,10 @@ wording cases) go to the member whose owner they touch, or to DIAG-003. So do
 MEMORY-SAFETY-002's round-1 remainders: expressing MEMORY-SAFETY-001's
 cyclic-redeclaration loan kill through `MirStorageDead`, a lowering-owned fact
 for a scoped local's initializing store instead of instruction adjacency, scope
-ends for the bindings of negated, `or` and value-expression `is` tests, and
-source ranges for pattern bindings so their SEM202 names them.
+ends for the bindings of negated, `or`, guard and value-expression `is` tests,
+source ranges for pattern bindings so their SEM202 names them, and binding a
+Look payload of a non-Copy pattern as a place alias instead of a copy (or
+confirming the copy semantics in `language/control-patterns.md`).
 
 ## Drop rule
 

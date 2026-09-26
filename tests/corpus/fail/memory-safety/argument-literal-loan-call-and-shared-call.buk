@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 16:17
+// An exclusive borrow returned by a call and a shared one returned by another call conflict.
+module Main;
+
+struct Holder { Bytes: [u8; 3]; Other: [u8; 3]; }
+func Tail(change holder: Holder): MutableSpan[u8] { return holder.Bytes.AsMutableSpan(); }
+func View(holder: Holder): Span[u8] { return holder.Bytes.AsSpan(); }
+func TwoM(a: MutableSpan[u8], b: MutableSpan[u8]): usize { return a.Count() + b.Count(); }
+func Two(a: MutableSpan[u8], b: Span[u8]): usize { return a.Count() + b.Count(); }
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [41; 3], Other: [0; 3] };
+    let count = Two(Tail(change holder), View(holder));
+    return i32.Truncate(count);
+}

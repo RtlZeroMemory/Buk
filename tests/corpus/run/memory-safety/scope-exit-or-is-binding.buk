@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An or-condition with an is-test in a loop body builds and runs.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    var total: i32 = 0;
+    var i: u8 = 0;
+    while i < 3
+    {
+        let held: Option[Buffer] = .Some(Buffer { Bytes: [i; 4] });
+        if held is .Some(inner) or i == 7 { total += 1; }
+        i += 1;
+    }
+    return total + 39;
+}

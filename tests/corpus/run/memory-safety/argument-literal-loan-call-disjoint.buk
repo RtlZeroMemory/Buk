@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Borrows returned by calls on disjoint places in one call's arguments build and run.
+module Main;
+
+struct Holder { Bytes: [u8; 3]; Other: [u8; 3]; }
+func Tail(change holder: Holder): MutableSpan[u8] { return holder.Bytes.AsMutableSpan(); }
+func Two(a: MutableSpan[u8], b: Span[u8]): usize { return a.Count() + b.Count(); }
+
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [41; 3], Other: [0; 3] };
+    var other = Holder { Bytes: [1; 3], Other: [0; 3] };
+    let count = Two(Tail(change holder), other.Other.AsSpan());
+    return i32.Truncate(count) + 36;
+}

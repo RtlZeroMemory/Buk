@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A match guard whose is-test binds on its failure edge builds and runs.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    let held: Option[Buffer] = .Some(Buffer { Bytes: [1; 4] });
+    let extra: Option[u8] = .None;
+    let r: i32 = match held { .Some(inner) if not (extra is .Some(t)) => 42, .Some(_) => 1, .None => 2, };
+    return r;
+}
