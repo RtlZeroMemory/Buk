@@ -6,7 +6,7 @@
 | Minimum review tier | B |
 | Depends on | GENERIC-COPY-BOUND-001 |
 | Unblocks | the GC7 exit list for every closure body; round-2 review residue of GENERIC-COPY-BOUND-001 (W4 split) |
-| Decisions | GC4, GC7, DG1, OG1 |
+| Decisions | GC4, GC7, GC8 (the W4 split that created this slice), DG1, OG1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -48,8 +48,12 @@ export func Main(): i32 { return Run(Token { V: 1 }); }
   - Surface B F1: one borrowed-root helper in `HirOwnershipVerification.fs`,
     shared by the `HirTransfer` and `HirReturn` checks, and one contract-level
     Copy-row test next to `BuiltinPredicateIdentity`, used by
-    `ProjectionGenericVerify` and `ProjectionIndexVerify` instead of
-    `isPredicateKey`. A second predicate must not widen them silently.
+    where a site means Copy (`ProjectionGenericVerify`, and the conformance
+    prerequisite check in `ProjectionIndexVerify` if it means Copy) instead
+    of `isPredicateKey`. Sites that mean any predicate (`validConstraint`, and
+    GC6's refusal of a predicate among an interface's own constraints) keep
+    `isPredicateKey`. A second predicate must not widen the Copy sites
+    silently.
 
 ## Acceptance
 
@@ -62,5 +66,12 @@ export func Main(): i32 { return Run(Token { V: 1 }); }
 
 ## Documents and ledgers to update
 
-GC7 in `development/decision-log.md`: drop the "block-bodied" restriction.
-`language/ownership.md` if its exit list changes.
+Retire every note that marks this gap:
+- GC7 in `development/decision-log.md`: drop the "block-bodied" restriction
+  and the "not yet checked" sentence.
+- `language/ownership.md`: delete the sentence saying the implementation does
+  not yet check the end of an expression-bodied closure.
+- `status/language-capabilities.json`: remove the `CLOSURE-EXPR-CHANGE-EXIT-001`
+  blocker on `lang.ownership-modes` and add this slice's evidence.
+- The GENERIC-COPY-BOUND-001 spec's Landed section is historical and stays as
+  it is.
