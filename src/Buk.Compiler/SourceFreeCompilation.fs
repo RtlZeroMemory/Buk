@@ -315,7 +315,10 @@ module internal SourceFreeCompilationHost =
                         | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
                         | ImportedCompletionInvalid problem -> ConsumerVerification problem))
                 |> Result.bind (fun hir ->
-                    work.Queries.Measure("sf-hir-verify", fun () -> Hir.verifyClassified requireExecutable builtins hir)
+                    work.Queries.Measure(
+                        "sf-hir-verify",
+                        fun () -> Hir.verifyClassified requireExecutable builtins hir
+                    )
                     |> Result.mapError (fun rejection ->
                         match HirSourceDiagnostics.failure text rejection with
                         | Ok diagnostic -> ConsumerDiagnostics [ diagnostic ]
