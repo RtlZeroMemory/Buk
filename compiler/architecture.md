@@ -20,9 +20,10 @@ docs, debugger, explain, maps, and tests are adapters over the same facts.
       -> Query Engine
       -> Source / Lexer / Lossless Syntax
       -> package/native manifest resolution
-      -> pre-expansion binding and compile-time HIR
-      -> typed evaluation and immutable declaration expansion closure
-      -> final Binding and Typechecking
+      -> declaration headers and demand-driven fact completion
+      -> ordinary Binding and Typechecking (per function)
+         <-> driver requests: verified per-function MIR -> Meta evaluator
+         <-> generated Code through ordinary input admission
       -> autonomous HirBody
       -> VerifyHIR
       -> MirBody[SemanticGeneric]
@@ -35,10 +36,16 @@ docs, debugger, explain, maps, and tests are adapters over the same facts.
       -> LLVM verifier and passes
       -> object and linker
 
-Expression expansion and const evaluation occur inside typechecking. Generated
-typed declarations/expressions re-enter the same semantic owner through one
-validated declaration/expression-input boundary. There is no plugin binder,
-meta parser, side-channel generator, or runtime meta IR.
+The Meta portion is accepted target architecture, not a claim about today's
+bounded scalar evaluator. Const evaluation and generation are requests made
+during ordinary typing; the driver supplies dependency-closed verified MIR
+through a dependency-neutral request contract. The one fact-completion DAG
+distinguishes source headers, generated declarations, checked conformance proofs
+and final body facts. Cycles diagnose rather than exposing partial answers.
+Generated Code re-enters the ordinary binder and verifier. Evaluator admission
+does not grant native CodegenReady: the runtime pipeline below it retains every
+phase check. There is no second HIR interpreter, plugin binder or runtime Meta IR.
+The detailed contract and feasibility gate are in [meta evaluation](meta-evaluation.md).
 
 C header import is a declared build input to Clang semantic import and the
 typed FFI model. It emits inspectable Raw Buk source, which enters this same
@@ -108,7 +115,10 @@ not a planned feature name, justifies a later physical split.
 Base is lowest. SourceSyntax depends only on Base. Project depends on
 SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection, and
 diagnostics, actual FFI and the scalar Meta owner over Project/SourceSyntax.
-Later meta contracts extend that owner with their first admitted implementation. Mir
+The accepted general evaluator is a later `Buk.Meta` owner after Mir, integrated
+by driver requests rather than a Semantics-to-Mir reference cycle. M1 proves that
+dependency and bootstrap boundary; concrete scalar folding moves to the evaluator
+after parity while finite symbolic normalization remains in Semantics. Mir
 owns CFG and lowering. Codegen consumes verified MIR/analysis and owns ABI and
 layout plans. Backend.Llvm depends on Codegen. Compiler assembles services and
 terminal CLI/LSP adapters.

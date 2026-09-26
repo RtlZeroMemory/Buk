@@ -39,6 +39,7 @@ Missing today:
 | What to work on next | [roadmap/roadmap.md](roadmap/roadmap.md) (Delivery order, then lanes), [roadmap/finishing-map.md](roadmap/finishing-map.md) (big picture) and [roadmap/slices/](roadmap/slices/README.md) (one spec per slice) |
 | Has this been decided? | [development/decision-log.md](development/decision-log.md) |
 | What the language means | `language/*.md` ([constitution](language/constitution.md) first) |
+| Meta architecture and implementation sequence | [language contract](language/metaprogramming.md), [examples](language/meta-examples.md), [Era 2–4 delivery and slices](roadmap/meta-architecture-freeze.md) (accepted design; implementation evidence stays in the ledgers) |
 | What is implemented and evidenced | `status/*.json` (capability ledgers, architecture, primitives) |
 | How to write Buk | [development/buk-code-standards.md](development/buk-code-standards.md), [AI.md](AI.md); Std also [buk-stdlib-code-standards.md](development/buk-stdlib-code-standards.md) |
 | How to write compiler F# | [development/fsharp-code-standards.md](development/fsharp-code-standards.md) |

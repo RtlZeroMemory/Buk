@@ -41,6 +41,18 @@ deliberately conservative: a chain that would end only because a more
 specific conformance is selected at a larger type, or a constant argument that
 grows before it cycles, is rejected too.
 
+The Meta structural-constant domain extends this guard to typed content keys,
+not storage identity: recursively compare nominal structure and canonical
+sequence/record/case contents. The implementation must conservatively reject
+unbounded specialization families with a finite instantiation graph and a
+deterministic request budget; it does not solve arbitrary function equivalence.
+This extends the current scalar/type structural guard, not its claim of a
+numeric monomorphization depth limit. Structural const identity is owned by
+[stages and values](metaprogramming.md#stages-and-values). Ordinary value
+parameters do not become elaboration-static just because a call executes in
+CTFE. Use type/const parameters or explicit static positions where the function
+definition needs static information.
+
 A bound constrains a type parameter by nominal interfaces and, with `Copy`, by
 the structural Copy predicate (`requires T: Ord + Copy`). The predicate is a
 compiler builtin identity supplied by the prelude in bound position (decision
@@ -51,7 +63,12 @@ conformances may state it. Every bound is checked from the signature: at each
 call (SEM095 at the call, also for a generic caller that forwards an unbound
 parameter), at each literal of a generic type that declares bounds, and at
 each conformance selection, where a conformance whose bound its argument does
-not satisfy does not match. There are no errors after monomorphization. Look
+not satisfy does not match. Ordinary definition-checked generic bodies do not acquire new typing errors
+after monomorphization. Explicit [staged extents](metaprogramming.md#staged-generics)
+are the bounded exception: substitution completes only the dependent construct,
+and errors are reported at its application. Public contracts stay fixed at the
+definition; a universal conformance requires symbolic proof under its declared
+bounds, not successful concrete instances. Look
 operands of an unproven type parameter are borrowed (see
 [ownership](ownership.md)); a body copies them out only under the Copy bound.
 

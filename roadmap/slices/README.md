@@ -40,7 +40,11 @@ Parked or frozen (do not start without an owner decision): DIST-001
 `codex/d10-source-free-libraries` at 4052722, parked by P7),
 BKI-INFERENCE-001 (frozen by P4), SCALAR-002 (i128/u128, no Era-1 consumer), COMPILER-PERF-001 (partial wins merge
 through REF-ASSEMBLY-001 per P8), open sums, generative domains, SIMD,
-LTO/PGO, general Meta (Era 4).
+LTO/PGO.
+
+Meta is accepted for staged delivery: [M1–M3 in Era 2, M4 in Era 3 and M5
+in Era 4](../meta-architecture-freeze.md). Its indexed slices use the existing
+lanes and the roadmap prerequisite table; current lane heads are unchanged.
 
 ## Slice lifecycle
 

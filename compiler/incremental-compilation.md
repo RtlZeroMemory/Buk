@@ -37,7 +37,7 @@ facts, link identity, and debug instrumentation policy.
 A runtime-private edit with unchanged public contract does not semantically rebuild
 dependents. Only codegen units recording the imported body become stale.
 
-An exported meta-body edit changes its executable companion identity and
+An exported compile-time-executed body edit changes its executable companion identity and
 invalidates executions that consume it; equal output cuts off downstream work.
 
 All reuse follows query edges. Equal canonical result fingerprint stops invalidation. Warm
@@ -177,3 +177,16 @@ contract, lock summary, and parallel plan. A public crossing, resolver,
 deadline-domain, atomic requirement, channel transfer, or reduction-policy
 change invalidates dependents and is API-diff relevant; a private topology or
 lock-representation edit that preserves projected facts cuts off normally.
+
+## Meta request dependencies
+
+The [Meta owner](meta-evaluation.md) separates executable/input identity,
+semantic output, public contract, provenance and artifacts. A body-only change
+can invalidate compile-time consumers without changing PublicContractHash.
+Dynamic reads include negative index membership, delegated access, target,
+features/profile, declared file bytes/membership and logical caller sites.
+Equal Type identity never implies equal access. Cached results and failures
+revalidate those inputs and current work/output limits. A destination-only edit
+does not rerun evaluation; changed origins update tooling independently of
+equal semantic output. Projected handles rehydrate under the current snapshot
+and authority; stored process-local IDs are never reused as live entities.

@@ -113,47 +113,18 @@ The completed Phase-5/5R implementation remains historical executable evidence;
 later focused source amendments must preserve its semantic contracts and update
 first-party source atomically when their implementation lands.
 
-## Semantic metaprogramming refinement
+## Semantic metaprogramming
 
-The later Phase-8 meta architecture has now completed its own focused design
-review and is cemented in
-[Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md),
-with normative user/compiler owners in
-[`language/metaprogramming.md`](../language/metaprogramming.md) and
-[`compiler/meta-evaluation.md`](../compiler/meta-evaluation.md).
-
-That refinement preserves the original one-evaluator/no-backdoor doctrine while
-simplifying the public surface and strengthening incrementality:
-
-- ordinary deterministic Buk functions are dual-use compile-time functions in
-  const-required contexts; there is no `const func` or `__ctfe`-like phase
-  introspection;
-- `meta func` is reserved for semantic/generation authority rather than ordinary
-  table/value computation;
-- the one evaluator exposes four authority profiles: ordinary const,
-  derivation, provider expression, and explicit expansion;
-- derives use `DeriveInput -> TypeView -> quote -> Declarations`; public
-  `MetaValue[T]`, root `DeriveView`, `DeclSet`, and the mirrored builder-AST
-  direction are rejected;
-- provider `expr` is the deliberate bounded code-reification road for SQL,
-  shaders, validation, compute and similar DSLs; ordinary body/HIR/MIR rewrite
-  hooks remain forbidden;
-- broad `ProgramView` is replaced by explicit `PackageSet` plus indexed lazy
-  semantic queries and exact property-read dependencies;
-- expansion uses immutable dependency-driven declaration-elaboration rounds so
-  generated declarations can serve later source signatures without exposing
-  same-round partial state;
-- declarations and logical `Artifacts` are separate outputs; `MetaInput` and
-  hermetic external tool actions replace ambient build-script authority;
-- exported ordinary/meta functions use lazy authenticated
-  `CompileTimeExecutable` companions so source-free CTFE/meta matches
-  source-present semantics;
-- stable semantic reflection may expose ownership/resource, failure, execution,
-  public relations/crossing, HKT/conformance identity and authenticated FFI
-  treaty facts, but never compiler AST/HIR/MIR/solver/backend identities.
-
-This refinement is a design freeze, not implementation evidence. Capability
-state remains truthful until Phase-8 executable receipts land.
+The accepted [Meta architecture and delivery](meta-architecture-freeze.md)
+uses ordinary functions and `const`, `$`, `quote`; typed reflection; local staged
+generics with fixed contracts; ordinary user derives; authorized Code inspection
+and body transforms; quoted closures; and declared Build actions. The
+[language](../language/metaprogramming.md) and
+[compiler](../compiler/meta-evaluation.md) documents are the semantic owners.
+One MIR evaluator and one ordinary generated-input admission boundary retain
+explicit access, exact dependencies, source-free verification, origins, budgets
+and cancellation. M1–M3 land in Era 2, M4 in Era 3 and M5 in Era 4.
+This is accepted design, not additional executable evidence.
 
 ## Borrow-checker precision finish
 
@@ -238,9 +209,9 @@ served cleanly by `match` before such a form can reopen design.
 
 Preserved for later dependency milestones are HKT, constructor interfaces and
 possible type lambdas; specialization; the frozen `BORROW-FINISH-001` precision
-gate; the frozen semantic meta system (`const`, `@derive`, `meta func`, typed
-`quote`, provider `expr`, explicit `expand`, `PackageSet` indexed queries,
-logical artifacts and source-free executable companions); Shared/Weak; Smart FFI
+gate; the accepted Meta system (ordinary functions, `const`, `$`, `quote`,
+authorized reflection, generation and body transforms, quoted closures, declared
+build actions and source-free companions), delivered across Eras 2–4; Shared/Weak; Smart FFI
 wrapper automation and complex retained callbacks; open sums; generative
 domains; broader channels, synchronization, native threading and lock-order
 analysis; SIMD, semantic vector planning and parallel iteration; TZDB and

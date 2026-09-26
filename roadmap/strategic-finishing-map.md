@@ -196,15 +196,12 @@ Same-process source deletion remains valuable evidence but is not equivalent.
 
 ## Serious dogfood threshold
 
-Rift and Weave remain required regression/product fixtures, but they are too small
-to establish large-project ergonomics. Before activating the general Meta stack,
-qualify at least one materially larger real Buk application (Beacon is an eligible
-candidate) using multiple packages, IO, collections, typed failure, generic
-utilities, testing, source-free dependencies and concurrency where appropriate.
-
-Target order-of-magnitude: 20K-50K lines of maintained ordinary Buk, not generated
-fixtures. Any repeated boilerplate or compiler/tooling pain found there outranks
-speculative convenience syntax.
+Rift and Weave remain required regression/product fixtures. Qualify larger real
+multi-package applications as ordinary Buk, runtime and distribution mature;
+20K–50K maintained lines remain an order-of-magnitude goal for later large-project
+ergonomics, not a prerequisite for core Meta. Era 2 Meta uses small independent
+native oracles plus real JSON/schema/flagship consumers. Repeated product pain
+continues to outrank speculative convenience features.
 
 ## Strategic eras
 
@@ -223,7 +220,9 @@ driven; no rewrite-by-file-size.
 Finish Path/IO/output, Iterator/materialization, collections, text/formatting, JSON,
 testing and ordinary dogfood ergonomics. Establish baseline code-quality gates and
 complete fresh-process source-free package transport/trust. Simplify Rift/Weave
-rather than adding syntax to excuse bad library APIs.
+rather than adding syntax to excuse bad library APIs. Deliver Meta M1–M3:
+ordinary CTFE, reflection/static control, structural constants and user generation
+with JSON. Close their [explicit gates](meta-architecture-freeze.md) before preview.
 
 ### Era 3 — finish concurrency/runtime
 
@@ -232,14 +231,15 @@ Operation/ExternalCompleter, Scope/Child, Select/DrainSet, canonical Channel,
 BlockingExecutor, Supervisor/ServiceHandle and the admitted multi-worker host.
 Exercise these in Beacon/serious dogfood. Reuse already validated native Thread,
 Shared/Weak, borrow, projection and FFI work instead of rebuilding them.
+Meta M4 adds authorized Code inspection, body transforms and quoted providers
+against named product consumers, following its own prerequisites.
 
 ### Era 4 — activate frozen advanced power
 
-Only after ordinary Buk, runtime and distribution are credible: implement the one
-const/CTFE evaluator, then derive/typed serialization/quote/provider-expand/Smart
-FFI on that evaluator. Follow with optimization wave II, SIMD/parallel/LTO/PGO,
-and remaining accepted open/generative/globalization breadth when named workloads
-justify them.
+Complete Meta M5 declared build actions and Smart FFI after M4 and distribution
+integration. Follow with optimization wave II, SIMD/parallel/LTO/PGO and remaining
+accepted breadth when named workloads justify it. Core CTFE and user derives
+already belong to Era 2; they do not wait for this era.
 
 ## Dependency-oriented finishing sequence
 
@@ -247,9 +247,9 @@ Use this strategic sequence unless `roadmap.md` identifies a more specific alrea
 ratified dependency:
 
 `semantic closure -> semantic explain/repair -> compiler responsiveness -> ordinary
-Std/product road -> baseline code quality -> fresh-process .bki distribution ->
-advanced concurrency/runtime -> serious dogfood qualification -> one CTFE/meta
-stack -> optimization wave II -> remaining advanced breadth -> release exercise`.
+Std/product road and Meta M1–M3 -> baseline code quality and fresh-process .bki
+distribution -> public preview -> concurrency/runtime and Meta M4 -> serious
+dogfood qualification -> Meta M5 and optimization wave II -> release exercise`.
 
 Some independent work may interleave (notably source-free distribution with Std or
 runtime work), but do not use interleaving to skip an explicit dependency or leave

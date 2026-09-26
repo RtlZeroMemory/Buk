@@ -320,7 +320,7 @@ affinity, blocking, allocation/cost knowledge plus evidence identity, no-unwind,
 unsafe callable obligation, required RawFfi authority, trusted authority where
 externally relevant, export, and generated adapter identity/evidence.
 
-Public meta declarations project typed signature, authority profile/ceiling,
+Public compile-time functions project typed signature, inferred stage and delegated authority ceiling,
 required semantic-view/evaluator schemas, target dependence, declared budget
 policy and a lazy `CompileTimeExecutable` companion identity. Exported ordinary
 body-bearing functions also reserve a lazy `CompileTimeExecutable` companion so
@@ -464,16 +464,20 @@ stable-ordered and does not promise arbitrary compiler-version portability.
 
 When source-free compile-time execution is implemented, companion import verifies
 content address, signature/body and transitive executable identities,
-evaluator/view schemas, authority ceiling/profile, closed private execution
+evaluator/view schemas, consumer-context authority ceiling, closed private execution
 closure and the exact `.bki` reference before evaluation. Source maps/origin DAGs
 are separately addressed tooling companions and never affect semantic execution
 identity.
 
 Indexed package meta queries operate over projected semantic indexes rather than
-loading dependency source. Public `PackageSet` query capability can observe only
+loading dependency source. Explicit module/package handles can observe only
 public projected declarations/metadata of dependencies; optional local-private
-queries remain local-package authority. There is no broad whole-package
-`ProgramView` companion.
+queries remain local-package authority. Handles revalidate access in the consumer; type identity is not authority.
+Staged Code, generic binders, obligations and typed metadata share authenticated
+projection. Companions use the generic capsule verified-body format, with bounded
+decoding and no source/native fallback. Execute permission is separate from
+permission to inspect a body. `Quoted[Sig]` conformance comes only from verified
+quotation admission, never from a serialized assertion.
 
 API diff, docs, hover, navigation, explain, and package-impact tooling consume
 this model. API diff includes Look/Change/Take, failure and fallible-Take

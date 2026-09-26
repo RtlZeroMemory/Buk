@@ -23,22 +23,22 @@ Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
 
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
-module_decl   = "module", path, ";" ;
-import_decl   = "import", path,
+module_decl   = "module", source_path, ";" ;
+import_decl   = "import", source_path,
                 [ ".", "{", name, { ",", name }, [ "," ], "}" ],
                 [ "as", name ], ";" ;
 
 declaration   = { attribute }, [ visibility ], [ "trusted" ],
                 ( function | type_decl | interface_decl | conform_decl |
                   capability_decl | const_decl | static_decl | type_alias |
-                  expand_decl ) ;
+                  const_control(declaration) | const_eval | splice_item ) ;
 visibility    = "export" | "internal" ;
 attribute     = "@", attribute_path,
                 [ "(", named_or_positional_args, ")" ] ;
 attribute_path = attribute_segment, { ".", attribute_segment } ;
 attribute_segment = name | "export" ;
 
-function      = [ "meta" | "extern" ], [ "unsafe" ], "func", name,
+function      = [ "extern" ], [ "unsafe" ], "func", name,
                 [ generic_params ], parameters, [ ":", type ],
                 [ "fails", [ type ] ], function_tail ;
 function_tail = [ execution ], [ facts ], [ requires_clause ], ";" |
@@ -138,7 +138,7 @@ relation_descriptor = balanced_token_subtree ;
 requires_clause = "requires", constraint, { ",", constraint } ;
 constraint      = type, ":", type, { "+", type } ;
 
-type            = type_path | meta_hole | tuple_type | array_type |
+type            = type_path | splice | tuple_type | array_type |
                   callable_type | opaque_interface_type | erased_type |
                   extern_callable_type | type_lambda | grouped_type ;
 grouped_type     = "(", type, ")" ;
@@ -167,7 +167,7 @@ block           = "{", { statement }, "}" ;
 statement       = binding | const_decl | resource_binding | expression, ";" |
                   return_stmt | fail_stmt | break_stmt | continue_stmt |
                   if_stmt | loop_stmt | defer_stmt | scratch_stmt |
-                  unsafe_statement | block ;
+                  unsafe_statement | const_control(statement) | const_eval | block ;
 binding         = ( "let" | "var" ), pattern, [ ":", type ],
                   "=", expression, ";" ;
 resource_binding = "use", name, "=", expression, ";" ;
@@ -188,7 +188,7 @@ or_pattern      = bind_pattern, { "|", bind_pattern } ;
 bind_pattern    = [ name, "@" ], primary_pattern ;
 primary_pattern = "_" | binding_pattern | pattern_literal | tuple_pattern |
                   case_path, [ product_pattern | tuple_pattern ] |
-                  range_pattern ;
+                  range_pattern | quote_pattern ;
 binding_pattern = [ "take" ], name ;
 
 expression      = assignment ;
@@ -205,8 +205,8 @@ bit_and         = shift, { "&", shift } ;
 shift           = sum, { ( "<<" | ">>" ), sum } ;
 sum             = product, { ( "+" | "-" ), product } ;
 product         = unary, { ( "*" | "/" | "%" ), unary } ;
-unary           = { "-" | "~" | "not" | "change" | "await" | "expr" |
-                    "fail" | "attempt" | "try" | "expand" }, take_expr ;
+unary           = { "-" | "~" | "not" | "change" | "await" |
+                    "fail" | "attempt" | "try" }, take_expr ;
 take_expr       = postfix | "take", postfix, [ "with", product_update_body ] ;
 postfix         = primary, { call | member | postfix_bracket } ;
 postfix_bracket = "[", neutral_bracket_item,
@@ -214,22 +214,33 @@ postfix_bracket = "[", neutral_bracket_item,
 neutral_bracket_item = [ name, "=" ], balanced_token_subtree ;
 primary         = literal | ".", name | path | product_literal |
                   array_literal | tuple_or_group | block |
-                  match_expression | closure | "quote", quote_body |
-                  unsafe_expr | format_expression | meta_hole |
+                  match_expression | closure | quotation |
+                  unsafe_expr | format_expression | splice |
                   "panic" | "trap" ;
 product_update_body = "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
 format_expression = interpolated_string_literal ;
 unsafe_expr     = "unsafe", string, unsafe_value_body ;
 unsafe_statement = "unsafe", string, block ;
 unsafe_value_body = "{", { statement }, expression, "}" ;
-quote_body      = "{", [ declaration, { declaration } |
-                  { statement }, expression | { statement } ], "}" ;
+quotation       = "quote", ( quote_body | "(", expression, ")" | closure ) ;
+quote_body      = "{", category_items, "}" ;
+quote_pattern   = "quote", ( quote_body | "(", expression, ")" ) ;
+splice_item     = splice, ";" ;
+const_eval      = "const", expression, ";" ;
+const_control(C) = "const", ( static_if(C) |
+                    "match", expression, "{", { pattern, [ "if", expression ],
+                      "=>", staged_body(C), "," }, "}" |
+                    "for", pattern, "in", expression, staged_body(C) ) ;
+static_if(C)     = "if", expression, staged_body(C),
+                    [ "else", ( staged_body(C) | static_if(C) ) ] ;
+staged_body(C)  = "{", staged_items(C), "}" ;
+staged_items(C) = { C | const_control(C) | splice_item } ;
 closure         = [ capture_list ], "|", [ closure_param,
                   { ",", closure_param } ], "|", expression ;
 closure_param   = [ passing_mode ], name, [ ":", type ] ;
 capture_list    = "[", [ capture, { ",", capture } ], "]" ;
 capture         = [ "copy" | "change" | "take" ], name ;
-expand_decl     = "expand", expression, ";" ;
+
 
 match_expression = "match", expression, match_body ;
 match_body      = "{", match_arm, { match_arm }, "}" ;
@@ -237,7 +248,7 @@ match_arm       = pattern, [ "if", expression ], "=>", expression, "," ;
 call            = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument        = [ argument_label, ":" ], expression ;
 argument_label  = name | "in" | "into" ;
-member          = ".", name ;
+member          = ".", ( name | splice ) ;
 assign_op       = "=" | "+=" | "-=" | "*=" | "/=" | "%=" |
                   "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 tuple_pattern   = "(", pattern, { ",", pattern }, ")" ;
@@ -258,9 +269,10 @@ literal         = integer | float | rune | byte | string | "true" | "false" ;
 label           = name ;
 path            = path_segment, { ".", path_segment } ;
 case_path       = [ "." ], path ;
-path_segment    = name | meta_hole ;
-name            = identifier ;
-meta_hole       = "$(", expression, ")" ;
+path_segment    = name | splice ;
+name            = identifier | splice ;
+source_path     = identifier, { ".", identifier } ;
+splice       = "$(", expression, ")" | "$", source_path, call ;
 fact            = name, [ "(", [ expression, { ",", expression } ], ")" ] ;
 identifier      = identifier_start, { identifier_continue } ;
 integer         = decimal_integer | hexadecimal_integer | binary_integer ;
@@ -276,6 +288,44 @@ format_spec     = format_alignment, [ ".", decimal_integer ], [ identifier ] |
                   ".", decimal_integer, [ identifier ] | identifier ;
 format_alignment = ( "<" | ">" | "^" ), decimal_integer ;
 ```
+
+## Meta grammar completion
+
+The Meta productions describe accepted design; they do not assert parser
+implementation. `C` above is a grammar-category parameter, not Buk syntax.
+For each list below, `staged_items(C)` replaces the ordinary repeated item
+sequence; ordinary items retain their separators and punctuation. Static
+controls and `splice_item` are standalone entries. `category_items` in a quote
+uses exactly one of these categories, or one expression/type. The invocation's
+fixed expected category resolves the body; unresolved ambiguity diagnoses.
+
+| List | C (including its ordinary separator) |
+| --- | --- |
+| Module declarations after module/import headers | declaration |
+| Struct, opaque, interface and conformance members | respective member production |
+| Union/enum/flags body entries | respective member/case production |
+| Statement block | statement |
+| Match arms | match_arm |
+| Struct-literal and product-update fields | argument with its comma |
+| Function/callable parameters | parameter/callable_parameter with its comma |
+| Call arguments | argument with its comma |
+
+The usual optional final comma remains allowed. An item's required separator
+is emitted as part of that list's syntax, not as a runtime value. Quote patterns
+are an additional primary-pattern form; their `$(identifier)` holes bind one
+sub-Code category and cannot repeat a binder. Declaration names and labels admit
+`splice` through `name`; member/case handles use the same form. The approved
+semantic roles are in [insertion](metaprogramming.md#insertion).
+
+Module declarations, import paths and imported aliases remain literal source
+identifiers: generation cannot create a module/import graph. In those productions
+`source_path` and `identifier` take precedence over the general `name` production.
+`$F(...)` resolves parameter kinds before its arguments; Code parameters retain
+parsed caller fragments. `const Name =`/`const Name:` bind constants;
+`const if`/`match`/`for` select list/control forms; other `const e;` evaluates
+Unit/Never. Header lists complete before call/body checking. A header depending
+on its own completed shape diagnoses a cycle. `$"..."` is formatting, never a
+splice. The parser uses ordinary function syntax for all compile-time functions.
 
 Omission in existing generic application/construction syntax follows
 [expression-local inference](inference.md). This semantic amendment introduces
@@ -422,7 +472,7 @@ Existing declaration attributes/export contexts remain available. The first
 lane admits named free/inherent/interface-default bodies; source conformance
 method generators reject until separately admitted. Generated result
 conformances do not widen that source grammar scope.
-`yields T` and `: Return` are mutually exclusive; extern/meta/bodyless/expression
+`yields T` and `: Return` are mutually exclusive; extern/compile-time-only/bodyless/expression
 bodies reject. Bare `fails` inference is not added for generators: absent means
 Never, otherwise the Error type is written (possibly an ordinary generic).
 `yield` is a statement scoped to the nearest generator body; return-with-value

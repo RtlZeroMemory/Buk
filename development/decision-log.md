@@ -569,3 +569,39 @@ The normative text lives in those documents and in
 | MJ5 | **Bundle expansion.** The owner directed (relayed by the wave-3 coordinator) that the pre-existing defects found in this bundle's review be fixed inside it instead of deferred: NEVER-VALUE-001, NEVER-COERCE-001, CATCH-DISCOVERY-001, LET-PATTERN-PARSE-001, BOX-PAYLOAD-BINDING-001, MUSTDROP-PANIC-EDGE-001 and CLOSURE-TAKE-CAPTURE-PANIC-001. The bundle lands as one slice; the added items are reviewed as their own tier-C surfaces under a per-item drop rule. Under that rule NEVER-VALUE-001 and NEVER-COERCE-001 (with the Never-arm coercion and the Never-statement block end) were dropped after the final round and stay queued in L2; the other items land. | owner directive (2026-09-25) | [MATCH-LITERAL-JOIN-001](../roadmap/slices/MATCH-LITERAL-JOIN-001.md) |
 | MJ6 | **Storage owners bound by patterns.** A storage owner (`Box`, `List`, owned array) bound by a match arm, a catch arm or an `is` condition and still unmoved where its scope ends is SEM151 at the binding, the restriction a storage `let` in a nested scope already has: storage is not reclaimed at a nested scope's exit before MIR edge cleanup, and MIR043 must stay the tripwire. `_` payloads and moved-out bindings are admitted. This is a bounded restriction; [EDGE-RECLAIM-001](../roadmap/slices/EDGE-RECLAIM-001.md) owns relaxing it. | decided under the owner's delegation (2026-09-25); owner notified | [BOX-PAYLOAD-BINDING-001](../roadmap/slices/BOX-PAYLOAD-BINDING-001.md) |
 | MP1 | **MustDrop owners and Panic edges.** A MustDrop owner that no `use`/`defer` registration covers must not be live across a Panic edge: an explicit `panic`, or any operation whose effect facts do not prove it panic-free (direct, interface and callable calls, checked operators). A violation is a located user diagnostic (SEM170) at the operation, naming the owner and where it became live, and suggesting `use retained = take <owner>;` or consuming it first. There is no implicit cleanup on Panic for unregistered owners. The binder's one panic-edge check covers pattern owners, Take parameters and implicit Take captures of scoped closures (reported once capture inference proves them); HIR046 remains the tripwire, and VERIFY-CONSOLIDATE-001 owns sharing one Panic-edge classification between binder facts and HIR046. | decided under the owner's delegation (2026-09-25); owner notified | [MUSTDROP-PANIC-EDGE-001](../roadmap/slices/MUSTDROP-PANIC-EDGE-001.md) |
+
+## MV2 — accepted metaprogramming architecture (26 September 2026)
+
+Status: **accepted by owner**. Canonical owners:
+[language](../language/metaprogramming.md), [derivation](../language/derivation.md),
+[compiler](../compiler/meta-evaluation.md), [delivery](../roadmap/meta-architecture-freeze.md).
+
+Ordinary functions plus `const`, `$` and `quote` are the complete Meta source
+foundation. Compile-time-only behavior is inferred. Reflection uses authorized
+semantic handles; Code retains category, bindings/control targets and origins.
+Runtime constants require recursive portable immutable representation; structural
+const keys use compiler-owned typed content identity. Staged generic bodies have
+fixed public contracts and require symbolic universal proofs. Only proven closed,
+owner-local unexported conformance worlds may select behavior by absence.
+
+Derives are additive ordinary generators with one selected default. Generic
+interface families reserve finite producers, never wildcard witnesses. Metadata
+can retain authenticated compile-time identity graphs without becoming runtime
+constants. An authorized handle is an explicit identity reference, not a lexical
+import or a private-access grant. Final test discovery uses internal test-only
+functions, with private marked tests diagnosed and first-party migration owned
+by META-DISCOVERY-001. Transforms
+replace only an explicitly owned body and recompute all facts. Quoted closures
+have per-site types and verified Quoted evidence with ordinary capture/backing.
+One fact-dependent DAG replaces generation rounds; pending is not false and a
+reserved conformance head is not proof. One MIR evaluator, logical target memory,
+exact input/read recording, budgets and lazy authenticated companions preserve
+source-free parity. Build code declares finite actions; hermetic/shared-cache
+claims require actual confinement. No ambient tools or compiler recheck loop.
+
+M1–M3 (core evaluator through user derives/macros and JSON) are Era 2 prerequisites
+for public preview; M4 inspection/transforms/quoted providers is Era 3; M5 Build
+and Smart FFI is Era 4. Era 1 derives/tests remain useful with explicit replacement
+owners. The former all-Meta Era 4 prerequisite and V1 profile/syntax restrictions
+are superseded. This decision changes design and scheduling only, not capability
+evidence, compiler implementation or active lane ownership.

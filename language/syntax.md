@@ -35,7 +35,8 @@ Selectable ceiling different from its inferred implementation. Body-bearing
 and first-class callable types spell exact execution contracts explicitly.
 
 Declaration order is `attributes visibility modifiers func name generics
-parameters return fails execution facts requires body`. `meta func` is compile-time-only.
+parameters return fails execution facts requires body`. Compile-time-only
+behavior is inferred for ordinary functions under the [Meta contract](metaprogramming.md).
 Ordinary higher-order parameters are declaration-shaped and scoped,
 nonescaping by default:
 
@@ -126,7 +127,8 @@ is `for pattern in expression block` or `await for pattern in expression block`
 as defined by [iteration](iteration.md).
 
 Attributes use `@name(...)`. Structural attributes are compiler-known;
-`@derive(...)` entries resolve typed derive-compatible meta functions, and
+`@derive(...)` selects an interface's default or an explicitly named ordinary
+generator; `@transform(...)` attaches an ordinary body generator. Typed
 user metadata resolves to a declared `@attribute` compile-time value. Attributes
 may precede fields and variants as well as declarations and functions.
 Exceptional explicit contracts use one trailing fact list:
@@ -134,7 +136,7 @@ Exceptional explicit contracts use one trailing fact list:
     func Write(change self, bytes: Span[u8]) fails WriteError
         [uses(Io), noalloc];
 
-The structural attribute vocabulary is `attribute`, `derive`, `repr`, `cleanup`,
+The structural attribute vocabulary is `attribute`, `derive`, `transform`, `repr`, `cleanup`,
 `must_drop`, `move_only`, `no_send`, `no_suspend`, `generative`, `link`,
 `extern_name`, `callconv`, and `export`.
 `@generative(C)` is valid only on a generic function: callers cannot supply C,
@@ -213,10 +215,15 @@ Bounded lexical storage is spelled exactly `scratch CAP as storage { ... }`, whe
 a compile-time capacity expression. It has no external/System fallback, cannot
 escape or cross `await`, and panics if its fixed capacity is exceeded.
 
-Meta syntax has one invocation boundary: `expand expression;` in declaration
-context and `expand expression` in expression context. Typed quotation is
-`quote { ... }`; `$(expression)` splices a contextual name, type, declaration,
-expression, or value. See [metaprogramming](metaprogramming.md).
+The accepted Meta surface uses ordinary functions and three marks:
+`const` for bindings, static control and evaluation; `$F(...)` / `$(...)` for
+insertion; `quote { ... }`, `quote (expression)` and `quote |x| body` for Code
+and quoted closures. `const if`, `const match` and `const for` also populate
+declaration, member, case, arm, initializer, argument and parameter lists.
+`value.$(field)` is an ordinary checked place, not runtime reflection.
+`$"..."` remains formatting. [Metaprogramming](metaprogramming.md) owns staging,
+access, hygiene and the implementation boundary; [examples](meta-examples.md)
+show the final source family.
 
 Integer literals are target-typed and support decimal, hexadecimal, binary,
 and separators. Integer suffixes and octal literals do not exist. Byte and
@@ -358,18 +365,19 @@ func ActiveIds(users: Span[User], in storage: Allocator): List[UserId]
 ### E. Typed derive
 
 ```rust
-export meta func Json(
-    input: DeriveInput,
-    options: JsonOptions = JsonOptions {},
-): Declarations;
+@Meta.Derives(Serialize)
+export func DeriveSerialize(target: Decl, options: JsonOptions = JsonOptions {}): Code;
 
-@derive(Eq, Hash, Json(options: JsonOptions { Rename: .SnakeCase }))
+@derive(Serialize, Deserialize)
 export struct User
 {
-    Id: UserId;
+    @Json.Field(Rename: .Some("user_name"))
     Name: String;
 }
 ```
+
+This is designed source. Generators provide ordinary checked declarations;
+typed metadata alone performs no generation.
 
 ### F. Raw FFI and safe wrapper
 

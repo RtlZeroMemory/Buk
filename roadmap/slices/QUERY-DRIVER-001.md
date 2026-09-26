@@ -62,3 +62,11 @@ is actually used.
 
 `compiler/query-engine.md`, `compiler/incremental-compilation.md`,
 `compiler/architecture.md`, `status/compiler-architecture.json`.
+
+## Meta integration consumer
+
+META-EVAL-001 consumes this query owner for early per-function verified MIR and
+reentrant const requests. This slice's keys alone do not prove that integration:
+META-EVAL-001 owns dependency-closed callee preparation, cross-project request
+contract, cancellation/cycle diagnostics and no partial success. Keep one driver;
+do not implement a second Meta query framework.

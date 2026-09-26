@@ -1,394 +1,194 @@
-# Compile-Time Evaluation and Generation
-
-This document owns the compiler implementation architecture for Buk's one typed
-compile-time evaluator, compile-time executable companions, semantic-view/query
-reads, declaration-elaboration closure, generated-input admission, request/
-receipt identity, provenance, budgets, package queries, provider expressions and
-artifacts. User semantics are owned by
-[metaprogramming](../language/metaprogramming.md); the Phase-8 freeze is
-[meta architecture](../roadmap/meta-architecture-freeze.md).
-
-## One executable model
-
-Accepted runtime and compile-time bodies share autonomous typed HIR. A body that
-may execute in the evaluator normalizes to a versioned
-`CompileTimeExecutable`. Runtime execution still proceeds through ordinary MIR;
-compile-time execution interprets/executes the verified compile-time form.
-
-`CompileTimeExecutable` is used for both:
-
-- ordinary body-bearing functions invoked from const-required contexts;
-- `meta func` bodies with explicit semantic/generation authority.
-
-`meta func` is not a second bytecode/interpreter format. Its executable carries
-an authority profile and semantic-view schema requirements in addition to the
-ordinary executable identity.
-
-Const results enter runtime HIR/MIR only as canonical stage-stable constants.
-Unresolved meta values, semantic views, quotes/splices, evaluator handles,
-scratch addresses and generation capabilities are illegal in runtime HIR/MIR.
-
-## Four authority profiles
-
-The evaluator accepts one request shape with four profiles:
-
-```text
-Const
-Derive
-ProviderExpression
-Expansion
-```
-
-Conceptually:
-
-```text
-CompileTimeRequest =
-    executable identity
-  + invocation/site identity
-  + authority profile
-  + explicit value inputs
-  + semantic query scope
-  + declared package/target/input authority
-  + evaluator/view schema identities
-  + deterministic budget/policy
-```
-
-The receipt records:
-
-```text
-CompileTimeReceipt =
-    exact semantic/index reads
-  + declared input/target identities
-  + stage-stable result values
-  + generated declarations
-  + logical artifacts
-  + structured diagnostics
-  + origin/provenance DAG
-  + semantic/public/artifact fingerprints
-  + budget counters
-```
-
-A cancellation, partial output, schema/cohort mismatch, authority failure,
-budget failure or host resource failure never publishes a successful receipt.
-
-## Ordinary const evaluation
-
-`EvaluateConst` executes the actual selected control path under deterministic
-const authority. The compiler does not require the entire syntactic function to
-be globally pure/const-safe; an untaken branch may contain a runtime operation.
-Every operation actually executed must be admitted.
-
-There is no compile-time pseudo-variable and no alternate compile-time meaning
-for a function. Existing typed failure/Panic/Trap semantics are preserved:
-uncaught typed failure and Panic become compile-time diagnostics; Trap has no
-value-producing continuation.
-
-### Scratch
-
-Evaluator scratch is a compiler resource, not a captured/inferred Buk
-`Allocator`. Scratch operations are represented by evaluator-owned primitives or
-const/meta library abstractions. A source `StorageDestination` requirement is not
-satisfied by evaluator scratch. Frozen output verification rejects runtime
-allocator/provider identity, raw addresses, live loans/backing, runtime
-capabilities and MustDrop/resource obligations.
-
-## Source-free compile-time executable companions
-
-Source-free compilation must preserve ordinary dual-use CTFE. The projection
-manifest therefore reserves a separately addressed
-`CompileTimeExecutableHash`/companion for exported body-bearing functions. The
-companion is lazy: ordinary import/binding/LSP does not load it.
-
-The executable closes over private compile-time body dependencies needed by the
-selected function, analogous to generic capsule closure, without publishing
-those declarations as public semantic API. Content/schema/cohort authentication
-and local executable verification precede use.
-
-A source-free const call loads the selected executable and only its closed
-execution dependencies. Executing an IO/FFI/runtime operation still fails the
-caller's const authority; source absence does not broaden or narrow semantics.
-
-Exported `meta func` uses the same executable companion format with projected:
-
-- meta signature;
-- authority profile/ceiling;
-- required semantic-view schemas;
-- executable content identity;
-- target dependence where applicable;
-- declared budget ceiling/policy identity.
-
-Executable companions are hostile bytes until bounded decode, authentication,
-schema/cohort compatibility and local semantic verification succeed.
-
-## Semantic views and exact reads
-
-A semantic view is a schema-versioned immutable handle to stable language truth.
-It contains stable identities rather than compiler object references. Each view
-property/collection call is its own query-backed read.
-
-Examples:
-
-```text
-SemanticTypeIdentity
-TypeShape
-FieldList
-TypedMetadataValue(A)
-SelectedConformance(I)
-OwnershipContract
-MustDropContract
-FailureContract
-ExecutionContract
-CrossingContract
-BoundaryRelationContract
-FfiTreatyFact(symbol, fact)
-TargetLayoutFact(target, type)
-```
-
-A call equivalent to:
-
-```text
-field.Type().Contract().MustDrop()
-```
-
-must depend on the MustDrop/resource-contract fingerprint, not on the entire type
-record or private bodies. This granularity is part of the architecture, not a
-future caching optimization.
-
-Views never expose HIR/MIR/CFG nodes, solver IDs, physical table indices,
-internal query objects, local dense IDs or backend plans. Provider-expression
-schemas are independently stable public/domain schemas, not HIR wrappers.
-
-Selected **semantic** conformance/specialization identity is a legitimate stable
-read. Codegen specialization, monomorphization/devirtualization choice and
-optimizer plan are not semantic-view inputs.
-
-## Indexed package queries
-
-There is no `ProgramView` query family. Expansion receives an explicit
-`PackageSetIdentity` and composes deterministic indexed queries such as:
-
-```text
-TypesWithMetadata(PackageSetIdentity, MetadataTypeIdentity, VisibilityFilter)
-FunctionsWithMetadata(...)
-InterfacesWithMetadata(...)
-ConformancesFor(...)
-```
-
-Query result identities are canonical ordered stable declaration identities.
-The query depends on the matching index, not every declaration in the package
-set. A subsequent semantic view read on one result creates a separate exact
-edge.
-
-Package authority verification rejects undeclared packages, dependency-private
-source/body reads, and foreign-package emission. Optional local-private queries
-require an explicit local-private authority bit and remain confined to the
-invoking package.
-
-## Dependency-driven declaration-elaboration closure
-
-The compiler must not hard-code a staging order that prevents a generated type
-from being referenced by a later source signature. It also must never expose a
-partially mutated declaration universe.
-
-Use immutable dependency-driven declaration-elaboration rounds:
-
-```text
-Round 0:
-    source declaration seeds
-    imports
-    metadata/derive/expand request seeds
-    unresolved signature references
-
-Round N:
-    bind the minimum declaration shapes/contracts needed by executable requests
-    evaluate every ready request against snapshot admitted through N-1
-    validate/conflict-check/canonicalize outputs
-    atomically admit outputs
-    discover newly admitted requests for N+1
-
-Closure:
-    resolve all remaining declaration signatures against the closed universe
-    ordinary body binding -> HIR -> MIR/runtime pipeline
-```
-
-Important rules:
-
-- every request in one round sees exactly the same pre-round snapshot;
-- sibling outputs are invisible to one another;
-- a derive target must bind before its derive executes and cannot depend on its
-  own output;
-- a source signature may remain deferred until a referenced generated
-  declaration appears;
-- request/declaration dependency cycles diagnose full ancestry;
-- generation rounds, generated nodes and nested requests are hard-budgeted;
-- atomic admission order is canonical and independent of worker/source/import
-  order.
-
-Internally, `StageEnvironmentIdentity`/equivalent keys the frozen semantic
-snapshot visible to an executable request. The exact name is compiler-private;
-its invariant is not.
-
-## Generated declaration representation
-
-Generated output uses one typed declaration-input schema. It represents Buk
-source semantics, not compiler AST/HIR layout. It is normally constructed by
-typed `quote` plus small semantic fragments/collections; there is no public
-mirrored declaration/expression/statement builder hierarchy.
-
-Each generated declaration has:
-
-- one owning receipt/invocation;
-- deterministic logical output key;
-- hygienic identities/names;
-- typed construction representation;
-- origin DAG;
-- semantic fingerprint;
-- separately comparable public contract fingerprint.
-
-Generated declaration identity combines producer/invocation identity, logical
-output key, canonical generated semantics and source/provenance anchor. Private
-fresh names must not perturb public API identity.
-
-## Generated admission
-
-All generated declarations enter the same semantic boundary as source after
-category/schema/hygiene/authority validation:
-
-```text
-generated declaration input
-  -> visibility/name resolution
-  -> generic/conformance/coherence
-  -> ownership/relations/failure/effects/execution
-  -> autonomous HIR + verifier
-  -> MIR/runtime lowering where applicable
-  -> projection/API diff
-```
-
-No generator can mark output "already checked". Generated body-bearing functions
-receive ordinary execution/failure/ownership inference. A generated bodyless
-contract may publish only the same source-visible ceilings/relations as a
-handwritten declaration.
-
-The schema can create complete new nominal types, conformances, helpers and
-companions, but no category can reopen an existing type to inject hidden fields,
-representation, state or replacement bodies.
-
-## Derive implementation profile
-
-A derive request receives one `DeriveInput` capability and one stable target
-`TypeView`. The root public `DeriveView` concept is absent. Compiler-owned derive
-implementations and user meta derives consume the same observable semantic
-inputs and produce the same typed declaration roles.
-
-Generic requirement normalization is stable/declaration-based. It may eliminate
-duplicates and statically declared subsumption; it may not search currently
-visible global conformances/conversions to minimize the generated public API.
-
-Compiler-known Eq/Hash/Ord/Clone/From etc. may use optimized implementation code,
-but their generated observable semantics, projection and origin shape remain
-user-imitable. `@derive(From)` keeps the direct unary-case rule.
-
-## Typed quotation and hygiene
-
-Quotation has typed categories, e.g. type/name/requirement/pattern/expression/
-statement/declaration/conformance, inferred where possible. A splice accepts a
-value of the required semantic category; arbitrary text never becomes semantic
-code.
-
-Name resolution rules:
-
-- quote-local declarations are hygienic;
-- generator-definition references resolve at definition site;
-- spliced semantic declarations/types reference stable identity;
-- spliced `Name` intentionally chooses an identifier;
-- call-site lookup requires explicit semantic lookup authority;
-- fresh names are private;
-- public generated names require stable logical names.
-
-Canonical generated source is a rendering of typed generated semantics for tools
-and diagnostics. It is not reparsed to establish meaning.
-
-## Provider-expression pipeline
-
-`expr` is a deliberate source boundary for reified code. The parser/binder first
-produces normal typed expression semantics, then the selected provider validates
-operations/captures against a versioned domain schema and constructs a stable
-provider-expression representation.
-
-Conceptually:
-
-```text
-ProviderExpressionKey =
-    domain schema identity
-  + normalized typed expression semantics
-  + stable referenced declaration/type identities
-  + capture schema
-  + target/domain inputs
-```
-
-The provider representation exposes only the domain's admitted operations,
-field/function/operator/type identities, captures and origins. It does not embed
-normal HIR/CFG identities. Translation output may be a provider-owned runtime
-plan, generated declaration or logical artifact as that provider contract allows.
-
-Provider expression normalization/cache keys must not depend on source formatting
-or compiler-local IDs.
-
-## Logical artifacts and MetaInput
-
-Declarations and artifacts are separate request outputs. A logical artifact is:
-
-```text
-Artifact =
-    logical output name
-  + media/schema identity
-  + deterministic bytes/content
-```
-
-The generator never writes a host path. The build graph validates declared
-output slots and maps logical names to destinations atomically.
-
-`MetaInput` contains declared logical identity, content, media/schema information
-and provenance. It has no arbitrary path traversal/directory access. Embedded
-content remains ordinary const data.
-
-External executable tools are modeled outside ordinary meta as hermetic build
-actions containing exact toolchain/executable identity, explicit inputs/outputs,
-target/platform and sandbox policy. Verified output can feed a later
-`MetaInput`. Meta itself does not spawn arbitrary processes.
-
-## Query families
-
-Exact internal names may evolve, but logical query ownership must remain split
-rather than one monolithic "run all meta" query. Required families include the
-equivalent of:
-
-```text
-CompileTimeSignature
-CompileTimeExecutable
-CompileTimeExecutableCompanion
-StageStability
-SemanticIndexQuery
-SemanticViewRead
-DiscoverCompileTimeRequests
-ResolveCompileTimeInvocation
-EvaluateConst
-EvaluateMeta
-ValidateCompileTimeResult
-GeneratedDeclarationSet
-GeneratedAdmission
-GeneratedPublicContract
-MergeGeneratedDeclarations
-DeclarationExpansionClosure
-ProviderExpression
-ArtifactContent
-OriginCompanion
-MetaExplain
-```
-
-Each query has typed result identity. Dynamic reads during evaluation become
-normal query edges and are also serialized in the receipt for explanation/cache
-validation.
+# Compile-time evaluation and generation
+
+This document owns the accepted compiler architecture for
+[Meta](../language/metaprogramming.md). The [delivery plan](../roadmap/meta-architecture-freeze.md)
+and capability ledgers distinguish this target from today's scalar evaluator.
+One MIR evaluator, one query graph and one ordinary generated-input admission
+owner serve constants, reflection, generation and inspection. Public APIs expose
+stable language facts and category-checked Code, never MIR/CFG/solver IDs.
+
+## Evaluator and compiler integration
+
+1. **One evaluator, over MIR.** A new project, `Buk.Meta`, sits after
+   `Buk.Mir`.
+   - **A new reverse edge.** Semantics asks for compile-time results through a
+     request interface that the compilation driver supplies. Existing callbacks
+     inside binding are not an implementation of this cross-project service;
+     dependency ownership, reentrancy and cancellation must be proved in M1.
+   - **Why MIR.** MIR makes checked arithmetic, failure and panic edges,
+     cleanup and moves explicit, so compile time and runtime share one
+     lowering. The interpreter consumes the same verified operation meanings.
+   - **Type arguments are values.** Generator operations can manipulate
+     concrete or rigid Type handles. Executing an operation on an unknown T's
+     value or representation is not supported symbolic execution: defer the
+     staged request ([the staged generics contract](../language/metaprogramming.md#staged-generics)). Keep the existing finite term normalizer for
+     unevaluated const arguments.
+   - **Logical memory.** Use allocation IDs, initialization, provenance, modes
+     and places. Raw-storage operations also need the compilation target's
+     layout/alignment/endian facts; "before Primitive" cannot make those facts
+     disappear. Reuse the layout owner, never the host's layout by accident.
+   - This architecture must pass the M1 feasibility gate. Current MIR is not
+     assumed to carry handles, staged operations or every required primitive.
+     Preserve one ordinary lowering and one admission route. The reverse
+     request interface belongs in a dependency-neutral contract owned by the
+     compiler driver, not a project reference cycle.
+2. **Logical memory.** Std's collections are Buk over raw
+   storage primitives (ALLOC-PROTOCOL-001, RAWSTORAGE-001).
+   - The evaluator implements those primitives over abstract blocks with bounds
+     and initialization checks, so `List` and `String` run unchanged at compile
+     time.
+   - Bounds, initialization, use-after-free and provenance errors must
+     diagnose. This is a finite admitted-operation model, not a claim that
+     the interpreter implements every possible unsafe operation. Unsupported raw
+     operations diagnose instead of falling back to host pointers.
+   - FFI, process, suspension and runtime-host primitives reject.
+   - Primitive authority is checked as in native builds.
+3. **Per-function pipeline on demand.** A compile-time request needs bind,
+   verify, MIR and specialize for one function while the rest of the package
+   is still binding. QUERY-DRIVER-001 provides the query owner, but verified
+   early MIR, dependency-closed callees and reentrant const requests are
+   additional Meta integration requirements. A constant that needs itself
+   diagnoses with the complete request chain. No successful body or cached
+   conformance is published before its required checks finish.
+4. **Symbolic constants stay symbolic.** `Meta.fs`'s term normalizer remains
+   the owner of constants inside types (`[T; N * 2]`,
+   `Quantity[S, A.Over(B)]`), extended with calls and structural values. Its
+   concrete folding is deleted once the evaluator matches it, so one evaluator
+   remains.
+5. **Code is syntax with resolved references.** A `Code` value is a lossless
+   syntax tree whose names are either definition-site identities (a new
+   `ResolvedReference` node) or fresh hygienic binders. It also carries origins
+   and control-target bindings and, once inspected, the bound facts.
+   - Insertion runs the ordinary binder, so there is no second admission route.
+   - M3 migrates DERIVE-001's conformances to ordinary Code admission and
+     deletes the compiler-specific generators.
+6. **Static control in the binder.** Body binding evaluates the control and
+   binds the selected or unrolled bodies.
+   - A staged generic keeps its staged extents as code. Each
+     `SemanticFunctionApplication` of it gets its own bound body, with those
+     extents rebound under the substitution.
+   - Flow and ownership are verified per instance in MIR, as today.
+   - Unstaged generics are unchanged: bound once, instantiated in MIR.
+7. **Declaration generation** enters `DeclarationIndex` and
+   `DeclarationCompletion` under [the generation order contract](../language/metaprogramming.md#generation-order) rules. It is demand-driven, reports
+   cycle chains and records generated origins.
+8. **Typed attributes.**
+   - The parser keeps attribute arguments as expressions and accepts
+     attributes on fields, cases, parameters and conformances.
+   - Structural attributes stay a closed set.
+   - Metadata types (`@attribute`) are evaluated by the evaluator.
+   - `@derive` and `@transform` entries resolve to interfaces and generator
+     functions.
+9. **Per-site types for quoted closures.** `ClosureBinding` keeps the
+   environment type for `quote` closures instead of retyping it to the interned
+   `CallableType`, and adds the compiler-known `Quoted[Sig]` conformance.
+   Ordinary closures are unchanged. Giving every closure its own type would also
+   let `Iterator.Map` inline its callback, but that is a separate performance
+   decision.
+10. **One Meta module, an acyclic bootstrap.** Put foundational handles,
+    reflection operations and the compiler-sealed Quoted contract in the
+    lowest existing package that owns their dependencies, expected to be
+    Std.Kernel. Root interfaces may reference generators only after their
+    headers and the generator execution dependencies exist. Meta's public
+    module must not introduce a Kernel -> collections/text -> Kernel cycle.
+    Freeze mappings and helper implementations live with or above the types
+    they consume, using the existing module/package model; API spelling is not
+    permission to violate that graph. M1 proves the actual bootstrap before
+    freezing its file layout. Compiler storage is separately budgeted ([the stages and values contract](../language/metaprogramming.md#stages-and-values)).
+11. **Projection** gains the `compiletime/` section:
+    - companions for exported functions, in the same verified-body
+      serialization as capsules and with their private callees;
+    - staged extents as code;
+    - metadata values.
+
+    Generated declarations project as ordinary declarations with producer
+    origins.
+12. **Codegen** emits runtime constants of aggregates, arrays and text as LLVM
+    static data, extending the existing backend data owners. The admitted
+    module-const evaluator currently produces scalar values; that does not mean
+    the backend has no other data-emission machinery.
+13. **Tooling** adds `bukc expand` and `bukc explain meta`.
+
+## Project responsibilities
+
+| Project | Adds | Removes |
+| --- | --- | --- |
+| `Buk.SourceSyntax` | `quote` keyword; `$( )` and `$F(…)`; `const` control and evaluation in every list position; quote bodies of every category; quote patterns; splices in declared names and labels; expression attribute arguments and new attribute slots; `ResolvedReference` nodes | – |
+| `Buk.Semantics` (binding) | evaluator request interface; `Type` values in type slots; structural const parameters; static control and staged extents; splices in members, types, patterns and lists; control-target hygiene; declaration generation under [the generation order contract](../language/metaprogramming.md#generation-order); typed metadata; derive and transform application; quoted-closure types; reflection operations with access checks, read recording and compile-time-only inference | `Meta.fs` concrete folding, after parity |
+| `Buk.Semantics` (projection) | `compiletime/` section: companions with private callees, staged extents, metadata | – |
+| `Buk.Mir` | per-function lowering on demand (through QUERY-DRIVER-001); compile-time-only types rejected before `Primitive` | – |
+| `Buk.Meta` (new) | MIR interpreter with type arguments as values, logical memory, budgets, cancellation, host operations (reflection, code building, quote-pattern matching, `Scratch`, `Freeze`, input reads), code rendering | – |
+| `Buk.Codegen`, backend | static data for aggregate, array and text constants | – |
+| `Buk.Compiler` | compile-time request queries, cycle diagnostics, read sets, `bukc expand`, `bukc explain meta` | – |
+| `lib/` | the `Meta` core in `Std.Kernel`; the Eq, Hash, Ord, From and Debug generators; `Derive.Conformance`; a JSON derive | – |
+| `status/`, `tests/` | capability rows (CTFE, reflection, static control, quote and splice, user derive, transform, quoted closure, build); a `meta` primitive family; corpus `meta/` cases | – |
+
+
+## Requests, receipts and atomic results
+
+Each request binds executable identity, invocation/site identity, explicit value
+inputs, semantic scope and delegated access, package/target/input authority,
+evaluator and view schema versions, and deterministic budget/policy. Capabilities
+and input roles express authority; there are no four public evaluator profiles.
+
+A receipt records exact semantic/index reads (including absence), declared
+input/target identities, materialized values or generated Code, structured
+diagnostics, origin DAG, semantic/public/artifact fingerprints and work, memory,
+depth and output counters. Build actions separately own artifact publication.
+Cancellation, partial output, schema/cohort mismatch, invalid authority, budget
+failure or host resource failure never publishes success. Dependencies and
+results publish atomically; waiters cannot observe partial declaration universes.
+
+The driver supplies dependency-neutral requests rather than a Semantics-to-MIR
+project cycle. Reentrant requests, cancellation and dependency-closed verified
+callees are explicit M1 work beyond QUERY-DRIVER-001's basic per-function keys.
+No interpreter body receives native `CodegenReady` status by being evaluable.
+The [MIR phase owner](mir.md) retains independent native admission.
+
+## Companions and trust
+
+Exported functions use lazy content-addressed compile-time companions in the
+same versioned verified-body format as generic capsules. Keep a deduplicated
+closed private execution graph. Ordinary imports, hover and public API queries
+load no executable body. Invocation loads only demanded bodies. An exported
+runtime-only operation may be present but diagnoses if executed under const
+authority; there is no source/native fallback when a companion is missing.
+
+Before use, check bounded decoding, schemas/cohort, exact public signature/body
+binding, content addresses, transitive dependencies, origins, scope, target
+overlay and delegated authority. Execute permission does not grant body
+inspection or new RawFfi/platform authority. Staged Code, binders and unresolved
+obligations are validated under the consumer's context. Forged Quoted witnesses,
+handles, cached contracts and scratch-backed graphs reject. Source-present,
+source-deleted, cold and warm results agree, including failures and origins.
+
+## Queries and completion
+
+Use the existing [query engine](query-engine.md), with distinct typed keys for
+signature, verified executable, companion, constant admission, semantic index,
+exact property read, invocation, evaluation, generated output/admission/public
+contract, declaration-fact completion, transform body, quoted-provider output,
+artifact content, origins and explanation. Constants and generators execute in
+one evaluator. IDs from a previous compiler snapshot are never live handles.
+
+Record dynamic reads as ordinary edges from the first slice, before persistent
+caching. Scope is an explicit module/package handle; dependency indexes expose
+only authorized projected facts. Enumerations have deterministic order and both
+positive and negative membership dependencies. Completion follows the language's
+fact DAG: source headers seed it; shapes, declarations, conformance proofs and
+final body facts complete separately. Each invocation produces one immutable
+output. Explicit generated invocations add bounded graph nodes, not rescan rounds.
+Cycles report the complete request chain. Cancelled/failed work cannot publish
+provisional conformance truth or successful cache entries. An unapplied derive
+interface is indexed as a finite target/family producer; exact application
+queries demand it once and then use its checked emitted heads. Preserve that
+index and authenticated metadata identity graph in source-free projection;
+neither a family reservation nor a serialized handle is a witness.
+
+Revalidation checks current access, target/profile/features, executed bodies,
+logical caller sites, files and membership. Warm reuse also checks stored work
+and output counters against the current budgets and replays relevant diagnostics;
+a cache hit cannot evade a stricter policy. Output syntax text is not an identity.
 
 ## Cutoff layers
 
@@ -405,124 +205,35 @@ Do not treat meta output as one blob.
 5. Canonical rendered generated source changed while semantic representation is
    equal: rendering/tooling invalidation only.
 
-## FFI semantic views
 
-Phase-7 FFI declarations/treaties/ABI plans are stable authorized meta schemas.
-Exact raw symbol, target ABI, treaty fact, evidence and native-dependency reads
-become request dependencies. Smart wrapper output is ordinary generated
-`Declarations` with no ownership/relation/unsafe/projection bypass.
+## Build integration and FFI
 
-Missing or contradictory treaty facts block safe generation. The meta evaluator
-cannot manufacture ownership/nullability/backing/cleanup/callback quiescence from
-pointer shape or naming conventions.
+The [build action contract](../language/metaprogramming.md#build-actions) declares
+a finite DAG of exact tools/inputs/outputs and later compilation roots. Artifacts
+have logical output name, media/schema identity, deterministic bytes and origin;
+destination mapping is separate. Real host confinement is required for hermetic
+and shared-cache claims. Explicit nonhermetic actions are identified as such.
+Outputs publish atomically only after their producing action succeeds.
 
-## HKT and specialization
+Smart FFI reads exact Raw symbols, target ABI, treaty facts/evidence and logical
+native dependencies. Missing or contradictory facts fail generation. Its Code
+enters the ordinary binder/verifiers and cannot create ownership, relations or
+unsafe grants. No primitive or alternative frontend is added merely to bypass
+a missing public generation operation; [FFI bindgen](ffi-bindgen.md) owns the
+actual semantic schemas and safety proof.
 
-HKT constructor identities, partial constructors, constructor interfaces and
-associated constructor families remain stable semantic/query values. Meta should
-generate one generic declaration where possible and never enumerate all concrete
-applications/eager monomorphizations by default.
+## Performance and deletion gates
 
-The selected nominal conformance/specialization identity can participate in
-semantic queries because it is API/query truth. Concrete machine specialization
-and optimizer plan remain backend/compiler-owned.
+The M1 feasibility workload covers runtime/const helper parity, target-width
+failure, scratch promotion, source-deleted companions and a reentrant cycle.
+Freeze host/configuration/input hashes and explicit time, memory and companion
+size budgets before broad implementation; retain cold/warm samples and exact
+invalidation counts. No-Meta packages execute no evaluator/generator work beyond
+bounded request discovery. Selective edits must avoid unrelated body loading and
+evaluation. Measure before considering JIT compilation; no second evaluator is
+authorized by this plan.
 
-Type lambdas keep their separate dogfood admission test.
-
-## Request budgets
-
-Every request is hard-budgeted for at least:
-
-- evaluator fuel/instruction count;
-- recursion and loop/iteration count;
-- scratch bytes/live evaluator objects;
-- semantic-view read count;
-- indexed query result count;
-- generated declaration/semantic-node count;
-- generated public API growth;
-- logical artifact bytes;
-- declaration-elaboration rounds;
-- nested generator requests;
-- generic requirement complexity.
-
-Increasing a budget changes the request policy identity but grants no additional
-semantic authority. Wall-clock timeout only cancels; it must not be semantic.
-Cancellation never publishes partial success.
-
-## Determinism and security
-
-Compiler hash-table iteration, native pointer identity, host paths, timestamps,
-ambient environment, scheduling and last-writer-wins are never observable
-semantics. Collection/query ordering is canonical. Output collisions diagnose
-all producers.
-
-Default meta cannot access ambient filesystem/environment/network/process/time/
-randomness, arbitrary FFI or runtime scheduling. Imported executable companions,
-receipts and semantic-view companions are treated as hostile and bounded before
-allocation/decoding. A well-formed package cannot self-mint semantic/meta
-execution authority.
-
-## Provenance and structured diagnostics
-
-Every generated semantic node keeps an origin DAG:
-
-```text
-generated node
-  -> quote / fragment / splice
-  -> generator frame
-  -> derive / expand / provider invocation
-  -> semantic read(s)
-  -> source/projected input declaration(s)
-```
-
-Structured meta issues carry category, anchors, semantic identities,
-expected/actual contract facts, generator/domain information and optional safe
-fix schema. The compiler owns final rendering. Rebuild explanations consume the
-same receipt/read graph rather than reconstructing dependency meaning afterward.
-
-## Performance gates
-
-Meta architecture must not recreate a coarse compile-time bottleneck.
-
-From the first slice:
-
-- a package without const/meta requests executes no evaluator/generation work
-  beyond negligible request discovery;
-- an unchanged warm request performs zero evaluator work and zero generated
-  admission work;
-- editing an unobserved private declaration does not rerun an indexed package
-  generator;
-- editing a generator with semantically equal output cuts off before dependent
-  rebuilding;
-- ordinary binding/hover does not load compile-time executable companions;
-- no semantic-view operation silently materializes a whole package/workspace;
-- budget failure occurs before unbounded growth;
-- clean/warm generated semantics are deterministic;
-- query/receipt traces can explain every rebuild edge.
-
-The current serial/in-memory query executor is sufficient for an initial narrow
-vertical slice; it is not permission to design coarse global meta queries.
-Parallel/persistent evaluator caching is a later optimization.
-
-## Delivery order
-
-Implementation follows the frozen vertical order:
-
-```text
-META-000 doctrine/API reconciliation
-META-001 ordinary const evaluation + source-free CompileTimeExecutable companion
-META-002 request/receipt/origin/budget + immutable declaration rounds
-META-003 typed metadata + compiler-known Eq/Hash/From derives
-META-004 restricted user derive + TypeView V1 + quote + Declarations
-META-005 generated admission/projection/structured diagnostic evidence
-META-006 BinaryCodec + @derive(From) dogfood closure
-META-007 provider expression V1 + real provider dogfood
-META-008 expand + PackageSet + indexed semantic queries
-META-009 logical Artifacts + MetaInput/build mapping
-META-010 Smart FFI generation
-META-011 exported/cross-package meta closure
-```
-
-Implement owners only when their vertical slice becomes real; do not land empty
-framework façades. `general-meta` remains designed/unimplemented in capability
-truth until executable evidence advances it.
+After semantic parity, delete concrete scalar folding, retaining only the finite
+symbolic term normalizer. M3 deletes the compiler derive generators; M2 replaces
+special test discovery. Keep the existing owners until their replacement's full
+contract is evidenced, then remove them in the same slice.

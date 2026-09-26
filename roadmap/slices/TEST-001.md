@@ -77,3 +77,13 @@ None yet.
 ## Flagship use
 
 Flagship unit tests are written in Buk.
+
+## Meta adoption owner
+
+Era 2 META-DISCOVERY-001 replaces compiler-specific discovery and the temporary
+structural marker with ordinary typed Testing.Test metadata and a reflective
+runner. The final tests are internal in test-only modules and private marked
+tests diagnose, with no privileged access through reflection. It migrates
+first-party tests atomically and proves equivalent test
+results, Panic containment, filters, JSON and caller locations. This future
+replacement does not delay the useful Era 1 framework.

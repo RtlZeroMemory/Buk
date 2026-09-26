@@ -540,7 +540,8 @@ algorithm. Do not pursue combinator golf; named Span/collection algorithms are
 preferred when they express domain meaning more directly.
 
 Normal Buk omits explicit relation atoms, explicit Iterator associated items,
-redundant generic arguments, erased dispatch, HKT/type lambdas, meta, unsafe,
+redundant generic arguments, erased dispatch, HKT/type lambdas, advanced Code
+inspection/build authoring, unsafe,
 FFI treaties, selectable Operation machinery, and advanced concurrency unless a
 unique capability requires them.
 
@@ -560,7 +561,7 @@ Level 2 — Power-road Buk
 
 Level 3 — Treaty/generative Buk
   unsafe, C/FFI treaties, ABI/layout authority, HKT/type lambdas,
-  typed meta, generative domains
+  Code inspection/transforms, build authoring, generative domains
 ```
 
 An agent does not escalate because Level 0 feels verbose. It escalates because
@@ -689,3 +690,12 @@ External backing still survives Clone when views are copied. Guidance never
 auto-inserts Clone/ToOwned/Retain or treats a method name as ownership authority.
 Each surface follows the live roadmap and capability evidence; none is added
 to unfinished S11 or the S12 declaration-only migration.
+
+## Everyday metaprogramming
+
+Library use (`@derive`, `$Assert`) and straightforward `const`/Meta field traversal
+belong to ordinary Buk. Code generation adds only `quote` and insertion; deep
+inspection, transforms and build authoring are optional power tools. Follow the
+[learning order](metaprogramming.md#learning-order), preserve visible `try`,
+`take`, `change` and allocator arguments, and use the smallest mechanism that
+expresses the operation. Reflection alone should not require writing a macro.

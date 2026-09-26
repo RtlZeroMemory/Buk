@@ -103,10 +103,18 @@ Declarations are module-private by default; because a file is one module, a
 private declaration is visible only in its own file. `internal` exposes a
 declaration to every module of its package. `export` projects it through .bki
 under its module-qualified identity (`<package>/<module>/...`); dependent
-packages see only exported declarations. Another module uses an `internal` or
-`export` declaration only after importing it by name from its declaring module,
-and imports are per module: a dependency name imported by one module is not
-visible in another. A private or internal violation names both files. Members
+packages see only exported declarations. Textual use from another module needs
+an explicit named import from its declaring module. Imports are per module: a
+dependency name imported by one module is not visible in another.
+
+Accepted Meta identity insertion is an explicit reference, not textual lookup:
+an authenticated Func/type/member handle from an authorized module/package index
+can refer directly to its declaration without adding a lexical import. The
+index and insertion both check ordinary visibility and the handle's attenuated
+access. A current-package handle can name an internal declaration, never another
+module's private declaration; dependency handles expose only authorized exported
+declarations. No spelling becomes visible to subsequent unqualified source.
+`Name` insertion still uses ordinary lexical lookup, including its imports. A private or internal violation names both files. Members
 declared inside a type (methods and constants) take their own visibility
 keyword, relative to the type's module. Fields and cases of an ordinary struct, view
 struct, enum, flags enum, or union inherit the containing declaration's
@@ -156,21 +164,6 @@ members = ["packages/*"]
 
 [meta]
 inputs = ["schemas/"]
-scope = "package"
-artifacts = ["protocol-manifest"]
-
-[[meta.pass]]
-name = "routes"
-generator = "App.GenerateRoutes"
-phase = "declarations"
-scope = "package"
-
-[[meta.pass]]
-name = "protocol-artifact"
-generator = "App.GenerateProtocolArtifact"
-phase = "artifacts"
-scope = "package"
-outputs = ["protocol-manifest"]
 
 [native.sqlite]
 headers = ["vendor/sqlite/include/sqlite3.h"]
@@ -237,16 +230,19 @@ kind = "apple-framework"
 name = "CoreFoundation"
 ```
 
-Libraries omit `entry`. Meta inputs/scopes/artifact slots are hashed build
-facts. Exported meta functions publish verified executable companions;
-generated declarations obey ordinary package ownership and coherence.
+Libraries omit `entry`. `meta.inputs` declares confined compile-time content
+roots; exact reads and membership are hashed dependencies. Functions executed
+by a source-free consumer use authenticated portable companions. Generated
+declarations obey ordinary ownership, visibility and coherence.
 
-Passes run in manifest order within immutable rounds; dependency packages expose
-only public `.bki` facts. Phase is `declarations` or `artifacts`; expression
-generation is invoked only by source `expand`. Inputs and output slots stay
-under the package root. Package, dependency, workspace, target/profile/feature,
-meta-authority, and lock fields have schema-checked types/defaults; unknown
-fields reject.
+Source `$` and attached generators request generation through the fact-completion
+DAG. An optional `build.buk` declares tools, logical artifacts and later input
+roots through the [Build capability](metaprogramming.md#build-actions). No manifest
+pass ordering or compiler recheck loop determines language meaning. Dependency
+queries expose only authorized public `.bki` facts. Package, dependency,
+workspace, target/profile/feature, input and lock fields have schema-checked
+types/defaults; unknown fields reject. These general Meta facilities are design,
+not current manifest/parser evidence.
 
 | Field | Type/default |
 | --- | --- |
@@ -263,9 +259,6 @@ fields reject.
 | features | named booleans, false unless selected |
 | target/profile | named policy selected by build request |
 | meta.inputs | relative declared content roots |
-| meta.scope | package default; workspace requires authority |
-| meta.artifacts | unique logical output slots |
-| meta.pass | unique name, generator, phase, scope, ordered outputs |
 | unsafe.reasons | `review` (default) or `strict` |
 | unsafe.raw_ffi | `deny` (default) or `audited`; audited requires resolved-graph authority |
 | unsafe.raw_ffi_modules | exact declaring/calling module names, empty by default; no globs |

@@ -14,7 +14,7 @@
 
 `@derive(From, Eq, Hash, Ord)` works now through the compiler-known derive stage
 already cemented in `language/source-ergonomics.md` §7 and
-`language/derivation.md`, without waiting for general Meta (Era 4).
+`language/derivation.md`, without waiting for general Meta (Era 2 M3).
 
 ## Why now
 
@@ -64,8 +64,9 @@ later derive slice that is not yet filed), and user-defined derives (Meta).
 - The generated code should come from one small generator per derive, emitting
   bound declarations with synthetic spans pointing at the `@derive` attribute.
   Diagnostics inside generated code must point there.
-- When general Meta lands, these derives are re-expressed as typed meta functions
-  and this generator is deleted (the greenfield rule applies at that time).
+- META-DERIVE-001 re-expresses these derives as ordinary Buk functions in Era 2
+  and deletes the compiler generators after runtime/contract/source-free parity.
+  Use ordinary generated admission here; do not create a permanent privileged path.
 
 ## Acceptance
 

@@ -1,23 +1,17 @@
-# Buk Metaprogramming
+# Buk metaprogramming
 
-This document owns Buk compile-time evaluation, `meta func`, semantic views,
-derivation, quotation, provider expressions, explicit expansion, authority,
-staging, hygiene, package queries, and generated artifacts.
+This document owns the accepted Meta V2 language contract: ordinary functions,
+`const`, `$` and `quote`, reflection, staged generics, attached generation,
+quoted closures and declared build actions. Generated code obeys ordinary Buk
+ownership, failure, execution and visibility. There is no second source language
+or public compiler IR.
 
-The governing product goal is:
+The [delivery plan](../roadmap/meta-architecture-freeze.md) separates Era 2 core,
+Era 3 inspection/transforms and Era 4 build integration. This is accepted design,
+not a claim that the examples execute today. Implemented behavior and evidence
+remain in the [language ledger](../status/language-capabilities.json).
 
-> **Metaprogram against meaning, not syntax.**
-
-Buk should make ordinary compile-time programming feel like ordinary Buk while
-letting expert generators consume stable semantic facts that token/AST macro
-systems normally cannot see: ownership/resource category, typed failure,
-execution, public relations, crossing, HKT constructor identity, and
-authenticated FFI treaty facts. Generated output remains ordinary Buk and gains
-no semantic privilege.
-
-The final architecture is frozen as **one typed evaluator, four authority
-profiles, and one generated-input admission boundary**. The cross-cutting Phase-8
-handoff is recorded in `../roadmap/meta-architecture-freeze.md`.
+## Current implementation
 
 Current implementation: module `const Name [: Type] = expression;` and exported
 module constants admit ordinary integer, bool and Rune values, checked integer
@@ -71,7 +65,7 @@ capacities retain typed dependent extents until exact substitution supplies thei
 layout. C packing operands use the same evaluator followed by the existing packing
 restrictions. The [S01 inventory](../roadmap/history/s01-const-index-acceptance.md) names the
 admitted positions and evidence qualifications. Ordinary function execution and
-the remaining general Meta profiles below are not implemented by this admission.
+the remaining general Meta facilities below are not implemented by this admission.
 
 The accepted [local inference amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
 resolves numeric operand widths before required-const evaluation. The same Meta
@@ -80,715 +74,810 @@ and cast, reinterpret an already typed const, or use a separate literal evaluato
 This is scheduled CORE-INFERENCE-002 behavior, not additional admission claimed
 by the current implementation summary above.
 
-## One evaluator, four profiles
+## `const`: decide it now
 
-The profiles are not four macro languages. They share evaluator semantics,
-query/provenance machinery, budgets, deterministic policy, and admission.
+`const` requests compile-time work. It has three families: bindings, static
+control, and evaluation statements. Static-control bodies are residual program
+code; the keyword does not automatically execute their runtime statements.
 
-1. **Ordinary const evaluation** — an ordinary Buk function executes at compile
-   time when a compile-time-required invocation's actually executed operations
-   fit deterministic const authority.
-2. **Derivation** — `@derive` invokes one restricted target-local semantic input
-   and emits additive `Declarations`.
-3. **Provider expressions** — `expr |...| ...` deliberately reifies one typed
-   expression under a provider-defined semantic vocabulary.
-4. **Explicit expansion** — `expand` invokes compile-time generation with
-   explicit package/target/input authority and may emit declarations and logical
-   artifacts into the invoking package.
+```rust
+const Keywords = Meta.Freeze(try SplitLines(KeywordText, in: Meta.Scratch)); // bind
+const if Meta.Contract(T).IsCopy() { … }        // choose code
+const match Meta.Kind(T) { … }                  // choose code by pattern
+const for field in Meta.Fields(T) { … }         // repeat code
+const fail KeyError.NotHashable(K);              // evaluate: stop with an error
+const try Rules.NoHeapInInterrupts(Meta.Module()); // evaluate: run a check
+```
 
-The essential syntax is deliberately small:
+- `const X = e;` binds a compile-time value, as today.
+- `const if`, `const match` and `const for` decide control at compile time. The
+  condition, subject or sequence is evaluated now; the body is program code,
+  elaborated once for the selected arm or once per item. Its statements run at
+  runtime unless they are `const` themselves. The keyword selects code; it does not change the execution stage of
+  residual statements.
+- `const e;` evaluates any other expression now, for its failure or warnings.
+  `const fail e;` is that form applied to Buk's ordinary `fail` expression: it
+  reports `e` as a compile error when this point is elaborated.
+
+`[const N: T]` remains a compile-time value parameter, extended from `usize`
+to the structural constant domain in [Stages and values](#stages-and-values). Runtime-embeddable constants and
+generic identity values are deliberately not synonymous.
+
+## `$`: put it here
+
+`$( )` evaluates at compile time and inserts the result where it stands. The
+position decides what is inserted.
+
+```rust
+let tag: $(StorageFor(LargestTag)) = 0;        // a type
+try output.Field(field.Name, value.$(field));  // a member: an ordinary place
+$(ProtocolCode);                               // declarations, at module level
+match shape { $(arms); }                        // match arms
+```
+
+`$F(args)` is the call form. `$F(a + b)` means `$(F(quote (a + b)))` when that
+parameter of `F` has type `Code`; a parameter of any other type receives the
+compile-time value of its argument.
+
+```rust
+$Assert(total == expected);                 // total == expected arrives as Code
+type MessageTag = $StorageFor(LargestTag);  // LargestTag arrives as a value
+```
+
+The same insertion form serves macros, computed types and generated items.
+The format expression `$"…"` is distinct and unchanged.
+
+## `quote`: code as a value
+
+```rust
+quote { conform $(target) to Eq { … } }   // declarations, members or statements
+quote (left + right)                      // one expression
+quote |user| user.Age >= minimumAge       // a closure that also carries its code
+```
+
+Names in a quote resolve where the quote is written. The generator's own values
+enter only through `$( )`. In a `match` over `Code`, a quote is a pattern, and
+an ordinary arm condition narrows it:
+
+```rust
+match code
+{
+    quote ($(left) and $(right)) => …,
+    quote ($(row).$(column)) if row.IsParameter() => …,
+    _ => fail .Unsupported(code),
+}
+```
+
+This is the primary decomposition surface. A small library still supplies
+traversal, categories and semantic queries; avoiding a public AST union does
+not eliminate the need to specify those operations ([Quotes and hygiene](#quotes-and-hygiene)).
+
+## `Meta`: the compiler’s answers
+
+`Meta` is an ordinary Std module.
+
+- **Asking about a type.** The queries are `Meta.Fields(T)`, `Meta.Cases(T)`,
+  `Meta.Methods(T)`, `Meta.Kind(T)`, `Meta.Name(T)`, `Meta.Contract(T)` (Copy,
+  MoveOnly, MustDrop, crossing, allocation…), `Meta.Implements(T, I)`,
+  `Meta.Has[M](T)` and `Meta.Metadata[M](T)`.
+  - A type name where a `Type` is expected is that type, so these are ordinary
+    calls.
+  - They are free functions, so they never collide with a type's own static
+    members.
+- **Handles.** `Decl`, `Field`, `Case`, `Func` and `Param` have plain
+  properties (`field.Name`, `field.Type`) and queries
+  (`field.Has[Json.Skip]()`, `function.Contract()`, `function.Body()`,
+  `target.Head()`).
+- **Asking about the program.**
+  - `Meta.Module()` and `Meta.Package()` are the module and package where the
+    call is written. An imported module's name where a `Module` is expected is
+    that module.
+  - `Meta.Declarations(m)`, `Meta.Types(m)` and `Meta.Functions(m)` give
+    complete sets. `Meta.Sources(m)` gives only the source declarations.
+  - `.With[M]()` filters by metadata.
+- **Inputs.**
+  - `Meta.Text(path)` and `Meta.Bytes(path)` read files under the package's
+    declared input roots.
+  - The manifest's features and profile appear as typed constants of a
+    compiler-generated module (`Features.Tracing`).
+  - `Meta.Target()` gives target facts.
+  - A parameter whose default is `Meta.Caller()` receives its immediate
+    invocation's logical source location. Wrappers forward it explicitly;
+    expansion traces retain both invocation and generator origins. Absolute
+    host paths are not portable input values.
+- **Code.** `Code`, `Name`, `Name.Fresh` and `Quoted[Sig]`. `code.Walk()`
+  yields sub-code values that are inspected with quote patterns; there is no
+  node type per construct. The other operations are `code.Rewrite(…)`,
+  `code.Type()`, `code.Target()`, `code.Text()` and `code.Origin()`.
+- **Storage and output.**
+  - `Meta.Scratch` is the compile-time allocator.
+  - `Meta.Freeze` turns owned compile-time text and lists into static data.
+  - `Meta.Warn` and `Meta.Note` report to the user.
+
+## Six rules that make it predictable
+
+1. **Values flow; entities splice.** A compile-time value used in program code
+   becomes a constant only after the materialization check ([Stages and values](#stages-and-values)), so
+   `field.Name` just works. A program entity (type, member, function, code) enters program text
+   through `$`: `value.$(field)`, `$(field.Type)`. The one shortcut is a type
+   argument in `[ ]`, which is already a compile-time list and takes any
+   compile-time-known `Type` expression (`input.Field[field.Type]`).
+2. **Compile-time-only is an inferred fact.** A function is compile-time-only
+   in three cases:
+   - its signature mentions a compile-time-only type (`Type`, `Code`, a handle);
+   - it is such an intrinsic;
+   - its body calls one outside a `const` position.
+
+   The fact is inferred and projected. Such calls require compile-time-known
+   arguments; they never pull a runtime variable into the evaluator. Their
+   results may remain compile-time values; only a result crossing into runtime
+   code must pass materialization. Static controls and splices are phase
+   boundaries, so a runtime serializer using `const for` stays a runtime
+   function. An ordinary `Allocator` parameter remains stage-neutral, so the
+   same allocating helper runs at runtime with runtime storage and at compile
+   time with explicitly supplied `Meta.Scratch`. It is that particular
+   capability value/use which cannot cross to runtime, not the Allocator type.
+   There is no source marker and no `IsCompileTime()`.
+3. **Generated code is ordinary code.** It is bound, checked, inferred and
+   projected like handwritten code, and it can mint no facts.
+4. **Complete answers wait; source headers do not.** Enumeration waits for
+   declaration producers. Shape waits for member producers. A derive head
+   reserves a candidate, not proof of a conformance. Body checks wait for final
+   bodies; they are not declaration producers. Queries form a dependency graph,
+   and a real cycle reports its chain ([Generation order](#generation-order)).
+5. **Handles carry the access of the place that made them.** `@derive` hands
+   its generator the target with the target module's access; a generic function
+   sees what its own module may see.
+6. **No ambient authority.** The only outside inputs are declared input files,
+   features, the profile and target facts, and every read is recorded. Tools,
+   environment variables and network access belong to declared build actions.
+
+## Learning order
 
 ```text
-const
-@derive
-meta func
-quote
-expr
-expand
+Use a library:          @derive(Eq, Serialize), $Assert(…), ordinary calls
+Write reflective code:  const + Meta queries + value.$(field)
+Generate code:          quote + $ + @derive and $F(…)
+Take code apart:        quote patterns, @transform, quoted closures
+Drive the build:        build.buk
 ```
 
-Supporting names such as `DeriveInput`, `TypeView`, `Requirement`,
-`Declarations`, `PackageSet`, `Artifacts`, and `MetaInput` are typed library
-values, not separate macro syntaxes.
+Most programmers stop at the first two lines.
 
-Buk does **not** expose public `MetaValue[T]`, a root `DeriveView`, a broad
-`ProgramView`, `DeclSet`, path-writing `ArtifactSet`, a complete public builder
-AST, arbitrary body/HIR/MIR reflection, or user rewrite passes.
+## Stages and values
 
-## Ordinary compile-time evaluation
+**Execution and residual code are different.** An ordinary function called by
+a const initializer executes normally in the evaluator, including ordinary
+loops, mutation, failure and cleanup. In a runtime body, `const for` evaluates
+its sequence now and emits a runtime body per element. It does not execute those
+bodies now. Compile-time-only inference stops at these boundaries ([Six rules that make it predictable](#six-rules-that-make-it-predictable)).
 
-There is no `const func`. An ordinary function has one semantic meaning and may
-execute at runtime or compile time.
+For example, `output.Field(field.Name, value.$(field))` materializes the name
+and resolves the member at compile time; the call and `value` stay runtime.
+Only the smallest required compile-time expression is evaluated. A runtime
+operand where a compile-time value is required is an error, not automatic
+partial evaluation of the surrounding function.
 
-```buk
-func BuildAsciiClassTable(): [u8; 256]
-{
-    var table = [0; 256];
+There are three value domains, with no new source keywords:
 
-    for value in 0..256
-    {
-        table[value] =
-            if IsAsciiLetter(value)
-            {
-                1
-            }
-            else if IsAsciiDigit(value)
-            {
-                2
-            }
-            else
-            {
-                0
-            };
-    }
+| Domain | Admitted values | Where they may go |
+| --- | --- | --- |
+| Compile-time values | Ordinary evaluator values, plus `Type`, `Code`, handles and request storage | Other compile-time operations; handles retain authority and origins |
+| Runtime constants | Compiler-proved Copy values whose entire reachable representation is initialized and portable; read-only static text/spans recursively satisfying this rule | Residual constants and projected constant data |
+| Structural const arguments | Integers, bool, Rune, finite enums, and recursively structural arrays, tuples, records, unions and immutable text/spans | `[const N: T]` and stable generic identity |
 
-    return table;
-}
+Copy is necessary for materialization, not sufficient. Reject raw/native
+addresses, mutable references, scratch pointers, resources, allocator identities,
+and records that hide any of these. Views must point into immutable promoted
+data or already admitted static data. A `@move_only` value never becomes a
+reusable runtime constant. `Type` remains a distinct type argument kind; code,
+authority-bearing handles and allocator capabilities are not structural const
+arguments. `Record[MessageColumns]` therefore compares schema contents, never
+the address or allocation identity of a span.
 
-const AsciiClass = BuildAsciiClassTable();
-```
+Structural equality is compiler-owned and typed: nominal type identity, case
+identity, field order and recursively normalized values. It invokes no user
+`Eq`/`Hash`, ignores padding, source locations and storage addresses, and uses
+the same canonical encoding in-process and source-free. Aliases normalize as
+ordinary types do. Floating-point const arguments are outside the initial domain;
+their NaN and signed-zero identity needs a separate decision. Opaque values,
+runtime-identity values and cyclic constant-key graphs are also excluded from
+the initial structural domain; immutable sequence keys encode their length and
+contents, including the selected content of a subspan. Symbolic terms
+compare structurally after the finite normalizer; no general equivalence solver
+is promised. Materialized static data has no stable address-identity promise.
 
-Const evaluability is invocation-sensitive. A forbidden runtime operation in an
-untaken branch does not poison a compile-time invocation:
+**Freeze promotes a graph, not just its top-level buffer.** Its public mappings
+are `String -> StringView` and `List[T]` / `OwnedArray[T] -> Span[T]`, with
+materializable Copy `T`. It consumes its input through ordinary Take rules.
+Promotion validates every reachable view, preserves valid offsets/aliasing,
+copies request-backed immutable referents into compiler-owned static data, and
+rejects dangling, mutable or unsupported referents. This matters for a list of
+names sliced from scratch text. It is not enough to copy the list's outer buffer.
+User types do not silently change representation: design them from Copy fields
+and views. Budget exhaustion remains a compiler diagnostic, not hidden runtime
+allocation or a catchable allocation failure.
 
-```buk
-func LoadPolicy(
-    embedded: bool,
-    embeddedText: StringView,
-): Policy fails PolicyError
-{
-    if embedded
-    {
-        return ParsePolicy(embeddedText);
-    }
+**Storage.** `Meta.Scratch` is the named allocator capability for one root
+evaluation request. Nested calls share that root's budgets and storage lifetime.
+An allocation still supplies `in:` explicitly; helpers receive ordinary allocator
+parameters. No runtime allocation acquires a default allocator. `Meta.Fields`,
+code construction and reflection use compiler-owned immutable storage accounted
+to the same budgets. Thus a derive needs no *user allocator*, but its compiler
+memory and work are neither free nor unbounded. `Code` or a lifted handle list
+retained after a request must own/rehome its compiler data and retain its checked
+capabilities; it cannot retain pointers into reclaimed scratch.
 
-    return ReadRuntimePolicy();
-}
+**Execution limits.** Arithmetic uses the compilation target's widths and
+semantics. The evaluator rejects executed clocks, randomness, arbitrary IO, FFI,
+threads, suspension and native-host addresses. Ordinary typed failures are
+catchable inside the evaluated program. An uncaught failure or Panic becomes a
+diagnostic with the request trace. Work/memory/output/depth limits and
+cancellation terminate evaluation outside Buk's catchable failure system.
+Unsupported code in an untaken execution branch is not executed; ordinary
+typing still applies except in explicitly unselected static-control regions.
+No unsafe operation bypasses evaluator memory checks.
 
-const DefaultPolicy =
-    LoadPolicy(
-        embedded: true,
-        embeddedText: DefaultPolicyText,
-    );
-```
+## Static control
 
-Buk deliberately has no `IsCompileTime()`/`__ctfe` pseudo-variable. Source code
-cannot choose a different algorithm merely because the evaluator is executing
-it. The only distinction is whether the selected invocation can complete under
-compile-time authority.
+- **`const if`** elaborates only the selected arm; the other arm must parse and
+  nothing more. An ordinary `if` with a constant condition is still fully
+  checked.
+- **`const match`** matches a compile-time value and must be exhaustive, as
+  usual.
+- **`const for`** iterates a finite compile-time sequence (any Iterator the
+  evaluator runs) and elaborates its body once per item, each in its own
+  lexical scope.
+  - In a statement loop, runtime `break` leaves the whole residual sequence;
+    `continue` moves to the next instance. Every crossed iteration scope runs
+    ordinary cleanup. All compile-time iterations are still elaborated: a
+    runtime exit cannot hide an invalid later expansion. These control targets belong to the residual sequence, not to
+    an implementation-specific unrolling loop.
+  - List-position loops cannot contain runtime control transfers. When the
+    enclosing function itself executes at compile time, ordinary runtime
+    statements execute there under the same control and cleanup meanings.
+  - Iteration, query work and generated item counts share finite budgets.
+- **List positions.** In declarations, members, cases, match arms,
+  struct-literal fields, arguments and parameters, the bodies contribute that
+  list's items.
+- **`const e;`** evaluates `e` now. Its value must be Unit, or Never for
+  `fail`.
+- **Late checking reaches the enclosing construct.** When static control
+  depends on a generic parameter, the construct around it is checked late too.
+  A `match` with generated arms is checked for exhaustiveness per instance, and
+  a struct literal with generated fields for completeness ([staged generics](#staged-generics)).
 
-Compile-time-required contexts include public/local const initialization, const
-generic values and native array extents, typed metadata payloads/defaults,
-derive/expand options, and other compiler-owned static requirements.
+## Insertion
 
-### Deterministic const authority
+`$(e)` evaluates `e` at the assigned compile-time stage and inserts one of:
 
-Allowed by default:
+| Position | Result required |
+| --- | --- |
+| Type | `Type`, or Code containing exactly one type |
+| Member / case path | Authorized field, case, method or capture handle |
+| Declared identifier / deliberate name reference | `Name` |
+| Expression | Expression Code; function/parameter identity; materializable constant |
+| Item list | Matching-category Code or a finite sequence of it |
 
-- Direct deterministic ordinary computation;
-- ordinary immutable and local mutable values;
-- bounded loops and recursion;
-- products, sums, arrays, stage-stable text/bytes and const-friendly builders;
-- typed failure and `catch`;
-- deterministic compiler scratch;
-- calls to other functions along admitted executed paths.
+All other combinations diagnose at the splice. A field initializer label may
+use a Field handle, and constructor access still applies. A parameter identity
+is usable only in the function that owns it. There is no implicit string-to-name
+or string-to-code conversion. `Name(text)` validates one identifier and its
+namespace use; it cannot introduce punctuation, a path or arbitrary source.
 
-Rejected when executed:
+**Compile-time lifting inside quotes.** In a generated compile-time expression,
+`$(v)` may embed an immutable `Type`, handle or handle sequence for later
+compile-time use. Its stage and capability travel with it. This is distinct
+from emitting a runtime constant and cannot smuggle a handle into runtime data.
+Persistent Code validates/re-homes the lifted graph ([Stages and values](#stages-and-values)).
 
-- runtime IO;
-- arbitrary filesystem/environment/network/process access;
-- wall/monotonic clocks or nondeterministic randomness;
-- FFI;
-- runtime thread/scheduler operations or suspension;
-- native address/raw-pointer identity;
-- runtime-only capability instances.
+**Macro calls.** `$F(args)` resolves F and its parameter types before inspecting
+the arguments. A parameter whose normalized type is exactly `Code` receives a
+parsed code fragment with caller lexical/control bindings. Other parameters
+receive evaluated compile-time values. A generic parameter cannot be inferred
+to Code by trying both modes: specify it or use `F(quote (...))`. There is no
+overload probing. Explicit `try` is required if F can fail, inside the outer
+splice, for example `$(try Generate(schema))`; `$F` itself adds no implicit
+failure conversion or runtime catch.
 
-Typed failure retains ordinary semantics. An uncaught typed failure becomes a
-compile-time diagnostic preserving the failure value and evaluator call trace.
-A proven Panic is a compile-time diagnostic. Trap cannot produce a value.
+Code arguments capture the caller's already available lexical locals,
+generic environment and control bindings. They do not demand completion of
+the containing function that is currently being expanded.
+Code arguments must parse. They need not typecheck before insertion unless the
+generator asks a semantic query; unused code is not secretly evaluated. The
+final inserted program is always checked. There is no token-tree grammar.
+An expression supplies one expression, a block supplies a statement/body
+fragment, and list fragments retain their category. Quote parsing uses Buk's
+existing item grammars. A function declaration is one declaration fragment that
+can be admitted at a legal module or member position; this does not require two
+parses. An empty fragment can fill any empty item list. Otherwise the syntax
+and its known insertion category must determine one parse; an ambiguous stored
+fragment is rejected rather than guessed by trying binders.
 
-### Scratch and storage
+A code argument may be inserted zero or several times: duplication duplicates
+evaluation and may fail ownership checks. Once-only macros must deliberately
+preserve evaluation order, place category and cleanup. The result affects only
+the insertion site; it cannot mutate the surrounding syntax through a handle.
 
-Evaluator scratch is compiler-owned, bounded, and is **not** an implicit
-source-level `Allocator`. A source function declaring `in storage: Allocator`
-is not automatically satisfiable merely because the evaluator can allocate.
-Compile-time algorithms should use stage-stable values, inline containers, or
-const/meta library builders whose scratch semantics are explicitly evaluator-
-owned. Expert meta may receive an explicit compile-time scratch capability when
-needed.
+## Quotes and hygiene
 
-No runtime allocator identity, raw pointer, live loan, retained runtime backing,
-runtime resource owner, or MustDrop obligation may cross into a frozen const
-result. Scratch is reclaimed when the evaluation request ends.
+**Names.** Free names in a quote resolve at its definition, except explicit
+splices and the quote's own binders. Definition-site imports resolve while the
+generator is checked; generated-dependent member lookup waits for its types.
+Each insertion freshens its declared locals and remaps their internal uses.
+Reusing the *same uninserted Code value* in inspection and insertion preserves
+its declaration identities; a second insertion of nominal declarations into
+the same scope conflicts under ordinary duplicate-name rules. A fresh local
+is not permission to silently rename a public API.
 
-### Source-free const execution
+Handles splice identities, never text. `Name("Customer")` deliberately
+declares that spelling or resolves it at the insertion site. `Name.Fresh` makes
+one fresh symbol shared by the generator's intended references. Neither form
+adds access authority. Reflection/transforms of existing code preserve its
+bindings rather than re-resolving names where the transformer lives.
 
-Source-present and source-free packages have the same compile-time semantics.
-An exported body-bearing function therefore has a lazily addressed
-`CompileTimeExecutable` companion in published package metadata. It is derived
-from typed autonomous HIR and closes over private body dependencies needed to
-execute the selected function, like a generic capsule. Consumers load it only
-when a source-free const/meta invocation executes that function; ordinary
-binding/hover does not load it.
+**Control.** Code arguments retain the semantic targets of `return`, `break`
+and `continue`, and the original failure/handler structure of `fail` and `try`.
+Inserted code cannot accidentally return from a macro's helper or break a
+macro-added loop. A target moved out of reach, including through a new closure,
+is an error. New enclosing failure handlers do not silently intercept an
+already-bound fragment's exits. Normal cleanup for every crossed scope still
+runs. This is a deliberate macro-control rule, not ordinary textual paste.
 
-The companion exposes no dependency source or private declarations. It is
-content-addressed, schema/cohort checked, authenticated, locally verified, and
-executed under the caller's authority/budget. An operation forbidden by const
-authority diagnoses identically with or without dependency source.
+A quote that declares a function binds control inside that function. A *body
+fragment* with a bare `return` has a checked insertion-role target; it is bound
+to the function whose body is supplied. It never means return from the generator
+executing the quote. A naked break fragment without an internal loop or an
+existing caller loop identity is invalid. `function.Body()` keeps the identity
+of its owning function; putting it in a different function requires an explicit
+supported rebinding operation, not ordinary splicing. The initial API offers
+no arbitrary control-target rebinding.
 
-`meta func` uses the same executable format plus an explicit semantic-authority
-profile; there is no second interpreter/runtime.
+**Lexical stages.** Every quote introduces a later stage. Its local binders,
+including binders in residual `const for`, belong to that later stage. A splice
+is assigned by its resolved non-global free variables:
 
-## `meta func`
+1. All belong to the executing generator: evaluate now.
+2. All belong to one later quoted stage: retain the splice for that stage,
+   where its operands must be compile-time-known.
+3. They span stages: diagnose; lift the earlier value explicitly in its own
+   splice before combining it with later values.
 
-A `meta func` is compile-time-only because it consumes semantic/generation
-authority or because its result is a generated semantic value. It may use
-ordinary Buk computation, generics/HKT, iteration, patterns, closures, typed
-failure, and bounded compiler scratch. Meta execution is Direct and cannot
-suspend.
+Global declarations are stage-neutral; a splice with no non-global free
+variables runs at the current generator stage. Ordinary local `let` values
+inside the *executing generator* are known there; a quoted runtime local is
+not known at its later compile time. Nested quotes repeat the same rule and
+never search for a stage at which an expression happens to succeed. Renaming
+does not change stages because the rule uses resolved binder identities.
+`bukc expand` displays retained splices and their stages.
 
-Default meta has no ambient filesystem, environment, network, process, clock,
-randomness, FFI, or runtime thread authority. Target facts, declared package
-sets, declared inputs, and logical artifact outputs are explicit authorities and
-become request dependencies.
+For `DeriveEq`, `$(head)` runs now, whereas `$(field)` belongs to the generated
+static loop. A later expression combining `field` and an earlier `head` needs
+an explicit earlier-stage lift, rather than an implicit capture. This is a real
+learning cost; the M3 acceptance tests must demonstrate clear mixed-stage errors.
 
-## Stable semantic views
+**One Code type, two available views.** Code always has a grammar category,
+bindings and origins. Syntax matching can inspect parsed code without checking
+its operand types. `code.Type()`, `code.Target()`, contracts and typed matching
+facts demand the ordinary binder in the recorded context. If the necessary
+type context is unavailable, the query diagnoses or waits on a known dependency;
+it does not try candidate output contexts. There is no catchable "would compile"
+query. Checked function bodies and quoted closures already have that context.
 
-Views are immutable, lazy, schema-versioned, query-integrated, deterministic,
-identity-bearing semantic handles. They are unavailable at runtime and never
-expose compiler object pointers or dense local IDs.
+**Quote patterns.** Patterns match source-level constructs, not optimized MIR.
+Ignore trivia and redundant parentheses, not casts, `try`, `await`, `take`,
+short-circuit behavior or evaluation order. A hole captures one same-category
+Code fragment; ordinary list patterns handle sequences. Repeated hole names
+are invalid rather than implicit semantic equality tests. Binders introduced
+by a pattern alpha-match binders in the subject; free name references compare
+resolved identity. Unsupported syntax reaches an explicit fallback.
 
-Stable reflection may expose, under the applicable profile:
+An operator between holes matches the source operator for any operand types;
+this alone proves no algebraic law or pure behavior. A named call pattern
+compares the resolved function identity. A member spelling on a hole is only
+a structural filter; use its resolved member identity for semantic translation.
+The SQL translator must check the actual operations, types and contracts, not
+assume that every method named `Contains` means SQL membership.
 
-- declaration/package/module identity and visibility;
-- generic parameters, normalized public requirements and associated items;
-- HKT constructor identity, arity, holes and associated constructor families;
-- declared product fields and sum variants in semantic order;
-- resolved field/variant types and typed metadata;
-- nominal interfaces/conformance identities;
-- function signatures and receiver/parameter dispositions;
-- typed failure and public fallible-Take outcome summaries;
-- Direct/Selectable/Suspending execution contracts;
-- effects, allocation and storage contracts;
-- Copy/MoveOnly/MustDrop/StorageReclaim/Discharge categories;
-- finite public boundary relations;
-- Send/Share/Sync/ThreadLocal/NoSend/NoSuspend;
-- authenticated FFI raw declaration/treaty/cleanup/retention/error facts;
-- generated producer/provenance identity;
-- target-independent representation category;
-- target layout/ABI facts only under explicit target authority.
+`Walk` visits the original tree once in lexical preorder, including nested
+syntax. `Rewrite` is a single bottom-up traversal of that original tree;
+replacements are not recursively visited, preventing accidental rewrite loops.
+Replacement category and binder-scope compatibility are checked; all changed
+semantic facts are invalidated and recomputed. Body authority is checked before
+either operation traverses a body. Pattern/traversal APIs are still a public
+compatibility surface, albeit much smaller than exporting the compiler AST.
 
-General generation cannot inspect arbitrary normal function bodies, source AST,
-binder internals, HIR/MIR, CFG block identity, solver IDs, internal query nodes,
-dense snapshot IDs, vectorization/optimizer plans, or backend instructions.
+**Code-to-Code composition.** Before insertion, a declaration Code value may
+be checked in its fixed destination context against its own declarations,
+source headers and imports. It cannot import facts from a future sibling
+generator. Inspection and insertion of that value share stable declaration
+identities. `Registry(Protocol)` therefore refers to Protocol's declarations;
+it does not regenerate an unrelated nominal copy. The owning splice/attribute
+supplies this context to its evaluation. Code created without a unique
+destination can still be constructed or syntax-matched, but destination-sensitive
+queries diagnose until supplied through an owned insertion request. There is
+no implicit caller-module search or automatic publication of inspected Code.
 
-The stable **selected nominal conformance/specialization identity** is semantic
-truth and may be observed by ordinary conformance queries. Backend
-monomorphization, devirtualization, machine-body choice, and optimizer
-specialization are not generation inputs.
+## Reflection and access
 
-Generators should normally inspect coarse public contract facts to choose an API
-or code shape, emit ordinary Buk, and let normal semantic admission infer/check
-local moves, loans, partial initialization, cleanup edges, fallible-Take
-disposition, NoSuspend liveness, and branch-sensitive ownership.
+- **Visibility.** Reflection obeys ordinary visibility and authority at the
+  place a handle was made.
+  - A library generic sees the fields of an ordinary `export struct`, because
+    they are public.
+  - On a sealed aggregate it sees the fields with the same Look-only authority
+    as direct access: reading works, while construction and `change` do not.
+  - `Meta.Fields(T)` on an opaque type from outside its module diagnoses; it
+    never returns a partial list.
+- **Attached generators.** `@derive` and `@transform` pass their target with
+  the target module's access. Their output is elaborated in that module, so
+  `self.$(field)` on a hidden field works there.
+- **Handed handles.** A generator handed a `Module` or `Package` handle gets
+  what that handle allows. Nothing is ambient: `Meta.Package()` inside a
+  library names the library's package.
+- **Authority is attenuating.** A target handle grants only the access
+  delegated for that target and output role, not a whole package, foreign
+  bodies, unsafe grants or platform capabilities. `target.Head()` and derived
+  handles retain this authority; copying, lifting or projecting a handle cannot
+  increase it. Generated private-helper references require authenticated quote
+  provenance and a closed dependency; `Name` never bypasses visibility.
+- **Identity references and imports.** An authorized handle from an explicit
+  module/package index is already a resolved identity. Splicing it rechecks
+  access at the destination and does not need or introduce a textual import.
+  Current-package indexes can supply internal identities; another module's
+  private declarations and a dependency's internal declarations remain
+  inaccessible. Ordinary textual names and `Name` splices still obey lexical
+  import rules. A handle is not a means of broadening that lookup scope.
+- **Identity.** Equal types with different access are equal types, and caches
+  key on access. Generic type equality is not an authority token.
+- **Recording.** Every read is recorded, including negative ones (an empty
+  field list, a false `Implements`), for invalidation and for
+  `bukc explain meta`.
 
-Example:
+## Staged generics
 
-```buk
-let contract = field.Type().Contract();
+A generic function whose static control or `$` depends on its type parameters
+is **staged**. Its staged extents follow these rules:
 
-match contract.Ownership()
-{
-    .Copy => GenerateCopyPath(field),
-    .MoveOnly => GenerateMovePath(field),
-    .MustDrop => GenerateResourcePath(field),
-}
-```
+- **Extent.** Typing outside staged extents happens once, at the definition.
+  A staged extent is the smallest enclosing construct whose check depends on a
+  region: the statement for a statement region, the `match` for generated
+  arms, the struct literal for generated fields. Flow and ownership (definite
+  assignment, reachability, moves and loans) are verified per instance, as MIR
+  already does.
+- **Contract.** A staged function's public contract (failure, execution,
+  effects, allocation) is fixed at the definition: declared, or conservatively
+  inferred from ordinary code, declared bounds and the full contracts of
+  statically resolved callees inside delayed extents. Joining those known
+  ceilings does not require executing an unknown branch or iterating an unknown
+  field list. An unresolved dependent call supplies no proof of a narrower bound.
+  - No fact is inferred absent merely because dependent code has not expanded.
+    Derive a conservative contract from declared bounds, or require an explicit
+    contract where the model cannot express one. The first instantiation never
+    fixes a later caller's failure/effect/relations contract.
+  - Each expansion must fit that contract; an expansion that exceeds it is an
+    instantiation error. Relations, backing, crossing, caller obligations and
+    interface requirements participate alongside effects and failure.
+  - A call in a region still spells `try` and `await` where the instance needs
+    them.
+- **Signatures and conformances.** Declared type/const expressions in signatures
+  normalize under the ordinary generic type rules. Runtime values cannot select
+  a signature, and delayed body expansion cannot rewrite its binders, parameter
+  modes/types, result or failure type. A universal generic conformance requires
+  a symbolic proof under its declared prerequisites; successful concrete
+  instances do not establish it. A body that cannot justify its required
+  universal contract is rejected or given an explicit narrower requirement.
+- **Symbolic expansion.** A region expands as soon as its inputs are known,
+  even symbolically: `Meta.Fields(Box[T])` is known before `T` is.
+  - Generator MIR may manipulate rigid types as opaque `Type` handles and
+    enumerate a symbolically known shape. This does not execute arbitrary
+    unknown values of T or provide their layout.
+  - An operation needing a concrete type, interface implementation or layout
+    leaves the staged extent deferred until substitution. The initial design
+    does not partially execute arbitrary MIR across an unknown branch.
+- **Unknown is not false.** A query that cannot be answered yet waits. It never
+  returns a provisional false.
+- **What may select code.** Staged code may branch on facts that belong to the
+  type's own declaration: kind, fields, cases, metadata, Copy and resource
+  categories, and generic arguments. Their transitive semantic dependencies,
+  including field types, are recorded; API diff reports relevant contract
+  changes even when the outer declaration's text is unchanged. Conformance questions are narrower:
+  - Whether a type implements an interface may stop compilation:
+    `const if not Meta.Implements(K, Hash) { const fail … }`.
+  - It selects between behaviors only within the owning package's closed
+    conformance world for an unexported interface. This is the closed-interface rule; hiding a name alone does not
+    establish that rule. Completion must prove that no dependent package can contribute a
+    visible conformance. Otherwise require a bound or fail; do not branch on
+    provisional absence. No later-package override or open specialization is
+    introduced.
+- **No SFINAE.** An instantiation failure is reported at the application, with
+  a trace into the region. It never selects an alternative: Buk has no
+  overloading and no "does this compile" query.
+- **Projection.** The obligations, and the facts that selected branches, are
+  inferred facts. They are projected into `.bki`, shown by `bukc explain` and
+  reported by API diff, like every other inferred contract fact in Buk.
 
-A generator never receives `LoanId` or reconstructs the borrow solver.
+## Generation order
+
+There are no repeated "keep generating until nothing changes" rounds. Each
+generation invocation has one identity and one immutable output. New explicit
+invocations contained in output become graph nodes, subject to cycle and output
+budgets. The following dependencies make scheduling irrelevant:
+
+1. **Headers are seeds.** Index source names, generic binders, imports,
+   attribute paths and declared derive candidates before demanding bodies.
+   `Meta.Sources(m)` enumerates these headers. A complete field/type shape is
+   not a seed when it depends on member splices, constants or generated names;
+   asking for it waits for those producers.
+2. **Completion is per fact.** Declaration enumeration waits for declaration
+   producers, shape for member producers, conformance selection for coherent
+   applicable heads and their checked requirements. Known disjoint derive
+   heads do not block an unrelated conformance query; unknown-output module
+   producers may conservatively block it. This distinction is needed for a
+   Debug derive to ask about an already declared field type's Eq. Body/contract
+   queries wait
+   for the relevant final transformed bodies and ordinary inference. A check
+   or transform cannot add declarations, so it never blocks header enumeration
+   just because it queries that enumeration. Dependencies already imported are
+   completed under the same contract.
+3. **An actual dependency cycle diagnoses.** A module generator cannot ask for
+   the completed declaration set that includes its own output. It can read
+   source headers, another completed module, or an explicit Code value such as
+   `const Protocol = Generate(...); $(Protocol); $(Registry(Protocol));`.
+   Conservative completion barriers may reject a cycle; they never answer with
+   a partial set or use source order as a tie-breaker.
+
+For lookup of a name absent from source headers, demand the finite set of
+producers that may add declarations to that module, excluding no producer by
+guessing its output. If this leads back to the requesting producer, report a
+cycle. A *separate derive* can read a source type whose field type a module
+generator creates when that generator does not depend on the derive.
+
+**A derive candidate is not a conformance witness.** `@derive(Eq)` reserves
+`Target: Eq` early so recursive signatures and candidate indexing are possible.
+An unapplied interface family reserves a producer, as specified under
+[attached generators](#attached-generators), rather than a wildcard witness.
+Before `Meta.Implements` returns true, the generated head and prerequisites
+must be completed and ordinary obligations must be satisfied. A failing derive
+invalidates compilation; no result relying on it is committed or cached as
+successful. Ordinary recursive method calls use their checked signatures;
+they do not recursively execute the generator. Asking the evaluator to prove
+its own pending conformance remains a cycle, not a special true answer.
+
+**Final checks do not produce declarations.** Module-level `const Unit`
+checks run against completed declarations and final bodies; a helper that emits
+Code only returns a value until an explicit splice consumes it. A transform
+sees its target's previous body and may read completed facts of other functions.
+If it needs its own final contract, or mutually dependent transformed contracts,
+report that dependency cycle. It cannot repeatedly transform until its own
+analysis becomes satisfied.
+
+Module generators may emit ordinary conformances under the existing coherence
+rules. A query must include every package allowed to own a candidate (the type
+and interface owners), including negative dependencies. Generic derive
+requirements are produced once symbolically, never inferred from the first
+concrete caller. Ordering of enumeration is module path, source declaration
+anchor, then generator output position. Thread scheduling and incidental query
+order affect neither identities nor semantics.
+
+## Attached generators
+
+**Derives.** `@derive(I(options))` resolves the interface declaration's single
+`@Meta.DerivedBy` default through ordinary names. A direct generator
+`@derive(G(options))` declares its interface using `@Meta.Derives(I)`; there is
+no package scan for competing defaults. Without that metadata, G produces
+companions only and reserves no conformance. Options are typed compile-time
+values. The generator receives an authorized `Decl` and returns declarations.
+
+A selector records interface declaration identity and constructor arity, plus
+exact arguments when applied. A nongeneric or fully applied selector reserves
+its exact candidate head. An unapplied family selector such as `From` reserves
+one finite producer for this target and that interface family, not witnesses
+for every `From[S]`. Queries for an application of that family demand the
+producer once, then select among its finite exact emitted heads and checked
+requirements using ordinary coherence. The generator does not search arbitrary
+S values; for From they come from the target's eligible unary payload cases.
+Duplicate normalized sources reject. No repeated expansion, provisional truth
+or universal wildcard conformance results. Admission checks the target and
+selected interface (including exact arguments for an applied selector) on every
+emitted conformance. Family reservations and exact heads survive projection.
+
+Output goes beside the target and may include private helpers or new companion
+types. It cannot modify the target's fields, representation, visibility,
+resource category or existing methods, inject state, reopen another type or
+publish in another package. Member splices inside a type's authored body are
+the explicit way to compute its members. `Derive.Conformance` is a library
+helper for fieldwise derivation, not a solver that guesses arbitrary requirements.
+
+**Transforms.** A transform receives an authorized `Func` and returns exactly
+one body fragment. The compiler owns insertion into the original function.
+This makes the header immutable by construction, but verification is still
+essential: no change to receiver/parameter identity or mode, generics,
+requirements, result/failure types, explicit contracts, interface-slot identity
+or visibility can be smuggled in through Code. The body is re-bound in that
+header, then ownership, cleanup, relations, effects, failure and execution are
+recomputed. Derived facts are never copied as certificates. Callers, interface
+conformance and `.bki` projection consume the final facts.
+
+A bodyless function uses the same mechanism, except that `Body()` is unavailable
+until a provider supplies a body. It still has an explicit header and any
+required public relation/effect ceilings. This is not an alternate body for an
+external symbol or an interface requirement: a declaration kind permitting a
+generated definition must be selected, and two providers conflict. Subsequent
+transforms may wrap that supplied body. No implicit `try`, `await`, Take,
+allocator or resource disposal is added.
+
+**Module attachment is a finite snapshot.** Module `@derive` targets the
+module's completed top-level types before module-derived companion output.
+Module `@transform` targets completed runtime function declarations and methods,
+after declaration/derive generation, excluding compile-time-only generator
+functions. It never descends into closure bodies as extra targets. Function
+attributes run first, then module attributes, each in written order; a provider
+must precede a transform asking for a body. Each invocation runs once. Attributes
+in generated declarations are explicit new requests, not grounds to rescan a
+module-wide attachment over its own output. Duplicate conformances/providers
+diagnose, including overlap between local and module derive requests.
+
+Generator execution dependencies must be ready before the generator runs.
+Self-transforming a generator or its dependency so that evaluation needs the
+result of that same transform is a dependency cycle. Keeping meta tools in
+their own module is the ordinary, simple way to avoid it.
+
+## Quoted closures
+
+- **Binding.** `quote |x| body` binds exactly like an ordinary closure, with
+  principal parameter and capture inference, but its value keeps its own
+  per-site type.
+- **`Quoted[Sig]`.** That type conforms to the compiler-known sealed interface
+  `Quoted[Sig]`. Only verified quotation admission can mint this conformance.
+  The interface provides invocation and the compile-time associated constant
+  `Code`: the body plus its capture slots. A forged conformance or serialized
+  handle is rejected, not trusted because its spelling matches.
+- **Inference.** A fresh quoted closure takes one uniquely determined
+  `Quoted[Sig]` bound as its expected contract, after other arguments resolve
+  the ordinary type constraints. Conflicting or still-unknown contracts require
+  an annotation. There is no conformance search to guess a parameter type.
+- **Identity.** The quoted type includes its stable lexical site and enclosing
+  generic substitution, not capture values. Different bodies with the same
+  callable signature remain distinct; repeated execution of one site shares
+  translation but binds each instance's current captures. Taking a quoted
+  closure transfers its environment, not ownership of its borrowed referents.
+  An escaping Query must prove its ordinary backing relations; use an explicit
+  copy/take capture when a borrowed local cannot outlive it.
+- **Captures.** A capture reflects as a place in the closure's environment.
+  Access through it is the lesser of the base's authority and the capture's
+  mode, so `predicate.$(capture)` through a Look parameter only reads.
+- **Everything else** is the closure's own: storage, moves and backing.
+
+## Authority, inputs and determinism
+
+- **Inputs.** The evaluator is pure. Its inputs are:
+  - values and handles;
+  - files under declared input roots (`meta.inputs` in the manifest);
+  - features and the profile;
+  - target facts, which make the result target-specific.
+- **Files belong to their own build.** The source location of the intrinsic
+  input read determines its package, not the generator's caller. Logical paths
+  are canonicalized and confined, including symlink escapes; directory queries
+  record membership as well as bytes. Files are readable only while their own
+  package compiles. A dependency's compile-time code, run during a consumer's
+  build, cannot read the dependency's files; it uses constants frozen when the
+  dependency was built. This keeps source-free parity.
+- **Outside the package root.** Other files, tools, environment variables and
+  network access belong to the build script's `Build` capability, with
+  hermetic enforcement or an explicit opt-out that drops shared-cache claims
+  ([build actions](#build-actions)).
+- **What does not exist.** There is no compile-time mutable global state and no
+  text-to-code insertion. Registries are queries, and code is quoted.
+
+## Diagnostics and tooling
+
+- **Reporting.** A generator reports through typed failure. Handles inside the
+  error value become related source locations. `Meta.Warn` and `Meta.Note`
+  record messages.
+- **Failures in generated code.** The diagnostic leads with the user's site
+  (`@derive`, `$`, or the instantiation), then the generator frame and quote,
+  then the semantic fact.
+- **`bukc expand`.** It shows:
+  - generated declarations;
+  - unrolled regions, with the values that selected them;
+  - macro results;
+  - each transform's before and after.
+
+  The compiler never reparses its own rendering.
+
+## Source-free and incremental
+
+Exported ordinary functions need portable compile-time companions, using the
+same versioned verified-body owner as generic capsules, plus their deduplicated
+private execution closure. Unsupported runtime operations can exist in those
+bodies; executing one under const authority diagnoses. Companions load on demand,
+not all at package import. Absence, corruption or schema incompatibility is an
+explicit diagnostic, never a fallback to dependency source or native execution.
+
+Staged generics additionally carry unresolved staged Code, generic binders and
+their obligation/contract data. Consumers authenticate origins, identities,
+scope and authority and recheck generated code as they do capsules. A companion
+permits execution, not public body inspection. Owned-source reflection, an
+explicit transform attachment and an explicitly quoted closure are the entry
+points for body inspection; importing a library is not consent to inspect it.
+
+All inputs used by meta are dependency facts: executed body/companion versions,
+types, positive and negative queries, access context, target/profile/features,
+logical caller locations, file bytes and relevant directory membership. Record
+them from M1 even before persistent reuse. Cache keys cannot use only a public
+signature, and equal Type identity does not imply equal reflection authority.
+Cached failures and diagnostics invalidate under the same dependencies.
+
+Output equality cuts off dependents only when admitted semantics, projected
+contracts and origin/diagnostic dependencies agree. Displayed text alone is not
+an identity. Limits are checked on cached results too; a successful warm build
+cannot evade a stricter work/output budget. Cold, warm and source-deleted builds
+must agree on output, failure and authority, not just generated source text.
 
 ## Typed metadata
 
-`@attribute` declares an ordinary compile-time metadata type:
+`@attribute(targets: [...])` marks an ordinary nongeneric struct as a metadata
+payload. The target set is nonempty and consists of compiler-known declaration
+categories. Fields and their defaults use ordinary constant semantics. For example:
 
-```buk
+```rust
 @attribute(targets: [.Field])
-export struct Field
+export struct FieldPolicy
 {
     Rename: Option[StringView] = .None;
     Ignore: bool = false;
 }
-
-export struct User
-{
-    @Json.Field(Rename: .Some("user_name"))
-    Name: String;
-}
 ```
 
-The nonempty `targets` value uses the compiler-known declaration-target cases.
-A metadata type is a non-generic struct whose fields and ordinary const defaults
-define its typed payload. The fully defaulted value must be stage-stable.
-Unknown, duplicate, missing, wrong-typed, unstable, or wrong-target arguments
-diagnose at the application.
-
-One exact metadata type occurs at most once on a target; a list-valued payload
-models real multiplicity. Attaching metadata stores no runtime bytes, starts no
-expansion, and emits no runtime reflection table. Compiler structural attributes
-such as `@repr`, `@derive`, `@cleanup`, `@must_drop`, and `@link` remain closed
-semantic cases that user metadata cannot redefine.
-
-`HasMetadata[A]()`/`Metadata[A]()` (or the final equivalent library spelling)
-resolve exact semantic metadata identity and return ordinary stage-stable values;
-users never parse token text. Every presence/value read is a fine-grained query
-dependency.
-
-## Derivation
-
-Derivation details are owned by `derivation.md`. The final user-derive shape is:
-
-```text
-(DeriveInput, typed options) -> Declarations
-```
-
-Example:
-
-```buk
-export meta func BinaryCodec(
-    input: DeriveInput,
-    options: CodecOptions = .Default,
-): Declarations
-{
-    let target = input.Target();
-
-    let requirements =
-        target.Fields()
-            .Where(|field| not field.HasMetadata[Wire.Skip]())
-            .Map(|field|
-                requirement field.Type(): BinaryCodec
-                    because field
-            )
-            .Minimal();
-
-    return Declarations.Of(
-        quote
-        {
-            conform $(target.Type()) to BinaryCodec
-                requires $(requirements...)
-            {
-                ...
-            }
-        },
-    );
-}
-```
-
-`DeriveInput` owns invocation-local authority: target, derive application/option
-anchors, structured errors/warnings, and hygienic private-name creation. It has
-no package enumeration authority and cannot observe sibling derive output from
-the same generation round.
-
-Requirements may be normalized by the ordinary stable constraint model to
-remove duplicates and declared subsumption. They must **not** be minimized by
-searching accidental currently-visible global conformances or conversions.
-
-Compiler-known derives are required to be observably user-imitable through the
-same input facts, allowed output roles, projection and admission contract.
-
-## Typed quotation
-
-`quote` is the primary general generated-code construction road. Context assigns
-or verifies typed categories such as type/name/requirement/pattern/expression/
-statement/declaration/conformance. Splices accept semantic identities and
-stage-stable values, never arbitrary source text.
-
-```buk
-let temporary = input.FreshName("decoded");
-
-let body =
-    quote
-    {
-        let $(temporary) =
-            $(field.Type()).Decode(change input);
-
-        return take $(temporary);
-    };
-```
-
-Hygiene law:
-
-1. names declared lexically in a quote are hygienic by default;
-2. generator-definition names resolve at definition site;
-3. spliced types/declarations resolve by identity, not textual lookup;
-4. a spliced `Name` intentionally chooses an identifier;
-5. call-site name lookup requires explicit semantic lookup authority;
-6. private fresh names cannot define public API identity;
-7. public generated names use deterministic logical names.
-
-Ordinary collections compose repeated fragments. Small typed fragments such as
-`Requirement`, `Name`, `TypeRef`, `Metadata`, and `SourceAnchor` may exist where
-they model semantic concepts. Buk rejects a mirrored declaration/expression/
-statement AST-builder hierarchy competing with quotation.
-
-Generated source can be canonically rendered for `buk expand`, diagnostics,
-docs, tests and later IDE virtual documents. The compiler never reparses that
-rendering to establish semantics.
-
-## Generated admission
-
-Every generated declaration enters one typed generated-input boundary and then
-the ordinary compiler:
-
-```text
-category/schema/hygiene/authority validation
-  -> ordinary name resolution and visibility
-  -> generics/conformance/coherence
-  -> ownership/relations/failure/effects/execution
-  -> autonomous HIR + verifier
-  -> MIR where runtime code exists
-  -> projection/API diff
-  -> deterministic receipt/publication
-```
-
-A generator cannot assert that its output is already valid and cannot mint
-Copy, Send/Share/Sync, retained backing, cleanup, no_panic/no_trap, ownership
-disposition, FFI safety, or execution facts except by referencing authenticated
-existing contracts or emitting ordinary code from which the compiler proves the
-fact.
-
-## Provider expressions
-
-Provider expressions are the only general user-facing code-reification road and
-a first-class language differentiator:
-
-```buk
-let activeAdults =
-    db.Users()
-        .Filter(
-            expr |user|
-                user.Age >= minimumAge
-                    and user.Active
-        );
-```
-
-Conceptually the bound value is `Expr[Domain,T]`. `Domain` identifies the
-provider's stable admitted semantic vocabulary and `T` is the typed expression
-shape. Target typing should normally hide the explicit type.
-
-The compiler binds the expression as Buk source, then produces a stable provider
-expression only when every operation/type/capture is admitted by that provider's
-contract. A provider sees resolved semantic operator/field/function/type
-identities, captures, and source origins in its own stable expression schema; it
-does **not** see Buk HIR or arbitrary other function bodies.
-
-Provider contracts define admitted operations/types, capture/ownership rules,
-failure/null semantics, supported calls, translation target and result backing/
-ownership contract. Typical providers include SQL, validation, packet filters,
-shaders, portable compute/SIMD kernels, and similar explicitly staged domains.
-
-General AST/HIR rewrite hooks remain forbidden. Compiler-owned optimization,
-coverage, tracing, vectorization and profiling remain compiler facilities.
-
-### Provider vocabulary evolution
-
-A provider vocabulary extension needs a real domain operation/consumer, explicit
-supported and refused forms, and a versioned semantic contract. Define the
-operation's types, evaluation/translation meaning, Boolean/null and arithmetic
-behavior where relevant, captured backing/ownership, failure and target rules.
-Do not silently reinterpret ordinary Buk operations as different target-domain
-semantics. A translation with different semantics must expose that difference
-through the provider's explicit domain contract and vocabulary.
-
-Changing admitted meaning, capture rules or target requirements changes the
-appropriate domain schema/API/cache identity; equivalent formatting does not.
-Older consumers either retain their declared contract or diagnose an explicit
-incompatibility. Test accepted expressions against an independent domain oracle,
-nearest unsupported operations/captures, and stale or incompatible schema input.
-Extension does not grant arbitrary HIR/body reflection or additional authority.
-No fixed operator-count limit or second provider-specific borrow checker is added.
-
-## Explicit expansion and package queries
-
-There is no broad `ProgramView` and no implicit whole-program enumeration.
-Package-level generation receives an explicit `PackageSet` and uses lazy indexed
-semantic queries:
-
-```buk
-const ProtocolPackages =
-    PackageSet.Of(
-        Core.Protocol,
-        App.Messages,
-        Plugins.Messages,
-    );
-
-expand GenerateProtocol(
-    packages: ProtocolPackages,
-);
-```
-
-Generator:
-
-```buk
-export meta func GenerateProtocol(
-    packages: PackageSet,
-): Declarations
-{
-    let messages =
-        packages.Types()
-            .WithMetadata[Protocol.Message]()
-            .PublicOnly()
-            .OrderByIdentity()
-            .Collect();
-
-    ...
-}
-```
-
-The explicit package set, query/index identity, filter parameters and ordered
-matching result identities become request dependencies. Reading a field or
-contract of one result adds that exact semantic read. Adding a declaration that
-cannot match the index does not rerun the generator.
-
-A package-local expansion may inspect public projected semantics in its declared
-package set and, only under explicit local-private authority, its own private
-semantics. It cannot inspect dependency private source/bodies, undeclared
-packages, or arbitrary workspace files.
-
-Expansion emits declarations only into the invoking package or a compiler-
-created private generated module owned by it. Downstream meta never modifies
-upstream semantics. There is no implicit "all packages in the build" set.
-
-## Immutable declaration-elaboration rounds
-
-Generation ordering is semantic and deterministic, never source/import/worker
-order. Buk uses dependency-driven immutable declaration-elaboration rounds.
-
-- Round 0 collects source declaration seeds, imports, metadata/derive/expand
-  requests and unresolved signature references without requiring every generated
-  name to exist yet.
-- The compiler binds the subset of declaration shapes/contracts needed to make a
-  request executable. A derive target itself must bind before its derive runs;
-  it cannot generate something required to bind its own target.
-- Every request in round N reads one frozen semantic snapshot admitted through
-  round N-1.
-- Sibling outputs in the same round are invisible to one another.
-- Outputs are authority/category/conflict checked, canonically ordered, and
-  admitted atomically.
-- Generated derive/expand requests become candidates only in the next round.
-- A source declaration may finish binding a signature that references a
-  generated declaration after that generated name is admitted, provided the
-  dependency graph is acyclic.
-- Self/dependent generation cycles diagnose request/declaration ancestry.
-- After declaration-elaboration closure, ordinary full body/HIR/MIR checking
-  runs over the closed declaration universe.
-
-This preserves useful generated types in later source signatures without making
-partially mutated compiler state observable.
-
-## Artifacts and declared build inputs
-
-Code declarations and artifacts are distinct output channels. `Artifacts` is a
-logical deterministic name/content map, not filesystem authority:
-
-```buk
-return Artifacts.Of(
-    Artifact.Text(
-        name: "schema",
-        mediaType: "application/json",
-        content: schema.ToCanonicalJson(),
-    ),
-);
-```
-
-The package/build graph maps declared logical output slots to physical
-destinations. Changing a destination with identical content does not rerun the
-generator.
-
-`MetaInput` is a declared logical input value containing identity, content,
-media/schema information, and provenance. It exposes no arbitrary path traversal
-or directory enumeration. Embedded values use ordinary const data.
-
-External tools such as Clang or a shader compiler are not smuggled into
-`meta func`. They are separate hermetic build actions with exact executable/
-toolchain identity, declared inputs/outputs, target/platform, sandbox policy and
-receipt. Verified output can become a later `MetaInput`.
-
-## Exact read tracking and incrementality
-
-Every semantic view collection/property is lazy and query-backed. Reading:
-
-```buk
-field.Type().Contract().MustDrop()
-```
-
-records a dependency on the stable resource/MustDrop contract fingerprint, not
-every fact or body of that type.
-
-Each request records executable/invocation/profile identity, explicit values,
-package/target/input authority, exact semantic/index reads, generated outputs,
-structured diagnostics, origin DAG, semantic/public/artifact fingerprints and
-budget consumption.
-
-Cutoff is layered:
-
-- generator executable changed but semantic generated output is equal: stop
-  before generated admission/dependent work;
-- private generated implementation changed but public generated contract is
-  equal: stop dependent API invalidation;
-- origin/tooling change with equal semantics: tooling-only invalidation;
-- artifact destination change with equal logical content: no evaluator rerun.
-
-A package with no meta performs no evaluator/generator work beyond negligible
-request discovery. An unchanged warm request performs zero evaluator and zero
-generated admission work. Fine-grained invalidation is required from the first
-meta vertical slice; future persistent/parallel caches are optimizations, not a
-reason to design coarse queries now.
-
-## Budgets, cancellation and determinism
-
-Every compile-time request is hard-budgeted and cancellation-safe. Budgets cover
-fuel/instructions, recursion and iterations, scratch/live objects, semantic
-reads, indexed result count, generated declarations/semantic nodes, public API
-growth, artifact bytes, declaration rounds, nested requests, and requirement
-complexity. Larger configured budgets become explicit request inputs and grant
-no extra semantic authority.
-
-Iteration order is canonical. Compiler hash-map order, host paths/timestamps,
-pointer identity, import scheduling and last-writer-wins behavior are never
-semantic. Output conflicts fail and name all producers.
-
-## Diagnostics and provenance
-
-Every generated node keeps an origin DAG:
-
-```text
-generated node
-  -> quote / fragment / splice
-  -> generator frame
-  -> derive / expand / provider invocation
-  -> reflected semantic inputs
-  -> original source or projected declarations
-```
-
-Generators issue structured diagnostics rather than only strings. An issue may
-carry category, primary/related anchors, semantic identities, expected/actual
-contract facts, a domain-specific message, and an optional safe-fix schema. The
-compiler owns final rendering.
-
-A generated-code failure should normally lead users back to the derive/expand or
-provider expression and the semantic fact that caused generation, not force them
-to debug an opaque virtual file. The design supports future `buk expand`,
-`buk explain derive`, `buk explain meta`, `buk explain generated`,
-`buk explain rebuild`, and `buk emit meta-receipt` without making full tooling a
-Phase-8 blocker.
-
-## FFI, HKT, ownership and async composition
-
-### Ownership
-
-Meta may inspect stable resource categories and public relation summaries, then
-emit normal Look/Change/Take/use/Discharge code. It never performs local borrow
-checking itself. This is a primary differentiator: generated serializers,
-resource owners, state machines and adapters can choose different source shapes
-for Copy, MoveOnly and MustDrop values while ordinary Buk proves every local
-move/failure/cleanup path.
-
-### HKT
-
-Meta sees stable constructor identity/arity/holes and selected nominal
-constructor-interface conformances. It may construct generic requirements and
-associated constructor selections without converting constructors to text. It
-must generate one generic declaration where possible and may not enumerate all
-possible HKT instantiations or force eager monomorphization.
-
-### Async
-
-Generated callables preserve Buk's normal Direct/Selectable/Suspending model and
-never create Task/Future wrappers. Callable reflection may expose public
-execution/failure/crossing/result-relation contracts. Generated code still uses
-ordinary explicit `await` where the selected call may suspend; normal admission
-checks retained backing and NoSuspend liveness.
-
-### FFI
-
-Phase-7 Raw C declarations, ABI plans and authenticated treaties are stable meta
-inputs. Smart FFI generation follows:
-
-```text
-authenticated raw declaration + ABI + treaty
-  -> semantic FFI views
-  -> meta generator
-  -> ordinary safe owner/view/callback API
-  -> normal ownership/relation/failure verification
-```
-
-Missing ownership/nullability/cleanup/retention/error/callback evidence blocks a
-safe generated wrapper and leaves Raw available. Meta cannot infer safety from
-symbol names or pointer shape.
-
-## Source-free and security law
-
-Public generated semantics, typed metadata, semantic view schemas, compile-time
-executable companions, exported meta executable/profile identities, package
-query contracts, producer/provenance and target-sensitive public output
-participate in authenticated `.bki` projection. Executable companions are lazy
-and hostile until bounded decode, content/authentication/schema/cohort checks and
-local semantic verification succeed.
-
-Source-free compilation must have the same semantic generation power as source-
-present compilation. A hostile package cannot mint Copy, Send/Share/Sync,
-backing/retention, cleanup, no_panic/no_trap, ownership disposition, execution,
-FFI evidence or meta authority.
-
-## Explicit non-goals
-
-Buk rejects token streams as the primary meta model, arbitrary source-string
-insertion, public mutable AST/HIR/MIR, normal-body reflection, user-defined
-compiler passes, generated mutation of existing declarations, hidden field/
-layout/state injection, runtime reflection required for derives, implicit
-whole-workspace scanning, downstream emission upstream, import/registration
-order semantics, ambient build scripts, compile-time stage introspection,
-public `MetaValue[T]`, a separate macro language, generator-authored safety
-facts, unbounded meta, automatic Future/Task wrappers, stringly FFI safety, and
-eager generic/HKT instantiation enumeration.
-
-## Delivery
-
-The compiler-known derives (`From`, `Eq`, `Hash`, `Ord`, later `Clone` and
-`Format`) do not depend on the meta chain below. They are ordinary generated
-declarations under the same derivation law and precede it
-([decision D4](../development/decision-log.md#language-decisions)). User meta
-later re-expresses the same derives, and the compiler-owned generator is then
-removed.
-
-The general meta chain proceeds vertically:
-
-```text
-ordinary dual-use const evaluation
-  -> request/receipt/origin/budget + immutable rounds
-  -> typed metadata
-  -> restricted user derive + TypeView V1 + quote + Declarations
-  -> generated admission/projection/structured diagnostics
-  -> serious BinaryCodec/@derive(From) dogfood
-  -> user-meta re-expression of the compiler-known derives (compiler generator removed)
-  -> provider expression V1
-  -> expand + PackageSet + indexed queries
-  -> logical Artifacts + MetaInput
-  -> Smart FFI generation
-  -> exported/cross-package meta closure
-```
-
-Type lambdas keep their independent dogfood admission gate. Product tooling,
-persistent/parallel meta caches, remote artifact caching, rich IDE generated
-views, GPU provider breadth, and other advanced providers may land later without
-changing this architecture.
-
-## Range example status
-
-Range expressions such as `for value in 0..256` are admitted source. Examples in
-this document that use value-producing `if` follow the ratified
-[conditional-expression rules](control-patterns.md#conditional-expressions-and-value-blocks)
-and are designed source until the language capability ledger records them as
-implemented.
-General const/meta capability remains separate from the bounded scalar/extent
-evaluator and range implementation; neither is evidence for the other.
+Application evaluates a fully defaulted, stage-stable value of that exact nominal
+type. Here stage-stable means an immutable, closed compile-time payload graph;
+it is not synonymous with runtime-materializable data or structural const keys.
+Authenticated Type/interface-constructor/Func identities may occur in metadata,
+including the identity fields of `Meta.DerivedBy` and `Meta.Derives`. Names in
+those fields resolve to declarations, not native function addresses. Projection
+encodes stable identity, schema and attenuated authority, and the consumer
+revalidates them. Scratch pointers, live mutable state, resources and forged
+handles remain forbidden. Metadata attachment grants no additional access.
+Unknown or duplicate field arguments, missing required fields, wrong types,
+unstable values and wrong attachment targets diagnose. One exact metadata type
+may occur at most once per target; use an explicit list-valued payload for
+multiplicity. Metadata does not allocate runtime storage, emit a reflection
+table or invoke a generator by itself.
+
+`Meta.Has[M](target)` and `Meta.Metadata[M](target)` (and corresponding handle
+methods) read typed payloads, never tokens. Presence, absence and each observed
+value are exact query dependencies. Structural attributes such as `repr`,
+`derive`, `transform`, `cleanup`, `must_drop` and link attributes remain a closed
+compiler-owned set. Their spelling cannot be imitated to gain authority.
+
+## Build actions
+
+An optional `build.buk` executes ordinary Buk with an explicit `Build` capability
+to declare a finite action DAG. `Build.Run` declares a tool action and returns an
+artifact handle, not bytes from an immediately executed process. `Build.Provide`
+binds an action output to a later compilation's declared input root. Generators,
+transforms and checks target named compilation units through this same graph.
+There is no imperative compiler `Check` / `Recheck` / `Emit` loop or hidden
+generator fixed point. An action cannot consume its own downstream output.
+
+Actions name tool identity/version, declared files, environment and network
+policy, target, outputs and resource limits. Hermetic/shared-cache claims require
+real host confinement, including child processes and filesystem escapes; recording
+inputs alone is insufficient. A deliberate owner opt-out marks an action
+nonhermetic and disables shared-cache claims. Tool failure fails the build.
+Logical output names are confined and collision-checked; only complete outputs
+publish atomically. Ordinary Meta evaluation cannot spawn tools or acquire this
+capability implicitly. See [compiler architecture](../compiler/meta-evaluation.md)
+and [delivery](../roadmap/meta-architecture-freeze.md).
+
+## Provider vocabulary evolution
+
+Provider libraries own their versioned operation mappings and runtime plan
+formats. Quoted Code remains a Buk contract: matching a construct does not prove
+its meaning is representable by another execution engine. A provider upgrade
+must retain exact operation/capture/failure meaning for admitted inputs or issue
+an explicit incompatibility diagnostic. Its schema, implementation, observed
+semantic facts and target are translation dependencies; formatting is not.
+Test every admitted family against independent native evaluation, including
+negative/boundary values. No new provider extends a closed compiler IR schema or
+gains body/unsafe access merely by registering its name.

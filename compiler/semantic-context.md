@@ -33,8 +33,10 @@ declaration-scoped `opaque Interface` static results, and runtime `erased
 Interface` values;
 each retains its nominal constraint and normalized associated facts.
 The context also interns iterator protocol/adapter/error-merge, callable kind,
-capture, execution join, using selection, derive, meta-function, expansion-site,
-generated declaration, and frozen-value identities.
+capture, execution join, using selection, derive-producer, ordinary function
+executable, compile-time invocation/site, generated declaration and frozen-value
+identities. Compile-time-only is an inferred fact of an ordinary function, not
+a second declaration identity kind.
 Callable identities record the canonical `func`, `func change`, or `func take`
 invocation kind independently from the callable value's outer Look/Change/Take
 disposition and independently from parameter dispositions. Runtime-erased

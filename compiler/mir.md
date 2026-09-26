@@ -244,8 +244,14 @@ borrow solver rejects a call whose result borrows a lent Look argument when
 the same call receives any part of that argument's place as Change (`SEM125`), and issues no loan for a result that
 borrows a string literal argument, whose backing is static.
 
-No phase contains meta execution, derive, quotation, splice, or unresolved
-expand. Generated code has already become ordinary verified HIR.
+No phase of runtime MIR contains unresolved Meta requests, derives, quotations
+or splices. Generated code has already entered ordinary verified semantics.
+Evaluator-target bodies use the same MIR operation meanings, with explicit
+compile-time handle/host-operation admission and logical target memory. Such
+bodies are not native `CodegenReady`; compile-time-only types/operations must be
+eliminated before the runtime Primitive boundary. The driver request contract
+distinguishes these uses without adding a parallel lowering or bypassing the
+phase identity and verifier obligations below.
 
 Primitive Shared operations are Create, Retain, ReleaseStrong, Downgrade,
 Upgrade, and ReleaseWeak under SharedControlBlockPlan.

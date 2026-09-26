@@ -123,8 +123,13 @@ High-level APIs never acquire hidden representations:
 
 ```buk
 export func Parse(input: Span[u8]): Document fails ParseError;
-expand CApi.Export(Parse);
+$(try CApi.Export(Parse));
 ```
+
+This is the accepted future Meta adapter form: `CApi.Export` is a fallible
+ordinary generator returning declaration-category Code; its explicit splice
+passes ordinary admission. SMART-FFI-001 compiles this surface with a complete
+fixture and checks rejection of an unsupported treaty/signature.
 
 The visible adapter supplies pointer/length, status, initialized out values,
 ownership, error retrieval, and cleanup treaties. Typed failure never exports

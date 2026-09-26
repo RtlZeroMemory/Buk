@@ -10,7 +10,7 @@ effects, allocation, StorageReclaim, boundary relations, execution ceilings,
 crossing, fallible Take dispositions, ownership, representation,
 safety, and sum openness. .bki is the materialized comparison authority.
 
-Exported meta signatures, authority profiles/ceilings, required view/evaluator
+Exported compile-time signatures, delegated authority/ceilings, required view/evaluator
 schemas, derive attachments, provider-domain public contracts, package-query
 requirements, logical artifact contracts, and generated public facts are API
 surface. Generator-body changes invalidate executions, but equal generated
@@ -147,12 +147,14 @@ subagent votes do not satisfy that evidence gate. If admitted, it is the one
 Boolean value-selection form and does not introduce general block-tail values,
 ternary syntax, `if let`, or another control family.
 
-Metaprogramming follows the same law: public reflection exposes stable language
-semantics, not compiler AST/HIR/MIR/solver/backend structure. `const`, `@derive`,
-`meta func`, `quote`, provider `expr`, and explicit `expand` are the frozen
-syntax-level roads; supporting semantic views/queries are library-shaped values.
-There is no broad whole-world `ProgramView`, public `MetaValue[T]`, or user
-rewrite-pass phase whose ordering becomes language semantics.
+Metaprogramming follows the same law: ordinary functions, `const`, `$` and
+`quote` form one source surface. Reflection exposes stable language facts and
+authorized Code, not compiler AST/HIR/MIR/solver/backend structure. Derives and
+body transforms are explicit library attachments with ordinary admission.
+The [Meta contract](metaprogramming.md) fixes category, binding, inspection,
+ordering, visibility and failure rules. There is no unrestricted compiler pass
+pipeline or ambient build script. Retired spellings do not remain alternative
+syntax paths.
 
 Bounded scratch spelling is frozen as `scratch CAP as storage { ... }`, with CAP a
 compile-time expression and semantics fixed by

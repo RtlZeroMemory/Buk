@@ -242,7 +242,7 @@ union ImportError
 }
 ```
 
-Use the existing derive stage, typed evaluator, and generated-declaration admission route. This is the first practical derive slice after its dependencies are admitted; provider expressions and package-wide expansion are not prerequisites. All accepted later meta authority profiles remain in the roadmap.
+Use the existing derive stage, typed evaluator, and generated-declaration admission route. This is the first practical derive slice after its dependencies are admitted; provider expressions and package-wide expansion are not prerequisites. The accepted Meta delivery plan retains later inspection, transforms and build actions.
 
 Each generated conversion must be legal ordinary Buk, Direct, pure, infallible,
 noalloc, no_panic, no_trap and coherent. The accepted consuming From protocol
@@ -254,7 +254,7 @@ extension repairs an invalid construction. The complete protocol migration is
 CORE-NUMERIC-001's first sub-publication, before numeric breadth and this later
 derive stage; no observing compatibility contract remains.
 
-Reconcile obsolete JSON derive examples with the existing `(DeriveInput, typed options) -> Declarations` architecture. Do not add a bespoke wrapper syntax or a second generator implementation to get the first derive working.
+Reconcile obsolete JSON derive examples with the existing `(Decl, typed options) -> Code` architecture. Do not add a bespoke wrapper syntax or a second generator implementation to get the first derive working.
 
 **Acceptance:** Copy and legal owned/resource payload wrapping; invalid backing
 and disposition rejection; duplicate source types; generic coherence; source-

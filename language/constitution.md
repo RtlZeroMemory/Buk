@@ -27,7 +27,12 @@ Safe Buk guarantees:
 - deterministic resource obligations rather than implicit destruction;
 - projection-first public contracts and explainable compiler decisions.
 - typed deterministic metaprogramming over stable semantic views, with no host
-  plugins, token substitution, or ambient compile-time authority.
+  plugins, token substitution, or ambient compile-time authority. Ordinary
+  functions, `const`, `$` and `quote` own the Meta surface. Authorized Code
+  inspection and explicit body transforms pass ordinary verification; no hook
+  exposes compiler IR or mints facts. `Meta.Scratch` is an explicit compile-time
+  request capability, not a runtime allocator default. Ordinary allocator
+  parameters remain usable at either stage.
 
 Ratified changes ([decisions D1 and D9](../development/decision-log.md#language-decisions))
 refine two of these guarantees.

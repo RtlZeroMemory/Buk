@@ -53,26 +53,26 @@ expose immutable semantic facts, never Clang AST pointers, parser objects,
 compiler table indices, IR, or mutable state. Exact view reads become query
 dependencies.
 
-```buk
-export meta func GenerateSafeWrappers(
-    FfiModuleView api,
-    FfiTreatyView treaty,
-): DeclSet
+```rust
+export func GenerateSafeWrappers(api: FfiModuleView, treaty: FfiTreatyView): Code
+    fails WrapperError
 {
-    var output = DeclSet.Create();
-    for external in api.Externs()
+    return quote
     {
-        let facts = treaty.For(external);
-        for missing in facts.MissingRequiredFacts()
+        const for external in $(api.Externs())
         {
-            output.AddDiagnostic(missing.Source(), missing.Requirement());
+            $(try GenerateWrapper(external, $(treaty).For(external)));
         }
-        if facts.HasMissingRequiredFacts() { continue; }
-        output.Add(GenerateWrapper(external, facts));
-    }
-    return output;
+    };
 }
 ```
+
+`GenerateWrapper` is an ordinary library generator that fails on missing or
+contradictory treaty evidence. The example's lifted handles retain their target
+authority and origin; every generated wrapper still proves ordinary admission.
+The source [insertion rules](../language/metaprogramming.md#insertion) own its
+stages. This is the Era 4 [Smart FFI](../roadmap/slices/SMART-FFI-001.md) consumer,
+not an implementation claim about current bindgen.
 
 Wrapper naming, error conversion, domain methods/owners, callback/completion
 adapters, and conveniences are user-imitable. Compiler privilege is limited to

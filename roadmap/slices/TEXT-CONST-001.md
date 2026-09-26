@@ -192,3 +192,10 @@ bsum replaces `Heading(column)` with text constants for its column headings
 (PAIN-POINTS #15) and deletes the function. It also drops the local `let`
 that `HeadingWidth` binds the heading to, if DECL-VIEWS-001 has made
 `StringView` members callable on a constant by then.
+
+## Computed-constant successor
+
+META-MEMORY-001 extends this slice's literal/static-data owner with computed
+aggregate/text constants and whole-graph Freeze. Literal admission here does not
+establish ordinary function execution, Scratch or general CTFE. The successor
+must preserve exact target/source-free data and reject hidden request addresses.

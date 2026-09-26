@@ -692,7 +692,7 @@ This goal closes only when all are true:
 Do not implement unrelated future breadth unless an unavoidable already-frozen
 dependency requires the smallest coherent substrate:
 
-- general semantic meta or provider `expr`;
+- general Meta or quoted-provider implementation;
 - open sums or broad public generative domains;
 - TZDB/globalization, SIMD, ParallelIterator/general parallel iteration;
 - type lambdas without real dogfood justification;

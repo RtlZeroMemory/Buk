@@ -188,71 +188,26 @@ cost.
 Runtime alias/UAF/provenance instrumentation and any paranoid mode remain a
 separate optional design; this gate is compile-time and zero-runtime-cost.
 
-## Typed Semantic Metaprogramming
+## Typed semantic metaprogramming
 
-The final architecture is frozen in
-[Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md) and
-implemented through the one evaluator owned by
-[`compiler/meta-evaluation.md`](../compiler/meta-evaluation.md).
+The [Meta delivery index](meta-architecture-freeze.md) owns the bounded slice
+sequence: M1 evaluator/memory/companions, M2 reflection/static control/structural
+identity/discovery, M3 quote/macro/derive/JSON product adoption, M4 inspection/
+transforms/quoted providers, M5 Build/Smart FFI. M1–M3 precede the Era 2 public
+preview; M4 and M5 belong to Eras 3 and 4 respectively.
 
-Delivery is vertical:
+The [compiler owner](../compiler/meta-evaluation.md) requires one verified MIR
+evaluator, dependency-neutral reentrant requests, logical target memory, bounded
+and cancellable work, lazy authenticated source-free bodies, exact positive and
+negative semantic reads, fact-dependent generation and layered cutoff. Generated
+Code carries category, binding/control and origin identities, then enters ordinary
+admission. Reflection never exposes backend/solver/IR internals. Body transforms
+are explicit owned attachments that recompute all facts; Build declares a finite
+action DAG. No ambient service, privileged derive or second frontend is added.
 
-```text
-ordinary dual-use const evaluation
-  -> lazy source-free CompileTimeExecutable companions
-  -> request/receipt/origin/budget + immutable declaration-elaboration rounds
-  -> typed metadata + compiler-known derives
-  -> restricted DeriveInput/TypeView user derive + typed quote + Declarations
-  -> generated admission/projection/structured diagnostics
-  -> BinaryCodec/@derive(From) dogfood
-  -> provider expression V1
-  -> explicit expand + PackageSet + indexed semantic queries
-  -> logical Artifacts + MetaInput/build mapping
-  -> Smart FFI generation
-  -> exported/cross-package meta closure
-```
-
-The compiler must preserve one semantic evaluator and one generated-input
-admission boundary. Ordinary deterministic functions execute at compile time
-without a `const func` marker when the actual invocation fits const authority;
-there is no `__ctfe`-style stage branch. `meta func` is reserved for semantic or
-generation authority.
-
-Public reflection exposes stable language facts—nominal identity, generic/HKT
-shape, declared fields/variants/metadata, ownership/resource category, failure,
-execution, public relations including Disjoint, public AccessSummary/crossing,
-selected semantic conformance identity and authenticated FFI treaty facts—but
-never syntax AST, arbitrary normal bodies, HIR/MIR/CFG, solver IDs, partition/
-provenance proof internals or backend plans.
-
-There is no public `MetaValue[T]`, root `DeriveView`, broad `ProgramView`,
-`DeclSet`, mirrored builder-AST surface, arbitrary rewrite pass, or ambient build
-script. Typed quotation is the primary generated-code construction road; small
-semantic fragments are allowed where they are not AST duplication. Provider
-`expr` is the deliberate bounded code-reification road.
-
-Whole-package generation uses explicit `PackageSet` values and indexed lazy
-semantic queries whose result lists and subsequent exact property reads become
-separate query dependencies. Expansion emits only into the invoking package and
-runs in immutable dependency-driven declaration-elaboration rounds; sibling
-outputs are same-round invisible, generated names may satisfy later source
-signatures after admission, and generation cycles diagnose ancestry.
-
-Source-present and source-free CTFE/meta have identical semantics. Exported
-body-bearing functions and exported meta functions use lazy authenticated
-`CompileTimeExecutable` companions closed over required private execution
-bodies. Ordinary binding/LSP never loads them.
-
-Every meta request is hard-budgeted/cancellation-safe, records exact reads,
-output/public/artifact fingerprints and an origin DAG, and supports layered
-same-result cutoff. No-meta packages execute no evaluator/generator work beyond
-negligible request discovery. These performance/invalidation laws are part of
-the first implementation slice, not postponed until persistent/parallel caches.
-
-Compiler-known derive breadth includes the design-cemented unambiguous
-unary-case `@derive(From)` target from Rift evidence; it generates ordinary
-nominal direct From conformances and never conversion chains. Compiler-known and
-user derives have the same observable semantic view/output/admission contract.
+The full M1 feasibility and portfolio/cost gates are mandatory before breadth;
+implementation claims remain in the capability ledgers. Compiler-known derives
+and test discovery retain explicit M3/M2 replacement owners.
 
 Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
 and call conventions, Clang-based import/oracle evidence, bindgen normalization,

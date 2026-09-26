@@ -221,6 +221,24 @@ the affected specs together.
 | LINUX-LANE-001 | FACTS-MODULES-001 (landed; lane L1; `facts check` on multi-module packages, needed by the `grants` route the container adopts) |
 | DOC-LINT-001 | FORMAT-001 |
 
+| [META-EVAL-001](slices/META-EVAL-001.md) | QUERY-DRIVER-001; HIR-COLLAPSE-001 (portable verified-body owner decision) |
+| [META-MEMORY-001](slices/META-MEMORY-001.md) | META-EVAL-001; ALLOC-PROTOCOL-001; RAWSTORAGE-001; TEXT-CONST-001 |
+| [META-COMPANION-001](slices/META-COMPANION-001.md) | META-MEMORY-001; BKI-ENCODING-001 |
+| [META-REFLECTION-001](slices/META-REFLECTION-001.md) | META-COMPANION-001 |
+| [META-STATIC-001](slices/META-STATIC-001.md) | META-REFLECTION-001; GENERIC-EFFECT-001 |
+| [META-CONST-IDENTITY-001](slices/META-CONST-IDENTITY-001.md) | META-STATIC-001 |
+| [META-DISCOVERY-001](slices/META-DISCOVERY-001.md) | META-CONST-IDENTITY-001; TEST-001 |
+| [META-QUOTE-001](slices/META-QUOTE-001.md) | META-DISCOVERY-001 |
+| [META-MACRO-001](slices/META-MACRO-001.md) | META-QUOTE-001 |
+| [META-DERIVE-001](slices/META-DERIVE-001.md) | META-QUOTE-001; DERIVE-001; HASH-001; TEXT-DEBUG-001 |
+| [JSON-001](slices/JSON-001.md) | STRING-001; PARSE-001; FLOAT-001; GENERIC-IFACE-001; GENERIC-EFFECT-001 |
+| [META-JSON-001](slices/META-JSON-001.md) | META-DERIVE-001; META-MACRO-001; JSON-001 |
+| [META-CODE-001](slices/META-CODE-001.md) | META-JSON-001 |
+| [META-TRANSFORM-001](slices/META-TRANSFORM-001.md) | META-CODE-001 |
+| [META-QUOTED-001](slices/META-QUOTED-001.md) | META-CODE-001 |
+| [META-BUILD-001](slices/META-BUILD-001.md) | META-TRANSFORM-001; META-QUOTED-001; DIST-001 (distribution integration) |
+| [SMART-FFI-001](slices/SMART-FFI-001.md) | META-BUILD-001; FFI-SYMBOL-LINK-001 |
+
 ### Eras
 
 - **Era 1 (about 6 weeks): ordinary programs.** Lanes L1, L2, S and F as above,
@@ -233,12 +251,15 @@ the affected specs together.
   `await` in synchronous code, or `const One = 1`.
 - **Era 2: product core.** Generators first
   ([CORE-GENERATOR-001](slices/CORE-GENERATOR-001.md), lane G; Std adapters
-  move their bodies to generators), then minimal LSP, `explain` service with
+  move their bodies to generators), then Meta M1–M3 (ordinary CTFE, reflection/static control, user generation
+  and derives; [bounded slices](meta-architecture-freeze.md)), minimal LSP, `explain` service with
   failure sites, JSON parse/serialize, Process/Environment/Path completion,
   one temporal owner ([STD-TIME-001](slices/STD-TIME-001.md)), debug information
   ([DEBUG-INFO-001](slices/DEBUG-INFO-001.md)), Linux parity, then DIST-001 (source-free distribution, formerly "D10") before
-  a first public preview.
-- **Era 3: runtime and concurrency.** Waiter queues, multi-worker runtime,
+  a first public preview. M1–M3 and the JSON runtime/derive product gate are
+  required before that preview; independent product work may interleave by prerequisites.
+- **Era 3: runtime and concurrency.** Meta M4 Code inspection, body transforms,
+  providers and quoted closures accompany named runtime/product consumers. Waiter queues, multi-worker runtime,
   Operation/Select/Channel, retire trusted runtime bridges
   ([STD-RUNTIME-001](slices/STD-RUNTIME-001.md)),
   [ATOMIC-SUB-001](slices/ATOMIC-SUB-001.md) (atomic `FetchSub`/`Decrement`),
@@ -248,9 +269,14 @@ the affected specs together.
   workers, Windows/Linux providers, lossless selection/services and exact
   Darwin admission. STD-RUNTIME-001 is its final integration umbrella; design
   acceptance does not advance implementation evidence or current lane heads.
-- **Era 4: advanced power.** General Meta/CTFE (re-implement DERIVE-001 in user
-  meta, then delete the compiler derives), Smart FFI, named opaque, Pool, open
+- **Era 4: advanced power.** Meta M5 declared build actions and Smart FFI,
+  named opaque, Pool, open
   sums, OPT-GEN-002+, SIMD, LTO/PGO.
+
+Meta's [accepted delivery plan](meta-architecture-freeze.md) assigns each slice
+to an existing lane; it creates no new competing writer lane and changes no
+current lane head. Era 1 compiler-known derives and tests remain useful;
+META-DERIVE-001 and META-DISCOVERY-001 explicitly own their later replacement.
 
 ### Parked and frozen
 

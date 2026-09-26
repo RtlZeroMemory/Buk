@@ -4,17 +4,35 @@ This document owns Buk-facing tests, expectations, goldens, properties, fuzz,
 and benchmarks. Compiler validation scheduling is in
 [development testing](../development/testing-strategy.md).
 
-Tests are ordinary typed functions with generated discovery:
+The final Era 2 test surface uses ordinary typed metadata and compile-time
+reflection. Test functions are `internal` (or deliberately `export`) in test-only
+modules; their bodies can use their own module's private helpers normally.
+With Std.Testing available as `Testing`, for example:
 
-    @test
-    func ParserAcceptsHeader() fails TestError
+    @Testing.Test
+    internal func ParserAcceptsHeader() fails TestError
     {
-        let header = Parser.ParseHeader(b"BUK1\x00\x01");
-        Expect.Equal(.Buk, header.Kind);
+        let header = try Parser.ParseHeader(b"BUK1\x00\x01");
+        try Expect.Equal(.Buk, header.Kind);
     }
 
-There is no reflection or hidden global registration. Direct and Suspending
-tests use explicit runner policy/runtime scope.
+There is no runtime reflection or hidden global registration. A fixed ordinary
+runner entry in the tested package uses `Meta.Functions(Meta.Package())` and typed
+metadata to discover authorized test identities in canonical order. A Func handle
+is an explicit identity reference, not a new lexical import. It never grants
+access to a private declaration. `bukc test` validates marked-test visibility and
+signature through ordinary per-module semantic diagnostics: a private marked
+test is an error, not a silently omitted test. CLI entry construction, filtering,
+output and Panic containment remain tooling; there is no compiler-synthesized
+test list or privileged invocation route. Direct and Suspending tests use explicit
+runner policy/runtime scope.
+
+This is accepted future design. Era 1 [TEST-001](../roadmap/slices/TEST-001.md)
+delivers its bounded compiler-known `@test` surface first.
+[META-DISCOVERY-001](../roadmap/slices/META-DISCOVERY-001.md) migrates every
+first-party test/fixture to this final metadata/visibility contract and removes
+the earlier discovery mechanism atomically. Existing executed evidence remains
+with its capability ledger; this document does not claim either stage has run.
 
 The small Expect surface covers booleans, Equal/NotEqual with Eq+Debug,
 Some/None, typed failure, explicit panic-boundary tests, bytes/text, and

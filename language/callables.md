@@ -246,24 +246,28 @@ let callback: extern("c") unsafe func(
 An ABI pointer never acquires closure capture, typed-failure, allocation, or
 unwind behavior implicitly.
 
-## Provider expressions
+## Quoted closures and providers
 
-`expr` constructs a typed provider representation instead of executing a local
-callable:
+`quote |user| user.Age >= minimumAge` is an ordinary callable value whose
+verified per-site type also conforms to `Quoted[Sig]`. The interface exposes
+invocation and associated compile-time `Code`. Only quotation admission may
+mint it. The type depends on lexical site and generic substitution, not capture
+values; two bodies of the same signature remain distinct.
 
-```buk
-let rows = db.Table[User]()
-    .Filter(expr |user| user.Age >= minAge and user.Active)
-    .Map(expr |user| UserRow { Id: user.Id, Name: user.Name })
-    .Collect[List[_]](db, in: arena);
-```
+One uniquely resolved expected `Quoted[Sig]` supplies principal closure context;
+unknown or conflicting context requires an annotation, not conformance search.
+Capture modes, moves, storage, cleanup and backing remain ordinary closure laws.
+Look observes the referent when read; explicit Copy takes a snapshot. Taking the
+environment cannot extend a referent's lifetime. An escaping provider query must
+prove those relations.
 
-Provider expressions use the same typed names, types, captures, HKT, and failure/
-storage contracts but are a distinct non-callable semantic type. Only
-provider-approved pure operations are representable; unsupported local calls,
-mutation, resource capture, or suspension diagnose. HIR preserves the typed
-expression tree, provider identity, normalized captures, and materialization
-destination.
+Providers inspect approved Code operations and translate exact width, overflow,
+nullability, text, short-circuit and failure semantics, or reject. The Code and
+its explicit inspection authority survive projection without exposing arbitrary
+imported function bodies. See [quoted closures](metaprogramming.md#quoted-closures)
+and [examples](meta-examples.md#h-quoted-closures).
+
+## Callable obligations
 
 An unsafe caller obligation is part of callable identity and survives indirect
 and generic use. Raw ABI pointers are capture-free `extern("c") unsafe func`.

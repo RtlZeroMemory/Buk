@@ -51,12 +51,12 @@ Every entry point accepts explicit `JsonLimits` covering depth, token/string/
 number bytes, collection/member count, and total produced bytes. Defaults are
 named policy values, never hidden unbounded behavior.
 
-The JSON derive is an ordinary derive-compatible
-`meta func Json(input: DeriveInput, options: JsonOptions): Declarations` using public
-typed generation. Rename/tag/unknown/default policies
-are typed options; output is inspectable ordinary Buk with no runtime reflection.
+Serialization interfaces select ordinary default generators with
+`@Meta.DerivedBy`; user alternatives declare `@Meta.Derives(Serialize)` or
+`@Meta.Derives(Deserialize)`. Generators receive `Decl` plus typed options and
+return declaration `Code`. There is no compiler-only JSON derive route.
 
-```buk
+```rust
 export struct JsonOptions
 {
     Rename: RenamePolicy = .None;
@@ -65,40 +65,40 @@ export struct JsonOptions
     Defaults: DefaultFieldPolicy = .RequireExplicit;
 }
 
-export meta func Json(
-    input: DeriveInput,
-    options: JsonOptions = JsonOptions {},
-): Declarations;
+@Meta.Derives(Serialize)
+export func DeriveSerialize(target: Decl, options: JsonOptions = JsonOptions {}): Code;
 
 @attribute(targets: [.Field])
 export struct Field
 {
-    Option[StringView] Rename = .None;
-    bool Ignore = false;
-    bool UseDefault = false;
+    Rename: Option[StringView] = .None;
+    Ignore: bool = false;
+    UseDefault: bool = false;
 }
 
 @attribute(targets: [.Variant])
-export struct Variant
-{
-    Option[StringView] Rename = .None;
-}
+export struct Variant { Rename: Option[StringView] = .None; }
 
-@derive(Json)
+@derive(Serialize, Deserialize)
 export struct User
 {
     @Json.Field(Rename: .Some("user_name"))
-    String Name;
-
-    @Json.Field(Ignore: true)
-    u64 InternalId;
+    Name: String;
+    @Json.Field(Ignore: true, UseDefault: true)
+    InternalId: u64 = 0;
 }
 ```
 
-`Json.Field` and `Json.Variant` are ordinary nonrepeatable typed metadata. The
-derive reads them through the same public semantic-view API available to user
-derives. Wrong targets, names, argument types, or unstable values reject;
-attaching them emits no runtime reflection data.
+`Json.Field` and `Json.Variant` are ordinary nonrepeatable typed metadata.
+Their wrong target, unknown/duplicate argument, wrong type or unstable value
+rejects. An ignored deserialization field still needs an explicit valid default
+or construction policy; omission cannot leave uninitialized state. Generators
+use the public reflection/Code API and ordinary admission, produce no runtime
+reflection and preserve source/sink failure and partial-construction cleanup.
+[JSON-001](../roadmap/slices/JSON-001.md) delivers the handwritten runtime
+protocol and independent oracle; [META-JSON-001](../roadmap/slices/META-JSON-001.md)
+adds user-implementable derives in Era 2. These remain designed APIs until their
+generic/error signatures and executed evidence land.
 
 String JSON is validated Unicode text. OsString/Path have no default JSON
 fiction: callers select an explicit target-independent round-trip or named

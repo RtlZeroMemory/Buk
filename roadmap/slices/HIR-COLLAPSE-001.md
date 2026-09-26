@@ -39,3 +39,11 @@ SYNTAX-ERGO-001's value `if` touch under each option).
 ## Documents and ledgers to update
 
 `compiler/hir.md`, `compiler/architecture.md`, `status/compiler-architecture.json`.
+
+## Meta portable-body decision
+
+The design gate must name the single portable verified-body owner shared by
+generic capsules and compile-time companions, and its per-function MIR lowering
+boundary. META-EVAL-001 waits for that decision; META-COMPANION-001 supplies the
+actual companion implementation/tests. Do not retain a redundant IR just because
+an older Meta document named it.
