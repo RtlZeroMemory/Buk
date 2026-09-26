@@ -322,10 +322,12 @@ module internal BoundFlow =
         | BoundCallableCall _
         | BoundBoxCreate _
         | BoundInterfaceCall _ -> true
-        | BoundBinary(_,
-                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundRangeIterStepBy),
-                      _) -> true
-        | BoundUnary(BoundNegate, _) -> true
+        // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
+        | kind when
+            BoundOperation.expressionEffect kind
+            |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
+            ->
+            true
         | BoundTransfer(_, _, value)
         | BoundOpaquePack(_, value)
         | BoundErasedPack(_, _, value)

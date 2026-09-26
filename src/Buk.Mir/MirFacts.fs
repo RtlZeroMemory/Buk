@@ -518,14 +518,14 @@ module internal MirFacts =
             interfaceId
             interfaceArguments
 
+    // The panic seed of a runtime index or subrange: the operations the canonical table
+    // classifies CheckedIndex (checked arithmetic reaches MIR as checked terminators).
     let rec valueHasCheckedIndex (value: MirValue) =
         let many values =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
-        | MirBinary(_,
-                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
-                    _) -> true
+        | MirBinary _ when MirOperation.valueEffect value.Kind = Some PrimitiveEffect.CheckedIndex -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirSumCase(_, _, values) -> many values
@@ -543,25 +543,10 @@ module internal MirFacts =
         | MirFixedArrayRepeat(value, _) -> valueHasCheckedIndex value
         | _ -> false
 
-    let requiresCheckedTerminator =
-        function
-        | MirAdd
-        | MirSubtract
-        | MirMultiply
-        | MirDivide
-        | MirRemainder
-        | MirShiftLeft
-        | MirShiftRight
-        | MirSpanPrefix
-        | MirSpanSuffix
-        | MirSpanSlice
-        | MirMutableSpanSlice
-        | MirMutableSpanSplitAt
-        | MirMutableSpanGetDisjointMut
-        | MirRangeIterStepBy
-        | MirListAddReserved
-        | MirFixedArrayIndex -> true
-        | _ -> false
+    // Lowering gives every binary operation that may panic a checked terminator; the set is
+    // the canonical table's (BA4), not a list of its own.
+    let requiresCheckedTerminator operation =
+        MirOperation.binaryEffect operation |> PrimitiveEffect.mayPanic
 
     let checkedPredecessorValue (blocks: Map<BlockId, MirBlock>) (value: MirValue) =
         match value.Kind with

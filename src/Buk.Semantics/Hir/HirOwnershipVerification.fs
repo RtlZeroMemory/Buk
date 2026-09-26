@@ -265,7 +265,6 @@ module internal HirOwnershipVerification =
         let bodyExitSafeCache = context.BodyExitSafeCache
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
         let fields = context.Fields
@@ -291,7 +290,6 @@ module internal HirOwnershipVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -353,12 +351,8 @@ module internal HirOwnershipVerification =
                         match definition.Kind with
                         | HirCallable contract -> not contract.NoPanic
                         | _ -> false)
-                | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), _)
-                | HirBinary(_,
-                            (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirMutableSpanSplitAt | HirFixedArrayIndex | HirListAddReserved | HirRangeIterStepBy),
-                            _)
-                | HirListAdd(false, _, _, _, _, _, _) -> true
-                | _ -> false
+                // The binder's Panic edges (SEM170) and HIR046 read one table (BA4, MP1).
+                | kind -> HirOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic
 
             let liveMustDrop =
                 Set.intersect (Set.difference required deferred) after
@@ -1846,26 +1840,8 @@ module internal HirOwnershipVerification =
 
 
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
-        let associatedSlots = context.AssociatedSlots
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let bodiesById = context.BodiesById
         let builtins = context.Builtins
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let constructors = context.Constructors
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let program = context.Program
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
         let userTypes = context.UserTypes
         let isCopy = isCopyWithFacts (context)
@@ -1892,31 +1868,6 @@ module internal HirOwnershipVerification =
               CapturedRequired = Set.empty }
 
         let cleanupState: HirCleanupState = { FailureStates = None }
-
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                cleanupBodySafeCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
         let isCopy = isCopyWithFacts (context)
@@ -1962,7 +1913,7 @@ module internal HirOwnershipVerification =
                     || body.Parameters.Head.Type <> body.OwnerTypeId.Value
                     || body.ResultType <> builtins.Unit
                     || body.FailureType.IsSome))
-            || (body.IsCleanup && not (cleanupBodySafe Set.empty body.FunctionId))
+            || (body.IsCleanup && not (HirExpressionVerification.cleanupActionSafeWithFacts context body.FunctionId))
         then
             Error "HIR007 invalid body"
         elif

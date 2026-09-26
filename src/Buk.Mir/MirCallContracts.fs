@@ -763,11 +763,7 @@ module internal MirCallContracts =
                 match Map.tryFind functionId functionsById with
                 | None ->
                     Map.tryFind functionId importedFunctionsById
-                    |> Option.exists (fun imported ->
-                        imported.FailureType.IsNone
-                        && imported.NoAlloc
-                        && not imported.MayPanic
-                        && not imported.MayTrap)
+                    |> Option.exists (fun imported -> imported.FailureType.IsNone)
                 | Some function' when function'.FailureType.IsSome -> false
                 | Some function' ->
                     let visiting = Set.add functionId visiting
@@ -779,33 +775,16 @@ module internal MirCallContracts =
                         | MirCall(target, arguments) -> many arguments && cleanupFunctionSafe visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
                         | MirIntegerNamed(_, arguments) -> many arguments
-                        | MirInterfaceCall _ -> false
+                        | MirInterfaceCall(_, _, _, arguments, _) -> many arguments
+                        | MirCallableCall(callable, arguments) -> many (callable :: arguments)
                         | MirOpaquePack(_, nested)
                         | MirErasedPack(_, _, nested)
                         | MirPass(_, _, _, _, nested)
                         | MirField(nested, _)
                         | MirCaseTest(nested, _)
                         | MirCasePayload(nested, _, _, _) -> valueSafe nested
-                        | MirUnary(MirNegate, _) -> false
                         | MirUnary(_, nested) -> valueSafe nested
-                        | MirBinary(left, operation, right) ->
-                            valueSafe left
-                            && valueSafe right
-                            && (match operation with
-                                | MirAdd
-                                | MirSubtract
-                                | MirMultiply
-                                | MirDivide
-                                | MirRemainder
-                                | MirShiftLeft
-                                | MirShiftRight
-                                | MirListAddReserved
-                                | MirRangeIterStepBy
-                                | MirSpanPrefix
-                                | MirSpanSuffix
-                                | MirSpanSlice
-                                | MirMutableSpanSlice -> false
-                                | _ -> true)
+                        | MirBinary(left, _, right) -> valueSafe left && valueSafe right
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values -> many values
                         | MirFixedArrayRepeat(value, _) -> valueSafe value
@@ -845,102 +824,6 @@ module internal MirCallContracts =
             | true, result -> result
             | _ -> cleanupFunctionSafeCore visiting functionId
 
-        let drainFunctionSafeCache =
-            System.Collections.Generic.Dictionary<FunctionId, bool>()
-
-        let rec drainFunctionSafeCore visiting functionId =
-            if Set.contains functionId visiting then
-                true
-            else
-                match Map.tryFind functionId functionsById with
-                | None ->
-                    Map.tryFind functionId importedFunctionsById
-                    |> Option.exists (fun imported -> not imported.MayPanic && not imported.MayTrap)
-                | Some function' ->
-                    let visiting = Set.add functionId visiting
-
-                    let rec valueSafe (value: MirValue) =
-                        let many values = values |> List.forall valueSafe
-
-                        match value.Kind with
-                        | MirCall(target, arguments) -> many arguments && drainFunctionSafe visiting target
-                        | MirAtomicOperation(_, _, arguments) -> many arguments
-                        | MirIntegerNamed(_, arguments) -> many arguments
-                        | MirInterfaceCall _ -> false
-                        | MirOpaquePack(_, nested)
-                        | MirErasedPack(_, _, nested)
-                        | MirPass(_, _, _, _, nested)
-                        | MirField(nested, _)
-                        | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _, _) -> valueSafe nested
-                        | MirUnary(MirNegate, _) -> false
-                        | MirUnary(_, nested) -> valueSafe nested
-                        | MirBinary(left, operation, right) ->
-                            valueSafe left
-                            && valueSafe right
-                            && operation <> MirAdd
-                            && operation <> MirSubtract
-                            && operation <> MirMultiply
-                            && operation <> MirDivide
-                            && operation <> MirRemainder
-                            && operation <> MirShiftLeft
-                            && operation <> MirShiftRight
-                            && operation <> MirListAddReserved
-                            && operation <> MirRangeIterStepBy
-                            && operation <> MirSpanSlice
-                            && operation <> MirMutableSpanSlice
-                        | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
-                        | MirFixedArrayValue values -> many values
-                        | MirFixedArrayRepeat(value, _) -> valueSafe value
-                        | MirSumCase(_, _, values) -> many values
-                        | _ -> true
-
-                    let instructionSafe =
-                        function
-                        | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
-                        | MirStoreField(_, _, value)
-                        | MirEvaluate value -> valueSafe value
-                        | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> cleanupFunctionSafe visiting target
-                        | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) -> cleanupFunctionSafe visiting target
-                        | MirRegisterCleanup(_, MirIntrinsicCleanup _) -> true
-                        | MirRegisterCleanup(_, MirCallableCleanup _) -> true
-                        | _ -> true
-
-                    let terminatorSafe =
-                        function
-                        | Some(MirReturn value)
-                        | Some(MirFail value)
-                        | Some(MirTryResult(value, _, _, _, _))
-                        | Some(MirBranch(value, _, _)) -> valueSafe value
-                        | Some(MirInvoke(target, arguments, _, _))
-                        | Some(MirInvokeNoPanic(target, arguments, _)) ->
-                            List.forall valueSafe arguments && drainFunctionSafe visiting target
-                        | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
-                        | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
-                        | Some(MirBoxCreate(_, _, arguments, _, _, _))
-                        | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> List.forall valueSafe arguments
-                        | Some(MirListReserve(receiver, additional, _, _))
-                        | Some(MirSystemListReserve(receiver, additional, _, _))
-                        | Some(MirSmallListAdd(receiver, additional, _, _)) ->
-                            valueSafe receiver && valueSafe additional
-                        | Some(MirSmallListSet(receiver, index, value, _, _)) ->
-                            valueSafe receiver && valueSafe index && valueSafe value
-                        | Some(MirGoto _)
-                        | Some MirUnreachable
-                        | None -> true
-                        | _ -> false
-
-                    function'.Blocks
-                    |> List.forall (fun block ->
-                        List.forall instructionSafe block.Instructions
-                        && terminatorSafe block.Terminator)
-
-        and drainFunctionSafe visiting functionId =
-            match drainFunctionSafeCache.TryGetValue functionId with
-            | true, result -> result
-            | _ -> drainFunctionSafeCore visiting functionId
-
         let functionExitSafeCache =
             System.Collections.Generic.Dictionary<bool * bool * FunctionId, bool>()
 
@@ -971,6 +854,14 @@ module internal MirCallContracts =
                         |> Option.exists (fun method' ->
                             (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap))
 
+                    // A primitive operation's panic and trap come from the canonical table (BA4).
+                    let primitiveSafe kind =
+                        match MirOperation.valueEffect kind with
+                        | Some effect ->
+                            (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
+                            && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
+                        | None -> true
+
                     let rec valueSafe (value: MirValue) =
                         let many values = values |> List.forall valueSafe
 
@@ -982,8 +873,8 @@ module internal MirCallContracts =
                         | MirInterfaceCall(_, _, slot, arguments, _) -> many arguments && interfaceSafe slot
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments) && callableSafe callable.Type
-                        | MirUnary(MirNegate, nested) -> valueSafe nested && not requireNoPanic
-                        | MirUnary(_, nested)
+                        | MirUnary(_, nested) -> primitiveSafe value.Kind && valueSafe nested
+                        | MirScratchAllocator _ -> primitiveSafe value.Kind
                         | MirAwait nested
                         | MirOpaquePack(_, nested)
                         | MirErasedPack(_, _, nested)
@@ -992,23 +883,7 @@ module internal MirCallContracts =
                         | MirCaseTest(nested, _)
                         | MirCasePayload(nested, _, _, _)
                         | MirFixedArrayRepeat(nested, _) -> valueSafe nested
-                        | MirBinary(left, operation, right) ->
-                            valueSafe left
-                            && valueSafe right
-                            && (not requireNoPanic
-                                || (operation <> MirAdd
-                                    && operation <> MirSubtract
-                                    && operation <> MirMultiply
-                                    && operation <> MirDivide
-                                    && operation <> MirRemainder
-                                    && operation <> MirShiftLeft
-                                    && operation <> MirShiftRight
-                                    && operation <> MirListAddReserved
-                                    && operation <> MirRangeIterStepBy
-                                    && operation <> MirSpanPrefix
-                                    && operation <> MirSpanSuffix
-                                    && operation <> MirSpanSlice
-                                    && operation <> MirMutableSpanSlice))
+                        | MirBinary(left, _, right) -> primitiveSafe value.Kind && valueSafe left && valueSafe right
                         | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> many
                         | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                         | MirFixedArrayValue values
@@ -1326,7 +1201,6 @@ module internal MirCallContracts =
                             pending.Enqueue dependent
 
         solveBooleanSummary cleanupFunctionSafeCache id (cleanupFunctionSafeCore Set.empty)
-        solveBooleanSummary drainFunctionSafeCache id (drainFunctionSafeCore Set.empty)
         solveBooleanSummary functionNonBlockingCache id (functionNonBlockingCore Set.empty)
 
         for requireNoPanic, requireNoTrap in [ true, false; false, true; true, true ] do
@@ -1458,8 +1332,35 @@ module internal MirCallContracts =
         let freeze (values: Dictionary<'Key, bool>) =
             values |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
 
-        { CleanupSafe = freeze cleanupFunctionSafeCache
-          DrainSafe = freeze drainFunctionSafeCache
+        // The one cleanup-action predicate (BA4, the binder's cleanupActionSafe): a cleanup
+        // action is infallible (the cleanup walk), noalloc (the effect walk) and no_panic and
+        // no_trap (the exit walk).
+        let cleanupActionSafe =
+            cleanupFunctionSafeCache
+            |> Seq.map (fun pair ->
+                let functionId = pair.Key
+
+                let lookup (values: Dictionary<'Key, bool>) key =
+                    match values.TryGetValue key with
+                    | true, value -> value
+                    | _ -> false
+
+                functionId,
+                pair.Value
+                && lookup effectFunctionSafeCache (false, functionId)
+                && lookup functionExitSafeCache (true, true, functionId))
+            |> Map.ofSeq
+
+        { CleanupSafe = cleanupActionSafe
+          // A SmallList.Drain consumer is no_panic and no_trap: the exit walk's answer, as in
+          // the binder's FunctionSummaries.drainSafe.
+          DrainSafe =
+            functionExitSafeCache
+            |> Seq.choose (fun pair ->
+                match pair.Key with
+                | true, true, functionId -> Some(functionId, pair.Value)
+                | _ -> None)
+            |> Map.ofSeq
           ExitSafe = freeze functionExitSafeCache
           EffectSafe = freeze effectFunctionSafeCache
           NonBlocking = freeze functionNonBlockingCache

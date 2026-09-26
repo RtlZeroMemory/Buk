@@ -12,7 +12,7 @@ open Buk.Base
 type internal HirCallFacts =
     {
         ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
-        CleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>
+        InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
         BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
         BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
         EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
@@ -178,7 +178,7 @@ module internal HirCallContracts =
             && not cleanup.MayTrap)
 
 
-    let rec cleanupBodySafeCoreWithFacts
+    let rec infallibleBodyCoreWithFacts
         (
             activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
@@ -189,7 +189,7 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
             callableTypesByShape: Map<CallableContract, TypeId>,
-            cleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>,
+            infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -205,8 +205,8 @@ module internal HirCallContracts =
         visiting
         functionId
         =
-        let cleanupBodySafe =
-            cleanupBodySafeWithFacts (
+        let infallibleBody =
+            infallibleBodyWithFacts (
                 activeAssociatedSubstitutions,
                 applicationTemplates,
                 applications,
@@ -216,7 +216,7 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
+                infallibleBodyCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -261,11 +261,7 @@ module internal HirCallContracts =
             match effectiveBody functionId with
             | None ->
                 tryImportedFunction functionId
-                |> Option.exists (fun imported ->
-                    imported.FailureType.IsNone
-                    && imported.NoAlloc
-                    && not imported.MayPanic
-                    && not imported.MayTrap)
+                |> Option.exists (fun imported -> imported.FailureType.IsNone)
             | Some body when body.FailureType.IsSome -> false
             | Some body ->
                 let visiting = Set.add functionId visiting
@@ -274,32 +270,22 @@ module internal HirCallContracts =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
-                    | HirPanic
-                    | HirTrap
-                    | HirBoxCreate _
-                    | HirInterfaceCall _
                     | HirFail _ -> false
-                    | HirCall(target, _, _, arguments) -> many arguments && cleanupBodySafe visiting target
+                    | HirInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
+                    | HirCall(target, _, _, arguments) -> many arguments && infallibleBody visiting target
+                    | HirCallableCall(callable, failureType, _, arguments) ->
+                        failureType.IsNone && expressionSafe callable && many arguments
                     | HirAtomicOperation(_, _, arguments)
-                    | HirIntegerNamed(_, arguments) -> many arguments
+                    | HirIntegerNamed(_, arguments)
+                    | HirBoxCreate(_, _, arguments) -> many arguments
                     | HirTransfer(_, _, nested)
                     | HirOpaquePack(_, nested)
                     | HirErasedPack(_, _, nested)
                     | HirPass(_, _, _, _, nested)
                     | HirField(nested, _)
-                    | HirIs(nested, _, _, _, _) -> expressionSafe nested
+                    | HirIs(nested, _, _, _, _)
                     | HirUnary(_, nested) -> expressionSafe nested
-                    | HirBinary(left, operation, right) ->
-                        expressionSafe left
-                        && expressionSafe right
-                        && (match operation with
-                            | HirDivide
-                            | HirRemainder
-                            | HirListAddReserved
-                            | HirRangeIterStepBy
-                            | HirSpanSlice
-                            | HirMutableSpanSlice -> false
-                            | _ -> true)
+                    | HirBinary(left, _, right) -> expressionSafe left && expressionSafe right
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | HirFixedArray values -> many values
                     | HirFixedArrayRepeat(value, _) -> expressionSafe value
@@ -311,7 +297,8 @@ module internal HirCallContracts =
                                 arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
                     | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | HirAttempt(value, _, _, _, _)
-                    | HirTryResult(value, _, _, _, _, _, _, _) -> expressionSafe value
+                    | HirTryResult(value, _, _, _, _, _, _, _)
+                    | HirAwait(_, value) -> expressionSafe value
                     | _ -> true
 
                 let rec statementSafe (statement: HirStatement) =
@@ -329,16 +316,16 @@ module internal HirCallContracts =
                     | HirLoop(nested, _)
                     | HirAwaitFor(nested, _)
                     | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> cleanupBodySafe visiting target
+                    | HirDefer(_, target, _, _) -> infallibleBody visiting target
                     | HirUse(_, _, target, value, _) ->
                         expressionSafe value
-                        && (target |> CleanupTarget.functionId |> Option.forall (cleanupBodySafe visiting))
+                        && (target |> CleanupTarget.functionId |> Option.forall (infallibleBody visiting))
                     | _ -> true
 
                 body.Statements |> List.forall statementSafe
 
 
-    and cleanupBodySafeWithFacts
+    and infallibleBodyWithFacts
         (
             activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
@@ -349,7 +336,7 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
             callableTypesByShape: Map<CallableContract, TypeId>,
-            cleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>,
+            infallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -365,8 +352,8 @@ module internal HirCallContracts =
         visiting
         functionId
         =
-        let cleanupBodySafeCore =
-            cleanupBodySafeCoreWithFacts (
+        let infallibleBodyCore =
+            infallibleBodyCoreWithFacts (
                 activeAssociatedSubstitutions,
                 applicationTemplates,
                 applications,
@@ -376,7 +363,7 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
+                infallibleBodyCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -390,9 +377,9 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
-        match cleanupBodySafeCache.TryGetValue functionId with
+        match infallibleBodyCache.TryGetValue functionId with
         | true, result -> result
-        | _ -> cleanupBodySafeCore visiting functionId
+        | _ -> infallibleBodyCore visiting functionId
 
 
     let rec bodyExitSafeCoreWithFacts
@@ -407,7 +394,6 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
             callableTypesByShape: Map<CallableContract, TypeId>,
-            cleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -438,7 +424,6 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -447,31 +432,6 @@ module internal HirCallContracts =
                 functionApplicationsById,
                 importedFunctionsById,
                 interfaceMethods,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
-
-        let cleanupBodySafe =
-            cleanupBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                cleanupBodySafeCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
                 program,
                 tupleTypesById,
                 tupleTypesByShape,
@@ -515,6 +475,14 @@ module internal HirCallContracts =
             | Some body ->
                 let visiting = Set.add functionId visiting
 
+                // A primitive operation's panic and trap come from the canonical table (BA4).
+                let primitiveSafe kind =
+                    match HirOperation.expressionEffect kind with
+                    | Some effect ->
+                        (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
+                        && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
+                    | None -> true
+
                 let rec expressionSafe (expression: HirExpression) =
                     let many values = values |> List.forall expressionSafe
 
@@ -540,13 +508,13 @@ module internal HirCallContracts =
                                     && (not requireNoTrap || contract.NoTrap)
                                 | _ -> false))
                     | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
-                    | HirScratchAllocator _ -> not requireNoPanic
+                    | HirScratchAllocator _ -> primitiveSafe expression.Kind
                     | HirBoxCreate(_, _, arguments)
                     | HirSumCase(_, _, arguments)
                     | HirFixedArray arguments -> many arguments
                     | HirListReserve(receiver, capacity, _) -> expressionSafe receiver && expressionSafe capacity
-                    | HirListAdd(smallList, receiver, value, _, _, _, _) ->
-                        (not requireNoPanic || smallList)
+                    | HirListAdd(_, receiver, value, _, _, _, _) ->
+                        primitiveSafe expression.Kind
                         && expressionSafe receiver
                         && expressionSafe value
                     | HirSmallListSet(receiver, index, value, _, _, _, _) ->
@@ -561,35 +529,9 @@ module internal HirCallContracts =
                     | HirAttempt(nested, _, _, _, _)
                     | HirTryResult(nested, _, _, _, _, _, _, _)
                     | HirAwait(_, nested) -> expressionSafe nested
-                    | HirUnary(operation, nested) ->
-                        expressionSafe nested
-                        && (not requireNoPanic
-                            || (operation <> HirNegate
-                                && operation <> HirSharedRetain
-                                && operation <> HirSharedDowngrade
-                                && operation <> HirWeakUpgrade))
-                    | HirBinary(left, operation, right) ->
-                        expressionSafe left
-                        && expressionSafe right
-                        && (not requireNoPanic
-                            || (operation <> HirAdd
-                                && operation <> HirSubtract
-                                && operation <> HirMultiply
-                                && operation <> HirDivide
-                                && operation <> HirRemainder
-                                && operation <> HirShiftLeft
-                                && operation <> HirShiftRight
-                                && operation <> HirSpanPrefix
-                                && operation <> HirSpanSuffix
-                                && operation <> HirSpanSlice
-                                && operation <> HirMutableSpanSlice
-                                && operation <> HirMutableSpanSplitAt
-                                && operation <> HirMutableSpanGetDisjointMut
-                                && operation <> HirFixedArrayIndex
-                                && operation <> HirListAddReserved
-                                && operation <> HirRangeIterStepBy
-                                && operation <> HirSpanSlice
-                                && operation <> HirMutableSpanSlice))
+                    | HirUnary(_, nested) -> primitiveSafe expression.Kind && expressionSafe nested
+                    | HirBinary(left, _, right) ->
+                        primitiveSafe expression.Kind && expressionSafe left && expressionSafe right
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | HirFixedArrayRepeat(value, _) -> expressionSafe value
                     | HirMatch(subject, _, arms, _) ->
@@ -615,10 +557,12 @@ module internal HirCallContracts =
                     | HirLoop(nested, _)
                     | HirAwaitFor(nested, _)
                     | HirBlock(nested, _) -> List.forall statementSafe nested
-                    | HirDefer(_, target, _, _) -> cleanupBodySafe visiting target
+                    | HirDefer(_, target, _, _) -> bodyExitSafe requireNoPanic requireNoTrap visiting target
                     | HirUse(_, _, target, value, _) ->
                         expressionSafe value
-                        && (target |> CleanupTarget.functionId |> Option.forall (cleanupBodySafe visiting))
+                        && (target
+                            |> CleanupTarget.functionId
+                            |> Option.forall (bodyExitSafe requireNoPanic requireNoTrap visiting))
                     | _ -> true
 
                 body.Statements |> List.forall statementSafe
@@ -636,7 +580,6 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
             callableTypesByShape: Map<CallableContract, TypeId>,
-            cleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -667,7 +610,6 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -701,7 +643,6 @@ module internal HirCallContracts =
             builtins: BuiltinTypes,
             callableTypesById: Map<TypeId, CallableContract>,
             callableTypesByShape: Map<CallableContract, TypeId>,
-            cleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
@@ -730,7 +671,6 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -1446,6 +1386,14 @@ module internal HirCallContracts =
         | true, result -> result
         | _ -> effectBodySafeCore requirePure visiting functionId
 
+    // The one cleanup-action predicate for `@cleanup` bodies, defer actions and discharge
+    // policies (BA4, the binder's FunctionSummaries.cleanupActionSafe): transitively
+    // infallible, noalloc, no_panic and no_trap, each part owned by its walker.
+    let cleanupActionSafe infallible (effectSafe: bool -> Set<FunctionId> -> FunctionId -> bool) exitSafe functionId =
+        infallible Set.empty functionId
+        && effectSafe false Set.empty functionId
+        && exitSafe true true Set.empty functionId
+
 
     let dispositionFunctionWithFacts (functionApplicationsById: Map<FunctionId, HirFunctionApplication>) functionId =
         Map.tryFind functionId functionApplicationsById
@@ -1713,7 +1661,7 @@ module internal HirCallContracts =
             for dependency in dependencies do
                 summaryDependents[dependency].Add source
 
-        let cleanupBodySafeCache = System.Collections.Generic.Dictionary<FunctionId, bool>()
+        let infallibleBodyCache = System.Collections.Generic.Dictionary<FunctionId, bool>()
 
         let bodyExitSafeCache =
             System.Collections.Generic.Dictionary<bool * bool * FunctionId, bool>()
@@ -1735,7 +1683,6 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -1776,8 +1723,8 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
-        let cleanupBodySafeCore =
-            cleanupBodySafeCoreWithFacts (
+        let infallibleBodyCore =
+            infallibleBodyCoreWithFacts (
                 activeAssociatedSubstitutions,
                 applicationTemplates,
                 applications,
@@ -1787,7 +1734,7 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
+                infallibleBodyCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -1853,7 +1800,7 @@ module internal HirCallContracts =
                         if queued.Add dependent then
                             pending.Enqueue dependent
 
-        solveBooleanSummary cleanupBodySafeCache id (cleanupBodySafeCore Set.empty)
+        solveBooleanSummary infallibleBodyCache id (infallibleBodyCore Set.empty)
         solveBooleanSummary bodyNonBlockingCache id (bodyNonBlockingCore Set.empty)
 
         for requireNoPanic, requireNoTrap in [ true, false; false, true; true, true ] do
@@ -2545,7 +2492,6 @@ module internal HirCallContracts =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -3772,7 +3718,7 @@ module internal HirCallContracts =
                 | None, None -> Some "unclassified interface metadata"
 
         { ImportedFunctionsById = importedFunctionsById
-          CleanupBodySafeCache = cleanupBodySafeCache
+          InfallibleBodyCache = infallibleBodyCache
           BodyExitSafeCache = bodyExitSafeCache
           BodyNonBlockingCache = bodyNonBlockingCache
           EffectBodySafeCache = effectBodySafeCache

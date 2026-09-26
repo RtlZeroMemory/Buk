@@ -634,6 +634,138 @@ and BoundExpression =
       Type: TypeId
       Origin: TextRange }
 
+// The binder's operator adapter onto the canonical PrimitiveEffect table (BA4): exhaustive,
+// so a new operator cannot silently read as Total.
+[<RequireQualifiedAccess>]
+module BoundOperation =
+    let unaryEffect =
+        function
+        | BoundNegate -> PrimitiveEffect.CheckedArithmetic
+        | BoundNot
+        | BoundBitNot
+        | BoundIntegerConvert _
+        | BoundNullPointer
+        | BoundPointerNullable
+        | BoundPointerIsNotNull
+        | BoundViewRead
+        | BoundPointerRead
+        | BoundPointerTake
+        | BoundOwnedArrayAsPointer
+        | BoundPointerReinterpret
+        | BoundViewFromRaw _
+        | BoundMutViewFromRaw _
+        | BoundAssumeNonNull
+        | BoundOutTake
+        | BoundAssumeInit
+        | BoundUninitCreate
+        | BoundStringByteCount
+        | BoundStringAsBytes
+        | BoundBoxGet
+        | BoundBoxGetMut
+        | BoundSharedGet
+        | BoundSharedRelease
+        | BoundWeakRelease
+        | BoundSpanCount
+        | BoundMutableSpanCount
+        | BoundMutableSpanAsSpan
+        | BoundSpanAsPointer
+        | BoundMutableSpanAsPointer
+        | BoundSpanUtf8View
+        | BoundSpanIter
+        | BoundMutableSpanIter
+        | BoundMutableSpanMut
+        | BoundSpanNext
+        | BoundMutableSpanNext
+        | BoundFixedArrayCount
+        | BoundFixedArrayAsSpan
+        | BoundFixedArrayAsMutableSpan
+        | BoundListCount
+        | BoundListCapacity
+        | BoundListIsEmpty
+        | BoundListAsSpan
+        | BoundListAsMutableSpan
+        | BoundListIntoIter
+        | BoundListNext
+        | BoundListDischargeRemaining
+        | BoundOwnedArrayFromList
+        | BoundSmallListCreate
+        | BoundSmallListDischargeRemaining
+        | BoundSmallListCount
+        | BoundSmallListCapacity
+        | BoundSmallListClear
+        | BoundSmallListIntoIter
+        | BoundSmallListAsSpan
+        | BoundSmallListAsMutableSpan
+        | BoundRetainedCallbackFinish _
+        | BoundProcessArgumentCount _
+        | BoundRangeIsEmpty
+        | BoundRangeTryLength
+        | BoundRangeIter
+        | BoundRangeIterNext
+        | BoundRangeIterRev -> PrimitiveEffect.Total
+        | BoundSharedRetain
+        | BoundSharedDowngrade
+        | BoundWeakUpgrade -> PrimitiveEffect.ClaimCount
+        | BoundProcessArgument _ -> PrimitiveEffect.ProcessArgument
+
+    let binaryEffect =
+        function
+        | BoundAnd
+        | BoundOr
+        | BoundBitAnd
+        | BoundBitOr
+        | BoundBitXor
+        | BoundEqual
+        | BoundNotEqual
+        | BoundLess
+        | BoundLessEqual
+        | BoundGreater
+        | BoundGreaterEqual
+        | BoundPointerWrite
+        | BoundPointerOffset
+        | BoundStringGetByteChecked
+        | BoundSpanFromRaw _
+        | BoundMutableSpanFromRaw _
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundMutableSpanGetMutChecked
+        | BoundFixedArrayGetChecked
+        | BoundFixedArrayGetMutChecked
+        | BoundFixedArrayIntoIter
+        | BoundListGetChecked
+        | BoundSmallListRemove
+        | BoundSmallListDrain
+        | BoundRetainedCallbackStart _
+        | BoundScopeSpawn _
+        | BoundStructuredChildStart _
+        | BoundRangeContains -> PrimitiveEffect.Total
+        | BoundAdd
+        | BoundSubtract
+        | BoundMultiply
+        | BoundDivide
+        | BoundRemainder
+        | BoundShiftLeft
+        | BoundShiftRight -> PrimitiveEffect.CheckedArithmetic
+        | BoundSpanPrefix
+        | BoundSpanSuffix
+        | BoundMutableSpanSplitAt
+        | BoundMutableSpanGetDisjointMut
+        | BoundFixedArrayIndex
+        | BoundSpanSlice
+        | BoundMutableSpanSlice -> PrimitiveEffect.CheckedIndex
+        | BoundListAddReserved -> PrimitiveEffect.CheckedCapacity
+        | BoundRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// The primitive effect of an expression's own operation, or None for a form that is not a
+    /// primitive operation (calls, callable calls, panic and trap have their own contracts).
+    let expressionEffect (kind: BoundExpressionKind) =
+        match kind with
+        | BoundUnary(operation, _) -> Some(unaryEffect operation)
+        | BoundBinary(_, operation, _) -> Some(binaryEffect operation)
+        | BoundListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
+        | BoundScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
+        | _ -> None
+
 // Scalar constant recipes contain only typed finite scalar syntax. They have no
 // runtime values, source AST, or provenance in their structural identity; a demand
 // supplies its source range separately. Catalog identities use the generic argument

@@ -13,6 +13,9 @@
 // Take interface selection uses the concrete normalization owner to preserve
 // context/application adoption and diagnostics at their original demand sites.
 // Cleanup back edges remain neutral; only complete DFS-root results enter the cache.
+// A cleanup action (`@cleanup`, defer) is infallible, noalloc, no_panic and no_trap:
+// one predicate over the infallibility, effect and exit walks; primitive operations
+// take their panic and trap from the canonical PrimitiveEffect table.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -219,7 +222,11 @@ module internal FunctionSummaries =
         |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
 
 
-    let rec cleanupSafeCore (state: CleanupState) visiting functionId =
+    // Transitive infallibility, one of the three conditions of a cleanup action (with
+    // noalloc and no_panic/no_trap, which effectSafe and bodyExitSafe own): no `fails`
+    // contract, no `fail`, and every callee, callable, interface slot and nested cleanup
+    // action infallible. Panic, trap and allocation are not decided here (BA4).
+    let rec infallibleCore (state: CleanupState) visiting functionId =
         if Set.contains functionId visiting then
             true
         else
@@ -230,8 +237,7 @@ module internal FunctionSummaries =
             match Map.tryFind bodyFunctionId state.Functions with
             | None ->
                 importedSummary state.Imports state.ImportedTemplates functionId
-                |> Option.exists (fun (failure, noAlloc, mayPanic, mayTrap, _, _, _) ->
-                    failure.IsNone && noAlloc && not mayPanic && not mayTrap)
+                |> Option.exists (fun (failure, _, _, _, _, _, _) -> failure.IsNone)
             | Some function' when function'.FailureType.IsSome -> false
             | Some function' ->
                 let visiting = Set.add functionId visiting
@@ -240,20 +246,12 @@ module internal FunctionSummaries =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
-                    | BoundPanic
-                    | BoundTrap
-                    | BoundBoxCreate _
                     | BoundFail _ -> false
-                    | BoundInterfaceCall(_, _, slot, failure, _, arguments, _) ->
-                        many arguments
-                        && failure.IsNone
-                        && (interfaceSlotMethod state slot
-                            |> Option.exists (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap))
+                    | BoundInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
                     | BoundAtomicOperation(_, _, arguments)
-                    | BoundIntegerNamed(_, arguments) -> many arguments
-                    | BoundCall(target, _, _, arguments) -> many arguments && cleanupSafe state visiting target
-                    // A fallible callable is never cleanup-safe; its noalloc, no_panic and
-                    // no_trap ceilings are read by the effect and exit predicates.
+                    | BoundIntegerNamed(_, arguments)
+                    | BoundBoxCreate(_, _, arguments) -> many arguments
+                    | BoundCall(target, _, _, arguments) -> many arguments && infallible state visiting target
                     | BoundCallableCall(callable, failureType, _, arguments) ->
                         failureType.IsNone && expressionSafe callable && many arguments
                     | BoundTransfer(_, _, nested)
@@ -261,26 +259,9 @@ module internal FunctionSummaries =
                     | BoundErasedPack(_, _, nested)
                     | BoundPass(_, _, _, _, nested)
                     | BoundField(nested, _)
-                    | BoundIs(nested, _, _, _, _) -> expressionSafe nested
-                    | BoundUnary(BoundNegate, _) -> false
+                    | BoundIs(nested, _, _, _, _)
                     | BoundUnary(_, nested) -> expressionSafe nested
-                    | BoundBinary(left, operation, right) ->
-                        expressionSafe left
-                        && expressionSafe right
-                        && (match operation with
-                            | BoundAdd
-                            | BoundSubtract
-                            | BoundMultiply
-                            | BoundDivide
-                            | BoundRemainder
-                            | BoundShiftLeft
-                            | BoundShiftRight
-                            | BoundListAddReserved
-                            | BoundRangeIterStepBy
-                            | BoundSpanSlice
-                            | BoundMutableSpanSlice
-                            | BoundFixedArrayIndex -> false
-                            | _ -> true)
+                    | BoundBinary(left, _, right) -> expressionSafe left && expressionSafe right
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | BoundFixedArray values -> many values
                     | BoundFixedArrayRepeat(value, _) -> expressionSafe value
@@ -311,21 +292,21 @@ module internal FunctionSummaries =
                     | BoundLoop(body, _)
                     | BoundAwaitFor(body, _)
                     | BoundBlock(body, _) -> List.forall statementSafe body
-                    | BoundDefer(_, target, _, _) -> cleanupSafe state visiting target
+                    | BoundDefer(_, target, _, _) -> infallible state visiting target
                     | BoundUse(_, _, target, value, _) ->
                         expressionSafe value
-                        && (target |> CleanupTarget.functionId |> Option.forall (cleanupSafe state visiting))
+                        && (target |> CleanupTarget.functionId |> Option.forall (infallible state visiting))
                     | _ -> true
 
                 function'.Body.Statements |> List.forall statementSafe
 
-    and cleanupSafe (state: CleanupState) visiting functionId =
+    and infallible (state: CleanupState) visiting functionId =
         let functionId = canonicalFunction state.ApplicationTemplates functionId
 
         match state.Cache.TryGetValue functionId with
         | true, result -> result
         | _ ->
-            let result = cleanupSafeCore state visiting functionId
+            let result = infallibleCore state visiting functionId
 
             // A value computed below another DFS root contains a neutral
             // back-edge approximation. Only root results are complete SCC
@@ -371,6 +352,14 @@ module internal FunctionSummaries =
             | Some function' ->
                 let visiting = Set.add functionId visiting
 
+                // A primitive operation's panic and trap come from the canonical table (BA4).
+                let primitiveSafe kind =
+                    match BoundOperation.expressionEffect kind with
+                    | Some effect ->
+                        (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
+                        && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
+                    | None -> true
+
                 let rec expressionSafe (expression: BoundExpression) =
                     let many values = values |> List.forall expressionSafe
 
@@ -393,13 +382,13 @@ module internal FunctionSummaries =
                             |> Option.exists (fun contract ->
                                 (not requireNoPanic || contract.NoPanic)
                                 && (not requireNoTrap || contract.NoTrap)))
-                    | BoundScratchAllocator _ -> not requireNoPanic
+                    | BoundScratchAllocator _ -> primitiveSafe expression.Kind
                     | BoundBoxCreate(_, _, arguments)
                     | BoundSumCase(_, _, arguments)
                     | BoundFixedArray arguments -> many arguments
                     | BoundListReserve(receiver, capacity, _) -> expressionSafe receiver && expressionSafe capacity
-                    | BoundListAdd(smallList, receiver, value, _, _, _, _) ->
-                        (not requireNoPanic || smallList)
+                    | BoundListAdd(_, receiver, value, _, _, _, _) ->
+                        primitiveSafe expression.Kind
                         && expressionSafe receiver
                         && expressionSafe value
                     | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
@@ -414,35 +403,9 @@ module internal FunctionSummaries =
                     | BoundAttempt(nested, _, _, _, _)
                     | BoundTryResult(nested, _, _, _, _, _, _, _)
                     | BoundAwait(_, nested) -> expressionSafe nested
-                    | BoundUnary(operation, nested) ->
-                        expressionSafe nested
-                        && (not requireNoPanic
-                            || (operation <> BoundNegate
-                                && operation <> BoundSharedRetain
-                                && operation <> BoundSharedDowngrade
-                                && operation <> BoundWeakUpgrade))
-                    | BoundBinary(left, operation, right) ->
-                        expressionSafe left
-                        && expressionSafe right
-                        && (not requireNoPanic
-                            || (operation <> BoundAdd
-                                && operation <> BoundSubtract
-                                && operation <> BoundMultiply
-                                && operation <> BoundDivide
-                                && operation <> BoundRemainder
-                                && operation <> BoundShiftLeft
-                                && operation <> BoundShiftRight
-                                && operation <> BoundSpanPrefix
-                                && operation <> BoundSpanSuffix
-                                && operation <> BoundSpanSlice
-                                && operation <> BoundMutableSpanSlice
-                                && operation <> BoundMutableSpanSplitAt
-                                && operation <> BoundMutableSpanGetDisjointMut
-                                && operation <> BoundFixedArrayIndex
-                                && operation <> BoundListAddReserved
-                                && operation <> BoundRangeIterStepBy
-                                && operation <> BoundSpanSlice
-                                && operation <> BoundMutableSpanSlice))
+                    | BoundUnary(_, nested) -> primitiveSafe expression.Kind && expressionSafe nested
+                    | BoundBinary(left, _, right) ->
+                        primitiveSafe expression.Kind && expressionSafe left && expressionSafe right
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | BoundFixedArrayRepeat(value, _) -> expressionSafe value
                     | BoundMatch(subject, _, arms, _) ->
@@ -468,12 +431,12 @@ module internal FunctionSummaries =
                     | BoundLoop(body, _)
                     | BoundAwaitFor(body, _)
                     | BoundBlock(body, _) -> List.forall statementSafe body
-                    | BoundDefer(_, target, _, _) -> cleanupSafe state.Cleanup visiting target
+                    | BoundDefer(_, target, _, _) -> bodyExitSafe state requireNoPanic requireNoTrap visiting target
                     | BoundUse(_, _, target, value, _) ->
                         expressionSafe value
                         && (target
                             |> CleanupTarget.functionId
-                            |> Option.forall (cleanupSafe state.Cleanup visiting))
+                            |> Option.forall (bodyExitSafe state requireNoPanic requireNoTrap visiting))
                     | _ -> true
 
                 function'.Body.Statements |> List.forall statementSafe
@@ -755,6 +718,13 @@ module internal FunctionSummaries =
 
             result
 
+    // The one cleanup-action predicate for `@cleanup` functions and defer actions (SEM168,
+    // ownership.md): transitively infallible, noalloc, no_panic and no_trap.
+    let cleanupActionSafe state visiting functionId =
+        infallible state.Cleanup visiting functionId
+        && effectSafe state false visiting functionId
+        && bodyExitSafe state true true visiting functionId
+
     // Seed neutral values before each fixed point. A changed root schedules only its
     // original reverse dependents; phase order keeps pattern diagnostics between
     // exit solving and effect solving, exactly as in the binding pipeline.
@@ -792,7 +762,7 @@ module internal FunctionSummaries =
             summaryDependents
             state.Cleanup.Cache
             id
-            (cleanupSafeCore state.Cleanup Set.empty)
+            (infallibleCore state.Cleanup Set.empty)
 
         for requireNoPanic, requireNoTrap in [ true, false; false, true; true, true ] do
             solveBooleanSummary
@@ -1223,7 +1193,7 @@ module internal FunctionSummaries =
 
         allBoundFunctions
         |> Seq.filter _.IsCleanup
-        |> Seq.filter (fun cleanup -> not (cleanupSafe state.Cleanup Set.empty cleanup.FunctionId))
+        |> Seq.filter (fun cleanup -> not (cleanupActionSafe state Set.empty cleanup.FunctionId))
         |> Seq.iter (fun cleanup ->
             errors.Add(
                 diagnostic
@@ -1265,15 +1235,9 @@ module internal FunctionSummaries =
         allBoundFunctions
         |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect BoundFlow.statementDeferredTargets)
         |> Seq.distinct
-        // A defer action is infallible, noalloc, no_panic and no_trap (ownership.md).
-        // The effect and exit predicates own those ceilings, including a callable
-        // call's declared `noalloc no_panic no_trap` contract (callables.md).
-        |> Seq.filter (fun target ->
-            not (
-                cleanupSafe state.Cleanup Set.empty target
-                && effectSafe state false Set.empty target
-                && bodyExitSafe state true true Set.empty target
-            ))
+        // A defer action is a cleanup action: the same predicate as `@cleanup`, whose effect
+        // and exit parts read a callable call's declared `noalloc no_panic no_trap` contract.
+        |> Seq.filter (fun target -> not (cleanupActionSafe state Set.empty target))
         |> Seq.iter (fun target ->
             let thunk = state.Cleanup.Functions[target]
 
@@ -1390,11 +1354,7 @@ module internal FunctionSummaries =
 
         { function' with
             Pure = function'.Pure || effectSafe inputs.Effects true Set.empty function'.FunctionId
-            NoAlloc =
-                function'.NoAlloc
-                || (function'.IsCleanup
-                    && cleanupSafe inputs.Effects.Cleanup Set.empty function'.FunctionId)
-                || effectSafe inputs.Effects false Set.empty function'.FunctionId
+            NoAlloc = function'.NoAlloc || effectSafe inputs.Effects false Set.empty function'.FunctionId
             NonBlocking = publishedBlocking = BlockingPolicy.NonBlocking
             Effects = publishedEffects
             Blocking = publishedBlocking

@@ -2737,11 +2737,9 @@ module internal BodyBinding =
                             ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
-                        | BoundBinary(_,
-                                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundShiftLeft | BoundShiftRight | BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice | BoundMutableSpanSlice | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved | BoundRangeIterStepBy),
-                                      _)
-                        | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
-                        | BoundListAdd(false, _, _, _, _, _, _) ->
+                        // A primitive operation is a Panic edge exactly when the canonical
+                        // PrimitiveEffect table says it may panic (BA4, MP1).
+                        | kind when BoundOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
                         | _ -> ()

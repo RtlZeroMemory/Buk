@@ -209,6 +209,138 @@ and HirExpression =
       Type: TypeId
       Origin: TextRange }
 
+// HIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
+// checks that it agrees with BoundOperation and MirOperation on every operator.
+[<RequireQualifiedAccess>]
+module HirOperation =
+    let unaryEffect =
+        function
+        | HirNegate -> PrimitiveEffect.CheckedArithmetic
+        | HirNot
+        | HirBitNot
+        | HirIntegerConvert _
+        | HirNullPointer
+        | HirPointerNullable
+        | HirPointerIsNotNull
+        | HirViewRead
+        | HirPointerRead
+        | HirPointerTake
+        | HirOwnedArrayAsPointer
+        | HirPointerReinterpret
+        | HirViewFromRaw _
+        | HirMutViewFromRaw _
+        | HirAssumeNonNull
+        | HirOutTake
+        | HirAssumeInit
+        | HirUninitCreate
+        | HirStringByteCount
+        | HirStringAsBytes
+        | HirBoxGet
+        | HirBoxGetMut
+        | HirSharedGet
+        | HirSharedRelease
+        | HirWeakRelease
+        | HirSpanCount
+        | HirMutableSpanCount
+        | HirMutableSpanAsSpan
+        | HirSpanAsPointer
+        | HirMutableSpanAsPointer
+        | HirSpanUtf8View
+        | HirSpanIter
+        | HirMutableSpanIter
+        | HirMutableSpanMut
+        | HirSpanNext
+        | HirMutableSpanNext
+        | HirFixedArrayCount
+        | HirFixedArrayAsSpan
+        | HirFixedArrayAsMutableSpan
+        | HirListCount
+        | HirListCapacity
+        | HirListIsEmpty
+        | HirListAsSpan
+        | HirListAsMutableSpan
+        | HirListIntoIter
+        | HirListNext
+        | HirListDischargeRemaining
+        | HirOwnedArrayFromList
+        | HirSmallListCreate
+        | HirSmallListDischargeRemaining
+        | HirSmallListCount
+        | HirSmallListCapacity
+        | HirSmallListClear
+        | HirSmallListIntoIter
+        | HirSmallListAsSpan
+        | HirSmallListAsMutableSpan
+        | HirRetainedCallbackFinish _
+        | HirProcessArgumentCount _
+        | HirRangeIsEmpty
+        | HirRangeTryLength
+        | HirRangeIter
+        | HirRangeIterNext
+        | HirRangeIterRev -> PrimitiveEffect.Total
+        | HirSharedRetain
+        | HirSharedDowngrade
+        | HirWeakUpgrade -> PrimitiveEffect.ClaimCount
+        | HirProcessArgument _ -> PrimitiveEffect.ProcessArgument
+
+    let binaryEffect =
+        function
+        | HirAnd
+        | HirOr
+        | HirBitAnd
+        | HirBitOr
+        | HirBitXor
+        | HirEqual
+        | HirNotEqual
+        | HirLess
+        | HirLessEqual
+        | HirGreater
+        | HirGreaterEqual
+        | HirPointerWrite
+        | HirPointerOffset
+        | HirStringGetByteChecked
+        | HirSpanFromRaw _
+        | HirMutableSpanFromRaw _
+        | HirSpanGetChecked
+        | HirMutableSpanGetChecked
+        | HirMutableSpanGetMutChecked
+        | HirFixedArrayGetChecked
+        | HirFixedArrayGetMutChecked
+        | HirFixedArrayIntoIter
+        | HirListGetChecked
+        | HirSmallListRemove
+        | HirSmallListDrain
+        | HirRetainedCallbackStart _
+        | HirScopeSpawn _
+        | HirStructuredChildStart _
+        | HirRangeContains -> PrimitiveEffect.Total
+        | HirAdd
+        | HirSubtract
+        | HirMultiply
+        | HirDivide
+        | HirRemainder
+        | HirShiftLeft
+        | HirShiftRight -> PrimitiveEffect.CheckedArithmetic
+        | HirSpanPrefix
+        | HirSpanSuffix
+        | HirMutableSpanSplitAt
+        | HirMutableSpanGetDisjointMut
+        | HirFixedArrayIndex
+        | HirSpanSlice
+        | HirMutableSpanSlice -> PrimitiveEffect.CheckedIndex
+        | HirListAddReserved -> PrimitiveEffect.CheckedCapacity
+        | HirRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// The primitive effect of an expression's own operation, or None for a form that is not a
+    /// primitive operation (calls, callable calls, panic and trap have their own contracts).
+    let expressionEffect (kind: HirExpressionKind) =
+        match kind with
+        | HirUnary(operation, _) -> Some(unaryEffect operation)
+        | HirBinary(_, operation, _) -> Some(binaryEffect operation)
+        | HirListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
+        | HirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
+        | _ -> None
+
 type HirUnsafeCallTarget =
     | HirUnsafeFunction of FunctionId
     | HirUnsafeCallable of TypeId

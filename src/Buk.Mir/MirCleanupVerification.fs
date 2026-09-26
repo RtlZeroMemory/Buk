@@ -753,9 +753,12 @@ module internal MirCleanupVerification =
             | MirCall _
             | MirInterfaceCall _
             | MirStructuredCallbackScope _ -> true
-            | MirBinary(_,
-                        (MirAdd | MirSubtract | MirMultiply | MirDivide | MirRemainder | MirShiftLeft | MirShiftRight | MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirListAddReserved | MirFixedArrayIndex | MirRangeIterStepBy),
-                        _) -> true
+            // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
+            | kind when
+                MirOperation.valueEffect kind
+                |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
+                ->
+                true
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)

@@ -1563,10 +1563,12 @@ module internal HirTypes =
             | HirAttempt _
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
-            | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirShiftLeft | HirShiftRight | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirFixedArrayIndex | HirRangeIterStepBy),
-                        _) -> true
-            | HirUnary(HirNegate, _) -> true
+            // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
+            | kind when
+                HirOperation.expressionEffect kind
+                |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
+                ->
+                true
             | HirTransfer(_, _, nested)
             | HirOpaquePack(_, nested)
             | HirErasedPack(_, _, nested)

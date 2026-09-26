@@ -193,7 +193,7 @@ module HirVerification =
             )
 
         let importedFunctionsById = callsFacts.ImportedFunctionsById
-        let cleanupBodySafeCache = callsFacts.CleanupBodySafeCache
+        let infallibleBodyCache = callsFacts.InfallibleBodyCache
         let bodyExitSafeCache = callsFacts.BodyExitSafeCache
         let bodyNonBlockingCache = callsFacts.BodyNonBlockingCache
         let effectBodySafeCache = callsFacts.EffectBodySafeCache
@@ -316,7 +316,7 @@ module HirVerification =
               CallableTypesById = callableTypesById
               CallableTypesByShape = callableTypesByShape
               Cases = cases
-              CleanupBodySafeCache = cleanupBodySafeCache
+              InfallibleBodyCache = infallibleBodyCache
               ConcurrencyPrimitiveRows = concurrencyPrimitiveRows
               Constructors = constructors
               CrossingState = crossingState

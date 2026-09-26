@@ -37,7 +37,7 @@ type internal HirBodyVerificationContext =
       CallableTypesById: Map<TypeId, CallableContract>
       CallableTypesByShape: Map<CallableContract, TypeId>
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
-      CleanupBodySafeCache: IReadOnlyDictionary<FunctionId, bool>
+      InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       CrossingState: CrossingState<TypeId>
@@ -576,7 +576,6 @@ module internal HirExpressionVerification =
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
         let cases = context.Cases
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
@@ -719,7 +718,6 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -763,8 +761,8 @@ module internal HirExpressionVerification =
         let callableExecutionSatisfies = HirCallContracts.callableExecutionSatisfies
         let capturedFailure = capturedFailureWithFacts (context)
 
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
+        let infallibleBody =
+            HirCallContracts.infallibleBodyWithFacts (
                 activeAssociatedSubstitutions,
                 applicationTemplates,
                 applications,
@@ -774,7 +772,7 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
+                context.InfallibleBodyCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -806,7 +804,6 @@ module internal HirExpressionVerification =
                 builtins,
                 callableTypesById,
                 callableTypesByShape,
-                cleanupBodySafeCache,
                 constructors,
                 declaredTypeDefinitions,
                 fields,
@@ -2153,7 +2150,7 @@ module internal HirExpressionVerification =
                                 && types = [ payload ]
                                 && result = builtins.Unit
                                 && failure.IsNone
-                                && cleanupBodySafe Set.empty target)
+                                && HirCallContracts.cleanupActionSafe infallibleBody effectBodySafe bodyExitSafe target)
                         | HirInterfaceMethodAddress(subject, interfaceId, target, [ argument ]) ->
                             argument = payload && validDischargeTarget subject interfaceId payload target
                         | _ -> false)
@@ -3584,6 +3581,88 @@ module internal HirExpressionVerification =
         | _ -> false
 
 
+    // The cleanup-action predicate (HirCallContracts.cleanupActionSafe) over this body's facts:
+    // a defer action or `@cleanup` body is infallible, noalloc, no_panic and no_trap.
+    let cleanupActionSafeWithFacts (context: HirBodyVerificationContext) functionId =
+        let infallible =
+            HirCallContracts.infallibleBodyWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.InfallibleBodyCache,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let effectSafe =
+            HirCallContracts.effectBodySafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.EffectBodySafeCache,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        let exitSafe =
+            HirCallContracts.bodyExitSafeWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.ApplicationTemplates,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.BodiesById,
+                context.BodyExitSafeCache,
+                context.Builtins,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.Fields,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.FunctionApplicationsById,
+                context.ImportedFunctionsById,
+                context.InterfaceMethods,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape,
+                context.TypeDefinitions
+            )
+
+        HirCallContracts.cleanupActionSafe infallible effectSafe exitSafe functionId
+
     let rec verifyStatementsWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
         (resultType: TypeId)
@@ -3601,10 +3680,8 @@ module internal HirExpressionVerification =
         let builtins = context.Builtins
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
         let constructors = context.Constructors
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
@@ -3613,31 +3690,6 @@ module internal HirExpressionVerification =
         let tupleTypesById = context.TupleTypesById
         let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-
-        let cleanupBodySafe =
-            HirCallContracts.cleanupBodySafeWithFacts (
-                activeAssociatedSubstitutions,
-                applicationTemplates,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                bodiesById,
-                builtins,
-                callableTypesById,
-                callableTypesByShape,
-                cleanupBodySafeCache,
-                constructors,
-                declaredTypeDefinitions,
-                fields,
-                fixedArrays,
-                fixedArraysByKey,
-                functionApplicationsById,
-                importedFunctionsById,
-                program,
-                tupleTypesById,
-                tupleTypesByShape,
-                typeDefinitions
-            )
 
         let effectiveBody =
             HirCallContracts.effectiveBodyWithFacts (
@@ -3975,7 +4027,7 @@ module internal HirExpressionVerification =
                             not deferred.IsCleanup
                             && deferred.ResultType = builtins.Unit
                             && deferred.FailureType.IsNone
-                            && cleanupBodySafe Set.empty target
+                            && cleanupActionSafeWithFacts context target
                             && deferred.Parameters.Length = captures.Length
                             && List.forall2
                                 (fun parameter (_, mode, typeId, _) ->
