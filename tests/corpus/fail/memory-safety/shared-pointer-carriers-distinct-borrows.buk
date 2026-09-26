@@ -1,0 +1,46 @@
+// corpus: fail
+// expect-error: SEM202 @ 43:5
+// expect-error: SEM202 @ 44:5
+// expect-error: SEM202 @ 44:5
+// expect-error: SEM202 @ 44:33
+// expect-error: SEM202 @ 44:33
+// expect-error: SEM202 @ 44:33
+// expect-error: SEM202 @ 44:33
+// Two separate exclusive borrows of one owner are distinct authorities, even
+// when one struct carries both.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+struct Holder
+{
+    Values: [Cell; 3];
+}
+
+struct Carrier
+{
+    Target: MutPtr[Cell];
+    Marker: MutPtr[Cell];
+}
+
+func Pointer(change holder: Holder): MutPtr[Cell]
+{
+    unsafe "the pointer is borrowed from the live mutable array" { return holder.Values.AsMutableSpan().AsPointer(); }
+}
+
+func Mark(take carrier: Carrier)
+{
+    return;
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 0 }, Cell { Value: 0 }, Cell { Value: 0 }] };
+    let first = Pointer(change holder);
+    let second = Pointer(change holder);
+    Mark(take Carrier { Target: first, Marker: second });
+    return holder.Values[0].Value + 42;
+}

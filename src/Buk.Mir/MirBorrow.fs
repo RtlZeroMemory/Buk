@@ -2408,21 +2408,25 @@ module internal MirBorrow =
         let loanKills = state.LoanKills
 
         // Loans issued from one evaluated origin (its defining store and value), at
-        // that store and at every store that recovers it through an alias.
-        let authorities = Dictionary<PointId * MirValue, ResizeArray<LoanId * PointId>>()
+        // that store and at every store that recovers it through an alias. Each loan
+        // records whether its store reached the origin through a load: structurally
+        // equal origins evaluated in one store's own value are separate evaluations,
+        // while every load of an earlier definition names that single evaluation.
+        let authorities =
+            Dictionary<PointId * MirValue, ResizeArray<LoanId * PointId * bool>>()
 
         let addAuthority storePoint recoveredOrigin (origin: MirValue) loan issuePoint =
-            let evaluatedAt =
+            let evaluatedAt, loaded =
                 match recoveredOrigin with
-                | DefinedAt point -> point
-                | RootOrigin
-                | EntryOrigin -> storePoint
+                | DefinedAt point -> point, true
+                | EntryOrigin -> storePoint, true
+                | RootOrigin -> storePoint, false
 
             let key = evaluatedAt, origin
 
             match authorities.TryGetValue key with
-            | true, loans -> loans.Add(loan, issuePoint)
-            | _ -> authorities[key] <- ResizeArray [ loan, issuePoint ]
+            | true, loans -> loans.Add(loan, issuePoint, loaded)
+            | _ -> authorities[key] <- ResizeArray [ loan, issuePoint, loaded ]
 
         let canonicalDisjointSource =
             (recovery.CanonicalDisjointFunctionId = Some recovery.Function.FunctionId
@@ -3118,16 +3122,19 @@ module internal MirBorrow =
             | _ -> ()
 
         // A loan re-issued at an alias store and the loan its origin issued at the
-        // defining store are one authority: they may coexist. Partitions may have
-        // consumed some of them since; only loans still issued are paired.
+        // defining store are one authority: they may coexist. So are the loans one
+        // store issues for several carriers of one loaded origin (copies of a raw
+        // pointer into two fields); only root evaluations within one store stay
+        // apart. Partitions may have consumed some of them since; only loans still
+        // issued are paired.
         let issued = issues |> Seq.map (fst >> _.Loan) |> HashSet
 
         for loans in authorities.Values do
-            for left, leftPoint in loans do
-                for right, rightPoint in loans do
+            for left, leftPoint, leftLoaded in loans do
+                for right, rightPoint, rightLoaded in loans do
                     if
                         LoanId.value left < LoanId.value right
-                        && leftPoint <> rightPoint
+                        && (leftPoint <> rightPoint || leftLoaded && rightLoaded)
                         && issued.Contains left
                         && issued.Contains right
                     then

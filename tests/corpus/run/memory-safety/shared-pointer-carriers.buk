@@ -1,0 +1,58 @@
+// corpus: run
+// expect-exit: 42
+// Copies of one exclusive pointer borrow in several struct carriers share its
+// authority: the carriers coexist, and the owner is usable after their last use.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+struct Holder
+{
+    Values: [Cell; 3];
+}
+
+struct Carrier
+{
+    Target: MutPtr[Cell];
+    Marker: MutPtr[Cell];
+    Code: i32;
+}
+
+func Pointer(change holder: Holder): MutPtr[Cell]
+{
+    unsafe "the pointer is borrowed from the live mutable array" { return holder.Values.AsMutableSpan().AsPointer(); }
+}
+
+func Mark(take carrier: Carrier)
+{
+    unsafe "the carrier pointers name live holder cells"
+    {
+        carrier.Marker.Write(Cell { Value: 1 });
+        carrier.Target.Write(Cell { Value: carrier.Code });
+    }
+    return;
+}
+
+func Apply(take first: Carrier, take second: Carrier)
+{
+    Mark(take first);
+    Mark(take second);
+    return;
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 0 }, Cell { Value: 0 }, Cell { Value: 0 }] };
+    let pointer = Pointer(change holder);
+    let firstMarker = unsafe "the first marker stays in the same live array" { pointer.Offset(1) };
+    let secondMarker = unsafe "the second marker stays in the same live array" { pointer.Offset(2) };
+    let first = Carrier { Target: pointer, Marker: firstMarker, Code: 40 };
+    let second = Carrier { Target: pointer, Marker: secondMarker, Code: 38 };
+    Apply(take first, take second);
+    let same = Carrier { Target: pointer, Marker: pointer, Code: 40 };
+    Mark(take same);
+    return holder.Values[0].Value + holder.Values[1].Value + holder.Values[2].Value;
+}

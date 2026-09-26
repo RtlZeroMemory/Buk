@@ -1,0 +1,36 @@
+// corpus: fail
+// expect-error: SEM202 @ 35:12
+// expect-error: SEM202 @ 35:12
+// expect-error: SEM202 @ 35:12
+// expect-error: SEM202 @ 35:12
+// Two views evaluated in one struct literal are two exclusive borrows, although
+// they are written alike; only copies of one evaluated borrow share authority.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+struct Holder
+{
+    Values: [Cell; 3];
+}
+
+struct Spans
+{
+    Left: MutableSpan[Cell];
+    Right: MutableSpan[Cell];
+}
+
+func Touch(take spans: Spans): i32
+{
+    return 0;
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 0 }, Cell { Value: 0 }, Cell { Value: 0 }] };
+    let spans = Spans { Left: holder.Values.AsMutableSpan(), Right: holder.Values.AsMutableSpan() };
+    return Touch(take spans) + 42;
+}

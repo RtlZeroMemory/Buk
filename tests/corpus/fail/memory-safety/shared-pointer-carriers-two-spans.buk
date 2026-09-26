@@ -1,0 +1,37 @@
+// corpus: fail
+// expect-error: SEM202 @ 34:5
+// expect-error: SEM202 @ 35:5
+// expect-error: SEM202 @ 35:5
+// Two mutable spans of one array are distinct exclusive borrows; one struct
+// carrying both does not make them one authority.
+module Main;
+
+struct Cell
+{
+    Value: i32;
+}
+
+struct Holder
+{
+    Values: [Cell; 3];
+}
+
+struct Spans
+{
+    Left: MutableSpan[Cell];
+    Right: MutableSpan[Cell];
+}
+
+func Touch(take spans: Spans)
+{
+    return;
+}
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 0 }, Cell { Value: 0 }, Cell { Value: 0 }] };
+    let left = holder.Values.AsMutableSpan();
+    let right = holder.Values.AsMutableSpan();
+    Touch(take Spans { Left: left, Right: right });
+    return holder.Values[0].Value + 42;
+}
