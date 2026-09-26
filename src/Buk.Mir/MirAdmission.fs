@@ -20,7 +20,7 @@ open Buk.Base
 open Buk.Semantics
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
-type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState> * ContentHash
+type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
 
 module internal MirAdmission =
     let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
@@ -137,18 +137,17 @@ module internal MirAdmission =
         let ready = MirTransforms.codegenReadyWithWork checkWork body
 
         verifyWithWork checkWork CodegenReady builtins authority ready
-        |> Result.map (fun verified ->
-            VerifiedCodegenReady(MirBody(builtins, authority, verified), bodyFingerprint verified))
+        |> Result.map (fun verified -> VerifiedCodegenReady(MirBody(builtins, authority, verified)))
 
     let codegenReady body = codegenReadyWithWork ignore body
-    let value (VerifiedCodegenReady(MirBody(_, _, body), _)) = body
-    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _), _)) = builtins
-    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _), _)) = authority.NativeThreadTemplates
+    let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
+    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
+    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _))) = authority.NativeThreadTemplates
 
     let fingerprint (MirBody(_, authority, body)) =
         StructuralFingerprint.ofValue (authority, body)
 
-    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body), _)) =
+    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body))) =
         StructuralFingerprint.ofValue (authority, body)
 
     let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
@@ -214,10 +213,11 @@ module internal MirAdmission =
         |> Result.mapError MirRejection.message
         |> Result.map ignore
 
-    let tryAdmitCodegenReadyUnchecked
-        forge
-        (VerifiedCodegenReady(MirBody(builtins, authority, body), expectedFingerprint))
-        =
+    // The authenticated content is fingerprinted here, before the forge runs, rather than at
+    // admission: nothing else reads it, and a forge that mutates shared bytes in place is still
+    // compared against the content it received.
+    let tryAdmitCodegenReadyUnchecked forge (VerifiedCodegenReady(MirBody(builtins, authority, body))) =
+        let expectedFingerprint = bodyFingerprint body
         let forged = forge body
 
         MirAuthority.verifyEventEffectAuthority authority forged
