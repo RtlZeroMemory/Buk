@@ -9,18 +9,19 @@ in an owner-run session on 26 September 2026.
 
 ## 1. Summary
 
-- **D1:** 70 rules. 24 implemented, 10 implemented more than once by
-  producers that can disagree, 17 partial, 17 contradicted by the code, 2
+- **D1:** 70 rules. 25 implemented, 10 implemented more than once by
+  producers that can disagree, 17 partial, 16 contradicted by the code, 2
   missing (BR-16, a view passed by `take` keeps its loans; BR-83, element writes
   through views).
 - **D5:** 26 holes, all run: **13 P1** (wrong code), **8 P2** (internal
-  errors), **5 P3**. Seven P1s are new and owned by no spec: closure-literal
-  arguments escape SEM125 (H-05), access summaries miss nested passes and
-  imported empty summaries are trusted (H-06, H-07), calls through callable
-  values apply no Change (H-08), affine index facts go stale (H-09), generic
-  callable results lose their borrows (H-10), exclusive subslices alias
-  (H-11), `take … with` transfers a Look parameter (H-12); plus a
-  declaration-kill hole (H-03) and a static MustDrop hole (H-13). The two
+  errors), **5 P3**. Eleven of the thirteen P1s are new: a `var` alias of a
+  split half carries no loan (H-02), the nested-loop declaration kill ends a
+  live loan (H-03), closure-literal arguments escape SEM125 (H-05), access
+  summaries miss nested passes and imported empty summaries are trusted (H-06,
+  H-07), calls through callable values apply no Change (H-08), affine index
+  facts go stale (H-09), generic callable results lose their borrows (H-10),
+  exclusive subslices alias (H-11), `take … with` transfers a Look parameter
+  (H-12), and a view struct may hold MustDrop elements (H-13, static). The two
   queued P1s (SPLIT-SOURCE-WRITE-001, TAKE-VIEW-RETURN-LOAN-001) reproduce in
   every context tried: 26 of the 287 generated matrix cases are these two.
 - **Top structural problems:**
@@ -35,9 +36,9 @@ in an owner-run session on 26 September 2026.
      (`solveAccesses`, `verifyBoundaryExports`, `collectLoans`,
      `forwardLoans`) and one 10,386-line binder function, so a reviewer cannot
      trace one rule to one place.
-- **D7:** 42 cross-layer concepts: 6 shared, 8 adapter drift, 28
-  reimplemented (23 of them verifiers that should share definitions), about
-  180 implementations. Riskiest: write-token authority and the downgrade only
+- **D7:** 40 cross-layer concepts: 4 shared, 8 adapter drift, 28
+  reimplemented (23 of the 36 drifted or reimplemented ones are verifiers
+  that should share definitions), about 180 implementations. Riskiest: write-token authority and the downgrade only
   in the binder; the binder's Copy-bound gate treating write tokens as Copy;
   relation facts published by one algorithm and authenticated by another. The
   147/14 `Set.empty` count is right, but those arguments fill a discarded
@@ -89,7 +90,7 @@ rule forbids: a run hole, or a read defect that fails closed); **missing**.
 Owners: B = `language/borrowing.md`, O = `language/ownership.md`, C =
 `language/callables.md`, CP = `language/control-patterns.md`, S =
 `compiler/borrow-solver.md`, DL = the decision log. Tests use the corpus
-abbreviations fms/rms (fail/run `memory-safety`), frel/rrel (`relations`),
+abbreviations fms/rms/cms (fail/run/check `memory-safety`), frel/rrel (`relations`),
 fv/rv (`views`), fpe (`panic-edge`), fgen/rgen (`generics`), fdiag
 (`diagnostics`), all under `tests/corpus/`; F# tests are IDs from the index in
 section 3.10. Holes are section 7's.
@@ -102,7 +103,7 @@ section 3.10. Holes are section 7's.
 | BR-02 | A place overlaps every place under it | B; S `place_overlap` | `Relations.fs` 259-346; 13 prefix copies (D7) | fms/argument-literal-loan-change-and-view, fv/look-argument-nested-part-changed, B5 | twice |
 | BR-03 | Distinct fields are disjoint; payload places of distinct cases are disjoint under the proven case | B "Disjointness", "Discriminant-sensitive places" | `Relations.fs` 259-346; case refinement only in the solver | rms/access-summary-disjoint-field, H1, B10 | partial |
 | BR-04 | Distinct constant indices and separated checked ranges are disjoint; an affine fact holds only while its index locals are unchanged | B "Disjointness"; S layer C | `MirDisjointness`; `MirBorrow.affineValueFor` 202, `collectAffineFacts` 339 | B1, B5, M3, P5 (no corpus) | contradicted (H-09) |
-| BR-05 | An unproven index overlaps the whole array | S layer C | `MirBorrow.solveAccesses` 4708-4723 (a non-affine root index reads nothing, read) | B1 | partial |
+| BR-05 | An unproven index overlaps the whole array | S layer C | `MirBorrow.solveAccesses` 4708-4723 (the arm at 4723 gives a non-affine root index no read access, read); a read of `a[i]` with `i` from a call while a `GetMutChecked(0)` view is live is still SEM202 (run; the message says "changed" for a read) | B1; audit probe `br05-nonaffine-index-read` | implemented (4723 stays a read-only suspect for other shapes) |
 | BR-06 | A field projected through `View`/`MutView` keeps the view's authority over the referent | B (View/MutView paragraph) | `MirBorrow.place` 1109-1110 (whole carrier, conservative) | X2, X3, U7 | implemented |
 | BR-07 | A span's loan covers its element region; prefix, suffix and slice narrow it | B; arrays.md | `recoverBorrowValues` 1907-1912 (narrowing dropped, conservative) | fms/loop-loan-kill-narrowed-alias, N12, R2, R3 | partial |
 
@@ -112,7 +113,7 @@ section 3.10. Holes are section 7's.
 | --- | --- | --- | --- | --- | --- |
 | BR-10 | A compiler-known view operation loans its source, shared or exclusive, plus backing | B 7-25; S "Store recovery" | `MirBorrow.compilerKnownLoan` 1184-1286, `collectLoans` 2950-2995 (Box.Get lacks Backing; ScopeSpawn, scratch, PointerTake issue none, read) | fms/argument-literal-loan-exclusive-and-shared, rms/scope-exit-view-inside-block, N7, N8 | implemented |
 | BR-11 | Creating an exclusive view writes its source, narrowed like its loan | S "One authority" | `solveAccesses` 4804-4815 | fms/sequenced-lend-change-exclusive-view-live-loan, C4, R1 | partial (H-11) |
-| BR-12 | An exclusive subslice `(change s)[a..b]` is an exclusive reborrow of `s`'s referent | B 66-73; OD2b | `recoverBorrowValues` 1907 (no reborrow) | R1, R4, R5 (no corpus) | contradicted (H-11) |
+| BR-12 | An exclusive subslice `(change s)[a..b]` is an exclusive reborrow of `s`'s referent | `language/arrays.md` 426-430 ("An exclusive result requires explicit Change use and ordinary MutableSpan authority") | `recoverBorrowValues` 1907 (no reborrow) | R1, R4, R5 (no corpus) | contradicted (H-11) |
 | BR-13 | A partition (`SplitAtMut`, `GetDisjointMut`, `Next`) splits the source's exclusive loan into disjoint children that keep the source borrowed while any child lives | B 219-223; S "Partitions" | `collectLoans` 2592-2948 | rms/split-half-return, fms/split-half-source-conflict, N1, N2, N14 | contradicted (H-01, H-02) |
 | BR-14 | A borrowing call's result carries one loan per listed source, with the atom's authority, until its last use (RE1) | B 100-109; S 46-54 | `collectLoans` 3015-3127 | fv/callable-result-borrow-blocks-mutation, frel/exclusive-any-source-unreturned-conflict, N10, N16 | implemented |
 | BR-15 | A Look argument named as a relation source is lent by reference from its evaluation (MS2) | O 21-36; DL MS2 | binder `ArgumentBinding`; `MirBorrow` 3380-3446; `MirParameterPassing` | fms/sequenced-lend-earlier-change, rms/lent-temporary-copy-receiver, N13 | twice |
@@ -122,7 +123,7 @@ section 3.10. Holes are section 7's.
 | BR-19 | A callable result that borrows its environment continues the capture loans through its last use | S 314-316; C 364-368 | `forwardLoans` 5269-5280 | fms/callable-borrow-contract-look-environment-escape, rrel/el1-callable-environment, S1, S2, C3 | implemented |
 | BR-20 | Iterator items follow their ItemRelation preset | B 275-285; S "Iterator relation presets" | `compilerKnownLoan` (span iterators); `HirRelations.normalizeAssociatedRelations` 1515 (slot `Disjoint` adopted unproven, read) | fms/for-field-forward-conflict, N3, N4, N9 | partial |
 | BR-21 | A pattern binding of a borrowed subject borrows the subject's place and is scoped to its arm or branch | CP "View pattern"; DL SE1 | `HirBorrowedFacts` and `MirCleanupVerification.borrowedLocals` (two producers); scope ends in `MirLowering` | fms/scope-exit-match-arm-binding, rms/scope-exit-negated-is-binding, Q1, X4 | twice (Look payload copied, S "Scope ends") |
-| BR-22 | Box, Shared, builder and string views borrow their owner | B "Iteration and forwarding", "Suspension…" | `compilerKnownLoan` 1186-1211 | cms/interface-result-shared-source, X1, W1, B8 | implemented |
+| BR-22 | Box, Shared, builder and string views borrow their owner | B "Iteration and forwarding", "Suspension…" | `compilerKnownLoan` 1186-1211 | rv/string-literal-argument-static-backing, X1, W1, B8 (no corpus case for Box, Shared or builder views) | implemented |
 | BR-24 | A Look parameter's or borrowed binding's ownership is never transferred (`take`, `take … with`, consuming match) | O 57-63; DL GC4 | `ArgumentBinding` 218-229, `StorageBinding` 345; missing in `transferOwner`/`transferStorageLocal` | fgen/move-look-parameter-take-argument, fgen/copy-bound-take-look-parameter, U5, Q2 | contradicted (H-12) |
 
 ### 3.3 Access kinds
@@ -136,7 +137,7 @@ section 3.10. Holes are section 7's.
 | BR-34 | A call applies its callee's access summary on each argument place; without one, its parameter modes; for direct, interface and callable calls alike | B 175-197; S layer B | producer `FunctionSummaries.inferAccessSummary` 855-1105; consumer `solveAccesses` 4513-4605 | fms/sequenced-lend-change-index-call-live-loan, frel/el1-slot-self-method-change-conflict, M1, C4 | contradicted (H-06, H-07, H-08) |
 | BR-35 | `MirStorageDead` is a scope end that conflicts with every live loan of the local | DL SE1; S "Scope ends" | `MirLowering`; `solveAccesses` 4447-4472, 4866-4871 | fms/scope-exit-if-block, fms/scope-exit-continue, rms/scope-exit-view-inside-block, V1 | partial (documented gaps; H-23) |
 | BR-36 | A value live across `await` needs its NoSuspend and crossing proofs (SEM349, SEM350) | B 327-332 | `solveAccesses` 4654-4702; `MirAsync` | fdiag/lock-guard-across-await, Y1, Y2, T3 | implemented |
-| BR-37 | A deferred action or cleanup that reads a view uses its loan | O "Defer"; S | `solveAccesses` 4346 (cleanup actions are not uses, read) | none | partial |
+| BR-37 | A deferred action or cleanup that reads a view uses its loan | no owner text (O 133-138 defines `defer` but not its loans); implementation rule | `solveAccesses` 4346 (cleanup actions are not uses, read) | none | partial |
 
 ### 3.4 Loan end and kill
 
@@ -156,7 +157,7 @@ section 3.10. Holes are section 7's.
 | --- | --- | --- | --- | --- | --- |
 | BR-50 | Shared loans coexist; an exclusive loan conflicts with overlapping reads, writes, moves and invalidations; a shared one with writes, moves and invalidations | B 38-40 | `Relations.fs` 1073-1107 | about 90 SEM202 corpus files; B4, B7, U9 | implemented |
 | BR-51 | Two live overlapping loans conflict when either is exclusive, unless disjoint or one authority | S "One authority" | `Relations.fs` 1006-1058; `MirBorrow` 2437-2456 | fms/shared-pointer-carriers-two-spans, B7, P3, T2 | implemented |
-| BR-52 | Borrows created in one call's arguments (views, borrowing-call results, closure captures) and the places the call lends conflict if they overlap and one is exclusive (SEM125) | S "One call's arguments"; O 21-36 | binder `ArgumentBinding.conflictAt` 357; HIR027; MIR033; MIR066 `rejectArgumentBorrows` 3448-3548 | fms/argument-literal-loan-two-created, fms/argument-literal-loan-token-and-view, H1, P2 | contradicted (H-05) |
+| BR-52 | Borrows created in one call's arguments (views and borrowing-call results) and the places the call lends conflict if they overlap and one is exclusive (SEM125) | S "One call's arguments"; O 21-36 | binder `ArgumentBinding.conflictAt` 357; HIR027; MIR033; MIR066 `rejectArgumentBorrows` 3448-3548 | fms/argument-literal-loan-two-created, fms/argument-literal-loan-token-and-view, H1, P2 | partial (closure-literal captures are not listed: BA2; the H-05 hole contradicts BR-17) |
 | BR-53 | Disjointness comes only from compiler-owned finite witnesses | B "Disjointness"; S layer C | `MirDisjointness`; `Relations` | rms/argument-literal-loan-disjoint-created, B6, B13 | contradicted (H-09) |
 | BR-54 | A call conflicts with a live loan only where its summary's places overlap it | B "Access summaries"; S layer B | `solveAccesses` 4541-4581 | rms/access-summary-disjoint-field, M1, Z4 | partial (H-25) |
 
@@ -207,12 +208,14 @@ section 3.10. Holes are section 7's.
 | BR-90 | Match arms and `is`: scoped bindings, authority from the scrutinee, `take` patterns only from owned scrutinees | CP | binder patterns; HIR032; SE1 | fms/scope-exit-match-arm-binding, rms/scope-exit-guard-negated-is, Q3, X4 | partial (documented gaps) |
 | BR-91 | `await`: loans and backing across suspension; a view returned across `await` keeps its loans | B 327-332; async-execution.md | `solveAccesses` 4654-4702; `MirAsync` (HIR relation inference skips `await for`, read) | rv/suspending-look-parameter-view, rms/lent-temporary-async-frame, A1, A2 | implemented |
 | BR-92 | `.bki`: relation, access and Copy facts project and are re-verified; verdicts equal source and source-free | B 474-497; S | projection and import verifiers | N13-N18, C3, C4, G1, G2, Z1-Z6 | contradicted (H-07) |
-| BR-93 | `defer` and `use`: defer-held bindings cannot move (SEM155); deferred captures are loans | O 133-138 | `ClosureBinding.deferCaptureModes`; binder SEM155 | fdiag/use-bound-place-reset-while-borrowed, U6, L2, D3 | partial (H-15, H-16) |
+| BR-93 | `defer` and `use`: defer-held bindings cannot move (SEM155); deferred captures are loans | no owner text for SEM155 or defer captures (O 133-138 defines `defer` only); implementation rule of the binder | `ClosureBinding.deferCaptureModes`; binder SEM155 | fdiag/use-bound-place-reset-while-borrowed, U6, L2, D3 | partial (H-15, H-16) |
 
-**Totals:** 70 rules: implemented 24, twice 10, partial 17, contradicted 17,
+**Totals:** 70 rules: implemented 25, twice 10, partial 17, contradicted 16,
 missing 2. Rule gaps become the proposed decisions BA1 (BR-16) and BA2
 (BR-52's list of created borrows); BA3 and BA4 are the structural rules of
-sections 5 and 9.
+sections 5 and 9. Two rules have no owner text at all: BR-37 and BR-93 (what a
+`defer` captures, and SEM155); BORROW-OWNERS-004 adds that text to
+`language/ownership.md` with its one capture walker.
 
 ### 3.10 F# test index
 
@@ -723,11 +726,13 @@ probes, the first is the minimal one shown and the rest are respellings run
 the same way. "Owner" is the suspected owning code, from reading (section 4);
 none of the fixes was attempted.
 
-The probes live only in the scratch directory, as the brief requires; the
-programs below are complete and can be pasted into a corpus case as they are.
-The shared helpers they use are
+The probes live only in the scratch directory, as the brief requires. The
+programs of section 7.2 are complete once the two shared helpers they call are
+added (they are not repeated in each block):
 `func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }`
-and the same `ReadX` over `MutableSpan[u8]`.
+and the same `ReadX` over `MutableSpan[u8]`. The tables of sections 7.3 and
+7.4 give complete functions or fragments; a fragment is marked and says what
+to add.
 
 ### 7.1 Summary
 
@@ -765,7 +770,9 @@ probes, 18 source-free probes and the 287-case matrix of section 6 (236 as
 expected, 26 wrong code, 13 internal errors, 10 false rejections of which 5
 were the model's own error: a `let` holder of a `MutableSpan` is a correct
 shared downgrade, and a closure capture of the whole receiver is a correct
-conflict). Nine of the thirteen P1 holes are new; seven get new specs (section 8).
+conflict). Eleven of the thirteen P1 holes are new: nine go to seven new specs
+(six bug specs and BORROW-OWNERS-005), and H-02 and H-11 extend
+SPLIT-SOURCE-WRITE-001 (section 8).
 
 ### 7.2 P1: wrong code
 
@@ -1073,13 +1080,13 @@ fixed-array case (D7).
 
 ### 7.3 P2: internal errors
 
-| ID | Program (complete unless noted) | Observed | Expected | Owner |
+| ID | Program (complete, or a marked fragment) | Observed | Expected | Owner |
 | --- | --- | --- | --- | --- |
 | H-14 | `func IdG[T](take x: T): T { return x; }` and `export func Main(): i32 { let a: [u8; 4] = [42; 4]; let v = IdG(take a.AsSpan()); return i32.Truncate(v.Count()) + 38; }` (valid) | MIR027 `BoundaryAuthorityMismatch` (exit 5); the same for views from methods, interface slots, closures and functions (9 matrix cells, 3 of them valid) | exit 42 | the `take`-parameter relation route of H-04 |
-| H-14 | `func Pass(take s: Span[u8]): Span[u8] { return s; }` with `Pass(take a.AsSpan())`, then a write and a read; also a local's view returned through `Pass` or a struct wrapper | MIR062 "declared=[Owned] inferred=[SharedBorrow, BackedBy param 0]" | SEM202 or SEM351 | HIR declares `Owned` for a `take` source; MIR infers a borrow |
-| H-15 | `var a: [u8; 4] = [42; 4]; var w: scoped func change() = \|\| { a[0] = 7; }; w(); return i32.From(a[0]);` (valid) | HIR058 "invalid fixed-array index result" (exit 2) | exit 7 | `ClosureBinding.captureDemands` 411-415 captures an element write by Look; the explicit `[change a]` list works |
-| H-15 | `var bump: scoped func change() = \|\| { count = count + 1; }; defer { bump(); }` (valid) | HIR051 effect ceiling (exit 2) | exit 42 | `deferCaptureModes` 1223-1335 does not capture callable calls (1255, 1302, 1417) |
-| H-16 | `func Run(change a: [u8; 4]): i32 { defer { a[0] = 7; } let v = a.AsSpan(); return i32.From(ReadS(v)); }` (valid) | MIR048 "invalid deferred thunk" (exit 5) | exit 42 | the defer thunk over a `change` parameter; not traced |
+| H-14 | Fragment: `func Pass(take s: Span[u8]): Span[u8] { return s; }` with `Pass(take a.AsSpan())`, then a write and a read; also a local's view returned through `Pass` or a struct wrapper | MIR062 "declared=[Owned] inferred=[SharedBorrow, BackedBy param 0]" | SEM202 or SEM351 | HIR declares `Owned` for a `take` source; MIR infers a borrow |
+| H-15 | The body of `Main(): i32`: `var a: [u8; 4] = [42; 4]; var w: scoped func change() = \|\| { a[0] = 7; }; w(); return i32.From(a[0]);` (valid) | HIR058 "invalid fixed-array index result" (exit 2) | exit 7 | `ClosureBinding.captureDemands` 411-415 captures an element write by Look; the explicit `[change a]` list works |
+| H-15 | `func Run(): i32 { var count: i32 = 0; var bump: scoped func change() = \|\| { count = count + 1; }; defer { bump(); } return 42; }` called from `Main` (valid) | HIR051 effect ceiling (exit 2) | exit 42 | `deferCaptureModes` 1223-1335 does not capture callable calls (1255, 1302, 1417) |
+| H-16 | `func Run(change a: [u8; 4]): i32 { defer { a[0] = 7; } let v = a.AsSpan(); return i32.From(ReadS(v)); }` with `ReadS` and `Main` returning `Run(change a)` over `[42; 4]` (valid) | MIR048 "invalid deferred thunk" (exit 5) | exit 42 | the defer thunk over a `change` parameter; not traced |
 | H-17 | `func Dup[T](x: T): T requires T: Copy { return x; }` with `Dup(m)`, `m` a `MutableSpan`; also a `MutView` pair | MIR032 / MIR061 (exit 5) | SEM095 at the call | `DeclarationCompletion.isStructurallyCopy` :3228 treats write tokens as Copy |
 | H-18 | `func Tail(change items: MutableSpan[u8]): MutableSpan[u8] { var i: usize = 0; while i < 2 { i = i + 1; } return (change items)[i..]; }` (valid) | MIR062 "inference failed" (exit 5) | exit 43 | `MirRelationInference` 1047-1048 poisons every local stored twice; HIR counts only relation-carrying ones |
 | H-19 | `func Dup(s: MutableSpan[u8]): MutableSpan[u8] { return (s); }` | MIR032 (exit 5) | SEM207 (the unparenthesized form gets it) | `PlaceBinding` 27-40 does not look through parentheses |
@@ -1166,7 +1173,7 @@ owner ratification; BA2 to BA4 auto-ratify after 48 hours without objection.
 
 | ID | Gap | Recommended default |
 | --- | --- | --- |
-| BA1 | No relation can say that a result carries what a `take` argument carried: a `take` parameter cannot be a source (RE4, SEM201), so a callee that returns a taken view has no contract, and HIR declares `Owned` while MIR infers a borrow (H-04, H-14, H-26) | A `take` parameter whose type can carry a borrow is a **transfer source**. Every result path that can hold the moved value carries the argument's existing loans (the caller moves them to the result; the argument's place gets no new loan, because the value moved). Body inference records it as `BackedBy(result, [p])` with `p` a `take` parameter; the presentation spelling stays `.SharedFrom`/`.ExclusiveFrom` with the authority of the moved value; EL1 reads a bodyless boundary's `take` parameters of borrow-carrying types as transfer sources of every result path of a compatible type; `.bki` projects the atom. |
+| BA1 | No relation can say that a result carries what a `take` argument carried: a `take` parameter cannot be a source (RE4, SEM201), so a callee that returns a taken view has no contract, and HIR declares `Owned` while MIR infers a borrow (H-04, H-14, H-26) | A `take` parameter whose type can carry a borrow is a **transfer source**. The projected atom is the existing `BackedBy(result, [p])` with `p` a `take` parameter; its source spelling is the existing exact atom `backed_by(result, p)`, and the `.SharedFrom`/`.ExclusiveFrom` presentations keep rejecting `take` sources. At a call, every loan the moved argument carried becomes a loan of the result until the result's last use; the argument's place gets no new loan, because the value moved. Body inference records the atom; EL1 reads a bodyless boundary's `take` parameters of borrow-carrying types as transfer sources of every result path of a compatible type. **It amends** RE1 (caller side: a transfer source is moved, not loaned), RE4 (the exact `backed_by` atom accepts a `take` parameter; presentations still reject it) and EL1 (its source set). |
 | BA2 | The "one call's arguments" rule lists views and borrowing-call results as created borrows; closure literals are not mentioned (H-05) | A closure literal (or a thunk built inside an argument) is a created borrow of each captured place, with its capture authority (Look shared, Change exclusive). SEM125 applies as for views. |
 | BA3 | Nothing limits the size or the wildcard arms of fact producers, which is where wave 3's bugs hid | In the borrow checker's fact producers (the thirteen `Borrow*` modules, `MirRelationInference`, and the summary and capture producers named by BORROW-OWNERS), a top-level function is at most 150 lines including nested functions, a nested function at most 60, and a match over MIR value, instruction or terminator kinds, or over bound expression kinds, is exhaustive (no `_` arm). An architecture test enforces both, with a shrinking allowlist. |
 | BA4 | Consolidated semantic predicates can be copied again | One definition per predicate in the D7 table (Copy, MoveOnly, MustDrop, builtin ownership tables, may-panic, cleanup safety, place prefix and overlap): an architecture test rejects new local definitions of those shapes and Copy/MustDrop calls without an explicit bound argument, with a shrinking allowlist. Verifiers keep their algorithms and call the shared definitions. |
@@ -1247,7 +1254,7 @@ user-facing SEM174 for `take x: T` under `requires T: Copy` (not run).
 | --- | --- | --- | --- |
 | Structural substitution (7) | owner `TypeNormalization.fs:553/647` (also used by imports); `HirTypes.fs:674` (V); `MirMaterialization.fs:644`; local copies `MirLowering.fs:3499`, `MirAuthority.fs:298`, `MirMaterialization.fs:1577`, `HirExpressionVerification.fs:315` | (iii) | a substituted application not interned in advance: the owner interns it, three copies silently return the generic id; associated slots resolved through `Self` in MIR only |
 | `fails Never` has no failure edge (9) | `TypeNormalization.fs:675`, `HirTypes.fs:795`, `MirMaterialization.fs:716/1924/3253`, `MirTransforms.fs:115`, `MirAuthority.fs:316`, `MirVerification.fs:863`, `MirFacts.fs:1030` | (iii) | missing in `MirLowering.fs:3527` |
-| Conformance matching | core `Specialization.fs:51/75` (i); `HirTypes.fs:510` own `matchType` (V); `MirFacts.fs:352` via `tryMatchPairs` (ii); `HirTypes.fs:623-659` ≡ `MirFacts.fs:446-481` | mixed | none today |
+| Conformance matching | core `Specialization.fs:51/75`; `HirTypes.fs:510` own `matchType` (V); `MirFacts.fs:352` via `tryMatchPairs`; `HirTypes.fs:623-659` ≡ `MirFacts.fs:446-481` | (ii), with one V copy | none today |
 | Conformance overlap | `TypeNormalization.fs:1270` vs `ProjectionIndexVerify.fs:3284` (V) | (iii) | not compared in depth |
 | Normalizer state assembly (6) | `Binding.fs`, `HirTypes.fs:156-290`, `MirMaterialization.fs:53-157`, `ImportedGenericHir.fs:219-307`, `ImportedTypeCatalog.fs:1168`, `ProjectionIndexVerify.fs` | (ii) | `registerCopyProof` only in `Binding.fs` and `ImportedGenericHir.fs:226` |
 | Constructor hole filling | `Hkt.apply` (`HirTypes.fs:864`), `MirMaterialization.fs:798-815`, `ProjectionIndexVerify.fs:3257` (V) | (iii) | not compared in depth |
@@ -1280,12 +1287,12 @@ user-facing SEM174 for `take x: T` under `requires T: Copy` (not run).
 
 | Family | (i) shared | (ii) adapter drift | (iii) reimplemented | of (ii)/(iii): V |
 | --- | --- | --- | --- | --- |
-| Copy, MoveOnly, MustDrop, obligations | 2 | 4 | 6 | 5 |
+| Copy, MoveOnly, MustDrop, obligations | 1 | 4 | 6 | 5 |
 | Place overlap and projection | 1 | 1 | 7 | 3 |
-| Substitution and normalization | 1 | 2 | 5 | 5 |
+| Substitution and normalization | 0 | 2 | 5 | 5 |
 | Relation and effect summaries | 1 | 0 | 6 | 6 |
 | Cleanup requirements | 1 | 1 | 4 | 4 |
-| **Total (concept rows)** | **6** | **8** | **28** | **23** |
+| **Total (concept rows)** | **4** | **8** | **28** | **23** |
 
 The 36 drifted or reimplemented concepts have about 180 implementations. Every
 V row re-derives an algorithm where it should share a definition.
