@@ -57,7 +57,8 @@ Part 3, the owner's decisions at the close-out:
 - New specs: BORROW-AUDIT-001 (BM1 stage 1, run by the owner in a separate
   session), REVIEW-TIERS-001 (RT1) and TAKE-VIEW-RETURN-LOAN-001 (a P1 found
   in MEMORY-SAFETY-002's last review).
-- `status/project-state.json`: nextGoal names the new lane heads.
+- The lane heads and `nextGoal` stay as they are (a docs slice cannot change
+  `status/project-state.json`); the Delivery order sets the new priority.
 
 ## Acceptance
 

@@ -54,9 +54,9 @@ Missing today:
 | L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-AUDIT-001](roadmap/slices/BORROW-AUDIT-001.md) (the borrow-checker program, BM1; the owner runs the audit; P1 fixes such as SPLIT-SOURCE-WRITE-001 do not wait) |
+| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (VIEW-WRITE-001 and the fail-closed borrow edge shapes); it waits for the borrow-checker program (BM1), which starts with [BORROW-AUDIT-001](roadmap/slices/BORROW-AUDIT-001.md); P1 fixes such as SPLIT-SOURCE-WRITE-001 do not wait |
 | G: generics and iterator foundation | [COPY-BOUND-VIEW-READ-001](roadmap/slices/COPY-BOUND-VIEW-READ-001.md) |
-| H: harness, tests and tooling | [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md) (reviewer counts by risk, RT1) |
+| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) (the Delivery order runs [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), RT1, first) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
