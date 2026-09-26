@@ -1,4 +1,4 @@
-# VIEW-WRITE-001: writing a scalar through `MutView` and `MutableSpan` elements
+# VIEW-WRITE-001: writing a scalar through `MutView` and `MutableSpan` elements, and reading `Span` elements
 
 | Field | Value |
 | --- | --- |
@@ -6,7 +6,7 @@
 | Minimum review tier | C (place semantics) |
 | Depends on | none across lanes. The MutView methods belong to the permanent `MutView[T]` identity (its declaration block in `std/foundation-api.md`); DECL-VIEWS-001 (lane G) later moves the `MutableSpan[T]` declaration into Std.Kernel and carries the span index write with it |
 | Unblocks | span algorithms that write (copy, fill, reverse, sort) over concrete element types (generic ones wait for GENERIC-PANIC-EDGE-001, MS-VW1); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
-| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), OG1, P1 |
+| Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), SX1 (owner ruling, 2026-09-26: read indexing of `Span[T]`), OG1, P1 |
 | Profile | stdlib-core |
 | Status | queued |
 
@@ -183,8 +183,19 @@ amendment 2. It adds no grammar.
   array's `N`). A `MutableSpan`'s count is a runtime value, so an out-of-range
   index into a span, constant or not, Panics at run time. Acceptance never
   depends on what an optimizer proves.
+- **Span element reads (SX1, owner ruling of 26 September 2026).**
+  `span[index]` on a `Span[T]` is the same checked element place with
+  read-only authority: a Copy element is copied out, and a non-Copy element is
+  observed in place (member access, Look passing) and cannot be moved out. The
+  index is checked against the span's count, and an out-of-range index Panics.
+  The same read works on a `MutableSpan[T]`. Today both reads are SEM079
+  ("bracket suffix is neither a generic application nor an index"). Reads use
+  the one element-place projection that fixed arrays and span writes use; this
+  item adds no second index route.
 - **Read-only views stay read-only.** `Span[T]` and `View[T]` admit no element
-  or payload write, no `Set` and no `Replace`.
+  or payload write, no `Set` and no `Replace`. A write to `span[index]` on a
+  `Span[T]` is rejected at the write with a located diagnostic naming
+  `MutableSpan[T]`.
 
 ## Scope
 
@@ -239,6 +250,14 @@ amendment 2. It adds no grammar.
 | A generic function using `Replace` through a `MutView[T]` (including one obtained from `MutableSpan[T]`), exported by a library and instantiated by a source-free consumer | the old `T` is returned and disposed of exactly once; same results from source and source-free with native execution |
 | `Replace` on a `MutView` of a `@must_drop` payload | returns the old owner; the caller must dispose it (ignoring it is the ordinary unhandled-obligation diagnostic); native run shows exactly one cleanup of each value |
 | `span[index] = value` on a `MutableSpan` of a `@must_drop` element type | rejected with the replacement diagnostic |
+| `values[index]` read on a `Span[i64]` parameter, in a loop that finds the largest element | exits 42 |
+| `values[index]` read on a `Span[T]` in a generic body with `requires T: Copy` | exits 42 (needs COPY-BOUND-VIEW-READ-001's proven-Copy fact if that slice has not landed first) |
+| A member read and a Look pass of `values[index]` on a `Span` of a non-Copy struct | exits 42 |
+| `take values[index]` on a `Span` of a non-Copy element | rejected: the element cannot be moved out (the fixed-array rule) |
+| `values[index]` read on a `MutableSpan[u8]` | exits 42 |
+| Out-of-range read on a `Span`, with a runtime or a constant index | Panics at run time |
+| `values[0] = 1`, `values[0] += 1` and `change values[0]` where `values: Span[u8]` | rejected at the write with a diagnostic naming `MutableSpan[u8]` (corpus `fail`) |
+| A library function reading `values[index]` from a `Span` parameter, called by a source-free consumer | same result as from source (native execution) |
 | Write through `Span[u8]`, `View[u8]`, or `Set`/`Replace` on a `View` | rejected (corpus `fail`) |
 | Constant out-of-range index into a fixed array (`bytes[3] = 1` on `[u8; 3]`) | compile-time diagnostic |
 | Constant index into a `MutableSpan`, out of range at run time (even where an optimizer could know the count) | builds; Panics at run time |

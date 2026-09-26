@@ -65,6 +65,22 @@ Use(value: Cell { Value: 42 }, action: |item| item.Value);
 Use(action: |item| item.Value, value: Cell { Value: 42 });
 ```
 
+A structural position anchors as well, and so does a selected call's result.
+With `func Pick[T](values: Span[T], seed: T): T requires T: Copy`, both calls
+below solve `T = i64` from the span before any default, so `40` is an i64
+literal (decision LA1):
+
+```buk
+let data: [i64; 3] = [1, 2, 3];
+let first = Pick(data.AsSpan(), 40);
+let second = Pick(seed: 40, values: data.AsSpan());
+```
+
+The same holds for `T` inside `[T; N]` or a nominal application. With
+`bytes: [u8; 4]`, `Pick(bytes.AsSpan(), 300)` is the u8 literal range
+diagnostic at `300`, and an already typed `i32` seed stays an exact type
+conflict.
+
 Reading a selected MakeCell function's declared result is type evidence, not
 execution of MakeCell. Type discovery cannot construct a capture environment,
 retire an owner, advance a borrow generation, discharge a resource, evaluate an

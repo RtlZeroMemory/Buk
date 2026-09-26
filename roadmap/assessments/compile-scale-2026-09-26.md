@@ -427,15 +427,19 @@ fixed there. It is the main reason the 20k build fell from 72 s to 25 s.
   non-generic and call the generic `Larger` per element.
 - **A literal does not take its type from a generic sibling argument.**
   `Largest(values.AsSpan(), 0)` with `values: List[i64]` infers `T = i32` from
-  the literal and reports SEM019. A typed `let` works around it. This is the
-  defaulting rule working as specified (the literal defaults before
-  unification with the span), so it is noted, not filed.
+  the literal and reports SEM019. A typed `let` works around it. This note
+  first called it the defaulting rule working as specified. It is not: local
+  inference lets any argument anchor the literal before the default batch, and
+  the compiler does so for a typed local but not for a call result or a
+  `[T; N]` shape. The owner confirmed the rule as LA1 (2026-09-26), and
+  [INFER-CALL-ANCHOR-001](../slices/INFER-CALL-ANCHOR-001.md) (lane G) owns
+  the fix.
 - **Span indexing.** `values[0]` on a generic `Span[T]` parameter is SEM079
   ("bracket suffix is neither a generic application nor an index"), so the
-  generator iterates instead. `language/arrays.md` defines `span[index]` for
-  `MutableSpan[T]` and says `Span[T]` elements are read-only. Whether an indexed
-  read of a `Span[T]` is intended is left to the arrays owner: noted, not
-  filed.
+  generator iterates instead. The owner ruled on 26 September 2026 (SX1) that
+  a `Span[T]` element is indexable for reading;
+  [VIEW-WRITE-001](../slices/VIEW-WRITE-001.md) (in MEMORY-SAFETY-003) owns the
+  read together with the `MutableSpan[T]` index write.
 - **Every edit rebuilds the whole root package.** A one-module edit costs a
   full warm build (the edit cells equal the warm cells). Module-granular reuse
   is QUERY-DRIVER-001.
