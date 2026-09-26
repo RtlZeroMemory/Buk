@@ -6,9 +6,9 @@
 | Minimum review tier | C (projection trust) |
 | Depends on | IMPORT-ONCE-001 (lane C, landed); the in-process library memo from the 2026-09-24 reconciliation |
 | Unblocks | fast CLI builds, a warm compiler daemon later, DIST-001 (source-free distribution, formerly "D10"; reuses the trust model) |
-| Decisions | OD4 (owner ruling, 2026-09-25, amendment 4: trust root, authentication and lifecycle), OC12 (shared admission never shares consumer grants), OG1, P2; CC1–CC3 (from IMPORT-ONCE-001) |
+| Decisions | OD4 (owner ruling, 2026-09-25, amendment 4: trust root, authentication and lifecycle), OC12 (shared admission never shares consumer grants), OG1, P2; CC1–CC3 (from IMPORT-ONCE-001); PC1–PC5 (this slice) |
 | Profile | stdlib-core |
-| Status | queued (trust design decided by OD4) |
+| Status | landed (part 2; part 1 landed as IMPORT-ONCE-001) |
 
 ## Goal
 
@@ -173,3 +173,85 @@ the permission check has focused unit tests of its decision function.
 (the trust model is stated as accepted design by OWNER-RULINGS-001; confirm
 it matches what landed), `status/compiler-architecture.json` for new files,
 and the ledger row that owns build caching, with executed evidence only.
+
+## Landed
+
+Part 2 landed on 2026-09-26. Decisions PC1–PC5 record the mechanics that OD4
+left open. [Incremental compilation](../../compiler/incremental-compilation.md)
+is the canonical description.
+
+- `LibraryCacheKey` (the per-user key per platform, with the Linux permission
+  policy), `LibraryArtifactStore` (single-file HMAC entries, atomic publication,
+  bounded reads, LRU cap, clean) and `UserDataProtection` (the one DPAPI owner,
+  shared with authority grants) are new. `LibraryCompilationMemo` consults the
+  store on an in-memory miss when the bukc host attached it. `PackageCompilation`
+  re-signs a hit's bundle (`ProjectionBundle.reseal`) and re-admits it through the
+  producer's ordinary admission; the producer retains exactly the image it verified.
+- CLI: `bukc cache clean [--rotate-key]`. Settings: `BUK_CACHE_DIR`,
+  `BUK_CACHE_KEY_DIR`, `BUK_CACHE_MAX_BYTES` (0 turns the cache off).
+
+### Measurements (bsum, this machine, 2026-09-26)
+
+The machine is shared with other lanes. The runs were interleaved three times
+against the base build (origin/main 009344a3) while a profiling job was running,
+so treat single numbers as noisy.
+
+| Run | Process wall | `compile-dependencies` | `compile-consumer` (root) | Managed allocation |
+| --- | --- | --- | --- | --- |
+| base | 16.2–18.3 s | 12.4–14.7 s | 2.5–2.7 s | 11.5 GB |
+| cold (empty cache) | 16.0–19.5 s | 12.5–15.1 s | 2.5–2.9 s | 11.5 GB |
+| warm (fresh process) | 8.9–9.4 s | 0.63–0.78 s (9 hits) | 7.0–7.4 s | 3.7 GB |
+
+The cache for bsum's graph holds 9 entries (1.62 MB). Warm builds skip every
+dependency compilation, and each executable ran with exit 0.
+
+The under-5 s target is not reached by the cache alone. In a warm process, the
+root package compile pays JIT warm-up that a cold build pays inside dependency
+compilation: a probe measured about 3.5 s of JIT compilation time (about 32,000
+methods) and 0.2 s of GC pause in a 9.5 s warm build. The root compile also
+allocates about 3.5 GB. ReadyToRun publishing did not help (8.2–9.5 s).
+[WARM-BUILD-001](WARM-BUILD-001.md) owns the remaining root-compile floor.
+
+### Acceptance evidence
+
+`tests/Buk.Tests/LibraryArtifactCacheTests.fs` (`Category=LibraryCache`) runs
+the real bukc host in separate processes, with a private cache and key directory
+per test:
+
+- fresh-process reuse, with identical executables and native execution;
+- bsum's Std graph reused in a fresh process, with identical executable and
+  output;
+- flipped bundle, object, trace, authentication-code, key and length bytes,
+  magic and truncation, each rejected with its reason and rebuilt;
+- object and interface substitution between two validly signed entries, and
+  swapped entries (`key-mismatch`);
+- foreign and rotated keys;
+- changed source, manifest, dependency and profile, each missing exactly the
+  affected libraries;
+- grant scopes: a shared entry, an ungranted consumer rejected by its own check,
+  and a granted consumer that then hits;
+- concurrent writers;
+- an interrupted write, simulated by the temporary file a killed writer leaves,
+  and stale-orphan cleanup;
+- an unwritable or malformed key store, and `BUK_CACHE_MAX_BYTES=0`;
+- LRU eviction of whole entries;
+- a cached interface that fails authentication outside the process that
+  resealed it.
+
+In-process cases cover:
+
+- the Linux permission decision function (the Linux lane runs the platform path
+  when it exists);
+- key creation, reuse, racing first use and rotation;
+- the settings parser;
+- resealing;
+- the producer race (the retained bytes are the verified image even after the
+  file changed);
+- the carried-over authority bracket: inputs that change during compilation fail
+  closed, and nothing is retained or published.
+
+A different compiler build identity or cohort, target or toolchain is a key
+input covered by the in-process key tests
+(`LibraryCompilationMemoTests`, "every key input beyond the snapshot identity
+separates compilations"). The store keys entries by that same key, so a single
+test build cannot produce a second compiler build.
