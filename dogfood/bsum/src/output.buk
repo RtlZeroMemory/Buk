@@ -1,6 +1,6 @@
 module Bsum.Output;
 
-import Std.Kernel.{TryFrom};
+import Std.Kernel.{Ord, Ordering, TryFrom};
 import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, InputError, OsStringView, Output};
 import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
@@ -47,11 +47,17 @@ func DecimalWidth(value: usize): usize
     return width;
 }
 
+// The larger of two values. `requires T: Copy` lets the body return either input
+// (decision GC4); without it a generic cannot copy a value out of a Look parameter.
+func Larger[T](left: T, right: T): T requires T: Ord + Copy
+{
+    if left.Compare(right) is .Less { return right; }
+    return left;
+}
+
 func Widest(current: usize, value: usize): usize
 {
-    let width = DecimalWidth(value);
-    if width > current { return width; }
-    return current;
+    return Larger(current, DecimalWidth(value));
 }
 
 func Widen(widths: Widths, counts: Summary): Widths
