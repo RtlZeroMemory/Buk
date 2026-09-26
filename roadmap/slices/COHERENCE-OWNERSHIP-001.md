@@ -39,8 +39,13 @@ rule) before either check exists.
 ## Scope
 
 1. Decide whether a local type in an interface argument confers ownership
-   (record the choice in the decision log; the owner rules on public
-   semantics).
+   (record the choice in the decision log; the orchestrator rules on it when
+   the slice is scheduled). Recommendation (MEMBER-RESOLUTION-002): yes, a
+   package owns a conformance when it defines the interface, the outermost
+   nominal head, or a nominal type that appears in an interface argument
+   (the Rust orphan rule's local-type clause), so the synthesized
+   `conform i32 to From[Color]` of `enum Color: i32` stays legal without an
+   exception, and no two packages can still publish overlapping conformances.
 2. Enforce the rule in the binder with a located diagnostic, and migrate
    `lib/`, `dogfood/` and `tests/` (SB7).
 3. Verify it on signing and loading, with a hostile test.

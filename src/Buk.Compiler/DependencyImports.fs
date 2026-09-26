@@ -104,10 +104,11 @@ module internal DependencyImports =
                 None
             else
                 BuiltinTypeIdentity.tryParse tokens[index - 1].Text
-                |> Option.map BuiltinTypeIdentity.stableKey
 
         let names = System.Collections.Generic.HashSet<string>(StringComparer.Ordinal)
-        let builtinStatic = System.Collections.Generic.HashSet<string * string>()
+
+        let builtinStatic =
+            System.Collections.Generic.HashSet<BuiltinTypeIdentity * string>()
 
         for index in 1 .. tokens.Length - 1 do
             if tokens[index - 1].Kind = Dot && tokens[index].Kind = Identifier then

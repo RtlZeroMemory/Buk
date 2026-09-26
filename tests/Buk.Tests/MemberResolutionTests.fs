@@ -505,7 +505,7 @@ func Use[U](boxed: Boxed[U]): i32
 
         let demand = DependencyImports.memberDemand tree
         Assert.Equal<Set<string>>(set [ "Called"; "Path"; "Static" ], demand.Names)
-        Assert.Equal<Set<string * string>>(set [ "buk.builtin/u64", "From" ], demand.BuiltinStatic)
+        Assert.Equal<Set<BuiltinTypeIdentity * string>>(set [ BuiltinTypeIdentity.U64, "From" ], demand.BuiltinStatic)
 
     // Decision MR6: a conformance is admitted only when the consumer names one of its members (or
     // reaches its interface). A program whose only use of Lib's conformances is `x.Quad()` admits

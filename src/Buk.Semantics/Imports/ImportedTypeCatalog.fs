@@ -25,10 +25,10 @@ type ImportedDeclarationCatalog =
 
 /// The member names a package's source writes after a dot (decision MR6): `Names` where the
 /// owner is unknown before binding (`value.M`, `Type.M`, `I.M`), and `BuiltinStatic` for a static
-/// call on a builtin type (`i32.M`), as (builtin head key, member name).
+/// call on a builtin type (`i32.M`), as (builtin head, member name).
 type MemberDemand =
     { Names: Set<string>
-      BuiltinStatic: Set<string * string> }
+      BuiltinStatic: Set<BuiltinTypeIdentity * string> }
 
 // The dependency declarations a consumer's imports name (decision M10), as the one import owner
 // (DependencyImports) resolved them: per importing member module name, each imported name with the

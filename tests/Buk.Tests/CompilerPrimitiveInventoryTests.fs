@@ -627,6 +627,7 @@ type CompilerPrimitiveInventoryTests() =
                        "ProjectionIndexVerify.fsi"
                        "ProjectionIndexVerify.fs"
                        "ProjectionConformanceVerify.fs"
+                       "ProjectionConformanceIndex.fs"
                        "ProjectionCompanions.fs"
                        "ProjectionGenericVerify.fs"
                        "ProjectionBundle.fsi"

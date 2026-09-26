@@ -831,14 +831,15 @@ module internal SourceFreeDependencies =
                 Projection.conformanceIndex dependency.Bundle
                 |> List.filter (fun entry ->
                     let head = StableKey.value entry.Head
-                    let builtin = BuiltinTypeIdentity.tryParseStableKey head |> Option.isSome
+                    let builtin = BuiltinTypeIdentity.tryParseStableKey head
 
-                    (builtin || reached.Contains entry.Head)
+                    (builtin.IsSome || reached.Contains entry.Head)
                     && (reached.Contains entry.Interface
                         || entry.Members
                            |> List.exists (fun name ->
                                demand.Names.Contains name
-                               || (builtin && demand.BuiltinStatic.Contains(head, name)))))
+                               || (builtin
+                                   |> Option.exists (fun identity -> demand.BuiltinStatic.Contains(identity, name))))))
                 |> List.map _.Conformance
                 |> Set.ofList
 
