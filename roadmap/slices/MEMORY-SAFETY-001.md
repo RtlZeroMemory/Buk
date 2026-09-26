@@ -272,6 +272,8 @@ lines through the growing LineReader.
   (block and loop scope exits end no loans; carrier reassignment keeps old
   loans), VIEW-TOKEN-EDGE-001 (internal errors and unresolved member calls on
   view-token edge shapes, and HIR re-verification of the shared downgrade),
+  ARGUMENT-LITERAL-LOAN-001 (an exclusive borrow created inside a call
+  argument's struct literal is not checked against a live exclusive loan),
   ERASED-CHANGE-DISPATCH-001, and the duplicated SEM202 reports under DIAG-003
   item 23.
 - SEM125 for a lent argument changed by the same call is located at the call
