@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A view declared anew on each inner trip is dead before the outer write.
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var data: [u8; 4] = [42; 4];
+    var seen: u8 = 0;
+    var i: usize = 0;
+    while i < 2
+    {
+        var j: usize = 0;
+        while j < 2
+        {
+            var cur = data.AsMutableSpan();
+            seen = ReadX(cur);
+            j = j + 1;
+        }
+        data[1] = 7;
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Reading the span while an exclusive subslice of it lives is rejected (H-11).
+module Main;
+import Std.Kernel.{Range};
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var ms = a.AsMutableSpan();
+    let x = (change ms)[0..3];
+    let seen = ReadX(ms);
+    return i32.From(seen) + i32.Truncate(x.Count()) - 3;
+}

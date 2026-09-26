@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A live GetDisjointMut view keeps its source array borrowed.
+module Main;
+struct Cell { Value: i32; }
+func Read(item: MutView[Cell]): i32 { return item.Value; }
+export func Main(): i32
+{
+    var values: [Cell; 3] = [Cell { Value: 42 }, Cell { Value: 1 }, Cell { Value: 2 }];
+    var span = values.AsMutableSpan();
+    let indices: [usize; 2] = [2, 0];
+    var selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, };
+    values[0] = Cell { Value: 7 };
+    return Read(selected[1]);
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Writing the array after the GetDisjointMut views' last use runs.
+module Main;
+struct Cell { Value: i32; }
+func Read(item: MutView[Cell]): i32 { return item.Value; }
+export func Main(): i32
+{
+    var values: [Cell; 3] = [Cell { Value: 40 }, Cell { Value: 1 }, Cell { Value: 2 }];
+    var span = values.AsMutableSpan();
+    let indices: [usize; 2] = [2, 0];
+    var selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, };
+    let total = Read(selected[0]) + Read(selected[1]);
+    values[0] = Cell { Value: 7 };
+    return total;
+}

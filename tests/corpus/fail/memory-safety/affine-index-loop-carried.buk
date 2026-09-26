@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// The view kept from the previous trip names the element that i names now.
+module Main;
+import Std.Kernel.{Option};
+struct P { X: u8; }
+func SetX(p: MutView[P]) { p.X = 7; }
+export func Main(): i32
+{
+    var arr: [P; 4] = [P { X: 42 }; 4];
+    var saved: Option[MutView[P]] = .None;
+    var i: usize = 0;
+    var seen: u8 = 0;
+    while i < 2
+    {
+        let b = arr.GetMutChecked(i);
+        if saved is .Some(prev) { SetX(prev); }
+        if b is .Some(y) { seen = y.X; }
+        saved = arr.GetMutChecked(i + 1);
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

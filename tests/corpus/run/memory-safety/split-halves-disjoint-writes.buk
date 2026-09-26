@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The two halves (one through a var alias) are disjoint and each writes its element.
+module Main;
+struct P { X: u8; }
+func At(s: MutableSpan[P], i: usize): u8 { return match s.GetChecked(i) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 40 }; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    var both = h;
+    let x = match both.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    let y = match t.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    x.X = 1;
+    y.X = 1;
+    let whole = a.AsMutableSpan();
+    return i32.From(At(whole, 0)) + i32.From(At(whole, 2)) + i32.From(At(whole, 1));
+}

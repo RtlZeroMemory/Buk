@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A split half stored in a struct keeps the array borrowed (H-01); the tail is dead
+// before the write, so only the struct holds the loan.
+module Main;
+struct Holder { Half: MutableSpan[u8]; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    let rest = t.Count();
+    var holder = Holder { Half: h };
+    a[0] = 7;
+    return i32.From(ReadX(holder.Half)) + i32.Truncate(rest) - 2;
+}

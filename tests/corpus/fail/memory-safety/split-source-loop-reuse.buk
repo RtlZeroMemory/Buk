@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A half kept from the previous trip overlaps this trip's half of the same span.
+module Main;
+import Std.Kernel.{Option};
+struct P { X: u8; }
+func ReadP(s: MutableSpan[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+func Poke(s: MutableSpan[P]) { if s.GetMutChecked(0) is .Some(p) { p.X = 7; } }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var v = a.AsMutableSpan();
+    var saved: Option[MutableSpan[P]] = .None;
+    var seen: u8 = 0;
+    var i: usize = 0;
+    while i < 2
+    {
+        let (h, t) = v.SplitAtMut(2);
+        if saved is .Some(p) { Poke(p); }
+        seen = ReadP(h);
+        saved = .Some(h);
+        i = i + 1;
+    }
+    return i32.From(seen);
+}

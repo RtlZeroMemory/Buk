@@ -33,10 +33,24 @@ type private BorrowForwardingState =
       mutable NextLoan: int
       mutable Problem: string option }
 
+// The index locals an affine value may name and the single stores it may read
+// through (BR-04, AFFINE-INDEX-FACT-001). A local changed other than by its own
+// stores (a `change` argument, a closure's, callback's or defer's `change`
+// capture) names no affine value, since its changes have no program point. A
+// single-store local is read through its initializer only where no store of the
+// initializer's local can lie between that store and a load of the local.
+type private AffineScope =
+    { Initializers: Map<LocalId, MirValue>
+      Ineligible: Set<LocalId>
+      // The points that store each local (whole or field stores): an eligible
+      // local's only changes.
+      Stores: Map<LocalId, PointId list> }
+
 type private BorrowStoreGraph =
     { FunctionBody: MirFunction
       BlocksById: Map<BlockId, MirBlock>
       Initializers: Map<LocalId, MirValue>
+      Affine: AffineScope
       Entry: PointId
       Exits: PointId list
       Predecessors: Map<PointId, PointId list>
@@ -103,6 +117,7 @@ type private BorrowOriginFacts =
     { Boundary: BorrowBoundaryFacts
       Blocks: Map<BlockId, MirBlock>
       Initializers: Map<LocalId, MirValue>
+      Affine: AffineScope
       Snapshots: Map<LocalId, MirValue> }
 
 // Where recoverBorrowValues found an origin: evaluated by the recovered value itself,
@@ -120,6 +135,9 @@ type private BorrowCollectedLoans =
       SameAuthorityLoans: ResizeArray<LoanId * LoanId>
       SharedLoanBackings: ResizeArray<LoanId * BackingId>
       CarrierGuardIds: HashSet<LoanId>
+      // Partition children that reborrow the partitioned span beside the span's
+      // own loans: they guard access through the span's current value only.
+      SourceGuards: HashSet<LoanId>
       UnprovenIndexSources: ResizeArray<Place>
       LoanKills: ResizeArray<LoanId * PointId>
       LocalTypes: Map<LocalId, TypeId>
@@ -199,19 +217,17 @@ module internal MirBorrow =
 
         blocks, localTypes, storeCounts, immutableInitializers
 
-    let rec private affineValueFor blocks initializers visiting (value: MirValue) =
+    let rec private affineValueFor blocks (scope: AffineScope) visiting (value: MirValue) =
         let value = checkedPredecessorValue blocks value |> Option.defaultValue value
 
         match value.Kind with
         | MirUnsignedConstant value -> Some(AffineConstant value)
-        | MirLoadLocal local when not (Set.contains local visiting) ->
-            Map.tryFind local initializers
-            |> Option.bind (affineValueFor blocks initializers (Set.add local visiting))
+        | MirLoadLocal local when not (Set.contains local visiting) && not (scope.Ineligible.Contains local) ->
+            Map.tryFind local scope.Initializers
+            |> Option.bind (affineValueFor blocks scope (Set.add local visiting))
             |> Option.orElse (Some(AffineLocal local))
         | MirBinary(left, MirAdd, right) ->
-            match
-                affineValueFor blocks initializers visiting left, affineValueFor blocks initializers visiting right
-            with
+            match affineValueFor blocks scope visiting left, affineValueFor blocks scope visiting right with
             | Some(AffineLocal local), Some(AffineConstant offset)
             | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
                 Some(AffineLocalPlusConstant(local, int64 offset))
@@ -333,31 +349,227 @@ module internal MirBorrow =
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableChangedRoots facts callable arguments
         | _ -> []
 
+    // The locals a deferred action captures by `change`: it writes them wherever the
+    // cleanup runs.
+    let private cleanupChangedRoots (action: MirCleanupAction) =
+        match action with
+        | MirDeferredThunk(_, captures) ->
+            captures
+            |> List.choose (fun (local, mode, _, _) -> if mode = Change then Some local else None)
+        | MirStaticCleanup _
+        | MirIntrinsicCleanup _
+        | MirCallableCleanup _
+        | MirStaticPlaceCleanup _
+        | MirIntrinsicPlaceCleanup _
+        | MirCallablePlaceCleanup _ -> []
+
+    let private planChangedRoots (plan: MirCancellationPlan) =
+        (plan.Origins |> List.map snd) @ plan.Actions
+        |> List.collect cleanupChangedRoots
+
+    // Every local a value may change without a store of it: the root of each `change`
+    // pass (an argument, or a closure's or callback's capture) and of each argument a
+    // callee's Change parameter receives.
+    let private changedRootsInValue facts (root: MirValue) =
+        let pending = Stack<MirValue>()
+        let passed = ResizeArray<LocalId>()
+        pending.Push root
+
+        while pending.Count > 0 do
+            let value = pending.Pop()
+
+            match value.Kind, passedLocalRoot value with
+            | MirPass(_, Change, _, _, _), Some local -> passed.Add local
+            | MirPass(_, Change, _, _, nested), None ->
+                // A change pass whose root is not a local place may change any
+                // local it loads.
+                let loaded = Stack<MirValue>([ nested ])
+
+                while loaded.Count > 0 do
+                    let current = loaded.Pop()
+
+                    match current.Kind with
+                    | MirLoadLocal local -> passed.Add local
+                    | _ -> MirValue.children current |> List.iter loaded.Push
+            | _ -> ()
+
+            MirValue.children value |> List.iter pending.Push
+
+        changedCallRootsInValue facts root @ List.ofSeq passed
+
+    let private instructionChangedRoots facts instruction =
+        (instructionValues instruction |> List.collect (changedRootsInValue facts))
+        @ (match instruction with
+           | MirRegisterCleanup(_, action) -> cleanupChangedRoots action
+           | MirCancellationSnapshot(_, origins, actions, _, _) ->
+               (origins |> List.map snd) @ actions |> List.collect cleanupChangedRoots
+           | MirSuspendPoint(_, _, _, _, plan, resumePlan) ->
+               planChangedRoots plan
+               @ (resumePlan |> Option.toList |> List.collect planChangedRoots)
+           | MirDeclareLocal _
+           | MirStoreLocal _
+           | MirSnapshotLocal _
+           | MirStoreField _
+           | MirEvaluate _
+           | MirRunCleanups _
+           | MirRetireLocal _
+           | MirStorageDead _
+           | MirStorageReclaim _ -> [])
+
+    // The one owner of affine index eligibility (see AffineScope). Stores are the only
+    // changes of an eligible local; each has a point that ends the facts naming it.
+    let private affineScope
+        (facts: BorrowCallFacts)
+        (function': MirFunction)
+        (pointIds: Dictionary<BlockId * int, PointId>)
+        =
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let ineligible = HashSet<LocalId>()
+        let stores = Dictionary<LocalId, ResizeArray<PointId * MirValue option>>()
+        let loads = Dictionary<LocalId, HashSet<PointId>>()
+        let successorPoints = Dictionary<PointId, PointId list>()
+
+        let add (table: Dictionary<LocalId, ResizeArray<PointId * MirValue option>>) local entry =
+            match table.TryGetValue local with
+            | true, entries -> entries.Add entry
+            | _ -> table[local] <- ResizeArray [ entry ]
+
+        let addLoads point (values: MirValue list) =
+            let pending = Stack<MirValue>(values)
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirLoadLocal local ->
+                    match loads.TryGetValue local with
+                    | true, points -> points.Add point |> ignore
+                    | _ -> loads[local] <- HashSet [ point ]
+                | _ -> MirValue.children value |> List.iter pending.Push
+
+        for block in function'.Blocks do
+            for index, instruction in List.indexed block.Instructions do
+                let point = pointIds[(block.Id, index)]
+                successorPoints[point] <- [ pointIds[(block.Id, index + 1)] ]
+
+                instructionChangedRoots facts instruction
+                |> List.iter (ineligible.Add >> ignore)
+
+                addLoads point (instructionValues instruction)
+
+                match instruction with
+                | MirStoreLocal(local, value)
+                | MirSnapshotLocal(local, value) -> add stores local (point, Some value)
+                | MirStoreField(local, _, _) -> add stores local (point, None)
+                | MirDeclareLocal _
+                | MirEvaluate _
+                | MirRegisterCleanup _
+                | MirRunCleanups _
+                | MirRetireLocal _
+                | MirStorageDead _
+                | MirStorageReclaim _
+                | MirCancellationSnapshot _
+                | MirSuspendPoint _ -> ()
+
+            let terminatorPoint = pointIds[(block.Id, block.Instructions.Length)]
+
+            successorPoints[terminatorPoint] <-
+                successors block.Terminator
+                |> List.choose (fun target ->
+                    match pointIds.TryGetValue((target, 0)) with
+                    | true, point -> Some point
+                    | _ -> None)
+
+            changedRootsAfterTerminator facts block.Terminator
+            |> List.iter (ineligible.Add >> ignore)
+
+            terminatorValues block.Terminator
+            |> List.collect (changedRootsInValue facts)
+            |> List.iter (ineligible.Add >> ignore)
+
+            addLoads terminatorPoint (terminatorValues block.Terminator)
+
+        let ineligible = Set.ofSeq ineligible
+
+        let storePoints =
+            stores
+            |> Seq.map (fun (KeyValue(local, entries)) -> local, entries |> Seq.map fst |> Seq.toList)
+            |> Map.ofSeq
+
+        let reachableAfter (starts: PointId seq) blocked =
+            let reached = HashSet<PointId>()
+            let pending = Stack<PointId>()
+
+            for start in starts do
+                for next in successorPoints[start] do
+                    pending.Push next
+
+            while pending.Count > 0 do
+                let point = pending.Pop()
+
+                if point <> blocked && reached.Add point then
+                    successorPoints[point] |> List.iter pending.Push
+
+            reached
+
+        let singleStores =
+            stores
+            |> Seq.choose (fun (KeyValue(local, entries)) ->
+                match List.ofSeq entries with
+                | [ point, Some value ] when not (ineligible.Contains local) -> Some(local, (point, value))
+                | _ -> None)
+            |> Map.ofSeq
+
+        // A store of the initializer's local that follows the local's own store and
+        // precedes one of its loads makes the initializer stale there. Dropping one
+        // local can expose another's leaf, so the filter runs to a fixed point.
+        let rec settle (initializers: Map<LocalId, PointId * MirValue>) =
+            let scope =
+                { Initializers = initializers |> Map.map (fun _ -> snd)
+                  Ineligible = ineligible
+                  Stores = storePoints }
+
+            let stale =
+                initializers
+                |> Map.filter (fun local (storePoint, value) ->
+                    match affineValueFor blocks scope (Set.singleton local) value with
+                    | Some(AffineLocal leaf)
+                    | Some(AffineLocalPlusConstant(leaf, _)) ->
+                        let between = reachableAfter [ storePoint ] storePoint
+
+                        let changes =
+                            Map.tryFind leaf storePoints
+                            |> Option.defaultValue []
+                            |> List.filter between.Contains
+
+                        not changes.IsEmpty
+                        && (match loads.TryGetValue local with
+                            | true, points -> (reachableAfter changes storePoint).Overlaps points
+                            | _ -> false)
+                    | Some(AffineConstant _)
+                    | None -> false)
+
+            if stale.IsEmpty then
+                scope
+            else
+                settle (Map.fold (fun current local _ -> Map.remove local current) initializers stale)
+
+        settle singleStores
+
     // Affine propagation owns only block facts and its queue. The existing entry/root
     // seeding, successor order, intersection joins and sticky AffineCutoff are retained.
-    // Calls with Change parameters invalidate facts naming those argument roots.
+    // A fact names only eligible locals (AffineScope), so a store of a named local is
+    // the one event that ends it.
     let private collectAffineFacts
         (blocks: Map<BlockId, MirBlock>)
-        (immutableInitializers: Map<LocalId, MirValue>)
+        (scope: AffineScope)
         (pointIds: Dictionary<BlockId * int, PointId>)
-        (functions: Map<FunctionId, MirFunction>)
-        (importedFunctions: Map<FunctionId, MirImportedFunction>)
-        (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (callableRelations: CallableContract -> RelationDescriptor)
         (function': MirFunction)
         =
-        let callFacts =
-            { Functions = functions
-              Imports = importedFunctions
-              InterfaceMethods = interfaceMethods
-              Definitions = typeDefinitions
-              CallableRelations = callableRelations }
-
-        let changedCallRootsInValue = changedCallRootsInValue callFacts
-        let changedRootsAfterTerminator = changedRootsAfterTerminator callFacts
         let point block index = pointIds[(block, index)]
-        let affineValue = affineValueFor blocks immutableInitializers
+        let affineValue = affineValueFor blocks scope
 
         let branchFacts (block: MirBlock) target =
             match block.Terminator with
@@ -392,29 +604,12 @@ module internal MirBorrow =
             | AffineInterval(value, _, _) -> affineValueMentions local value
             | AffineCutoff -> false
 
-        let removeFactsMentioning roots facts =
-            roots
-            |> List.fold (fun current local -> current |> Set.filter (affineFactMentions local >> not)) facts
-
-        let factsAfterTerminator facts terminator =
-            removeFactsMentioning (changedRootsAfterTerminator terminator) facts
-
         let factsAfterInstruction facts instruction =
-            let facts =
-                match instruction with
-                | MirSnapshotLocal(local, _)
-                | MirStoreLocal(local, _) -> facts |> Set.filter (affineFactMentions local >> not)
-                | _ -> facts
-
-            let changedRoots =
-                match instruction with
-                | MirSnapshotLocal(_, value)
-                | MirStoreLocal(_, value)
-                | MirStoreField(_, _, value)
-                | MirEvaluate value -> changedCallRootsInValue value
-                | _ -> []
-
-            removeFactsMentioning changedRoots facts
+            match instruction with
+            | MirSnapshotLocal(local, _)
+            | MirStoreLocal(local, _)
+            | MirStoreField(local, _, _) -> facts |> Set.filter (affineFactMentions local >> not)
+            | _ -> facts
 
         let factsAfterInstructions facts instructions =
             instructions |> List.fold factsAfterInstruction facts
@@ -449,9 +644,7 @@ module internal MirBorrow =
             match Map.tryFind source blockById with
             | None -> ()
             | Some sourceBlock ->
-                let sourceFacts =
-                    factsAfterInstructions sourceFacts sourceBlock.Instructions
-                    |> fun facts -> factsAfterTerminator facts sourceBlock.Terminator
+                let sourceFacts = factsAfterInstructions sourceFacts sourceBlock.Instructions
 
                 for target in successors sourceBlock.Terminator do
                     if blockById.ContainsKey target then
@@ -935,6 +1128,7 @@ module internal MirBorrow =
                         | local, [ value ] -> Some(local, value)
                         | _ -> None)
                     |> Map.ofList
+                  Affine = affineScope context.Calls body points
                   Entry = point body.Blocks.Head.Id 0
                   Exits =
                     body.Blocks
@@ -1904,7 +2098,13 @@ module internal MirBorrow =
                 | None ->
                     RecoveryProblem.set recoveryProblem
                     <| Some "MIR061 pointer payload backing is not resolved at this read"
-            | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _) ->
+            | _, MirBinary(operand, MirMutableSpanSlice, _) ->
+                // An exclusive subslice is an exclusive reborrow of its operand
+                // (BR-12): like every compiler-known view of a view it borrows the
+                // operand span itself, and it keeps the operand's own origin.
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+                push (operand, prefix, selection)
+            | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) ->
                 // Shared partitions preserve external backing, not the storage of
                 // the input descriptor. Recover its reaching origin at this point:
                 // same-input narrowing is legal, foreign/local origins still flow
@@ -2067,7 +2267,7 @@ module internal MirBorrow =
                             nested (CaseFieldProjection(caseId, field.FieldId)) child)
                 | MirBinary(child, MirFixedArrayIndex, index) ->
                     let projection =
-                        match affineValueFor graph.BlocksById graph.Initializers Set.empty index with
+                        match affineValueFor graph.BlocksById graph.Affine Set.empty index with
                         | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue ->
                             IndexProjection(int index)
                         | Some index when graph.FunctionBody.FunctionId = function'.FunctionId ->
@@ -2373,7 +2573,7 @@ module internal MirBorrow =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let blocks = origins.Blocks
         let fixedArrays = origins.Boundary.FixedArrays
-        let affineValue = affineValueFor blocks origins.Initializers
+        let affineValue = affineValueFor blocks origins.Affine
         let place = place typeDefinitions
         let appendProjections = appendProjections typeDefinitions
         let boundaryPlace = boundaryPlace origins
@@ -2474,20 +2674,357 @@ module internal MirBorrow =
                 | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot _; Path = [] } ]) -> true
                 | _ -> false)
 
-        let rehomeSharedLoanBacking parent children =
-            let backings =
-                sharedLoanBackings
-                |> Seq.choose (fun (loan, backing) -> if loan = parent then Some backing else None)
-                |> Seq.distinct
+        // A partition (SplitAtMut, GetDisjointMut, Next) splits each exclusive or
+        // backing loan of its source into children and keeps that parent: a live
+        // child keeps the source borrowed (BR-13). A child exercises its parent's
+        // authority, so it is one authority with the parent and with the parent's
+        // own partition ancestors, and it is disjoint from whatever the parent is
+        // disjoint from. Each child is recorded with its path in the partition
+        // result; a store that recovers the result through an alias issues it
+        // again for its own carrier (BR-42).
+        let partitionAncestors = Dictionary<LoanId, LoanId list>()
+
+        let partitionChildren =
+            Dictionary<PointId * MirValue, ResizeArray<PlaceProjection list * LoanIssue>>()
+
+        let partitionAliases =
+            ResizeArray<
+                PointId option * MirValue * PlaceProjection list * PlaceProjection list * LocalId * PointId * PointId
+             >()
+
+        // A span partition's children are also reborrows of the partitioned span
+        // itself, like every compiler-known view of a view: while a half lives
+        // the span cannot be read, written or partitioned again. Where the span
+        // holds loans of its own, those children only guard access through the
+        // span's current value (sourceGuards). A cursor's Next keeps its own
+        // iterator as the remaining child instead.
+        let sourceGuards = state.SourceGuards
+
+        let partitionParents reborrowsSource (source: Place) =
+            let sourceParents guards =
+                [ None, ExclusiveLoan, source, guards; None, BackingLoan, source, guards ]
+
+            let upstream =
+                issues
+                |> Seq.choose (fun (issue, carriers) ->
+                    if
+                        (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
+                        && (carriers
+                            |> Seq.exists (fun carrier -> carries carrier source || carries source carrier))
+                    then
+                        Some(Some issue.Loan, issue.Kind, issue.Place)
+                    else
+                        None)
                 |> Seq.toList
 
-            for index = sharedLoanBackings.Count - 1 downto 0 do
-                if fst sharedLoanBackings[index] = parent then
-                    sharedLoanBackings.RemoveAt index
+            // A cursor's remaining child replaces its parent as the source's current
+            // authority: a later partition splits the most refined loans only.
+            let refined =
+                upstream
+                |> List.filter (fun (parent, _, _) ->
+                    upstream
+                    |> List.exists (fun (other, _, _) ->
+                        match parent, other with
+                        | Some parent, Some other ->
+                            match partitionAncestors.TryGetValue other with
+                            | true, ancestors -> List.contains parent ancestors
+                            | _ -> false
+                        | _ -> false)
+                    |> not)
 
-            for child in children do
-                for backing in backings do
+            let refined =
+                refined |> List.map (fun (parent, kind, place) -> parent, kind, place, false)
+
+            if refined.IsEmpty then sourceParents false
+            elif reborrowsSource then refined @ sourceParents true
+            else refined
+
+        let inheritAuthority parent child =
+            let ancestors =
+                parent
+                :: (match partitionAncestors.TryGetValue parent with
+                    | true, ancestors -> ancestors
+                    | _ -> [])
+
+            partitionAncestors[child] <- ancestors
+
+            for ancestor in ancestors do
+                state.SameAuthorityLoans.Add(ancestor, child)
+
+            for left, right in disjointLoans |> Seq.toList do
+                if left = parent then
+                    disjointLoans.Add(child, right)
+                elif right = parent then
+                    disjointLoans.Add(left, child)
+
+            for loan, backing in sharedLoanBackings |> Seq.toList do
+                if loan = parent then
                     sharedLoanBackings.Add(child, backing)
+
+        let issuePartitionChild evaluation resultPath (parentLoan, kind, guard) source carrier issuePoint pointId =
+            let loan = LoanId.create state.NextLoan
+            state.NextLoan <- state.NextLoan + 1
+
+            if guard then
+                sourceGuards.Add loan |> ignore
+
+            let issue =
+                { Loan = loan
+                  Origin = OriginId.create (LoanId.value loan)
+                  Place = source
+                  Kind = kind
+                  Point = issuePoint }
+
+            issues.Add(issue, ResizeArray [ carrier ])
+            loanKills.Add(loan, pointId)
+            parentLoan |> Option.iter (fun parent -> inheritAuthority parent loan)
+
+            resultPath
+            |> Option.iter (fun path ->
+                match partitionChildren.TryGetValue evaluation with
+                | true, children -> children.Add(path, issue)
+                | _ -> partitionChildren[evaluation] <- ResizeArray [ path, issue ])
+
+            loan
+
+        let addAffine left right =
+            match left, right with
+            | AffineConstant left, AffineConstant right when left <= System.UInt64.MaxValue - right ->
+                Some(AffineConstant(left + right))
+            | AffineConstant 0UL, value
+            | value, AffineConstant 0UL -> Some value
+            | AffineLocal local, AffineConstant offset
+            | AffineConstant offset, AffineLocal local when offset <= uint64 System.Int64.MaxValue ->
+                Some(AffineLocalPlusConstant(local, int64 offset))
+            | AffineLocalPlusConstant(local, current), AffineConstant offset
+            | AffineConstant offset, AffineLocalPlusConstant(local, current) when
+                offset <= uint64 System.Int64.MaxValue
+                && current <= System.Int64.MaxValue - int64 offset
+                ->
+                Some(AffineLocalPlusConstant(local, current + int64 offset))
+            | _ -> None
+
+        // The halves' places: the ranges an affine split point separates, or, for a
+        // split point with no affine value, an unknown range of the parent each
+        // (the halves stay disjoint through the partition's own pair).
+        let splitChildPlaces split (parent: Place) =
+            let narrowed projections range =
+                { parent with
+                    Projections = projections @ [ AffineRangeProjection range ] }
+
+            match split, List.tryLast parent.Projections with
+            | None, _ ->
+                let unknown =
+                    { parent with
+                        Projections = parent.Projections @ [ RangeProjection(0UL, System.UInt64.MaxValue) ] }
+
+                Some(unknown, unknown)
+            | Some split, Some(AffineRangeProjection outer) ->
+                let enclosing = List.take (parent.Projections.Length - 1) parent.Projections
+
+                addAffine outer.Start split
+                |> Option.map (fun middle ->
+                    narrowed
+                        enclosing
+                        { Start = outer.Start
+                          EndExclusive = middle },
+                    narrowed
+                        enclosing
+                        { Start = middle
+                          EndExclusive = outer.EndExclusive })
+            | Some split, _ ->
+                Some(
+                    narrowed
+                        parent.Projections
+                        { Start = AffineConstant 0UL
+                          EndExclusive = split },
+                    narrowed
+                        parent.Projections
+                        { Start = split
+                          EndExclusive = AffineConstant System.UInt64.MaxValue }
+                )
+
+        let partitionSplitAt pointId issuePoint local prefix selection (loanValue: MirValue) operand split =
+            match place [] operand, Map.tryFind loanValue.Type typeDefinitions with
+            | Some source,
+              Some { Kind = MirTuple [ _; _ ]
+                     Fields = [ left; right ] } ->
+                for parentLoan, kind, parent, guard in partitionParents true source do
+                    match splitChildPlaces (affineValue Set.empty split) parent with
+                    | Some(leftPlace, rightPlace) ->
+                        let children =
+                            [ for field, childPlace in [ left.FieldId, leftPlace; right.FieldId, rightPlace ] do
+                                  let path = [ FieldProjection field ]
+
+                                  match selectedCarrier prefix selection path with
+                                  | Some carrierPath ->
+                                      yield
+                                          issuePartitionChild
+                                              (pointId, loanValue)
+                                              (Some path)
+                                              (parentLoan, kind, guard)
+                                              childPlace
+                                              { Root = local
+                                                Projections = carrierPath }
+                                              issuePoint
+                                              pointId
+                                  | None -> () ]
+
+                        match children with
+                        | [ first; second ] when kind = ExclusiveLoan -> disjointLoans.Add(first, second)
+                        | _ -> ()
+                    | None ->
+                        RecoveryProblem.set recoveryProblem
+                        <| Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
+            | _ ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 invalid MutableSpan.SplitAtMut source"
+
+        let partitionGetDisjointMut pointId issuePoint local prefix selection (loanValue: MirValue) operand =
+            match place [] operand, Map.tryFind loanValue.Type fixedArrays with
+            | Some source, Some { Length = KnownExtent length } when length <= uint64 System.Int32.MaxValue ->
+                if length > 0UL then
+                    for parentLoan, kind, parent, guard in partitionParents true source do
+                        let children =
+                            [ for index in 0UL .. length - 1UL do
+                                  let path = [ IndexProjection(int index) ]
+
+                                  match selectedCarrier prefix selection path with
+                                  | Some carrierPath ->
+                                      yield
+                                          issuePartitionChild
+                                              (pointId, loanValue)
+                                              (Some path)
+                                              (parentLoan, kind, guard)
+                                              parent
+                                              { Root = local
+                                                Projections = carrierPath }
+                                              issuePoint
+                                              pointId
+                                  | None ->
+                                      RecoveryProblem.set recoveryProblem
+                                      <| Some "MIR061 GetDisjointMut result carrier is not retained" ]
+
+                        for leftIndex, leftChild in List.indexed children do
+                            for rightChild in List.skip (leftIndex + 1) children do
+                                disjointLoans.Add(leftChild, rightChild)
+            | Some _, Some { Length = DependentExtent _ } when canonicalDisjointSource && canonicalDisjointRelation ->
+                // ponytail: the canonical generic source helper carries the
+                // boundary relation; per-element loans are materialized only
+                // after const-K specialization.
+                ()
+            | Some _, Some _ ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
+            | _ ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 invalid MutableSpan.GetDisjointMut source"
+
+        let partitionNext pointId issuePoint local prefix selection (loanValue: MirValue) (operand: MirValue) =
+            match place [] operand with
+            | Some source ->
+                let itemPath = appendProjections loanValue.Type OptionSemanticRoles.payloadPath []
+
+                let itemCarrier =
+                    itemPath
+                    |> Option.bind (selectedCarrier prefix selection)
+                    |> Option.map (fun path -> { Root = local; Projections = path })
+
+                let remainingCarrier =
+                    match operand.Kind with
+                    | MirLoadLocal remaining -> Some { Root = remaining; Projections = [] }
+                    | _ -> None
+
+                match itemPath, itemCarrier, remainingCarrier with
+                | Some itemPath, Some itemCarrier, Some remainingCarrier ->
+                    for parentLoan, kind, parent, guard in partitionParents false source do
+                        let itemLoan =
+                            issuePartitionChild
+                                (pointId, loanValue)
+                                (Some itemPath)
+                                (parentLoan, kind, guard)
+                                parent
+                                itemCarrier
+                                issuePoint
+                                pointId
+
+                        let remainingLoan =
+                            issuePartitionChild
+                                (pointId, loanValue)
+                                None
+                                (parentLoan, kind, guard)
+                                parent
+                                remainingCarrier
+                                issuePoint
+                                pointId
+
+                        // MutableSpan.Mut is a partition cursor: Next publishes
+                        // one item and retains only the unvisited complement.
+                        // The siblings therefore carry separate exclusive
+                        // authority and later Next calls cannot revisit the
+                        // yielded item.
+                        if kind = ExclusiveLoan then
+                            disjointLoans.Add(itemLoan, remainingLoan)
+                | _ ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 partition Next source is not a mutable local"
+            | None ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 invalid MutableSpan partition source"
+
+        // A store that recovers a partition result through an alias (a `var` or
+        // destructured local, a field, a payload) carries the partition's children
+        // again: its carrier holds the same exclusive halves (H-01, H-02).
+        let issuePartitionAliases () =
+            // Every copy of one child holds that child's single authority.
+            let copies = Dictionary<LoanId, ResizeArray<LoanId>>()
+
+            for evaluation, loanValue, prefix, selection, local, issuePoint, pointId in partitionAliases do
+                match
+                    evaluation
+                    |> Option.bind (fun evaluation ->
+                        match partitionChildren.TryGetValue((evaluation, loanValue)) with
+                        | true, children -> Some(Seq.toList children)
+                        | _ -> None)
+                with
+                | Some children ->
+                    for path, child in children do
+                        let guard = sourceGuards.Contains child.Loan
+
+                        // A store of the partitioned span itself replaces the value
+                        // the guard protects; the copy it receives is only a half.
+                        if not (guard && child.Place.Root = local) then
+                            selectedCarrier prefix selection path
+                            |> Option.iter (fun carrierPath ->
+                                let loan = LoanId.create state.NextLoan
+                                state.NextLoan <- state.NextLoan + 1
+
+                                issues.Add(
+                                    { child with
+                                        Loan = loan
+                                        Origin = OriginId.create (LoanId.value loan)
+                                        Point = issuePoint },
+                                    ResizeArray
+                                        [ { Root = local
+                                            Projections = carrierPath } ]
+                                )
+
+                                loanKills.Add(loan, pointId)
+                                inheritAuthority child.Loan loan
+
+                                if guard then
+                                    sourceGuards.Add loan |> ignore
+
+                                match copies.TryGetValue child.Loan with
+                                | true, earlier ->
+                                    for copy in earlier do
+                                        state.SameAuthorityLoans.Add(copy, loan)
+
+                                    earlier.Add loan
+                                | _ -> copies[child.Loan] <- ResizeArray [ loan ])
+                | None ->
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 partition result alias does not reach its partition"
 
         for pointId, afterPoint, instruction, _ in entries do
             match instruction with
@@ -2589,362 +3126,31 @@ module internal MirBorrow =
                     let recovered = origin <> RootOrigin
                     let mutable handledPartitionNext = false
 
-                    // A partition (SplitAtMut, GetDisjointMut, Next) replaces its
-                    // source's loans where it is evaluated; an alias of its result
-                    // is carried by forwarding, never partitioned again.
                     match loanValue.Kind, afterPoint with
-                    | MirUnary(MirMutableSpanNext, _), _ when recovered -> handledPartitionNext <- true
+                    | (MirUnary(MirMutableSpanNext, _) | MirBinary(_,
+                                                                   (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut),
+                                                                   _)),
+                      Some issuePoint when recovered ->
+                        let evaluation =
+                            match origin with
+                            | DefinedAt point -> Some point
+                            | RootOrigin
+                            | EntryOrigin -> None
+
+                        partitionAliases.Add(evaluation, loanValue, prefix, selection, local, issuePoint, pointId)
+
+                        handledPartitionNext <-
+                            match loanValue.Kind with
+                            | MirUnary(MirMutableSpanNext, _) -> true
+                            | _ -> false
                     | _ when recovered -> ()
                     | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
-                        match
-                            place [] operand, affineValue Set.empty split, Map.tryFind loanValue.Type typeDefinitions
-                        with
-                        | Some source,
-                          Some split,
-                          Some { Kind = MirTuple [ _; _ ]
-                                 Fields = [ left; right ] } ->
-                            let upstream =
-                                issues
-                                |> Seq.indexed
-                                |> Seq.choose (fun (index, (issue, carriers)) ->
-                                    if
-                                        (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
-                                        && (carriers
-                                            |> Seq.exists (fun carrier ->
-                                                carries carrier source || carries source carrier))
-                                    then
-                                        Some(index, issue)
-                                    else
-                                        None)
-                                |> Seq.toList
-
-                            let parents =
-                                if upstream.IsEmpty then
-                                    [ None, ExclusiveLoan, source; None, BackingLoan, source ]
-                                else
-                                    upstream
-                                    |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
-
-                            for index, issue in upstream |> List.sortByDescending fst do
-                                issues.RemoveAt index
-
-                                for killIndex = loanKills.Count - 1 downto 0 do
-                                    if fst loanKills[killIndex] = issue.Loan then
-                                        loanKills.RemoveAt killIndex
-
-                            let addAffine left right =
-                                match left, right with
-                                | AffineConstant left, AffineConstant right when left <= System.UInt64.MaxValue - right ->
-                                    Some(AffineConstant(left + right))
-                                | AffineConstant 0UL, value
-                                | value, AffineConstant 0UL -> Some value
-                                | AffineLocal local, AffineConstant offset
-                                | AffineConstant offset, AffineLocal local when offset <= uint64 System.Int64.MaxValue ->
-                                    Some(AffineLocalPlusConstant(local, int64 offset))
-                                | AffineLocalPlusConstant(local, current), AffineConstant offset
-                                | AffineConstant offset, AffineLocalPlusConstant(local, current) when
-                                    offset <= uint64 System.Int64.MaxValue
-                                    && current <= System.Int64.MaxValue - int64 offset
-                                    ->
-                                    Some(AffineLocalPlusConstant(local, current + int64 offset))
-                                | _ -> None
-
-                            let childRanges parent =
-                                match List.tryLast parent.Projections with
-                                | Some(AffineRangeProjection outer) ->
-                                    addAffine outer.Start split
-                                    |> Option.map (fun middle ->
-                                        List.take (parent.Projections.Length - 1) parent.Projections,
-                                        { Start = outer.Start
-                                          EndExclusive = middle },
-                                        { Start = middle
-                                          EndExclusive = outer.EndExclusive })
-                                | _ ->
-                                    Some(
-                                        parent.Projections,
-                                        { Start = AffineConstant 0UL
-                                          EndExclusive = split },
-                                        { Start = split
-                                          EndExclusive = AffineConstant System.UInt64.MaxValue }
-                                    )
-
-                            let replaceDisjointParent parent (children: LoanId list) =
-                                let replacements = ResizeArray<LoanId * LoanId>()
-
-                                for index = disjointLoans.Count - 1 downto 0 do
-                                    let left, right = disjointLoans[index]
-
-                                    if left = parent || right = parent then
-                                        disjointLoans.RemoveAt index
-                                        let sibling = if left = parent then right else left
-
-                                        for child in children do
-                                            replacements.Add(child, sibling)
-
-                                disjointLoans.AddRange replacements
-
-                            for parentLoan, kind, parent in parents do
-                                match childRanges parent with
-                                | Some(baseProjections, leftRange, rightRange) ->
-                                    let children = ResizeArray<LoanId>()
-
-                                    for field, range in [ left.FieldId, leftRange; right.FieldId, rightRange ] do
-                                        match selectedCarrier prefix selection [ FieldProjection field ] with
-                                        | None -> ()
-                                        | Some carrierPath ->
-                                            let source =
-                                                { parent with
-                                                    Projections = baseProjections @ [ AffineRangeProjection range ] }
-
-                                            let carrier =
-                                                { Root = local
-                                                  Projections = carrierPath }
-
-                                            let loan = LoanId.create state.NextLoan
-                                            state.NextLoan <- state.NextLoan + 1
-
-                                            issues.Add(
-                                                { Loan = loan
-                                                  Origin = OriginId.create (LoanId.value loan)
-                                                  Place = source
-                                                  Kind = kind
-                                                  Point = issuePoint },
-                                                ResizeArray [ carrier ]
-                                            )
-
-                                            loanKills.Add(loan, pointId)
-                                            children.Add loan
-
-                                    if kind = ExclusiveLoan then
-                                        parentLoan
-                                        |> Option.iter (fun parent ->
-                                            rehomeSharedLoanBacking parent (children |> Seq.toList)
-                                            replaceDisjointParent parent (children |> Seq.toList))
-
-                                        if children.Count = 2 then
-                                            disjointLoans.Add(children[0], children[1])
-                                    else
-                                        parentLoan
-                                        |> Option.iter (fun parent ->
-                                            rehomeSharedLoanBacking parent (children |> Seq.toList))
-                                | None ->
-                                    RecoveryProblem.set recoveryProblem
-                                    <| Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
-                        | _ ->
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 invalid MutableSpan.SplitAtMut source"
+                        partitionSplitAt pointId issuePoint local prefix selection loanValue operand split
                     | MirBinary(operand, MirMutableSpanGetDisjointMut, _), Some issuePoint ->
-                        match place [] operand, Map.tryFind loanValue.Type fixedArrays with
-                        | Some source, Some { Length = KnownExtent length } when length <= uint64 System.Int32.MaxValue ->
-                            if length > 0UL then
-                                let upstream =
-                                    issues
-                                    |> Seq.indexed
-                                    |> Seq.choose (fun (index, (issue, carriers)) ->
-                                        if
-                                            (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
-                                            && (carriers
-                                                |> Seq.exists (fun carrier ->
-                                                    carries carrier source || carries source carrier))
-                                        then
-                                            Some(index, issue)
-                                        else
-                                            None)
-                                    |> Seq.toList
-
-                                let parents =
-                                    if upstream.IsEmpty then
-                                        [ None, ExclusiveLoan, source; None, BackingLoan, source ]
-                                    else
-                                        upstream
-                                        |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
-
-                                for index, issue in upstream |> List.sortByDescending fst do
-                                    issues.RemoveAt index
-
-                                    for killIndex = loanKills.Count - 1 downto 0 do
-                                        if fst loanKills[killIndex] = issue.Loan then
-                                            loanKills.RemoveAt killIndex
-
-                                let replaceDisjointParent parent children =
-                                    let replacements = ResizeArray<LoanId * LoanId>()
-
-                                    for index = disjointLoans.Count - 1 downto 0 do
-                                        let left, right = disjointLoans[index]
-
-                                        if left = parent || right = parent then
-                                            disjointLoans.RemoveAt index
-                                            let sibling = if left = parent then right else left
-
-                                            for child in children do
-                                                replacements.Add(child, sibling)
-
-                                    disjointLoans.AddRange replacements
-
-                                for parentLoan, kind, parent in parents do
-                                    let children = ResizeArray<LoanId>()
-
-                                    for index in 0UL .. length - 1UL do
-                                        match selectedCarrier prefix selection [ IndexProjection(int index) ] with
-                                        | Some carrierPath ->
-                                            let loan = LoanId.create state.NextLoan
-                                            state.NextLoan <- state.NextLoan + 1
-
-                                            issues.Add(
-                                                { Loan = loan
-                                                  Origin = OriginId.create (LoanId.value loan)
-                                                  Place = parent
-                                                  Kind = kind
-                                                  Point = issuePoint },
-                                                ResizeArray
-                                                    [ { Root = local
-                                                        Projections = carrierPath } ]
-                                            )
-
-                                            loanKills.Add(loan, pointId)
-                                            children.Add loan
-                                        | None ->
-                                            RecoveryProblem.set recoveryProblem
-                                            <| Some "MIR061 GetDisjointMut result carrier is not retained"
-
-                                    if kind = ExclusiveLoan then
-                                        parentLoan
-                                        |> Option.iter (fun parentLoan ->
-                                            rehomeSharedLoanBacking parentLoan (children |> Seq.toList)
-                                            replaceDisjointParent parentLoan (children |> Seq.toList))
-                                    else
-                                        parentLoan
-                                        |> Option.iter (fun parentLoan ->
-                                            rehomeSharedLoanBacking parentLoan (children |> Seq.toList))
-
-                                    for leftIndex = 0 to children.Count - 1 do
-                                        for rightIndex = leftIndex + 1 to children.Count - 1 do
-                                            disjointLoans.Add(children[leftIndex], children[rightIndex])
-                        | Some _, Some { Length = DependentExtent _ } when
-                            canonicalDisjointSource && canonicalDisjointRelation
-                            ->
-                            // ponytail: the canonical generic source helper carries the
-                            // boundary relation; per-element loans are materialized only
-                            // after const-K specialization.
-                            ()
-                        | Some _, Some { Length = DependentExtent _ } ->
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
-                        | Some _, Some _ ->
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
-                        | _ ->
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 invalid MutableSpan.GetDisjointMut source"
+                        partitionGetDisjointMut pointId issuePoint local prefix selection loanValue operand
                     | MirUnary(MirMutableSpanNext, operand), Some issuePoint ->
-                        match place [] operand with
-                        | Some source ->
-                            let upstream =
-                                issues
-                                |> Seq.indexed
-                                |> Seq.choose (fun (index, (issue, carriers)) ->
-                                    if
-                                        (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
-                                        && (carriers
-                                            |> Seq.exists (fun carrier ->
-                                                carries carrier source || carries source carrier))
-                                    then
-                                        Some(index, issue)
-                                    else
-                                        None)
-                                |> Seq.toList
-
-                            let parents =
-                                if upstream.IsEmpty then
-                                    [ None, ExclusiveLoan, source; None, BackingLoan, source ]
-                                else
-                                    upstream
-                                    |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
-
-                            for index, issue in upstream |> List.sortByDescending fst do
-                                issues.RemoveAt index
-
-                                for killIndex = loanKills.Count - 1 downto 0 do
-                                    if fst loanKills[killIndex] = issue.Loan then
-                                        loanKills.RemoveAt killIndex
-
-                            let replaceDisjointParent parent children =
-                                let replacements = ResizeArray<LoanId * LoanId>()
-
-                                for index = disjointLoans.Count - 1 downto 0 do
-                                    let left, right = disjointLoans[index]
-
-                                    if left = parent || right = parent then
-                                        disjointLoans.RemoveAt index
-                                        let sibling = if left = parent then right else left
-
-                                        for child in children do
-                                            replacements.Add(child, sibling)
-
-                                disjointLoans.AddRange replacements
-
-                            let itemCarrier =
-                                appendProjections loanValue.Type OptionSemanticRoles.payloadPath []
-                                |> Option.bind (selectedCarrier prefix selection)
-                                |> Option.map (fun path -> { Root = local; Projections = path })
-
-                            let remainingCarrier =
-                                match operand.Kind with
-                                | MirLoadLocal remaining -> Some { Root = remaining; Projections = [] }
-                                | _ -> None
-
-                            match itemCarrier, remainingCarrier with
-                            | Some itemCarrier, Some remainingCarrier ->
-                                for parentLoan, kind, parent in parents do
-                                    let itemLoan = LoanId.create state.NextLoan
-                                    state.NextLoan <- state.NextLoan + 1
-                                    let remainingLoan = LoanId.create state.NextLoan
-                                    state.NextLoan <- state.NextLoan + 1
-
-                                    issues.Add(
-                                        { Loan = itemLoan
-                                          Origin = OriginId.create (LoanId.value itemLoan)
-                                          Place = parent
-                                          Kind = kind
-                                          Point = issuePoint },
-                                        ResizeArray [ itemCarrier ]
-                                    )
-
-                                    issues.Add(
-                                        { Loan = remainingLoan
-                                          Origin = OriginId.create (LoanId.value remainingLoan)
-                                          Place = parent
-                                          Kind = kind
-                                          Point = issuePoint },
-                                        ResizeArray [ remainingCarrier ]
-                                    )
-
-                                    loanKills.Add(itemLoan, pointId)
-                                    loanKills.Add(remainingLoan, pointId)
-
-                                    parentLoan
-                                    |> Option.iter (fun parentLoan ->
-                                        rehomeSharedLoanBacking parentLoan [ itemLoan; remainingLoan ])
-
-                                    if kind = ExclusiveLoan then
-                                        parentLoan
-                                        |> Option.iter (fun parentLoan ->
-                                            replaceDisjointParent parentLoan [ itemLoan; remainingLoan ])
-                                        // MutableSpan.Mut is a partition cursor:
-                                        // Next publishes one item and retains only
-                                        // the unvisited complement. The siblings
-                                        // therefore carry separate exclusive
-                                        // authority and later Next calls cannot
-                                        // revisit the yielded item.
-                                        disjointLoans.Add(itemLoan, remainingLoan)
-                            | _ ->
-                                RecoveryProblem.set recoveryProblem
-                                <| Some "MIR061 partition Next source is not a mutable local"
-
-                            handledPartitionNext <- true
-                        | None ->
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 invalid MutableSpan partition source"
+                        partitionNext pointId issuePoint local prefix selection loanValue operand
+                        handledPartitionNext <- true
                     | _ -> ()
 
                     match compilerKnownLoan loanValue, afterPoint with
@@ -3128,22 +3334,19 @@ module internal MirBorrow =
                     | _ -> ()
             | _ -> ()
 
+        issuePartitionAliases ()
+
         // A loan re-issued at an alias store and the loan its origin issued at the
         // defining store are one authority: they may coexist. So are the loans one
         // store issues for several carriers of one loaded origin (copies of a raw
         // pointer into two fields); only root evaluations within one store stay
-        // apart. Partitions may have consumed some of them since; only loans still
-        // issued are paired.
-        let issued = issues |> Seq.map (fst >> _.Loan) |> HashSet
-
+        // apart.
         for loans in authorities.Values do
             for left, leftPoint, leftLoaded in loans do
                 for right, rightPoint, rightLoaded in loans do
                     if
                         LoanId.value left < LoanId.value right
                         && (leftPoint <> rightPoint || leftLoaded && rightLoaded)
-                        && issued.Contains left
-                        && issued.Contains right
                     then
                         state.SameAuthorityLoans.Add(left, right)
 
@@ -3453,7 +3656,7 @@ module internal MirBorrow =
         // places its result relation names); it reaches the argument through
         // aggregates, wrappers, sequencing temporaries and further borrowing calls.
         // One consumed by a nested call that returns no borrow has ended.
-        let argumentAffineValue = affineValueFor blocks origins.Initializers
+        let argumentAffineValue = affineValueFor blocks origins.Affine
 
         let rejectArgumentBorrows pointId (_, _, _, _, arguments: MirValue list) =
             // Sequencing temporaries are followed once each: a cyclic chain is malformed
@@ -3760,23 +3963,58 @@ module internal MirBorrow =
                 |> Option.map List.singleton
                 |> Option.defaultValue []
 
+        // A loan of a caller place is covered by a boundary source that names it. A
+        // reborrow of a local view (a split half, an exclusive subslice or another
+        // view of the view: a loan of a carrier or of elements within it) borrows
+        // what that carrier holds: it is covered when every lifetime loan the
+        // carrier holds is.
+        let reborrowedCarrier (place: Place) (carrier: Place) =
+            carrier.Root = place.Root
+            && startsWith carrier.Projections place.Projections
+            && place.Projections
+               |> List.skip carrier.Projections.Length
+               |> List.forall (function
+                   | IndexProjection _
+                   | RangeProjection _
+                   | AffineIndexProjection _
+                   | AffineRangeProjection _ -> true
+                   | FieldProjection _
+                   | CaseFieldProjection _ -> false)
+
+        let rec placeCovered visited boundary (place: Place) =
+            let covers broader narrower =
+                broader.Root = narrower.Root
+                && broader.Path.Length <= narrower.Path.Length
+                && List.take broader.Path.Length narrower.Path = broader.Path
+
+            match callerBoundary place with
+            | Some actual -> boundary = actual || covers boundary actual
+            | None ->
+                functionBoundaryPlace boundary
+                |> Option.exists (fun declared ->
+                    declared = place
+                    || (declared.Root = place.Root
+                        && declared.Projections.Length <= place.Projections.Length
+                        && List.take declared.Projections.Length place.Projections = declared.Projections))
+                || (not (Set.contains place.Root visited)
+                    && (let carried =
+                            issues
+                            |> Seq.filter (fun (carriedIssue, carriers) ->
+                                (carriedIssue.Kind = ExclusiveLoan
+                                 || carriedIssue.Kind = SharedLoan
+                                 || carriedIssue.Kind = BackingLoan)
+                                && not (state.CarrierGuardIds.Contains carriedIssue.Loan)
+                                && carriers |> Seq.exists (reborrowedCarrier place))
+                            |> Seq.map (fst >> _.Place)
+                            |> Seq.toList
+
+                        not carried.IsEmpty
+                        && carried |> List.forall (placeCovered (Set.add place.Root visited) boundary)))
+
         let authenticatesReturnedLoan returnedValue carrier (issue: LoanIssue) =
 
             let sourceCovered boundary =
-                let covers broader narrower =
-                    broader.Root = narrower.Root
-                    && broader.Path.Length <= narrower.Path.Length
-                    && List.take broader.Path.Length narrower.Path = broader.Path
-
-                match callerBoundary issue.Place with
-                | Some actual -> boundary = actual || covers boundary actual
-                | None ->
-                    functionBoundaryPlace boundary
-                    |> Option.exists (fun declared ->
-                        declared = issue.Place
-                        || (declared.Root = issue.Place.Root
-                            && declared.Projections.Length <= issue.Place.Projections.Length
-                            && List.take declared.Projections.Length issue.Place.Projections = declared.Projections))
+                placeCovered Set.empty boundary issue.Place
 
             let targetCovered target =
                 returnedPlaces target.Path returnedValue |> List.exists (carries carrier)
@@ -4025,6 +4263,100 @@ module internal MirBorrow =
                         "MIR061 borrowed failure cannot escape without an authenticated relation"
             | _ -> ()
 
+    // A loan's affine index names its locals' values where the loan was created,
+    // or where a loan of the same authority (the loan it re-issues or partitions)
+    // was. Where a store of such a local can come between that creation and a
+    // use of the loan, the index no longer names the element the loan holds, so
+    // the loan covers the whole indexed place (BR-04, AFFINE-INDEX-FACT-001).
+    let private freshenAffineIndices
+        (reachable: Map<PointId, PointId list> -> (PointId -> bool) -> PointId -> Set<PointId>)
+        (successorsByPoint: Map<PointId, PointId list>)
+        (scope: AffineScope)
+        (state: BorrowCollectedLoans)
+        (loanUses: (LoanId * PointId) list)
+        =
+        let issues = state.Issues
+        let loanKills = state.LoanKills
+
+        let usesByLoan =
+            loanUses
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
+        let killsByLoan =
+            loanKills
+            |> Seq.groupBy fst
+            |> Map.ofSeq
+            |> Map.map (fun _ -> Seq.map snd >> Set.ofSeq)
+
+        let partners =
+            state.SameAuthorityLoans
+            |> Seq.collect (fun (left, right) -> [ left, right; right, left ])
+            |> Seq.groupBy fst
+            |> Map.ofSeq
+            |> Map.map (fun _ -> Seq.map snd >> Seq.toList)
+
+        let issuePoints =
+            issues |> Seq.map (fun (issue, _) -> issue.Loan, issue.Point) |> Map.ofSeq
+
+        let valueLocal =
+            function
+            | AffineLocal local
+            | AffineLocalPlusConstant(local, _) -> Some local
+            | AffineConstant _ -> None
+
+        let projectionLocals =
+            function
+            | AffineIndexProjection value -> valueLocal value |> Option.toList
+            | AffineRangeProjection range -> [ range.Start; range.EndExclusive ] |> List.choose valueLocal
+            | FieldProjection _
+            | CaseFieldProjection _
+            | IndexProjection _
+            | RangeProjection _ -> []
+
+        let stale (issue: LoanIssue) locals =
+            let kills = Map.tryFind issue.Loan killsByLoan |> Option.defaultValue Set.empty
+            let blocked = kills.Contains
+
+            let created =
+                issue.Point
+                :: (Map.tryFind issue.Loan partners
+                    |> Option.defaultValue []
+                    |> List.choose (fun partner -> Map.tryFind partner issuePoints))
+                |> List.distinct
+                |> List.map (reachable successorsByPoint blocked)
+                |> Set.unionMany
+
+            let changes =
+                locals
+                |> List.collect (fun local -> Map.tryFind local scope.Stores |> Option.defaultValue [])
+                |> List.filter created.Contains
+
+            let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
+
+            changes
+            |> List.collect (fun change -> Map.tryFind change successorsByPoint |> Option.defaultValue [])
+            |> List.exists (fun next -> not (Set.intersect uses (reachable successorsByPoint blocked next)).IsEmpty)
+
+        for index = 0 to issues.Count - 1 do
+            let issue, carriers = issues[index]
+
+            let freshPrefix =
+                issue.Place.Projections
+                |> List.takeWhile (fun projection -> (projectionLocals projection).IsEmpty)
+
+            let locals =
+                issue.Place.Projections |> List.collect projectionLocals |> List.distinct
+
+            if not locals.IsEmpty && stale issue locals then
+                issues[index] <-
+                    { issue with
+                        Place =
+                            { issue.Place with
+                                Projections = freshPrefix } },
+                    carriers
+
     // Access construction consumes completed loan/export facts once, then freezes one
     // RelationInput. The original conditional solve and witness ordering are retained.
     let private solveAccesses
@@ -4045,7 +4377,7 @@ module internal MirBorrow =
         let directCall = directCall origins.Boundary
         let terminatorCall = terminatorCall origins.Boundary
         let valuePlaces = valuePlaces typeDefinitions
-        let affineValue = affineValueFor blocks origins.Initializers
+        let affineValue = affineValueFor blocks origins.Affine
         let affineFacts = accessFacts.AffineFacts
         let edges = accessFacts.Edges
         let crossingFacts = queryCrossingFacts accessFacts.Crossing
@@ -4304,11 +4636,33 @@ module internal MirBorrow =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
+        // A partition's guard of its span (SourceGuards) protects access through
+        // the span's current value only: a whole store of the span or the end of
+        // its scope ends it, while the halves keep the span's own loans.
+        let scopeEnds =
+            entries
+            |> List.choose (fun (pointId, _, instruction, _) ->
+                match instruction with
+                | Some(MirStorageDead local) -> Some(local, pointId)
+                | _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
         let storeKills =
             issues
             |> Seq.choose (fun (issue, carriers) ->
                 if carrierGuardIds.Contains issue.Loan then
                     None
+                elif state.SourceGuards.Contains issue.Loan then
+                    let root = issue.Place.Root
+
+                    Some(
+                        issue.Loan,
+                        Set.union
+                            (Map.tryFind root wholeStores |> Option.defaultValue Set.empty)
+                            (Map.tryFind root scopeEnds |> Option.defaultValue Set.empty)
+                    )
                 else
                     match useCarriers issue carriers |> List.map _.Root |> List.distinct with
                     | [ root ] -> Map.tryFind root wholeStores |> Option.map (fun stores -> issue.Loan, stores)
@@ -4354,8 +4708,10 @@ module internal MirBorrow =
                           yield issue.Loan, pointId ]
 
         // A local declared anew on every trip through a loop no longer carries
-        // the preceding trip's view. Only cut the old loan when every carrier
-        // is likewise redeclared on that cycle; an outer carrier keeps it live.
+        // the preceding trip's view. A redeclaration on a cycle through the issue
+        // cuts the old loan only when every carrier root is redeclared on that
+        // cycle before it; an outer carrier, or one redeclared only after it,
+        // keeps the loan live (DECLARATION-KILL-001).
         let declarations =
             entries
             |> List.choose (fun (pointId, _, instruction, _) ->
@@ -4363,8 +4719,15 @@ module internal MirBorrow =
                 | Some(MirDeclareLocal(local, _, _)) -> Some(local, pointId)
                 | _ -> None)
 
+        let declarationPoints =
+            declarations
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
         let entryPoint = point function'.Blocks.Head.Id 0
         let withoutDeclaration = Dictionary<PointId, Set<PointId>>()
+        let beforeRedeclaration = Dictionary<PointId * LocalId, Set<PointId>>()
         let reachable = reachableIn "loop declaration kill recovery"
 
         let reachableWithout declaration =
@@ -4375,27 +4738,35 @@ module internal MirBorrow =
                 withoutDeclaration.Add(declaration, points)
                 points
 
+        // The points an issue reaches before the root is declared again.
+        let reachableBeforeRedeclaration issuePoint root =
+            match beforeRedeclaration.TryGetValue((issuePoint, root)) with
+            | true, points -> points
+            | _ ->
+                let redeclared = Map.tryFind root declarationPoints |> Option.defaultValue Set.empty
+
+                let points = reachable successorsByPoint redeclared.Contains issuePoint
+                beforeRedeclaration.Add((issuePoint, root), points)
+                points
+
         for issue, carriers in issues do
             let forward = reachable successorsByPoint (fun _ -> false) issue.Point
             let backward = reachable predecessorsByPoint (fun _ -> false) issue.Point
             let roots = useCarriers issue carriers |> List.map _.Root |> List.distinct
 
-            let cyclicDeclarations =
-                roots
-                |> List.map (fun root ->
-                    declarations
-                    |> List.choose (fun (local, declaration) ->
-                        if local = root && forward.Contains declaration && backward.Contains declaration then
-                            Some declaration
-                        else
-                            None))
-
-            if not roots.IsEmpty && cyclicDeclarations |> List.forall (List.isEmpty >> not) then
-                cyclicDeclarations
-                |> List.collect id
-                |> List.distinct
-                |> List.filter (fun declaration -> not ((reachableWithout declaration).Contains issue.Point))
-                |> List.iter (fun declaration -> loanKills.Add(issue.Loan, declaration))
+            declarations
+            |> List.filter (fun (local, declaration) ->
+                List.contains local roots
+                && forward.Contains declaration
+                && backward.Contains declaration
+                && not ((reachableWithout declaration).Contains issue.Point)
+                && roots
+                   |> List.forall (fun root ->
+                       root = local
+                       || not ((reachableBeforeRedeclaration issue.Point root).Contains declaration)))
+            |> List.map snd
+            |> List.distinct
+            |> List.iter (fun declaration -> loanKills.Add(issue.Loan, declaration))
 
         for pointId, afterPoint, _, roots in entries do
             for value in roots |> List.collect values do
@@ -4937,6 +5308,8 @@ module internal MirBorrow =
 
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
         let solverRules = ResizeArray<MirRuleViolation>()
+
+        freshenAffineIndices (reachableIn "affine index staleness") successorsByPoint origins.Affine state loanUses
 
         let crossingEvidence =
             crossingDemands
@@ -5824,17 +6197,9 @@ module internal MirBorrow =
                       | _ -> () ]
 
 
-        let affineFacts =
-            collectAffineFacts
-                blocks
-                immutableInitializers
-                pointIds
-                functions
-                importedFunctions
-                interfaceMethods
-                typeDefinitions
-                callableRelations
-                function'
+        let affine = affineScope callFacts function' pointIds
+
+        let affineFacts = collectAffineFacts blocks affine pointIds function'
 
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
@@ -5849,6 +6214,7 @@ module internal MirBorrow =
             { Boundary = boundaryFacts
               Blocks = blocks
               Initializers = immutableInitializers
+              Affine = affine
               Snapshots = snapshots }
 
         let resolvedCall = resolvedCall originFacts
@@ -5963,6 +6329,7 @@ module internal MirBorrow =
               SameAuthorityLoans = ResizeArray()
               SharedLoanBackings = sharedLoanBackings
               CarrierGuardIds = carrierGuardIds
+              SourceGuards = HashSet<LoanId>()
               UnprovenIndexSources = unprovenIndexSources
               LoanKills = loanKills
               LocalTypes = localTypes

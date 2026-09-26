@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// Overwriting the span with a subslice of itself that overlaps a live half is rejected.
+module Main;
+import Std.Kernel.{Range};
+func SetFirst(s: MutableSpan[u8], v: u8) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(v); } }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var cur = a.AsMutableSpan();
+    let (h, t) = cur.SplitAtMut(2);
+    cur = (change cur)[1..4];
+    SetFirst(cur, 7);
+    return i32.From(ReadX(h));
+}

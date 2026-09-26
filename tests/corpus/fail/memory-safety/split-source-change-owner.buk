@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// A change call on the owner while a split half lives is rejected (H-01 matrix).
+// The tail is dead before the access, so only the carrier under test holds the loan.
+module Main;
+struct B
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    func Poke(change self) { self.Bytes[0] = 7; }
+}
+func Poke(change x: B) { x.Bytes[0] = 7; }
+func Consume(take x: B): i32 { return 0; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    var extra: i32 = 0;
+    var whole = b.Bytes.AsMutableSpan();
+    let (h, t) = whole.SplitAtMut(2);
+    let rest = t.Count();
+    let v = h;
+    Poke(change b);
+    let item: u8 = ReadX(v);
+    return i32.From(item) + extra + i32.Truncate(rest) - 2;
+}

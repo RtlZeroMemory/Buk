@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A half of a half keeps the array borrowed (H-01); the other halves are dead first.
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    let rest = t.Count();
+    var hh = h;
+    let (q, r) = hh.SplitAtMut(1);
+    let other = r.Count();
+    a[0] = 7;
+    let item: u8 = match q.GetChecked(0) { .None => 9, .Some(x) => x, };
+    return i32.From(item) + i32.Truncate(rest + other) - 3;
+}

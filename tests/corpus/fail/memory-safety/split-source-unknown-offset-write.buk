@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A split at an offset with no affine value still keeps the array borrowed.
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Bump(change n: usize) { n = n + 1; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var span = a.AsMutableSpan();
+    var i: usize = 0;
+    Bump(change i);
+    let (h, t) = span.SplitAtMut(i);
+    a[3] = 7;
+    return i32.From(ReadX(t)) + i32.Truncate(h.Count()) - 1;
+}

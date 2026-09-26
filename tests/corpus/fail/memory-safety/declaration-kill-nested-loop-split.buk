@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// An outer carrier keeps an inner-loop split half live across later trips: the
+// inner redeclaration does not end its loan (H-03, DECLARATION-KILL-001; it exited 7).
+module Main;
+import Std.Kernel.{Option};
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var data: [u8; 4] = [42; 4];
+    var saved: Option[MutableSpan[u8]] = .None;
+    var i: usize = 0;
+    while i < 2
+    {
+        var j: usize = 0;
+        while j < 2
+        {
+            if i == 0 and j == 0
+            {
+                var cur = data.AsMutableSpan();
+                let (h, t) = cur.SplitAtMut(1);
+                saved = .Some(h);
+            }
+            else
+            {
+                data[0] = 7;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return match saved { .None => 1, .Some(h) => i32.From(ReadX(h)), };
+}

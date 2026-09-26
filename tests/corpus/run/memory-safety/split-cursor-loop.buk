@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A SplitAtMut cursor loop writes each head and continues with the tail.
+module Main;
+func SetFirst(s: MutableSpan[u8], v: u8) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(v); } }
+func At(s: MutableSpan[u8], i: usize): u8 { return match s.GetChecked(i) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [0; 4];
+    var cur = a.AsMutableSpan();
+    var n: u8 = 0;
+    while n < 3
+    {
+        let (h, t) = cur.SplitAtMut(1);
+        SetFirst(h, n + 10);
+        cur = t;
+        n = n + 1;
+    }
+    let all = a.AsMutableSpan();
+    return i32.From(At(all, 0)) + i32.From(At(all, 1)) + i32.From(At(all, 2)) + 9;
+}

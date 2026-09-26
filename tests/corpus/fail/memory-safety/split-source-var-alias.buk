@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// A var alias of a split half carries the half's loan (H-02; it exited 7).
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var s = a.AsMutableSpan();
+    let (h, t) = s.SplitAtMut(2);
+    var both = h;
+    a[0] = 7;
+    return i32.From(ReadX(both)) + i32.Truncate(t.Count()) - 2;
+}

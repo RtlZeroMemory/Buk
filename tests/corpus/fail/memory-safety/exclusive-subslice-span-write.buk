@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// Writing through the span while an exclusive subslice of it lives is rejected.
+module Main;
+import Std.Kernel.{Range};
+struct P { X: u8; }
+func ReadP(s: MutableSpan[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var ms = a.AsMutableSpan();
+    let x = (change ms)[0..3];
+    if ms.GetMutChecked(0) is .Some(s) { s.X = 7; }
+    return i32.From(ReadP(x));
+}

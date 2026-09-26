@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A split at an offset with no affine value builds (the halves stay disjoint).
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Bump(change n: usize) { n = n + 1; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var span = a.AsMutableSpan();
+    var i: usize = 0;
+    Bump(change i);
+    let (h, t) = span.SplitAtMut(i);
+    return i32.From(ReadX(t)) + i32.Truncate(h.Count()) - 1;
+}

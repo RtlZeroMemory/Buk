@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 49
+// Views of arr[0] and arr[1] are disjoint by constant indices.
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var arr: [P; 4] = [P { X: 42 }; 4];
+    let a = match arr.GetMutChecked(0) { .Some(s) => s, .None => trap, };
+    let b = match arr.GetMutChecked(1) { .Some(s) => s, .None => trap, };
+    a.X = 7;
+    let seen: u8 = b.X;
+    let seen2: u8 = a.X;
+    return i32.From(seen) + i32.From(seen2);
+}

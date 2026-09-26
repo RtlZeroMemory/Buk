@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A half may outlive its span's block: it borrows the array, not the span local.
+module Main;
+import Std.Kernel.{Option};
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var arr: [u8; 4] = [42; 4];
+    var saved: Option[MutableSpan[u8]] = .None;
+    if arr.Count() == 4
+    {
+        var cur = arr.AsMutableSpan();
+        let (h, t) = cur.SplitAtMut(1);
+        saved = .Some(h);
+    }
+    return match saved { .None => 1, .Some(h) => i32.From(ReadX(h)), };
+}

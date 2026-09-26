@@ -278,13 +278,23 @@ is killed where its issuing store executes again. The implemented loop rules:
   `ExclusiveBorrow`); it reaches the argument through aggregates, wrappers,
   sequencing temporaries and further borrowing calls. One consumed by a nested
   call that returns no borrow has ended.
-- **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
-  source only where they are evaluated; an alias of their result is carried
-  by forwarding.
+- **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` split each
+  exclusive or backing loan of their source into disjoint children where they
+  are evaluated and keep the parent: a child is one authority with its parent
+  and ancestors, so a live child keeps the source borrowed. `SplitAtMut` and
+  `GetDisjointMut` children also reborrow the partitioned span until a whole
+  store of the span or its scope end. A store that recovers a partition result
+  through an alias carries its children again.
+  An exclusive subslice `(change s)[a..b]` reborrows `s` like any view of a
+  view and keeps `s`'s origin.
+- **Affine indices.** A local changed other than by its own stores (a `change`
+  argument or capture) names no affine index. A loan whose affine index names
+  a local that a store can change between the loan's creation and a use
+  covers the whole indexed place.
 - **Declaration kill.** A loan is also killed at a redeclaration that lies on
   a cycle through its issue point, but only when every carrier root of the
   loan (including carriers of loans derived from it) is redeclared on that
-  cycle.
+  cycle before it.
 - **Joins.** A `catch`, `attempt` or value `match`/`if` join stored into a
   carrier issues its operands' loans at the join store, so an earlier
   iteration's loan ends where the join store executes again, whichever edge

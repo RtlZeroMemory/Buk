@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The span may be overwritten by its own tail while the head lives (a cursor step).
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var cur = a.AsMutableSpan();
+    let (h, t) = cur.SplitAtMut(1);
+    cur = t;
+    return i32.From(ReadX(cur)) + i32.Truncate(h.Count()) - 1;
+}

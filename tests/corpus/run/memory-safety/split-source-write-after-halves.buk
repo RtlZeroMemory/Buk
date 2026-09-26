@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Writing the array after both halves' last use runs (SPLIT-SOURCE-WRITE-001).
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var v = a.AsMutableSpan();
+    let (h, t) = v.SplitAtMut(2);
+    let n = h.Count() + t.Count();
+    a[0] = 7;
+    return i32.From(a[1]) + i32.Truncate(n) - 4;
+}
