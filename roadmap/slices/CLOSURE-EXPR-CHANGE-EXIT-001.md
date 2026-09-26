@@ -47,8 +47,8 @@ export func Main(): i32 { return Run(Token { V: 1 }); }
     member name.
   - Surface B F1: one borrowed-root helper in `HirOwnershipVerification.fs`,
     shared by the `HirTransfer` and `HirReturn` checks, and one contract-level
-    Copy-row test next to `BuiltinPredicateIdentity`, used by
-    where a site means Copy (`ProjectionGenericVerify`, and the conformance
+    Copy-row test next to `BuiltinPredicateIdentity`, used wherever a site
+    means Copy (`ProjectionGenericVerify`, and the conformance
     prerequisite check in `ProjectionIndexVerify` if it means Copy) instead
     of `isPredicateKey`. Sites that mean any predicate (`validConstraint`, and
     GC6's refusal of a predicate among an interface's own constraints) keep
@@ -58,8 +58,8 @@ export func Main(): i32 { return Run(Token { V: 1 }); }
 ## Acceptance
 
 - Fail corpus cases, concrete and generic: an expression-bodied closure that
-  moves a Change capture is SEM207 at the closure's end. The same closure that
-  does not move it runs.
+  moves a Change capture is SEM207 at the closure's end. A closure that does
+  not move the capture runs.
 - The two SEM095 cells above, located at the member name.
 - No behavior change from the helper consolidation. The existing
   `GenericCopyBoundTests` and copy-bound corpus cases pass unchanged.
