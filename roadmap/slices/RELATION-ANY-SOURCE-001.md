@@ -287,9 +287,16 @@ Remove bsum's redundant relation annotations, if any, once EL1 lands.
     access-summary gap that MEMORY-SAFETY-002 owns.
 - Review round 1 (tier C) fixes: the binder and slot classifier read a type's
   own fields and sum cases, as HIR and MIR do (a union payload in a slot result
-  crashed with HIR022); EL1 reads an opaque result through its representation
-  (RE5); a callable type that states a shared borrow of a writable result path
+  crashed with HIR022); a callable type that states a shared borrow of a writable result path
   admits no value, closing a refinement hole that predates RE1 (RE5); mutable
   callable locals are not adopted (RE6, owned next by
   [CALLABLE-IDENTITY-EL1-001](CALLABLE-IDENTITY-EL1-001.md)). Deferred, all
   pre-existing or failing closed: [RELATION-ANY-SOURCE-002](RELATION-ANY-SOURCE-002.md).
+- Review round 2 was not clear. Under W4 the slice landed without the round-2
+  opaque classification (withdrawn; the opaque arm is as reviewed in round 1),
+  and the open items moved to [RELATION-ANY-SOURCE-002](RELATION-ANY-SOURCE-002.md):
+  the EL1 reading of opaque results, the RE5 closure and generic routes that
+  still fail as verifier errors, multi-field union payloads through callable
+  types, and the forged-set test's assertions. Adoption docs now state that an
+  adopted call loans every exclusive-capable source of a path without a
+  reading.

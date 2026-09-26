@@ -868,9 +868,8 @@ type BorrowClassifier =
 
 /// A layer-neutral view of one type for the EL1 classifier: a borrowed leaf (and
 /// whether it can write), a composite with named fields and sum cases (whether it
-/// is itself a view, and whether it lends even without fields), an opaque wrapper
-/// that borrows exactly as its representation does, a type that owns or captures
-/// storage it can lend but holds no borrowed result path, or a plain value.
+/// is itself a view, and whether it lends even without fields), a type that owns or
+/// captures storage it can lend but holds no borrowed result path, or a plain value.
 type BorrowTypeView =
     | BorrowLeaf of writable: bool
     | BorrowComposite of
@@ -878,7 +877,6 @@ type BorrowTypeView =
         lendsWhenEmpty: bool *
         fields: (string * TypeId) list *
         cases: (string * (string * TypeId) list) list
-    | BorrowRepresented of representation: TypeId
     | BorrowLender
     | BorrowPlain
 
@@ -912,7 +910,6 @@ module BorrowClassifier =
                     match describe typeId with
                     | Some(BorrowLeaf false) -> ReadOnlyBorrow
                     | Some(BorrowLeaf true) -> WritableBorrow
-                    | Some(BorrowRepresented representation) -> shape representation
                     | Some(BorrowComposite(view, _, fields, cases)) ->
                         let children =
                             (fields |> List.map (fun (name, field) -> [ name ], field))
@@ -944,7 +941,6 @@ module BorrowClassifier =
             else
                 match describe typeId with
                 | Some(BorrowLeaf _)
-                | Some(BorrowRepresented _)
                 | Some BorrowLender -> Some true
                 | Some(BorrowComposite(view, lendsWhenEmpty, fields, cases)) ->
                     Some(
@@ -1728,7 +1724,7 @@ module SemanticBorrowTypes =
         | TupleType _
         | UnionType
         | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | OpaqueType representation -> BorrowRepresented representation
+        | OpaqueType _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
         | BoxType _
         | ListType _
         | SmallListType _

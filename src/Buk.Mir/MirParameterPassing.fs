@@ -67,7 +67,7 @@ module MirParameterPassing =
         | MirTuple _
         | MirUnion
         | MirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | MirOpaque representation -> BorrowRepresented representation
+        | MirOpaque _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
         | MirBox _
         | MirList _
         | MirSmallList _

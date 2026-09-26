@@ -442,7 +442,7 @@ module HirTypeDefinition =
         | HirTuple _
         | HirUnion
         | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | HirOpaque representation -> BorrowRepresented representation
+        | HirOpaque _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
         | HirBox _
         | HirList _
         | HirSmallList _

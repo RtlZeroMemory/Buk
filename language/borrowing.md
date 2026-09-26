@@ -135,9 +135,9 @@ call through a callable value without one at the call, or at its coercion to a
 callable type with stated facts (SEM357). Both
 diagnostics list the fixing annotations as hints, but the compiler never
 chooses a public borrow source and never inserts one. An immutable callable
-local initialized from a named function or a closure literal adopts that body's
-contract, so calling it needs no stated facts; a mutable one is not adopted
-(decision RE6). Foreign declarations keep their
+local initialized from a named function or a closure literal is adopted: calling
+it needs no stated facts, and the call loans every exclusive-capable source of
+a path without a reading; a mutable one is not adopted (decision RE6). Foreign declarations keep their
 treaty facts, and associated relation descriptors keep their own rules. A
 conformance member must refine its slot's contract (see below). An exported
 relationship that cannot reduce must return ownership, redesign the API, or

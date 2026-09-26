@@ -21,6 +21,38 @@ unsound program.
 
 ## Scope
 
+- **EL1 reading of opaque results** (review c r1 F2; split from
+  RELATION-ANY-SOURCE-001 under W4 after round 2). The classifier reads an
+  opaque type through its fields, so a represented opaque view wrapper
+  (`opaque W: Span[u8]`, Std `PathView`) in a bodyless slot or callable result
+  reads as independent: a borrowing value is rejected at the coercion (SEM359)
+  or conformance (SEM356), which fails closed but rejects programs the base
+  accepted, and the slot projects no relation facts. The round-2 attempt
+  (`BorrowRepresented`, classify by representation) was withdrawn: it put the
+  representation's field paths under the opaque root, which inference and MIR
+  do not use (review b r2 F1: SEM359, MIR061 ICE for an opaque over a struct),
+  and it read an inline opaque (`OpaqueType Unit`, data in `Fields`) as
+  independent, admitting a conflicting write (review c r2 F1). Expected: a
+  represented opaque is one borrowed path at its root, writable when any
+  representation path can write (as the fixed-array branch does); an inline
+  opaque keeps its fields. Cells: opaque over `Span`, over a struct, over a
+  view struct, nested (the Std chain), inline; slot and callable; run and
+  conflict; source-free.
+- **RE5 routes without a located diagnostic** (review a r2 F1, F2). A closure
+  literal coerced into a callable type stating a shared borrow of a writable
+  path fails with `HIR079`; the same coercion inside a generic body, whose
+  result shape is unknown to the binder, reaches MIR and fails with `MIR006`
+  (an ICE). Both were admitted (unsound) before RE5. Expected: SEM359 on both
+  routes; decide how `CallableContract.admits` treats an unknown shape. One
+  validator for the RE5 rule instead of the slot's `statedFactValid` and
+  `BodylessReading.sharedOnWritable`, and a SEM359 message that names the
+  uninhabitable callable type.
+- **Multi-field union payloads through callable types** (review b r2 F2).
+  `union Found { Miss, Hit(Span[u8], i32) }` returned by a function coerced to
+  `func(Buffer, Buffer): Found` gives SEM359 (the slot form works); inference
+  yields `Hit.Item1` and the coercion check does not meet it.
+- **The forged any-source set test** accepts any `Error`; assert the refusing
+  check for each forgery (review c r1 F3, r2 F2).
 - **Closure capture of a Look write token** (review b, F2). A closure literal
   that captures a write token by Look and returns a `SplitAtMut` half of it,
   coerced to a Look-invocation callable type, fails with `HIR079 invalid

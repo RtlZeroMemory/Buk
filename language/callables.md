@@ -340,16 +340,16 @@ could back it) is rejected at the call through a callable value whose origin is
 unknown, such as a callable parameter, and at a coercion of such a value to a
 callable type with stated facts (SEM357). The diagnostic lists the fixing
 annotations as hints and applies none. An immutable callable local initialized
-from a known body (a named function or a closure literal) adopts that body's
-inferred contract, so calling it needs no stated facts. A mutable callable
+from a known body (a named function or a closure literal) is adopted: calling
+it needs no stated facts, and the call loans every exclusive-capable source of
+a path without a reading, which is sound but conservative. A mutable callable
 local is not adopted: a later assignment could store another contract, so a
 call through it needs a reading (decision RE6).
 
 A shared relation never describes a result path that can write: callers of a
 shared contract keep reading its sources. A callable type that states one
 admits no value by coercion, and an interface slot that states one is rejected
-(SEM355). An opaque result type has the reading of its representation
-(decision RE5).
+(SEM355) (decision RE5).
 
 The reading happens where the callable type is used, not when it is interned
 (decision RE3, amended): coercion and refinement compare the completed readings
