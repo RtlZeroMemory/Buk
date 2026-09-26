@@ -350,8 +350,6 @@ module internal ProjectionIdentity =
         StableKey.create $"buk.structural/type-constructor/{identity}"
         |> Result.defaultWith invalidOp
 
-    // A semantic key is owned by the package whose name is its first path
-    // segment (`<package>/<module>/...`). Package names never contain '/'.
     /// The root `buk.` is reserved for compiler-owned identities (decision MR9): no package may
     /// take it, so a signed bundle rooted there is refused (BKI251).
     let isReservedRoot (package: StableKey) =
@@ -360,6 +358,8 @@ module internal ProjectionIdentity =
     let reservedRootProblem =
         VerificationFailed "BKI251 the package root 'buk.' is reserved for compiler-owned identities"
 
+    // A semantic key is owned by the package whose name is its first path
+    // segment (`<package>/<module>/...`). Package names never contain '/'.
     let ownedByPackage (package: StableKey) (key: StableKey) =
         (StableKey.value key).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
 
