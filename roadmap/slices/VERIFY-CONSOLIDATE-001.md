@@ -14,9 +14,8 @@
 
 Keep the strong verification posture at trust boundaries while removing
 duplicated internal re-derivation. Today about 40K lines (24% of the compiler)
-re-verify other code, and each package gets eight full MIR verifications. Each
-includes a full borrow solve per function, and three of them re-verify a sealed
-value that was just verified.
+re-verify other code, and each package got eight full MIR verifications (five
+since WARM-BUILD-001). Each includes a full borrow solve per function.
 
 ## Scope
 
@@ -25,11 +24,11 @@ value that was just verified.
    The MIR verifier *checks* the certificate (cheap) instead of re-solving.
    `verifyBoundaryLoans` in `src/Buk.Mir/MirFlowVerification.fs` calls the
    solver today.
-2. Each sealed phase is verified exactly once, at admission. Remove the
-   re-verification of already-sealed inputs: the entry `verifyWithWork` calls in
-   `prepareSpecializationWithWork` (sealed Instantiated input),
-   `primitiveWithWork` (sealed Specialized input) and `codegenReadyWithWork`
-   (sealed Primitive input) in `src/Buk.Mir/MirAdmission.fs`.
+2. Each sealed phase is verified exactly once, at admission. Landed in
+   [WARM-BUILD-001](WARM-BUILD-001.md) (decision WB3): the entry verifications
+   of the sealed Instantiated, Specialized and Primitive inputs are gone, and
+   five full MIR verifications remain per pipeline. This slice keeps the rule
+   when it moves the borrow pass.
 3. Add a "paranoid" mode (`BUK_VERIFY=paranoid`, used by CI/nightly and S3):
    re-derive and compare, as today. Normal builds use certificate checking.
    `.bki` import always runs full hostile verification: that is the real trust

@@ -139,6 +139,7 @@ Start readable. Profile before structs, ValueOption, aggressive inline,
 pooling, unsafe, SIMD, or custom memory. A hotspot receives the smallest
 targeted change and benchmark evidence.
 
+
 Use BCL/FSharp.Core by default. Do not add DI, logging, parser/graph/CLI/
 serialization/mocking frameworks, source-generator architecture, or F# DSL
 helpers without a concrete active-goal need. System.Text.Json is sufficient for
@@ -153,3 +154,38 @@ NS-001 must add the first checked `.fs` formatting fixture and prove
 `tools/buk.ps1 format -Check` over the real implementation workspace. Admit a
 second formatter only if that fixture proves dotnet format insufficient; this
 foundation creates no fake formatter project.
+
+## Hot paths
+
+Remove repeated work before tuning code. These rules come from measured compiler
+hot spots:
+
+- **Stage tables explicitly.** F# does not stage a curried definition: partially
+  applying `let f index root = ...` rebuilds everything `f` derives from `index`
+  on every call. A function that derives lookup tables from its first arguments
+  builds them and then returns `fun root -> ...`. Keep per-query mutable state
+  (caches, work bounds) inside the returned function, so staging never changes
+  the scope a bound covers.
+- **Derive body-level facts once.** A per-function pass does not recompute facts
+  that depend only on the whole body (type catalogs, reachable-type sets, call
+  relations). Derive them once per body into a record, lazily when the first
+  function may never reach them.
+- **Verify a sealed value once.** A value whose constructor verified it is not
+  verified again by its consumer. Verification stays at the trust boundary and at
+  each producing transition.
+- **Key a memo by exactly what the computation reads.** Attach it to the immutable
+  owner of the inputs (a `ConditionalWeakTable` keyed by that object), put every
+  other input in the key, keep failures as well as successes, and replay any side
+  effect the computation has, such as recorded observations. Never keep a thrown
+  result, and never share one consumer's authority or target checks.
+- **Compute evidence where it is read.** Do not fingerprint or format large values
+  on the production path for a check that only a test hook or a diagnostic reads.
+- **Keep reflection formatting out of hot code.** `%A`, `sprintf` and
+  interpolation of union values walk the value by reflection. Changing an existing
+  identity string changes a persisted identity, so replace one only together with
+  its identity owner.
+- **Measure before and after.** Interleave the base and candidate runs at least
+  three times, use scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR` directories,
+  report wall time, CPU and managed allocation, and state that a shared machine
+  adds noise. Commit messages record the measured gain. A runtime setting (GC,
+  tiering, PGO, ReadyToRun) stays only when interleaved wall times show a gain.

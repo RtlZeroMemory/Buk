@@ -114,8 +114,8 @@ Queries, verifiers, caches, artifacts.
 
 | Where | Slices |
 | --- | --- |
-| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo, [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) (persistent per-user cache; bsum about 17 s to about 9 s warm) |
-| Delivery order | [WARM-BUILD-001](slices/WARM-BUILD-001.md) (step 2a); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 5) |
+| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo, [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) (persistent per-user cache; bsum about 17 s to about 9 s warm), [WARM-BUILD-001](slices/WARM-BUILD-001.md) (repeated verification removed, tiered PGO off; warm 8.8 s to 5.5 s, cold 17.7 s to 9.3 s) |
+| Delivery order | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 5) |
 | Era 1 | [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md), [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md), [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md), [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md), [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | Era 2 | source-free distribution (`DIST-001`, parked until before a public preview) |
 
@@ -152,7 +152,7 @@ The Era 1 proof.
 | Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md), [FLOAT-001](slices/FLOAT-001.md) |
 | Groups with a HashMap | open | [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md) (after [DERIVE-001](slices/DERIVE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md)) |
 | Has Buk unit tests | open | [TEST-001](slices/TEST-001.md) |
-| Builds in under 5 s warm (about 9 s warm with the persistent cache) | open | [WARM-BUILD-001](slices/WARM-BUILD-001.md) next ([COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) landed) |
+| Builds in under 5 s warm (bsum warm medians: 9.9 s with the persistent cache, 8.3 s after WARM-BUILD-001's verification fixes, 7.8 s with tiered PGO off, 4.8 s (4.1 s best) with ReadyToRun and tiered PGO off; the landed JIT compiler 5.5 s against 8.8 s for its base in a later run; warm allocation 3.6 GB to 1.6 GB, cold 11.5 GB to 3.7 GB) | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) next ([COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued) |
 | No hand-written `From` blocks | open | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | No `Ignore()` helpers | open | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) |
 | No `await` in synchronous code | open | [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |

@@ -181,6 +181,18 @@ Only the bukc host attaches the store. In-process hosts and aggregate sessions
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters.
 
+With the store warm, bsum's build is the root package compile, LLVM emission
+and linking. WARM-BUILD-001 removed repeated verification from it (capsule
+outcomes kept per admission, sealed MIR verified once, body-level borrow
+catalogs derived once, the CodegenReady fingerprint taken by its only reader)
+and runs bukc with tiered PGO off. Measured on a shared development machine
+(interleaved runs on scratch caches, medians), bsum builds warm in 5.5 s instead
+of 8.8 s and cold in 9.3 s instead of 17.7 s; managed allocation fell from
+3.6 GB to 1.6 GB warm and from 11.5 GB to 3.7 GB cold. The rest of the warm
+floor is mostly JIT warm-up: a ReadyToRun bukc with tiered PGO off measured
+4.8 s median (4.1 s best), which
+[R2R-BUILD-001](../roadmap/slices/R2R-BUILD-001.md) delivers.
+
 A per-user key is not a security boundary against arbitrary code running as the
 same user, which can read or use the key. Cache trust is separate from
 distribution trust: the cache key is an HMAC secret, never a projection

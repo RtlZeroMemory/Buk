@@ -429,7 +429,11 @@ not admission inputs. Each consumer applies them to its own handle
 (grant-scoped authenticated keys and FFI/trusted checks, `loadTarget`'s
 overlay-triple check), so a shared admission never lends one consumer's facts
 to another. Sharing an admission never shares a consumer's grants and never
-skips a consumer's target or authority checks.
+skips a consumer's target or authority checks. An admission likewise keeps the
+outcome of each executable-capsule verification, keyed by the capsule hash and
+the consumer's expected cohort (every other verification input is part of the
+admission). A later consumer receives the same outcome and records the same
+observed sections as a fresh verification would.
 
 The persistent build cache (implemented by COMPILER-CACHE-001) adds a per-user
 local trust root for cached bundles and objects

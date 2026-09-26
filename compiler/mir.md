@@ -282,8 +282,10 @@ range/bounds/alias/alignment/overflow/dependence/lane/feature proof and fallback
 Every transition verifies phase legality, CFG, facts, generics, ownership,
 complete per-failure Take disposition, relation descriptors, StorageReclaim,
 cleanup, failure/Panic edges, fixed-array type/N/count/index/partial-init and
-resource-disposition invariants, and backend readiness. Passes declare proof
-preservation or invalidation. Generic MIR is body-identity keyed; concrete
+resource-disposition invariants, and backend readiness. A transition verifies
+the body it produces; its sealed input was verified, with its exact phase and
+authority, by the transition that constructed it, and is not verified again.
+Passes declare proof preservation or invalidation. Generic MIR is body-identity keyed; concrete
 products include instance, target, profile, imported body, and optimizer policy.
 
 The five phase identities remain even when Instantiated or Specialized has no

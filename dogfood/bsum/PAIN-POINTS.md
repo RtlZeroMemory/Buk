@@ -40,5 +40,5 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | # | Pain point | Owner |
 | --- | --- | --- |
 | 20 | Every edit of bsum's own source invalidates the authority grant for its Std graph: the next `bukc build` fails with PRJ032 until `bukc authority grant …` runs again. | decision [F3](../../development/decision-log.md#2026-09-24-flagship-001-bsum-decisions) (proposed) |
-| 21 | A build takes about 17 s, cold or warm (Std is recompiled every time; bsum itself is about 2 s). The Era 1 goal is under 5 s warm. | [COMPILER-CACHE-001](../../roadmap/slices/COMPILER-CACHE-001.md) |
+| 21 | A build took about 17 s, cold or warm (Std was recompiled every time; bsum itself is about 2 s). The Era 1 goal is under 5 s warm. The persistent cache brought the warm build to about 9 s and WARM-BUILD-001 to about 5.5 s (cold about 9.3 s); a ReadyToRun compiler measured 4.8 s. | [COMPILER-CACHE-001](../../roadmap/slices/COMPILER-CACHE-001.md), [WARM-BUILD-001](../../roadmap/slices/WARM-BUILD-001.md) (landed); [R2R-BUILD-001](../../roadmap/slices/R2R-BUILD-001.md) |
 | 22 | No Buk formatter; bsum is hand-formatted. | [FORMAT-001](../../roadmap/slices/FORMAT-001.md) |
