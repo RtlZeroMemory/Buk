@@ -8,7 +8,7 @@
 | Unblocks | RELATION-SOURCE-001 and the rest of lane C (SCOPE-EXIT-LOAN-001 next); `Std.IO.Buffered` growth, span writes and split helpers; BYTES-001 |
 | Decisions | MS1 (umbrella, drop rule and round cap; its "first and alone" order was superseded by SQ2, and the slice ran in wave 3 in parallel with other lanes), MS2 (lent-argument sequencing); MS-C1, MS-VW1 and MS-EC1 (decided under the owner's delegation, 2026-09-26); the owner rulings of 2026-09-25: OG1 (general rule), OD1 and OC4 (sequencing), OD2 (view writes), OD2a (B) with OD2b (exclusive referent authority of directly held write tokens), OD3 (interface result relations), OC3 (callable result contracts), OC8 (LineReader growth target), OD9 (wave order); P1, DG1, VS1–VS6 |
 | Profile | stdlib-core |
-| Status | landed |
+| Status | landed (items 1–9 and 11); item 10, VIEW-WRITE-001, dropped (MS3) |
 
 ## Goal
 
@@ -144,7 +144,7 @@ differ, the constituent wins and the index is corrected.
 9. OWNER-REPLACE-001: the three growth shapes build and exit 42 from source
    and source-free. `@must_drop` replacement and a live span across the
    replacement are rejected. No MIR032.
-10. VIEW-WRITE-001: the program exits 42 with `slot.Set(value)` (`slot` a Look
+10. VIEW-WRITE-001 (dropped by MS3; not part of this landing): the program exits 42 with `slot.Set(value)` (`slot` a Look
     parameter) and with `bytes[index] = value` through a Look-held span. Compound assignment evaluates its destination once.
     `Get` is Copy-only, `Set` rejects an obligation-bearing payload and names
     `Replace`, and `Replace` returns the old owner. Writes through
@@ -223,9 +223,9 @@ Across the whole slice:
 
 ## Std use
 
-`Std.IO.Buffered` may return its spare suffix from a helper (item 7) and may
-compact with a `MutableSpan` write (item 10). Both are optional cleanups named
-in those specs.
+`Std.IO.Buffered` may return its spare suffix from a helper (item 7), an
+optional cleanup named in that spec. Its compaction keeps `OwnedArray.Set`
+because item 10 was dropped (MS3).
 
 ## Adoption list
 
@@ -255,15 +255,39 @@ lines through the growing LineReader.
 
 ## Landing notes
 
-- All eleven items landed; none was dropped. An external writer implemented
-  M1–M7 and two review rounds of repairs; the wave-3 orchestrator's lane writer
-  integrated the result after the rebase onto wave 3 and ran the tier-C
-  integration review.
+- Items 1–9 and 11 landed; item 10 (VIEW-WRITE-001) was dropped after round two
+  and is queued again with its open findings (decision MS3). An external writer
+  implemented M1–M7 and two review rounds of repairs; the wave-3 orchestrator's
+  lane writers integrated the result, ran the tier-C integration review and
+  applied the drop.
+- MS3 also reverted the FunctionSummaries element-place change: without the
+  rest of the access-summary repair it admitted a Change call inside an element
+  assignment's index (exit 230 where the base rejected the program). The base
+  behaviour of that owner is back, so a Change argument whose callee writes an
+  element still does not conflict with a live loan of its place. That
+  pre-existing gap and its complete repair belong to MEMORY-SAFETY-002.
+- Forwarded to MEMORY-SAFETY-002 (MS3), with their reproductions in the round-2
+  reports under `.buk/reviews/memory-safety-001/`: the complete access-summary
+  repair (loans r2 F1; the three removed Change-argument live-loan fail cases are
+  its acceptance rows); the closure that writes an outer carrier through a
+  `change` capture across a loop backedge (loans r2 F2, P1); MIR032 on a
+  conditionally moved `SplitAtMut` half and the binder's missing use-after-move
+  check for MoveOnly write tokens (loans r2 F3); HIR053 on forwarding an
+  exclusive result through a Change pass or from two exclusive-capable sources,
+  including stated relations (boundaries r2 F1); MIR061 on passing a live view
+  beside a Change of its place (boundaries r2 F2); MIR032 on a use after a moved
+  or pattern-retired owned local (ownership r2 N4); MIR062 on a returned
+  closure-mutated `var` carrier (loans r2, pre-existing); and the P3 remainders:
+  the loop-loan-kill fail cases do not pin the names `local` and `first`, the
+  same-authority solver test has no third-loan cell, the four borrow-source
+  predicates and the inline SEM355 block (boundaries r2 F3), and the SEQUENCED
+  wording cases (boundaries r2 F4).
 - Decisions recorded with this slice: MS-C1 (two Change sources through an
-  incomplete callable contract are SEM357), MS-VW1 (unproven generic `Set`,
-  element writes and assignment are rejected; the generic cleanup model moves to
-  GENERIC-PANIC-EDGE-001) and MS-EC1 (erased dispatch stays Look-only; exclusive
-  erased results move to ERASED-CHANGE-DISPATCH-001).
+  incomplete callable contract are SEM357), MS-VW1 (unproven generic direct
+  assignment is rejected; its `Set` and span-write halves left with item 10;
+  the generic cleanup model moves to GENERIC-PANIC-EDGE-001), MS-EC1 (erased
+  dispatch stays Look-only; exclusive erased results move to
+  ERASED-CHANGE-DISPATCH-001) and MS3 (the round-2 drop).
 - SEM356 is classified by HIR admission, where body relations are inferred,
   and presented by the compiler on every build route.
 - Follow-ups filed for defects found during integration that reproduce before

@@ -12,6 +12,10 @@
 
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 1); lands only as part of it.
 
+Landed residual (MS3): a closure that writes the outer carrier through a
+`change` capture across the backedge is still admitted; it is pre-existing
+and forwarded to MEMORY-SAFETY-002 as P1 (loans r2 F2).
+
 ## Goal
 
 A view borrowed from a place that a loop body declares or rewrites stays

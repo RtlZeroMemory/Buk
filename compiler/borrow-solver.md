@@ -223,12 +223,20 @@ is killed where its issuing store executes again. The implemented loop rules:
   compiler-known view loan and each borrowing call's result loans again for
   its own carrier (at the field path the value was found under), killed only
   where this store executes again. The loaded local's loan is not forwarded
-  into that carrier. So a view kept in an outer carrier stays borrowed across
-  the backedge, and a later redeclaration or reborrow of its source conflicts
-  with it.
-- **One authority.** The loan issued again at a store and the loan issued
-  where its origin was evaluated may coexist (`SameAuthorityLoans`); each
-  still conflicts with accesses and with every other loan.
+  into that carrier. So a view stored into an outer carrier stays borrowed
+  across the backedge, and a later redeclaration or reborrow of its source
+  conflicts with it. Stores are the only recovery point: a closure that writes
+  the outer carrier through a `change` capture does not yet issue the loan
+  again at its invocation, so that shape is still admitted (MEMORY-SAFETY-002).
+- **One authority.** Two loans may coexist (`SameAuthorityLoans`) when they
+  carry one evaluation of a borrow: the loan issued again at a store and the
+  loan issued where its origin was evaluated; carriers that loaded the same
+  borrow in one store; and loans issued again at different stores under one
+  key (the defining point is part of the key, so distinct evaluations never
+  pair). Each still conflicts with accesses and with every other loan. The
+  pairing is sound only because every creation of an exclusive borrow also
+  emits an access; ARGUMENT-LITERAL-LOAN-001 is a known gap in that
+  assumption.
 - **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
   source only where they are evaluated; an alias of their result is carried
   by forwarding.
@@ -240,9 +248,11 @@ is killed where its issuing store executes again. The implemented loop rules:
   carrier issues its operands' loans at the join store, so an earlier
   iteration's loan ends where the join store executes again, whichever edge
   reached it. A value kept live past the next call is still a conflict.
-- **Limitation.** Overwriting a carrier does not end loans issued elsewhere
+- **Limitations.** Overwriting a carrier does not end loans issued elsewhere
   for its previous value: `var v = a.Tail(); v = b.Tail();` followed by a
-  change of `a` while `v` is live is still rejected.
+  change of `a` while `v` is live is still rejected. A loan of a local is not
+  killed when the local's scope ends, so a view of a per-iteration local kept
+  past its scope is not yet rejected (SCOPE-EXIT-LOAN-001).
 
 Return and fail payloads are checked for local backing before they escape the
 frame, through nested aggregates, borrowing calls and immutable local
@@ -472,7 +482,7 @@ scope.
 Write-token authority (a directly held `MutView` or `MutableSpan` lends
 exclusive referent authority; one reached through shared access is a shared
 downgrade) is decided by the binder. HIR verification does not yet re-derive the
-downgrade: HIR admits a write through any local token. Capsule bodies reach HIR
+downgrade: HIR admits exclusive subviews of any local token. Capsule bodies reach HIR
 under their authenticated hash, so this relies on the producing binder; recording
 the downgrade on HIR locals is the missing independent check.
 

@@ -8,9 +8,46 @@
 | Unblocks | span algorithms that write (copy, fill, reverse, sort) over concrete element types (generic ones wait for GENERIC-PANIC-EDGE-001, MS-VW1); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
 | Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), OG1, P1 |
 | Profile | stdlib-core |
-| Status | landed |
+| Status | queued |
 
-Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 10); lands only as part of it.
+Dropped from [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) after its second review round
+(decision MS3): the implementation was removed from that landing, and this spec
+is queued again in lane C. The findings below were open when it was dropped;
+the next implementation must close them and pass the acceptance table.
+
+## Open findings from MEMORY-SAFETY-001 round 2
+
+- **P1, wrong code (loans r2 F1b).** Writes through a local exclusive view of
+  a parameter place were missing from the callee's access summary, so a
+  caller's live loan survived the call (exit 30 where the loan should reject):
+  `let alias = buffer.Bytes.AsMutableSpan(); alias[0] = 30;`, the temporary
+  form `buffer.Bytes.AsMutableSpan()[0] = 30;`, `GetMutChecked(0)` then
+  `Set`, and the `change self` variants. Creating an exclusive view from a
+  parameter place must be summarized as `AccessChange` (the complete
+  access-summary repair is MEMORY-SAFETY-002 scope) before these routes open.
+- **P2, internal error (ownership r2 N1).** A token held in a tuple of an
+  owned `var` (`var pair = (slot, 7); pair.0.Set(42);`, and the span-write
+  form) reached MIR056; `MirFacts.lendsHeldWriteToken` accepts only struct
+  owners.
+- **P2, internal error (ownership r2 N2).** Copy-bound generic `Get`, `Set` and
+  span writes (`requires T: Copy`) reached HIR054 or MIR057: the binder reads
+  GC4 bounds, HIR054 and MIR `retirable` did not.
+- **P3 (ownership r2 N3).** `Set`/`Replace` used the syntactic mutable-root rule
+  while index writes accepted a token-typed receiver, so
+  `holder.Slot.Set(42)` through `MutView[Holder]` was rejected while
+  `holder.Span[0] = 42` ran. One authority rule for both.
+- **P3 (ownership r2 N5).** Missing runs: a write token in a union case
+  payload, an `Option[MutView]` field, a nested view struct, a positive
+  source-free field write, and a forged-MIR test for the MIR057 retire rule.
+- **P2, internal error (loans r2 F3).** With element writes available, a use
+  after a moved `MutableSpan` reaches MIR032 instead of a binder diagnostic
+  (the pre-existing binder half is MEMORY-SAFETY-002 scope).
+
+What stayed on main from the dropped work: OD2b Look lending of directly held
+write tokens with Look receivers for `GetMutChecked` and `SplitAtMut` (items 7
+and 11), the shared-downgrade rule, the `ExclusiveBorrow` Look-token
+validation, and the backend's declared-type rule for token-typed fields
+(`LlvmValues.lendsField`).
 
 ## Goal
 
