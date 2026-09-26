@@ -2901,11 +2901,17 @@ module internal DeclarationCompletion =
 
         let identity (header: FunctionHeader) = $"function:{header.FunctionId}"
 
-        // A member called directly: the owner's own, or a template member whose owner arguments
-        // infer from `owner`. Any other member of an applying conformance (for example one whose
-        // head binds a constant parameter) is reached through the interface route.
+        // A member called directly, unless it belongs to another application of a template that
+        // owner-argument inference cannot instantiate for `owner` (a head that binds a constant
+        // parameter): such a member is reached through the interface route.
         let direct (header: FunctionHeader) =
-            header.OwnerTypeId = Some owner || ownedBy header
+            match header.OwnerTypeId with
+            | Some ownerId when
+                ownerId <> owner
+                && (DeclarationIndex.applicationsById state.SourceApplications).ContainsKey ownerId
+                ->
+                ownedBy header
+            | _ -> true
 
         let visible (header: FunctionHeader) =
             ModuleScope.memberVisible
@@ -3032,10 +3038,12 @@ module internal DeclarationCompletion =
                 | [ candidate ] -> candidate.Header
                 | _ -> None
 
-            // A specialized parent's member is reached through the interface route, which
-            // dispatches on the instantiated owner: in a generic body (`Crate[U]`) the child that
-            // specializes the parent for the instantiation (`Crate[i32]`) must still win. Only a
-            // generic head can be a specialized parent.
+            // In a generic body the owner is open (`Crate[U]`): a specialized parent's member is
+            // reached through the interface route, which dispatches on the instantiated owner, so
+            // the child that specializes the parent for the instantiation (`Crate[i32]`) still
+            // wins (decision MR8). The candidate is then the conformance's slot, not the member
+            // it binds. A closed owner already selected its most specific conformance statically.
+            // Only a generic head can be a specialized parent.
             let specializedParents =
                 lazy
                     ((ConformanceDeclarations.drafts state.ConformanceDeclarations
@@ -3048,13 +3056,36 @@ module internal DeclarationCompletion =
                       |> Set.ofSeq)
                      + (state.Imports.Conformances |> List.choose _.ParentConformanceId |> Set.ofList))
 
+            let openOwner =
+                lazy
+                    (let parameters =
+                        SemanticTypeCatalog.parameters state.TypeCatalog
+                        |> Seq.map _.TypeId
+                        |> Set.ofSeq
+
+                     let rec isOpen visiting typeId =
+                         parameters.Contains typeId
+                         || (not (Set.contains typeId visiting)
+                             && match applications.TryGetValue typeId with
+                                | true, application ->
+                                    application.Arguments |> List.exists (isOpen (Set.add typeId visiting))
+                                | _ -> false)
+
+                     isOpen Set.empty owner)
+
             let dispatched
                 (parameters: SemanticGenericParameter list)
                 conformanceId
                 (candidate: MemberBinding.MemberCandidate)
                 =
-                if not parameters.IsEmpty && specializedParents.Value.Contains conformanceId then
-                    { candidate with Header = None }
+                if
+                    not parameters.IsEmpty
+                    && specializedParents.Value.Contains conformanceId
+                    && openOwner.Value
+                then
+                    { candidate with
+                        Header = None
+                        Identity = $"conformance:{conformanceId}" }
                 else
                     candidate
 
@@ -5188,11 +5219,14 @@ module internal DeclarationCompletion =
                     Error(diagnostic "SEM160" tree header.Syntax.Range "type has more than one exact @cleanup method"))
 
     // Complete owner candidates before selecting and specializing the unique inferred match.
+    // Conformance members are never candidates here: member selection (memberCandidates) owns
+    // them, including the conformances whose prerequisites an owner does not meet.
     let resolveOwnedFunction (state: State) bindInitializer constraints hasReceiver actualOwner (name: Token) =
         let requestFunctionApplication =
             requestFunctionApplicationWithConstraints state bindInitializer constraints
 
         (findOwnedFunctionCandidates state bindInitializer) hasReceiver actualOwner name.Text
+        |> Result.map (List.filter (fun candidate -> candidate.ConformanceId.IsNone))
         |> Result.bind (fun available ->
             let candidates =
                 MemberBinding.ownedCandidates

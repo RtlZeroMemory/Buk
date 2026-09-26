@@ -1,0 +1,7 @@
+module Parts.A;
+internal struct Crate[T] { item: T; func Get(self): i32 { return 7; } }
+internal interface G1 { func Get(self): i32; }
+internal interface G2 { func Get(self): i32; }
+conform[T] Crate[T] to G2;
+conform[T] Crate[T] to G1;
+conform Crate[i32] to G1 { func Get(self): i32 { return 40; } }

@@ -148,6 +148,20 @@ None required.
   imported bytes: 12,724,047 against 12,804,777 (+0.63%, deterministic), which
   is exactly the new `conformance-index` section; bundle and admission counts
   are unchanged. BKI-ENCODING-001 compacts every section, this one included.
-- **Found defect.** A conformance with a constant-parameter head ICEs (MIR031)
-  in every call form, before and after this slice:
-  [CONST-HEAD-DISPATCH-001](CONST-HEAD-DISPATCH-001.md) (lane G).
+- **Found defects (pre-existing, filed in lane G).** A conformance with a
+  constant-parameter head ICEs (MIR031) in every call form:
+  [CONST-HEAD-DISPATCH-001](CONST-HEAD-DISPATCH-001.md). An explicit method
+  type argument on a template method binds the owner's parameter:
+  [OWNER-METHOD-ARGUMENTS-001](OWNER-METHOD-ARGUMENTS-001.md). A dependency's
+  conformance on a structural head is never published:
+  [STRUCTURAL-HEAD-PUBLICATION-001](STRUCTURAL-HEAD-PUBLICATION-001.md).
+- **Review round 1 fixes.** The member demand includes the `for` expansion's
+  members (ForLoopMembers); the index lists associated constants; a specialized
+  parent routes through the interface only on an open owner and then counts as
+  its conformance's slot; the `NoMember` fallback no longer offers conformance
+  members (an unmet generic-head prerequisite is a no-member error at the
+  call); the `buk.` root is reserved (PRJ008, BKI251); SEM363 and MR7 apply to
+  applications a consumer instantiates. Conformance ownership on load is filed
+  as [COHERENCE-OWNERSHIP-001](COHERENCE-OWNERSHIP-001.md): the binder does not
+  enforce the ownership rule today, and compiler-synthesized finite-scalar
+  conversions (`conform i32 to From[Color]`) own neither head nor interface.

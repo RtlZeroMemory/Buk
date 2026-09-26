@@ -23,6 +23,34 @@ open Xunit
 
 [<Trait("Slice", "projection")>]
 type ProjectionHostileTests() =
+    // Re-signs the manifest after sections were rewritten.
+    static let resign bundlePath (hashes: (string * string) list) =
+        ProjectionFixture.rewriteSection bundlePath "manifest" (fun bytes ->
+            let text =
+                hashes
+                |> List.fold
+                    (fun (current: string) (oldHash: string, newHash: string) -> current.Replace(oldHash, newHash))
+                    (Encoding.UTF8.GetString bytes)
+
+            let marker = "signature\t"
+            let unsigned = text[.. text.IndexOf(marker, StringComparison.Ordinal) - 1]
+
+            let signed =
+                unsigned
+                + marker
+                + ProjectionCodec.signature ProjectionFixture.trust unsigned
+                + "\n"
+
+            Encoding.UTF8.GetBytes signed)
+        |> ignore
+
+    static let verifyBundle bundlePath =
+        Projection.openBundle bundlePath
+        |> Result.bind (
+            Projection.authenticate ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
+        )
+        |> Result.bind Projection.verify
+
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``borrowed sealed case pattern does not claim payload Take``() =
@@ -2557,6 +2585,115 @@ type ProjectionHostileTests() =
             with
             | Error(VerificationFailed message) -> Assert.Contains(expected, message)
             | result -> failwithf "a signed bundle with a misstated conformance index was admitted: %A" result)
+
+    // Decision MR9: a package declaration key outside `<package>/<module>/<kind>/<name>` is refused
+    // (BKI249) when a bundle is signed and when it is loaded.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a declaration key outside the key grammar is refused on emit and on load``() =
+        let answer key =
+            { DeclarationKey = ProjectionFixture.key key
+              ModuleKey = ProjectionFixture.moduleKey
+              Name = "Answer"
+              ConstantParameters = []
+              ConstructorParameters = []
+              Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i32", Int32ConstantContract 42)
+              Relations = []
+              GenericCapsule = None
+              CodeSymbol = None }
+
+        let withAnswer key =
+            let input = ProjectionFixture.input ()
+
+            { input with
+                Declarations = input.Declarations @ [ answer key ] }
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-grammar-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            match
+                Projection.emit ProjectionFixture.trust (Path.Combine(root, "bad.bki")) (withAnswer "model/core/Answer")
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI249", message)
+            | other -> failwithf "a declaration key outside the grammar was signed: %A" other
+
+            let bundlePath = Path.Combine(root, "good.bki")
+
+            Projection.emit ProjectionFixture.trust bundlePath (withAnswer "model/core/const/Answer")
+            |> ProjectionFixture.get
+            |> ignore
+
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection
+                    bundlePath
+                    "declarations"
+                    (ProjectionFixture.replaceAscii "model/core/const/Answer" "model/core/cons0/Answer")
+
+            resign bundlePath [ oldHash, newHash ]
+
+            match verifyBundle bundlePath with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI249", message)
+            | other -> failwithf "a signed declaration key outside the grammar was admitted: %A" other
+        finally
+            Directory.Delete(root, true)
+
+    // A package root `buk.` is reserved for compiler-owned identities: signing refuses it (BKI251).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a bundle of a package rooted at buk is refused``() =
+        let input =
+            { ProjectionFixture.input () with
+                Package = ProjectionFixture.key "buk.model"
+                Conformances = [] }
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-root-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            match Projection.emit ProjectionFixture.trust (Path.Combine(root, "buk.bki")) input with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI251", message)
+            | other -> failwithf "a buk-rooted package was signed: %A" other
+        finally
+            Directory.Delete(root, true)
+
+    // The conformance-index codec is canonical and bounded: noncanonical or duplicate rows, bad or
+    // unsorted member names and a wrong field count are malformed (BKI162), and a section with a
+    // bad member name is refused on load.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``the conformance index codec refuses noncanonical and malformed rows``() =
+        let row = "model/core/type/cell\tmodel/core/conformance/c\tmodel/core/interface/i\t"
+
+        let decode (text: string) =
+            match ProjectionConformanceIndex.decode (Encoding.UTF8.GetBytes text) with
+            | Error(Malformed message) -> Assert.Contains("BKI162", message)
+            | other -> failwithf "malformed conformance index %A was decoded: %A" text other
+
+        decode (row + "b\n" + row + "a\n")
+        decode (row + "a\n" + row + "a\n")
+        decode (row + "b,a\n")
+        decode (row + "a,,b\n")
+        decode (row + "a-b\n")
+        decode "model/core/type/cell\tmodel/core/conformance/c\ta\n"
+
+        match ProjectionConformanceIndex.decode (Encoding.UTF8.GetBytes(row + "a,b\n")) with
+        | Ok [ entry ] -> Assert.Equal<string list>([ "a"; "b" ], entry.Members)
+        | other -> failwithf "a canonical row was refused: %A" other
+
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection
+                    bundlePath
+                    "conformance-index"
+                    (ProjectionFixture.replaceAscii "\tNext\n" "\tNe-t\n")
+
+            resign bundlePath [ oldHash, newHash ]
+
+            match verifyBundle bundlePath with
+            | Error(Malformed message) -> Assert.Contains("BKI162", message)
+            | other -> failwithf "a malformed conformance index was admitted: %A" other)
 
     // The conformance index is part of the public contract identity: the same declarations and
     // conformances with another index hash differently, and the admitted index is the derived one.

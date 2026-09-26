@@ -4093,20 +4093,23 @@ module internal BodyBinding =
                 // A member no candidate provides on another package's type is one that package does
                 // not export (SEM363 across packages, as within a package): name the member, its
                 // type and its package.
-                let importedMemberProblem receiverType (methodName: Token) (problem: Diagnostic) =
+                // The package of another package's type, or of the template of an application of
+                // one (whether the dependency or this package instantiates it).
+                let importedOwnerPackage typeId =
                     let imports = declarationState.Imports
+
+                    match
+                        (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue typeId
+                    with
+                    | true, { Template = DeclaredTemplate template } -> template
+                    | _ -> typeId
+                    |> fun owner -> Map.tryFind owner imports.DeclarationKeys.TypePackages
+
+                let importedMemberProblem receiverType (methodName: Token) (problem: Diagnostic) =
                     // No member (receiver calls) and no case (static calls) of the name.
                     let remapped = set [ "SEM105"; "SEM056" ]
 
-                    // An application's own key is structural; its template names the package.
-                    let ownerPackage =
-                        imports.TypeApplications
-                        |> List.tryFind (fun application -> application.TypeId = receiverType)
-                        |> Option.map _.TemplateTypeId
-                        |> Option.defaultValue receiverType
-                        |> fun owner -> Map.tryFind owner imports.DeclarationKeys.TypePackages
-
-                    match ownerPackage with
+                    match importedOwnerPackage receiverType with
                     | Some package when problem.Range = Some methodName.Range && remapped.Contains problem.Id ->
                         diagnostic
                             "SEM363"
@@ -4118,18 +4121,9 @@ module internal BodyBinding =
                 // On another package's type with cases, a name that is no case may equally be a
                 // member that package does not export: the importer sees neither, because private
                 // members are not contract. The unknown case (SEM056) says so in a note naming the
-                // package.
+                // package (decision MR7).
                 let importedCaseProblem typeId (caseName: Token) (problem: Diagnostic) =
-                    let imports = declarationState.Imports
-
-                    let ownerPackage =
-                        imports.TypeApplications
-                        |> List.tryFind (fun application -> application.TypeId = typeId)
-                        |> Option.map _.TemplateTypeId
-                        |> Option.defaultValue typeId
-                        |> fun owner -> Map.tryFind owner imports.DeclarationKeys.TypePackages
-
-                    match ownerPackage with
+                    match importedOwnerPackage typeId with
                     | Some package when problem.Id = "SEM056" && problem.Range = Some caseName.Range ->
                         { problem with
                             Notes = problem.Notes @ [ $"or a member that package '{package}' does not export" ] }

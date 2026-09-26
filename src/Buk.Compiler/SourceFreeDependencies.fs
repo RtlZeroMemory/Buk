@@ -545,8 +545,10 @@ module internal SourceFreeDependencies =
 
     // `reached` holds every identity the consumer's selected closures reach across all
     // dependencies (decision CP1). A capsule dispatches through the conformances of the
-    // types and interfaces it reaches, so this bundle contributes each of its conformances
-    // whose interface and target are reached, whether or not the consumer imported them.
+    // types and interfaces it reaches, and a member call reaches any conformance whose member
+    // it names (decisions MR5, MR6), so this bundle contributes, through its conformance index,
+    // each conformance whose head is reached and whose interface is reached or whose member
+    // the consumer's `demand` names, whether or not the consumer imported them.
     // A capsule is shared by its owner (decision CP2): a reached generic declaration this
     // package owns is loaded from this bundle, never from a dependent's copy.
     let private selectSourceFree (demand: MemberDemand) (reached: Set<StableKey>) requiredDeclarations dependency =

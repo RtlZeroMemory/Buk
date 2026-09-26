@@ -81,13 +81,13 @@ module internal DependencyImports =
           Related = []
           Notes = [] }
 
-    /// Resolves the imports of `tree`, the package `localPackage`, against its direct
-    /// `dependencies`; every problem is reported at its import or import member.
     /// The member demand of a package (decision MR6): every name its tokens write after a dot
-    /// (`value.M`, `Type.M`, `I.M`), which bounds every member lookup the binder can make; a static
-    /// call on a builtin type (`i32.M`, the builtin name not itself after a dot) names its head
-    /// too. It is read from the syntax tree's tokens, so comments and string contents never
-    /// widen it; field names and path segments only widen it harmlessly.
+    /// (`value.M`, `Type.M`, `I.M`, and `Type.C` for an associated constant), plus the members a
+    /// `for` loop's expansion calls (ForLoopMembers) when the package has a `for`. Together they
+    /// bound every member lookup the binder makes by name. A static call on a builtin type
+    /// (`i32.M`, the builtin name not itself after a dot) names its head too. It is read from
+    /// the syntax tree's tokens, so comments and string contents never widen it; field names
+    /// and path segments only widen it harmlessly.
     let memberDemand (tree: SyntaxTree) =
         let tokens =
             tree.Lexemes
@@ -113,9 +113,16 @@ module internal DependencyImports =
                 | Some head -> builtinStatic.Add((head, tokens[index].Text)) |> ignore
                 | None -> names.Add tokens[index].Text |> ignore
 
+        // A `for` loop's expansion calls members the source never writes.
+        if tokens |> Array.exists (fun token -> token.Kind = ForKeyword) then
+            for name in ForLoopMembers.all do
+                names.Add name |> ignore
+
         { Names = Set.ofSeq names
           BuiltinStatic = Set.ofSeq builtinStatic }
 
+    /// Resolves the imports of `tree`, the package `localPackage`, against its direct
+    /// `dependencies`; every problem is reported at its import or import member.
     let select fileId (tree: SyntaxTree) (localPackage: string) (dependencies: Dependency list) =
         let candidates entries =
             entries

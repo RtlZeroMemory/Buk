@@ -1,0 +1,47 @@
+# COHERENCE-OWNERSHIP-001: enforcing who may declare a conformance
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C (language semantics, projection verification) |
+| Depends on | MEMBER-RESOLUTION-002 (landed) |
+| Unblocks | coherence across packages: no two packages can publish overlapping conformances |
+| Decisions | generics-interfaces.md "Package ownership and coherence"; MR5; P1, DG1, OG1 |
+| Profile | stdlib-core |
+| Status | queued (found by the MEMBER-RESOLUTION-002 reviews; pre-existing on origin/main 1479a428) |
+
+## Goal
+
+The ownership rule is enforced where it is stated: a conformance may be
+declared only by the package defining the interface or the outermost nominal
+head constructor. A violation is a located source diagnostic, and a bundle
+that declares such a conformance is refused on signing and loading.
+
+## Finding
+
+The binder accepts an orphan conformance: a package depending on `base`
+(`export struct Pt`, `export interface Shown { func Show(self): i32; }`) builds
+and runs `import Base.{MakePt, Pt, Shown}; conform Pt to Shown { ... }` and
+`MakePt().Show()` without a diagnostic.
+MEMBER-RESOLUTION-002 publishes foreign-head conformances only when the
+declaring package defines the interface, so orphans stay unpublished, but
+within a package they still take effect. A load-time check (proposed as BKI250
+in the MEMBER-RESOLUTION-002 review) cannot land first: compiler-synthesized
+finite-scalar conversions (`conform i32 to From[Color]` for `enum Color: i32`)
+own neither the head nor the interface, so the rule needs a decided position on
+interface arguments (a local type in an interface argument, as in Rust's orphan
+rule) before either check exists.
+
+## Scope
+
+1. Decide whether a local type in an interface argument confers ownership
+   (record the choice in the decision log; the owner rules on public
+   semantics).
+2. Enforce the rule in the binder with a located diagnostic, and migrate
+   `lib/`, `dogfood/` and `tests/` (SB7).
+3. Verify it on signing and loading, with a hostile test.
+
+## Tests
+
+Corpus fail cases for a foreign head with a foreign interface; F# multi-package
+cases; a hostile re-signed bundle.

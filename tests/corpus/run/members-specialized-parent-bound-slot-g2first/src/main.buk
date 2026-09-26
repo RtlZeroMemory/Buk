@@ -1,0 +1,13 @@
+// corpus: run
+// A specialized parent (G1, with the child `conform Crate[i32] to G1`) and a second generic-head
+// conformance (G2) are both bound to the template's private Get. On the closed owner Crate[bool]
+// the parent is the most specific G1 conformance, selected statically, and both conformances
+// bind the same member: it runs once (7), in this order too (G2 declared first) (decisions MR3, MR8).
+module Main;
+
+import Parts.A.{Crate};
+
+export func Main(): i32
+{
+    return Crate[bool] { item: true }.Get() + 35;
+}

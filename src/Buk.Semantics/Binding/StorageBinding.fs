@@ -15,6 +15,22 @@ namespace Buk.Semantics
 open Buk.Base
 open Buk.SourceSyntax
 
+/// The member names a `for` loop's expansion calls although the source never writes them. A
+/// consumer's member demand includes them whenever it has a `for` (decision MR6), so a
+/// dependency conformance that supplies them is admitted as if the call were written.
+[<RequireQualifiedAccess>]
+module ForLoopMembers =
+    [<Literal>]
+    let Iter = "Iter"
+
+    [<Literal>]
+    let IntoIter = "IntoIter"
+
+    [<Literal>]
+    let Next = "Next"
+
+    let all = [ Iter; IntoIter; Next ]
+
 [<RequireQualifiedAccess>]
 module internal StorageBinding =
     open BindingModel
@@ -766,7 +782,14 @@ module internal StorageBinding =
                          iterableSource
                      else
                          NameExpression sourceName),
-                    Some(token Identifier (if consumingIterable then "IntoIter" else "Iter")),
+                    Some(
+                        token
+                            Identifier
+                            (if consumingIterable then
+                                 ForLoopMembers.IntoIter
+                             else
+                                 ForLoopMembers.Iter)
+                    ),
                     range
                 ),
                 [],
@@ -780,7 +803,7 @@ module internal StorageBinding =
                          source
                      else
                          NameExpression iteratorName),
-                    Some(token Identifier "Next"),
+                    Some(token Identifier ForLoopMembers.Next),
                     range
                 ),
                 [],

@@ -97,21 +97,22 @@ module internal ProjectionClosure =
                     trapFunctions
                     relationSummaries
 
-            // Public heads: builtin types, the package's exported types and templates, and
-            // another package's public types (a conformance may be declared by the package that
-            // defines its interface, whatever package owns its head).
             let exportedTypeIds =
                 [ yield! builtinTypes |> List.map fst
                   yield! boundModule.Types |> List.filter _.Exported |> List.map _.TypeId
                   yield!
                       boundModule.TypeTemplates
                       |> List.filter _.Definition.Exported
-                      |> List.map _.Definition.TypeId
-                  yield!
-                      typeKeys
-                      |> Seq.filter (fun pair -> externalDeclarationKeys.Contains pair.Value)
-                      |> Seq.map _.Key ]
+                      |> List.map _.Definition.TypeId ]
                 |> Set.ofList
+
+            // Another package's public types: a conformance on such a head is public when this
+            // package defines its (exported) interface (decision MR5).
+            let foreignTypeIds =
+                typeKeys
+                |> Seq.filter (fun pair -> externalDeclarationKeys.Contains pair.Value)
+                |> Seq.map _.Key
+                |> Set.ofSeq
 
             let rec nominalTypeId typeId =
                 match Map.tryFind typeId constructors, Map.tryFind typeId applications with
@@ -129,7 +130,8 @@ module internal ProjectionClosure =
                 boundModule.Conformances
                 |> List.filter (fun conformance ->
                     exportedInterfaceIds.Contains conformance.InterfaceId
-                    && exportedTypeIds.Contains(nominalTypeId conformance.TargetTypeId))
+                    && (exportedTypeIds.Contains(nominalTypeId conformance.TargetTypeId)
+                        || foreignTypeIds.Contains(nominalTypeId conformance.TargetTypeId)))
                 |> List.collect _.MethodBindings
                 |> List.map (_.Target >> templateFunctionId)
                 |> Set.ofList
@@ -1096,8 +1098,9 @@ module internal ProjectionClosure =
                                         owners
 
                                     // Another package's public types and their applications: a
-                                    // conformance this package declares on such a head (it owns
-                                    // the interface) is public like one on its own types.
+                                    // conformance this package declares on such a head is public
+                                    // like one on its own types when this package defines the
+                                    // interface (the only package that may declare it).
                                     let foreignTypeOwners =
                                         let owners =
                                             HashSet<StableKey>(
@@ -1133,7 +1136,10 @@ module internal ProjectionClosure =
                                             not (importedConformanceKeys.Contains conformance.ConformanceKey))
                                         |> List.filter (fun conformance ->
                                             (exportedTypeOwners.Contains conformance.TargetTypeKey
-                                             || foreignTypeOwners.Contains conformance.TargetTypeKey
+                                             || (foreignTypeOwners.Contains conformance.TargetTypeKey
+                                                 && ProjectionIdentity.ownedByPackage
+                                                     package
+                                                     conformance.InterfaceKey)
                                              || (BuiltinTypeIdentity.tryParseStableKey (
                                                      StableKey.value conformance.TargetTypeKey
                                                  )

@@ -344,6 +344,8 @@ module internal ProjectionBundle =
             |> List.exists (_.ConformanceKey >> ProjectionIdentity.ownedByPackage input.Package >> not)
         then
             Error(VerificationFailed "BKI242 conformance is not declared by this package")
+        elif (StableKey.value input.Package).StartsWith("buk.", StringComparison.Ordinal) then
+            Error(VerificationFailed "BKI251 the package root 'buk.' is reserved for compiler-owned identities")
         elif Result.isError targetTypes then
             targetTypes |> Result.map (fun _ -> ContentHash.ofString "")
         elif Result.isError semanticIndex.Value then
@@ -722,6 +724,14 @@ module internal ProjectionBundle =
                                 |> List.exists (ProjectionIdentity.ownedByPackage parsed.Manifest.Package >> not)
                             then
                                 Error(VerificationFailed "BKI242 conformance is not declared by this package")
+                            elif
+                                (StableKey.value parsed.Manifest.Package)
+                                    .StartsWith("buk.", StringComparison.Ordinal)
+                            then
+                                Error(
+                                    VerificationFailed
+                                        "BKI251 the package root 'buk.' is reserved for compiler-owned identities"
+                                )
                             else
                                 ProjectionConformanceIndex.verify typeApplications conformances conformanceIndex
                                 |> Result.bind (fun () -> nativeRequirements)

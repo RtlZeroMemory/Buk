@@ -150,7 +150,9 @@ type MemberResolutionTests() =
         + "export struct Solo\n{\n    v: i32;\n}\n\n"
         + "conform Solo to SA\n{\n    func Scale(self): i32 { return self.v; }\n}\n\n"
         + "conform Solo to Defaulted;\n\n"
-        + "export struct Fab\n{\n    v: i32;\n\n    func Secret(value: i32): Fab { return Fab { v: value }; }\n}\n"
+        + "export struct Fab\n{\n    v: i32;\n\n    func Secret(value: i32): Fab { return Fab { v: value }; }\n}\n\n"
+        + "export union Pick[T]\n{\n    Some(T),\n    Nothing\n\n    func Secret(value: i32): i32 { return value; }\n}\n\n"
+        + "export struct Gab[T]\n{\n    v: i32;\n\n    func Secret(value: i32): i32 { return value; }\n\n    func Hidden(self): i32 { return self.v; }\n}\n"
 
     static let boxes =
         "module Lib;
@@ -442,6 +444,8 @@ func Use[U](boxed: Boxed[U]): i32
               + "export interface Tripler2\n{\n    func Triple(self): i32;\n}\n\n"
               + "conform i32 to Tripler\n{\n    func Triple(self): i32 { return self * 3; }\n}\n\n"
               + "conform i32 to Tripler2\n{\n    func Triple(self): i32 { return self * 30; }\n}\n\n"
+              + "export interface Zeroing\n{\n    func Zero(): Self;\n}\n\n"
+              + "conform i32 to Zeroing\n{\n    func Zero(): i32 { return 42; }\n}\n\n"
               + "export func Seven(): i32\n{\n    return 7;\n}\n" ]
 
         let call = "    let x: i32 = 14;\n    return x.Triple();"
@@ -479,6 +483,14 @@ func Use[U](boxed: Boxed[U]): i32
               "module Other;\n\nimport Lib.{Tripler2};\n\nfunc Unused(value: i32): i32\n{\n    return Tripler2.Triple(value);\n}\n" ]
 
         build root "sibling" |> diagnostics |> ambiguous
+
+        // A static call on a builtin type names its head in the demand: `i32.Zero()` reaches Lib's
+        // `conform i32 to Zeroing` without importing Zeroing.
+        let staticCall = main "import Lib.{Seven};" "    return i32.Zero() + Seven() - 7;"
+        package root "static" (executable "static" "lib") [ "main.buk", staticCall ]
+        let staticArtifact = build root "static" |> Helpers.get
+        Assert.Equal(42, Helpers.run staticArtifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "static" "lib" staticArtifact staticCall)
 
     // Decision MR6: the member demand is the names written after a dot in the package's tokens,
     // so a name only in a comment or a string never widens it.
@@ -574,6 +586,73 @@ func Use[U](boxed: Boxed[U]): i32
               + "export func Apply[T](value: T): i32 requires T: Tripler\n{\n    return value.Triple();\n}\n" ]
 
         let source = main "import Lib.{Apply};" "    return Apply(14);"
+        package root "app" (executable "app" "lib") [ "main.buk", source ]
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublished root "app" "lib" artifact source)
+
+    // Decision MR6: a `for` loop's expansion calls IntoIter and Next although the source never
+    // writes them, so they are part of the member demand. Lib's `conform Bag to Draining` (a
+    // foreign head) and `conform i32 to Draining` (a builtin head) supply IntoIter without the
+    // consumer importing Draining, from source and source-free. The base reported SEM363 and
+    // SEM105.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``a for loop reaches a dependency conformance it never names``() =
+        let root = Helpers.testArtifactRoot "members-admission-for"
+        Helpers.copyStdPackage "Std.Kernel" (Path.Combine(root, "Std.Kernel"))
+        let kernel = "kernel = { path = \"../Std.Kernel\", version = \"0.1.0\" }\n"
+
+        package
+            root
+            "base"
+            (library "base")
+            [ "base.buk",
+              "module Base;\n\nexport struct Bag\n{\n    Count: i32;\n}\n\nexport func MakeBag(): Bag\n{\n    return Bag { Count: 3 };\n}\n" ]
+
+        package
+            root
+            "lib"
+            (manifestWith "library" "lib" [ "base" ] + kernel)
+            [ "lib.buk",
+              "module Lib;\n\nimport Base.{Bag};\nimport Std.Kernel.{Iterator};\n\n"
+              + "export struct Counter\n{\n    Left: i32;\n\n    func Next(change self): Option[i32]\n    {\n        if self.Left <= 0 { return .None; }\n        self.Left = self.Left - 1;\n        return .Some(7);\n    }\n}\n\n"
+              + "conform Counter to Iterator;\n\n"
+              + "export interface Draining\n{\n    func IntoIter(take self): Counter;\n}\n\n"
+              + "conform Bag to Draining\n{\n    func IntoIter(take self): Counter { return Counter { Left: self.Count }; }\n}\n\n"
+              + "conform i32 to Draining\n{\n    func IntoIter(take self): Counter { return Counter { Left: self }; }\n}\n" ]
+
+        let source =
+            main
+                "import Base.{MakeBag};"
+                "    let bag = MakeBag();\n    var total = 0;\n    for value in take bag { total = total + value; }\n    let n: i32 = 3;\n    for value in take n { total = total + value; }\n    return total;"
+
+        package root "app" (manifestWith "executable" "app" [ "base"; "lib" ] + kernel) [ "main.buk", source ]
+
+        Service.grantResolvedAuthority (Path.Combine(root, "app", "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact = build root "app" |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(42, runPublishedAll root "app" [ "base"; "lib"; "Buk.Std.Kernel" ] artifact source)
+
+    // The index names a conformance's associated constants with its members, so `i32.Width` reaches
+    // Lib's `conform i32 to Sized` without the consumer importing Sized, as within one package,
+    // from source and source-free.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``an associated constant of a dependency conformance is reachable``() =
+        let root = Helpers.testArtifactRoot "members-admission-const"
+
+        package
+            root
+            "lib"
+            (library "lib")
+            [ "lib.buk",
+              "module Lib;\n\nexport interface Sized\n{\n    const Width: i32;\n}\n\n"
+              + "conform i32 to Sized\n{\n    const Width: i32 = 42;\n}\n\n"
+              + "export func Seven(): i32\n{\n    return 7;\n}\n" ]
+
+        let source = main "import Lib.{Seven};" "    return i32.Width + Seven() - 7;"
         package root "app" (executable "app" "lib") [ "main.buk", source ]
         let artifact = build root "app" |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -685,9 +764,65 @@ func Use[U](boxed: Boxed[U]): i32
         match build root "static" |> diagnostics with
         | [ diagnostic ] ->
             Assert.Equal("SEM363", diagnostic.Id)
-            Assert.Contains("'Secret'", diagnostic.Message)
-            Assert.Contains("package 'lib'", diagnostic.Message)
+            Assert.Contains("package 'lib' exports no member 'Secret' of 'Fab'", diagnostic.Message)
         | other -> failwithf "expected one SEM363 for the static member, got %A" other
+
+        // Decision MR7: the text holds whether or not a private member of the name exists, and
+        // an application the consumer instantiates is reported like its template: without cases
+        // SEM363 (static and receiver), with cases SEM056 and the package note.
+        let expectOne name imports body (id: string) (text: string) (notes: string list) =
+            package root name (executable name "lib") [ "main.buk", main imports body ]
+
+            match build root name |> diagnostics with
+            | [ diagnostic ] ->
+                Assert.Equal(id, diagnostic.Id)
+                Assert.Contains(text, diagnostic.Message)
+                Assert.Equal<string list>(notes, diagnostic.Notes)
+            | other -> failwithf "expected one %s for %s, got %A" id name other
+
+        let note = [ "or a member that package 'lib' does not export" ]
+
+        expectOne
+            "absent"
+            "import Lib.{Fab};"
+            "    return Fab.Nope(7).v;"
+            "SEM363"
+            "exports no member 'Nope' of 'Fab'"
+            []
+
+        expectOne
+            "gab-secret"
+            "import Lib.{Gab};"
+            "    return Gab[i32].Secret(7);"
+            "SEM363"
+            "exports no member 'Secret'"
+            []
+
+        expectOne "gab-nope" "import Lib.{Gab};" "    return Gab[i32].Nope(7);" "SEM363" "exports no member 'Nope'" []
+
+        expectOne
+            "gab-hidden"
+            "import Lib.{Gab};"
+            "    let gab = Gab[i32] { v: 1 };\n    return gab.Hidden();"
+            "SEM363"
+            "exports no member 'Hidden'"
+            []
+
+        expectOne
+            "pick-secret"
+            "import Lib.{Pick};"
+            "    let pick = Pick[i32].Secret(7);\n    return 42;"
+            "SEM056"
+            "'Secret'"
+            note
+
+        expectOne
+            "pick-nope"
+            "import Lib.{Pick};"
+            "    let pick = Pick[i32].Nope(7);\n    return 42;"
+            "SEM056"
+            "'Nope'"
+            note
 
         // The exported member is callable.
         package
@@ -698,6 +833,18 @@ func Use[U](boxed: Boxed[U]): i32
               main "import Lib.{MakeHolder};" "    let holder = MakeHolder();\n    return holder.Total() + 39;" ]
 
         build root "exported" |> succeeds 42
+
+    // Decision MR9: the root `buk.` is reserved for compiler-owned identities, so a package may not
+    // take it as its name (PRJ008).
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a package name may not take the compiler-owned buk root``() =
+        let root =
+            Helpers.tempManifest "[package]\nname = \"buk.probe\"\nkind = \"library\"\nroot = \"src\"\n"
+
+        match Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test" with
+        | Error problems ->
+            Assert.Contains(problems, fun problem -> problem.Id = "PRJ008" && problem.Message.Contains "'buk.'")
+        | Ok _ -> failwith "a buk-rooted package loaded"
 
     // Keys are read by position: package and module segments are never steps, whatever they spell.
     [<Fact; Trait("Category", "Projection")>]

@@ -1,0 +1,29 @@
+// corpus: fail
+// expect-error: SEM105 @ 28:14
+// A generic-head conformance whose prerequisite the owner does not meet (i32 is not Tag) offers
+// no member: the call has no member of that name. Before, the generic owner route picked the
+// conformance member anyway and reported SEM095 at the conformance declaration.
+module Main;
+
+struct Crate[T]
+{
+    item: T;
+}
+
+interface Tag
+{
+    func Mark(self): i32;
+}
+
+interface Getting
+{
+    func Get(self): i32;
+}
+
+conform[T] Crate[T] to Getting requires T: Tag { func Get(self): i32 { return 1; } }
+
+export func Main(): i32
+{
+    let c = Crate[i32] { item: 1 };
+    return c.Get();
+}

@@ -84,12 +84,15 @@ Lib.Doubler` is published in Lib's bundle, whatever package owns the head.
 The `conformance-index` section (decision MR5) keys each conformance the bundle
 declares by its head type identity: one row per conformance names the head (the
 template of an application head, a builtin, or another package's type), the
-conformance, its interface and the member names of that interface, read from
-its slot keys. It is derived from the `conformances` section by one function
+conformance, its interface and the member names a call can reach through it:
+its interface's methods, read from its slot keys, and its associated
+constants. It is derived from the `conformances` section by one function
 that the producer and the verifier share, and it is part of the public contract
 identity. Verification refuses an index that names a conformance the bundle
 does not declare (BKI247) or that differs from the derived index (BKI248); a
-malformed or noncanonical section is BKI162.
+malformed or noncanonical section is BKI162. Signing and loading also refuse a
+bundle whose package root is the compiler-owned `buk.` (BKI251; manifests refuse
+such a name, PRJ008).
 
 A capsule is shared by owner reference and never copied. A bundle carries only
 the capsules of generics its package declares. The owner of a member of a
@@ -132,8 +135,9 @@ admits a dependency conformance on demand through the conformance index
 because every consumer can name it), and either its interface is reached or
 the consumer's member demand names one of its members. The member demand is
 fixed before binding from the consumer's syntax tree: every name written after
-a dot (`value.M`, `Type.M`, `I.M`), and, for a static call on a builtin type
-(`i32.M`), that head with the name. A conformance whose member a declaration
+a dot (`value.M`, `Type.M`, `I.M`, `Type.C`), the members a `for` loop's
+expansion calls (`Iter`, `IntoIter`, `Next`) when the package has a `for`, and,
+for a static call on a builtin type (`i32.M`), that head with the name. A conformance whose member a declaration
 or capsule reaches, or whose interface or target the imports name, is admitted
 as before. Nothing is admitted for a head the consumer cannot reach or a
 member it never names, and admission reads the lazy, hash-checked sections of
@@ -153,7 +157,7 @@ trailing leaf such as `Self`. A package declaration key is
 `member/<name>` or `default/<name>` steps; a member key's owner and name are
 its last step. Semantic index verification refuses a package declaration key
 outside this grammar (BKI249). Compiler-owned `buk.*` identities keep their
-compiler-produced spelling.
+compiler-produced spelling; no package may take the `buk.` root.
 
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the

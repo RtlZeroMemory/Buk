@@ -23,10 +23,6 @@ type ImportedDeclarationCatalog =
         { Context: SemanticContext
           LocalDeclarations: Map<StableKey, RehydratedDeclarationId> }
 
-// The dependency declarations a consumer's imports name (decision M10), as the one import owner
-// (DependencyImports) resolved them: per importing member module name, each imported name with the
-// declaration key it resolved to; the direct dependency packages; and the declarations their
-// modules export, which are the only ones an import can name.
 /// The member names a package's source writes after a dot (decision MR6): `Names` where the
 /// owner is unknown before binding (`value.M`, `Type.M`, `I.M`), and `BuiltinStatic` for a static
 /// call on a builtin type (`i32.M`), as (builtin head key, member name).
@@ -34,6 +30,10 @@ type MemberDemand =
     { Names: Set<string>
       BuiltinStatic: Set<string * string> }
 
+// The dependency declarations a consumer's imports name (decision M10), as the one import owner
+// (DependencyImports) resolved them: per importing member module name, each imported name with the
+// declaration key it resolved to; the direct dependency packages; and the declarations their
+// modules export, which are the only ones an import can name.
 type ImportedNameSelection =
     { Modules: Map<string, (string * StableKey) list>
       DirectPackages: Set<string>

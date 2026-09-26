@@ -1,7 +1,8 @@
 // corpus: run
 // A member call on Crate[U] inside a generic body reaches the generic-head parent's member
 // through the interface route, so the instantiation Crate[i32] dispatches to the specializing
-// child (42), not to the parent (1000); Crate[bool] still reaches the parent.
+// child, not to the parent; Crate[bool] still reaches the parent (decision MR8). The method,
+// interface-qualified and receiverless static forms agree: 3 * 14 = 42.
 module Main;
 
 struct Crate[T]
@@ -12,18 +13,39 @@ struct Crate[T]
 interface Getting
 {
     func Get(self): i32;
+    func Make(): i32;
 }
 
-conform[T] Crate[T] to Getting { func Get(self): i32 { return 1000; } }
+conform[T] Crate[T] to Getting
+{
+    func Get(self): i32 { return 1000; }
+    func Make(): i32 { return 1000; }
+}
 
-conform Crate[i32] to Getting { func Get(self): i32 { return 42; } }
+conform Crate[i32] to Getting
+{
+    func Get(self): i32 { return 14; }
+    func Make(): i32 { return 14; }
+}
 
-func Use[U](c: Crate[U]): i32
+func Method[U](c: Crate[U]): i32
 {
     return c.Get();
 }
 
+func Qualified[U](c: Crate[U]): i32
+{
+    return Getting.Get(c);
+}
+
+func Static[U](): i32
+{
+    return Crate[U].Make();
+}
+
 export func Main(): i32
 {
-    return Use(Crate[i32] { item: 1 }) + Use(Crate[bool] { item: true }) - 1000;
+    let child = Method(Crate[i32] { item: 1 }) + Qualified(Crate[i32] { item: 1 }) + Static[i32]();
+    let parent = Method(Crate[bool] { item: true }) + Qualified(Crate[bool] { item: true }) + Static[bool]();
+    return child + parent - 3000;
 }

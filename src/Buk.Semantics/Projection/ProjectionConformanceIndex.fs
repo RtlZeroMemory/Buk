@@ -16,7 +16,8 @@ open System
 open Buk.Base
 
 /// One conformance's index entry: its head type identity (the template of an application head),
-/// the conformance, its interface and the member names of that interface (from its slot keys).
+/// the conformance, its interface and the member names a call can reach through it: its
+/// interface's methods (from its slot keys) and its associated constants (`Type.C`).
 type ConformanceIndexEntry =
     { Head: StableKey
       Conformance: StableKey
@@ -42,8 +43,12 @@ module internal ProjectionConformanceIndex =
               Conformance = conformance.ConformanceKey
               Interface = conformance.InterfaceKey
               Members =
-                conformance.MemberBindings
-                |> List.choose (fun binding -> StableKey.memberOf binding.Slot |> Option.map snd)
+                (conformance.MemberBindings
+                 |> List.choose (fun binding -> StableKey.memberOf binding.Slot |> Option.map snd))
+                @ (conformance.AssociatedItems
+                   |> List.choose (function
+                       | name, AssociatedConstContract _ -> Some name
+                       | _ -> None))
                 |> List.distinct
                 |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) })
 

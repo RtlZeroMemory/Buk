@@ -692,6 +692,12 @@ module Loader =
             Error [ error "PRJ006" Unsupported "package.kind must be executable or library" ]
         elif not (Regex.IsMatch(fields["name"], "^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$")) then
             Error [ error "PRJ008" Manifest "package.name must be a portable identifier" ]
+        elif fields["name"].StartsWith("buk.", StringComparison.Ordinal) then
+            Error
+                [ error
+                      "PRJ008"
+                      Manifest
+                      "package.name must not start with 'buk.', which is reserved for compiler-owned identities" ]
         elif fieldOr "kind" "library" = "executable" && not (fields.ContainsKey "entry") then
             Error [ error "PRJ005" Manifest "missing package.entry" ]
         elif fieldOr "kind" "library" = "library" && fields.ContainsKey "entry" then
