@@ -872,12 +872,8 @@ module internal FunctionSummaries =
                                 Path = parent.Path @ [ name ] })
                         (place parent)
                         (Map.tryFind field fieldNames)
-                // An element access is summarized as its whole array: summary paths
-                // name fields only, and dropping the access would let a caller keep a
-                // loan across a write the callee performs.
-                | BoundBinary(parent, BoundFixedArrayIndex, _)
-                | BoundPass(_, _, _, _, parent)
-                | BoundTransfer(_, _, parent) -> place parent
+                | BoundPass(_, _, _, _, nested)
+                | BoundTransfer(_, _, nested) -> place nested
                 | _ -> None
 
             let accesses = ResizeArray<BoundaryAccess>()
@@ -991,9 +987,6 @@ module internal FunctionSummaries =
                     many values
                     addCallableAccesses callable values
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> expression)
-                | BoundBinary(receiver, (BoundViewSet | BoundViewReplace), item) ->
-                    add AccessChange receiver
-                    expression item
                 | BoundListReserve(left, right, _)
                 | BoundBinary(left, _, right)
                 | BoundCatch(left, _, right, _) -> many [ left; right ]
