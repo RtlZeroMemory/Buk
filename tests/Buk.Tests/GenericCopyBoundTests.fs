@@ -287,7 +287,10 @@ type GenericCopyBoundTests() =
         with
         | Ok _ -> failwith "a capsule body that copies an unbound parameter was instantiated"
         | Error problem ->
-            Assert.Contains("HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy", sprintf "%A" problem)
+            Assert.Contains(
+                "HIR027 a non-retiring transfer copies a place of a type parameter that is not bound Copy",
+                sprintf "%A" problem
+            )
 
         let conformance = Assert.Single(input.Conformances)
 
