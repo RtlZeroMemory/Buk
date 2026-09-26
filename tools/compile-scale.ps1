@@ -180,28 +180,29 @@ function Set-ProgramSource($Program, [switch] $Edited) {
 
 # Issues the resolved-authority grant a generated or copied program needs: a
 # build without the grant stops at PRJ032 before compiling and names the exact
-# command. Only a grant for this program's own manifest is admitted. The probe
-# runs with the cache off, so it never warms a measured cache.
+# command. Only a grant for this program's own manifest and Std packages is
+# admitted. The probe runs once with the cache off, so it never warms a measured
+# cache; the grant is not re-probed (a confirming build would compile the whole
+# program), and a grant that is still insufficient fails the measurement itself.
 function Grant-Program($Program) {
     $manifest = Join-Path $Program.directory 'buk.toml'
-    for ($pass = 0; $pass -lt 3; $pass++) {
-        $out = Join-Path $scratch ('grant-' + [Guid]::NewGuid().ToString('N'))
-        $probe = Invoke-Child $Bukc @('build', $manifest, '--out', $out) $Program.directory @{ BUK_CACHE_MAX_BYTES = '0'; BUK_CACHE_KEY_DIR = $keyDirectory }
-        $commands = @([regex]::Matches($probe.stdout + $probe.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
-        if (-not $commands.Count) {
-            if ($probe.exitCode -ne 0) { throw "$($Program.name) does not build: $(($probe.stdout + $probe.stderr).Trim())" }
-            return
-        }
-        foreach ($command in $commands) {
-            $tokens = @($command -split '\s+')
-            if ($tokens.Count -lt 2 -or -not [string]::Equals([IO.Path]::GetFullPath($tokens[0]), $manifest, [StringComparison]::OrdinalIgnoreCase) -or @($tokens | Select-Object -Skip 1 | Where-Object { $_ -cnotmatch '\ABuk\.Std\.[A-Za-z.]+\z' }).Count) {
-                throw "refused grant command for $($Program.name): bukc authority grant $command"
-            }
-            $grant = Invoke-Child $Bukc (@('authority', 'grant') + $tokens) $Program.directory $null
-            if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
-        }
+    $out = Join-Path $scratch ('grant-' + [Guid]::NewGuid().ToString('N'))
+    $probe = Invoke-Child $Bukc @('build', $manifest, '--out', $out) $Program.directory @{ BUK_CACHE_MAX_BYTES = '0'; BUK_CACHE_KEY_DIR = $keyDirectory }
+    if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
+    $commands = @([regex]::Matches($probe.stdout + $probe.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
+    if (-not $commands.Count) {
+        if ($probe.exitCode -ne 0) { throw "$($Program.name) does not build: $(($probe.stdout + $probe.stderr).Trim())" }
+        return
     }
-    throw "$($Program.name) still needs grants after three passes"
+    foreach ($command in $commands) {
+        # The compiler quotes a path with spaces (the harness's ConvertTo-GrantArguments tokenization).
+        $tokens = @([regex]::Matches($command, '"(?<quoted>[^"]*)"|(?<bare>[^\s"]+)') | ForEach-Object { if ($_.Groups['quoted'].Success) { $_.Groups['quoted'].Value } else { $_.Groups['bare'].Value } })
+        if ($tokens.Count -lt 2 -or -not [string]::Equals([IO.Path]::GetFullPath($tokens[0]), $manifest, [StringComparison]::OrdinalIgnoreCase) -or @($tokens | Select-Object -Skip 1 | Where-Object { $_ -cnotmatch '\ABuk\.Std\.[A-Za-z.]+\z' }).Count) {
+            throw "refused grant command for $($Program.name): bukc authority grant $command"
+        }
+        $grant = Invoke-Child $Bukc (@('authority', 'grant') + $tokens) $Program.directory $null
+        if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
+    }
 }
 
 # ---- Samples ----
