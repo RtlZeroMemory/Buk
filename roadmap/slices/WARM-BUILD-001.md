@@ -88,7 +88,7 @@ Behavior preservation:
 
 ## Landed
 
-Commits, each with its measured gain in its message:
+Commits (each performance commit records its measured gain in its message):
 
 1. capsule verification outcomes kept per admission, keyed by the capsule hash
    and expected cohort, with observed sections replayed per consumer (WB1);
@@ -114,16 +114,15 @@ Commits, each with its measured gain in its message:
 Measurements, bsum, interleaved runs on scratch `BUK_CACHE_DIR` and
 `BUK_CACHE_KEY_DIR`, on the shared development machine where other lanes run
 (medians of 3 runs unless stated; the per-commit numbers of commits 1–3 came
-from 2 interleaved rounds). Absolute allocation depends on the checkout (an
-independent reviewer's checkout measured about 8% more for both compilers);
-the ratios reproduce:
+from 2 interleaved rounds). `bukc measure` allocation figures are GiB (2^30
+bytes); the profile findings above are in 10^9-byte GB:
 
 | Run | Base | Candidate |
 | --- | --- | --- |
 | warm, final | 8.8 s (COMPILER-CACHE-001 main) | 5.5 s |
 | cold, final | 17.7 s | 9.3 s |
-| warm managed allocation | 3.62 GB | 1.59 GB |
-| cold managed allocation | 11.53 GB | 3.73 GB |
+| warm managed allocation | 3.62 GiB | 1.59 GiB |
+| cold managed allocation | 11.53 GiB | 3.73 GiB |
 | `compile-consumer`, warm / cold | 7.3 s / 2.7 s | 4.1 s / 1.3 s |
 | numeric-policy over `lib` (session imports) | 35.9–41.3 s | 17.8–23.1 s |
 
@@ -133,9 +132,9 @@ seed 1), warm, interleaved (3 rounds at 5,000 lines, 2 at 20,000):
 | Program | Base | After commits 1–7 | After commit 8 |
 | --- | --- | --- | --- |
 | 5,000 lines, wall | 17.5 s | 10.5–10.6 s | 10.2 s |
-| 5,000 lines, managed allocation | 13.5 GB | 6.3 GB | 5.3 GB |
+| 5,000 lines, managed allocation | 13.5 GiB | 6.3 GiB | 5.3 GiB |
 | 20,000 lines, wall | 84.3 s | 34.5–40.3 s | 27.5 s |
-| 20,000 lines, managed allocation | 97.3 GB | 34.3 GB | 26.7 GB |
+| 20,000 lines, managed allocation | 97.3 GiB | 34.3 GiB | 26.7 GiB |
 
 The base grew about 4.8x from 5,000 to 20,000 lines; the candidate grows
 about 2.7x.
@@ -183,5 +182,5 @@ it runs, before its forge, instead of at admission.
 applied), `compiler/incremental-compilation.md` (the measured warm numbers),
 `compiler/projection-interface.md` (capsule outcomes per admission),
 `compiler/mir.md` (a sealed input is not verified again), the decision log
-(WB1–WB3), VERIFY-CONSOLIDATE-001 (item 2 landed here), the lane C and H rows,
+(WB1–WB4), VERIFY-CONSOLIDATE-001 (item 2 landed here), the lane C and H rows,
 the finishing map's Era-1 build row and bsum pain point 21.

@@ -2661,10 +2661,11 @@ export func Main(): i32 {{
         | Ok _ -> failwith "Writer error envelope retained call-only offered backing"
 
     // Boundary-loan catalogs are derived once per body (WARM-BUILD-001). Verifying each
-    // function over the shared catalogs must give exactly what catalogs derived for that
-    // function alone give, on a body with generics, fixed arrays and a borrowing view.
+    // function over one shared set of catalogs, forward and then in reverse, must give exactly
+    // what freshly built catalogs give, on a body with generics, fixed arrays and a borrowing
+    // view: the shared value carries no state from one function to the next.
     [<Fact; Trait("Category", "BorrowCore")>]
-    member _.``shared boundary-loan catalogs verify every function as per-function catalogs do``() =
+    member _.``shared boundary-loan catalogs verify every function as freshly built catalogs do``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -2744,13 +2745,20 @@ export func Main(): i32 {{
         )
 
         for function' in functions @ List.rev functions do
+            // The mutable locals exactly as MirBorrow.boundaryConflicts derives them.
             let mutableLocals =
-                function'.Parameters
-                |> List.choose (fun parameter ->
-                    if parameter.Mode = Change then
-                        Some parameter.LocalId
-                    else
-                        None)
+                (function'.Parameters
+                 |> List.choose (fun parameter ->
+                     if parameter.Mode = Change then
+                         Some parameter.LocalId
+                     else
+                         None))
+                @ (function'.Blocks
+                   |> List.collect (fun block ->
+                       block.Instructions
+                       |> List.choose (function
+                           | MirDeclareLocal(local, true, _) -> Some local
+                           | _ -> None)))
                 |> Set.ofList
 
             let expected =
@@ -2759,10 +2767,7 @@ export func Main(): i32 {{
             let actual =
                 MirBorrow.verifyBoundaryLoans shared body.CanonicalDisjointFunctionId mutableLocals function'
 
-            Assert.True(
-                (expected = actual),
-                $"function {function'.FunctionId}: shared and per-function catalogs disagree"
-            )
+            Assert.Equal(expected, actual)
 
     // MIR flow facts compute reachability and dominators over dense bitsets. They must equal
     // the Map-of-Sets fixed point they replaced, on control-flow graphs with self loops,
