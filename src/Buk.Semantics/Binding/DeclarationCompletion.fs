@@ -3104,7 +3104,10 @@ module internal DeclarationCompletion =
             else
                 TypeNormalization.matchPattern state.TypeCatalog target [] interfaceId owner [] interfaceId parameters
                 |> Option.filter (fun bindings ->
-                    (conformancePrerequisitesSatisfied state) constraints bindings conformanceConstraints)
+                    (conformancePrerequisitesSatisfied state bindInitializer)
+                        constraints
+                        bindings
+                        conformanceConstraints)
                 |> Option.map (fun bindings -> arguments |> List.map ((substituteType state) bindings Set.empty))
 
         (findDeclaredOwnedHeaders state bindInitializer) hasReceiver owner name
@@ -5494,8 +5497,16 @@ module internal DeclarationCompletion =
 
     // A selected member of the owner's template (an inherent member, or a generic-head conformance
     // member) instantiated for the application `owner`: its owner arguments infer from `owner`,
-    // exactly as the generic owner route does; a member of the owner itself is returned as is.
-    let applyOwnedMember (state: State) bindInitializer constraints actualOwner (target: FunctionHeader) =
+    // exactly as the generic owner route does; a member of the owner itself is returned as is. An
+    // owner bound the application fails is reported at the member use (`useRange`, SEM095).
+    let applyOwnedMember
+        (state: State)
+        bindInitializer
+        constraints
+        (useRange: TextRange)
+        actualOwner
+        (target: FunctionHeader)
+        =
         if target.OwnerTypeId = Some actualOwner || target.GenericParameters.IsEmpty then
             Ok target
         else
@@ -5506,7 +5517,7 @@ module internal DeclarationCompletion =
                 ->
                 target.GenericParameters
                 |> List.map (fun parameter -> inferred[parameter.TypeId])
-                |> requestFunctionApplicationWithConstraints state bindInitializer constraints target
+                |> (requestFunctionApplicationAt state bindInitializer) (Some useRange) constraints target
             | _ -> Ok target
 
     // Explicit method arguments use the same completed candidate source and enclosing constraints.

@@ -254,6 +254,12 @@ Landed on 2026-09-26 (tier C, three reviewers).
   a Look parameter, which GC4 rejects (SEM207, the `copy-bound-look-through-let`
   shape); it states `requires T: Copy` and still checks that the borrow
   relation flows through a generic local alias.
+- **Rebase onto MEMBER-RESOLUTION-002.** Member selection instantiates a
+  selected member of an application with the call's range, so a type bound the
+  owner fails stays SEM095 at the member name. Across packages, a member whose
+  only provider is a conformance with an unmet Copy prerequisite reports MR7's
+  SEM363 at the member name. Naming the unmet prerequisite there is
+  [IMPORTED-MEMBER-PREREQ-DIAG-001](IMPORTED-MEMBER-PREREQ-DIAG-001.md).
 - **Capability cell.** A capability (Allocator) is not an admitted generic
   argument (SEM148) and cannot be a field, and a storage owner (Box) is not
   admitted in a user value (SEM150), so a "capability field" never reaches the

@@ -573,7 +573,7 @@ module internal BodyBinding =
                 fun a b c d -> synchronize (fun () -> bodyMemberCandidates a b c d)
 
             let bodyApplyOwnedMember =
-                fun a b -> synchronize (fun () -> bodyApplyOwnedMember a b)
+                fun a b c -> synchronize (fun () -> bodyApplyOwnedMember a b c)
 
             let bodyFindTypeDefinition =
                 fun a -> synchronize (fun () -> bodyFindTypeDefinition a)
@@ -808,7 +808,7 @@ module internal BodyBinding =
             // binds it through the interface route) or no member of that name exists.
             let ownedTarget hasReceiver owner (name: Token) selection =
                 match selection with
-                | MemberBinding.SelectedMember target -> bodyApplyOwnedMember owner target |> Result.map Some
+                | MemberBinding.SelectedMember target -> bodyApplyOwnedMember name.Range owner target |> Result.map Some
                 | MemberBinding.InterfaceRouteMember -> Ok None
                 | MemberBinding.InaccessibleMember target ->
                     // Reported by the scope; binding continues with the member so the use
@@ -820,7 +820,7 @@ module internal BodyBinding =
                         name.Text
                         name.Range
 
-                    bodyApplyOwnedMember owner target |> Result.map Some
+                    bodyApplyOwnedMember name.Range owner target |> Result.map Some
                 | MemberBinding.NoMember -> bodyResolveOwnedFunction hasReceiver owner name
 
             let resolveOwned hasReceiver owner (name: Token) =

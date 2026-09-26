@@ -118,11 +118,13 @@ type GenericCopyBoundTests() =
             "SEM095"
             "Cell { Value: Token"
 
+    // Across packages a member no candidate provides is SEM363 at the member name (decision
+    // MR7); IMPORTED-MEMBER-PREREQ-DIAG-001 owns naming the unmet conformance prerequisite.
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``an imported Copy bound conformance does not match a move only argument on both paths``() =
         refusedOnBothPaths
             "module Main; import Bound.{Getter, Holder, Wrap}; @move_only struct Token { V: i32; } export func Main(): i32 { let holder = Wrap(Token { V: 1 }); let token = holder.Get(); return 0; }"
-            "SEM105"
+            "SEM363"
             "Get()"
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
