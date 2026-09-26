@@ -925,7 +925,9 @@ type BorrowRelationNativeTests() =
                     |> Pipeline.lower builtins
                     |> Pipeline.tryAdmitSemanticGenericUnchecked id
                 with
-                | Error problem when problem.StartsWith("MIR061") -> ()
+                // A borrow returned by a call in one call's arguments beside a Change of
+                // its source is conflicting call authority (MIR066, SEM125).
+                | Error problem when problem.StartsWith("MIR061") || problem.StartsWith("MIR066") -> ()
                 | Error problem -> failwith $"unexpected MIR conflict {problem}: {source}"
                 | Ok _ -> failwith $"expected imported boundary conflict: {source}"
 
