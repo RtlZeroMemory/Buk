@@ -4,8 +4,8 @@
 | --- | --- |
 | Lane | C (compiler front end and speed) |
 | Minimum review tier | C (all of `tools/`) |
-| Depends on | COMPILER-CACHE-001 (landed; the persistent dependency cache the warm cells use) |
-| Unblocks | NIGHTLY-001 (adopts `scale` as its compile-time corpus); WARM-BUILD-001, VERIFY-CONSOLIDATE-001 and QUERY-DRIVER-001 (measured against the budgets) |
+| Depends on | COMPILER-CACHE-001 (landed; the persistent dependency cache the warm cells use); measured after WARM-BUILD-001 (landed) |
+| Unblocks | NIGHTLY-001 (adopts `scale` as its compile-time corpus); the consolidated optimization slice (absorbs WARM-BUILD-002 and the ranked list), VERIFY-CONSOLIDATE-001 and QUERY-DRIVER-001 (measured against the budgets) |
 | Decisions | CS1–CS3 (this slice); OG1, P2, PC2 (scratch caches) |
 | Profile | stdlib-core (a behaviour-neutral compiler change and an F# test) |
 | Status | landed |
@@ -111,24 +111,33 @@ persistent cache. That is the fair comparison with `cargo build`, which never
 compiles Rust's prebuilt std. See the assessment for the numbers each target
 starts from.
 
-| ID | Budget | Target |
-| --- | --- | --- |
-| CB1 | Linear scaling | Root compile time per line at 50k lines at most 1.25× the per-line time at 5k (today about 3.5×) |
-| CB2 | Full debug build | Warm `bukc build` at most 2× `cargo build` (debug, cold target) on the equivalent program at 5k–50k lines; long-term goal 1× |
-| CB3 | One-module edit | A one-module body edit in a 20k-line program rebuilds in at most 1 s wall and at most 2× `cargo build` after the same edit |
-| CB4 | Check | A future check-only mode (no LLVM) at most 2× `cargo check` |
-| CB5 | Fixed floor | A warm build of a 1k-line program under 1 s (process start, Std import and link included) |
-| CB6 | Memory | Peak working set under 1 GB and managed allocation under 200 KB per source line at 50k lines |
-| CB7 | Std closure | A first-ever (cold-cache) build of bsum under 5 s |
+| ID | Budget | Target | Today (2fff2b0e) |
+| --- | --- | --- | --- |
+| CB1 | Linear scaling | growth exponent at most 1.1 for every phase between 20k and 50k lines | build 1.30, MIR 1.58, bind 1.28 |
+| CB2 | Full debug build | warm `bukc build` at most 2× `cargo build` (debug, cold target) on the equivalent program at 5k–50k lines; long-term 1× | 16×, 24×, 39× |
+| CB3 | One-module edit | a one-module body edit in the 20k-line program rebuilds in at most 1 s wall, and at most 2× cargo's rebuild after the same edit | 23.8 s (47×) |
+| CB4 | Check | a check-only mode (no LLVM) at most 2× `cargo check` | no check mode |
+| CB5 | Fixed floor | a warm build of the 1k-line program under 1 s (process start, Std import and link included) | 4.9 s |
+| CB6 | Memory | peak working set under 1 GB and managed allocation under 200 KB per source line at 50k lines | 0.97 GB; 2.3 MB per line |
+| CB7 | Std closure | a first-ever (cold-cache) bsum build under 5 s | 8.9 s |
 
-The gates run in nightly (NIGHTLY-001) once CB1 and CB5 hold, as trends rather
-than publication gates (incremental-compilation: "ordinary unit tests do not
-assert fragile wall-clock performance").
+The owner's ruling decides which become NIGHTLY-001 trend gates (regressions
+flagged, not publication gates) and which become the acceptance of the
+consolidated optimization slice. Ordinary unit tests do not assert fragile
+wall-clock performance (incremental compilation).
 
 ## Follow-up: ranked structural fixes
 
-See the assessment's ranked list: per-program instead of per-function borrow
-facts (routed to WARM-BUILD-001), verify once (VERIFY-CONSOLIDATE-001), a
-lighter Std import (sf-import-prepare), parallel LLVM codegen units and parallel
-MIR per function (QUERY-DRIVER-001), and module-granular incremental rebuild
-(QUERY-DRIVER-001).
+The assessment's section 6 ranks eleven fixes with estimated gains, as input
+for the consolidated optimization slice (which also absorbs WARM-BUILD-002):
+1. per-program `verifyBoundaryExports` maps;
+2. verify once (VERIFY-CONSOLIDATE-001);
+3. one type-reachability product per MIR program;
+4. lazy HIR/MIR/LLVM text dumps;
+5. reflection-free union names;
+6. parallel LLVM codegen units (QUERY-DRIVER-001);
+7. binding candidate indexes;
+8. arrays instead of persistent maps in per-function verification;
+9. parallel per-function MIR (QUERY-DRIVER-001);
+10. the fixed floor (R2R-BUILD-001, WARM-BUILD-002);
+11. module-granular incremental rebuild (QUERY-DRIVER-001).

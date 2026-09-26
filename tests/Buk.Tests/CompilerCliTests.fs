@@ -562,7 +562,10 @@ type CompilerCliTests() =
         Assert.False(calls.ContainsKey "sf-projection")
 
         let plainOut = Path.Combine(root, "plain")
-        let built, _, builtError = runCompilerIn root [ "build"; manifest; "--out"; plainOut ]
+
+        let built, _, builtError =
+            runCompilerIn root [ "build"; manifest; "--out"; plainOut ]
+
         Assert.True((built = 0), builtError)
 
         let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
