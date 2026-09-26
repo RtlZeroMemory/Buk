@@ -249,7 +249,11 @@ Landed on 2026-09-26 (tier C, three reviewers).
   test sources and seven corpus cases state `take` or the bound, and two corpus
   pins moved (SEM095 to the call; SEM207 at the store). bsum's width maximum
   states `requires T: Ord + Copy` (PAIN-POINTS #23 records the missing generic
-  Std `Max`).
+  Std `Max`, now [STD-MINMAX-001](STD-MINMAX-001.md)). The generic alias cell
+  of `BorrowRelationNativeTests` returned an unbound T through a `let` alias of
+  a Look parameter, which GC4 rejects (SEM207, the `copy-bound-look-through-let`
+  shape); it states `requires T: Copy` and still checks that the borrow
+  relation flows through a generic local alias.
 - **Capability cell.** A capability (Allocator) is not an admitted generic
   argument (SEM148) and cannot be a field, and a storage owner (Box) is not
   admitted in a user value (SEM150), so a "capability field" never reaches the

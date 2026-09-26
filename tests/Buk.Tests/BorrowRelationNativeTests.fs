@@ -994,10 +994,13 @@ type BorrowRelationNativeTests() =
         )
         |> assertConflict
 
+        // The relation must also flow through a generic local alias. Decision
+        // GC4 makes an unproven T behind a Look parameter borrowed, so the
+        // alias body states `requires T: Copy` to return the copied value.
         let genericAlias =
             genericForwarded.Replace(
                 "func Identity[T](value: T): T requires T: Copy { return value; }",
-                "func Identity[T](value: T): T { let alias = value; return alias; }"
+                "func Identity[T](value: T): T requires T: Copy { let alias = value; return alias; }"
             )
 
         let genericAliasRoot = Helpers.tempSourcePackage genericAlias

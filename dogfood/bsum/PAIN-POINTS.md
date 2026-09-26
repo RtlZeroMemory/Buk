@@ -22,7 +22,7 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | 9 | No line or field splitting on views. | Hand-written state machine (`Scanner`). | [STRING-001](../../roadmap/slices/STRING-001.md) (`Split`, `Lines`) |
 | 10 | No width or alignment in formatting. | `DecimalWidth` and `WriteSpaces` in `src/output.buk`. | [INTERP-001](../../roadmap/slices/INTERP-001.md) (static width/alignment specifiers) |
 | 11 | No integer or float parsing, no HashMap: numeric columns and group-by wait. | Stage 0 counts only. | [PARSE-001](../../roadmap/slices/PARSE-001.md), [FLOAT-001](../../roadmap/slices/FLOAT-001.md), [HASHMAP-001](../../roadmap/slices/HASHMAP-001.md) |
-| 23 | `Std.Kernel` `Min`/`Max` take only `i32`; a `usize` column-width maximum has no Std helper. | A local `Larger[T] requires T: Ord + Copy` in `src/output.buk` (the Copy bound of GENERIC-COPY-BOUND-001). | S lane: generic scalar `Min`/`Max` over `Ord + Copy` in `Std.Kernel.Functions` (to be filed; reported to the coordinator) |
+| 23 | `Std.Kernel` `Min`/`Max` take only `i32`; a `usize` column-width maximum has no Std helper. | A local `Larger[T] requires T: Ord + Copy` in `src/output.buk` (the Copy bound of GENERIC-COPY-BOUND-001). | [STD-MINMAX-001](../../roadmap/slices/STD-MINMAX-001.md) (lane S): generic `Min`/`Max` over `Ord + Copy` in `Std.Kernel.Functions` |
 
 ## Language and boilerplate
 
