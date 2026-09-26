@@ -60,3 +60,5 @@ in the MEMORY-SAFETY-001 round-2 reports:
 H-19 of the [audit](../assessments/borrow-audit-2026-09.md): `func Dup(s: MutableSpan[u8]): MutableSpan[u8] { return (s); }`
 stops with MIR032; without the parentheses it is SEM207. `PlaceBinding` 27-40
 does not look through a grouped expression. Expected: SEM207.
+
+The H-19 item runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B1; the rest stays in MEMORY-SAFETY-003.

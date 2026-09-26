@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow and ownership) |
-| Depends on | none |
+| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) slice M3; BA2 ratified |
 | Unblocks | the BM1 exit criteria |
 | Decisions | BA2 (proposed), P1, DG1, OG1 |
 | Profile | stdlib-core |
@@ -51,3 +51,15 @@ export func Main(): i32
 - Each case is a corpus case with its exact outcome, from source and, where the
   audit ran one, source-free; no case produces `internal compiler error` or
   `infrastructure:` text.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- Under the revised BA2, the repair gives a closure value its capture
+  dependencies, and they follow it through temporaries, bindings, aggregates
+  and calls; it does not extend SEM125's list by syntax. SEM125 may still name
+  the conflict. Take captures transfer the captured value and its
+  dependencies.
+- Tests: immediate literals and typed `let`-bound equivalents, closures in
+  structs and `Option`s, nested carriers, captures consumed by inner calls,
+  Take captures.

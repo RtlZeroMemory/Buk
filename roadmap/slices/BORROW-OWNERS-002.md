@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow and ownership) |
-| Depends on | BORROW-SPLIT-001 part C; ARGUMENT-CLOSURE-LOAN-001 |
+| Depends on | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md); the placement designed by [BORROW-STORY-001](BORROW-STORY-001.md) lane D |
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
@@ -36,3 +36,11 @@ Stage 4 of BM1. The rule is implemented four times (binder `ArgumentBinding.conf
 ## Closes
 
 BR-52, BR-60, BR-80.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- The first draft said HIR027 and MIR033 call `BorrowArguments`. That is
+  impossible: `Buk.Mir` depends on `Buk.Semantics`, so HIR cannot call a MIR
+  module. The rule is defined over neutral place and authority facts in a lower
+  layer (`Buk.Base` or `Buk.Semantics`) and the binder, HIR027 and MIR call it.

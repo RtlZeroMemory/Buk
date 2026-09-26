@@ -78,3 +78,16 @@ The [audit](../assessments/borrow-audit-2026-09.md) (holes H-04, H-14, H-26) ran
 The rule these need is proposed decision BA1 (a `take` parameter is a
 transfer source, [decision log](../../development/decision-log.md)); it fixes
 public semantics, so this slice starts after the owner ratifies it.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- The rule is the revised BA1 (decision log): dependency composition through
+  the supplied value, Copy argument passing preserving dependencies in both
+  copies, surviving backing required, EL1's annotation requirement kept for
+  several exclusive sources, symbolic generic dependencies, and one central
+  interpretation in `BoundaryRelations` that every consumer calls.
+- Tests the cross-check asks for: surviving Copy aliases, nested wrappers,
+  two possible sources, consumed callable environments, failure payloads and
+  local-backing escape.
+- Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice M4.

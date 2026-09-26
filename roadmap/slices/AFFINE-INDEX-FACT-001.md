@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow and ownership) |
-| Depends on | none; wave 1 bundle 1B |
+| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) slice M1 |
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
@@ -53,3 +53,10 @@ export func Main(): i32
 - Each case is a corpus case with its exact outcome, from source and, where the
   audit ran one, source-free; no case produces `internal compiler error` or
   `infrastructure:` text.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- Temporal identity: a proof uses facts about the values actually used when
+  each borrow is created. Test index reassignment, loop iterations, closure
+  mutations, backing replacement and partition reuse.

@@ -70,3 +70,32 @@ any hole the matrix finds (each goes to its owning spec).
 `tests/corpus/README.md` (the generated-case directive),
 `development/validation-policy.md` (part 2), `development/test-affinity.json`,
 `compiler/borrow-solver.md` "Test closure".
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- In the story this is lane T (part 1), a tool rather than a gate; part 2 (the
+  S3 sample) comes with story 2, when the gates return.
+- The verdict model covers a stated fragment (known places, authority,
+  explicit uses, controlled evaluation); anything outside it is reported as
+  unsupported by the oracle, not guessed.
+- "Either" applies only to programs that are safe either way; it measures
+  precision, never soundness.
+- An expected exit code does not prove memory safety (H-08 read freed memory
+  and still returned 42): native cases are defined accepted controls, exact
+  resource effects and, where supported, instrumented failures.
+- Each metamorphic rewrite states its preconditions: evaluation order, moves,
+  temporary backing, cleanup, bounds and the published contract are
+  preserved. A rewrite that changes a contract is not an equivalence.
+- The pairwise selection covers all six dimensions, the boundary included.
+- Added dimensions: several simultaneous carriers, an overwrite with another
+  alias surviving, parent and child reborrows, failure during argument
+  evaluation, cleanup and `defer` uses, generic bounds, the OD2b downgrade,
+  empty versus unavailable summaries; numeric boundaries (empty and adjacent
+  ranges, zero-length arrays, checked affine overflow).
+- Mutation tests: a compiler change that suppresses one access or dependency
+  must make the suite fail. Skipped combinations are reported with reasons,
+  and every real failure is minimized into a permanent regression.
+- The S3 sample keeps a fixed core of all known-hole regressions beside the
+  rotating slice and records seed, generator revision, cases, compiler
+  identity and results.

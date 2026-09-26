@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow and ownership) |
-| Depends on | none; wave 1 bundle 1C |
+| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) slice B1 |
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow checker) |
-| Depends on | the wave-1 P1 bundles and EDGE-RECLAIM-001; BORROW-MATRIX-001 part 1 (the verdict snapshot) |
+| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) slices M1-M4 (it runs as slice M5) |
 | Unblocks | BORROW-OWNERS-001…007, VERIFY-CONSOLIDATE-001, the performance slice ranks 3 and 8 |
 | Decisions | BM1, BA3, greenfield one-owner rule |
 | Profile | stdlib-core |
@@ -61,3 +61,19 @@ the binder (BINDER-SPLIT-001).
 
 `compiler/borrow-solver.md` (module map), `status/compiler-architecture.json`,
 `development/fsharp-code-standards.md` (the ceiling, once BA3 is ratified).
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- In the story this is one coarse slice (M5) after the MIR-lane fixes, so the
+  code moves once, after it is fixed. It extracts the modules at file level;
+  a large function that cannot be split as a pure move is moved whole and
+  listed as a reviewed exception (BA3). The fine split follows in story 2.
+- It makes `MirValue.children` (`MirModel.fs:210`) exhaustive first: the
+  canonical child traversal that producers reuse.
+- The rank-1 compile-time fix is a separate commit. A hoisted catalog is reused
+  only within the lifetime of the catalog whose contents and IDs it
+  represents; generic materialization is checked for that.
+- The verdict comparison records behaviour; it does not claim the behaviour is
+  correct, so known holes may remain listed as known.
+- The three-part landing above is replaced by BA5's slice process.

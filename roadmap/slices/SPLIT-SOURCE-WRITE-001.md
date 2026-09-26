@@ -59,3 +59,5 @@ acceptance case of this slice:
   (exit 7), and an exclusive subslice live while its source span is read:
   SEM202 (`recoverBorrowValues` 1907 takes the narrowing arm first, so
   `MirMutableSpanSlice` issues no reborrow and no creation write).
+
+Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice M1.

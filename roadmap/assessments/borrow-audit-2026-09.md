@@ -43,16 +43,17 @@ in an owner-run session on 26 September 2026.
   relation facts published by one algorithm and authenticated by another. The
   147/14 `Set.empty` count is right, but those arguments fill a discarded
   parameter; the empty bound really enters at 5 roots and reaches 62 sites.
-- **D8:** wave 1, five bundles: the queued P1 pair with its extensions; the
-  call-access P1s; the argument, transfer and generic-callable P1s; lane G's
-  Copy-bound P1; the matrix generator. Wave 2: REVIEW-TIERS-001, the S3 matrix
-  gate, EDGE-RECLAIM-001. Wave 3: BORROW-SPLIT-001 parts A-C, solo (rank-1
-  compile-time fix inside part C). Wave 4: BORROW-OWNERS-001…007. Wave 5: the
-  paused features and loan certificates.
-- **Owner decisions before wave 1:** ratify BA1; confirm MIR as the one
-  producer of relation and access summaries; allow five parallel bundles; the
-  performance slice's placement; the S3 matrix sample. Proposed decisions:
-  BA1-BA4 (section 8.4).
+- **D8 (revised after the cross-check, section 12):** one story,
+  [BORROW-STORY-001](../slices/BORROW-STORY-001.md), under a relaxed process
+  the owner ratified (BA5): four lanes of strictly sequential slices (the MIR
+  borrow core, the binder and ownership definitions, the test matrix, the
+  design of story 2), a new writer per slice, three reviewers, one fix round,
+  about a day of wall-clock time, one landing. Then one review of the whole
+  borrow checker (BORROW-RE-REVIEW-001) and story 2 (one producer per fact).
+- **Owner decisions:** ratify the revised BA1 before slice M4 and BA2 before
+  slice M3; BA3 and BA4 auto-ratify; BA6 (MIR as the sole summary producer)
+  after its phase schedule. BA5 is ratified. GPT Astra cross-checked the audit
+  (section 12); its corrections are applied.
 
 ## 2. Method and evidence
 
@@ -436,8 +437,10 @@ above it). All stay in `src/Buk.Mir/`; `Relations.fs` (the solver engine) and
 | 13 | `MirBorrow` (facade) | `verifyBoundaryLoans` and `boundaryConflicts` only | 5778-6066 |
 
 `MirRelationInference.fs` stays a separate module but calls `BorrowPlaces`
-instead of its own `place` copy (D7, row A5), and `MirFlowVerification`'s
-argument-authority check (MIR033) calls `BorrowArguments` (section 9).
+instead of its own `place` copy (D7, row A5). The argument-authority rule that
+MIR033 and HIR027 also check cannot live in `BorrowArguments`, because HIR
+cannot depend on MIR; BORROW-OWNERS-002 defines it over neutral place facts in
+a lower layer (section 12).
 
 ### 5.3 The function-size ceiling: 150 lines
 
@@ -484,9 +487,10 @@ against it.
 | S10 | Split `solveAccesses` into `BorrowAccesses` (one function per access family) and `BorrowSolve` | large | C |
 | S11 | Facade only in `MirBorrow`; size-ceiling architecture test on; ledger and `compiler/borrow-solver.md` module map | small | C |
 
-Parts A, B and C are three landings of BORROW-SPLIT-001 (one worktree each,
-in order, never in parallel with each other or with any slice that edits these
-files).
+Under the story (section 10), the split is one coarse slice (M5) after the
+MIR-lane fixes: steps S1-S6 and the file-level part of S7-S10, with a large
+function moved whole where splitting it would not be a pure move; the fine
+split follows in story 2 under BA3's reviewed exceptions.
 
 ### 5.5 Where `BodyBinding.prepareDefinition`'s borrow-relevant parts go
 
@@ -517,7 +521,11 @@ Move to MIR (each gets one MIR producer and one located user diagnostic):
   MIR033 at `MirFlowVerification.fs:382-475`, MIR066 at `MirBorrow.fs:3448-3548`).
   All four miss closure-literal captures (H-05), and only the binder counts a
   Look write token as exclusive (`f(w, w)`, D7 row A4). MIR sees every created
-  borrow, including captures, after lowering.
+  borrow, including captures, after lowering; the rule itself is defined over
+  neutral facts in a lower layer so that the binder and HIR can call it too
+  (HIR cannot depend on MIR; section 12). Only executable capsules are
+  re-verified at the `.bki` boundary; native-only imports keep the documented
+  producer trust.
 - **OD2b downgrade**: binder-only today; HIR admits writes through any token
   (`compiler/borrow-solver.md` "Verification firewall"). As a MIR place fact
   (a token loaded through a Look-derived path) it also covers capsule bodies.
@@ -588,8 +596,9 @@ scratch output directory, never into `tests/`. Each dimension value is a
 fragment with typed holes (the source place, the view type, the loan kind),
 and a combination is emitted only when every fragment's preconditions hold.
 Selections:
-- `pairs`: a greedy all-pairs covering array over C, K, W, X, U (the prototype
-  needed 68 programs for 11 × 9 × 8 × 6 × 2 values; the full dimensions need
+- `pairs`: a greedy all-pairs covering array over all six dimensions, the
+  boundary included (the prototype covered C, K, W, X and U only and needed
+  68 programs for 11 × 9 × 8 × 6 × 2 values; the full dimensions need
   about 330);
 - `triples`: the full C × K × W product with the other dimensions chosen pairwise (4,500);
 - `slice:<dim>=<value>`: every combination with one value fixed (for a
@@ -610,15 +619,23 @@ library, as the audit's source-free runner did).
    scope end, and the carrier is used afterwards (BR-50, BR-40). Cells whose
    verdict depends on a precision feature (disjoint fields under a
    place-sensitive summary, disjoint ranges) accept either verdict (the
-   prototype's `either:` class). The expected diagnostic is the D1 row's ID
+   prototype's `either:` class), and only when the program is safe either way:
+   "either" measures precision, never soundness. Programs outside the model's
+   fragment are reported as unsupported by the oracle, not guessed. The expected diagnostic is the D1 row's ID
    (SEM202, SEM125, SEM351, SEM349).
 2. **Exit code, for accepted programs.** Every generated program starts from
    known bytes (42), writes known bytes (7) at known indices and returns the
    byte read through the carrier. The model evaluates the same straight-line
    program, so an accepted program that exits differently is wrong code, even
-   where the verdict oracle was satisfied. (The prototype's `accept:N`.)
+   where the verdict oracle was satisfied. (The prototype's `accept:N`.) The
+   converse does not hold: an accepted program can read freed memory and still
+   return the expected byte (H-08 did), so native cases are defined accepted
+   controls, exact resource effects and, where supported, instrumented
+   failures; compile rejection stays the oracle for invalid programs.
 3. **Metamorphic equivalences.** Each of these rewrites keeps the verdict and
-   the exit code:
+   the exit code when its preconditions hold (evaluation order, moves,
+   temporary backing, cleanup, bounds and the published contract are
+   preserved; a rewrite that changes a contract is not an equivalence):
    - bind a temporary to a `let`, or inline a `let` used once (H-05 fails this);
    - reorder two independent arguments (H-05 fails this);
    - wrap statements in a block;
@@ -750,7 +767,7 @@ to add.
 | H-10 | A generic callable's result is read as independent | P1 | 4 | GENERIC-CALLABLE-RESULT-001 (new) |
 | H-11 | An exclusive subslice is not a reborrow | P1 | 2 | SPLIT-SOURCE-WRITE-001 (extend) |
 | H-12 | `take p with {…}` transfers a Look parameter | P1 | 2 | LOOK-TRANSFER-WITH-001 (new) |
-| H-13 | A view struct may hold MustDrop elements in a fixed array | P1 (static) | 1 | BORROW-OWNERS-005 (Copy/MustDrop definitions) |
+| H-13 | A view struct may hold MustDrop elements in a fixed array | P1 (static; consequence not shown) | 1 | BORROW-STORY-001 slice B1, then BORROW-OWNERS-005 |
 | H-14 | A generic `take` identity of a shared view: internal error | P2 | 13 | TAKE-VIEW-RETURN-LOAN-001 (extend) |
 | H-15 | A closure writing an element: HIR058; a defer calling a callable local: HIR051 | P2 | 8 | BORROW-OWNERS-004 (new) |
 | H-16 | A `defer` writing a `change` parameter: MIR048 | P2 | 1 | BORROW-OWNERS-004 (new) |
@@ -1073,9 +1090,10 @@ consult `LookParameters`, unlike `ArgumentBinding.fs:218-223`.
 
 **H-13. A view struct may hold MustDrop elements in a fixed array.**
 `view struct V { Items: [Handle; 2]; }` with a `@must_drop` `Handle` builds.
-Expected: SEM158. Evidence is compile-only: no program constructing such a
-value was written, so the runtime effect (a lost or doubled obligation) is not
-shown. Owner: `DeclarationCompletion.fs:2984`'s `findDefinition` has no
+Expected: SEM158. This is a confirmed invalid declaration admission; its P1
+consequence (a lost or doubled obligation) is potential, not demonstrated,
+because no program constructing such a value was written (the cross-check's
+classification, section 12). It is fixed early regardless (story slice B1). Owner: `DeclarationCompletion.fs:2984`'s `findDefinition` has no
 fixed-array case (D7).
 
 ### 7.3 P2: internal errors
@@ -1124,6 +1142,8 @@ fixed-array case (D7).
 | [GENERIC-CALLABLE-RESULT-001](../slices/GENERIC-CALLABLE-RESULT-001.md) | P1: a generic callable's result keeps its borrows | H-10, H-20 |
 | [LOOK-TRANSFER-WITH-001](../slices/LOOK-TRANSFER-WITH-001.md) | P1: `take … with` of borrowed storage is SEM207 | H-12 |
 | [DECLARATION-KILL-001](../slices/DECLARATION-KILL-001.md) | P1: the cyclic-redeclaration kill follows its rule | H-03 |
+| [BORROW-STORY-001](../slices/BORROW-STORY-001.md) | the story that runs the slices above under BA5, and lands them once | section 10 |
+| [BORROW-RE-REVIEW-001](../slices/BORROW-RE-REVIEW-001.md) | one review of the whole borrow checker after the story | section 12 |
 
 ### 8.2 Additions to existing specs
 
@@ -1144,39 +1164,26 @@ this slice):
 - **DIAG-003**: H-22 (duplicate and exploding SEM202) and H-23 (a SEM202 at the
   function header).
 
-### 8.3 Proposed order
+### 8.3 Order
 
-The P1 fixes come first (BM1: they do not wait), the test matrix beside them,
-then the split, then the owners, then the paused features. Section 10 turns
-this into waves:
+Section 10 runs everything as one story,
+[BORROW-STORY-001](../slices/BORROW-STORY-001.md): the P1 and P2 fixes first,
+serialized in the MIR lane (M1-M4) while the binder and definition fixes run
+in their own lane (B1-B4); the coarse split last (M5); the test matrix and the
+design of story 2 beside them. Then BORROW-RE-REVIEW-001, then story 2 (the
+one-producer migrations and the S3 matrix gate), then the paused features.
 
-1. P1 bundles: SPLIT-SOURCE-WRITE-001 with TAKE-VIEW-RETURN-LOAN-001;
-   CALL-ACCESS-001 with DECLARATION-KILL-001 and AFFINE-INDEX-FACT-001;
-   ARGUMENT-CLOSURE-LOAN-001 with LOOK-TRANSFER-WITH-001 and
-   GENERIC-CALLABLE-RESULT-001; COPY-BOUND-VIEW-READ-001 with
-   INFER-CALL-ANCHOR-001 (already queued); BORROW-MATRIX-001 part 1.
-2. REVIEW-TIERS-001, EDGE-RECLAIM-001, BORROW-MATRIX-001 part 2 (the S3 gate),
-   the verdict snapshot.
-3. BORROW-SPLIT-001 parts A, B, C, in order; the consolidated performance
-   slice's non-borrow ranks may run beside it.
-4. BORROW-OWNERS-001 … 007, in three pairs and a closing sweep.
-5. MEMORY-SAFETY-003 (VIEW-WRITE-001, VIEW-TOKEN-EDGE-001,
-   RELATION-INFER-REASSIGN-001), CALLABLE-IDENTITY-EL1-001 and
-   RELATION-ANY-SOURCE-002 resume; VERIFY-CONSOLIDATE-001 (loan certificates)
-   follows the owners.
+### 8.4 Decisions
 
-### 8.4 Proposed decisions
-
-Recorded as `proposed` rows in the decision log. BA1 fixes public semantics
-(what a relation can say and what `.bki` carries), so it waits for explicit
-owner ratification; BA2 to BA4 auto-ratify after 48 hours without objection.
-
-| ID | Gap | Recommended default |
-| --- | --- | --- |
-| BA1 | No relation can say that a result carries what a `take` argument carried: a `take` parameter cannot be a source (RE4, SEM201), so a callee that returns a taken view has no contract, and HIR declares `Owned` while MIR infers a borrow (H-04, H-14, H-26) | A `take` parameter whose type can carry a borrow is a **transfer source**. The projected atom is the existing `BackedBy(result, [p])` with `p` a `take` parameter; its source spelling is the existing exact atom `backed_by(result, p)`, and the `.SharedFrom`/`.ExclusiveFrom` presentations keep rejecting `take` sources. At a call, every loan the moved argument carried becomes a loan of the result until the result's last use; the argument's place gets no new loan, because the value moved. Body inference records the atom; EL1 reads a bodyless boundary's `take` parameters of borrow-carrying types as transfer sources of every result path of a compatible type. **It amends** RE1 (caller side: a transfer source is moved, not loaned), RE4 (the exact `backed_by` atom accepts a `take` parameter; presentations still reject it) and EL1 (its source set). |
-| BA2 | The "one call's arguments" rule lists views and borrowing-call results as created borrows; closure literals are not mentioned (H-05) | A closure literal (or a thunk built inside an argument) is a created borrow of each captured place, with its capture authority (Look shared, Change exclusive). SEM125 applies as for views. |
-| BA3 | Nothing limits the size or the wildcard arms of fact producers, which is where wave 3's bugs hid | In the borrow checker's fact producers (the thirteen `Borrow*` modules, `MirRelationInference`, and the summary and capture producers named by BORROW-OWNERS), a top-level function is at most 150 lines including nested functions, a nested function at most 60, and a match over MIR value, instruction or terminator kinds, or over bound expression kinds, is exhaustive (no `_` arm). An architecture test enforces both, with a shrinking allowlist. |
-| BA4 | Consolidated semantic predicates can be copied again | One definition per predicate in the D7 table (Copy, MoveOnly, MustDrop, builtin ownership tables, may-panic, cleanup safety, place prefix and overlap): an architecture test rejects new local definitions of those shapes and Copy/MustDrop calls without an explicit bound argument, with a shrinking allowlist. Verifiers keep their algorithms and call the shared definitions. |
+The decision log holds the texts, revised after the cross-check (section 12):
+- BA1, transfer of borrow-carrying values: amends RE1, RE4 and EL1, and waits
+  for explicit owner ratification;
+- BA2, capture dependencies in argument values;
+- BA3, exhaustive fact ownership and reviewable functions;
+- BA4, one definition with explicit semantic context;
+- BA5, the relaxed process of the borrow story: ratified by the owner;
+- BA6, MIR as the sole producer of body-derived summaries, after its phase
+  schedule.
 
 ## 9. D7: duplication census beyond the borrow checker
 
@@ -1333,7 +1340,7 @@ keep their traversal and call the shared definition.
 
 | Rank | Consolidation | Slice |
 | --- | --- | --- |
-| 1 | Argument authority and the OD2b downgrade as MIR facts over one place definition; HIR027/MIR033 call it | BORROW-OWNERS-002, BORROW-OWNERS-003 |
+| 1 | Argument authority as one rule over neutral place facts in a lower layer, called by the binder, HIR027 and MIR (HIR cannot depend on MIR); the OD2b downgrade as a MIR place fact, re-derived in HIR | BORROW-OWNERS-002, BORROW-OWNERS-003 |
 | 2 | One builtin ownership table (Copy scalars, MoveOnly builtins, write tokens, storage owners) and one Copy/MustDrop shape interface per layer catalog, with the bound as a required argument (no empty-bound wrappers) | BORROW-OWNERS-005 |
 | 3 | One relation-inference owner (MIR) and one coverage rule; EL1 `isParameter` from the catalog in every layer | BORROW-OWNERS-001 (relations part) |
 | 4 | One may-panic definition and one SEM168 list (with VERIFY-CONSOLIDATE-001 item 4) | BORROW-OWNERS-006 |
@@ -1356,141 +1363,100 @@ runs) keeps consolidated definitions single:
 
 ## 10. D8: the execution plan
 
-What the next coordinator launches, in order. Review tiers follow RT1 (three
-reviewers for borrow and ownership, verifiers, `.bki` and harness gates; one
-otherwise); until REVIEW-TIERS-001 lands, the harness's path floor applies,
-which is C for every compiler slice below. Sizes are agent-hours for one
-writer.
+Revised after the GPT Astra cross-check (section 12) and the owner's direction:
+about one day of wall-clock time under a relaxed process (decision BA5,
+ratified by the owner). The first draft's five waves are withdrawn. The
+detailed plan is [BORROW-STORY-001](../slices/BORROW-STORY-001.md).
 
-### 10.1 Waves
+### 10.1 The process
 
-**Wave 1: P1 fixes and the matrix (five bundles in parallel).**
+- One story branch. Per slice, a new writer agent implements; three reviewers
+  review in one round on distinct surfaces (rules, code, tests); the same
+  writer fixes the blocking findings (wrong code, internal errors, broken builds
+  or tests); the coordinator merges the slice and starts the next one with a
+  new agent. Non-blocking findings go to BORROW-RE-REVIEW-001.
+- Suspended until the story lands: the harness gates, S3, receipts, review
+  JSON, the tier floor, per-slice landing, the round caps and the W4 split.
+  Kept: every slice builds, its hole programs become corpus cases with their
+  expected outcomes and no internal error, greenfield rules, no push to main.
+- The story lands once: rebased, `check` and the full test suite green,
+  merged with the owner's approval. BORROW-RE-REVIEW-001 follows; the gates
+  return with story 2.
 
-| Bundle | Slices | Files | Tier | Size |
+### 10.2 Story 1: lanes and slices
+
+| Lane | Slice | Specs | Holes | Estimate |
 | --- | --- | --- | --- | --- |
-| 1A | SPLIT-SOURCE-WRITE-001 with TAKE-VIEW-RETURN-LOAN-001 (with H-02, H-11, H-14, H-26 and BA1) | `MirBorrow.fs` 1702-3149 (recovery, issue), 5025-5647 (forwarding); `MirRelationInference.fs` and `HirRelations.fs` (take sources); `BoundaryRelations.fs` (BA1 atom) | C (3) | large, 14-20 h |
-| 1B | CALL-ACCESS-001 with DECLARATION-KILL-001 and AFFINE-INDEX-FACT-001 | `FunctionSummaries.fs` 836-1107; `MirBorrow.fs` 162-494 (affine), 728-784 (callable), 4030-5024 (accesses, kills); `MirDisjointness.fs` | C (3) | large, 12-18 h |
-| 1C | ARGUMENT-CLOSURE-LOAN-001 with LOOK-TRANSFER-WITH-001 and GENERIC-CALLABLE-RESULT-001 | `MirBorrow.fs` 3448-3548 (arguments); `StorageBinding.fs`, `BodyState.fs`; `HirModel.fs` 465, `MirParameterPassing.fs` 90, `DeclarationCompletion.fs` 2458, `HirRelations.fs` 782 | C (3) | medium-large, 10-14 h |
-| 1D | COPY-BOUND-VIEW-READ-001 with INFER-CALL-ANCHOR-001 (already queued, with H-21) | HIR expression verification, `HirTypes.fs` Copy wrappers | C (3) | medium, 6-10 h |
-| 1E | BORROW-MATRIX-001 part 1 (generator, runner directive, verdict snapshot, nightly command; no S3 change) | new `tools/generate-borrow-matrix.ps1`; `tests/Buk.Tests` runner; `development/test-affinity.json` | A (1) under RT1 (tests and measurement tooling); C by today's path floor | medium-large, 10-16 h |
+| M (MIR borrow core, critical path) | M1 | SPLIT-SOURCE-WRITE-001, DECLARATION-KILL-001, AFFINE-INDEX-FACT-001 | H-01, H-02, H-11, H-03, H-09 | 4-5 h |
+| M | M2 | CALL-ACCESS-001 | H-06, H-07, H-08, H-25 | 3-4 h |
+| M | M3 | ARGUMENT-CLOSURE-LOAN-001 (BA2) | H-05 | 3 h |
+| M | M4 | TAKE-VIEW-RETURN-LOAN-001 (BA1) | H-04, H-14, H-26 | 4-5 h |
+| M | M5 | BORROW-SPLIT-001 (coarse; rank-1 fix as a separate commit) | — | 3-4 h |
+| B (binder and definitions) | B1 | LOOK-TRANSFER-WITH-001; targeted fixes | H-12, H-13, H-17, H-19, H-24 | 3 h |
+| B | B2 | BORROW-OWNERS-004 | H-15, H-16 | 3 h |
+| B | B3 | GENERIC-CALLABLE-RESULT-001, COPY-BOUND-VIEW-READ-001, H-18 | H-10, H-20, H-21, H-18 | 3-4 h |
+| B | B4 | BORROW-OWNERS-005, BORROW-OWNERS-006 | D7 ranks 2 and 4 | 4-5 h |
+| T (tests) | T1 | BORROW-MATRIX-001 part 1 (a tool, not a gate) | — | 8 h |
+| D (design) | D1 | BORROW-OWNERS-001 part 0 and the placement for BORROW-OWNERS-002 | — | 4 h |
 
-Collisions: 1A, 1B and 1C all edit `MirBorrow.fs`, in disjoint regions (the
-line ranges above); the later lander rebases. 1A and 1C both touch
-`HirRelations.fs` (take sources at the inference entry vs the relation-type
-set at 782); if that proves noisy, move GENERIC-CALLABLE-RESULT-001 to
-wave 2. 1D is lane G's and shares no file with 1A-1C except `HirTypes.fs`.
-Only one CPU: S3 runs serialize through the slot.
+Slices inside a lane are sequential; lanes run in parallel. B3 merges before
+M4 starts (both edit relation inference), and B4 starts after M2 has merged
+(both edit `FunctionSummaries.fs`).
 
-**Wave 2: gates.** REVIEW-TIERS-001 (harness, solo, tier C); then
-BORROW-MATRIX-001 part 2 (the S3 sample: harness gate code, solo, tier C,
-small, 3-5 h); EDGE-RECLAIM-001 beside them (MIR lowering and transforms, a
-small touch of `solveAccesses`' reclaim access; C, medium). Then the verdict
-snapshot (step S0) is recorded on the resulting `origin/main`.
+### 10.3 Timeline and cut rule
 
-**Wave 3: the split, solo in `src/Buk.Mir` borrow files.** BORROW-SPLIT-001
-part A (S1-S6, medium, 6-10 h), then part B (S7-S8, medium, 8-12 h), then part
-C (S9-S11 with the rank-1 fix, large, 12-18 h). Tier C each (borrow files).
-Nothing else edits `MirBorrow.fs`, `MirRelationInference.fs`,
-`MirFlowVerification.fs` or `Relations.fs` during the wave. Beside it: lanes
-that do not touch these files (for example SYNTAX-ERGO-001,
-TEXT-CONST-001 with PRELUDE-RESULT-001), and the performance slice's ranks 4,
-5, 7 and 10, which live in other files.
+Lane M is the critical path: about 20 hours of slices plus five review-and-fix
+cycles, so about 24 hours; lanes B, T and D finish earlier. At hour 24,
+unstarted slices move to story 2 and the rest lands; M5 moves first, then M4 if
+BA1 is not ratified.
 
-**Wave 4: one owner per fact, three pairs and a sweep.**
+### 10.4 After the story
 
-| Pair | Slices | Main files | Size |
-| --- | --- | --- | --- |
-| 4a | BORROW-OWNERS-001 (summaries on MIR) ∥ BORROW-OWNERS-005 (Copy, MustDrop definitions) | 001: `FunctionSummaries`, `HirRelations`, `MirRelationInference`, `BorrowAccesses`, `BorrowExports`, projection; 005: `OwnershipObligations`, `TypeDefinitions`, `DeclarationCompletion` 3228/2984, `HirTypes`, `HirAuthority`, `MirFacts`, `MirMaterialization`, `MirLowering`, projection type index | large (16-24 h) and large (14-20 h) |
-| 4b | BORROW-OWNERS-002 (argument authority) ∥ BORROW-OWNERS-004 (capture demands) | 002: `ArgumentBinding`, `BodyBinding` args, `HirOwnershipVerification` 498-554, `MirFlowVerification` 382-475, `BorrowArguments`; 004: `ClosureBinding`, `BodyBinding` closures, `BorrowIssue` captures | medium (8-12 h) each |
-| 4c | BORROW-OWNERS-003 (downgrade) ∥ BORROW-OWNERS-006 (may-panic) | 003: `BodyBinding` downgrade, `HirExpressionVerification`, `BorrowIssue`, `BorrowPlaces`; 006: `FunctionSummaries`, `BodyBinding` panic edge, `HirOwnershipVerification`, `HirCallContracts`, `HirFacts`, `MirCallContracts`, `MirFacts` | medium (8-12 h) each |
-| 4d | BORROW-OWNERS-007 (exhaustive producers, gates on), solo | every producer module | medium (6-10 h) |
+BORROW-RE-REVIEW-001 reviews the whole borrow checker on five surfaces and its
+findings are fixed under BA5. Story 2 follows: BORROW-OWNERS-001 (after its
+phase schedule and BA6), BORROW-OWNERS-002, BORROW-OWNERS-003,
+BORROW-OWNERS-007, the fine split, and BORROW-MATRIX-001 part 2, with which the
+gates return. Then MEMORY-SAFETY-003, CALLABLE-IDENTITY-EL1-001,
+RELATION-ANY-SOURCE-002 and VERIFY-CONSOLIDATE-001.
 
-Pairs share only `BodyBinding.fs` and `FunctionSummaries.fs` regions; the
-later lander rebases. All tier C.
+### 10.5 Where the queued P1 fixes and the performance work go
 
-**Wave 5: the paused features.** MEMORY-SAFETY-003 (VIEW-WRITE-001,
-VIEW-TOKEN-EDGE-001 with H-19, RELATION-INFER-REASSIGN-001 with H-18),
-CALLABLE-IDENTITY-EL1-001 and RELATION-ANY-SOURCE-002, then
-VERIFY-CONSOLIDATE-001 (loan certificates, the compile-time rank 2).
+- SPLIT-SOURCE-WRITE-001 and TAKE-VIEW-RETURN-LOAN-001 run in the story (M1,
+  M4), before the split (M5): soundness comes first, and the code moves once,
+  after it is fixed. The first draft also argued that a verdict snapshot must
+  not pin wrong verdicts; the cross-check showed that a refactoring baseline
+  records behaviour, not correctness, so that argument is withdrawn.
+- COPY-BOUND-VIEW-READ-001 runs in the story (B3).
+- EDGE-RECLAIM-001 runs after the story: it adds a reclaim access in
+  `solveAccesses`, which M5 moves.
+- Performance: rank 1 is a separate commit inside M5, reusing catalogs only
+  within their lifetime; ranks 4, 5, 7 and 10 may run beside the story when
+  they change no shared verification, cache or catalog behaviour; ranks 3 and 8
+  follow story 2's fine split; rank 2 comes with VERIFY-CONSOLIDATE-001.
 
-### 10.2 Per slice
+### 10.6 Exit criteria
 
-| Slice | Goal | Closes | Depends on | Done when | Gate it adds |
-| --- | --- | --- | --- | --- | --- |
-| SPLIT-SOURCE-WRITE-001 + TAKE-VIEW-RETURN-LOAN-001 | partitions, subslices and taken views keep their loans | BR-12, BR-13, BR-16, BR-42, BR-75; H-01, H-02, H-04, H-11, H-14, H-26 | BA1 ratified | every probe of H-01/H-02/H-04/H-11/H-14/H-26 has its expected outcome as a corpus case, with source-free twins | corpus cases |
-| CALL-ACCESS-001 | a call applies its callee's whole access | BR-34, BR-73; H-06, H-07, H-08 | — | as01-as07, cv01-cv06 and the `.bki` twins reject; the in-source and source-free verdicts agree | corpus + F# source-free test |
-| DECLARATION-KILL-001 | the cyclic-redeclaration kill follows its rule | BR-44; H-03 | — | the nested-loop program rejects; existing loop-kill cases unchanged | corpus |
-| AFFINE-INDEX-FACT-001 | affine facts hold only while their locals are unchanged | BR-04, BR-53; H-09 | — | ai01, ai02, ai05 reject; `ai03` (constants) still runs | corpus |
-| ARGUMENT-CLOSURE-LOAN-001 | closure literal arguments are created borrows | BR-17, BR-52; H-05 | BA2 (auto-ratifies) | g07b, g08, both metamorphic twins and the `.bki` form reject | corpus |
-| LOOK-TRANSFER-WITH-001 | `take … with` of borrowed storage is SEM207 | BR-24; H-12 | — | lt01, lt04 reject; valid `take … with` of owned locals runs | corpus |
-| GENERIC-CALLABLE-RESULT-001 | a generic callable's result keeps its borrows | BR-69, BR-70, BR-89; H-10, H-20 | — | gr01-gr06 and the `.bki` form reject; `cv05` and `gr02` give user diagnostics | corpus + source-free |
-| BORROW-MATRIX-001 | generated verdict and exit-code tests, metamorphic and source-free twins, snapshot | all BR rows; D4 | — | part 1: pairwise + triples run on demand and nightly, the snapshot command exists; part 2: the S3 profile runs the pairwise set and a 100-case rotating slice | the S3 matrix sample |
-| BORROW-SPLIT-001 | thirteen modules, identical verdicts | D3 | wave 1, wave 2 | the snapshot is identical after each part; no function over 150 lines in the borrow modules | size-ceiling architecture test (part C) |
-| BORROW-OWNERS-001 | access and relation summaries produced once, on MIR | BR-34, BR-54, BR-66-BR-68, BR-73; H-25 | split C | `FunctionSummaries.inferAccessSummary` and `HirRelations.inferRelations` deleted; SEM201 and SEM358 from MIR; `.bki` identities unchanged | D2 duplicate-producer check |
-| BORROW-OWNERS-002 | argument authority produced once, on MIR | BR-52, BR-60, BR-80 | split C | `ArgumentBinding.conflictAt` deleted; HIR027/MIR033 call the MIR definition; `f(w, w)` rejected in capsules | — |
-| BORROW-OWNERS-003 | the OD2b downgrade as a MIR place fact | BR-81 | split C | binder `sharedDowngrade` deleted; a forged HIR write through a downgraded token is rejected | hostile HIR test |
-| BORROW-OWNERS-004 | one capture-demand walker | BR-17, BR-18, BR-93; H-15, H-16 | split C | cc01-cc03, dc02, df01 give their expected outcomes | — |
-| BORROW-OWNERS-005 | one Copy/MoveOnly/MustDrop definition, explicit bounds | BR-82, BR-89; H-13, H-17 | — (not in split files) | cb01/cb02 are SEM095; md01 is SEM158; no empty-bound wrapper remains | D7 one-definition gate (BA4) |
-| BORROW-OWNERS-006 | one may-panic and cleanup-safety definition | BR-87; H-24 | — | pe01 builds; the seven lists are one | extends the BA4 gate |
-| BORROW-OWNERS-007 | no wildcard arm over MIR or bound forms in fact producers | D2 4.3 | 001-006 | the architecture test passes with an empty allowlist | BA3 exhaustive-match test |
+Story 1: the acceptance of BORROW-STORY-001. The program, after story 2:
+1. every D1 row has matrix coverage with accepted and rejected cases, source
+   and source-free;
+2. no unjustified fail-open arm remains in fact producers; the canonical child
+   traversal and the fact classifiers are exhaustive (BA3);
+3. functions over 150 lines (60 nested) in the borrow modules are named,
+   reviewed exceptions;
+4. no fact has two production algorithms (BA4, BA6); verifiers share
+   definitions;
+5. no open P1 in the borrow family, each hole pinned by corpus cases;
+6. the S3 matrix sample and seven nightly runs pass with no P1 or P2 finding.
 
-### 10.3 Where the queued P1 fixes go
+### 10.7 Owner decisions
 
-- **SPLIT-SOURCE-WRITE-001 and TAKE-VIEW-RETURN-LOAN-001: before the split**
-  (wave 1). They are wrong code, BM1 says P1s do not wait, and the split's
-  verdict snapshot must not pin known-wrong verdicts as "identical". Their
-  code regions are exactly the ones the split moves, so fixing them first
-  also means the split moves corrected code once.
-- **EDGE-RECLAIM-001: before the split's part C** (wave 2). It is a leak, not
-  a borrow hole; it edits MIR lowering and transforms and adds a small reclaim
-  access in `solveAccesses`, which part C moves. Landing it first avoids
-  rebasing a large move over a semantic change.
-- The seven new P1 specs of this audit: before the split, for the same reason
-  (wave 1, bundles 1A-1C).
-
-### 10.4 Where the performance slice fits
-
-Rank 1 (`fieldNames`/`caseDefinitions` once) goes **inside** BORROW-SPLIT-001
-part C, step S9, because S9 moves exactly that code and the fix is
-verdict-identical. Ranks 4, 5, 7 and 10 touch other files and may run as a
-performance slice beside the split (wave 3). Ranks 3 and 8 change data
-structures in `MirRelationInference`, `MirFlowVerification` and
-`MirCleanupVerification`: after part C. Rank 2 (loan certificates) is
-VERIFY-CONSOLIDATE-001, after the owners (wave 5). Rank 9 and 11 belong to
-QUERY-DRIVER-001 as queued.
-
-### 10.5 Program exit criteria
-
-1. Every D1 row has a matrix dimension value and at least one accepted and one
-   rejected case, source and source-free (the coverage report of 6.6 lists no
-   rule).
-2. No SUSPECT arm of section 4.3 remains: the BA3 architecture test passes
-   with an empty allowlist in the fact producers.
-3. No top-level function over 150 lines (60 nested) in the borrow modules.
-4. No fact has two producers: every "twice" row of D1 and every duplicate of
-   section 4.1 is either deleted or a verifier that calls the shared
-   definition (the BA4 gate's allowlist is empty for the borrow facts).
-5. Zero open P1 in the borrow family, each hole of section 7 pinned by corpus
-   cases.
-6. The S3 matrix sample and seven consecutive nightly runs (triples,
-   metamorphic, source-free) pass with no P1 or P2 finding.
-
-**When the paused features resume:** MEMORY-SAFETY-003 after BORROW-OWNERS-003
-(VIEW-WRITE-001 needs the downgrade as a MIR fact) and BORROW-OWNERS-001;
-CALLABLE-IDENTITY-EL1-001 and RELATION-ANY-SOURCE-002 after BORROW-OWNERS-001
-(one relation producer) and BORROW-OWNERS-005 (one "lends" classifier). They do
-not wait for 004, 006 or 007.
-
-### 10.6 Owner decisions needed before wave 1
-
-| Decision | Recommended default |
-| --- | --- |
-| Ratify BA1 (taken borrow carriers; it changes what relations and `.bki` can say) | ratify as proposed, before bundle 1A starts |
-| Confirm that MIR is the one producer of relation and access summaries, and that HIR's `inferRelations` and the binder's `inferAccessSummary` are deleted rather than kept as verifiers (BM1 says "one producer per fact on MIR"; this makes `.bki` publish MIR's inference) | confirm |
-| Wave 1 runs five bundles in parallel (wave 3 ran four) | allow five; drop 1C to wave 2 if the machine is busy |
-| The performance slice: split into ranks 4/5/7/10 beside the split and ranks 3/8 after it, rank 1 inside it | as proposed; the budgets CB1-CB7 stay a separate ruling |
-| The S3 matrix sample (about 40 s wall per S3) | adopt with BORROW-MATRIX-001 part 2 |
-
+| Decision | When | Recommended default |
+| --- | --- | --- |
+| BA1, revised | before slice M4 | ratify; otherwise M4 moves to story 2 |
+| BA2, revised | before slice M3 | ratify at the story's start; otherwise M3 waits for the 48 hours |
+| BA3, BA4, revised | auto-ratify | they shape M5 and B4 |
+| BA5 | ratified | — |
+| BA6 | before story 2 | ratify once the design lane's phase schedule is reviewed |
 
 ## 11. What this audit could not verify
 
@@ -1511,3 +1477,37 @@ not wait for 004, 006 or 007.
 - **Timing.** The costs in section 6.5 are single measurements on a shared
   machine, not interleaved benchmarks.
 - **Line numbers** are on `076f5c1b` and move with every edit.
+- **Scope.** The rule table covers what the checker does today. The
+  cross-check noted that provenance, async operations, Shared/Weak and
+  concurrency already admit operations, which belong in regression scope even
+  where their design is unfinished (BORROW-RE-REVIEW-001, surface 3).
+
+## 12. Cross-check by GPT Astra
+
+A second model family reviewed the audit worktree, the assessment, the slice
+specs, the language owners, the capability ledgers and selected compiler paths.
+It did not rerun the 518 programs; the runtime outcomes remain the audit's
+evidence. Its verdict: start development with changes, ratify a tightened BA1
+before implementing its public semantics, and settle the summary phase schedule
+before deleting producers. The audit accepts nearly all of it:
+
+| # | Finding | Change made |
+| --- | --- | --- |
+| 1 | BA1 must separate transferring a value's dependencies from borrowing the storage that holds it. "The value moved" is false for a Copy argument that satisfies Take without retiring. A backing loan (`MirBorrow.fs:3090` turns `BackedBy` into one today) cannot carry exclusive authority, invalidators, retention or generation. Transfer needs surviving backing; EL1's annotation requirement must hold for several exclusive transfer sources; generic templates keep symbolic dependencies | BA1 rewritten from the cross-check's text, plus one sentence: the interpretation lives once in `BoundaryRelations`, or a dedicated atom replaces the reuse |
+| 2 | MIR as the only summary producer needs a phase schedule: lowering and parameter passing already consult summaries (`MirLowering.fs:3870`, `MirParameterPassing.fs:109`); templates, recursion, unavailable versus verified-empty summaries, source origins | BA6 added; BORROW-OWNERS-001 gains part 0, written by the story's design lane |
+| 3 | `.bki` does not ship every native body; only executable capsules are re-verified locally | section 5.6 and BORROW-OWNERS-001 corrected |
+| 4 | HIR cannot call a MIR module (`Buk.Mir` depends on `Buk.Semantics`) | BORROW-OWNERS-002 and sections 5.2, 5.6 and 9.8 corrected: one rule over neutral facts in a lower layer |
+| 5 | Closure arguments need ordinary capture-dependency semantics, not a syntax list | BA2 rewritten; ARGUMENT-CLOSURE-LOAN-001 amended |
+| 6 | Exhaustiveness belongs in one canonical child traversal (`MirValue.children` has a wildcard leaf) and small total classifiers; line limits are review thresholds | BA3 rewritten; BORROW-SPLIT-001 and BORROW-OWNERS-007 amended |
+| 7 | A typed catalog and restricted proof construction are stronger than shape checks; MustDrop, StorageReclaim and cleanup eligibility stay distinct | BA4 rewritten; BORROW-OWNERS-005 amended |
+| 8 | A verdict baseline records behaviour, not correctness | section 10.5 withdraws the draft's argument |
+| 9 | H-13 is a confirmed invalid declaration admission whose P1 consequence is not demonstrated; fix it early | section 7 reclassified; slice B1 |
+| 10 | An expected exit code does not prove memory safety (H-08); rewrites need preconditions; "either" only for already-safe cells; pairwise must include the boundary; mutation tests; unsupported-by-oracle reports | section 6 and BORROW-MATRIX-001 amended |
+| 11 | Several semantic writers in `MirBorrow.fs` are unsafe even in disjoint regions; several draft bundles exceeded the twelve-hour rule | the MIR lane is serialized (section 10) |
+| 12 | Provenance, async, Shared/Weak and concurrency already admit operations | section 11; BORROW-RE-REVIEW-001 surface 3 |
+| 13 | Likely unprobed hole classes (moved containers and closures, deferred uses, cancellation, Shared/Weak and guards, iterator authority, forged guarantees, temporal identity, invalidation without mutation) | probe priorities of BORROW-RE-REVIEW-001 and the matrix |
+
+Two positions stay as the audit had them. `BackedBy` is reused only with one
+central interpretation (the cross-check preferred the reuse slightly and on
+that condition). The audit's hole programs are staged outside the corpus until
+their slice fixes them, because the corpus runner has no expected-failure mode.

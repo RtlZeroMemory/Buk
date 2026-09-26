@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (borrow and ownership) |
-| Depends on | none (outside the split's files) |
+| Depends on | [BORROW-STORY-001](BORROW-STORY-001.md) slice B4 |
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
@@ -37,3 +37,19 @@ Stage 4 of BM1. Eleven Copy adapters, nine builtin Copy lists, four MoveOnly tab
 ## Closes
 
 BR-82, BR-89; H-13, H-17; the D7 rows of section 9.1.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- The revised BA4 applies: one canonical typed catalog; constructing an
+  accepted Copy proof or authenticated fact is restricted to its owning
+  admission mechanism; per-layer adapters are explicit and have shared
+  agreement tests over representative shapes; unknown stays distinct from
+  proven absence.
+- A required bound argument is not enough on its own (a caller can pass the
+  wrong empty set); concrete contexts may legitimately have no bounds.
+- `[Handle; 0]` gets a deliberate rule instead of inheriting a positive-length
+  array's obligation.
+- MustDrop, StorageReclaim and cleanup eligibility stay distinct predicates.
+- H-13 is a confirmed invalid declaration admission; its P1 consequence is not
+  demonstrated. Slice B1 fixes it first; this spec keeps the structural fix.

@@ -8,7 +8,7 @@
 | Unblocks | BORROW-MATRIX-001, BORROW-SPLIT-001 and BORROW-OWNERS-001…, whose specs this slice writes; MEMORY-SAFETY-003, CALLABLE-IDENTITY-EL1-001 and RELATION-ANY-SOURCE-002 resume on the restructured checker |
 | Decisions | BM1 (owner, 2026-09-26), greenfield one-owner rule, P1 |
 | Profile | docs |
-| Status | delivered for review (2026-09-26): assessment `roadmap/assessments/borrow-audit-2026-09.md` and the specs it names; the owner's second-model cross-check and one tier-A review follow |
+| Status | delivered (2026-09-26) and cross-checked by GPT Astra (assessment section 12); lands with [BORROW-STORY-001](BORROW-STORY-001.md) under decision BA5 |
 
 ## Goal
 

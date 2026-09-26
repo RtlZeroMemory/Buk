@@ -91,3 +91,5 @@ H-21 of the [audit](../assessments/borrow-audit-2026-09.md): the same HIR054 thr
 (valid; expected exit 42 over `[42; 4]`). The audit's census (section 9.1)
 lists the 62 verifier sites that evaluate Copy under an empty bound; the ones
 this slice does not reach go to BORROW-OWNERS-005.
+
+Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B3.

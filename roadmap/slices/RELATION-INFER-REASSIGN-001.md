@@ -69,3 +69,5 @@ an exclusive subslice of a `change` parameter,
 fails with MIR062 "inference failed" (valid; expected exit 43 with a four-byte
 span). `MirRelationInference` 1047-1048 poisons every local stored twice, while
 HIR counts only relation-carrying ones.
+
+The H-18 item runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B3; the rest stays in MEMORY-SAFETY-003.
