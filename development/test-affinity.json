@@ -20,6 +20,7 @@
     { "pattern": "^tests/Buk\\.Tests/(TestHelpers\\.fs|Buk\\.Tests\\.fsproj|xunit\\.runner\\.json)$", "fullSuite": true, "reason": "shared test infrastructure" },
     { "pattern": "^tests/Buk\\.Tests/NativeSupport\\.fs$", "filters": ["Slice=native", "Slice=stdlib", "Slice=projection", "Slice=syntax"] },
     { "pattern": "^tests/Buk\\.Tests/ProjectionSupport\\.fs$", "filters": ["Slice=projection", "Slice=concurrency"] },
+    { "pattern": "^tests/Buk\\.Tests/RuntimeSupport\\.fs$", "filters": ["Slice=runtime", "Slice=native", "Slice=borrow"] },
     { "pattern": "^tests/Buk\\.Tests/(AsyncExecution|RuntimeCancellation|RuntimeConfig|RuntimeOperation|RuntimeScope|RuntimeScopeDirectNative|RuntimeScopeNative|Thread[A-Za-z]*)Tests\\.fs$", "filters": ["Slice=runtime"] },
     { "pattern": "^tests/Buk\\.Tests/BackendTests\\.fs$", "filters": ["Slice=backend"] },
     { "pattern": "^tests/Buk\\.Tests/(BindingHir|BlockClosure|ClosureContext|GenericCallbackContext|MemberResolution|ModuleNamespace|ModulePackage|Package|Range|SourceSyntax)Tests\\.fs$", "filters": ["Slice=syntax"] },

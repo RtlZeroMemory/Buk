@@ -12,6 +12,10 @@ $script:RequireVerifiedBuild = $false
 # Bump when the build recipe (restore/build arguments) or the stamped facts change.
 $script:BuildStampSchema = 'buk.build.v3'
 $script:ReceiptSchema = 'buk.validation-receipt.v3'
+# The Linux lane's candidate copy is mounted here in its container.
+$script:LinuxLaneRoot = '/workspace'
+# Self-tests only: the test assembly path relative to the root (no project graph).
+$script:TestAssemblyOverride = $null
 
 # ---- Primitives: Git, JSON, hashing, temporary directories ----
 
@@ -46,6 +50,22 @@ function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile, [strin
         return $text
     }
     finally { $process.Dispose() }
+}
+
+# One root per invocation: a harness process runs only from inside its own
+# worktree, the one whose Git top level is $script:RepositoryRoot's. Every build,
+# reuse and test decision derives from that root, so another worktree's
+# tools/buk.ps1 run from here would build, reuse and test that worktree while
+# its caller believes it checks its own. Git decides membership, never a path
+# prefix: worktrees nest inside other checkouts (.claude/worktrees/...).
+function Assert-InvocationRoot([string] $Directory) {
+    $own = [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--show-toplevel')).Trim())
+    $current = $null; $where = $null
+    try { $current = [IO.Path]::GetFullPath((Invoke-HarnessGit @('rev-parse', '--show-toplevel') -Root $Directory).Trim()); $where = "the worktree $current" }
+    catch { $where = "no Git worktree ($($_.Exception.Message.Trim()))" }
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    if ($current -and [string]::Equals($current, $own, $comparison)) { return }
+    throw "this is the harness of the worktree $own, but the current directory $Directory is in $where. Run the harness of the worktree you are in, from inside it (pwsh ./tools/buk.ps1 ...), or change to $own first."
 }
 
 function Split-GitList([string] $Text) { return @($Text.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) }
@@ -549,11 +569,11 @@ function Get-SharedBuildInputs($Projects) {
     return $paths
 }
 
-function Get-ReleaseTargetSuffix {
+function Get-ReleaseTargetSuffix([string] $Rid) {
     [xml] $properties = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'Directory.Build.props') -Raw
     $framework = @($properties.SelectNodes('//TargetFramework') | Select-Object -First 1)
     if ($framework.Count -ne 1 -or -not $framework[0].InnerText -or $framework[0].InnerText -match '[$;*?]') { throw 'unsupported Release target framework' }
-    $rid = if ($IsWindows) { 'win-x64' } elseif ($IsLinux) { 'linux-x64' } else { throw 'unsupported Release host platform' }
+    $rid = if ($Rid) { $Rid } elseif ($IsWindows) { 'win-x64' } elseif ($IsLinux) { 'linux-x64' } else { throw 'unsupported Release host platform' }
     return [IO.Path]::Combine($framework[0].InnerText, $rid)
 }
 
@@ -597,8 +617,15 @@ function Get-ReleaseBuildFacts($Projects) {
         if (Test-Path -LiteralPath $obj) { Get-ChildItem -LiteralPath $obj -File -Filter '*.nuget.g.*' | ForEach-Object { Get-RelativePath $_.FullName } }
     })
     $segment = [IO.Path]::DirectorySeparatorChar + [IO.Path]::Combine('bin', 'Release', (Get-ReleaseTargetSuffix)) + [IO.Path]::DirectorySeparatorChar
+    # Every stamped byte lies inside this worktree: a symbolic link or junction
+    # under src/ or tests/ (a linked bin or obj, say) could make the build write,
+    # and the tests load, another tree's outputs while every digest matched.
     $outputs = @(foreach ($directory in @('src', 'tests')) {
-        Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot $directory) -File -Recurse | Where-Object { $_.FullName.Contains($segment, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Get-RelativePath $_.FullName }
+        $top = Get-Item -LiteralPath (Join-Path $script:RepositoryRoot $directory) -Force
+        foreach ($item in @($top) + @(Get-ChildItem -LiteralPath $top.FullName -Recurse -Force)) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked path in the worktree (symbolic link or junction): $(Get-RelativePath $item.FullName); Release inputs and outputs must be bytes inside this worktree" }
+            if (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::Hidden) -and $item.FullName.Contains($segment, [StringComparison]::OrdinalIgnoreCase)) { Get-RelativePath $item.FullName }
+        }
     })
     $facts.restoreOutputIdentity = Get-TrackedContentDigest $restoreOutputs
     $facts.referenceOutputs = @($Projects | ForEach-Object { [ordered]@{ path = $_.path; digest = Get-ProjectReferenceIdentity $_ } })
@@ -714,10 +741,26 @@ function Invoke-IncrementalReleaseBuild($Projects, $Stamp, $Before) {
 
 # ---- Test evidence ----
 
-function Get-TestOutputIdentity {
+function Get-TestProject {
     $tests = @(Get-BuildProjectGraph | Where-Object { $_.path -like 'tests/*' })
     if ($tests.Count -ne 1) { throw 'expected one Release test project' }
-    return Get-TrackedContentDigest @(Get-ChildItem -LiteralPath (Get-ProjectOutputDirectory $tests[0]) -File -Recurse | ForEach-Object { Get-RelativePath $_.FullName })
+    return $tests[0]
+}
+
+function Get-TestOutputIdentity {
+    return Get-TrackedContentDigest @(Get-ChildItem -LiteralPath (Get-ProjectOutputDirectory (Get-TestProject)) -File -Recurse | ForEach-Object { Get-RelativePath $_.FullName })
+}
+
+# The one test assembly a test run of this worktree may load: the Release output
+# of its test project, as a full path under this root; -LinuxLane gives the same
+# assembly in the Linux lane's container copy. TRX evidence must name exactly it.
+function Get-TestAssemblyPath([switch] $LinuxLane) {
+    $relative = if ($script:TestAssemblyOverride) { $script:TestAssemblyOverride } else {
+        $project = Get-TestProject
+        [IO.Path]::Combine((Get-RelativePath $project.directory), 'bin', 'Release', (Get-ReleaseTargetSuffix $(if ($LinuxLane) { 'linux-x64' })), "$($project.assembly).dll").Replace('\', '/')
+    }
+    if ($LinuxLane) { return "$($script:LinuxLaneRoot)/$relative" }
+    return [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $relative))
 }
 
 # Identities a test run must leave unchanged: the complete tracked candidate, the
@@ -740,9 +783,12 @@ function Assert-TestRunIdentity($Before, [scriptblock] $Observe = { Get-TestRunI
 }
 
 # Reads TRX files: every run must be complete, execute tests, pass them all and
-# have per-test outcomes that agree with the counters.
-function Read-TestEvidence([string[]] $Files, [string] $TestFilter) {
+# have per-test outcomes that agree with the counters, and every test must come
+# from $Assembly (the storage path, compared ignoring case: the TRX logger
+# lowercases it), never another worktree's build.
+function Read-TestEvidence([string[]] $Files, [string] $TestFilter, [string] $Assembly) {
     $files = @($Files | Where-Object { $_ })
+    if (-not $Assembly) { throw 'test evidence needs the expected test assembly' }
     if ($files.Count -eq 0) { throw 'test run produced no fresh TRX results' }
     $executed = 0L; $passed = 0L; $skipped = 0L
     $reports = @(foreach ($file in $files) {
@@ -762,14 +808,22 @@ function Read-TestEvidence([string[]] $Files, [string] $TestFilter) {
             @($results | Where-Object outcome -EQ 'NotExecuted').Count -ne [long]$counters.notExecuted -or
             @($results | Where-Object outcome -EQ 'Passed').Count -ne [long]$counters.passed -or
             @($results | Where-Object { $_.outcome -notin @('Passed', 'NotExecuted') }).Count -gt 0) { throw 'TRX test results disagree with counters' }
+        $definitions = @($result.TestRun.TestDefinitions.UnitTest | Where-Object { $null -ne $_ })
+        if ($definitions.Count -eq 0) { throw 'TRX names no test definitions, so the tested assembly is unknown' }
+        $foreign = @($definitions | ForEach-Object { "$($_.storage)" } | Where-Object { -not [string]::Equals($_, $Assembly, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -Unique)
+        if ($foreign.Count) { throw "TRX tests come from $($foreign[0]), not this worktree's test assembly $Assembly" }
+        $defined = New-OrdinalSet @($definitions | ForEach-Object { "$($_.id)" })
+        if (@($results | Where-Object { -not $defined.Contains("$($_.testId)") }).Count) { throw 'TRX results name tests without a definition' }
         $executed += [long]$counters.executed; $passed += [long]$counters.passed; $skipped += [long]$counters.notExecuted
         [ordered]@{ path = Get-RelativePath $file; sha256 = Get-FileSha256 $file; passedTests = @($results | Where-Object outcome -EQ 'Passed' | ForEach-Object testName) }
     })
-    return [ordered]@{ filter = $TestFilter; executed = $executed; passed = $passed; skipped = $skipped; reports = $reports }
+    return [ordered]@{ filter = $TestFilter; assembly = $Assembly; executed = $executed; passed = $passed; skipped = $skipped; reports = $reports }
 }
 
 # Every test step carries evidence whose TRX files are unchanged and still read
-# back to the recorded counts; Linux evidence also names its image and toolchain.
+# back to the recorded counts from this worktree's test assembly (the Linux
+# lane's for linux-native, recomputed, never read from the receipt); Linux
+# evidence also names its image and toolchain.
 function Assert-ReceiptTestEvidence($Results) {
     foreach ($step in $Results) {
         if ($step.step -cin @('tests', 'linux-native') -and -not $step.tests) { throw "receipt missing test evidence for '$($step.step)'" }
@@ -781,7 +835,9 @@ function Assert-ReceiptTestEvidence($Results) {
                 if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileSha256 $path) -cne $report.sha256) { throw 'receipt TRX report is missing or changed' }
                 $path
             })
-            $actual = Read-TestEvidence $paths $test.filter
+            $assembly = Get-TestAssemblyPath -LinuxLane:($step.step -ceq 'linux-native')
+            if (-not [string]::Equals("$($test.assembly)", $assembly, [StringComparison]::OrdinalIgnoreCase)) { throw "receipt test evidence names test assembly '$($test.assembly)', not this worktree's $assembly" }
+            $actual = Read-TestEvidence $paths $test.filter $assembly
             if ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
                 (Get-JsonIdentity @($test.reports)) -cne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
             if ($step.step -ceq 'linux-native' -and (-not $test.imageIdentity -or -not $test.toolchain -or
@@ -1277,17 +1333,30 @@ function Set-RecordField($Record, [string] $Name, $Value) {
     if ($Record -is [Collections.IDictionary]) { $Record[$Name] = $Value } else { $Record | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 }
 
+# Runs `tools/buk.ps1 <arguments>` of the worktree $Root in a fresh pwsh whose
+# working directory is $Root, as the one-root rule requires; returns its exit
+# code. Every harness hand-off to another harness process goes through it (or,
+# for a concurrent profile step, sets the same working directory).
+function Invoke-HarnessProcess([string] $Root, [string[]] $Arguments) {
+    Push-Location -LiteralPath $Root
+    try {
+        & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $Root 'tools/buk.ps1') @Arguments | Out-Host
+        return $LASTEXITCODE
+    }
+    finally { Pop-Location }
+}
+
 # The process that continues a landing after land -Rebase rebased the branch: a
 # fresh harness process of the rebased tree, so the rerun, the receipt admission
 # and the push run the gates of the origin/main being landed on, never the
 # pre-rebase harness still loaded here. Self-tests substitute an in-process call.
 function Get-LandContinuationArguments([string] $ReceiptPath) {
-    return @('-NoProfile', '-NonInteractive', '-File', (Join-Path $script:RepositoryRoot 'tools/buk.ps1'), 'land', '-Rebase', '-Receipt', [IO.Path]::GetFullPath($ReceiptPath, $script:RepositoryRoot), '-WaitMinutes', "$($script:SlotWaitMinutes)")
+    return @('land', '-Rebase', '-Receipt', [IO.Path]::GetFullPath($ReceiptPath, $script:RepositoryRoot), '-WaitMinutes', "$($script:SlotWaitMinutes)")
 }
 $script:LandContinuation = {
     param([string] $ReceiptPath, [string] $PreRebaseHead)
-    & (Get-Process -Id $PID).Path @(Get-LandContinuationArguments $ReceiptPath) | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "the landing continuation in the rebased tree failed (exit $LASTEXITCODE); the branch stays rebased. Fix the cause and rerun land -Rebase -Receipt $ReceiptPath, or restore the pre-rebase branch with git reset --hard $PreRebaseHead" }
+    $exitCode = Invoke-HarnessProcess $script:RepositoryRoot @(Get-LandContinuationArguments $ReceiptPath)
+    if ($exitCode -ne 0) { throw "the landing continuation in the rebased tree failed (exit $exitCode); the branch stays rebased. Fix the cause and rerun land -Rebase -Receipt $ReceiptPath, or restore the pre-rebase branch with git reset --hard $PreRebaseHead" }
 }
 
 # Rebase stage of land -Rebase. It returns the receipt to land in this process:
@@ -1813,6 +1882,27 @@ function Test-BuildStampFixture([string] $Root) {
             $null = Get-BuildInputFacts @(Get-BuildProjectGraph)
             Remove-Item -LiteralPath $path
         }
+        # Stamped outputs are bytes inside this root: a bin or obj directory, or an
+        # output file, linked to another tree (a junction or symbolic link) is refused
+        # before any build decision, so a matching digest can never reuse them.
+        $elsewhere = New-GeneratedDirectory 'buk-harness-elsewhere-'
+        try {
+            $null = Set-FixtureFile 'tests/B/bin/Release/net10.0/win-x64/B.dll' 'own'
+            $null = Get-ReleaseBuildFacts @(Get-BuildProjectGraph)
+            [IO.File]::WriteAllText((Join-Path $elsewhere 'B.dll'), 'other')
+            foreach ($case in @(@{ link = 'tests/B/obj'; kind = 'directory' }, @{ link = 'src/A/bin'; kind = 'directory' }, @{ link = 'tests/B/bin/Release/net10.0/win-x64/Linked.dll'; kind = 'file' })) {
+                $path = Join-Path $graphRoot $case.link
+                if ($case.kind -ceq 'file') {
+                    try { $null = New-Item -ItemType SymbolicLink -Path $path -Target (Join-Path $elsewhere 'B.dll') -ErrorAction Stop }
+                    catch { Write-Warning "harness self-test: file symbolic links are unavailable here ($($_.Exception.Message)); the linked-file case is skipped"; continue }
+                }
+                else { $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $path -Target $elsewhere }
+                try { Assert-HarnessRejects "linked $($case.link)" "linked path in the worktree (symbolic link or junction): $($case.link)" { Get-ReleaseBuildFacts @(Get-BuildProjectGraph) } }
+                finally { if ((Get-Item -LiteralPath $path -Force).PSIsContainer) { [IO.Directory]::Delete($path) } else { [IO.File]::Delete($path) } }
+            }
+            $null = Get-ReleaseBuildFacts @(Get-BuildProjectGraph)
+        }
+        finally { Remove-GeneratedDirectory $elsewhere 'buk-harness-elsewhere-*' }
     }
     finally {
         $script:RepositoryRoot = $Root
@@ -1820,32 +1910,102 @@ function Test-BuildStampFixture([string] $Root) {
     }
 }
 
+# A TRX of passing tests from $Storage (lowercased, as the TRX logger writes it);
+# $Skipped adds that many not-executed tests.
+function Get-FixtureTrx([string] $Storage, [int] $Skipped = 0) {
+    $storage = [Security.SecurityElement]::Escape($Storage.ToLowerInvariant())
+    $definitions = @('<UnitTest id="t0" name="fixture.passes" storage="' + $storage + '" />') + @(1..$Skipped | Where-Object { $Skipped } | ForEach-Object { '<UnitTest id="t' + $_ + '" name="fixture.skipped' + $_ + '" storage="' + $storage + '" />' })
+    $results = @('<UnitTestResult testId="t0" testName="fixture.passes" outcome="Passed" />') + @(1..$Skipped | Where-Object { $Skipped } | ForEach-Object { '<UnitTestResult testId="t' + $_ + '" testName="fixture.skipped' + $_ + '" outcome="NotExecuted" />' })
+    return '<TestRun><TestDefinitions>' + ($definitions -join '') + '</TestDefinitions><Results>' + ($results -join '') + '</Results><ResultSummary outcome="Completed"><Counters total="' + (1 + $Skipped) + '" executed="1" passed="1" failed="0" error="0" aborted="0" timeout="0" notExecuted="' + $Skipped + '" /></ResultSummary></TestRun>'
+}
+
+# TRX evidence: counters, outcomes and provenance. Every test must come from this
+# worktree's test assembly (Read-TestEvidence, receipt verification and the
+# Linux lane's container path), and a test run of one worktree is unaffected by
+# another worktree being deleted or changed meanwhile.
 function Test-TestEvidenceFixture {
     $trx = Join-Path $script:RepositoryRoot '.buk/trx/test.trx'
-    Assert-HarnessRejects 'missing TRX' 'no fresh TRX' { Read-TestEvidence @() '' }
-    $passing = '<TestRun><Results><UnitTestResult testName="fixture.passes" outcome="Passed" /></Results><ResultSummary outcome="Completed"><Counters total="1" executed="1" passed="1" failed="0" error="0" aborted="0" timeout="0" notExecuted="0" /></ResultSummary></TestRun>'
-    $mixed = $passing.Replace('</Results>', '<UnitTestResult outcome="NotExecuted" /></Results>').Replace('total="1"', 'total="2"').Replace('notExecuted="0"', 'notExecuted="1"')
+    $assembly = Get-TestAssemblyPath
+    $other = Join-Path (Split-Path -Parent $script:RepositoryRoot) ('buk-harness-other-' + [guid]::NewGuid().ToString('N'))
+    $otherAssembly = [IO.Path]::GetFullPath((Join-Path $other $script:TestAssemblyOverride))
+    Assert-HarnessRejects 'missing TRX' 'no fresh TRX' { Read-TestEvidence @() '' $assembly }
+    Assert-HarnessRejects 'no expected assembly' 'needs the expected test assembly' { Read-TestEvidence @($trx) '' '' }
+    $passing = Get-FixtureTrx $assembly
+    $mixed = Get-FixtureTrx $assembly 1
     foreach ($case in @(
         @('<bad', 'malformed TRX'), @($passing.Replace('executed="1"', 'executed="0"').Replace('passed="1"', 'passed="0"'), 'executed passing tests'),
         @($passing.Replace('failed="0"', 'failed="1"'), 'executed passing tests'), @($passing.Replace('outcome="Passed"', 'outcome="Failed"'), 'disagree with counters'),
-        @($passing.Replace('outcome="Completed"', 'outcome="Aborted"'), 'incomplete or failed'), @($mixed.Replace('notExecuted="1"', 'notExecuted="0"'), 'disagree with counters')
+        @($passing.Replace('outcome="Completed"', 'outcome="Aborted"'), 'incomplete or failed'), @($mixed.Replace('notExecuted="1"', 'notExecuted="0"'), 'disagree with counters'),
+        @((Get-FixtureTrx $otherAssembly), "not this worktree's test assembly"),
+        @(($passing -replace '<TestDefinitions>.*</TestDefinitions>', ''), 'names no test definitions'),
+        @($mixed.Replace('name="fixture.skipped1" storage="' + $assembly.ToLowerInvariant(), 'name="fixture.skipped1" storage="' + $otherAssembly.ToLowerInvariant()), "not this worktree's test assembly"),
+        @($passing.Replace('testId="t0"', 'testId="t9"'), 'without a definition')
     )) {
         $null = Set-FixtureFile '.buk/trx/test.trx' $case[0]
-        Assert-HarnessRejects "TRX $($case[1])" $case[1] { Read-TestEvidence @($trx) '' }
+        Assert-HarnessRejects "TRX $($case[1])" $case[1] { Read-TestEvidence @($trx) '' $assembly }
     }
     $null = Set-FixtureFile '.buk/trx/test.trx' $mixed
-    if ((Read-TestEvidence @($trx) '').skipped -ne 1) { throw 'passing plus skipped TRX rejected' }
+    if ((Read-TestEvidence @($trx) '' $assembly).skipped -ne 1) { throw 'passing plus skipped TRX rejected' }
     $null = Set-FixtureFile '.buk/trx/test.trx' $passing
-    $step = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence @($trx) 'fixture')) }
-    if ($step.tests[0].executed -ne 1) { throw 'fresh passing TRX rejected' }
+    $step = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence @($trx) 'fixture' $assembly)) }
+    if ($step.tests[0].executed -ne 1 -or $step.tests[0].assembly -cne $assembly) { throw 'fresh passing TRX rejected' }
     Assert-ReceiptTestEvidence @($step)
     Assert-HarnessRejects 'missing receipt tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests' }) }
     Assert-HarnessRejects 'missing Linux tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'linux-native'; tests = @() }) }
     Assert-HarnessRejects 'null-only receipt tests' 'empty entry' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests'; tests = @($null, $null) }) }
-    Assert-HarnessRejects 'Linux evidence without image' 'Linux execution identity' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'linux-native'; tests = $step.tests }) }
+    # Receipt verification recomputes the assembly: a forged field, a host TRX
+    # presented as Linux evidence, or a TRX from another tree is refused.
+    $forged = [pscustomobject]@{ step = 'tests'; tests = @(($step.tests[0] | ConvertTo-Json -Depth 8 | ConvertFrom-Json)) }
+    $forged.tests[0].assembly = $otherAssembly
+    Assert-HarnessRejects 'receipt naming another assembly' "names test assembly '$otherAssembly', not this worktree's" { Assert-ReceiptTestEvidence @($forged) }
+    Assert-HarnessRejects 'host TRX as Linux evidence' "not this worktree's $(Get-TestAssemblyPath -LinuxLane)" { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'linux-native'; tests = $step.tests }) }
+    $null = Set-FixtureFile '.buk/trx/linux.trx' (Get-FixtureTrx (Get-TestAssemblyPath -LinuxLane))
+    $linux = Read-TestEvidence @((Join-Path $script:RepositoryRoot '.buk/trx/linux.trx')) 'fixture' (Get-TestAssemblyPath -LinuxLane)
+    Assert-HarnessRejects 'Linux evidence without image' 'Linux execution identity' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'linux-native'; tests = @($linux) }) }
+    Assert-HarnessRejects 'Linux TRX as host evidence' "not this worktree's $assembly" { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests'; tests = @($linux) }) }
+    $null = Set-FixtureFile '.buk/trx/test.trx' (Get-FixtureTrx $otherAssembly)
+    $foreign = [pscustomobject]@{ step = 'tests'; tests = @(($step.tests[0] | ConvertTo-Json -Depth 8 | ConvertFrom-Json)) }
+    $foreign.tests[0].reports[0].sha256 = Get-FileSha256 $trx
+    Assert-HarnessRejects 'receipt TRX from another worktree' "not this worktree's test assembly" { Assert-ReceiptTestEvidence @($foreign) }
     $null = Set-FixtureFile '.buk/trx/test.trx' $mixed
     Assert-HarnessRejects 'changed receipt TRX' 'missing or changed' { Assert-ReceiptTestEvidence @($step) }
     $null = Set-FixtureFile '.buk/trx/test.trx' $passing
+
+    # Invoke-Tests with the build and dotnet stubbed: another worktree holds a
+    # built test assembly. A run whose TRX names it fails; a run of this
+    # worktree passes, and deleting or changing the other worktree during the run
+    # changes neither the result nor the evidence.
+    $runStorage = $assembly; $duringRun = $null
+    function Ensure-ReleaseBuild { }
+    function Get-TestRunIdentity { return [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }
+    function Invoke-Dotnet([string[]] $Arguments, [string] $Reason) {
+        if ($Arguments[0] -cne 'test' -or $Arguments[1] -cne (Join-Path $script:RepositoryRoot 'Buk.sln')) { throw "unexpected dotnet call: $($Arguments -join ' ')" }
+        if ($duringRun) { & $duringRun }
+        $results = $Arguments[[array]::IndexOf($Arguments, '--results-directory') + 1]
+        [IO.File]::WriteAllText((Join-Path $results 'run.trx'), (Get-FixtureTrx $runStorage))
+        return 0
+    }
+    function Get-Workspace { return Join-Path $script:RepositoryRoot 'Buk.sln' }
+    $makeOther = { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $otherAssembly) | Out-Null; [IO.File]::WriteAllText($otherAssembly, 'other build') }
+    try {
+        & $makeOther
+        $start = $script:TestEvidence.Count
+        $runStorage = $otherAssembly
+        Assert-HarnessRejects 'test run of another worktree' "not this worktree's test assembly" { Invoke-Tests 'Slice=fixture' }
+        if ($script:TestEvidence.Count -ne $start) { throw 'a foreign test run recorded evidence' }
+        $runStorage = $assembly
+        Invoke-Tests 'Slice=fixture'
+        $baseline = $script:TestEvidence[$start]
+        foreach ($mutation in @({ Remove-GeneratedDirectory $other 'buk-harness-other-*' (Split-Path -Parent $other) }, { & $makeOther; [IO.File]::WriteAllText($otherAssembly, 'changed build') })) {
+            $duringRun = $mutation
+            Invoke-Tests 'Slice=fixture'
+            $run = $script:TestEvidence[$script:TestEvidence.Count - 1]
+            if ($run.assembly -cne $assembly -or $run.executed -ne $baseline.executed -or $run.passed -ne $baseline.passed -or
+                (Get-JsonIdentity @($run.reports | ForEach-Object passedTests)) -cne (Get-JsonIdentity @($baseline.reports | ForEach-Object passedTests))) { throw 'another worktree changing during a test run changed its evidence' }
+        }
+        while ($script:TestEvidence.Count -gt $start) { $script:TestEvidence.RemoveAt($script:TestEvidence.Count - 1) }
+    }
+    finally { if (Test-Path -LiteralPath $other) { Remove-GeneratedDirectory $other 'buk-harness-other-*' (Split-Path -Parent $other) } }
     return $step
 }
 
@@ -2423,13 +2583,18 @@ function Test-CarryOverFixture([string] $Root, [scriptblock] $MakeReceipt) {
         $first = Join-Path $Root '.buk/carry-first.json'
         Copy-Item -LiteralPath (& $MakeReceipt (Get-CandidateIdentity -Fetch)) -Destination $first
         $firstReceipt = Read-Json $first
-        $expected = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $Root 'tools/buk.ps1'), 'land', '-Rebase', '-Receipt', $first, '-WaitMinutes', "$($script:SlotWaitMinutes)") -join "`n"
+        $expected = @('land', '-Rebase', '-Receipt', $first, '-WaitMinutes', "$($script:SlotWaitMinutes)") -join "`n"
         if ((@(Get-LandContinuationArguments $first) -join "`n") -cne $expected) { throw 'the landing continuation is not a fresh land -Rebase process of the rebased tree' }
-        # The production continuation runs tools/buk.ps1 of the (rebased) worktree and
-        # turns its failure into the recovery message.
-        $stub = Set-FixtureFile 'tools/buk.ps1' "exit 3"
+        # The production continuation runs tools/buk.ps1 of the (rebased) worktree,
+        # from inside that worktree (the one-root rule), with the land arguments,
+        # and turns its failure into the recovery message.
+        $marker = Join-Path $Root '.buk/continuation.txt'
+        $stub = Set-FixtureFile 'tools/buk.ps1' "[IO.File]::WriteAllText('$($marker.Replace("'", "''"))', (Get-Location).ProviderPath + '|' + (`$args -join ' ')); exit 3"
+        Push-Location -LiteralPath (Split-Path -Parent $Root)
         try { Assert-HarnessRejects 'failing continuation' "failed (exit 3); the branch stays rebased. Fix the cause and rerun land -Rebase -Receipt $first, or restore the pre-rebase branch with git reset --hard $sliceHead" { & $productionContinuation $first $sliceHead } }
-        finally { Remove-Item -LiteralPath (Split-Path -Parent $stub) -Recurse -Force }
+        finally { Pop-Location; Remove-Item -LiteralPath (Split-Path -Parent $stub) -Recurse -Force }
+        if ([IO.File]::ReadAllText($marker) -cne "$Root|$($expected.Replace("`n", ' '))") { throw "the landing continuation did not run in its worktree: $([IO.File]::ReadAllText($marker))" }
+        Remove-Item -LiteralPath $marker
 
         # Refusals before or after the rebase leave everything unchanged.
         foreach ($case in @(
@@ -2859,6 +3024,15 @@ function Test-CompilerFixture([string] $Root, [string] $OriginalRoot) {
         try { [IO.File]::WriteAllBytes($copied, ([byte[]]@($bytes) + [byte]0)); if (Test-CurrentReleaseBuild) { throw 'corrupted copied runtime output was trusted' } }
         finally { [IO.File]::WriteAllBytes($copied, $bytes) }
         Assert-ReleaseBuild
+        # A real run executes this worktree's own test assembly, and its evidence says so.
+        $override = $script:TestAssemblyOverride; $script:TestAssemblyOverride = $null
+        $start = $script:TestEvidence.Count
+        try {
+            Invoke-Tests 'FullyQualifiedName~Buk.Tests.TestArtifactTests'
+            $evidence = $script:TestEvidence[$start]
+            if ($evidence.assembly -cne (Get-TestAssemblyPath) -or -not $evidence.assembly.StartsWith($OriginalRoot, [StringComparison]::OrdinalIgnoreCase) -or $evidence.executed -lt 1) { throw "a real test run did not execute this worktree's assembly: $($evidence.assembly)" }
+        }
+        finally { $script:TestAssemblyOverride = $override; while ($script:TestEvidence.Count -gt $start) { $script:TestEvidence.RemoveAt($script:TestEvidence.Count - 1) } }
     }
     finally { $script:RepositoryRoot = $Root }
     # Fixture inputs run through the original verified compiler.
@@ -2898,6 +3072,7 @@ function Test-HarnessState([switch] $WithCompiler) {
     $remote = Join-Path (Get-GeneratedTempParent) ('buk-harness-remote-' + [guid]::NewGuid().ToString('N'))
     try {
         $script:RepositoryRoot = $root
+        $script:TestAssemblyOverride = 'tests/Fixture.Tests/bin/Release/Fixture.Tests.dll'
         $null = Invoke-HarnessGit @('init', '--initial-branch=main')
         foreach ($setting in @(@('user.name', 'Buk harness self-test'), @('user.email', 'harness@example.invalid'), @('core.autocrlf', 'false'))) { $null = Invoke-HarnessGit (@('config') + $setting) }
         $null = Set-FixtureFile '.gitignore' ".buk/`n"
@@ -2942,7 +3117,7 @@ function Test-HarnessState([switch] $WithCompiler) {
         Write-Host 'PASS harness-state: S3 slot, identity, build stamp, TRX, numeric policy, tiered review, truth claims, publish, land, slice flow, rebase carry-over, the docs profile and the merge train'
     }
     finally {
-        $script:HarnessFixture = $false
+        $script:HarnessFixture = $false; $script:TestAssemblyOverride = $null
         $script:RepositoryRoot = $originalRoot
         Remove-GeneratedDirectory $root 'buk-harness-state-*'
         Remove-GeneratedDirectory $remote 'buk-harness-remote-*'

@@ -35,8 +35,8 @@ $script:TrainEntryGate = { param([bool] $DocsMember) if ($DocsMember) { Invoke-T
 $script:TrainGrants = { param([string] $ProfileName, $ProfileData) if ('numeric-policy' -cin @($ProfileData.rootSteps)) { [ordered]@{ scope = 'lib'; passes = (Invoke-Grants '') } } else { $null } }
 $script:TrainContinuation = {
     param([string] $TrainRoot)
-    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $TrainRoot 'tools/buk.ps1') train -WaitMinutes "$($script:SlotWaitMinutes)" | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "the train in $TrainRoot failed (exit $LASTEXITCODE); origin/main moved only if it printed LANDED" }
+    $exitCode = Invoke-HarnessProcess $TrainRoot @('train', '-WaitMinutes', "$($script:SlotWaitMinutes)")
+    if ($exitCode -ne 0) { throw "the train in $TrainRoot failed (exit $exitCode); origin/main moved only if it printed LANDED" }
 }
 
 function Get-TrainDirectory { return Join-Path (Get-S3SlotDirectory) 'buk-train' }
@@ -515,6 +515,17 @@ function Test-TrainFixture([string] $Root, $TestStep) {
     $sideEffect = $null
     $beforeRun = $null
     $production = @{ runner = $script:ProfileRunner; gate = $script:TrainEntryGate; grants = $script:TrainGrants; continuation = $script:TrainContinuation; override = $script:TrainWorktreeOverride; solo = $script:TrainSoloPattern }
+    # The production hand-off runs the train worktree's own harness from inside
+    # that worktree (the one-root rule), never from the caller's directory.
+    $handoff = New-GeneratedDirectory 'buk-harness-handoff-'
+    try {
+        $marker = Join-Path $handoff 'cwd.txt'
+        New-Item -ItemType Directory -Path (Join-Path $handoff 'tools') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $handoff 'tools/buk.ps1'), "[IO.File]::WriteAllText('$($marker.Replace("'", "''"))', (Get-Location).ProviderPath + '|' + (`$args -join ' ')); exit 0")
+        & $production.continuation $handoff
+        if ([IO.File]::ReadAllText($marker) -cne "$handoff|train -WaitMinutes $($script:SlotWaitMinutes)") { throw "the train hand-off did not run in the train worktree: $([IO.File]::ReadAllText($marker))" }
+    }
+    finally { Remove-GeneratedDirectory $handoff 'buk-harness-handoff-*' }
     function Enable-ProcessTreeKillOnExit { $log.Add('bind') }
     $script:TrainWorktreeOverride = $trainRoot
     $script:TrainEntryGate = { param([bool] $DocsMember) $log.Add("gate:$DocsMember") }
@@ -537,12 +548,14 @@ function Test-TrainFixture([string] $Root, $TestStep) {
             if ($step -ceq $fail) { throw "fixture $step failed" }
             if ($sideEffect) { & $sideEffect $step }
             if ($step -cne 'tests') { return [ordered]@{ step = $step; result = 'passed'; commands = @(); tests = @(); numericPolicy = @() } }
-            foreach ($report in @($TestStep.tests | ForEach-Object { $_.reports })) {
+            # The suite of the train worktree names that worktree's test assembly.
+            $reports = @(foreach ($report in @($TestStep.tests | ForEach-Object { $_.reports })) {
                 $destination = Join-Path $script:RepositoryRoot $report.path
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-                Copy-Item -LiteralPath (Join-Path $Root $report.path) -Destination $destination -Force
-            }
-            [ordered]@{ step = 'tests'; result = 'passed'; commands = @(); tests = @($TestStep.tests); numericPolicy = @() }
+                [IO.File]::WriteAllText($destination, [IO.File]::ReadAllText((Join-Path $Root $report.path)).Replace($TestStep.tests[0].assembly.ToLowerInvariant(), (Get-TestAssemblyPath).ToLowerInvariant()))
+                $destination
+            })
+            [ordered]@{ step = 'tests'; result = 'passed'; commands = @(); tests = @(Read-TestEvidence $reports $TestStep.tests[0].filter (Get-TestAssemblyPath)); numericPolicy = @() }
         }
         start = { throw 'the train fixture profile has no concurrent steps' }; complete = { throw 'unexpected' }; stop = { }
     }
