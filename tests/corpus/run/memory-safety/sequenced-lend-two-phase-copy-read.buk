@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+// A shared Copy read of a place reserved by an earlier Change argument is taken
+// before the reservation activates: the callee sees the pre-call value while it
+// changes the place (language/borrowing.md, two-phase reservation).
+module Main;
+
+struct Pair { Left: i32; Right: i32; }
+
+func Ordered(change left: i32, right: i32): i32 { left = 0; return right; }
+
+func ChangeAndObserve(change changed: i32, observed: i32): i32 { changed = 7; return observed; }
+
+export func Main(): i32
+{
+    var value = 40;
+    let seen = Ordered(change value, value);
+    var pair = Pair { Left: 2, Right: 0 };
+    let observed = ChangeAndObserve(change pair.Left, pair.Left);
+    if value == 0 and pair.Left == 7 { return seen + observed; }
+    return 1;
+}
