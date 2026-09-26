@@ -158,6 +158,78 @@ type ImportAdmissionTests() =
             |> Helpers.get
             |> ignore)
 
+    // Capsule verification outcomes are kept per admission (decision WB1): a second consumer
+    // receives the same outcome and the same section observations as a fresh verification.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a capsule verified once per admission reaches every consumer with its observations``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let session = ImportAdmission.create ()
+            let queries = ImportAdmissionFixture.queries ()
+            let copied = ImportAdmissionFixture.copy bundlePath "copy.bki"
+            let first = ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get
+            let second = ImportAdmissionFixture.admit session queries copied |> Helpers.get
+            Assert.True(obj.ReferenceEquals(Projection.admission first, Projection.admission second))
+            let hash = ImportAdmissionFixture.capsule first
+            let before = Projection.loadedSections second
+
+            let fresh =
+                Projection.loadGeneric hash ProjectionFixture.cohort first |> Helpers.get
+
+            let shared =
+                Projection.loadGeneric hash ProjectionFixture.cohort second |> Helpers.get
+
+            Assert.Equal(Projection.capsuleFacts fresh, Projection.capsuleFacts shared)
+            // The shared outcome records exactly the sections the verification observed.
+            Assert.Equal<string list>(Projection.loadedSections first, Projection.loadedSections second)
+            Assert.Contains($"generics/{ContentHash.value hash}", Projection.loadedSections second)
+            Assert.NotEqual<string list>(before, Projection.loadedSections second)
+
+            // The expected cohort is part of the key: a wrong one fails, and never masks the right one.
+            match Projection.loadGeneric hash "another-cohort" second with
+            | Error(WrongCohort _) -> ()
+            | other -> failwith $"expected a cohort mismatch, got {other}"
+
+            Projection.loadGeneric hash ProjectionFixture.cohort second
+            |> Helpers.get
+            |> ignore
+
+            // A failed load is the same failure for every consumer and records no section.
+            let missing = ContentHash.ofString "no such capsule"
+            let firstMissing = Projection.loadGeneric missing ProjectionFixture.cohort first
+            let observed = Projection.loadedSections second
+            let secondMissing = Projection.loadGeneric missing ProjectionFixture.cohort second
+            Assert.Equal(sprintf "%A" firstMissing, sprintf "%A" secondMissing)
+            Assert.True(Result.isError secondMissing)
+            Assert.Equal<string list>(observed, Projection.loadedSections second))
+
+    // The staged disposition-copy query builds its tables once and must answer every root
+    // exactly as a query built for that root alone.
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a staged disposition-copy query answers each root as a fresh query does``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let session = ImportAdmission.create ()
+            let queries = ImportAdmissionFixture.queries ()
+            let bundle = ImportAdmissionFixture.admit session queries bundlePath |> Helpers.get
+            let declarations = Projection.declarations bundle
+            let applications = Projection.typeApplications bundle
+            let arrays = Projection.fixedArrays bundle
+
+            let roots =
+                (declarations |> List.map _.DeclarationKey)
+                @ (applications |> List.map _.TypeKey)
+                @ (arrays |> List.map _.TypeKey)
+
+            Assert.NotEmpty roots
+
+            let staged =
+                ProjectionTypeIndex.projectedDispositionCopy declarations applications arrays
+
+            for root in roots @ List.rev roots do
+                Assert.Equal(
+                    ProjectionTypeIndex.projectedDispositionCopy declarations applications arrays root,
+                    staged root
+                ))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``bytes changed after admission are admitted afresh and never served shared``() =
         ProjectionFixture.withBundle (fun _ bundlePath ->
