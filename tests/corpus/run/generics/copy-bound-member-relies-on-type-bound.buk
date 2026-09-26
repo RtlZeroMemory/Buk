@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// A member of a Copy-bound generic struct relies on the type's bound (decision
+// GC5): every value of Cell[X] was constructed under it, so Get may copy the field.
+module Main;
+
+struct Cell[T] requires T: Copy
+{
+    Value: T;
+
+    func Get(self): T { return self.Value; }
+}
+
+export func Main(): i32 { let cell = Cell { Value: 21 }; return cell.Get() + cell.Value; }

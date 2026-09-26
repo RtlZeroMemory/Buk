@@ -1388,6 +1388,49 @@ module internal ProjectionGenericVerify =
                     else
                         Some application.HoleIndexes.Length))
 
+        // Every capsule application instantiates a Copy-bound parameter with a structurally
+        // Copy argument, or with a parameter a Copy row of the capsule itself bounds
+        // (decision GC4); a forged row that attaches the bound to a non-Copy argument is refused.
+        let invalidCopyBoundApplications =
+            let isCopyRow (constraint': ConstraintContract) =
+                BuiltinPredicateIdentity.isPredicateKey (StableKey.value constraint'.InterfaceKey)
+                && constraint'.ArgumentTypeKeys.IsEmpty
+
+            let capsuleCopyBound =
+                (capsule.Definitions |> List.collect _.Constraints)
+                @ (capsule.PrivateConformances |> List.collect _.Constraints)
+                |> List.filter isCopyRow
+                |> List.map _.SubjectTypeKey
+                |> Set.ofList
+
+            let copies =
+                projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays capsuleCopyBound
+
+            capsule.Applications
+            |> List.exists (fun application ->
+                let signature =
+                    Map.tryFind application.TemplateKey definitions
+                    |> Option.map (fun definition -> definition.GenericParameters, definition.Constraints)
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind application.TemplateKey declarationsByKey
+                        |> Option.bind (fun declaration ->
+                            match declaration.Shape with
+                            | FunctionDeclaration contract ->
+                                Some(contract.GenericParameters |> List.map snd, contract.Constraints)
+                            | _ -> None))
+
+                match signature with
+                | Some(parameters, constraints) when parameters.Length = application.ArgumentKeys.Length ->
+                    let arguments = List.zip parameters application.ArgumentKeys |> Map.ofList
+
+                    constraints
+                    |> List.filter isCopyRow
+                    |> List.exists (fun row ->
+                        match Map.tryFind row.SubjectTypeKey arguments with
+                        | Some argument -> not (copies argument)
+                        | None -> true)
+                | _ -> false)
+
         let invalidGenerativeApplications =
             invalidEscapingGenerativeCallable
             || not (ScopedRuntimeDomain.areFresh generativeDomains)
@@ -1584,6 +1627,8 @@ module internal ProjectionGenericVerify =
             Error(VerificationFailed "BKI205 generic capsule has invalid relation composition")
         elif invalidGenerativeApplications then
             Error(VerificationFailed "BKI229 generic capsule has invalid generative application metadata")
+        elif invalidCopyBoundApplications then
+            Error(VerificationFailed "BKI250 generic capsule instantiates a Copy bound with a non-Copy argument")
         elif invalidIdentity then
             Error(VerificationFailed "BKI217 generic capsule has duplicate or colliding semantic identity")
         elif invalidUnreferencedApplication then

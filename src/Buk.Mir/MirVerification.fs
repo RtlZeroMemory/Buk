@@ -117,7 +117,9 @@ module internal MirVerification =
         // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
         let copyBoundTypes =
             Set.union
-                (body.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+                (body.FunctionTemplates
+                 |> List.collect _.Constraints
+                 |> GenericBounds.copyBoundSubjects)
                 (body.Conformances
                  |> List.collect _.Constraints
                  |> List.filter (fun constraint' ->

@@ -173,7 +173,7 @@ method constraint). No declaration, conformance, derive or capsule claim may
 target a predicate key: the keys are reserved identity claims, and a conformance
 whose interface key has no interface declaration is refused. A capsule
 application that instantiates a Copy-bound parameter with a type that is not
-structurally Copy is refused, and a consumer re-verifies an admitted capsule
+structurally Copy is refused (BKI250), and a consumer re-verifies an admitted capsule
 body against its projected bounds, so a body that copies an unbound parameter
 out of borrowed storage is refused rather than instantiated.
 

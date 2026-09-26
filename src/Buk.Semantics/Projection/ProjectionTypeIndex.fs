@@ -668,10 +668,13 @@ module internal ProjectionTypeIndex =
     let tryResolvedTypeShape declarations typeApplications root =
         resolvedTypeShapeTable declarations typeApplications root
 
-    let projectedDispositionCopy
+    // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
+    // (decision GC4); any other generic parameter has no shape and is not Copy.
+    let projectedDispositionCopyUnder
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
+        (copyBound: Set<StableKey>)
         root
         =
         let applicationsByKey =
@@ -719,4 +722,7 @@ module internal ProjectionTypeIndex =
             | _, Some _ -> None
             | _ -> resolvedTypeShape typeKey |> Option.map aggregate
 
-        OwnershipObligations.isDispositionCopy isBuiltin shape root
+        OwnershipObligations.isDispositionCopy (fun key -> isBuiltin key || copyBound.Contains key) shape root
+
+    let projectedDispositionCopy declarations typeApplications fixedArrays root =
+        projectedDispositionCopyUnder declarations typeApplications fixedArrays Set.empty root

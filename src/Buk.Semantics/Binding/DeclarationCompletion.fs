@@ -2173,7 +2173,10 @@ module internal DeclarationCompletion =
         let constraints =
             (resolveConstraints state bindInitializer) (InterfaceBinding.substitution draft) header.Syntax.Constraints
             |> Result.bind (fun values ->
-                match values |> List.tryFind (fun value -> BuiltinPredicateIdentity.isPredicate value.InterfaceId) with
+                match
+                    values
+                    |> List.tryFind (fun value -> BuiltinPredicateIdentity.isPredicate value.InterfaceId)
+                with
                 | Some _ ->
                     Error(
                         diagnostic
@@ -2861,13 +2864,20 @@ module internal DeclarationCompletion =
         (range: TextRange)
         typeId
         =
-        match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
-        | true,
-          { Template = DeclaredTemplate templateId
-            Arguments = arguments } ->
+        let application =
+            match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+            | true,
+              { Template = DeclaredTemplate templateId
+                Arguments = arguments } -> Some(templateId, arguments)
+            | _ ->
+                SemanticTypeCatalog.tryApplicationById state.TypeCatalog typeId
+                |> Option.map (fun application -> application.TemplateTypeId, application.Arguments)
+
+        match application with
+        | Some(templateId, arguments) ->
             let bounds =
                 match (tryDeclaredTemplate state) templateId with
-                | Some header when not header.Syntax.Constraints.IsEmpty ->
+                | Some header when state.Names.LocalTypeIds.Contains templateId ->
                     let substitution =
                         header.Parameters
                         |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
@@ -2876,8 +2886,7 @@ module internal DeclarationCompletion =
                     (resolveConstraints state bindInitializer) substitution header.Syntax.Constraints
                     |> Result.toOption
                     |> Option.map (fun constraints -> header.Parameters |> List.map _.TypeId, header.Name, constraints)
-                | Some _ -> None
-                | None ->
+                | _ ->
                     state.Imports.TypeTemplates
                     |> List.tryFind (fun template -> template.Definition.TypeId = templateId)
                     |> Option.filter (fun template -> not template.Constraints.IsEmpty)
@@ -5433,8 +5442,9 @@ module internal DeclarationCompletion =
         (findOwnedFunctionCandidates state bindInitializer) hasReceiver actualOwner name.Text
         |> Result.map (List.filter (fun candidate -> candidate.ConformanceId.IsNone))
         |> Result.bind (fun available ->
-            // A method a conformance supplies exists for this owner only when the conformance
-            // matches it: every prerequisite, including a structural bound, holds.
+            // A member whose generic parameters the owner fixes exists for this owner only when
+            // its constraints hold there: a conformance whose prerequisites (including a structural
+            // bound) the owner does not satisfy does not match, local or imported alike.
             let candidates =
                 MemberBinding.ownedCandidates
                     state.Builtins
@@ -5444,8 +5454,7 @@ module internal DeclarationCompletion =
                     name.Text
                     available
                 |> List.filter (fun (candidate: FunctionHeader, inferred) ->
-                    candidate.ConformanceId.IsNone
-                    || not (
+                    not (
                         candidate.GenericParameters
                         |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
                     )

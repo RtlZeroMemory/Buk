@@ -54,7 +54,9 @@ module internal HirFacts =
     // program's function templates and conformances; parameter identities are per declaration.
     let copyBoundTypes (program: HirProgram) =
         Set.union
-            (program.FunctionTemplates |> List.collect _.Constraints |> GenericBounds.copyBoundSubjects)
+            (program.FunctionTemplates
+             |> List.collect _.Constraints
+             |> GenericBounds.copyBoundSubjects)
             (program.Conformances
              |> List.collect _.Constraints
              |> List.filter (fun constraint' ->

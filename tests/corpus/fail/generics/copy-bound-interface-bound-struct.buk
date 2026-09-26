@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM095 @ 13:40
+// A generic type's interface bound is checked where a value of it is constructed
+// (decision GC5): a literal whose argument does not conform is rejected there.
+module Main;
+
+interface Ranked { func Rank(self): i32; }
+
+struct Sorted[T] requires T: Ranked { First: T; }
+
+struct Plain { V: i32; }
+
+export func Main(): i32 { let sorted = Sorted { First: Plain { V: 1 } }; return 0; }
