@@ -356,7 +356,11 @@ module internal LibraryArtifactStore =
     // One bounded read into a private array; a file that grows while it is read is rejected.
     let private readBounded (path: string) =
         if not (plainFile path) then
-            Error "malformed"
+            // An entry retired since lookup checked it is a miss, not a malformed entry.
+            if File.Exists path || Directory.Exists path then
+                Error "malformed"
+            else
+                raise (FileNotFoundException path)
         else
 
             use stream =
@@ -471,63 +475,73 @@ module internal LibraryArtifactStore =
         let directory = entriesDirectory root
 
         if not (Directory.Exists directory) then
-            0, 0L, 0
+            Ok(0, 0L, 0)
         else
             let info = DirectoryInfo directory
             let mutable count = 0
             let mutable bytes = 0L
             let mutable kept = 0
 
-            for file in info.GetFiles("*" + entryExtension) do
-                let length = file.Length
+            try
+                for file in info.GetFiles("*" + entryExtension) do
+                    let length = file.Length
 
-                if tryRetire file then
-                    count <- count + 1
-                    bytes <- bytes + length
-                else
-                    kept <- kept + 1
+                    if tryRetire file then
+                        count <- count + 1
+                        bytes <- bytes + length
+                    else
+                        kept <- kept + 1
 
-            for file in info.GetFiles("*" + temporaryExtension) do
-                tryDelete file |> ignore
+                for file in info.GetFiles("*" + temporaryExtension) do
+                    tryDelete file |> ignore
 
-            count, bytes, kept
+                Ok(count, bytes, kept)
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException as problem ->
+                Error
+                    $"removed {count} library cache entries ({bytes} bytes) before the store could not be listed: {problem.Message}"
 
     /// `bukc cache clean [--rotate-key]`: removes every entry of the configured store and, with
     /// rotateKey, deletes the cache key so the next build generates a new one.
+    // Deletes the key when asked, then reports what was removed; a key or entry that could not
+    // be removed is an error that still says what was.
+    let private cleanedSummary rotateKey root (count: int) (bytes: int64) (kept: int) =
+        let removed =
+            $"removed {count} library cache entries ({bytes} bytes) from {entriesDirectory root}"
+
+        let rotation =
+            if not rotateKey then
+                Ok ""
+            else
+                LibraryCacheKey.directory ()
+                |> Result.mapError _.Message
+                |> Result.bind (fun directory ->
+                    try
+                        Ok(
+                            if LibraryCacheKey.rotateIn directory then
+                                "; deleted the cache key"
+                            else
+                                "; no cache key to delete"
+                        )
+                    with
+                    | :? IOException
+                    | :? UnauthorizedAccessException as problem -> Error problem.Message)
+                |> Result.mapError (fun problem -> $"{removed}, but could not delete the cache key: {problem}")
+
+        rotation
+        |> Result.bind (fun rotation ->
+            if kept > 0 then
+                Error $"{removed}{rotation}, but {kept} entries could not be removed"
+            else
+                Ok(removed + rotation))
+
     let cleanConfigured rotateKey =
         match root () with
         | None -> Error "no per-user cache directory is available"
         | Some root ->
-            let count, bytes, kept = cleanRoot root
-
-            let removed =
-                $"removed {count} library cache entries ({bytes} bytes) from {entriesDirectory root}"
-
-            let rotation =
-                if not rotateKey then
-                    Ok ""
-                else
-                    LibraryCacheKey.directory ()
-                    |> Result.mapError _.Message
-                    |> Result.bind (fun directory ->
-                        try
-                            Ok(
-                                if LibraryCacheKey.rotateIn directory then
-                                    "; deleted the cache key"
-                                else
-                                    "; no cache key to delete"
-                            )
-                        with
-                        | :? IOException
-                        | :? UnauthorizedAccessException as problem -> Error problem.Message)
-                    |> Result.mapError (fun problem -> $"{removed}, but could not delete the cache key: {problem}")
-
-            rotation
-            |> Result.bind (fun rotation ->
-                if kept > 0 then
-                    Error $"{removed}{rotation}, but {kept} entries could not be removed"
-                else
-                    Ok(removed + rotation))
+            cleanRoot root
+            |> Result.bind (fun (count, bytes, kept) -> cleanedSummary rotateKey root count bytes kept)
 
     // ---- Publication ------------------------------------------------------------------------
 

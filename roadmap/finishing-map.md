@@ -114,8 +114,8 @@ Queries, verifiers, caches, artifacts.
 
 | Where | Slices |
 | --- | --- |
-| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo |
-| Delivery order | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (step 2); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 5) |
+| Landed | [IMPORT-ONCE-001](slices/IMPORT-ONCE-001.md) (session imports 73.9% to 9.8%), capsule sharing, the in-process memo, [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) (persistent per-user cache; bsum about 17 s to about 9 s warm) |
+| Delivery order | [WARM-BUILD-001](slices/WARM-BUILD-001.md) (step 2a); [BKI-ENCODING-001](slices/BKI-ENCODING-001.md) (step 5) |
 | Era 1 | [GRANT-SCOPE-001](slices/GRANT-SCOPE-001.md), [VERIFY-CONSOLIDATE-001](slices/VERIFY-CONSOLIDATE-001.md), [QUERY-DRIVER-001](slices/QUERY-DRIVER-001.md), [HIR-COLLAPSE-001](slices/HIR-COLLAPSE-001.md), [BINDER-SPLIT-001](slices/BINDER-SPLIT-001.md) |
 | Era 2 | source-free distribution (`DIST-001`, parked until before a public preview) |
 
@@ -152,7 +152,7 @@ The Era 1 proof.
 | Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md), [FLOAT-001](slices/FLOAT-001.md) |
 | Groups with a HashMap | open | [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md) (after [DERIVE-001](slices/DERIVE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md)) |
 | Has Buk unit tests | open | [TEST-001](slices/TEST-001.md) |
-| Builds in under 5 s warm (about 15 s today) | open | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 |
+| Builds in under 5 s warm (about 9 s warm with the persistent cache) | open | [WARM-BUILD-001](slices/WARM-BUILD-001.md) next ([COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) landed) |
 | No hand-written `From` blocks | open | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | No `Ignore()` helpers | open | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) |
 | No `await` in synchronous code | open | [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |

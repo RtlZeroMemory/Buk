@@ -28,15 +28,15 @@ module internal LibraryCacheKey =
 
     /// The secret and its public identifier; the identifier names the key in entries so a
     /// foreign or rotated key is reported as such rather than as corruption.
-    /// Neither equality nor printing ever reads the secret: the key prints as its identifier.
-    [<NoEquality; NoComparison>]
-    type CacheKey =
-        private
-            { Secret: byte array
-              KeyId: byte array }
+    /// A sealed class, not a record: no structural formatter or equality reflects into the
+    /// secret, whatever record or union holds the key. It prints as its identifier.
+    [<Sealed>]
+    type CacheKey internal (secret: byte array, keyId: byte array) =
+        member internal _.Secret = secret
+        member internal _.KeyId = keyId
 
-        override this.ToString() =
-            "library-cache-key:" + Convert.ToHexString(this.KeyId).ToLowerInvariant()
+        override _.ToString() =
+            "library-cache-key:" + Convert.ToHexString(keyId).ToLowerInvariant()
 
     /// Why the key cannot be used. Reason is a stable telemetry code; Message tells the user
     /// how to repair it when repair is theirs to make.
@@ -56,15 +56,14 @@ module internal LibraryCacheKey =
     let private keyIdLabel = Encoding.UTF8.GetBytes "buk.library-cache-key-id.v1"
 
     let private ofSecret (secret: byte array) =
-        { Secret = secret
-          KeyId = HMACSHA256.HashData(secret, keyIdLabel) }
+        CacheKey(secret, HMACSHA256.HashData(secret, keyIdLabel))
 
     /// The 32-byte public identifier of the key.
-    let keyId key = Array.copy key.KeyId
+    let keyId (key: CacheKey) = Array.copy key.KeyId
 
     /// HMAC-SHA256 of the first count bytes of data under the key, with a purpose label that
     /// separates uses.
-    let authenticate key (purpose: string) (data: byte array) (count: int) =
+    let authenticate (key: CacheKey) (purpose: string) (data: byte array) (count: int) =
         use hmac = new HMACSHA256(key.Secret)
         let label = Encoding.UTF8.GetBytes(purpose + "\n")
         hmac.TransformBlock(label, 0, label.Length, null, 0) |> ignore

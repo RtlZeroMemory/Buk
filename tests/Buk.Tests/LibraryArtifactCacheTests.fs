@@ -1374,7 +1374,7 @@ type LibraryArtifactCacheTests() =
         | other -> failwithf "the raced key holds no complete entry: %A" other
 
     [<Fact>]
-    member _.``a non-file under an entry name is never read as an entry``() =
+    member _.``a directory under an entry name is a miss and publication onto it fails cleanly``() =
         let root = Helpers.testArtifactRoot "library-cache-nonfile"
 
         let key =
@@ -1404,3 +1404,82 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal(Error "publish-failed", LibraryArtifactStore.publish store libraryKey entry)
         Assert.Empty(Directory.GetFiles(directory, "*.tmp"))
+
+    [<Fact>]
+    member _.``no rendering of a store or its configuration reveals the key secret``() =
+        let root = Helpers.testArtifactRoot "library-cache-redaction"
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let store = LibraryArtifactStore.open' (Path.Combine(root, "store")) key 1000L
+        let identifier = Convert.ToHexString(LibraryCacheKey.keyId key).ToLowerInvariant()
+
+        let renderings =
+            [ string store
+              $"{store}"
+              sprintf "%A" store
+              sprintf "%+A" store
+              sprintf "%O" store
+              sprintf "%A" (LibraryArtifactStore.Enabled store)
+              string key ]
+
+        for rendering in renderings do
+            Assert.DoesNotContain("Secret", rendering)
+            Assert.DoesNotContain("uy;", rendering)
+
+        Assert.Equal("library-cache-key:" + identifier, string key)
+
+    [<Fact>]
+    member _.``cache clean reports an unlistable store as a failure instead of crashing``() =
+        let root = Helpers.testArtifactRoot "library-cache-unlistable"
+        let directory = LibraryArtifactStore.entriesDirectory root
+        Directory.CreateDirectory directory |> ignore
+        File.WriteAllBytes(Path.Combine(directory, ContentHash.value (ContentHash.ofString "x") + ".entry"), [| 1uy |])
+
+        let deny, restore =
+            if OperatingSystem.IsWindows() then
+                let info = DirectoryInfo directory
+                let user = Security.Principal.WindowsIdentity.GetCurrent().User
+
+                let rule =
+                    Security.AccessControl.FileSystemAccessRule(
+                        user,
+                        Security.AccessControl.FileSystemRights.ListDirectory,
+                        Security.AccessControl.AccessControlType.Deny
+                    )
+
+                (fun () ->
+                    let security = info.GetAccessControl()
+                    security.AddAccessRule rule
+                    info.SetAccessControl security),
+                (fun () ->
+                    let security = info.GetAccessControl()
+                    security.RemoveAccessRule rule |> ignore
+                    info.SetAccessControl security)
+            else
+                (fun () -> File.SetUnixFileMode(directory, UnixFileMode.None)),
+                (fun () ->
+                    File.SetUnixFileMode(
+                        directory,
+                        UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute
+                    ))
+
+        deny ()
+
+        try
+            match LibraryArtifactStore.cleanRoot root with
+            | Error message -> Assert.Contains("could not be listed", message)
+            | Ok result when not (OperatingSystem.IsWindows()) && Environment.UserName = "root" -> ignore result // root ignores directory permissions
+            | Ok result -> failwithf "an unlistable store was reported clean: %A" result
+        finally
+            restore ()
+
+        // Once listable, clean removes the entry.
+        match LibraryArtifactStore.cleanRoot root with
+        | Ok(count, _, kept) ->
+            Assert.Equal(1, count)
+            Assert.Equal(0, kept)
+        | Error message -> failwith message

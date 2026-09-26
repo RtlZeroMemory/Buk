@@ -31,7 +31,8 @@ Wave 3 runs the four rows marked "now" in parallel and starts nothing else.
 | now (wave 3) | [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) | compiler crashes on valid generic code |
 | now (wave 3) | [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) | wrong literal typing and false non-exhaustiveness |
 | 1 | [HARNESS-GRANTS-001](slices/HARNESS-GRANTS-001.md), [HARNESS-BUILD-ISOLATION-001](slices/HARNESS-BUILD-ISOLATION-001.md) | fail-closed gates under every later landing |
-| 2 | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 | build speed: bsum about 15 s warm, target under 5 s |
+| 2 | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (landed) | build speed: the persistent cache took bsum from about 17 s to about 9 s warm |
+| 2a | [WARM-BUILD-001](slices/WARM-BUILD-001.md) | compiler hot-path optimization toward bsum under 5 s warm; profile-driven (owner directive of 2026-09-26) |
 | 3 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) | value `if`, block arms, fallible `Main`, discard |
 | 4 | [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | small and specified; bsum pain points #15 and #16 |
 | 5 | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md), then [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md), then [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md), then [STD-COLLECT-001](slices/STD-COLLECT-001.md) | structure before growth (four slices in sequence; UNSAFE-CAPSULE-CALL-001 is a spec prerequisite of GENERIC-IFACE-001) |
