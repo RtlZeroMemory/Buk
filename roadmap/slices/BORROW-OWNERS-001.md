@@ -43,8 +43,11 @@ BR-34, BR-54, BR-66, BR-67, BR-68, BR-73; H-25.
 From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 ### Part 0: the phase schedule (written during the story by its design lane)
 
-MIR becomes the only producer (decision BA6) only after a phase schedule
-covers every earlier consumer of contracts. The schedule states:
+Written by BORROW-STORY-001 slice D1 in
+[borrow solver](../../compiler/borrow-solver.md#summary-production-on-mir-the-phase-schedule-design-ba6),
+with the owner decisions it needs at the end of that document. MIR becomes
+the only producer (decision BA6) only after a phase schedule covers every
+earlier consumer of contracts. The schedule states:
 - inference on symbolic, unoptimized MIR before relation-dependent passing
   decisions: MIR lowering consults relation summaries for argument passing
   (`MirLowering.fs:3870`) and `MirParameterPassing.fs:109` chooses by-address
@@ -58,6 +61,28 @@ covers every earlier consumer of contracts. The schedule states:
 - accesses through local views, aliases, closure environments and returned
   carriers mapped back to their public sources;
 - source origins kept for diagnostics.
+
+What the schedule settles for this spec's scope and acceptance:
+- Phases P0 to P8: binding and HIR read only Explicit and Unavailable
+  contracts; MIR lowering keeps Look arguments of calls to local inferred
+  callees pending; relation contracts per call-graph component (P3), then
+  passing finalization (P4, the passing-dependent argument lowering of
+  `MirLowering` moved into a MIR pass), then access contracts (P5), then
+  verification (P6).
+- SEM201 moves from the binder, and SEM356, SEM358 and SEM359 from HIR, to
+  MIR verification, each located through the MIR source points.
+- A specialization's contract is its template's contract with the type
+  arguments substituted; inference of the materialized body only checks that
+  it refines it. The "infer when the template's relations are empty" rule of
+  `inferMaterializedRelationsWithWork` is deleted.
+- Projection reads the admitted MIR contracts, so the HIR-only projection
+  paths (`PackageCompilation.projectPackageInterface`,
+  `CompilerSession.PublicProjection`) lower to MIR first.
+- The acceptance adds: MIR's agreement check re-derives both summaries on the
+  admitted body and requires equality with a Verified contract (it is no
+  longer one way or skipped when empty); a focused test shows a recursive
+  component converging from the bottom state and no phase after P3 reading a
+  Provisional contract.
 
 Other corrections:
 - Only executable capsules are re-verified locally; native-only imports keep

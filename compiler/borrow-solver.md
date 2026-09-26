@@ -343,6 +343,425 @@ Summary minimization is structural and stable; it must not depend on accidental
 private call topology or optimizer decisions. Public equal-summary cutoff avoids
 dependent invalidation when an implementation changes without widening access.
 
+## Summary production on MIR: the phase schedule (design, BA6)
+
+Status: **design, not implemented.** This section is part 0 of
+[BORROW-OWNERS-001](../roadmap/slices/BORROW-OWNERS-001.md) and the phase
+schedule that decision BA6 waits on. The rest of this document describes the
+checker as built; where they differ, this section is the proposed target and
+the other sections stay true of the current code until BORROW-OWNERS-001
+lands. Line numbers below are on `469f14ee`; the audit's are on `076f5c1b`.
+
+"Summary" means the two body-derived facts of a function: its result-relation
+summary (`RelationDescriptor`) and its access summary (`AccessSummary`).
+"Contract" means the summary a consumer reads, whatever produced it.
+
+### Today: producers and earlier consumers
+
+Producers (audit section 4.1, fact rows 1 and 4):
+
+| Summary | Producer | Phase |
+| --- | --- | --- |
+| Result relation of a body or template | `HirRelations.normalizeProgram` (`HirRelations.fs:80`), through `inferRelations` (:196) and a whole-program fixed point (:1466-1486), called from `HirVerification.verifyCore` (`HirVerification.fs:84-96`) | HIR admission |
+| Result relation of a specialization whose template relations are empty | `MirRelationInference.inferMaterializedRelationsWithWork` (`MirRelationInference.fs:1206`; "pinned" means non-empty relations, :1216-1223), called from `MirTransforms.instantiateWithWork` (`MirTransforms.fs:936`), `MirVerification.verifyUncheckedWithWork` (`MirVerification.fs:237`) and `MirAdmission.boundaryConflicts` (`MirAdmission.fs:171`) | MIR instantiation and verification |
+| Result relation, re-inferred as a check | `MirRelationInference.infer`, called by `MirBorrow.verifyBoundaryExports` (`MirBorrow.fs:3594`); compared one way (:3632-3664) and skipped when the declared relations are empty (:3674) | MIR verification |
+| Access summary | `FunctionSummaries.prepareAccess` and its `inferAccessSummary` (`FunctionSummaries.fs:836`, :855), run by the binder after effect finalization (`Binding.fs:1367-1376`). It reads parameter modes at passes and callable contracts (`FunctionSummaries.fs:953-971`), no other callee summary, so it needs no fixed point. A stated ceiling replaces the inferred summary (:1099-1105) | end of binding |
+
+Consumers that run before MIR verification, or that decide code shape:
+
+| Consumer | What it reads | Where |
+| --- | --- | --- |
+| Argument passing in lowering | callee relations of direct, application and interface-slot calls | `MirLowering.lower`: `functionPassing` (`MirLowering.fs:3877-3930`) and `interfacePassing` (:165-181), applied by `lowerExpressionsWithLending` (:834-883). A lent Look argument keeps its place, a lent non-addressable Copy value gets a temporary, any other argument is sequenced by snapshot |
+| ABI planning | each function's own relations | `AbiPlan.plan` (`AbiPlan.fs:51`; uses at :278, :537, :540) through `MirParameterPassing.ofFunction`, `ofImported` and `ofSignature` (`MirParameterPassing.fs:111-150`). Callable values and erased slots use `dynamicBoundary` (:159-170) and read no relation |
+| Callable adoption (RE6, EL1a) | nothing body-derived | `BodyBinding.fs:877-882` (`adoptsKnownBody`): an adopted local is loaned conservatively. MIR reads a callable type through `CallableContract.callerRelations` (`MirFacts.fs:337-343`) |
+| Callable refinement, SEM359 | the target body's inferred relations and access summary | `HirExpressionVerification.verifyExpressionWithFacts`, `callableBoundarySatisfies` (`HirExpressionVerification.fs:1112-1133`), reported at :1278-1286 |
+| Conformance refinement, SEM356 | a member body's relations and access summary against its slot | `HirCallContracts.analyzeCalls` (`HirCallContracts.fs:3326-3349`) |
+| Stated relation coverage, SEM358 | a pinned body's returns against its stated relations | `HirRelations.normalizeProgram` (`HirRelations.fs:1397-1435`) |
+| Stated access ceiling, SEM201 | a stated ceiling against the inferred summary | `FunctionSummaries.inferAccessSummary` (`FunctionSummaries.fs:1088-1098`) |
+| Header agreement | a body's relations and access summary equal its header's | `HirAuthority.extendPrimitiveAuthority` (`HirAuthority.fs:671-674`) |
+| Projection | HIR body relations; bound access summaries | `Projection.projectModuleWithClosureAndSymbols` (`Projection.fs:71-88`). `PackageCompilation.projectPackageInterface` (`PackageCompilation.fs:46-51`) and `CompilerSession.PublicProjection` (`CompilerSession.fs:417-440`) project from HIR alone, without MIR |
+| Borrow solving | callee relations and access summaries | `MirBorrow.callable` (`MirBorrow.fs:728-763`): a local summary only when non-empty, an ordinary import's even when empty (H-07); `MirBorrow.effectiveInterfaceRelations` (:687-725) |
+
+Three readings of "empty" coexist: an empty local access summary means "use the
+modes", an empty imported one means "no access" (`MirBorrow.callable`, above);
+empty template relations mean "infer again" at materialization
+(`inferMaterializedRelationsWithWork`, above); empty declared relations skip
+the MIR comparison (`verifyBoundaryExports`, above). `RelationDescriptor` has
+an unspecified case only for bodyless callable contracts
+(`BoundaryRelations.fs:253-262`), and `AccessSummary.independent` means both
+"not stated" and "no access" (`FunctionSummaries.fs:1089`, :1102).
+
+One more disagreement, read and not run: lowering decides the passing of a call
+to a function application from the template's relations
+(`MirLowering.fs:3897-3915`), while `AbiPlan.plan` reads the materialized
+function's own relations, which `inferMaterializedRelationsWithWork`
+re-infers when the template's are empty. When the template reads as
+independent and the specialization infers a borrow (the H-10 family), the call
+site was lowered as unlent and the callee is planned by address.
+
+### Contract states
+
+Each summary of each function is in exactly one state:
+
+| State | Meaning | Who can see it | How a reader uses it |
+| --- | --- | --- | --- |
+| Unavailable | No contract exists: a boundary without one (the access summary of a foreign, runtime-link or concurrency-primitive import; a callable type without facts), or a body-bearing function before its summaries are produced | any phase | Relations: the EL1 reading (`BodylessReading` through `BorrowClassifier`); for a path without a reading, every exclusive-capable source exclusively, as MIR loans a substituted generic path today ("Public boundary truth" above). Access: the parameter modes. Never independence |
+| Provisional | An iterate inside one strongly connected component's fixed point | only the inference transfer functions of that component (P3, P5 below) | the lattice bottom; it cannot be stored in a function record, published or read by any other phase |
+| Verified | Inference over the final body converged. **Verified-empty** is Verified with no facts | every phase after the producing one | exactly the facts; verified-empty proves independence (relations) or no access |
+| Explicit | Stated in source (relation atoms, access ceiling), completed from a bodyless declaration's reading, or published by an imported producer | every phase | exactly the facts. A body is still inferred, and the inferred summary must refine the stated one (BA6: declared contracts are assertions) |
+
+Representation: Unavailable, Verified and Explicit are one type in `Buk.Base`
+beside `RelationDescriptor` and `AccessSummary`; the unspecified relation case
+becomes Unavailable. Provisional is private to the MIR inference owner, so it
+cannot escape by construction. A body-bearing export is published Verified or
+Explicit, never Unavailable or Provisional (a projection invariant). Consumers
+treat Verified and Explicit alike, so `.bki` needs no tag between them, and a
+contract the change does not correct keeps its projection identity. How `.bki`
+encodes Unavailable for access summaries is CALL-ACCESS-001's (slice M2)
+decision; this schedule needs only that the reader keeps it distinct from
+verified-empty.
+
+### The phases
+
+One package compilation (hosted by `PackageCompilation.compileLeafLibrary`,
+`SourceFreeCompilation` and `CompilerSession`) runs these phases in order.
+Phases P2 to P6 run inside `MirAdmission.lower` and the SemanticGeneric
+verification that `MirAdmission.instantiateWithWork` starts with
+(`MirAdmission.fs:48-56`), so only the admission owner constructs Verified
+contracts (BA4).
+
+| Phase | Work | Summaries it reads |
+| --- | --- | --- |
+| P0 Binding | Binding checks that need contracts read Explicit and Unavailable ones only: stated relations and ceilings, EL1 readings of callable types and bodyless slots (SEM355, SEM357), adoption. `FunctionSummaries.prepareAccess` is deleted; headers carry Explicit or Unavailable summaries | Explicit, Unavailable |
+| P1 HIR admission | Well-formed explicit contracts and header agreement (`HirAuthority`, state and facts). `HirRelations.inferRelations`, its fixed point and its coverage check are deleted; SEM356, SEM358 and SEM359 leave HIR for P6. HIR027's argument check runs only on imported executable-capsule HIR, through the shared rule (next section); source HIR is left to MIR | Explicit, Unavailable |
+| P2 Symbolic lowering | `MirLowering.lower` runs unchanged except for one thing. At a call whose callee contract is not final yet (a local body-bearing callee without an Explicit relation contract), a Look argument whose type can back a view (`lendCapable`, `MirLowering.fs:3865-3868`, over `MirParameterPassing.borrowCapable`, :38-48) is **pending**: P2 emits today's unlent lowering for it at its evaluation point (the snapshot or sequencing temporary, or nothing for the last argument) and marks that emission elidable, with the argument's source place and parameter index. Every other argument is final in P2 as today, including handle types (views, spans, pointers, heap owners, callables), which are never passed by address, and contract-independent sequencing such as non-Copy calls becoming invoke terminators (`MirLowering.fs:790-823`). Every other call is lowered as today: imports and Explicit callees are final, foreign imports are independent (`MirParameterPassing.ofImported`), callable values and erased slots are dynamic. The pending mark is a MIR form with an explicit classification at the canonical child traversal and in the verifier (BA3); SemanticGeneric verification never sees it, because P4 removes every mark first | Explicit, imported Verified |
+| P3 Relation contracts | Strongly connected components of the local call graph (bodies, templates, conformance members, closure thunks; edges for direct calls and exactly resolved interface calls), in reverse topological order; per component, `MirRelationInference` iterated to a fixed point (below). A pending argument reads as what P4 would produce if the callee lends it: its place when addressable, otherwise a call-local temporary | final contracts outside the component; Provisional inside |
+| P4 Passing finalization | Every pending argument is finalized from its callee's final relation contract with `MirParameterPassing.ofSignature`. When the contract names its parameter (by address), P4 elides the marked snapshot and passes the place itself if the argument is addressable; for a non-addressable Copy value the marked temporary stays, and for a last argument P4 adds the temporary at the call, which is its evaluation point. When the contract does not name it, P4 only removes the mark. The passing-dependent part of `lowerExpressionsWithLending` (`MirLowering.fs:834-883`) moves into this pass (moved, not copied); it runs inside `MirAdmission.lower`, before `MirAuthority.captureEventEffectAuthority` snapshots relations, access summaries and source points. The contract used here is the value `MirFunction.Relations` carries to `AbiPlan`, so a direct call site and its callee's ABI read one contract (an interface call reads its slot's contract, which the member refines) | Verified, Explicit |
+| P5 Access contracts | The same components and order; per component, `BorrowAccesses`' access generation (without the solve) iterated to a fixed point over the finalized bodies, projected on parameter roots (below) | final relations; final access contracts outside the component, Provisional inside |
+| P6 Verification | The borrow verification as today, on finalized bodies with final contracts, plus the checks moved from the binder and HIR, each located (below): SEM358, SEM201, SEM356, SEM359. Agreement: relations and accesses are re-derived from the admitted body and must equal its Verified contract (not one way, not skipped when empty), or be refined by its Explicit contract | final |
+| P7 Materialization | Instantiation and specialization (below) | final |
+| P8 Projection, ABI, tooling | Projection publishes the admitted contracts; `AbiPlan` and `bukc explain`/`facts` read them | final |
+
+Why P3 reads pending arguments that way. A callee's contract names the
+parameters its result can borrow. Only a pending argument (a lend-capable Look
+argument) can be passed by address. If the contract names its parameter *i*,
+P4 passes the addressable place, or keeps the marked temporary of a
+non-addressable value, which is exactly what P3 read. If it does not name *i*,
+the argument contributes no source whether it is snapshotted or not. So P3's
+result does not depend on P4's decision, and P4 does not change any relation;
+P6's equality check re-derives this on the finalized body.
+
+Values keep their evaluation order. P2 already emits the unlent form at the
+evaluation point, so an unlent argument is read before later arguments run,
+as today. Eliding the snapshot of a lent place is value-equivalent, because a
+later argument that writes, changes or moves a lent place is SEM125 (rule 1
+of the next section), so the place still holds the value it had when the
+argument was evaluated. A handle argument is final in P2 and is snapshotted
+at its evaluation point whatever the callee's contract says, as today.
+
+P4 only elides snapshots of places and adds a temporary for a last
+non-addressable argument, so the reads of parameter places are unchanged,
+and P5 may equally run before or after P4; it runs after so that the summary
+is derived from the body P6 verifies.
+
+Two predicates must not be confused. "Lend-capable" (`borrowCapable` and
+`lendCapable`) says whether a Look argument's own storage can back a view, so
+it decides by-address passing. "Lends" (`BorrowClassifier.Lends`,
+`SemanticModel.fs:937`) says whether a value can carry a borrow at all, so it
+decides relation sources: a view or span argument lends what it points to
+without being lend-capable.
+
+Relation inference reads no access summary (`MirRelationInference.fs` and
+`HirRelations.fs` have no `AccessSummary` reference), and access projection
+needs final relations for loan recovery, so the strata P3 then P5 are
+well-founded.
+
+P8 needs P2 to P6: the HIR-only projection paths
+(`PackageCompilation.projectPackageInterface`, `CompilerSession.PublicProjection`)
+lower to MIR first. The host passes the admitted contracts to projection as a
+table of `Buk.Base` values keyed by function; `Projection.projectModuleWithClosureAndSymbols`
+uses it in place of the HIR body relations (`Projection.fs:71-88`) and checks,
+as BKI221 checks the HIR, that the table covers exactly the body-bearing
+functions of the verified HIR and that each Explicit entry equals the declared
+facts.
+
+### No consumer observes a summary before MIR produces it
+
+| Consumer | Phase | States it can see |
+| --- | --- | --- |
+| binder checks, adoption, SEM355, SEM357 | P0 | Explicit, Unavailable (no inferred summary exists yet) |
+| HIR checks, HIR027 | P1 | Explicit, Unavailable |
+| lowering of calls to final callees | P2 | Explicit, imported Verified, dynamic |
+| lowering of calls to local inferred callees | deferred to P4 | Verified |
+| relation inference | P3 | Provisional only inside its own component |
+| access inference | P5 | Provisional only inside its own component |
+| borrow solve, SEM125, SEM201, SEM356, SEM358, SEM359 | P6 | final |
+| specialization contracts | P7 | final |
+| projection, ABI, API diff, tooling | P8 | final |
+
+The three non-monotone readings of "empty" listed under "Today" are replaced
+by the states, and none of them can see a Provisional contract.
+
+### Recursion and convergence
+
+- Both lattices are finite. Relation facts range over result paths and
+  parameter paths bounded by their types (cut at opaque storage and at
+  borrowed leaves) and a finite set of atoms; access facts over parameter paths
+  and five kinds, with the same normalization (element accesses name the whole
+  array, as `FunctionSummaries.fs:880-885` does today).
+- The transfer functions must be monotone in callee contracts: more callee
+  facts never remove a caller fact. This is a stated requirement on
+  `MirRelationInference` and on access generation, tested by the P6 agreement
+  check and by a focused test that feeds a component its own fixed point.
+- Iteration starts every member at Provisional, meaning no facts. A fixed point
+  reached from the bottom by monotone steps is the least one, and it contains
+  the facts of every terminating path; a path that only recurses returns
+  nothing. Provisional emptiness is therefore never read as purity: nothing
+  outside the component's transfer functions reads it, and the component is
+  final before any other phase runs.
+- The iteration has a budget, as the HIR fixed point has today
+  (`HirRelations.fs:1466-1486`: members times sources plus one passes; failure
+  is an invariant). Proposed: on exhaustion every member of the component gets
+  its conservative ceiling (relations: the EL1 reading of its signature, which
+  BA1 extends to transfer sources, with the RE1 exclusive list where EL1 rule 3
+  would require an annotation; access: the parameter modes), and the body is
+  then checked against it as against an Explicit contract. This is owner
+  decision 2 below.
+
+### Generic templates, specializations and capsules
+
+- **Template contracts.** A template's contract is inferred in P3 and P5 on
+  its symbolic MIR. Type parameters are classified by the MIR catalog's
+  `isParameter`, so a value of parameter type keeps symbolic dependencies
+  (BA1: Copy alone does not establish independence). Today
+  `MirParameterPassing.borrowClassifier` passes `fun _ -> false`
+  (`MirParameterPassing.fs:83-95`), the H-10 drift that GENERIC-CALLABLE-RESULT-001
+  (slice B3) owns. P2 decides which arguments are pending with lowering's
+  `lendCapable`, under which type and interface parameters are lend-capable
+  (`MirLowering.fs:3865-3868`).
+  The published generic contract is a function of the template body, its
+  bounds and its callees' contracts, never of which applications this package
+  materialized.
+- **Specialization contracts.** An application's contract is the template's
+  contract with the type arguments substituted: a pure function that the
+  substitution-aware classifier evaluates (BA1: a source whose substituted type
+  cannot carry a borrow, by `BorrowClassifier.Lends`, drops out; a view or span
+  source never drops out). Every consumer computes the same value, and it is
+  the one contract for passing, ABI and caller loans of that application
+  (owner decision 3). P7 still infers each materialized body (the
+  reverse-dependent worklist of `inferMaterializedRelationsWithWork`) and
+  requires the inferred summary to refine the substituted one; a broader
+  result is an invariant failure (MIR062), because the template contract was
+  unsound. The rule "infer only when the template's relations are empty" is
+  deleted. This removes the lowering/ABI disagreement described under "Today".
+- **Capsules.** An executable capsule's template reaches the consumer as HIR
+  (`ImportedGenericHir`), is admitted and lowered, and its published contract
+  is Explicit there. P3 and P5 infer on the consumer's lowering and P6 requires
+  the inferred summary to refine the published one; a violation is an invalid
+  imported fact that fails closed, not a located user diagnostic, since the
+  source is the producer's. The published value, not the local inference, is
+  what passing, ABI and loans read, so a consumer's contracts do not depend on
+  its own re-inference. Native-only imports keep the producer-trust boundary of
+  [projection interface](projection-interface.md): their published contracts
+  are read as they are.
+
+### Accesses mapped back to public sources
+
+P5 generates accesses on MIR places rooted at locals and projects them on
+parameter roots:
+- a parameter's own place maps to its root (the receiver first, as
+  `MirParameterPassing.ofSignature` numbers roots);
+- a local view, alias or carrier maps to the sources of the loans it carries,
+  found by loan recovery (`BorrowRecovery` after the D3 split; today
+  `MirBorrow.recoverBorrowValues` and `expandLoanSources`), with the view's
+  projection appended where the loan is a place borrow; an access through a
+  write token lent by Look is a Change of its referent (OD2b);
+- in a closure thunk, an access to an environment field maps to
+  `EnvironmentRoot`; the enclosing function applies the thunk's summary at the
+  callable call (`AccessSummary.environmentAsFirstParameter`, and
+  CALL-ACCESS-001 for callable calls, H-08) and maps the captured places as
+  above;
+- a caller's access through a returned borrow is the caller's own; the
+  callee's contract carries it as a relation, not an access;
+- a Take parameter records Take of its root, as the binder does today
+  (`FunctionSummaries.fs:915-931`); Invalidate and Retain come from the
+  corresponding events, which nothing infers today;
+- paths stop at opaque storage, as `FunctionSummaries.prepareAccess`'s
+  `normalize` does today (:891-913); that normalization moves to P5;
+- an access whose place cannot be mapped widens to the whole root with its
+  kind; it is never dropped (BA3). It replaces the drop of an unprojectable summary path in
+  `MirBorrow.solveAccesses` (audit section 4.3, lines 4492 and 4562 on
+  `076f5c1b`).
+
+### Source origins
+
+Every Verified fact keeps witness origins, the MIR source points of the
+returns and accesses that produced it, in a table owned by the admitted MIR.
+The table never projects (see "Meta boundary"). The moved checks are located
+through `SourcePoints` and `MirBorrow.locate` and reported by
+`MirSourceDiagnostics`, which takes over the SEM356, SEM358 and SEM359 mapping
+of `HirSourceDiagnostics.fs:24-46`:
+- SEM358 at the return outside the stated relation;
+- SEM201 at the access outside the stated ceiling;
+- SEM356 at the conformance member;
+- SEM359 at the coercion (the function address or closed thunk).
+
+Materialization must keep a template's source points, so a P7 agreement
+failure names the template's return. Explanations read the witness table.
+
+### Validation that stays
+
+BA6 deletes competing production algorithms only. These stay: HIR admission
+of well-formed inputs and authority; header agreement; the input verification
+of "Verification firewall"; P6's agreement and refinement checks; capsule
+re-verification; the MIR verifications after each transformation
+(Instantiated, Specialized, Primitive, CodegenReady), which re-check that no
+transformation widened a body beyond its contract.
+
+### What BORROW-OWNERS-001 deletes and moves
+
+- deleted: `HirRelations.inferRelations`, its fixed point and coverage check
+  (`normalizeProgram` keeps its non-inference normalization);
+  `FunctionSummaries.prepareAccess`; the "empty means infer" rule of
+  `inferMaterializedRelationsWithWork`; the one-way, skipped-when-empty
+  comparison in `MirBorrow.verifyBoundaryExports`;
+- moved: the passing-dependent argument lowering of `MirLowering` into P4;
+  SEM201 from the binder and SEM356, SEM358 and SEM359 from HIR into P6;
+- new: the contract-state type, the component scheduler (one owner, called
+  only by `MirAdmission.lower`, compiled after `BorrowAccesses`), the witness
+  table and the projection input table.
+
+## Argument authority below HIR and MIR (BORROW-OWNERS-002 placement)
+
+Status: **design, not implemented.** It settles where the one definition of
+SEM125 lives for [BORROW-OWNERS-002](../roadmap/slices/BORROW-OWNERS-002.md).
+
+### Today
+
+Four implementations (audit sections 4.1 and 9.2):
+- the binder: `ArgumentBinding.conflictAt` (`ArgumentBinding.fs:357-368`) over
+  source names and field paths, called by `bindAll` (`BodyBinding.fs:3509-3566`),
+  which alone maps a Look write token to Change (:3521-3522);
+- HIR027 in `HirOwnershipVerification.ownershipExpressionWithFacts`
+  (`HirOwnershipVerification.fs:498-554`), the same rule over `LocalId` and
+  field or index projections;
+- MIR033 in `MirFlowVerification.callAuthority` (`MirFlowVerification.fs:382-475`),
+  a one-point `Relations.solve`;
+- MIR066 in `MirBorrow.verifyBoundaryExports`: `rejectLentChange`
+  (`MirBorrow.fs:3394-3445`) and `rejectArgumentBorrows` (:3458-3548), the only
+  check that sees borrows created during argument evaluation; and the imported
+  carried-loan check `conflictingArgumentAuthority` in `forwardLoans`
+  (:5373-5393).
+
+`Buk.Mir` depends on `Buk.Semantics` (`Buk.Mir.fsproj`), so HIR cannot call a
+MIR module, and `Relations` and MIR's `Place` live in `Buk.Mir`
+(`Relations.fs:73-81`).
+
+### Placement
+
+The rule is one module, `ArgumentAuthority`, in `Buk.Base`, compiled after
+`BoundaryRelations.fs`. It is generic over the layer's place type and takes
+the layer's overlap predicate as an argument. `Buk.Base` is the lowest layer
+that has its inputs (audit section 9.8), and this is the pattern that
+`BodylessReading` already follows: a generic algorithm in `Buk.Base`
+(`BoundaryRelations.fs:990`), fed per layer through `BorrowClassifier`
+(`SemanticModel.fs:884`). The write-token fact comes from each layer's
+`BorrowClassifier` (`writeToken`, `SemanticModel.fs:956-957`); the Copy fact
+from the layer's Copy adapter, which BORROW-OWNERS-005 consolidates.
+
+### Facts and the rule
+
+Each argument contributes facts, in evaluation order:
+
+| Fact | Authority |
+| --- | --- |
+| a lent place: Change | Exclusive (reserved until call entry) |
+| a lent place: Look of a write token | Exclusive (OD2b) |
+| a lent place: Look of a non-Copy value, or of a Copy value the callee lends (kept place) | Shared |
+| a lent place: Look of a Copy value the callee does not lend, or a non-retiring Take of a Copy value | SharedCopyRead (snapshotted) |
+| a lent place: retiring Take | Moved |
+| a created borrow: a compiler-known view, a borrowing call's result (by its callee contract's atoms), a closure capture (BA2: Look shared, Change exclusive, Take moved) | Shared, Exclusive or Moved, marked created |
+| a carried loan: a loan an argument value already carries | its loan kind, marked created (BA2 treats it uniformly) |
+| a nested pass inside the argument's evaluation | its authority, marked transient |
+
+Two facts over overlapping places conflict when, for an earlier fact *e* and a
+later fact *l*:
+1. *e* is Exclusive and *l* is not SharedCopyRead; or *e* is Moved; or *l* is
+   Exclusive or Moved and *e* is not SharedCopyRead (the reservation rule the
+   binder, HIR027 and MIR033 implement today, with the write token added); or
+2. either is created and either is Exclusive or Moved (the rule MIR066
+   implements today, BA2).
+
+A transient fact is checked against earlier non-transient facts only and is
+not kept for later arguments (the binder's `nestedPassedPlaces` check,
+`BodyBinding.fs:3536-3556`). Rule 1 applies to a transient *l* only when *l*
+is Exclusive or Moved, or *e* is Moved: a nested shared read during an
+earlier Change reservation stays legal (two-phase reservation,
+[borrowing](../language/borrowing.md)), so `x.Grow(Len(x))` is admitted as
+today. A transient created borrow still conflicts through rule 2. The rule returns the conflicting pair; the caller
+locates SEM125 at the later fact. `f(w, w)` with a write token `w` is rule 1
+(Exclusive, then Exclusive).
+
+### Callers
+
+- **MIR, `BorrowArguments`** (module 7 of the D3 split): the one producer of
+  the user diagnostic SEM125. Facts come from P4-finalized arguments (a kept
+  place is lent), created borrows from loan issue and recovery with final
+  contracts, capture loans (BA2) and carried loans. Overlap is
+  the affine overlap `Relations.placeOverlapsWith`
+  (`Relations.fs:259`, private today; the public `placeOverlaps`, :346, passes
+  no facts), exposed for this caller. It replaces `rejectLentChange`,
+  `rejectArgumentBorrows` and `conflictingArgumentAuthority`.
+- **MIR033**, after every transformation: lent facts only, an invariant; it
+  replaces the one-point solve in `MirFlowVerification.callAuthority`.
+- **HIR027**, on imported executable-capsule HIR only: lent facts from
+  `rootPlace`, write tokens from the HIR classifier
+  (`HirTypeDefinition.borrowClassifier`), closure-literal captures and
+  compiler-known views; created borrows of calls only from Explicit or
+  imported contracts, since after BA6 HIR has no inferred ones; a Copy Look
+  argument is SharedCopyRead, since HIR does not know whether the callee
+  lends it. It is a partial firewall: a conflict it finds is an invalid
+  imported fact that fails closed, and MIR repeats the check with every fact
+  after lowering. It does not run on source HIR: today a HIR027 rejection
+  becomes an internal failure (`HirOwnershipVerification.fs:552`,
+  `HirSourceDiagnostics.fs:21-53`), and without the binder's check it would
+  pre-empt MIR's located SEM125.
+- **The binder: no caller.** `ArgumentBinding.conflictAt` and its SEM125 are
+  deleted, as BORROW-OWNERS-002's scope says; argument binding keeps only the
+  state that implicit-argument selection needs (`implicitCandidates`,
+  `ArgumentBinding.fs:386-395`). The wording of audit sections 5.6 and 9.8
+  ("the binder, HIR027 and MIR call it") is settled in favour of the spec's scope: the binder
+  cannot see created borrows of inferred callees, and a second user-facing
+  producer is what BA4 removes.
+
+Per-layer adapters (place extraction and overlap) are explicit and tested for
+agreement (BA4) on identical inputs: one focused test gives the HIR027 and MIR
+adapters the same capsule bodies whose conflicts need only lent facts and
+Explicit contracts, and requires the same facts and verdicts. Conflicts that
+need inferred contracts are MIR's alone. A second test shows that a SEM125
+corpus program, with the binder check removed, reports MIR's located SEM125
+and no HIR027.
+
+MIR locates SEM125 at the call's source point, as MIR066 does today
+(`MirBorrow.fs:3443`, :3546). Binder-located cases whose diagnostic sat on an
+argument token move to the call; BORROW-OWNERS-002's acceptance lists them
+(owner decision 7).
+
+## Owner decisions for BA6 and story 2
+
+| # | Decision | Recommended default |
+| --- | --- | --- |
+| 1 | Ratify BA6 with this schedule (P0 to P8, the four states, strata P3 then P5) | ratify |
+| 2 | When a component's fixed point exhausts its budget | the conservative ceiling (EL1 reading with the RE1 list; parameter modes), checked like an Explicit contract, instead of today's invariant failure |
+| 3 | Which contract an application's call sites, ABI and caller loans read | the substituted template contract; inference of the materialized body is an agreement check only. Using refined contracts for caller loans later would need P4 to run after materialization |
+| 4 | SEM125 only from MIR | accept: the binder check is deleted; a program with an earlier binder error no longer also reports SEM125 |
+| 5 | Projection needs MIR admission | accept: interface-only paths lower to MIR first; measure with `pwsh ./tools/buk.ps1 scale` in BORROW-OWNERS-001 |
+| 6 | `.bki` and the states | Verified and Explicit are published alike, so uncorrected contracts keep their identity; a body-bearing export is never Unavailable; the Unavailable encoding for access summaries follows CALL-ACCESS-001 |
+| 7 | SEM125 locations once MIR is the only producer | the call's source point; binder cases located on an argument token move and are listed. A per-argument origin mechanism can follow if the moved locations read badly |
+| 8 | Differences from today's four checks under the one rule | accept, each with a corpus case: a nested non-retiring Take of a Copy place after a Change (the binder rejects today), a lent Look beside a non-retiring Copy Take (MIR066 rejects today), and an earlier nested Change followed by a later lent Look, `f(g(change x), x)` (MIR066 rejects today, ignoring order); all three are sound under the two rules |
+| 9 | A capsule whose body does not refine its published contract | fail closed as an invalid imported fact, not a located user diagnostic, since the source is the producer's |
+| 10 | Dependence on BA1 | template contracts, the budget ceiling and specialization substitution rely on BA1's symbolic transfer dependencies; ratify BA1 before BORROW-OWNERS-001 starts |
+
 ## Phase-8 layer C: finite disjointness/partition solving
 
 Disjointness is proved from a bounded fact domain. Internal relations may
