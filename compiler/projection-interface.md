@@ -343,6 +343,20 @@ lowering, ABI, and backend verification and never directly emit native code.
 Incompatible executable cohorts require rebuild. Source remains rebuild truth
 when available.
 
+A generic capsule definition carries its opaque access row: the opaque and
+sealed types of its own module it constructs, and the representation fields it
+reads, changes or takes, both by field reads and by coverage proofs over the
+representation. A match whose subject reaches an opaque type of the
+definition's module (through application arguments, views, and the fields and
+cases of struct, enum, union and such opaque types) records a Look of each of
+its representation fields, since proving the match covered, and a match with
+no arms admitted, may depend on that representation being uninhabited. The
+capsule verifier recomputes the row from the body and refuses a mismatch, and a
+row names only types of the definition's own module. The consumer's HIR
+verifier lets an imported body look through an opaque representation, for a
+field read and for coverage alike, only where it owns the type or the row
+admits a Look of every representation field.
+
 These checks have distinct assurance limits. Content hashes identify bytes and
 signatures authenticate an admitted producer. Semantic verification checks the
 admitted contract obligations; executable-capsule verification checks its

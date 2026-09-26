@@ -318,7 +318,8 @@ module internal ExpressionInference =
 
         contains Set.empty typeId
 
-    let completeArguments tree (target: FunctionHeader) (arguments: TypeId option list) =
+    // A missing type argument is reported at the call that leaves it unsolved.
+    let completeArguments tree range (target: FunctionHeader) (arguments: TypeId option list) =
         let missing: string list =
             List.zip target.GenericParameters arguments
             |> List.choose (fun (parameter, argument) -> if argument.IsNone then Some parameter.Name else None)
@@ -328,13 +329,7 @@ module internal ExpressionInference =
         else
             let names = String.concat ", " missing
 
-            Error(
-                diagnostic
-                    "SEM083"
-                    tree
-                    target.Syntax.Range
-                    $"generic function '{target.Name}' requires type arguments ({names})"
-            )
+            Error(diagnostic "SEM083" tree range $"generic function '{target.Name}' requires type arguments ({names})")
 
     // Only declaration/type requests cross into discovery. There is deliberately
     // no value binder here: a name's type does not grant access to its value.

@@ -8,7 +8,7 @@
 | Unblocks | `Make() catch { _ => panic, }` over `List`, `Box` and MustDrop types; NEVER-VALUE-001's MustDrop catch arm |
 | Decisions | P1 (correctness bugs first) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed |
 
 ## Goal
 
@@ -49,3 +49,29 @@ an allocation failure, so it is a correctness item (P1).
   handler, both on the success path (exit 42) and on the failure path (exit
   101).
 - A source-free capsule with the same body runs natively.
+
+## Landed
+
+Landed as the head of one bundle with
+[NEVER-STATEMENT-001](NEVER-STATEMENT-001.md),
+[NEVER-VALUE-001](NEVER-VALUE-001.md) and
+[NEVER-COERCE-001](NEVER-COERCE-001.md) (decisions MJ4, OA1).
+
+- **Root.** MIR match and catch lowering declared their join result local before
+  lowering the arms. When no arm reaches the join (every handler arm diverges),
+  the local was never stored, and a MustDrop result local with no store is
+  refused by the MustDrop provenance check (`MIR025`). Lowering now takes the
+  declaration back when no arm reaches the join, so a result that no path
+  produces has no owner; the success value keeps its own provenance. There is
+  one catch lowering and one match lowering, as before.
+- The `List` form (`HIR003 malformed expression HirCatch`) no longer reproduced
+  on the bundle's base; it is pinned by the `List` cases below.
+- **Corpus** (`tests/corpus/run/diverging-catch/`): `List` success not taken
+  (42) and taken (101); MustDrop success not taken (42, into `use`, `return`, a
+  `take` argument and a generic `T`, with `panic`, `trap` and `fail`+`panic`
+  arms) and taken (101); a handler match whose arms all diverge beside one that
+  produces a value; a `Never` arm into a MustDrop result, not taken (42) and
+  taken (101).
+- **Source-free:** `PatternCoverageNativeTests` "Never conversions and
+  diverging catches survive a source-deleted import" runs capsules with a
+  `panic` arm and a `Never` arm into a MustDrop `Cell`, natively.

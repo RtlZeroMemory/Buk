@@ -122,7 +122,6 @@ module PatternCoverage =
                 | StructType
                 | ViewStructType -> StructKind
                 | OpaqueType _ -> OpaqueKind(localOpaque owner.TypeId)
-                | _ when not owner.Cases.IsEmpty -> SumKind
                 | _ -> OtherKind
               Fields =
                 owner.Fields
@@ -242,37 +241,71 @@ module PatternCoverage =
     // hostile inputs.
     let private useful checkWork (space: TypeId -> CoverageSpace) =
         // Whether a type has a value: a case whose payload is all inhabited, every field
-        // of a product, any scalar, Boolean or open type. A type reached again through
-        // its own payload counts as empty on that path (the least fixed point), so
-        // `union Loop { A(Loop) }` is uninhabited and the search always terminates.
-        // Results are memoized per type: an inhabited answer holds under any
-        // assumption about the types being visited, and an answer computed from an
-        // empty visiting set is final, so each type is decided at most once.
+        // of a product, any scalar, Boolean or open type. The answer is the least fixed
+        // point over the types reachable from the one asked: every undecided reachable
+        // type starts uninhabited and becomes inhabited once a value can be built from
+        // types already known inhabited, so `union Loop { A(Loop) }` is uninhabited.
+        // Each type's space is read once and every answer, positive or negative, is
+        // final, so a type is decided at most once per coverage question and the work
+        // is bounded by the reachable types times the rounds (charged to `checkWork`).
         let known = System.Collections.Generic.Dictionary<TypeId, bool>()
 
-        let rec inhabited (visiting: Set<TypeId>) typeId =
-            checkWork ()
+        let inhabited typeId =
+            if not (known.ContainsKey typeId) then
+                let spaces = System.Collections.Generic.Dictionary<TypeId, CoverageSpace>()
+                let pending = System.Collections.Generic.Stack<TypeId>()
+                pending.Push typeId
 
-            match known.TryGetValue typeId with
-            | true, answer -> answer
-            | _ when visiting.Contains typeId -> false
-            | _ ->
-                let nested = visiting.Add typeId
+                while pending.Count > 0 do
+                    let current = pending.Pop()
 
-                let answer =
-                    match space typeId with
-                    | ScalarSpace(_, domain) -> not domain.IsEmpty
-                    | BooleanSpace
-                    | OpenSpace -> true
-                    | CaseSpace cases ->
-                        cases
-                        |> List.exists (fun case -> case.Payload |> List.forall (inhabited nested))
-                    | ProductSpace(_, _, fields) -> fields |> List.forall (fun field -> inhabited nested field.Type)
+                    if not (known.ContainsKey current) && not (spaces.ContainsKey current) then
+                        checkWork ()
+                        let currentSpace = space current
+                        spaces[current] <- currentSpace
 
-                if answer || visiting.IsEmpty then
-                    known[typeId] <- answer
+                        match currentSpace with
+                        | CaseSpace cases ->
+                            for case in cases do
+                                for payload in case.Payload do
+                                    pending.Push payload
+                        | ProductSpace(_, _, fields) ->
+                            for field in fields do
+                                pending.Push field.Type
+                        | _ -> ()
 
-                answer
+                let built = System.Collections.Generic.HashSet<TypeId>()
+
+                let has typeId =
+                    match known.TryGetValue typeId with
+                    | true, answer -> answer
+                    | _ -> built.Contains typeId
+
+                let mutable changed = true
+
+                while changed do
+                    changed <- false
+
+                    for entry in spaces do
+                        if not (built.Contains entry.Key) then
+                            checkWork ()
+
+                            let buildable =
+                                match entry.Value with
+                                | ScalarSpace(_, domain) -> not domain.IsEmpty
+                                | BooleanSpace
+                                | OpenSpace -> true
+                                | CaseSpace cases -> cases |> List.exists (fun case -> case.Payload |> List.forall has)
+                                | ProductSpace(_, _, fields) -> fields |> List.forall (fun field -> has field.Type)
+
+                            if buildable then
+                                built.Add entry.Key |> ignore
+                                changed <- true
+
+                for entry in spaces do
+                    known[entry.Key] <- built.Contains entry.Key
+
+            known[typeId]
 
         let rec go (types: TypeId list) (rows: CoveragePattern list list) (vector: CoveragePattern list) =
             // One unit per row a node visits, so the budget tracks the list work below.
@@ -311,7 +344,7 @@ module PatternCoverage =
                 if head = CoverAny && heads |> List.forall ((=) CoverAny) then
                     // An uninhabited column has no value to escape the rows; with no
                     // rows that is the only way a wildcard is not useful.
-                    if rows.IsEmpty && not (inhabited Set.empty columnType) then
+                    if rows.IsEmpty && not (inhabited columnType) then
                         None
                     else
                         go restTypes (rows |> List.map List.tail) tail

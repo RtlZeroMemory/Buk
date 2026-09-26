@@ -3491,7 +3491,7 @@ module internal BodyBinding =
                         actualTypes
                         expectedResult
                     |> Result.map (fillOmittedFailureSelection specialized explicitArguments)
-                    |> Result.bind (ExpressionInference.completeArguments bodyTree specialized)
+                    |> Result.bind (ExpressionInference.completeArguments bodyTree range specialized)
                     |> Result.bind (bodySpecializeFunction target)
 
                 let bindRetainedCall (target: FunctionHeader) explicitArguments arguments =
@@ -3545,7 +3545,7 @@ module internal BodyBinding =
                                                     []
                                                     bodyState.ExpectedType
                                                 |> Result.bind (
-                                                    ExpressionInference.completeArguments bodyTree target
+                                                    ExpressionInference.completeArguments bodyTree range target
                                                 )
                                                 |> Result.bind (bodySpecializeFunction target)
                                                 |> Result.bind (
@@ -3979,7 +3979,7 @@ module internal BodyBinding =
 
                             bodyInferFunctionArguments target omitted omitted actualTypes expectedResult
                             |> Result.map (fillOmittedFailureSelection target omitted)
-                            |> Result.bind (ExpressionInference.completeArguments bodyTree target)
+                            |> Result.bind (ExpressionInference.completeArguments bodyTree range target)
                             |> Result.bind resolveSolved
                             |> Result.bind
                                 (fun

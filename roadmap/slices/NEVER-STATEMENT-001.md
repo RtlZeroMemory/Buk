@@ -8,7 +8,7 @@
 | Unblocks | helper functions that never return (`Stop(): Never`) used as statements after moves and at the end of functions |
 | Decisions | P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1); implemented in the MATCH-LITERAL-JOIN-001 bundle and dropped with its Never items (MJ4, MJ5) |
+| Status | landed |
 
 ## Goal
 
@@ -93,3 +93,26 @@ rule applies. It was dropped together with NEVER-VALUE-001 and
 NEVER-COERCE-001 because the Never reviewer blocked on those two, so nothing
 of it is on main. The same rule can land alone here; NEVER-COERCE-001 builds
 on it.
+
+## Landed
+
+Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle.
+
+- MIR lowering ends a block after an expression statement or a `let` whose type
+  is the authenticated `Never`, with an unreachable terminator. The regression
+  program above builds and exits 42 (`Once`, `Loop` and `End`).
+- The loop form had a second cause in the binder and HIR ownership
+  verification: a `while` body that always leaves the function (a `Never` call,
+  `panic` or `return` after a move) still intersected its end state into the
+  availability after the loop, so `while flag { Spend(take t); Stop(); }
+  return Spend(take t);` was SEM117 (and HIR027 behind it). Both now take the
+  loop's exit availability from its condition when the body leaves the function
+  and stays in no loop (no `break` or `continue`), the rule the retirement
+  count already used.
+- **Corpus:** `run/never/never-statement-ends-block.buk`,
+  `run/never/never-statement-diverges.buk`,
+  `run/never/loop-body-that-leaves-keeps-owner.buk` (42),
+  `run/never/loop-body-leaves-when-taken.buk` (101) and
+  `fail/never/loop-body-that-continues-retires.buk` (a `break`, or a `Never`
+  call on only one path, still SEM123). The source-free native test above
+  returns and ends with `Never` calls in capsules.

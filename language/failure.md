@@ -93,8 +93,11 @@ The success value and the arm results form one result join under
 `Count() catch { _ => 0, }` with a `usize` result types the `0` as `usize`, an
 arm of another type is one conflict with the success type, and a call whose
 type argument is solved only from an integer literal takes a typed arm's type
-before the literal defaults. An arm that calls a `Never` function anchors
-nothing; it is not yet accepted as a value of the success type.
+before the literal defaults. An arm that calls a `Never` function contributes no
+type: `Pass(42, true) catch { _ => Stop(), }` is `i32`. A catch whose handler
+arms all diverge (`panic`, `fail`, `trap` or a `Never` call) keeps the success
+value as it is, including an owned or MustDrop success type such as `List[u32]`
+or a `@must_drop` struct.
 
 Attempt materializes a native edge:
 

@@ -198,6 +198,49 @@ type PatternCoverageTests() =
             reachable holderType [ CoverCase(CaseId.create 12, []) ] (CoverCase(CaseId.create 11, [ CoverAny ]))
         )
 
+    [<Theory>]
+    [<InlineData(true)>]
+    [<InlineData(false)>]
+    member _.``inhabitedness is decided once per type, negative answers included``(emptyLeaf: bool) =
+        // Level k is `union Uk { A(Uk-1), B(Uk-1) }` over a leaf that is empty or has one
+        // case: a search that re-decided negative answers under each assumption took
+        // 2^k steps (forty levels here).
+        let levels = 40
+        let level k = TypeId.create (1000 + k)
+
+        let chain typeId =
+            let k = TypeId.value typeId - 1000
+
+            if k = 0 then
+                CaseSpace(
+                    if emptyLeaf then
+                        []
+                    else
+                        [ { CaseId = CaseId.create 999
+                            Name = "Leaf"
+                            Payload = [] } ]
+                )
+            else
+                CaseSpace
+                    [ { CaseId = CaseId.create (2 * k)
+                        Name = "A"
+                        Payload = [ level (k - 1) ] }
+                      { CaseId = CaseId.create (2 * k + 1)
+                        Name = "B"
+                        Payload = [ level (k - 1) ] } ]
+
+        // The budget stops an exponential search at once instead of letting it run.
+        let mutable work = 0
+
+        let charge () =
+            work <- work + 1
+
+            if work > 20000 then
+                failwith "inhabitedness exceeded a linear work budget"
+
+        let witness = PatternCoverage.missing charge chain (level levels) []
+        Assert.Equal((if emptyLeaf then None else Some "_"), witness)
+
     [<Fact>]
     member _.``an open space is covered only by a wildcard``() =
         Assert.Equal(Some "_", missing openType [ CoverCase(a, []) ])
@@ -531,6 +574,67 @@ type PatternCoverageNativeTests() =
                 (Encoding.UTF8.GetBytes consumer)
                 [ StableKey.create "pattern-coverage-bottom" |> Helpers.get,
                   Path.Combine(output, "pattern-coverage-bottom.bki"),
+                  true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), false ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``Never conversions and diverging catches survive a source-deleted import``() =
+        let source =
+            "module Main; import Bottom.{Hidden,Kept,Converted,Returned,Ends,Deep}; export func Main(): i32 { if Deep(false, 1) != 10 { return 5; } return Hidden(false, 1) + Kept(false, 1) + Converted(false, true) + Returned(false, 0) + Ends(true, 0); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "bottom")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "bottom.buk")
+
+        // Hidden converts a Never call into a library-local opaque type over Never and
+        // matches it with no arms, so the consumer re-proves that opaque type
+        // uninhabited from the capsule; Kept and Converted catch into a MustDrop Cell
+        // with a panic arm and a Never arm; Returned and Ends return and end with a
+        // Never call; Deep reaches Void through a struct field (no arms) and through an
+        // Option payload (the uninhabited case needs no arm).
+        File.WriteAllText(
+            librarySource,
+            "module Bottom; import Std.Kernel.{Never, Option}; union Problem { Bad } opaque Void: Never; struct Holder { Inner: Void; } func Nested[T](value: Holder, witness: T): i32 { return match value {}; } func Optional[T](value: Option[Void], witness: T): i32 { return match value { .None => 10, }; } export func Deep[T](flag: bool, witness: T): i32 { if flag { return Nested(Holder { Inner: Stop() }, witness); } return Optional(Option[Void].None, witness); } @must_drop export struct Cell { Value: i32; @cleanup func Close(take self) { return; } } func Stop(): Never { panic; } func Make(flag: bool): Cell fails Problem { if flag { fail Problem.Bad; } return Cell { Value: 10 }; } func Absurd[T](value: Void, witness: T): i32 { return match value {}; } export func Hidden[T](flag: bool, witness: T): i32 { if flag { return Absurd(Stop(), witness); } return 10; } export func Kept[T](flag: bool, witness: T): i32 { use cell = Make(flag) catch { _ => panic, }; return cell.Value; } export func Converted[T](flag: bool, witness: T): i32 { use cell = Make(flag) catch { _ => Stop(), }; return cell.Value; } export func Returned[T](flag: bool, witness: T): i32 { if flag { return Stop(); } return 0; } export func Ends[T](flag: bool, witness: T): i32 { if flag { return 12; } Stop(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"pattern-coverage-never\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "bottom = { path = \"bottom\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
+            File.Delete kernelSource
+
+        let consumer =
+            "module Main; import Bottom.{Hidden,Kept,Converted,Returned,Ends,Deep}; export func Main(): i32 { if Deep(false, true) != 10 { return 5; } if Hidden(false, 'a') != 10 { return 1; } if Kept(false, 'b') != 10 { return 2; } return Hidden(false, true) + Kept(false, 2) + Converted(false, 3) + Returned(false, false) + Ends(true, 4); }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "pattern-coverage-never" |> Helpers.get,
+                  Path.Combine(output, "pattern-coverage-never.bki"),
                   true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), false ]
             |> Helpers.get

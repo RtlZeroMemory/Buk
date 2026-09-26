@@ -130,7 +130,13 @@ extensible data uses `open` sums, whose external fallback is never redundant. A 
 An arm whose result fails to type still covers its pattern, so one arm's error
 does not also report the match as not exhaustive.
 
-A storage owner (a `Box`, `List` or owned array payload)
+A match with no arms, `match value {}`, is exhaustive exactly when the subject
+type is uninhabited (it has no values, like `Never`, an empty union, or a union
+whose every case carries an uninhabited payload); its type is the expected type.
+A case whose payload is uninhabited has no value, so it needs no arm and an arm
+for it is unreachable. An opaque type's representation counts only where it is
+visible: in its declaring module, and in that module's generic bodies when
+another package instantiates them. A storage owner (a `Box`, `List` or owned array payload)
 that an arm or an `is` condition binds must be moved out wherever its scope
 joins another path: at the end of an arm or an `is` block, at the edges of an
 `and`, `or` or `not` condition, and at a `break` or `continue` that leaves the

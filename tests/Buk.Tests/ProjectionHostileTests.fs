@@ -1028,6 +1028,18 @@ type ProjectionHostileTests() =
             { access with
                 Fields = [ ProjectionFixture.key "model/Aggregate.Api/type/Public", hiddenField ] }
 
+        // A Look row over another package's opaque representation (the entry a coverage
+        // proof through that representation would need) is refused: rows name only the
+        // declaring module's own types.
+        let foreignOwner = ProjectionFixture.key "other/Other.Api/type/Hidden"
+        let foreignField = ProjectionFixture.key "other/Other.Api/type/Hidden/field/Value"
+
+        reject
+            "foreign-owner-look"
+            { access with
+                Fields = [ foreignOwner, foreignField ]
+                Operations = [ foreignOwner, foreignField, OpaqueDirect, AccessLook ] }
+
         reject
             "unknown-construction"
             { access with
@@ -1057,6 +1069,129 @@ type ProjectionHostileTests() =
             "receiver-mode-forgery"
             { access with
                 Operations = [ hiddenOwner, hiddenField, OpaqueView, AccessLook ] }
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a capsule match over an owned opaque representation carries its Look row``() =
+        let context = SemanticContext.create ()
+
+        // Absurd's match has no arms: it is admitted because Void's representation is
+        // uninhabited, so the capsule depends on that representation.
+        let source =
+            "module Aggregate.Api; union Empty { } export opaque Void: Empty; export func Absurd[T](value: Void, marker: T): i32 { return match value {}; } export func Count[T](value: Void, marker: T): i32 { return 1; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let absurd =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Absurd")
+
+        let count =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = "Count")
+
+        let accessOf (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | FunctionDeclaration function' -> function'.OpaqueAccess
+            | _ -> failwith "expected a function declaration"
+
+        let voidKey = ProjectionFixture.key "model/Aggregate.Api/type/Void"
+        let valueKey = ProjectionFixture.key "model/Aggregate.Api/type/Void/field/Value"
+
+        // The honest row records the coverage proof as a Look of the representation; a
+        // body that never matches the type records nothing.
+        match accessOf absurd with
+        | Some access ->
+            Assert.Equal<(StableKey * StableKey) list>([ voidKey, valueKey ], access.Fields)
+
+            Assert.Equal<(StableKey * StableKey * OpaqueReceiverMode * BoundaryAccessKind) list>(
+                [ voidKey, valueKey, OpaqueDirect, AccessLook ],
+                access.Operations
+            )
+        | None -> Assert.Fail "expected a Look row for the zero-arm match"
+
+        Assert.True((accessOf count).IsNone)
+
+        // A self-consistent forgery that drops the row from both the declaration and the
+        // capsule definition is refused when the consumer loads the capsule: the verifier
+        // recomputes the row from the body.
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-coverage-row-{Guid.NewGuid():N}.bki")
+
+        try
+            let genericHash =
+                absurd.GenericCapsule
+                |> Option.defaultWith (fun () -> failwith "expected Absurd generic capsule")
+
+            let generic =
+                input.Generics |> List.find (fun capsule -> capsule.Hash = genericHash)
+
+            let forgedGeneric =
+                { generic with
+                    Definitions =
+                        generic.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = absurd.DeclarationKey then
+                                { definition with OpaqueAccess = None }
+                            else
+                                definition) }
+                |> Projection.rehashGenericCapsule
+
+            let forged =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey <> absurd.DeclarationKey then
+                                declaration
+                            else
+                                match declaration.Shape with
+                                | FunctionDeclaration function' ->
+                                    { declaration with
+                                        GenericCapsule = Some forgedGeneric.Hash
+                                        Shape = FunctionDeclaration { function' with OpaqueAccess = None } }
+                                | _ -> declaration)
+                    Generics =
+                        input.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = generic.Hash then
+                                forgedGeneric
+                            else
+                                capsule) }
+
+            match Projection.emit ProjectionFixture.trust path forged with
+            | Error(VerificationFailed _) -> ()
+            | Ok _ ->
+                let result =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Result.bind (Projection.loadGeneric forgedGeneric.Hash ProjectionFixture.cohort)
+
+                match result with
+                | Error(VerificationFailed message) -> Assert.Contains("opaque-access", message)
+                | other -> failwithf "expected the row-less zero-arm capsule to be refused, got %A" other
+            | other -> failwithf "expected the row-less zero-arm capsule to be refused, got %A" other
+        finally
+            if File.Exists path then
+                File.Delete path
 
     [<Fact;
       Trait("Category", "Projection");

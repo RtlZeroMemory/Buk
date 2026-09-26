@@ -56,9 +56,12 @@ including Copy. Temporaries enter Take directly. Consuming receivers use
 field, tuple element, case payload or fixed-array element copies a Copy value
 and moves any other value, retiring the binding; a MustDrop value still needs
 `take`, and a Look parameter's ownership is never transferred. A move on a
-path that leaves the function from inside a loop (return, failure, panic) does
-not retire the binding for the loop's next iteration; a move on a path that
-breaks out of the loop is still counted against the loop, conservatively. The
+path that leaves the function from inside a loop (return, failure, panic, a
+`Never` call) does not retire the binding for the loop's next iteration; a move
+on a path that breaks out of the loop is still counted against the loop,
+conservatively. A `while` body that always leaves the function never reaches
+its backedge, so the loop exits only where its condition first fails and a
+binding the body moved is still available after the loop. The
 implementation does not yet apply the borrowed-value rule to values of an
 unproven generic type (a Look parameter, a field reached through one, or a
 Change place): a generic body can still copy or move them out.

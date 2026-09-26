@@ -269,6 +269,65 @@ module internal ProjectionDeclarations =
             | BoundPass(_, _, _, _, value) -> opaqueFieldRoot value
             | _ -> None
 
+        // A match's coverage proof may read the representation of an opaque type its
+        // subject reaches, so every match records a Look of each representation field of
+        // the opaque types it reaches that the function's own module declares (the reach
+        // is the one the capsule verifier recomputes: application arguments, views, and
+        // the fields and cases of struct, enum, union and same-module opaque types).
+        // The owner's stable key names its declaring module, the identity the row
+        // verifier compares with the function's module.
+        let functionModule =
+            Map.tryFind function'.FunctionId source.Prefixes.Modules.Functions
+            |> Option.map (fun module' -> $"{source.Prefixes.Package}/{module'}/type/")
+
+        let representationReads (access: Buk.Semantics.OpaqueAccess) subjectType =
+            let rec walk (visited: Set<TypeId>, access: Buk.Semantics.OpaqueAccess) typeId =
+                if visited.Contains typeId then
+                    visited, access
+                else
+                    let visited = visited.Add typeId
+                    let application = Map.tryFind typeId source.Applications
+
+                    let visited, access =
+                        application
+                        |> Option.map _.Arguments
+                        |> Option.defaultValue []
+                        |> List.fold walk (visited, access)
+
+                    let owner = application |> Option.map _.TemplateTypeId |> Option.defaultValue typeId
+
+                    let nestedTypes (definition: SemanticTypeDefinition) =
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.Type))
+
+                    match Map.tryFind owner definitions with
+                    | Some { Kind = ViewType payload }
+                    | Some { Kind = MutViewType payload } -> walk (visited, access) payload
+                    | Some({ Kind = OpaqueType _ } as definition) ->
+                        let sameModule =
+                            match functionModule, source.TypeKeys.TryGetValue owner with
+                            | Some prefix, (true, key) ->
+                                (StableKey.value key).StartsWith(prefix, StringComparison.Ordinal)
+                            | _ -> false
+
+                        if sameModule then
+                            let access =
+                                (access, definition.Fields)
+                                ||> List.fold (fun access field ->
+                                    { access with
+                                        Fields = Set.add (owner, field.FieldId) access.Fields
+                                        Operations =
+                                            Set.add (owner, field.FieldId, OpaqueDirect, AccessLook) access.Operations })
+
+                            nestedTypes definition |> List.fold walk (visited, access)
+                        else
+                            visited, access
+                    | Some({ Kind = StructType | ViewStructType | EnumType | UnionType } as definition) ->
+                        nestedTypes definition |> List.fold walk (visited, access)
+                    | _ -> visited, access
+
+            walk (Set.empty, access) subjectType |> snd
+
         let rec expression (access: Buk.Semantics.OpaqueAccess) (value: BoundExpression) =
             let nested = expression
 
@@ -380,7 +439,7 @@ module internal ProjectionDeclarations =
                 else
                     addCaseTake access pattern
             | BoundMatch(subject, _, arms, _) ->
-                let access = nested access subject
+                let access = representationReads (nested access subject) subject.Type
 
                 arms
                 |> List.fold

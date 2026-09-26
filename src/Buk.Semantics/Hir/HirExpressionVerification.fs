@@ -656,6 +656,15 @@ module internal HirExpressionVerification =
                                        candidate = sourceField && concrete = field)))
                         && importedOpaqueOperationAllowed owner field mode required)))
 
+        // A coverage proof may look through an opaque representation exactly when the body
+        // owns the type or its access row admits a Look of every representation field: the
+        // predicate imported field reads use, so coverage sees no more than a read would.
+        let opaqueRepresentationVisible typeId (definition: HirTypeDefinition) =
+            context.OpaqueOwnedTypes.Contains typeId
+            || (not definition.Fields.IsEmpty
+                && definition.Fields
+                   |> List.forall (fun field -> opaqueFieldAccessAllowed typeId field.FieldId OpaqueDirect AccessLook))
+
         let sealedExternal typeId =
             context.SealedTypes.Contains typeId
             && not (sealedOwnedWithFacts context importedBody localGenericBody importedGenericBody typeId)
@@ -3026,7 +3035,7 @@ module internal HirExpressionVerification =
                                  | HirTuple _ -> TupleKind
                                  | HirStruct
                                  | HirViewStruct -> StructKind
-                                 | HirOpaque _ -> OpaqueKind(context.OpaqueOwnedTypes.Contains typeId)
+                                 | HirOpaque _ -> OpaqueKind(opaqueRepresentationVisible typeId definition)
                                  | _ -> OtherKind
                                Fields =
                                  definition.Fields
