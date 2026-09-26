@@ -238,3 +238,11 @@ for `explain <code>`; focused F# tests for items 3–7.
 ## Documents and ledgers to update
 
 `compiler/diagnostics.md`, `compiler/services-tooling.md`.
+
+## Added by BORROW-AUDIT-001
+
+From the [audit](../assessments/borrow-audit-2026-09.md): H-22, one element write while a view is live reports two
+SEM202 (the write is also reported as an exclusive borrow), and one loop
+program with two `GetMutChecked` calls reported 25; H-23, a view of a negated
+`is` binding kept across a loop backedge is reported at the function header
+("the borrowed place is changed here") instead of the loop's scope end.

@@ -58,3 +58,36 @@ not per method, and add the case to BORROW-AUDIT-001's hole list.
 
 - None of the cases produces `internal compiler error` or `infrastructure:`
   text (DG1).
+
+## Added by BORROW-AUDIT-001
+
+The [audit](../assessments/borrow-audit-2026-09.md) (holes H-04, H-14, H-26) ran these on `076f5c1b`:
+- the statement form, a generic `PassG[T](take x: T): T`, a struct wrapper
+  `Wrap(take s)`, and the callee in a library all exit 7; the generated matrix
+  adds 14 cells (every access kind, alias, closure, `Option`): SEM202 each;
+- `func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return PassG(take local.AsMutableSpan()); }`
+  builds (a dangling view): SEM351;
+- the shared form `Pass(take a.AsSpan())`, and a local's view returned through
+  `Pass` or `Wrap`, stop with MIR062 (declared `Owned`, inferred a borrow of
+  parameter 0); the generic `IdG(take a.AsSpan())` stops with MIR027 even on a
+  valid program: the valid ones build and run, the conflicting ones are SEM202
+  or SEM351;
+- `IdX(take ExclOf(change b))` used before any conflict is SEM351 today: it
+  builds.
+
+The rule these need is proposed decision BA1 (a `take` parameter is a
+transfer source, [decision log](../../development/decision-log.md)); it fixes
+public semantics, so this slice starts after the owner ratifies it.
+
+## Revised after the cross-check
+
+From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
+- The rule is the revised BA1 (decision log): dependency composition through
+  the supplied value, Copy argument passing preserving dependencies in both
+  copies, surviving backing required, EL1's annotation requirement kept for
+  several exclusive sources, symbolic generic dependencies, and one central
+  interpretation in `BoundaryRelations` that every consumer calls.
+- Tests the cross-check asks for: surviving Copy aliases, nested wrappers,
+  two possible sources, consumed callable environments, failure payloads and
+  local-backing escape.
+- Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice M4.

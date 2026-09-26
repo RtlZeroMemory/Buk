@@ -60,3 +60,14 @@ a returned `var` carrier that a closure mutates (loans r2, pre-existing).
 Relation inference joins origins only for immutable locals and single-store
 compiler borrows today; the repair extends the join to mutable view locals
 whose every write is a whole store, and keeps failing closed otherwise.
+
+## Added by BORROW-AUDIT-001
+
+H-18 of the [audit](../assessments/borrow-audit-2026-09.md): a function that counts with a scalar `var` and returns
+an exclusive subslice of a `change` parameter,
+`func Tail(change items: MutableSpan[u8]): MutableSpan[u8] { var i: usize = 0; while i < 2 { i = i + 1; } return (change items)[i..]; }`,
+fails with MIR062 "inference failed" (valid; expected exit 43 with a four-byte
+span). `MirRelationInference` 1047-1048 poisons every local stored twice, while
+HIR counts only relation-carrying ones.
+
+The H-18 item runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B3; the rest stays in MEMORY-SAFETY-003.
