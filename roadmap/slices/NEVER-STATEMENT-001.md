@@ -113,6 +113,8 @@ Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle.
   `run/never/never-statement-diverges.buk`,
   `run/never/loop-body-that-leaves-keeps-owner.buk` (42),
   `run/never/loop-body-leaves-when-taken.buk` (101) and
-  `fail/never/loop-body-that-continues-retires.buk` (a `break`, or a `Never`
-  call on only one path, still SEM123). The source-free native test above
-  returns and ends with `Never` calls in capsules.
+  `fail/never/loop-body-that-continues-retires.buk` (a `break`, a `continue`,
+  or a `Never` call on only one path, still SEM123).
+- **Source-free:** the native test named in DIVERGING-CATCH-001 also runs a
+  capsule that ends with a `Never` call and one whose `while` body leaves
+  through a `Never` call after a move.

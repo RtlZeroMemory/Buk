@@ -5222,12 +5222,6 @@ module internal DeclarationCompletion =
         =
         let tree = state.Tree
         let context = ref state.Context
-        // Never is the bottom type: a Never argument (a call that does not return)
-        // is evidence for no type argument, and converts once the argument is solved.
-        let never = Map.tryFind NeverType state.Names.AuthenticatedTypes
-
-        let actualTypes =
-            actualTypes |> List.filter (fun (_, actual) -> Some actual <> never)
 
         try
             ExpressionInference.inferArguments
@@ -5300,10 +5294,6 @@ module internal DeclarationCompletion =
 
     let inferShapeArguments (state: State) rigidTypes (header: TypeHeader) explicitArguments prior equations =
         let context = ref state.Context
-        // A Never field or payload value is evidence for no type argument (bottom type).
-        let never = Map.tryFind NeverType state.Names.AuthenticatedTypes
-
-        let equations = equations |> List.filter (fun (_, actual) -> Some actual <> never)
 
         try
             ExpressionInference.inferEquations

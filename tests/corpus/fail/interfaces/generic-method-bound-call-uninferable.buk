@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM083 @ 10:54
+// expect-error: SEM083 @ 10:60
 // A method parameter that the call cannot determine is reported as a missing
 // type argument, not as a missing method.
 module Main;

@@ -2625,16 +2625,6 @@ module internal MirLowering =
                     block,
                     { observedSubject with
                         Type = expression.Type }
-                elif arms.IsEmpty then
-                    // A match with no arms is admitted only over an uninhabited subject
-                    // (HIR086): the subject is evaluated, the block is unreachable after it,
-                    // and no subject or result local is declared.
-                    block.Instructions.Add(MirEvaluate observedSubject)
-                    block.Terminator <- Some MirUnreachable
-
-                    block,
-                    { observedSubject with
-                        Type = expression.Type }
                 else
                     block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 

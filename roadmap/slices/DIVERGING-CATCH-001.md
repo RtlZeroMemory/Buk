@@ -52,10 +52,9 @@ an allocation failure, so it is a correctness item (P1).
 
 ## Landed
 
-Landed as the head of one bundle with
-[NEVER-STATEMENT-001](NEVER-STATEMENT-001.md),
-[NEVER-VALUE-001](NEVER-VALUE-001.md) and
-[NEVER-COERCE-001](NEVER-COERCE-001.md) (decisions MJ4, OA1).
+Landed with [NEVER-STATEMENT-001](NEVER-STATEMENT-001.md). The bundle also
+carried NEVER-VALUE-001 and NEVER-COERCE-001, which were split off under W4
+after the second review round (DC1) and continue as their own slice.
 
 - **Root.** MIR match and catch lowering declared their join result local before
   lowering the arms. When no arm reaches the join (every handler arm diverges),
@@ -65,19 +64,20 @@ Landed as the head of one bundle with
   produces has no owner; the success value keeps its own provenance. There is
   one catch lowering and one match lowering, as before.
 - The `List` form (`HIR003 malformed expression HirCatch`) no longer reproduced
-  on the bundle's base; it is pinned by the `List` cases below.
+  on the bundle's base; the `List` cases below pin it.
 - **Corpus** (`tests/corpus/run/diverging-catch/`): `List` success not taken
   (42) and taken (101); MustDrop success not taken (42, into `use`, `return`, a
   `take` argument and a generic `T`, with `panic`, `trap` and `fail`+`panic`
   arms) and taken (101); a handler match whose arms all diverge beside one that
-  produces a value; a `Never` arm into a MustDrop result, not taken (42) and
-  taken (101); a `Never` arm over a `List` success type (42, 101); a nested
-  catch into a MustDrop result (42, 101); a `Never`-success operand with a
-  panicking handler, where neither side reaches the join (101); and a catch
-  whose operand diverges while evaluated with an all-diverging handler and no
-  expected type, which keeps its success type.
-- The binder's storage-owner join check (SEM152) and the catch join treat a
-  converted `Never` value as diverging, the predicate HIR's box join uses.
-- **Source-free:** `PatternCoverageNativeTests` "Never conversions and
-  diverging catches survive a source-deleted import" runs capsules with a
-  `panic` arm and a `Never` arm into a MustDrop `Cell`, natively.
+  produces a value; a nested catch into a MustDrop result (42, 101); and an
+  operand that diverges while its arguments are evaluated, with a panicking
+  handler, returned as a MustDrop result, where neither side reaches the
+  catch's join (101).
+- **Source-free:** `PatternCoverageNativeTests` "diverging catches over owned
+  results and Never statements survive a source-deleted import" runs capsules
+  that catch into a MustDrop `Cell` and a `List` with diverging handlers,
+  natively, with the library and Std sources deleted.
+- A catch whose operand diverges while it is evaluated with a value-producing
+  handler (`Count(false, panic) catch { _ => 7, }`) is still MIR013, as on the
+  base; the fix travels with NEVER-VALUE-001, where Never arguments make it
+  common.

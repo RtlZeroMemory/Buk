@@ -139,15 +139,10 @@ expression's success type, so as an arm or an array element it anchors its
 siblings before any default, and its own literal arms join that type. An arm
 whose type is known only once it is bound anchors the literal arms before they
 default. Only when no arm supplies an anchor do the literal arms default to i32
-together. Never is the bottom type: a Never arm, including a call whose result
-type is `Never`, supplies no anchor to a join, a match whose arms all diverge
-has type Never, and a Never value is accepted at every position with an
-expected type (a typed `let`, `return`, an argument, a field, an array element,
-an assignment, a match or catch arm), because evaluating it never returns. A
-Never argument is evidence for no type argument: `Id(Stop())` takes `T` from
-its expected type, and without one the missing type argument is reported at
-the call. The same match has the same type as a generic call argument or an
-array element. Two anchors that do not agree after
+together. A `panic`, `fail` or `trap` arm supplies no anchor, and neither does
+a call whose result type is `Never`; such a call is not yet accepted as a value
+of another type. The same match has the same type as a generic call argument or
+an array element. Two anchors that do not agree after
 ordinary normalization are one exact type conflict, reported at the arm that
 contradicts the first anchor; there is no widening or common-type search.
 Never arms do not select an arbitrary result. Once an anchor exists,

@@ -8,7 +8,7 @@
 | Unblocks | value `match` and `catch` arms that call a diverging helper; SYNTAX-ERGO-001's value `if` branches |
 | Decisions | P1 (correctness bugs first), MJ4 (proposed design) |
 | Profile | stdlib-core |
-| Status | landed |
+| Status | queued; implemented again in the DIVERGING-CATCH-001 bundle and split off after its second review round (W4, DC1); continues as the NEVER-VALUE-001 slice (with NEVER-COERCE-001) from `backup/wave3-never-r2` |
 
 ## Goal
 
@@ -72,21 +72,23 @@ What stays on main from the bundle: a Never call anchors no match or catch join
 SEM064/SEM130), and match and catch discovery skip `panic`, `fail` and `trap`
 arms.
 
-## Landed
+## Carried from the DIVERGING-CATCH-001 bundle
 
-Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle, with
-[NEVER-COERCE-001](NEVER-COERCE-001.md), under MJ4.
+The bundle implemented this spec again (decisions MJ4 and OA1) and split it off
+after the second review round (DC1); DIVERGING-CATCH-001 and NEVER-STATEMENT-001
+landed. The implementation is preserved on the local ref `backup/wave3-never-r2`
+with its round-2 reports in
+the DIVERGING-CATCH-001 worktree's `.buk/reviews/diverging-catch-001/` (`*-r1.md`,
+`*-r2.md`). Open items for the new slice:
 
-- A `Never` value converts to its expected or joined type through the binder's
-  one conversion (`coerceNever`): a match with no arms over the value, typed as
-  the target. Match and catch arms, and a handled call whose success type is
-  `Never`, use it; a `Never` call anchors no join (MJ1).
-- The final-round blockers of the earlier bundle are fixed: a `Never` catch arm
-  into a MustDrop result (the DIVERGING-CATCH-001 root) and a library generic
-  `match v {}` over its own opaque-over-Never type (OA1, see NEVER-COERCE-001).
-- **Corpus:** `run/match-join/never-call-arms-are-bottom.buk`,
-  `run/match-join/never-call-arm-panics-when-taken.buk`,
-  `run/never/never-success-catch-joins-handler.buk`,
-  `run/never/never-arm-beside-resource-transfer.buk` and the
-  `run/diverging-catch/never-arm-into-must-drop*.buk` pair; the old SEM064/SEM130
-  pin `fail/match-join/never-call-arm-anchors-nothing.buk` is replaced.
+- a catch whose operand diverges while it is evaluated, with a value or Never
+  handler, is MIR013/MIR034 (skip a handler that no failure edge reaches; this
+  also fixes the base `Count(false, panic) catch { _ => 7, }`);
+- a named Never local or parameter in a transfer position (`return n` into a
+  storage type, a storage field, `take n`) fails HIR048/HIR026, and `return h.N`
+  for a Never field is SEM019 (convert before the owner-transfer bookkeeping in
+  `bindOrdinaryTransfer`);
+- the OA1 recorders need one "declaring module of a definition key" owner
+  shared by the producer and both capsule-verifier checks (a generic conformance
+  member reaching its module's opaque type is BKI229; the older foreign checks
+  refuse construction in a member of an application in another module).

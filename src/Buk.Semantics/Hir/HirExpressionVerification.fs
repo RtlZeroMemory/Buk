@@ -656,15 +656,6 @@ module internal HirExpressionVerification =
                                        candidate = sourceField && concrete = field)))
                         && importedOpaqueOperationAllowed owner field mode required)))
 
-        // A coverage proof may look through an opaque representation exactly when the body
-        // owns the type or its access row admits a Look of every representation field: the
-        // predicate imported field reads use, so coverage sees no more than a read would.
-        let opaqueRepresentationVisible typeId (definition: HirTypeDefinition) =
-            context.OpaqueOwnedTypes.Contains typeId
-            || (not definition.Fields.IsEmpty
-                && definition.Fields
-                   |> List.forall (fun field -> opaqueFieldAccessAllowed typeId field.FieldId OpaqueDirect AccessLook))
-
         let sealedExternal typeId =
             context.SealedTypes.Contains typeId
             && not (sealedOwnedWithFacts context importedBody localGenericBody importedGenericBody typeId)
@@ -3015,57 +3006,8 @@ module internal HirExpressionVerification =
                         Error "HIR085 scalar match does not cover its subject domain"
                     | _ -> Ok()
 
-                // A match with no arms (the binder's Never conversion or `match v {}`) is
-                // admitted exactly when the one coverage owner proves zero rows
-                // exhaustive, that is, when the subject type is uninhabited. The HIR
-                // definitions are mapped into the owner's definition view; the space
-                // policy itself is `PatternCoverage.space`, shared with the binder.
-                let emptyCoverage () =
-                    let view typeId =
-                        Map.tryFind typeId typeDefinitions
-                        |> Option.map (fun (definition: HirTypeDefinition) ->
-                            ({ Name = definition.Name
-                               Kind =
-                                 match definition.Kind with
-                                 | HirView payload
-                                 | HirMutView payload -> ViewKind payload
-                                 | HirFlagsEnum -> FlagsKind
-                                 | HirUnion
-                                 | HirEnum -> SumKind
-                                 | HirTuple _ -> TupleKind
-                                 | HirStruct
-                                 | HirViewStruct -> StructKind
-                                 | HirOpaque _ -> OpaqueKind(opaqueRepresentationVisible typeId definition)
-                                 | _ -> OtherKind
-                               Fields =
-                                 definition.Fields
-                                 |> List.map (fun field ->
-                                     ({ FieldId = field.FieldId
-                                        Name = field.Name
-                                        Type = field.Type }
-                                     : CoverageField))
-                               Cases =
-                                 definition.Cases
-                                 |> List.map (fun case ->
-                                     ({ CaseId = case.CaseId
-                                        Name = case.Name
-                                        Payload = case.Fields |> List.map (fun field -> field.Type) }
-                                     : CoverageCase)) }
-                            : CoverageDefinition))
-
-                    let definitionSpace = PatternCoverage.space builtins view
-
-                    if
-                        arms.IsEmpty
-                        && (PatternCoverage.missing ignore definitionSpace subject.Type []).IsSome
-                    then
-                        Error "HIR086 match without arms over an inhabited subject"
-                    else
-                        Ok()
-
                 verifyExpression locals subject
                 |> Result.bind scalarCoverage
-                |> Result.bind emptyCoverage
                 |> Result.bind (fun () ->
                     arms
                     |> List.map (fun arm ->

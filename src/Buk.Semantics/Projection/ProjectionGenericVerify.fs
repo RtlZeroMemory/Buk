@@ -542,122 +542,6 @@ module internal ProjectionGenericVerify =
                        && local < int64 definition.Parameters.Length
                        && definition.Parameters[int local].Mode = Look))
 
-        let definitionModuleOf (definition: GenericDefinition) =
-            let declared =
-                Map.tryFind definition.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
-
-            let capsuleModule =
-                Map.tryFind capsule.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
-
-            match StableKey.memberOf definition.DefinitionKey with
-            | None -> declared
-            | Some(applicationOwner, _) ->
-                (allTypeApplicationsByKey
-                 |> Map.tryFind applicationOwner
-                 |> Option.bind (fun application ->
-                     if
-                         not (
-                             (StableKey.value application.TemplateKey)
-                                 .StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
-                         )
-                     then
-                         None
-                     else
-                         match Map.tryFind application.TemplateKey declarationsByKey with
-                         | Some owner when capsuleModule = Some owner.ModuleKey -> Some owner.ModuleKey
-                         | _ -> None))
-                |> Option.orElse declared
-
-        // A match's coverage proof may read the representation of an opaque type its
-        // subject reaches: the producer records a Look of each representation field of the
-        // opaque types the definition's own module declares that the subject reaches through
-        // application arguments, tuple elements and the fields and cases of struct, enum,
-        // union and same-module opaque declarations. This is the same reach the producer
-        // computes.
-        let representationFacts (definition: GenericDefinition) subjectType =
-            // The module that declares the definition, as the producer's recorder reads it: a
-            // member (of a type or of a type application) belongs to its owner type's module;
-            // any other definition, private ones included, to the module its key names. Only
-            // modules of this package qualify.
-            let inPackage key =
-                (StableKey.value key).StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
-
-            let definitionModule =
-                match StableKey.memberOf definition.DefinitionKey with
-                | Some(owner, _) ->
-                    let template =
-                        allTypeApplicationsByKey
-                        |> Map.tryFind owner
-                        |> Option.map _.TemplateKey
-                        |> Option.defaultValue owner
-
-                    if inPackage template then
-                        Map.tryFind template declarationsByKey |> Option.map _.ModuleKey
-                    else
-                        None
-                | None ->
-                    Map.tryFind definition.DefinitionKey declarationsByKey
-                    |> Option.map _.ModuleKey
-                    |> Option.orElseWith (fun () ->
-                        StableKey.firstStepOf [ "function" ] definition.DefinitionKey
-                        |> Option.map (fun (owner, _, _) -> owner))
-                    |> Option.filter inPackage
-
-            let rec walk (visited: Set<StableKey>, facts) key =
-                if visited.Contains key then
-                    visited, facts
-                else
-                    let visited = visited.Add key
-                    let application = Map.tryFind key allTypeApplicationsByKey
-
-                    let visited, facts =
-                        application
-                        |> Option.map _.ArgumentKeys
-                        |> Option.defaultValue []
-                        |> List.fold walk (visited, facts)
-
-                    let owner = application |> Option.map _.TemplateKey |> Option.defaultValue key
-
-                    let nestedTypes (shape: TypeDeclarationContract) =
-                        (shape.Fields |> List.map _.TypeKey)
-                        @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
-
-                    match Map.tryFind owner declarationsByKey with
-                    | Some({ Shape = TypeDeclaration shape } as declaration) ->
-                        match shape.Kind with
-                        | OpaqueContract _
-                        | OpaqueInlineContract when definitionModule = Some declaration.ModuleKey ->
-                            let fieldKeys, representation =
-                                match shape.Kind with
-                                | OpaqueContract representation ->
-                                    (nestedKey owner "field" "Value" |> Option.toList), [ representation ]
-                                | _ ->
-                                    (shape.Fields |> List.choose (fun field -> nestedKey owner "field" field.Name)),
-                                    nestedTypes shape
-
-                            let construction, fields, operations = facts
-
-                            let facts =
-                                construction,
-                                fieldKeys
-                                |> List.fold (fun fields field -> Set.add (owner, field) fields) fields,
-                                fieldKeys
-                                |> List.fold
-                                    (fun operations field ->
-                                        Set.add (owner, field, OpaqueDirect, AccessLook) operations)
-                                    operations
-
-                            representation |> List.fold walk (visited, facts)
-                        | TupleContract elements -> elements |> List.fold walk (visited, facts)
-                        | StructContract
-                        | ViewStructContract
-                        | EnumContract
-                        | UnionContract -> nestedTypes shape |> List.fold walk (visited, facts)
-                        | _ -> visited, facts
-                    | _ -> visited, facts
-
-            walk (Set.empty, (Set.empty, Set.empty, Set.empty)) subjectType |> snd
-
         let rec opaqueFacts (definition: GenericDefinition) node =
             let nested =
                 node.Children
@@ -698,8 +582,7 @@ module internal ProjectionGenericVerify =
                     arms
                     |> List.choose (fun arm -> arm.Children |> List.tryHead)
                     |> List.map patternCaseFacts
-                    |> List.fold mergeFacts (representationFacts definition subject.NodeTypeKey)
-                | "match", _, _, _, subject :: _ -> representationFacts definition subject.NodeTypeKey
+                    |> List.fold mergeFacts (Set.empty, Set.empty, Set.empty)
                 | "is", _, _, _, [ subject; pattern ] when not (borrowedSubject definition subject) ->
                     patternCaseFacts pattern
                 | _ -> Set.empty, Set.empty, Set.empty
@@ -721,7 +604,31 @@ module internal ProjectionGenericVerify =
                           Fields = fields |> Set.toList
                           Operations = operations |> Set.toList }
 
-            let definitionModule = definitionModuleOf definition
+            let definitionModule =
+                let declared =
+                    Map.tryFind definition.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
+
+                let capsuleModule =
+                    Map.tryFind capsule.DefinitionKey declarationsByKey |> Option.map _.ModuleKey
+
+                match StableKey.memberOf definition.DefinitionKey with
+                | None -> declared
+                | Some(applicationOwner, _) ->
+                    (allTypeApplicationsByKey
+                     |> Map.tryFind applicationOwner
+                     |> Option.bind (fun application ->
+                         if
+                             not (
+                                 (StableKey.value application.TemplateKey)
+                                     .StartsWith(StableKey.value package + "/", StringComparison.Ordinal)
+                             )
+                         then
+                             None
+                         else
+                             match Map.tryFind application.TemplateKey declarationsByKey with
+                             | Some owner when capsuleModule = Some owner.ModuleKey -> Some owner.ModuleKey
+                             | _ -> None))
+                    |> Option.orElse declared
 
             let rec foreignPatternTake node =
                 let foreignOwner =

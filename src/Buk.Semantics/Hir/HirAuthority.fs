@@ -250,65 +250,6 @@ module internal HirAuthority =
                 && subjectRoot subject
                    |> Option.exists (fun local -> Set.contains local lookParameters))
 
-        // A match's coverage proof may read the representation of an opaque type its
-        // subject reaches (a match with no arms proves its subject uninhabited, and HIR086
-        // re-proves that with the same view). Every match records the dependence as a Look
-        // of each representation field of the module-owned opaque types its subject
-        // reaches, the row entry a field read produces, so an imported capsule's re-proof
-        // sees exactly the representations its producer could see. The reach is the one
-        // projection records: application arguments, views, tuple elements, and the fields
-        // and cases of struct, enum, union and owned opaque types; foreign opaque types stay
-        // closed. HIR has no module identity, so these rows are scoped to the package
-        // (`ModuleOwned`); they serve only this package's own HIR and MIR checks, where
-        // every package opaque type is owned anyway. The rows that cross a package
-        // boundary are projection's, which are scoped to the declaring module.
-        let representationReads (access: HirOpaqueAccess) subjectType =
-            let rec walk (visited: Set<TypeId>, access: HirOpaqueAccess) typeId =
-                if visited.Contains typeId then
-                    visited, access
-                else
-                    let visited = visited.Add typeId
-                    let application = Map.tryFind typeId applications
-
-                    let visited, access =
-                        application
-                        |> Option.map _.Arguments
-                        |> Option.defaultValue []
-                        |> List.fold walk (visited, access)
-
-                    let nestedTypes (definition: HirTypeDefinition) =
-                        (definition.Fields |> List.map _.Type)
-                        @ (definition.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.Type))
-
-                    match materializedDefinition typeId with
-                    | Some { Kind = HirView payload }
-                    | Some { Kind = HirMutView payload } -> walk (visited, access) payload
-                    | Some({ Kind = HirOpaque _ } as definition) when definition.ModuleOwned ->
-                        let access =
-                            (access, definition.Fields)
-                            ||> List.fold (fun access field ->
-                                let owner, fieldId =
-                                    application
-                                    |> Option.map (fun application ->
-                                        application.TemplateTypeId,
-                                        application.FieldIds
-                                        |> List.tryPick (fun (candidate, concrete) ->
-                                            if concrete = field.FieldId then Some candidate else None)
-                                        |> Option.defaultValue field.FieldId)
-                                    |> Option.defaultValue (typeId, field.FieldId)
-
-                                { access with
-                                    Fields = Set.add (owner, fieldId) access.Fields
-                                    Operations = Set.add (owner, fieldId, OpaqueDirect, AccessLook) access.Operations })
-
-                        nestedTypes definition |> List.fold walk (visited, access)
-                    | Some { Kind = HirTuple elements } -> elements |> List.fold walk (visited, access)
-                    | Some({ Kind = HirStruct | HirViewStruct | HirEnum | HirUnion } as definition) ->
-                        nestedTypes definition |> List.fold walk (visited, access)
-                    | _ -> visited, access
-
-            walk (Set.empty, access) subjectType |> snd
-
         let rec addAccess lookParameters (access: HirOpaqueAccess) expression =
             let access =
                 HirExpression.children expression |> List.fold (addAccess lookParameters) access
@@ -338,11 +279,7 @@ module internal HirAuthority =
             | HirTransfer(true, _, value) -> addOperation AccessTake access value
             | HirPass(_, Change, _, _, value) -> addOperation AccessChange access value
             | HirMatch(subject, _, arms, _) when not (borrowedSubject lookParameters subject) ->
-                arms
-                |> List.fold
-                    (fun access arm -> addCaseTake access arm.Pattern)
-                    (representationReads access subject.Type)
-            | HirMatch(subject, _, _, _) -> representationReads access subject.Type
+                arms |> List.fold (fun access arm -> addCaseTake access arm.Pattern) access
             | HirIs(subject, _, pattern, _, _) when not (borrowedSubject lookParameters subject) ->
                 addCaseTake access pattern
             | _ -> access

@@ -35,11 +35,6 @@ type PatternCoverageTests() =
         TypeId.create 9,
         TypeId.create 10
 
-    // An empty union (Never), a union reachable only through itself, and a union
-    // whose one inhabited case has no payload.
-    let emptyType, loopType, holderType =
-        TypeId.create 11, TypeId.create 12, TypeId.create 13
-
     let wrap, other, a, b =
         CaseId.create 1, CaseId.create 2, CaseId.create 3, CaseId.create 4
 
@@ -93,21 +88,6 @@ type PatternCoverageTests() =
                     Name = "Y"
                     Type = boolType } ]
             )
-        elif typeId = emptyType then
-            CaseSpace []
-        elif typeId = loopType then
-            CaseSpace
-                [ { CaseId = CaseId.create 10
-                    Name = "Again"
-                    Payload = [ loopType ] } ]
-        elif typeId = holderType then
-            CaseSpace
-                [ { CaseId = CaseId.create 11
-                    Name = "Held"
-                    Payload = [ emptyType ] }
-                  { CaseId = CaseId.create 12
-                    Name = "Vacant"
-                    Payload = [] } ]
         else
             OpenSpace
 
@@ -184,64 +164,6 @@ type PatternCoverageTests() =
         )
 
     [<Fact>]
-    member _.``zero rows are exhaustive exactly over an uninhabited type``() =
-        Assert.Equal(None, missing emptyType [])
-        Assert.Equal(None, missing loopType [])
-        Assert.Equal(Some "_", missing holderType [])
-        Assert.Equal(Some "_", missing u8Type [])
-        Assert.Equal(Some "_", missing boolType [])
-        Assert.Equal(Some "_", missing openType [])
-        // A case whose payload is uninhabited needs no arm.
-        Assert.Equal(None, missing holderType [ CoverCase(CaseId.create 12, []) ])
-
-        Assert.False(
-            reachable holderType [ CoverCase(CaseId.create 12, []) ] (CoverCase(CaseId.create 11, [ CoverAny ]))
-        )
-
-    [<Theory>]
-    [<InlineData(true)>]
-    [<InlineData(false)>]
-    member _.``inhabitedness is decided once per type, negative answers included``(emptyLeaf: bool) =
-        // Level k is `union Uk { A(Uk-1), B(Uk-1) }` over a leaf that is empty or has one
-        // case: a search that re-decided negative answers under each assumption took
-        // 2^k steps (forty levels here).
-        let levels = 40
-        let level k = TypeId.create (1000 + k)
-
-        let chain typeId =
-            let k = TypeId.value typeId - 1000
-
-            if k = 0 then
-                CaseSpace(
-                    if emptyLeaf then
-                        []
-                    else
-                        [ { CaseId = CaseId.create 999
-                            Name = "Leaf"
-                            Payload = [] } ]
-                )
-            else
-                CaseSpace
-                    [ { CaseId = CaseId.create (2 * k)
-                        Name = "A"
-                        Payload = [ level (k - 1) ] }
-                      { CaseId = CaseId.create (2 * k + 1)
-                        Name = "B"
-                        Payload = [ level (k - 1) ] } ]
-
-        // The budget stops an exponential search at once instead of letting it run.
-        let mutable work = 0
-
-        let charge () =
-            work <- work + 1
-
-            if work > 20000 then
-                failwith "inhabitedness exceeded a linear work budget"
-
-        let witness = PatternCoverage.missing charge chain (level levels) []
-        Assert.Equal((if emptyLeaf then None else Some "_"), witness)
-
-    [<Fact>]
     member _.``an open space is covered only by a wildcard``() =
         Assert.Equal(Some "_", missing openType [ CoverCase(a, []) ])
         Assert.Equal(None, missing openType [ CoverCase(a, []); CoverAny ])
@@ -284,40 +206,25 @@ type PatternCoverageTests() =
         | Ok _ -> Assert.Fail "expected SEM065"
 
     // Rewrites the arms of the match that `Probe` returns, then re-verifies the HIR.
-    member private this.verifyForged source (rewrite: HirMatchArm list -> HirMatchArm list) =
-        this.verifyForgedMatch false source (fun _ _ subject arms -> subject, rewrite arms)
-
-    // Rewrites the subject and arms of the match that `Probe` returns, given the
-    // builtins, then re-verifies the HIR.
-    member private _.verifyForgedMatch
-        kernel
-        source
-        (rewrite: BuiltinTypes -> HirBody -> HirExpression -> HirMatchArm list -> HirExpression * HirMatchArm list)
-        =
-        let bound =
-            if kernel then
-                Helpers.bindKernelFixture (Helpers.semanticContext ()) source |> Helpers.get
-            else
-                Helpers.bind source |> Helpers.get
-
+    member private _.verifyForged source (rewrite: HirMatchArm list -> HirMatchArm list) =
+        let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
         let hir = Hir.lower bound
         hir |> Hir.verify builtins |> Helpers.get |> ignore
         let mutable rewritten = false
 
-        let rec statement body item =
+        let rec statement item =
             match item with
             | HirReturn(local, ({ Kind = HirMatch(subject, subjectLocal, arms, resultLocal) } as value), range) ->
                 rewritten <- true
-                let subject, arms = rewrite builtins body subject arms
 
                 HirReturn(
                     local,
                     { value with
-                        Kind = HirMatch(subject, subjectLocal, arms, resultLocal) },
+                        Kind = HirMatch(subject, subjectLocal, rewrite arms, resultLocal) },
                     range
                 )
-            | HirBlock(items, range) -> HirBlock(List.map (statement body) items, range)
+            | HirBlock(items, range) -> HirBlock(List.map statement items, range)
             | item -> item
 
         let bodies =
@@ -325,7 +232,7 @@ type PatternCoverageTests() =
             |> List.map (fun body ->
                 if body.Name = "Probe" then
                     { body with
-                        Statements = List.map (statement body) body.Statements }
+                        Statements = List.map statement body.Statements }
                 else
                     body)
 
@@ -420,49 +327,6 @@ type PatternCoverageTests() =
         | Error problem -> Assert.Contains("HIR085", string problem)
         | Ok _ -> Assert.Fail "a forged Rune arm that leaves U+E000 uncovered must be refused"
 
-    [<Theory; Trait("Category", "HIR")>]
-    [<InlineData("u8")>]
-    [<InlineData("bool")>]
-    [<InlineData("union")>]
-    [<InlineData("pretender")>]
-    member this.``a match without arms is admitted only over an uninhabited subject``(subjectKind: string) =
-        // Probe returns a Never call converted to i32: a match with no arms over it.
-        // Bound as Std.Kernel so its empty `Never` is the authenticated Never.
-        let source =
-            "module Main; export union Never { } union Maybe { None, Some(i32) } union Pretender { Only } func Stop(): Never { panic; } func Probe(maybe: Maybe, pretender: Pretender): i32 { return Stop(); } export func Main(): i32 { return 42; }"
-
-        Assert.True(Result.isOk (this.verifyForgedMatch true source (fun _ _ subject arms -> subject, arms)))
-
-        let forged =
-            this.verifyForgedMatch true source (fun builtins body subject arms ->
-                Assert.Empty arms
-
-                let replacement =
-                    match subjectKind with
-                    | "u8" ->
-                        { subject with
-                            Kind = HirUnsignedConstant 3UL
-                            Type = builtins.U8 }
-                    | "bool" ->
-                        { subject with
-                            Kind = HirBooleanConstant true
-                            Type = builtins.Bool }
-                    | _ ->
-                        // An inhabited union parameter in place of the Never value.
-                        let parameter = body.Parameters[if subjectKind = "union" then 0 else 1]
-
-                        { subject with
-                            Kind = HirLocal parameter.LocalId
-                            Type = parameter.Type }
-
-                replacement, arms)
-
-        let expected = if subjectKind = "u8" then "HIR085" else "HIR086"
-
-        match forged with
-        | Error problem -> Assert.Contains(expected, string problem)
-        | Ok _ -> Assert.Fail $"a match without arms over a {subjectKind} subject must be refused"
-
     [<Fact>]
     member _.``arm diagnostics keep source order when arms bind out of order``() =
         // The catch arm is invisible to discovery, so it binds first and anchors the
@@ -529,7 +393,7 @@ type PatternCoverageNativeTests() =
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``Never arms and catch discovery survive a source-deleted import``() =
+    member _.``diverging arms and catch discovery survive a source-deleted import``() =
         let source =
             "module Main; import Bottom.{Outer,Depth,Listed}; export func Main(): i32 { if Depth(Outer[bool].Wrap(true), 40) != 40 { return 1; } if Listed(true, 0) != 7 { return 2; } return 42; }"
 
@@ -540,7 +404,7 @@ type PatternCoverageNativeTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Bottom; import Std.Kernel.{Never}; enum Problem { Bad } export union Outer[E] { Wrap(E), Other } func Stop(): Never { panic; } func Check(value: u32): u32 fails Problem { if value == 0 { fail Problem.Bad; } return value; } export func Depth[T](value: Outer[T], delimiters: usize): usize { let fields = match value { .Other => Stop(), .Wrap(_) => delimiters, }; return fields; } export func Listed[T](witness: T, value: u32): u32 { let items = [Check(value) catch { _ => 3, }, 4]; return items[0] + items[1]; }"
+            "module Bottom; enum Problem { Bad } export union Outer[E] { Wrap(E), Other } func Check(value: u32): u32 fails Problem { if value == 0 { fail Problem.Bad; } return value; } export func Depth[T](value: Outer[T], delimiters: usize): usize { let fields = match value { .Other => panic, .Wrap(_) => delimiters, }; return fields; } export func Listed[T](witness: T, value: u32): u32 { let items = [Check(value) catch { _ => 3, }, 4]; return items[0] + items[1]; }"
         )
 
         File.WriteAllText(
@@ -584,29 +448,26 @@ type PatternCoverageNativeTests() =
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``Never conversions and diverging catches survive a source-deleted import``() =
+    member _.``diverging catches over owned results and Never statements survive a source-deleted import``() =
         let source =
-            "module Main; import Bottom.{Hidden,Kept,Converted,Returned,Ends,Deep}; export func Main(): i32 { if Deep(false, 1) != 10 { return 5; } return Hidden(false, 1) + Kept(false, 1) + Converted(false, true) + Returned(false, 0) + Ends(true, 0); }"
+            "module Main; import Bottom.{Kept,Listed,Ends,Spent}; export func Main(in storage: Allocator): i32 { return Kept(false, 1) + Listed(false, 1) + Ends(true, 1) + Spent(false, 1); }"
 
         let root = Helpers.tempKernelSourcePackage source
         let library = Path.Combine(root, "bottom")
         Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
         let librarySource = Path.Combine(library, "src", "bottom.buk")
 
-        // Hidden converts a Never call into a library-local opaque type over Never and
-        // matches it with no arms, so the consumer re-proves that opaque type
-        // uninhabited from the capsule; Kept and Converted catch into a MustDrop Cell
-        // with a panic arm and a Never arm; Returned and Ends return and end with a
-        // Never call; Deep reaches Void through a struct field (no arms) and through an
-        // Option payload (the uninhabited case needs no arm).
+        // Kept and Listed catch into a MustDrop Cell and a List with handlers whose arms
+        // all diverge; Ends ends with a Never call statement; Spent moves a Take owner in a
+        // while body that leaves through a Never call, then uses the owner after the loop.
         File.WriteAllText(
             librarySource,
-            "module Bottom; import Std.Kernel.{Never, Option}; union Problem { Bad } opaque Void: Never; struct Holder { Inner: Void; } func Nested[T](value: Holder, witness: T): i32 { return match value {}; } func Optional[T](value: Option[Void], witness: T): i32 { return match value { .None => 10, }; } export func Deep[T](flag: bool, witness: T): i32 { if flag { return Nested(Holder { Inner: Stop() }, witness); } return Optional(Option[Void].None, witness); } @must_drop export struct Cell { Value: i32; @cleanup func Close(take self) { return; } } func Stop(): Never { panic; } func Make(flag: bool): Cell fails Problem { if flag { fail Problem.Bad; } return Cell { Value: 10 }; } func Absurd[T](value: Void, witness: T): i32 { return match value {}; } export func Hidden[T](flag: bool, witness: T): i32 { if flag { return Absurd(Stop(), witness); } return 10; } export func Kept[T](flag: bool, witness: T): i32 { use cell = Make(flag) catch { _ => panic, }; return cell.Value; } export func Converted[T](flag: bool, witness: T): i32 { use cell = Make(flag) catch { _ => Stop(), }; return cell.Value; } export func Returned[T](flag: bool, witness: T): i32 { if flag { return Stop(); } return 0; } export func Ends[T](flag: bool, witness: T): i32 { if flag { return 12; } Stop(); }"
+            "module Bottom; import Std.Kernel.{Never}; union Problem { Bad } @must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } } func Stop(): Never { panic; } func Make(flag: bool): Cell fails Problem { if flag { fail Problem.Bad; } return Cell { Value: 10 }; } func Give(in storage: Allocator, size: usize): List[u32] fails AllocError { var values = List[u32].Create(size) catch { error => fail error, }; return values; } func Spend(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; } export func Kept[T](flag: bool, witness: T): i32 { use cell = Make(flag) catch { .Bad => trap, }; return cell.Value; } export func Listed[T](flag: bool, witness: T, in storage: Allocator): i32 { let values = Give(4) catch { _ => panic, }; if values.Capacity() < 4 { return 0; } return 10; } export func Ends[T](flag: bool, witness: T): i32 { if flag { return 12; } Stop(); } func Loop[T](flag: bool, witness: T, take cell: Cell): i32 { while flag { Spend(take cell); Stop(); } return Spend(take cell); } export func Spent[T](flag: bool, witness: T): i32 { return Loop(flag, witness, Cell { Value: 10 }); }"
         )
 
         File.WriteAllText(
             Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"pattern-coverage-never\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+            "[package]\nname = \"pattern-coverage-diverging\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
         )
 
         let manifest = Path.Combine(root, "buk.toml")
@@ -626,82 +487,15 @@ type PatternCoverageNativeTests() =
             File.Delete kernelSource
 
         let consumer =
-            "module Main; import Bottom.{Hidden,Kept,Converted,Returned,Ends,Deep}; export func Main(): i32 { if Deep(false, true) != 10 { return 5; } if Hidden(false, 'a') != 10 { return 1; } if Kept(false, 'b') != 10 { return 2; } return Hidden(false, true) + Kept(false, 2) + Converted(false, 3) + Returned(false, false) + Ends(true, 4); }"
+            "module Main; import Bottom.{Kept,Listed,Ends,Spent}; export func Main(in storage: Allocator): i32 { if Kept(false, 'a') != 10 { return 1; } return Kept(false, true) + Listed(false, 2) + Ends(true, 3) + Spent(false, 4); }"
 
         let compiled =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "pattern-coverage-never" |> Helpers.get,
-                  Path.Combine(output, "pattern-coverage-never.bki"),
-                  true
-                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), false ]
-            |> Helpers.get
-
-        let executable =
-            NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "sf"))
-
-        Assert.Equal(42, Helpers.run executable)
-
-    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``opaque coverage rows follow members and tuples across modules in a source-deleted import``() =
-        let source =
-            "module Main; import Lib.{Mem}; export func Main(): i32 { return Mem(false, true) + 40; }"
-
-        let root = Helpers.tempKernelSourcePackage source
-        let library = Path.Combine(root, "lib")
-        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
-        let voidsSource = Path.Combine(library, "src", "voids.buk")
-        let librarySource = Path.Combine(library, "src", "lib.buk")
-
-        // The opaque types and the generic type live in module Lib.Voids; the exported
-        // generic in module Lib calls members of an application of that type, whose
-        // matches (with arms, and with no arms) reach the Lib.Voids opaque types, and a
-        // zero-arm match over a tuple that holds one. Each capsule's access row names the
-        // declaring module Lib.Voids, which the verifier and the consumer re-derive.
-        File.WriteAllText(
-            voidsSource,
-            "module Lib.Voids; import Std.Kernel.{Option, Never}; internal opaque Token: i32; internal opaque Void: Never; internal func MakeToken(): Token { return Token { Value: 5 }; } internal func Stop(): Never { panic; } internal struct Crate[T] { V: T; func Probe[U](self, t: Option[Token], u: U): i32 { return match t { .None => 1, .Some(_) => 2, }; } func Absurd[U](self, v: Void, u: U): i32 { return match v {}; } } internal func Tup[T](value: (Void, i32), witness: T): i32 { return match value {}; }"
-        )
-
-        File.WriteAllText(
-            librarySource,
-            "module Lib; import Std.Kernel.{Option}; import Lib.Voids.{Token, MakeToken, Crate, Stop, Tup}; export func Mem[T](flag: bool, witness: T): i32 { let crate = Crate[i32] { V: 1 }; if flag { return crate.Absurd(Stop(), witness); } if flag { return Tup((Stop(), 1), witness); } return crate.Probe(Option[Token].Some(MakeToken()), witness); }"
-        )
-
-        File.WriteAllText(
-            Path.Combine(library, "buk.toml"),
-            "[package]\nname = \"pattern-coverage-modules\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
-        )
-
-        let manifest = Path.Combine(root, "buk.toml")
-        File.AppendAllText(manifest, "lib = { path = \"lib\" }\n")
-
-        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
-        |> Helpers.get
-        |> ignore
-
-        let output = Path.Combine(root, "out")
-        let artifact = Service.build manifest output |> Helpers.get
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        File.Delete voidsSource
-        File.Delete librarySource
-        File.Delete(Path.Combine(root, "src", "main.buk"))
-
-        for kernelSource in Helpers.packageSourceFiles (Path.Combine(Path.GetDirectoryName root, "Std.Kernel")) do
-            File.Delete kernelSource
-
-        let consumer =
-            "module Main; import Lib.{Mem}; export func Main(): i32 { if Mem(false, 'a') != 2 { return 1; } return Mem(false, 7) + 40; }"
-
-        let compiled =
-            Service.compilePublishedSourceFree
-                (Target.admittedHost () |> Helpers.get)
-                (SourceFileId.create 1)
-                (Encoding.UTF8.GetBytes consumer)
-                [ StableKey.create "pattern-coverage-modules" |> Helpers.get,
-                  Path.Combine(output, "pattern-coverage-modules.bki"),
+                [ StableKey.create "pattern-coverage-diverging" |> Helpers.get,
+                  Path.Combine(output, "pattern-coverage-diverging.bki"),
                   true
                   StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), false ]
             |> Helpers.get

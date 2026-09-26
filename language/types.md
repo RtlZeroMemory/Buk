@@ -162,11 +162,8 @@ representation and permits combined bits. Union is a checked tagged sum with
 payloads. Cases inherit the containing sum's visibility. Open/closed evolution
 is owned by [evolution.md](evolution.md).
 
-Option[T] and Result[T,E] are ordinary data. Never is uninhabited and is the
-bottom type: a Never value (a call that does not return) is accepted at every
-position with an expected type and contributes no type to a join (the rules
-are in [inference](inference.md#expected-structure-and-anchored-matches)). It
-adds no general tail expressions.
+Option[T] and Result[T,E] are ordinary data. Never is uninhabited and joins
+into any expected result position without adding general tail expressions.
 
 Opaque introduces distinct nominal identity over a representation. Construction
 and extraction remain module-owned. Representation equality creates no

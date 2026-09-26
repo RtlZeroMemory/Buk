@@ -1,0 +1,30 @@
+// corpus: run
+// expect-exit: 101
+// A catch whose operand diverges while its arguments are evaluated (a `panic`
+// argument) and whose handler only panics, returned as a MustDrop result: neither the
+// success path nor the handler reaches the catch's join, so the join declares no
+// owner. Taking that path panics (101).
+module Main;
+
+union Problem { Bad, }
+
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+
+func Make(flag: bool, value: i32): Cell fails Problem
+{
+    if flag { fail Problem.Bad; }
+    return Cell { Value: value };
+}
+
+func Made(flag: bool): Cell
+{
+    if flag { return Make(false, panic) catch { _ => panic, }; }
+    return Cell { Value: 42 };
+}
+
+export func Main(): i32
+{
+    use kept = Made(false);
+    use lost = Made(true);
+    return kept.Value + lost.Value;
+}

@@ -8,7 +8,7 @@
 | Unblocks | `let x: T = Diverge();`, `return Diverge();` and `Diverge()` as an argument |
 | Decisions | MJ4 |
 | Profile | stdlib-core |
-| Status | landed |
+| Status | queued; implemented again in the DIVERGING-CATCH-001 bundle and split off after its second review round (W4, DC1); continues as the NEVER-VALUE-001 slice (this spec lands with it) from `backup/wave3-never-r2` |
 
 ## Goal
 
@@ -60,44 +60,23 @@ Both must build, and taking the path must panic (exit 101).
   nested uninhabited unions), and the binder and HIR definition views must
   agree.
 
-## Landed
+## Carried from the DIVERGING-CATCH-001 bundle
 
-Landed in the [DIVERGING-CATCH-001](DIVERGING-CATCH-001.md) bundle, with
-[NEVER-VALUE-001](NEVER-VALUE-001.md) (decisions MJ4, OA1).
+The bundle implemented this spec again (decisions MJ4 and OA1) and split it off
+after the second review round (DC1); DIVERGING-CATCH-001 and NEVER-STATEMENT-001
+landed. The implementation is preserved on the local ref `backup/wave3-never-r2`
+with its round-2 reports in
+the DIVERGING-CATCH-001 worktree's `.buk/reviews/diverging-catch-001/` (`*-r1.md`,
+`*-r2.md`). Open items for the new slice:
 
-- **Positions.** `let` with a type, `return`, Look and `take` arguments, fields,
-  array elements, assignments, and match and catch arms; each has a corpus pair
-  that builds and runs (42) and diverges when taken (101):
-  `tests/corpus/run/never/never-*-diverges.buk`,
-  `never-value-positions.buk`, `never-into-must-drop*.buk`.
-- **Inference.** A `Never` argument is evidence for no type argument
-  (`never-argument-is-no-evidence.buk`); a type argument left unsolved is
-  SEM083 at the call, not at the callee's declaration
-  (`fail/never/never-only-evidence-reported-at-call.buk`; the same location fix
-  applies to every generic call with no evidence).
-- **Coverage.** `match value {}` is exhaustive exactly over an uninhabited
-  subject (`run/never/empty-match-over-uninhabited.buk`,
-  `fail/match-coverage/empty-match-over-inhabited.buk`,
-  `run/match-coverage/uninhabited-case-needs-no-arm.buk`,
-  `fail/match-coverage/arms-over-uninhabited-subject.buk`). HIR086 re-proves a
-  zero-arm match through `PatternCoverage.space`, the one space policy; a
-  forged zero-arm match over `u8`, `bool` or an inhabited union is refused
-  (`PatternCoverageTests`). Inhabitedness is a least fixed point decided once
-  per type, negative answers included (a forty-level chain stays linear).
-- **Opaque types across packages (OA1).** Every match records, in the body's
-  opaque access row, a Look of the representation fields of the same-module
-  opaque types its subject reaches (members count in their owner type's module,
-  and tuples are walked); the capsule verifier recomputes the row and
-  the consumer's HIR086 view looks through an opaque representation exactly
-  when the body owns it or the row admits a Look of every representation
-  field. `ProjectionHostileTests` pins the honest row, refuses a capsule whose
-  row was dropped and a row over another package's opaque type; the native
-  source-deleted test runs a library generic `match v {}` over a library-local
-  opaque-over-Never type, directly, through a struct field and through an
-  `Option` payload, and a second one runs members of a generic type and a tuple
-  subject declared in another module of the library.
-- **Ownership.** A zero-arm match observes its subject and consumes nothing, in
-  the binder and in HIR ownership verification alike
-  (`run/never/empty-match-over-look-non-copy.buk`).
-- **MIR.** A zero-arm match evaluates its subject and reaches an unreachable
-  edge with no subject or result local; a `let` of type `Never` ends its block.
+- a catch whose operand diverges while it is evaluated, with a value or Never
+  handler, is MIR013/MIR034 (skip a handler that no failure edge reaches; this
+  also fixes the base `Count(false, panic) catch { _ => 7, }`);
+- a named Never local or parameter in a transfer position (`return n` into a
+  storage type, a storage field, `take n`) fails HIR048/HIR026, and `return h.N`
+  for a Never field is SEM019 (convert before the owner-transfer bookkeeping in
+  `bindOrdinaryTransfer`);
+- the OA1 recorders need one "declaring module of a definition key" owner
+  shared by the producer and both capsule-verifier checks (a generic conformance
+  member reaching its module's opaque type is BKI229; the older foreign checks
+  refuse construction in a member of an application in another module).

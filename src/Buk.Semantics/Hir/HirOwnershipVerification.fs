@@ -712,9 +712,6 @@ module internal HirOwnershipVerification =
             ownershipExpression deferred required locals available subject
             |> Result.bind (fun initial ->
                 match subject.Kind with
-                // A match with no arms binds nothing and never continues: its subject is
-                // observed, as the binder treats it, never consumed.
-                | HirLocal _ when arms.IsEmpty -> Ok initial
                 | HirLocal local when not (isCopy Set.empty subject.Type) ->
                     let observesAggregate =
                         Map.tryFind subject.Type typeDefinitions
