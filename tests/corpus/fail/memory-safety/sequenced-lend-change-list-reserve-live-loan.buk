@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// A callee that reserves a List field through a Change parameter changes it: the
+// caller's live view of the List conflicts with the call (no use after reallocation).
+module Main;
+
+struct Holder { Items: List[u32]; Count: u32; }
+func Grow(change holder: Holder, in storage: Allocator) fails AllocError { holder.Items.Reserve(4096); }
+func View(holder: Holder): Span[u32] { return holder.Items.AsSpan(); }
+
+func Run(in storage: Allocator): u32 fails AllocError
+{
+    var holder = Holder { Items: List[u32].Create(1), Count: 0 };
+    holder.Items.AddReserved(42);
+    let r = View(holder);
+    Grow(change holder);
+    let first: u32 = match r.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return first;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let value = Run() catch { _ => 3, };
+    return i32.Truncate(value);
+}

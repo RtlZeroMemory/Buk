@@ -2225,7 +2225,11 @@ module internal BodyBinding =
                                     |> Map.ofList
 
                                 let modes, changes, witnesses =
-                                    ClosureBinding.captureDemands outerById bodyState.NestedTargets statements
+                                    ClosureBinding.captureDemands
+                                        isWriteToken
+                                        outerById
+                                        bodyState.NestedTargets
+                                        statements
 
                                 match
                                     ClosureBinding.validateCaptureDemands

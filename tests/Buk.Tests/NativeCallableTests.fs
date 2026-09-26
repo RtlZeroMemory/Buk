@@ -965,7 +965,7 @@ path = "vendor/counter{extension}"
 
         File.WriteAllText(
             librarySource,
-            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export union MaybeTail { None, Some(Span[u8]) } export type Pick = func(change Buffer): MutableSpan[u8]; export type PickNested = func(Buffer): MaybeTail; export type PickTake = scoped func take(Buffer): Span[u8]; export type Reborrow = func(MutableSpan[u8]): MutableSpan[u8]; export type StatedReborrow = func(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)]; export type PickToken = func(change Buffer, MutableSpan[u8]): MutableSpan[u8]; export func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); } export func TailNested(buffer: Buffer): MaybeTail { return .Some(buffer.Bytes.AsSpan()); } export func Rest(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)] { let (head, rest) = token.SplitAtMut(1); return rest; } export func Same(t: MutableSpan[u8]): MutableSpan[u8] { let (first, rest) = t.SplitAtMut(1); return first; } export func Set(change buffer: Buffer, value: u8) { buffer.Bytes[0] = value; } export func View(other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }"
+            "module Callable.Model; export struct Buffer { Bytes: [u8; 4]; } export union MaybeTail { None, Some(Span[u8]) } export type Pick = func(change Buffer): MutableSpan[u8]; export type PickNested = func(Buffer): MaybeTail; export type PickTake = scoped func take(Buffer): Span[u8]; export type Reborrow = func(MutableSpan[u8]): MutableSpan[u8]; export type StatedReborrow = func(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)]; export type PickToken = func(change Buffer, MutableSpan[u8]): MutableSpan[u8]; export func Tail(change buffer: Buffer): MutableSpan[u8] { return buffer.Bytes.AsMutableSpan(); } export func TailNested(buffer: Buffer): MaybeTail { return .Some(buffer.Bytes.AsSpan()); } export func Rest(token: MutableSpan[u8]): MutableSpan[u8] [relation result = .ExclusiveFrom(token)] { let (head, rest) = token.SplitAtMut(1); return rest; } export func Same(t: MutableSpan[u8]): MutableSpan[u8] { let (first, rest) = t.SplitAtMut(1); return first; } export func Set(change buffer: Buffer, value: u8) { buffer.Bytes[0] = value; } export func Poke(change buffer: Buffer): usize { let alias = buffer.Bytes.AsMutableSpan(); return alias.Count(); } export func View(other: Buffer): Span[u8] { return other.Bytes.AsSpan(); }"
         )
 
         File.WriteAllText(
@@ -1069,6 +1069,16 @@ path = "vendor/counter{extension}"
                   "let seenCount = looked.Count(); Set(change other, 30);",
                   "Set(change other, 30); let seenCount = looked.Count();"
               ),
+              "SEM202"
+              // The imported Poke's summary records its exclusive view of the
+              // Change parameter's field as a change of that field.
+              9,
+              consumer
+                  .Replace("import Callable.Model.{", "import Callable.Model.{Poke,")
+                  .Replace(
+                      "let seenCount = looked.Count(); Set(change other, 30);",
+                      "let poked = Poke(change other); let seenCount = looked.Count() + poked; Set(change other, 30);"
+                  ),
               "SEM202"
               6,
               consumer

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:17
+// The same conflict with the view created before the Change argument.
+module Main;
+
+struct Holder { Values: [u8; 4]; }
+func Fill(span: MutableSpan[u8], change holder: Holder): usize { holder.Values[0] = 7; return span.Count(); }
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [1; 4] };
+    let count = Fill(holder.Values.AsMutableSpan(), change holder);
+    return i32.Truncate(count);
+}

@@ -54,9 +54,14 @@ never a third round.
 
 Each member's acceptance, as its spec states it, with these recorded
 deviations:
-- ARGUMENT-LITERAL-LOAN-001: the SEM202 is located at the call statement, the
-  finest point that MIR source points carry; the message names the array's
-  owner and the live view.
+- ARGUMENT-LITERAL-LOAN-001: the SEM202 against an earlier live view is located
+  at the call statement, the finest point that MIR source points carry; the
+  message names the array's owner and the live view. Two borrows created in
+  the same call's arguments (or one and a place the call lends) are SEM125,
+  conflicting call authority, as the binder already reports for plain places.
 - SCOPE-EXIT-LOAN-001: the scope-end SEM202 is located at the statement whose
   scope ends (`if`, `while`, `loop`, a block) or at the `break`/`continue`
-  that leaves it, and says the local "goes out of scope".
+  that leaves it, and says the local "goes out of scope". Match-arm bindings and
+  the bindings of an `is` test guarding an `if` or `while` are scoped too; a
+  pattern binding has no source range, so its message says "the borrowed
+  place".

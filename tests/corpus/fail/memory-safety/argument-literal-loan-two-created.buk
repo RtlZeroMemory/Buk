@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 12:17
+// Two exclusive views of one array created in the arguments of one call conflict.
+module Main;
+
+func Two(a: MutableSpan[u8], b: MutableSpan[u8]): usize { return a.Count() + b.Count(); }
+
+export func Main(): i32
+{
+    var values: [u8; 4] = [1; 4];
+    let count = Two(values.AsMutableSpan(), values.AsMutableSpan());
+    return i32.Truncate(count);
+}

@@ -37,9 +37,10 @@ for Copy instantiations and removes the temporary for non-Copy Look aliases.
 Every snapshot reaching CodegenReady has a proven Copy type.
 
 `MirStorageDead` marks where a source local's scope ends. MIR lowering emits it,
-in reverse declaration order, for the locals that a nested statement list (an
-`if` branch, a loop body, a block) declares: at the list's fall-through end
-and at every `break` or `continue` that leaves it. Function-level locals end at
+in reverse declaration order, for the locals that a nested scope declares: an
+`if` branch, a loop body, a block, a match arm (its bindings), and the branch
+that a condition's `is` bindings guard. It is emitted at the scope's
+fall-through end and at every `break` or `continue` that leaves it. Function-level locals end at
 the function exit instead. The borrow solver treats it as the end of the
 local's storage: every live loan of the local conflicts there (SEM202, "goes
 out of scope"). The store that initializes the local's next declaration on a

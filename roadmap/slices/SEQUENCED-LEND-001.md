@@ -14,7 +14,9 @@ Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 4); lands only as part
 
 Landed residuals (MS3): the Change-argument access-summary gap (a callee's
 element write is not in its summary) and the fail-closed HIR053 and MIR061
-internal errors (boundaries r2 F1, F2) are forwarded to MEMORY-SAFETY-002.
+internal errors (boundaries r2 F1, F2) were forwarded to MEMORY-SAFETY-002.
+MEMORY-SAFETY-002 closed the summary gap; the internal errors moved to
+MEMORY-SAFETY-003 (VIEW-TOKEN-EDGE-001).
 
 ## Goal
 

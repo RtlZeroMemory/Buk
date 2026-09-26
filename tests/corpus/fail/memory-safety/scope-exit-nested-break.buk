@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// A break out of an inner loop does not end the outer body's local, but that local
+// still goes out of scope at the end of the outer body.
+module Main;
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    var index: u8 = 0;
+    while index < 2
+    {
+        let local: [u8; 4] = [index; 4];
+        loop
+        {
+            outer = local.AsSpan();
+            break;
+        }
+        index += 1;
+    }
+    let item: u8 = match outer.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

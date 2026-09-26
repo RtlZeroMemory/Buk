@@ -846,6 +846,12 @@ module internal FunctionSummaries =
             |> Seq.map (fun (field: SemanticField) -> field.FieldId, field.Name)
             |> Map.ofSeq
 
+        let exclusiveView typeId =
+            match Map.tryFind typeId definitionsById |> Option.map _.Kind with
+            | Some(MutableSpanType _)
+            | Some(MutViewType _) -> true
+            | _ -> false
+
         let inferAccessSummary (function': BoundFunction) =
             let offset = if function'.HasReceiver then 1 else 0
 
@@ -966,23 +972,22 @@ module internal FunctionSummaries =
                         | _ -> ())
                 | _ -> ()
 
+            // A mutating operator or the creation of an exclusive borrow changes its
+            // receiver place: the callee may write it, so a caller's loan of the place
+            // conflicts.
             let rec expression (value: BoundExpression) =
+                match BoundFlow.changedReceiver exclusiveView value with
+                | Some receiver ->
+                    add AccessChange receiver
+                    BoundFlow.expressionChildren value |> List.iter expression
+                | None -> operands value
+
+            and operands (value: BoundExpression) =
                 let many values = values |> List.iter expression
 
                 match value.Kind with
                 | BoundLocal _
                 | BoundField _ -> add AccessLook value
-                // Creating an exclusive borrow of a place changes it: the callee may
-                // write through the borrow, so a caller's loan of the place conflicts.
-                | BoundUnary((BoundFixedArrayAsMutableSpan | BoundListAsMutableSpan | BoundSmallListAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundMutableSpanNext | BoundMutableSpanAsPointer | BoundOwnedArrayAsPointer | BoundMutViewFromRaw _),
-                             nested) ->
-                    add AccessChange nested
-                    expression nested
-                | BoundBinary(receiver,
-                              (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundMutableSpanGetDisjointMut | BoundMutableSpanSplitAt | BoundMutableSpanSlice | BoundMutableSpanFromRaw _),
-                              other) ->
-                    add AccessChange receiver
-                    many [ receiver; other ]
                 | BoundTransfer(true, _, nested) -> add AccessTake nested
                 | BoundTransfer(false, _, nested) -> expression nested
                 | BoundPass(_, mode, _, _, nested) ->
@@ -1002,15 +1007,9 @@ module internal FunctionSummaries =
                     many values
                     addCallableAccesses callable values
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> expression)
-                | BoundListReserve(left, right, _)
                 | BoundBinary(left, _, right)
                 | BoundCatch(left, _, right, _) -> many [ left; right ]
-                | BoundListAdd(_, receiver, item, _, _, _, _) ->
-                    add AccessChange receiver
-                    expression item
-                | BoundSmallListSet(receiver, index, item, _, _, _, _) ->
-                    add AccessChange receiver
-                    many [ index; item ]
+                | BoundStructuredCallbackScope(_, values) -> many values
                 | BoundOpaquePack(_, nested)
                 | BoundErasedPack(_, _, nested)
                 | BoundUnary(_, nested)
@@ -1028,7 +1027,8 @@ module internal FunctionSummaries =
                     |> List.iter (fun arm ->
                         arm.Condition |> Option.iter expression
                         expression arm.Value)
-                | _ -> ()
+                // Any other form: its operands, so no nested access is dropped.
+                | _ -> BoundFlow.expressionChildren value |> List.iter expression
 
             // The evaluated parts of an assignment target: its indices and a computed
             // root. A nested `change` in an index is a change the callee performs.

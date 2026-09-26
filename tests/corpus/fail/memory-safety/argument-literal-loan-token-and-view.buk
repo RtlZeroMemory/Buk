@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 14:17
+// A directly held write token lent by Look and a shared view of it created in the
+// same call conflict (OD2b).
+module Main;
+
+func Two(a: MutableSpan[u8], b: Span[u8]): usize { return a.Count() + b.Count(); }
+
+export func Main(): i32
+{
+    var values: [u8; 4] = [1; 4];
+    let token = values.AsMutableSpan();
+    let count = Two(token, token.AsSpan());
+    return i32.Truncate(count);
+}

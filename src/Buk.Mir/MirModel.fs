@@ -709,6 +709,9 @@ type MirSourceRule =
     /// A call's result borrows a Look argument that the same call also receives as
     /// Change. The lent place would be written while the result borrows it.
     | LentArgumentChanged
+    /// Two arguments of one call borrow overlapping places, at least one of them a
+    /// borrow created while the arguments are evaluated, and one of them writes.
+    | ArgumentBorrowConflict
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =

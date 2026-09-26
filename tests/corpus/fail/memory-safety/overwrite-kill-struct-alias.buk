@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 32:5
+// expect-error: SEM202 @ 32:5
+// Overwriting a carrier keeps the loan a struct holding its old value still holds.
+// The second SEM202 is the known duplicate report (DIAG-003 item 23).
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+struct Pair { S: Span[u8]; }
+
+func Rest(bytes: Span[u8]): Span[u8] { return bytes[1..]; }
+
+func Read(bytes: Span[u8]): i32
+{
+    let item: u8 = match bytes.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}
+
+export func Main(): i32
+{
+    var a = Buffer { Bytes: [1; 4] };
+    let b = Buffer { Bytes: [42; 4] };
+    var v = a.Tail();
+    let p = Pair { S: v };
+    v = b.Tail();
+    a.Bytes[0] = 7;
+    return Read(p.S) + Read(v);
+}

@@ -268,6 +268,13 @@ is killed where its issuing store executes again. The implemented loop rules:
   compiler-known view operator whose loans include an exclusive one) also
   emits a write access of its source, narrowed like its loan, where it is
   evaluated, whether a carrier stores it or it is built inside a call argument.
+- **One call's arguments.** Borrows created while one call's arguments are
+  evaluated, and the places the call lends (Change arguments, directly held
+  write tokens, lent Look places), are all live at the call but never meet as
+  loans. Two that overlap, where either is exclusive and at least one is a
+  created borrow, are conflicting call authority (SEM125). A created borrow
+  reaches the argument through aggregates, wrappers and calls whose result
+  borrows; one consumed by a nested call that returns no borrow has ended.
 - **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
   source only where they are evaluated; an alias of their result is carried
   by forwarding.
@@ -282,9 +289,16 @@ is killed where its issuing store executes again. The implemented loop rules:
 - **Scope ends.** `MirStorageDead` ends a nested scope's local (compiler/mir.md).
   It is a scope-end access: every live loan of the local conflicts there, and
   the SEM202 says the local goes out of scope. A view of an `if`, block or loop
-  body local kept past that scope, through a `break`, or across the backedge,
-  is rejected at the scope end. The store that initializes the local's next
-  declaration begins new storage and is not a second write of the old one.
+  body local, a match arm's binding, or a binding of an `is` test that guards
+  an `if` or `while`, kept past that scope, through a `break` or `continue`, or
+  across the backedge, is rejected at the scope end. The store that initializes
+  the local's next declaration begins new storage and is not a second write of
+  the old one. Limitations: the bindings of a negated or `or` test, and of an
+  `is` test inside a value expression, end with the enclosing statement list;
+  a pattern binding has no source range, so its SEM202 says "the borrowed
+  place" instead of its name. The cyclic-redeclaration kill above predates
+  scope ends and could be expressed through them (a follow-up in
+  MEMORY-SAFETY-003).
 
 Return and fail payloads are checked for local backing before they escape the
 frame, through nested aggregates, borrowing calls and immutable local

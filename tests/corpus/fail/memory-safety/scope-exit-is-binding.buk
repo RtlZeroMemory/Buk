@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// A local bound by an `is` pattern is scoped to the branch it guards: a view of it
+// cannot be used after the if statement.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    let held: Option[Buffer] = .Some(Buffer { Bytes: [7; 4] });
+    if held is .Some(inner)
+    {
+        outer = inner.Bytes.AsSpan();
+    }
+    let item: u8 = match outer.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

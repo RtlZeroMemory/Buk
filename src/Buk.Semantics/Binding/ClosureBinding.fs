@@ -384,6 +384,7 @@ module internal ClosureBinding =
     // and retains the first witness for that winning mode in traversal order.
     // Nested calls/thunks mark their evidence without changing traversal order.
     let captureDemands
+        (exclusiveView: TypeId -> bool)
         (outerById: Map<LocalId, string * LocalBinding>)
         (nestedTargets: IReadOnlySet<FunctionId>)
         statements
@@ -413,7 +414,16 @@ module internal ClosureBinding =
             | BoundField(receiver, _) -> captureRoot mode witness receiver
             | _ -> ()
 
+        // A mutating operator or the creation of an exclusive borrow changes its
+        // receiver (BoundFlow.changedReceiver, shared with access summaries).
         let rec visit (expression: BoundExpression) =
+            match BoundFlow.changedReceiver exclusiveView expression with
+            | Some receiver ->
+                captureRoot Change expression.Origin receiver
+                BoundFlow.expressionChildren expression |> List.iter visit
+            | None -> operands expression
+
+        and operands (expression: BoundExpression) =
             let many values = values |> List.iter visit
 
             match expression.Kind with
@@ -433,10 +443,6 @@ module internal ClosureBinding =
             | BoundTransfer(true, _, value)
             | BoundPass(_, Take, true, _, value) ->
                 captureRoot Take expression.Origin value
-                visit value
-            | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan | BoundRangeIterNext),
-                         value) ->
-                captureRoot Change expression.Origin value
                 visit value
             | BoundTransfer(_, _, value)
             | BoundPass(_, _, _, _, value)
@@ -465,24 +471,8 @@ module internal ClosureBinding =
                 nestedDemand <- true
                 captures |> List.iter (snd >> visit)
                 nestedDemand <- previous
-            | BoundListReserve(receiver, capacity, _) ->
-                captureRoot Change expression.Origin receiver
-                visit receiver
-                visit capacity
-            | BoundListAdd(_, receiver, value, _, _, _, _)
-            | BoundBinary(receiver,
-                          (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
-                          value) ->
-                captureRoot Change expression.Origin receiver
-                visit receiver
-                visit value
             | BoundBinary(receiver, _, value) ->
                 visit receiver
-                visit value
-            | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
-                captureRoot Change expression.Origin receiver
-                visit receiver
-                visit index
                 visit value
             | BoundProduct(_, fields) -> fields |> List.iter (snd >> visit)
             | BoundFixedArrayRepeat(value, _) -> visit value

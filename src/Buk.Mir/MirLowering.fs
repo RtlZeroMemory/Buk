@@ -381,6 +381,55 @@ module internal MirLowering =
                           Type = projectedType subject.Type fieldDefinitions[fieldId].Type }
                         pattern)
 
+        // The locals each enclosing scope declares: a nested statement list, a
+        // match arm, or the branch that a condition's pattern bindings dominate.
+        // Their storage ends where control leaves the scope: at its fall-through
+        // end and at every break or continue out of it. A loop target records the
+        // scope count at its body, so a jump ends every scope inside the loop.
+        let scopes = ResizeArray<ResizeArray<LocalId>>()
+
+        let declareInScope local =
+            if scopes.Count > 0 then
+                scopes[scopes.Count - 1].Add local
+
+        let endLocals origin (block: BlockDraft) (locals: LocalId seq) =
+            for local in Seq.rev locals do
+                addSourceInstruction origin block (MirStorageDead local)
+
+        let endScopes origin (block: BlockDraft) depth =
+            for index in scopes.Count - 1 .. -1 .. depth do
+                endLocals origin block scopes[index]
+
+        let popScope () =
+            let frame = scopes[scopes.Count - 1]
+            scopes.RemoveAt(scopes.Count - 1)
+            frame
+
+        // Whether every pattern binding of a condition is bound on its success edge,
+        // so the branch it guards is the bindings' whole scope. Negated tests and
+        // `or` bind on other edges; their bindings stay in the enclosing scope.
+        let rec patternBinds =
+            function
+            | HirBinding _ -> true
+            | HirCasePattern(_, _, patterns) -> List.exists patternBinds patterns
+            | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternBinds)
+            | HirWildcard
+            | HirScalarPattern _
+            | HirBooleanPattern _ -> false
+
+        let rec conditionBinds (expression: HirExpression) =
+            match expression.Kind with
+            | HirBinary(left, (HirAnd | HirOr), right) -> conditionBinds left || conditionBinds right
+            | HirUnary(HirNot, operand) -> conditionBinds operand
+            | HirIs(_, _, pattern, _, _) -> patternBinds pattern
+            | _ -> false
+
+        let rec bindsOnSuccess (expression: HirExpression) =
+            match expression.Kind with
+            | HirBinary(left, HirAnd, right) -> bindsOnSuccess left && bindsOnSuccess right
+            | HirIs(_, _, pattern, _, negated) -> not negated || not (patternBinds pattern)
+            | _ -> not (conditionBinds expression)
+
         let bindPattern consuming retiringAggregate (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
             patternBindings subject pattern
             |> List.iter (fun (local, subject, take) ->
@@ -418,7 +467,8 @@ module internal MirLowering =
                     | _ -> subject
 
                 block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
-                block.Instructions.Add(MirStoreLocal(local, value)))
+                block.Instructions.Add(MirStoreLocal(local, value))
+                declareInScope local)
 
         let rec consumesWholeOwner subjectType pattern =
             match pattern with
@@ -2835,6 +2885,8 @@ module internal MirLowering =
                     for arm in arms do
                         let armBlock = createBlock ()
                         let nextTest = createBlock ()
+                        // The arm's bindings are its own scope.
+                        scopes.Add(ResizeArray())
 
                         let preview =
                             patternBindings observedSubject arm.Pattern
@@ -2867,8 +2919,10 @@ module internal MirLowering =
                             if valueEnd.Terminator.IsNone then
                                 hasSuccess <- true
                                 valueEnd.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal value))
+                                endLocals arm.Origin valueEnd scopes[scopes.Count - 1]
                                 valueEnd.Terminator <- Some(MirGoto joinBlock.Id)
 
+                        popScope () |> ignore
                         testBlock <- nextTest
 
                     testBlock.Terminator <- Some MirUnreachable
@@ -2945,20 +2999,18 @@ module internal MirLowering =
             | HirLoop _ -> false
             | _ -> false
 
-        // The locals each enclosing nested statement list declares. Their storage
-        // ends where control leaves that list: at its fall-through end and at every
-        // break or continue out of it. A loop target records the scope count at
-        // its body, so a jump ends every scope inside the loop.
-        let scopes = ResizeArray<ResizeArray<LocalId>>()
+        // Lowers a statement condition and returns the pattern bindings it made that
+        // belong to the guarded branch; bindings on other edges join the enclosing scope.
+        let lowerGuard block (condition: HirExpression) success failure =
+            scopes.Add(ResizeArray())
+            let outcome = lowerCondition block condition success failure
+            let bound = popScope () |> List.ofSeq
 
-        let declareInScope local =
-            if scopes.Count > 0 then
-                scopes[scopes.Count - 1].Add local
-
-        let endScopes origin (block: BlockDraft) depth =
-            for index in scopes.Count - 1 .. -1 .. depth do
-                for local in Seq.rev scopes[index] do
-                    addSourceInstruction origin block (MirStorageDead local)
+            if bindsOnSuccess condition then
+                outcome, bound
+            else
+                bound |> List.iter declareInScope
+                outcome, []
 
         let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             match current, statements with
@@ -3088,8 +3140,8 @@ module internal MirLowering =
                         let trueBlock, falseBlock, joinBlock =
                             createBlock (), createBlock (), createBlock ()
 
-                        let mayTrue, mayFalse =
-                            lowerCondition block conditionExpression trueBlock.Id falseBlock.Id
+                        let (mayTrue, mayFalse), guardBound =
+                            lowerGuard block conditionExpression trueBlock.Id falseBlock.Id
 
                         if not mayTrue then
                             trueBlock.Terminator <- Some MirUnreachable
@@ -3104,7 +3156,8 @@ module internal MirLowering =
                             None, active
                         else
                             let trueEnd, _ =
-                                lowerScope
+                                lowerScopeWith
+                                    guardBound
                                     ifOrigin
                                     (if mayTrue then Some trueBlock else None)
                                     breakTarget
@@ -3141,14 +3194,14 @@ module internal MirLowering =
 
                         block.Terminator <- Some(MirGoto conditionBlock.Id)
 
-                        let mayTrue, mayFalse =
+                        let (mayTrue, mayFalse), guardBound =
                             match conditionExpression.Kind with
                             | HirBooleanConstant true ->
                                 // Match binding's terminal-while rule without pruning
                                 // Boolean expression or conditional effect paths.
                                 conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
-                                true, false
-                            | _ -> lowerCondition conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
+                                (true, false), []
+                            | _ -> lowerGuard conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
 
                         if not mayTrue then
                             bodyBlock.Terminator <- Some MirUnreachable
@@ -3164,7 +3217,8 @@ module internal MirLowering =
                             None, active
                         else
                             match
-                                lowerScope
+                                lowerScopeWith
+                                    guardBound
                                     whileOrigin
                                     (if mayTrue then Some bodyBlock else None)
                                     (Some(exitBlock.Id, active.Length, scopes.Count))
@@ -3250,7 +3304,20 @@ module internal MirLowering =
                 lowerStatements next breakTarget continueTarget scopeDepth nextActive rest
 
         and lowerScope origin current breakTarget continueTarget scopeDepth active statements =
-            scopes.Add(ResizeArray())
+            lowerScopeWith [] origin current breakTarget continueTarget scopeDepth active statements
+
+        // A scope that starts with the pattern bindings its guarding condition made.
+        and lowerScopeWith
+            (bound: LocalId list)
+            origin
+            current
+            breakTarget
+            continueTarget
+            scopeDepth
+            active
+            statements
+            =
+            scopes.Add(ResizeArray bound)
 
             let ending, nextActive =
                 lowerStatements current breakTarget continueTarget scopeDepth active statements

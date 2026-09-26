@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:9
+// A pattern-bound local inside a loop body goes out of scope before the next trip.
+module Main;
+
+import Std.Kernel.{Option};
+
+struct Buffer { Bytes: [u8; 4]; }
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    var index: u8 = 0;
+    while index < 3
+    {
+        let held: Option[Buffer] = .Some(Buffer { Bytes: [index; 4] });
+        if held is .Some(inner) { outer = inner.Bytes.AsSpan(); }
+        index += 1;
+    }
+    let item: u8 = match outer.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

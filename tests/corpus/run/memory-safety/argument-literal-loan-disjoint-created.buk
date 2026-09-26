@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Views of disjoint places, or a view consumed by a nested call, in one call build.
+module Main;
+
+struct Holder { Left: [u8; 4]; Right: [u8; 4]; }
+func Two(a: MutableSpan[u8], b: MutableSpan[u8]): usize { return a.Count() + b.Count(); }
+func Count(change holder: Holder, count: usize): usize { holder.Left[0] = 1; return count; }
+
+export func Main(): i32
+{
+    var holder = Holder { Left: [1; 4], Right: [2; 4] };
+    let pair = Two(holder.Left.AsMutableSpan(), holder.Right.AsMutableSpan());
+    let nested = Count(change holder, holder.Left.AsMutableSpan().Count());
+    return i32.Truncate(pair + nested) + 30;
+}

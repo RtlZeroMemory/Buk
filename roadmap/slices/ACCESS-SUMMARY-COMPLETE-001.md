@@ -61,3 +61,7 @@ summary (`FunctionSummaries.inferAccessSummary`) drops Change accesses:
 - A write to a disjoint field of the same Change argument still builds and runs
   (disjoint-field rule).
 - A source-free import of such a callee gives the same SEM202.
+- Every mutating operator changes its receiver in the summary, through one
+  classification shared with closure capture inference (`BoundFlow.changedReceiver`):
+  `List.Reserve` and `AddReserved` through a Change parameter are SEM202 at the
+  caller while a view of the List is live.

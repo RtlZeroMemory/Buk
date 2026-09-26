@@ -4826,5 +4826,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 | MirStorageDead _ -> [ MirStorageDead(LocalId.create (LocalId.value local + 1000000)) ]
                 | instruction -> [ instruction ])
 
-        Assert.True(Result.isError useAfterEnd, "a use after the scope end was admitted")
-        Assert.True(Result.isError unknownLocal, "a scope end of an unknown local was admitted")
+        match useAfterEnd, unknownLocal with
+        // A load after the scope end reads an unassigned local (MIR006); a scope end
+        // of an undeclared local is not a local instruction MIR admits (MIR013).
+        | Error afterEnd, Error unknown ->
+            Assert.StartsWith("MIR006 malformed value MirLoadLocal", afterEnd)
+            Assert.StartsWith("MIR013 invalid local instruction", unknown)
+        | _ -> Assert.True(false, "a forged scope end was admitted")

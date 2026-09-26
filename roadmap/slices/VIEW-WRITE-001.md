@@ -43,7 +43,7 @@ the next implementation must close them and pass the acceptance table.
   source-free field write, and a forged-MIR test for the MIR057 retire rule.
 - **P2, internal error (loans r2 F3).** With element writes available, a use
   after a moved `MutableSpan` reaches MIR032 instead of a binder diagnostic
-  (the pre-existing binder half is MEMORY-SAFETY-002 scope).
+  (the pre-existing binder half is VIEW-TOKEN-EDGE-001, MEMORY-SAFETY-003).
 
 What stayed on main from the dropped work: OD2b Look lending of directly held
 write tokens with Look receivers for `GetMutChecked` and `SplitAtMut` (items 7

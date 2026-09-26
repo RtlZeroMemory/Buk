@@ -17,6 +17,27 @@ open Buk.Base
 open Buk.SourceSyntax
 
 module internal BoundFlow =
+    // The place an expression changes where it evaluates: the receiver of a mutating
+    // operator, or the source of an exclusive borrow it creates. `exclusiveView` says
+    // whether a span narrowing produces a mutable span. This one classification serves
+    // access-summary inference and closure capture inference.
+    let changedReceiver (exclusiveView: TypeId -> bool) (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundUnary((BoundFixedArrayAsMutableSpan | BoundListAsMutableSpan | BoundSmallListAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListNext | BoundRangeIterNext | BoundSmallListClear | BoundMutableSpanAsPointer | BoundOwnedArrayAsPointer | BoundMutViewFromRaw _),
+                     receiver) -> Some receiver
+        | BoundBinary(receiver,
+                      (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundMutableSpanGetDisjointMut | BoundMutableSpanSplitAt | BoundMutableSpanSlice | BoundMutableSpanFromRaw _ | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
+                      _) -> Some receiver
+        | BoundBinary(receiver, (BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice), _) when
+            exclusiveView expression.Type
+            ->
+            Some receiver
+        | BoundListReserve(receiver, _, _)
+        | BoundListAdd(_, receiver, _, _, _, _, _)
+        | BoundSmallListSet(receiver, _, _, _, _, _, _)
+        | BoundMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some receiver
+        | _ -> None
+
     // The structural child view of a bound expression: immediate operands in
     // source/operation order, without interpreting calls, ownership or effects.
     // Collectors that must see every nested expression recurse through it, so a

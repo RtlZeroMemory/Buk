@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:17
+// A Change argument and an exclusive view of its own field in the same call conflict.
+module Main;
+
+struct Holder { Values: [u8; 4]; }
+func Fill(change holder: Holder, span: MutableSpan[u8]): usize { holder.Values[0] = 7; return span.Count(); }
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [1; 4] };
+    let count = Fill(change holder, holder.Values.AsMutableSpan());
+    return i32.Truncate(count);
+}

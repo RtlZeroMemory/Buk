@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:5
+// Two exclusive views created inside one argument's struct literal conflict.
+module Main;
+
+struct Spans { Left: MutableSpan[u8]; Right: MutableSpan[u8]; }
+func Touch(take spans: Spans): usize { return spans.Left.Count(); }
+
+export func Main(): i32
+{
+    var values: [u8; 4] = [1; 4];
+    let count = Touch(take Spans { Left: values.AsMutableSpan(), Right: values.AsMutableSpan() });
+    return i32.Truncate(count);
+}

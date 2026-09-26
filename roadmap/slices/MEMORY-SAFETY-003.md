@@ -30,6 +30,7 @@ acceptance, and lands only as part of this umbrella.
 
 | Order | Member | Class |
 | --- | --- | --- |
+| 0 | [SPLIT-SOURCE-WRITE-001](SPLIT-SOURCE-WRITE-001.md) | P1 wrong code: a live `SplitAtMut` half does not keep its source borrowed |
 | 1 | [VIEW-WRITE-001](VIEW-WRITE-001.md) | feature: `MutView` `Get`/`Set`/`Replace` and span index writes, with its round-2 findings (loans r2 F1b is closed by MEMORY-SAFETY-002's access-summary repair; ownership r2 N1–N5), the unobserved write-through in the source-free subviews test, and the missing negative corpus cells for `slot.Set` and `span[i] += 1` |
 | 2 | [VIEW-TOKEN-EDGE-001](VIEW-TOKEN-EDGE-001.md) | internal errors on view and write-token edges, plus MEMORY-SAFETY-001's forwarded HIR053, MIR061 and MIR032 shapes |
 | 3 | [RELATION-INFER-REASSIGN-001](RELATION-INFER-REASSIGN-001.md) | MIR062 on views narrowed or reassigned in place, plus the returned closure-mutated carrier |
@@ -37,7 +38,12 @@ acceptance, and lands only as part of this umbrella.
 The P3 remainders that MEMORY-SAFETY-001 forwarded (name pins in the
 loop-loan-kill fail cases, a third-loan cell in the same-authority solver test,
 the four borrow-source predicates and the inline SEM355 block, the SEQUENCED
-wording cases) go to the member whose owner they touch, or to DIAG-003.
+wording cases) go to the member whose owner they touch, or to DIAG-003. So do
+MEMORY-SAFETY-002's round-1 remainders: expressing MEMORY-SAFETY-001's
+cyclic-redeclaration loan kill through `MirStorageDead`, a lowering-owned fact
+for a scoped local's initializing store instead of instruction adjacency, scope
+ends for the bindings of negated, `or` and value-expression `is` tests, and
+source ranges for pattern bindings so their SEM202 names them.
 
 ## Drop rule
 

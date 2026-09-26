@@ -3445,9 +3445,84 @@ module internal MirBorrow =
                                 "MIR066 a lent argument is also changed by the same call")
                     | _ -> ())
 
+        // Every borrow created while one call's arguments are evaluated is live at the
+        // call, as is every place the call lends. Inside one call they never meet as
+        // loans, so two that overlap, where either is exclusive and at least one is a
+        // borrow created in the arguments, are conflicting call authority. A borrow
+        // reaches the argument through aggregates, wrappers and calls whose result
+        // borrows; one consumed by a nested call that returns no borrow has ended.
+        let argumentAffineValue = affineValueFor blocks origins.Initializers
+
+        let writeToken typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirMutableSpan _)
+            | Some(MirMutView _) -> true
+            | _ -> false
+
+        let rejectArgumentBorrows pointId (_, _, _, _, arguments: MirValue list) =
+            let rec created (value: MirValue) =
+                match compilerKnownLoan typeDefinitions value with
+                | Some(operand, kinds, _) ->
+                    match place [] operand with
+                    | Some source ->
+                        [ compilerKnownLoanSource argumentAffineValue value source, List.contains ExclusiveLoan kinds ]
+                    | None -> created operand
+                | None ->
+                    match value.Kind with
+                    | MirPass(_, _, _, _, nested)
+                    | MirTransfer(_, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
+                    | MirFixedArrayRepeat(nested, _) -> created nested
+                    | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
+                    | MirFixedArrayValue items
+                    | MirSumCase(_, _, items) -> items |> List.collect created
+                    | _ ->
+                        match directCall value with
+                        | Some((_, _, _, _, nestedArguments) as call) when borrowsResult call ->
+                            nestedArguments |> List.collect created
+                        | _ -> []
+
+            // A pass of a named place; a pass of a created borrow is counted above.
+            let rec named (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal _ -> true
+                | MirField(receiver, _) -> named receiver
+                | _ -> false
+
+            let lent (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, mode, _, _, nested) when named nested ->
+                    match place [] nested with
+                    | Some source when mode = Change || writeToken nested.Type -> [ source, true ]
+                    | Some source when mode = Look && lendsLocalStorage nested -> [ source, false ]
+                    | _ -> []
+                | _ -> []
+
+            let borrows = arguments |> List.collect created
+            let places = arguments |> List.collect lent
+
+            let conflict =
+                borrows
+                |> List.indexed
+                |> List.tryPick (fun (index, (left, leftExclusive)) ->
+                    (borrows |> List.skip (index + 1)) @ places
+                    |> List.tryFind (fun (right, rightExclusive) ->
+                        (leftExclusive || rightExclusive) && Relations.placeOverlaps left right)
+                    |> Option.map (fun _ -> left))
+
+            conflict
+            |> Option.iter (fun source ->
+                RecoveryProblem.setRule
+                    recoveryProblem
+                    { violation ArgumentBorrowConflict (locationOf pointId) with
+                        SourceLocal = Some source.Root }
+                    "MIR066 two arguments of one call borrow overlapping places and one of them writes")
+
         let checkCall pointId call =
             authenticateCallEvents pointId call
             rejectLentChange pointId call
+            rejectArgumentBorrows pointId call
 
         for pointId, _, instruction, roots in entries do
             roots
@@ -4638,13 +4713,6 @@ module internal MirBorrow =
                             { Point = pointId
                               Place = source
                               Kind = MoveAccess })
-                | MirUnary(MirBoxGetMut, operand) ->
-                    place [] operand
-                    |> Option.iter (fun source ->
-                        accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = WriteAccess })
                 | MirBinary(operand, MirMutableSpanGetDisjointMut, _) ->
                     place [] operand
                     |> Option.iter (fun source ->

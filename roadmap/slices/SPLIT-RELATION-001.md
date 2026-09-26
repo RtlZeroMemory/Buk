@@ -13,7 +13,7 @@
 Umbrella: [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) (item 7); lands only as part of it.
 
 Landed residual (MS3): MIR032 on a conditionally moved `SplitAtMut` half
-(loans r2 F3) is forwarded to MEMORY-SAFETY-002.
+(loans r2 F3) is forwarded to MEMORY-SAFETY-003 (VIEW-TOKEN-EDGE-001).
 
 ## Goal
 
