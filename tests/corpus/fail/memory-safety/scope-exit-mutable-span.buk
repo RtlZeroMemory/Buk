@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// An exclusive view of a block local moved into an outer carrier cannot be used
+// after the block ends.
+module Main;
+
+export func Main(): i32
+{
+    var seed: [u8; 4] = [42; 4];
+    var flag = true;
+    var outer = seed.AsMutableSpan();
+    if flag
+    {
+        var local: [u8; 4] = [7; 4];
+        outer = local.AsMutableSpan();
+    }
+    let count = outer.Count();
+    return i32.Truncate(count) + 38;
+}

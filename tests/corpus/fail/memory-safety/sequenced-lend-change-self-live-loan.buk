@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A change-self method call conflicts with a live loan of the receiver's element.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Set(change self, value: u8) { self.Bytes[0] = value; }
+    func View(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+export func Main(): i32 {
+    var other = Buffer { Bytes: [2; 4] };
+    let r = other.View();
+    other.Set(30);
+    let first: u8 = match r.GetChecked(0) { .None => 1, .Some(value) => value, };
+    return i32.From(first);
+}

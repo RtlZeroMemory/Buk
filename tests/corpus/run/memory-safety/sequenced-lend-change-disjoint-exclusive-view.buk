@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An exclusive view of a disjoint field of the Change argument does not conflict
+// with a live view of another field.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; Other: [u8; 4]; }
+func View(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+func Poke(change buffer: Buffer): usize { let alias = buffer.Other.AsMutableSpan(); return alias.Count(); }
+
+export func Main(): i32
+{
+    var other = Buffer { Bytes: [38; 4], Other: [0; 4] };
+    let r = View(other);
+    let count = Poke(change other);
+    let after: u8 = match r.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(after) + i32.Truncate(count);
+}

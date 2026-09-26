@@ -872,8 +872,12 @@ module internal FunctionSummaries =
                                 Path = parent.Path @ [ name ] })
                         (place parent)
                         (Map.tryFind field fieldNames)
-                | BoundPass(_, _, _, _, nested)
-                | BoundTransfer(_, _, nested) -> place nested
+                // An element access is summarized as its whole array: summary paths
+                // name fields only, and dropping the access would let a caller keep a
+                // loan across a write the callee performs.
+                | BoundBinary(parent, BoundFixedArrayIndex, _)
+                | BoundPass(_, _, _, _, parent)
+                | BoundTransfer(_, _, parent) -> place parent
                 | _ -> None
 
             let accesses = ResizeArray<BoundaryAccess>()
@@ -968,6 +972,17 @@ module internal FunctionSummaries =
                 match value.Kind with
                 | BoundLocal _
                 | BoundField _ -> add AccessLook value
+                // Creating an exclusive borrow of a place changes it: the callee may
+                // write through the borrow, so a caller's loan of the place conflicts.
+                | BoundUnary((BoundFixedArrayAsMutableSpan | BoundListAsMutableSpan | BoundSmallListAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundMutableSpanNext | BoundMutableSpanAsPointer | BoundOwnedArrayAsPointer | BoundMutViewFromRaw _),
+                             nested) ->
+                    add AccessChange nested
+                    expression nested
+                | BoundBinary(receiver,
+                              (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundMutableSpanGetDisjointMut | BoundMutableSpanSplitAt | BoundMutableSpanSlice | BoundMutableSpanFromRaw _),
+                              other) ->
+                    add AccessChange receiver
+                    many [ receiver; other ]
                 | BoundTransfer(true, _, nested) -> add AccessTake nested
                 | BoundTransfer(false, _, nested) -> expression nested
                 | BoundPass(_, mode, _, _, nested) ->
@@ -1015,6 +1030,17 @@ module internal FunctionSummaries =
                         expression arm.Value)
                 | _ -> ()
 
+            // The evaluated parts of an assignment target: its indices and a computed
+            // root. A nested `change` in an index is a change the callee performs.
+            let rec targetOperands (target: BoundExpression) =
+                match target.Kind with
+                | BoundLocal _ -> ()
+                | BoundField(parent, _) -> targetOperands parent
+                | BoundBinary(parent, BoundFixedArrayIndex, index) ->
+                    targetOperands parent
+                    expression index
+                | _ -> expression target
+
             let rec statement =
                 function
                 | BoundLocalDeclaration(_, _, value, _)
@@ -1031,6 +1057,7 @@ module internal FunctionSummaries =
                     expression value
                 | BoundFieldAssignment(target, value, _) ->
                     add AccessChange target
+                    targetOperands target
                     expression value
                 | BoundIf(condition, yes, no, _) ->
                     expression condition

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:9
+// expect-error: SEM202 @ 18:5
 // A second view alias must not lose the backing loan before storage in a loop carrier.
 module Main;
 

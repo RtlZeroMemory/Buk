@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A view of a block local used only inside that block builds and runs.
+module Main;
+
+export func Main(): i32
+{
+    var total: i32 = 0;
+    var flag = true;
+    if flag
+    {
+        let local: [u8; 4] = [42; 4];
+        var inner = local.AsSpan();
+        inner = inner[1..];
+        let item: u8 = match inner.GetChecked(0) { .None => 9, .Some(value) => value, };
+        total = i32.From(item);
+    }
+    return total;
+}

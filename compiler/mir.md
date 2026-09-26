@@ -36,6 +36,17 @@ generic snapshot is restricted to a local observation in SemanticGeneric. The ex
 for Copy instantiations and removes the temporary for non-Copy Look aliases.
 Every snapshot reaching CodegenReady has a proven Copy type.
 
+`MirStorageDead` marks where a source local's scope ends. MIR lowering emits it,
+in reverse declaration order, for the locals that a nested statement list (an
+`if` branch, a loop body, a block) declares: at the list's fall-through end
+and at every `break` or `continue` that leaves it. Function-level locals end at
+the function exit instead. The borrow solver treats it as the end of the
+local's storage: every live loan of the local conflicts there (SEM202, "goes
+out of scope"). The store that initializes the local's next declaration on a
+loop's next trip begins new storage and is not a second write of the old one.
+It changes no ownership, cleanup or value fact and emits no code; frame slots
+carry no lifetime markers yet.
+
 Source `and`/`or` lower through ordinary CFG branches, never eager binary
 evaluation. The shared condition lowerer routes If, While, match-arm conditions
 and Boolean values, carrying successful `is` bindings only to dominated edges.

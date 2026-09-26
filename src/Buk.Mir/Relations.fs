@@ -101,6 +101,8 @@ type AccessKind =
     | WriteAccess
     | MoveAccess
     | InvalidateAccess
+    /// The place's scope ends; every live loan of it conflicts.
+    | ScopeEndAccess
     | ResetAccess
     | RewindAccess
     | ReleaseAccess
@@ -1083,6 +1085,7 @@ module Relations =
                             | MoveAccess
                             | InvalidateAccess ->
                                 access.Kind <> MoveAccess || not (releaseHasSurvivingClaim loan access)
+                            | ScopeEndAccess -> true
                             | ResetAccess ->
                                 kind = SharedLoan
                                 || kind = ExclusiveLoan

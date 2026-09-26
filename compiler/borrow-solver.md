@@ -245,18 +245,29 @@ is killed where its issuing store executes again. The implemented loop rules:
   where this store executes again. The loaded local's loan is not forwarded
   into that carrier. So a view stored into an outer carrier stays borrowed
   across the backedge, and a later redeclaration or reborrow of its source
-  conflicts with it. Stores are the only recovery point: a closure that writes
-  the outer carrier through a `change` capture does not yet issue the loan
-  again at its invocation, so that shape is still admitted (MEMORY-SAFETY-002).
+  conflicts with it. Stores are the only recovery point. A closure that writes
+  the outer carrier through a `change` capture forwards the captured view's
+  loan to that carrier; the view of a per-iteration local it carries is
+  rejected at the scope end of that local (see **Scope ends**).
+- **Forwarding follows reaching stores.** A store that loads a carrier local
+  forwards a loan of that local only when a store that gave the local the loan
+  (the one that issued it for the local, or one that forwarded it there)
+  reaches the load. A carrier that was overwritten does not pass its old
+  value's loans on.
+- **Overwrite kill.** A whole store to a local kills every loan whose carriers,
+  including the carriers of loans derived from it, are all that local: its old
+  value's borrows end there, and uses of the local after the store belong to
+  the new value. A loan that also reaches another carrier is kept.
 - **One authority.** Two loans may coexist (`SameAuthorityLoans`) when they
   carry one evaluation of a borrow: the loan issued again at a store and the
   loan issued where its origin was evaluated; carriers that loaded the same
   borrow in one store; and loans issued again at different stores under one
   key (the defining point is part of the key, so distinct evaluations never
   pair). Each still conflicts with accesses and with every other loan. The
-  pairing is sound only because every creation of an exclusive borrow also
-  emits an access; ARGUMENT-LITERAL-LOAN-001 is a known gap in that
-  assumption.
+  pairing is sound because every creation of an exclusive borrow (every
+  compiler-known view operator whose loans include an exclusive one) also
+  emits a write access of its source, narrowed like its loan, where it is
+  evaluated, whether a carrier stores it or it is built inside a call argument.
 - **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` partition their
   source only where they are evaluated; an alias of their result is carried
   by forwarding.
@@ -268,11 +279,12 @@ is killed where its issuing store executes again. The implemented loop rules:
   carrier issues its operands' loans at the join store, so an earlier
   iteration's loan ends where the join store executes again, whichever edge
   reached it. A value kept live past the next call is still a conflict.
-- **Limitations.** Overwriting a carrier does not end loans issued elsewhere
-  for its previous value: `var v = a.Tail(); v = b.Tail();` followed by a
-  change of `a` while `v` is live is still rejected. A loan of a local is not
-  killed when the local's scope ends, so a view of a per-iteration local kept
-  past its scope is not yet rejected (SCOPE-EXIT-LOAN-001).
+- **Scope ends.** `MirStorageDead` ends a nested scope's local (compiler/mir.md).
+  It is a scope-end access: every live loan of the local conflicts there, and
+  the SEM202 says the local goes out of scope. A view of an `if`, block or loop
+  body local kept past that scope, through a `break`, or across the backedge,
+  is rejected at the scope end. The store that initializes the local's next
+  declaration begins new storage and is not a second write of the old one.
 
 Return and fail payloads are checked for local backing before they escape the
 frame, through nested aggregates, borrowing calls and immutable local

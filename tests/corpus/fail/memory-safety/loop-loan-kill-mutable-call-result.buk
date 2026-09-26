@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:9
+// expect-error: SEM202 @ 18:5
 // A mutable intermediate carrier must retain the first iteration's local backing.
 module Main;
 

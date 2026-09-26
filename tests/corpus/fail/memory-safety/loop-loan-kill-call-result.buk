@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:9
+// expect-error: SEM202 @ 18:5
 // A call result retained outside the loop keeps its first local borrowed.
 module Main;
 

@@ -1062,6 +1062,14 @@ path = "vendor/counter{extension}"
                   "let same = Same(token); let seen = token.AsSpan().Count(); "
               ),
               "SEM202"
+              // The imported Set's summary carries its element write: a Change
+              // argument conflicts with the imported View's live loan.
+              8,
+              consumer.Replace(
+                  "let seenCount = looked.Count(); Set(change other, 30);",
+                  "Set(change other, 30); let seenCount = looked.Count();"
+              ),
+              "SEM202"
               6,
               consumer
                   .Replace("import Callable.Model.{", "import Callable.Model.{PickToken,")

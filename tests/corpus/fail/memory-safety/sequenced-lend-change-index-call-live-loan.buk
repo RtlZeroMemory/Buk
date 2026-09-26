@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// A change nested in an assignment target's index belongs to the callee's access
+// summary, so the caller's live view of that place conflicts with the call.
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; Other: [u8; 4]; }
+func Wipe(change bytes: [u8; 4]): usize { bytes[0] = 30; return 1; }
+func View(buffer: Buffer): Span[u8] { return buffer.Bytes.AsSpan(); }
+func Poke(change buffer: Buffer) { buffer.Other[Wipe(change buffer.Bytes)] = 5; }
+
+export func Main(): i32
+{
+    var other = Buffer { Bytes: [2; 4], Other: [0; 4] };
+    let r = View(other);
+    Poke(change other);
+    let after: u8 = match r.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(after);
+}

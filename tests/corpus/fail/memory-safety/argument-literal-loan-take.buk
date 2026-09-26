@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// An exclusive borrow built inside a Take argument's struct literal meets the live
+// exclusive borrow of the same array.
+module Main;
+
+struct Cell { Value: i32; }
+struct Holder { Values: [Cell; 3]; }
+struct Spans { Left: MutableSpan[Cell]; Right: MutableSpan[Cell]; }
+func Touch(take s: Spans) { return; }
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 42 }; 3] };
+    let left = holder.Values.AsMutableSpan();
+    Touch(take Spans { Left: left, Right: holder.Values.AsMutableSpan() });
+    return 42;
+}

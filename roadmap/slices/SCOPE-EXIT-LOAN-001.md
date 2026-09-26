@@ -8,7 +8,9 @@
 | Unblocks | sound views of block locals; precise carrier reassignment |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued (P1: correctness; first in lane C after MEMORY-SAFETY-001) |
+| Status | landed |
+
+Umbrella: [MEMORY-SAFETY-002](MEMORY-SAFETY-002.md); lands only as part of it.
 
 ## Goal
 

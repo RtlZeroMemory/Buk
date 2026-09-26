@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// The same conflict through a generic callee.
+module Main;
+
+struct Cell { Value: i32; }
+struct Holder { Values: [Cell; 3]; }
+struct Spans { Left: MutableSpan[Cell]; Right: MutableSpan[Cell]; }
+func Touch[T](take s: T) { return; }
+
+export func Main(): i32
+{
+    var holder = Holder { Values: [Cell { Value: 42 }; 3] };
+    let left = holder.Values.AsMutableSpan();
+    Touch[Spans](take Spans { Left: left, Right: holder.Values.AsMutableSpan() });
+    return 42;
+}

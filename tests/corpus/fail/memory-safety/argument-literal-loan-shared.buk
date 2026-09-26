@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// An exclusive borrow built inside an argument's literal meets a live shared view
+// of the same array.
+module Main;
+
+struct Cell { Value: i32; }
+struct Pair { Left: Span[Cell]; Right: MutableSpan[Cell]; }
+func Touch(take pair: Pair) { return; }
+
+export func Main(): i32
+{
+    var values: [Cell; 3] = [Cell { Value: 42 }; 3];
+    let left = values.AsSpan();
+    Touch(take Pair { Left: left, Right: values.AsMutableSpan() });
+    return 42;
+}

@@ -52,3 +52,11 @@ local's store reads the same local), not a result or a user diagnostic.
 - Narrowing a view of a local in place and returning it is SEM351, not MIR062.
 - The two-parameter selection runs (exit 42) and `Direct` builds.
 - No shape above produces `internal compiler error` text.
+
+## Forwarded from MEMORY-SAFETY-001 (MS3)
+
+Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 3). Also: MIR062 on
+a returned `var` carrier that a closure mutates (loans r2, pre-existing).
+Relation inference joins origins only for immutable locals and single-store
+compiler borrows today; the repair extends the join to mutable view locals
+whose every write is a whole store, and keeps failing closed otherwise.

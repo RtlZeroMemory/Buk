@@ -26,7 +26,11 @@ BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
 ## Scope
 
 - A pre-primitive scope-exit reclaim form, admitted by flow verification and
-  consumed (or lowered) by the primitive transform.
+  consumed (or lowered) by the primitive transform. The scope-end form is
+  `MirStorageDead` (MEMORY-SAFETY-002, decision SE1), which MIR lowering already
+  emits at every nested scope end, `break` and `continue`; this slice attaches
+  the reclaim to it and adds no second scope-exit instruction. Pattern-arm
+  scopes are not marked yet and get the same instruction here.
 - Borrow and async handling of the new form (suspension, cancellation plans).
 - Lift SEM151 for nested `let`s and for match, catch and `is` pattern bindings.
 - The failure edge of a `catch` subject: a storage owner (a parameter, a `let`

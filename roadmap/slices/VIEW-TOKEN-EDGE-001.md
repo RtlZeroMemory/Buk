@@ -42,3 +42,15 @@ downgrade on HIR locals and reject a forged HIR write through a downgraded token
   member call resolves (SB7).
 - A hostile HIR body that writes through a token read out of a Look container is
   rejected by HIR verification.
+
+## Forwarded from MEMORY-SAFETY-001 (MS3)
+
+Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 2). Reproductions are
+in the MEMORY-SAFETY-001 round-2 reports:
+- MIR032 on a conditionally moved `SplitAtMut` half, and the binder's missing
+  use-after-move check for MoveOnly write tokens (loans r2 F3): a located
+  use-after-move diagnostic;
+- HIR053 on forwarding an exclusive result through a Change pass, or from two
+  exclusive-capable sources including stated relations (boundaries r2 F1);
+- MIR061 on passing a live view beside a Change of its place (boundaries r2 F2);
+- MIR032 on a use after a moved or pattern-retired owned local (ownership r2 N4).

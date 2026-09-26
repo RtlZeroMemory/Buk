@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 25:9
+// expect-error: SEM202 @ 23:5
 // A struct-returning borrowing call stored through an alias keeps the first iteration's local borrowed.
 module Main;
 

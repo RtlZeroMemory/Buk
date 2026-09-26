@@ -2482,6 +2482,17 @@ module internal MirFlowVerification =
                                 setProblem flowState <| Some "MIR013 invalid intrinsic cleanup"
                             | MirRegisterCleanup(_, MirCallableCleanup _) ->
                                 setProblem flowState <| Some "MIR013 invalid callable cleanup"
+                            // A scope end names a declared local. Before the ownership
+                            // phases attach storage reclaims, no use may follow it until
+                            // the local is declared again.
+                            | MirStorageDead local when
+                                Map.containsKey local locals
+                                && (expectedPhase = Primitive
+                                    || expectedPhase = CodegenReady
+                                    || assigned.Contains local)
+                                ->
+                                if expectedPhase <> Primitive && expectedPhase <> CodegenReady then
+                                    assigned <- Set.remove local assigned
                             | MirRetireLocal _ -> setProblem flowState <| Some "MIR013 invalid retirement"
                             | _ -> setProblem flowState <| Some "MIR013 invalid local instruction"
 

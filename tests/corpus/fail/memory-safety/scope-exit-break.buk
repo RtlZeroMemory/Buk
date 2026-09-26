@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:9
+// A break ends the scope of the loop body's locals: a view of one kept past the
+// loop is rejected at the break.
+module Main;
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var outer = seed.AsSpan();
+    loop
+    {
+        let local: [u8; 4] = [7; 4];
+        outer = local.AsSpan();
+        break;
+    }
+    let item: u8 = match outer.GetChecked(1) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

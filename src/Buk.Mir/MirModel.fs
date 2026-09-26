@@ -286,6 +286,9 @@ type MirInstruction =
     | MirRegisterCleanup of CleanupId * MirCleanupAction
     | MirRunCleanups of CleanupId list
     | MirRetireLocal of LocalId * TypeId
+    /// The local's scope ends: its storage is dead until a later declaration of it,
+    /// so no borrow of it may stay live past this point. It emits no code.
+    | MirStorageDead of LocalId
     | MirStorageReclaim of MirRollbackPlace
     | MirCancellationSnapshot of
         MirCancellationSnapshotKind *

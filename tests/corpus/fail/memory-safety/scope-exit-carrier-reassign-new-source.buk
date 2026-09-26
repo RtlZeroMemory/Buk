@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// A reassigned carrier still borrows its new source.
+// The second SEM202 at the same write is the known duplicate report (DIAG-003
+// item 23); the header pins today's multiset until that item lands.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 4];
+    func Tail(self): Span[u8] { return self.Bytes.AsSpan(); }
+}
+
+export func Main(): i32
+{
+    let a = Buffer { Bytes: [1; 4] };
+    var b = Buffer { Bytes: [42; 4] };
+    var v = a.Tail();
+    v = b.Tail();
+    b.Bytes[0] = 7;
+    let item: u8 = match v.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

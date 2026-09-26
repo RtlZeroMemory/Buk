@@ -10,6 +10,8 @@
 | Profile | stdlib-core |
 | Status | queued |
 
+Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 1); lands only as part of it.
+
 Dropped from [MEMORY-SAFETY-001](MEMORY-SAFETY-001.md) after its second review round
 (decision MS3): the implementation was removed from that landing, and this spec
 is queued again in lane C. The findings below were open when it was dropped;

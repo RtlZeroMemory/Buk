@@ -377,6 +377,7 @@ module internal MirTransforms =
             | MirRegisterCleanup(cleanupId, MirCallableCleanup(local, typeId)) ->
                 Ok(MirRegisterCleanup(cleanupId, MirCallableCleanup(local, eraseType typeId)))
             | MirRetireLocal(local, typeId) -> Ok(MirRetireLocal(local, eraseType typeId))
+            | MirStorageDead _ as scopeEnd -> Ok scopeEnd
             | MirStorageReclaim place ->
                 Ok(
                     MirStorageReclaim
@@ -3144,6 +3145,7 @@ module internal MirTransforms =
                     | MirRegisterCleanup _
                     | MirCancellationSnapshot _
                     | MirSuspendPoint _
+                    | MirStorageDead _
                     | MirRunCleanups _ -> ()
 
                 beforeTerminator[block.Id] <- available

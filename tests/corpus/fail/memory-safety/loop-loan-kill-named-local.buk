@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:9
+// expect-error: SEM202 @ 12:5
 // A view retained outside a loop must keep the first iteration's local borrowed.
 module Main;
 

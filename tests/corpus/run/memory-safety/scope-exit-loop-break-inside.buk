@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A view of a loop-body local used before a break, and a continue that skips its
+// use, both build and run.
+module Main;
+
+export func Main(): i32
+{
+    var total: i32 = 0;
+    var index: u8 = 0;
+    loop
+    {
+        index += 1;
+        let local: [u8; 4] = [14; 4];
+        let bytes = local.AsSpan();
+        if index == 2 { continue; }
+        let item: u8 = match bytes.GetChecked(1) { .None => 0, .Some(value) => value, };
+        total += i32.From(item);
+        if index == 4 { break; }
+    }
+    return total;
+}

@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 22:9
+// expect-error: SEM202 @ 20:5
 // Forwarding a view through a call retains the original local backing.
 module Main;
 

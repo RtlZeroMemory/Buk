@@ -4765,3 +4765,66 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         // reports it.
         | Error message, _ -> Assert.True(message.Contains "MIR027" || message.Contains "MIR030", message)
         | Ok _, _ -> failwith $"forged generic method conformance ({scenario}) was admitted"
+
+    // A scope end names a declared, assigned local, and no use of the local may
+    // follow it until the local is declared again.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier rejects a use after a scope end and a scope end of an unknown local``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; export func Main(): i32 { var total: i32 = 0; var flag = true; if flag { let local: i32 = 42; total = local; } return total; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable scopeEnds = []
+
+        let forge forgery =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = block.Instructions |> List.collect forgery }) }) })
+                generic
+
+        forge (fun instruction ->
+            match instruction with
+            | MirStorageDead local -> scopeEnds <- local :: scopeEnds
+            | _ -> ()
+
+            [ instruction ])
+        |> Helpers.get
+        |> ignore
+
+        Assert.NotEmpty scopeEnds
+        let local = List.head scopeEnds
+
+        let useAfterEnd =
+            forge (function
+                | MirStorageDead scoped as scopeEnd ->
+                    [ scopeEnd
+                      MirEvaluate
+                          { Kind = MirLoadLocal scoped
+                            Type = builtins.I32 } ]
+                | instruction -> [ instruction ])
+
+        let unknownLocal =
+            forge (function
+                | MirStorageDead _ -> [ MirStorageDead(LocalId.create (LocalId.value local + 1000000)) ]
+                | instruction -> [ instruction ])
+
+        Assert.True(Result.isError useAfterEnd, "a use after the scope end was admitted")
+        Assert.True(Result.isError unknownLocal, "a scope end of an unknown local was admitted")

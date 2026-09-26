@@ -148,7 +148,12 @@ module internal MirSourceDiagnostics =
             let sourceName = nameIn tokens origins.SourceOrigin
             let itemName = nameIn tokens origins.ItemOrigin
             let sourceText = quoted "the borrowed place" sourceName
-            let verb = conflictVerb conflict.LoanKind
+            // What happens to the borrowed place at the conflict: a change of it, or
+            // the end of its scope.
+            let happens =
+                match conflict.Error with
+                | ConflictingAccess(_, _, ScopeEndAccess) -> "goes out of scope"
+                | _ -> $"is {conflictVerb conflict.LoanKind}"
 
             // A capture that borrows a place carries that place's name; naming both would
             // say the place borrows from itself.
@@ -162,9 +167,9 @@ module internal MirSourceDiagnostics =
 
             let message =
                 if selfNamed then
-                    $"{sourceText} is {verb} here while a borrow of it is still live"
+                    $"{sourceText} {happens} here while a borrow of it is still live"
                 else
-                    $"{sourceText} is {verb} here while {itemText}, which borrows from it, is still live"
+                    $"{sourceText} {happens} here while {itemText}, which borrows from it, is still live"
 
             let backings =
                 origins.BackingOrigins
@@ -192,7 +197,7 @@ module internal MirSourceDiagnostics =
               Notes =
                 [ holds conflict.LoanKind itemText sourceText
                   + (if origins.WitnessUseOrigin.IsSome then
-                         $"; end that use of {itemText} before {sourceText} is {verb}"
+                         $"; end that use of {itemText} before {sourceText} {happens}"
                      else
                          "") ] })
 

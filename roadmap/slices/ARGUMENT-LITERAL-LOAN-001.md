@@ -8,7 +8,9 @@
 | Unblocks | sound aggregates of write tokens built in call arguments |
 | Decisions | P1, DG1, OD2b |
 | Profile | stdlib-core |
-| Status | queued (P1: correctness) |
+| Status | landed |
+
+Umbrella: [MEMORY-SAFETY-002](MEMORY-SAFETY-002.md); lands only as part of it.
 
 ## Goal
 

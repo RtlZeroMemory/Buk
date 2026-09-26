@@ -2620,6 +2620,7 @@ module internal MirMaterialization =
                         | MirRunCleanups cleanupIds -> MirRunCleanups cleanupIds
                         | MirRetireLocal(localId, typeId) ->
                             MirRetireLocal(local localId, substituteType substitution typeId)
+                        | MirStorageDead localId -> MirStorageDead(local localId)
                         | MirStorageReclaim place ->
                             MirStorageReclaim
                                 { Root = local place.Root

@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:9
+// A local of an if block nested in a loop body goes out of scope at the end of
+// the if block, even though the view is read later in the same iteration.
+module Main;
+
+export func Main(): i32
+{
+    let seed: [u8; 4] = [42; 4];
+    var total: i32 = 0;
+    var index: u8 = 0;
+    while index < 2
+    {
+        var outer = seed.AsSpan();
+        if index == 1
+        {
+            let local: [u8; 4] = [7; 4];
+            outer = local.AsSpan();
+        }
+        let item: u8 = match outer.GetChecked(1) { .None => 9, .Some(value) => value, };
+        total += i32.From(item);
+        index += 1;
+    }
+    return total;
+}

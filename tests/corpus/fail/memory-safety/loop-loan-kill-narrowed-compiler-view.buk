@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:9
+// expect-error: SEM202 @ 12:5
 // A narrowed compiler-known view stored outside a loop keeps the first iteration's local borrowed.
 module Main;
 

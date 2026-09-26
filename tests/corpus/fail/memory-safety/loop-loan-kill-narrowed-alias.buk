@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 22:9
+// expect-error: SEM202 @ 20:5
 // Narrowing a view alias must retain its per-iteration backing.
 module Main;
 

@@ -2945,6 +2945,21 @@ module internal MirLowering =
             | HirLoop _ -> false
             | _ -> false
 
+        // The locals each enclosing nested statement list declares. Their storage
+        // ends where control leaves that list: at its fall-through end and at every
+        // break or continue out of it. A loop target records the scope count at
+        // its body, so a jump ends every scope inside the loop.
+        let scopes = ResizeArray<ResizeArray<LocalId>>()
+
+        let declareInScope local =
+            if scopes.Count > 0 then
+                scopes[scopes.Count - 1].Add local
+
+        let endScopes origin (block: BlockDraft) depth =
+            for index in scopes.Count - 1 .. -1 .. depth do
+                for local in Seq.rev scopes[index] do
+                    addSourceInstruction origin block (MirStorageDead local)
+
         let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             match current, statements with
             | Some block, [] -> Some block, runDefers block scopeDepth active
@@ -2961,6 +2976,7 @@ module internal MirLowering =
                         else
                             addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
                             addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            declareInScope local
 
                             // A Never initializer never produced a value: the rest is dead.
                             if isNeverType value.Type then
@@ -3065,7 +3081,7 @@ module internal MirLowering =
                             addSourcePoint origin block
 
                         None, active
-                    | HirIf(condition, whenTrue, whenFalse, _) ->
+                    | HirIf(condition, whenTrue, whenFalse, ifOrigin) ->
                         let conditionExpression = condition
                         let conditionActive = afterExpression active conditionExpression
 
@@ -3088,7 +3104,8 @@ module internal MirLowering =
                             None, active
                         else
                             let trueEnd, _ =
-                                lowerStatements
+                                lowerScope
+                                    ifOrigin
                                     (if mayTrue then Some trueBlock else None)
                                     breakTarget
                                     continueTarget
@@ -3097,7 +3114,8 @@ module internal MirLowering =
                                     whenTrue
 
                             let falseEnd, _ =
-                                lowerStatements
+                                lowerScope
+                                    ifOrigin
                                     (if mayFalse then Some falseBlock else None)
                                     breakTarget
                                     continueTarget
@@ -3115,7 +3133,7 @@ module internal MirLowering =
                                 None, conditionActive
                             else
                                 Some joinBlock, conditionActive
-                    | HirWhile(condition, body, _) ->
+                    | HirWhile(condition, body, whileOrigin) ->
                         let conditionExpression = condition
 
                         let conditionBlock, bodyBlock, exitBlock =
@@ -3146,10 +3164,11 @@ module internal MirLowering =
                             None, active
                         else
                             match
-                                lowerStatements
+                                lowerScope
+                                    whileOrigin
                                     (if mayTrue then Some bodyBlock else None)
-                                    (Some(exitBlock.Id, active.Length))
-                                    (Some(conditionBlock.Id, active.Length))
+                                    (Some(exitBlock.Id, active.Length, scopes.Count))
+                                    (Some(conditionBlock.Id, active.Length, scopes.Count))
                                     active.Length
                                     active
                                     body
@@ -3159,16 +3178,17 @@ module internal MirLowering =
                             | None -> ()
 
                             (if mayExit then Some exitBlock else None), active
-                    | HirLoop(body, _) ->
+                    | HirLoop(body, loopOrigin) ->
                         let bodyBlock, exitBlock = createBlock (), createBlock ()
                         let exits = body |> List.exists containsBreakForCurrentLoop
                         block.Terminator <- Some(MirGoto bodyBlock.Id)
 
                         match
-                            lowerStatements
+                            lowerScope
+                                loopOrigin
                                 (Some bodyBlock)
-                                (Some(exitBlock.Id, active.Length))
-                                (Some(bodyBlock.Id, active.Length))
+                                (Some(exitBlock.Id, active.Length, scopes.Count))
+                                (Some(bodyBlock.Id, active.Length, scopes.Count))
                                 active.Length
                                 active
                                 body
@@ -3182,17 +3202,19 @@ module internal MirLowering =
                         else
                             exitBlock.Terminator <- Some MirUnreachable
                             None, active
-                    | HirBreak _ ->
+                    | HirBreak origin ->
                         match breakTarget with
-                        | Some(target, targetDepth) ->
+                        | Some(target, targetDepth, targetScopes) ->
                             runDefers block targetDepth active |> ignore
+                            endScopes origin block targetScopes
                             block.Terminator <- Some(MirGoto target)
                             None, active
                         | None -> None, active
-                    | HirContinue _ ->
+                    | HirContinue origin ->
                         match continueTarget with
-                        | Some(target, targetDepth) ->
+                        | Some(target, targetDepth, targetScopes) ->
                             runDefers block targetDepth active |> ignore
+                            endScopes origin block targetScopes
                             block.Terminator <- Some(MirGoto target)
                             None, active
                         | None -> None, active
@@ -3208,6 +3230,7 @@ module internal MirLowering =
                         else
                             actionBlock.Instructions.Add(MirDeclareLocal(local, true, value.Type))
                             actionBlock.Instructions.Add(MirStoreLocal(local, transferOwnedLocal value))
+                            declareInScope local
 
                             let cleanup =
                                 match target with
@@ -3220,11 +3243,21 @@ module internal MirLowering =
                             actionBlock.Instructions.Add(MirRegisterCleanup(cleanupId, cleanup))
 
                             Some actionBlock, cleanupId :: nextActive
-                    | HirAwaitFor(statements, _)
-                    | HirBlock(statements, _) ->
-                        lowerStatements (Some block) breakTarget continueTarget active.Length active statements
+                    | HirAwaitFor(statements, origin)
+                    | HirBlock(statements, origin) ->
+                        lowerScope origin (Some block) breakTarget continueTarget active.Length active statements
 
                 lowerStatements next breakTarget continueTarget scopeDepth nextActive rest
+
+        and lowerScope origin current breakTarget continueTarget scopeDepth active statements =
+            scopes.Add(ResizeArray())
+
+            let ending, nextActive =
+                lowerStatements current breakTarget continueTarget scopeDepth active statements
+
+            ending |> Option.iter (fun block -> endScopes origin block (scopes.Count - 1))
+            scopes.RemoveAt(scopes.Count - 1)
+            ending, nextActive
 
         let entry = createBlock ()
         lowerStatements (Some entry) None None 0 [] body.Statements |> ignore

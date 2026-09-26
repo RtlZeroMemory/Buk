@@ -1258,6 +1258,33 @@ module internal MirBorrow =
             Some(operand, [ authority; BackingLoan ], [])
         | _ -> None
 
+    // The place a compiler-known view borrows: its operand's place, narrowed to the
+    // element or prefix that a constant or affine index selects.
+    let private compilerKnownLoanSource affineValue (loanValue: MirValue) (source: Place) =
+        match loanValue.Kind with
+        | MirBinary(_,
+                    (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
+                    { Kind = MirUnsignedConstant index }) when index <= uint64 System.Int32.MaxValue ->
+            { source with
+                Projections = source.Projections @ [ IndexProjection(int index) ] }
+        | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
+            match affineValue Set.empty index with
+            | Some index ->
+                { source with
+                    Projections = source.Projections @ [ AffineIndexProjection index ] }
+            | None -> source
+        | MirBinary(_, MirSpanPrefix, count) ->
+            match affineValue Set.empty count with
+            | Some finish ->
+                { source with
+                    Projections =
+                        source.Projections
+                        @ [ AffineRangeProjection
+                                { Start = AffineConstant 0UL
+                                  EndExclusive = finish } ] }
+            | None -> source
+        | _ -> source
+
 
     let rec private storedViewPaths
         (builtins: BuiltinTypes)
@@ -2923,35 +2950,7 @@ module internal MirBorrow =
                     match compilerKnownLoan loanValue, afterPoint with
                     | Some(operand, kinds, targetPath), Some issuePoint when not handledPartitionNext ->
                         let sourcePlace =
-                            place [] operand
-                            |> Option.map (fun source ->
-                                match loanValue.Kind with
-                                | MirBinary(_,
-                                            (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
-                                            { Kind = MirUnsignedConstant index }) when
-                                    index <= uint64 System.Int32.MaxValue
-                                    ->
-                                    { source with
-                                        Projections = source.Projections @ [ IndexProjection(int index) ] }
-                                | MirBinary(_,
-                                            (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
-                                            index) ->
-                                    match affineValue Set.empty index with
-                                    | Some index ->
-                                        { source with
-                                            Projections = source.Projections @ [ AffineIndexProjection index ] }
-                                    | None -> source
-                                | MirBinary(_, MirSpanPrefix, count) ->
-                                    match affineValue Set.empty count with
-                                    | Some finish ->
-                                        { source with
-                                            Projections =
-                                                source.Projections
-                                                @ [ AffineRangeProjection
-                                                        { Start = AffineConstant 0UL
-                                                          EndExclusive = finish } ] }
-                                    | None -> source
-                                | _ -> source)
+                            place [] operand |> Option.map (compilerKnownLoanSource affineValue loanValue)
 
                         match
                             sourcePlace,
@@ -4186,6 +4185,37 @@ module internal MirBorrow =
 
             result |> Seq.distinct |> Seq.toList
 
+        // Overwriting a whole carrier ends the loans that it alone holds for its
+        // old value. Store recovery issued again, for the copy's own carrier,
+        // every loan that a copy of that value still needs; a loan that also
+        // reaches another carrier (a derived view) is kept. Uses of the carrier
+        // after such a store belong to its new value.
+        let wholeStores =
+            entries
+            |> List.choose (fun (pointId, _, instruction, _) ->
+                match instruction with
+                | Some(MirStoreLocal(local, _))
+                | Some(MirSnapshotLocal(local, _)) -> Some(local, pointId)
+                | _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
+        let storeKills =
+            issues
+            |> Seq.choose (fun (issue, carriers) ->
+                if carrierGuardIds.Contains issue.Loan then
+                    None
+                else
+                    match useCarriers issue carriers |> List.map _.Root |> List.distinct with
+                    | [ root ] -> Map.tryFind root wholeStores |> Option.map (fun stores -> issue.Loan, stores)
+                    | _ -> None)
+            |> Map.ofSeq
+
+        for loan, stores in Map.toSeq storeKills do
+            for store in stores do
+                loanKills.Add(loan, store)
+
         let loanUses =
             let reachable = reachableIn "loan use recovery"
 
@@ -4194,7 +4224,9 @@ module internal MirBorrow =
                   // A derived loan may reuse a mutable local that held an older
                   // value. Only uses reachable after this issue belong to the
                   // new authority; earlier reads are uses of that older value.
-                  let reachableUses = reachable successorsByPoint (fun _ -> false) issue.Point
+                  let reachableUses =
+                      let kills = Map.tryFind issue.Loan storeKills |> Option.defaultValue Set.empty
+                      reachable successorsByPoint kills.Contains issue.Point
                   // Reassigned carriers have uses of older values before this issue.
                   // Such uses do not belong to the new captured-place guard.
                   let guardReachable =
@@ -4308,6 +4340,33 @@ module internal MirBorrow =
                                     ))
                         | _ -> ()
                 | _ -> ()
+
+        // A scoped local's storage ends at each MirStorageDead, where every live
+        // loan of it conflicts. The store that initializes its next declaration
+        // (a loop's next trip) begins new storage, so it is not a second write
+        // of the old one.
+        let scopedInitializers =
+            let scoped =
+                function'.Blocks
+                |> Seq.collect _.Instructions
+                |> Seq.choose (function
+                    | MirStorageDead local -> Some local
+                    | _ -> None)
+                |> Set.ofSeq
+
+            function'.Blocks
+            |> Seq.collect (fun block ->
+                block.Instructions
+                |> List.pairwise
+                |> List.indexed
+                |> List.choose (fun (index, pair) ->
+                    match pair with
+                    | MirDeclareLocal(declared, _, _), MirStoreLocal(stored, _) when
+                        declared = stored && scoped.Contains stored
+                        ->
+                        Some(point block.Id (index + 1))
+                    | _ -> None))
+            |> HashSet
 
         let accesses = ResizeArray<Access>()
         let crossingDemands = ResizeArray<CrossingDemand>()
@@ -4586,28 +4645,7 @@ module internal MirBorrow =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
-                | MirBinary(operand, MirMutableSpanGetMutChecked, _) ->
-                    place [] operand
-                    |> Option.iter (fun source ->
-                        accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = WriteAccess })
                 | MirBinary(operand, MirMutableSpanGetDisjointMut, _) ->
-                    place [] operand
-                    |> Option.iter (fun source ->
-                        accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = WriteAccess })
-                | MirUnary(MirListAsMutableSpan, operand) ->
-                    place [] operand
-                    |> Option.iter (fun source ->
-                        accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = WriteAccess })
-                | MirUnary(MirMutableSpanNext, operand) ->
                     place [] operand
                     |> Option.iter (fun source ->
                         accesses.Add
@@ -4667,7 +4705,19 @@ module internal MirBorrow =
                     |> Option.iter (fun call ->
                         addBoundaryEventAccesses pointId call
                         addBoundaryCrossingDemands pointId call)
-                | _ -> ()
+                | _ ->
+                    // Creating an exclusive view writes its source where it is
+                    // evaluated, whether or not a carrier stores it: a view built
+                    // inside an argument meets every live loan of its source.
+                    match compilerKnownLoan typeDefinitions value with
+                    | Some(operand, kinds, _) when List.contains ExclusiveLoan kinds ->
+                        place [] operand
+                        |> Option.iter (fun source ->
+                            accesses.Add
+                                { Point = pointId
+                                  Place = compilerKnownLoanSource affineValue value source
+                                  Kind = WriteAccess })
+                    | _ -> ()
 
             if instruction.IsNone then
                 blocks
@@ -4718,6 +4768,11 @@ module internal MirBorrow =
                     | _ -> ())
 
             match instruction with
+            | Some(MirStorageDead local) ->
+                accesses.Add
+                    { Point = pointId
+                      Place = { Root = local; Projections = [] }
+                      Kind = ScopeEndAccess }
             | Some(MirStorageReclaim place) ->
                 accesses.Add
                     { Point = pointId
@@ -4733,7 +4788,7 @@ module internal MirBorrow =
                           Projections = path |> List.map (snd >> FieldProjection) }
                       Kind = WriteAccess }
             | Some(MirSnapshotLocal(local, _))
-            | Some(MirStoreLocal(local, _)) ->
+            | Some(MirStoreLocal(local, _)) when not (scopedInitializers.Contains pointId) ->
                 accesses.Add
                     { Point = pointId
                       Place = { Root = local; Projections = [] }
@@ -5011,6 +5066,41 @@ module internal MirBorrow =
                 |> Seq.map (fun carrier -> issue.Point, issue.Place, issue.Kind, carrier))
             |> HashSet
 
+        // Where a carrier local received each loan: the store that issued it for
+        // that carrier, or the store that forwarded it there. A load forwards a
+        // loan only when one of those stores reaches it, so a carrier that was
+        // overwritten does not pass its old value's loans on.
+        let storeAt =
+            entries
+            |> List.choose (fun (pointId, afterPoint, instruction, _) ->
+                match afterPoint, instruction with
+                | Some after, Some(MirSnapshotLocal(local, _))
+                | Some after, Some(MirStoreLocal(local, _))
+                | Some after, Some(MirStoreField(local, _, _)) -> Some(after, (pointId, local))
+                | _ -> None)
+            |> Map.ofList
+
+        let forwardedAt = Dictionary<LoanId * LocalId, HashSet<PointId>>()
+
+        let reachesLoad (issue: LoanIssue) root at =
+            let entered =
+                (match Map.tryFind issue.Point storeAt with
+                 | Some(store, local) when local = root -> [ store ]
+                 | _ -> [])
+                @ (match forwardedAt.TryGetValue((issue.Loan, root)) with
+                   | true, stores -> List.ofSeq stores
+                   | _ -> [])
+
+            match entered with
+            | [] -> true
+            | _ ->
+                let definitions, unknown, incoming, _ =
+                    storesReaching recovery (graphFor function') at root []
+
+                unknown
+                || incoming
+                || definitions |> List.exists (fun (store, _, _) -> List.contains store entered)
+
         let mutable changed = true
         let carrierGuards = ResizeArray<Place * PointId>()
 
@@ -5061,9 +5151,17 @@ module internal MirBorrow =
                                                 |> Option.exists (fun point ->
                                                     reissued.Contains(point, issue.Place, issue.Kind, rebased))
 
-                                            if not (carriers.Contains rebased) && not reissuedHere then
+                                            if
+                                                not (carriers.Contains rebased)
+                                                && not reissuedHere
+                                                && reachesLoad issue source.Root pointId
+                                            then
                                                 carriers.Add rebased
                                                 changed <- true
+
+                                                match forwardedAt.TryGetValue((issue.Loan, target)) with
+                                                | true, stores -> stores.Add pointId |> ignore
+                                                | _ -> forwardedAt.Add((issue.Loan, target), HashSet [ pointId ])
 
                                                 if needsCarrierGuard target then
                                                     afterPoint

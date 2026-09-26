@@ -508,7 +508,9 @@ module internal LlvmFunctions =
                     | MirRunCleanups _
                     | MirCancellationSnapshot _
                     | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
-                    | MirSuspendPoint _ -> ()
+                    | MirSuspendPoint _
+                    // Frame slots carry no lifetime markers yet; a scope end emits no code.
+                    | MirStorageDead _ -> ()
                     | MirStorageReclaim place ->
                         let destination =
                             match Map.tryFind place.Root localTypeIds with
