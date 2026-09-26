@@ -12,18 +12,23 @@ lane (H) is left out of the tracks; its items appear in the delivery order.
 When a slice lands, moves or is pulled forward, the slice that does it
 updates this page in the same change; a deviation needs only that record.
 
-## Where Buk stands (25 September 2026)
+## Where Buk stands (26 September 2026)
 
 - Wave 1 landed scalars, multi-file packages, text formatting, generic
   interface methods, diagnostics, the harness flow and the bsum flagship.
 - Wave 2 landed ten slices and the close-out (literal patterns, view
   soundness, capsule dispatch, import-once, standard input, the merge train,
   the Kernel module split), then the owner's rulings.
-- Now, wave 3 (parallel again, decision SQ2): [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md)
-  (eleven borrow and ownership fixes), [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md)
-  with [FACTS-MODULES-001](slices/FACTS-MODULES-001.md), [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md)
-  with [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md), and
-  [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md) with [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md).
+- Wave 3 (parallel again, decision SQ2) landed memory-safety fixes
+  (MEMORY-SAFETY-001 and -002), per-module namespaces and strict imports,
+  generic catch/match arguments and member resolution, literal joins with one
+  coverage owner, the `Copy` predicate bound, any-source relations with one
+  default reading, fail-closed harness gates, the authenticated build cache,
+  compiler hot-path work (bsum warm about 5 s) and a scaling benchmark against
+  Rust ([roadmap](roadmap.md#landed-in-wave-3-2526-september-2026)).
+- Next: the borrow-checker program (decision BM1, starting with
+  [BORROW-AUDIT-001](slices/BORROW-AUDIT-001.md)) on the soundness track, P1
+  fixes, and REVIEW-TIERS-001; the performance slice waits for the owner.
 - Then the roadmap's Delivery order, by priority, towards the Era 1 finish
   line; independent slices may run in parallel waves (SQ2).
 

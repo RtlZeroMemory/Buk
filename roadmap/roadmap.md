@@ -22,20 +22,21 @@ tracks and four eras. The lane rows further down stay the catalogue of queued
 work and its path ownership. Since decision SQ2 (25 September 2026) the owner
 has re-enabled parallel work: a wave runs several independent slices of this
 order at once, each with its own worktree, review set, S3 run and landing.
-Wave 3 runs the four rows marked "now" in parallel and starts nothing else.
+Wave 3 (25–26 September) landed the rows listed under "Landed in wave 3"
+below; the next wave is planned from the rows that follow.
 
 | Step | Slice (a bundle lands as one slice) | Why here |
 | --- | --- | --- |
-| now (wave 3) | [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md) (eleven items) | three wrong-code bugs on main; implemented by GPT 6 Sol, then reviewed, integrated and landed by the wave-3 orchestrator |
-| now (wave 3) | [MODULES-NAMESPACE-001](slices/MODULES-NAMESPACE-001.md), [FACTS-MODULES-001](slices/FACTS-MODULES-001.md) | the last known spec violation (unimported names are accepted); binder-wide |
-| now (wave 3) | [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md) | compiler crashes on valid generic code |
-| now (wave 3) | [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md) | wrong literal typing and false non-exhaustiveness |
-| 1 | [HARNESS-GRANTS-001](slices/HARNESS-GRANTS-001.md), [HARNESS-BUILD-ISOLATION-001](slices/HARNESS-BUILD-ISOLATION-001.md) | fail-closed gates under every later landing |
-| 2 | [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) part 2 (landed) | build speed: the persistent cache took bsum from about 17 s to about 9 s warm |
-| 2a | [WARM-BUILD-001](slices/WARM-BUILD-001.md) (landed) | compiler hot-path optimization: bsum warm 8.8 s to 5.5 s and cold 17.7 s to 9.3 s (medians, JIT); [R2R-BUILD-001](slices/R2R-BUILD-001.md) carries the ReadyToRun rest (4.8 s median measured) |
+| landed (wave 3) | the wave-3 slices, see [Landed in wave 3](#landed-in-wave-3-2526-september-2026) | memory safety, module namespaces, generic crashes, literal joins, harness gates, the build cache, compiler speed, the scaling benchmark |
+| next (owner-run) | [BORROW-AUDIT-001](slices/BORROW-AUDIT-001.md) | decision BM1: audit of the borrow checker and of cross-layer semantic definitions before any further borrow work; read-only, so slices that do not touch borrow code may run beside it |
+| next (P1) | [SPLIT-SOURCE-WRITE-001](slices/SPLIT-SOURCE-WRITE-001.md), standalone ahead of MEMORY-SAFETY-003 | wrong code: a live `SplitAtMut` half does not keep its source borrowed (found by MEMORY-SAFETY-002); P1 fixes do not wait for BM1 |
+| next (P1) | [COPY-BOUND-VIEW-READ-001](slices/COPY-BOUND-VIEW-READ-001.md), then [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) | an internal error on valid Copy-bounded generic code; valid calls rejected (LA1) |
+| 1 | [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md) | decision RT1: reviewer counts follow risk, which shortens every later landing below tier C |
+| 2 | BORROW-MATRIX-001, BORROW-SPLIT-001, BORROW-OWNERS-001… (specs written by BORROW-AUDIT-001), then [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md), [CALLABLE-IDENTITY-EL1-001](slices/CALLABLE-IDENTITY-EL1-001.md) and [RELATION-ANY-SOURCE-002](slices/RELATION-ANY-SOURCE-002.md) | decision BM1: generated tests and fuzzing, a mechanical split, one owner per fact; the paused borrow features resume on the restructured checker |
 | 3 | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) | value `if`, block arms, fallible `Main`, discard |
 | 4 | [TEXT-CONST-001](slices/TEXT-CONST-001.md), [PRELUDE-RESULT-001](slices/PRELUDE-RESULT-001.md) | small and specified; bsum pain points #15 and #16 |
 | 5 | [BKI-ENCODING-001](slices/BKI-ENCODING-001.md), then [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md), then [GENERIC-IFACE-001](slices/GENERIC-IFACE-001.md), then [STD-COLLECT-001](slices/STD-COLLECT-001.md) | structure before growth (four slices in sequence; UNSAFE-CAPSULE-CALL-001 is a spec prerequisite of GENERIC-IFACE-001) |
+| owner decision | the consolidated performance slice (budgets CB1–CB7 proposed in [COMPILE-SCALE-001](slices/COMPILE-SCALE-001.md)), [R2R-BUILD-001](slices/R2R-BUILD-001.md), [WARM-BUILD-002](slices/WARM-BUILD-002.md) | on hold by the owner's direction until after wave 3; data and ranked fixes in the [compile-scale assessment](assessments/compile-scale-2026-09-26.md); never in parallel with BORROW-SPLIT-001, which edits the same files; NR1 (no reflection) goes with it |
 | then | the Era 1 finish line of the finishing map: [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md), [TRY-MARKER-001](slices/TRY-MARKER-001.md), [FLOAT-001](slices/FLOAT-001.md), [PARSE-001](slices/PARSE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md), [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md), [TEST-001](slices/TEST-001.md), [INTERP-001](slices/INTERP-001.md), [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) | what the flagship's exit criterion names |
 
 Rules:
@@ -48,8 +49,8 @@ Rules:
   The slice that deviates, or a docs-only slice, edits this table and the
   finishing map with a one-line reason. Nothing else changes.
 - Each step first pulls in its specs' unmet "Depends on" items (for example
-  PARSE-001 needs IMPORTED-STATIC-MEMBER-001 and TEST-001 needs
-  TEXT-DEBUG-001); pulling one in is recorded like any other deviation.
+  TEST-001 needs TEXT-DEBUG-001); pulling one in is recorded like any other
+  deviation.
 - Parallel slices land with `land -Rebase` by default; the coordinator may
   batch ready slices into a merge train (`train-enqueue`, `train`) under the
   validation policy's tier and profile rules.
@@ -129,6 +130,36 @@ Next: the owner first directed that MEMORY-SAFETY-001 run first and alone
 (MS1); decision SQ2 then re-enabled parallel work, and wave 3 runs it in
 parallel with three bundles of the Delivery order above. The close-out audit is
 [WAVE2-CLOSE-001](slices/WAVE2-CLOSE-001.md).
+
+### Landed in wave 3 (25–26 September 2026)
+
+Parallel wave (SQ2) run by the wave-3 orchestrator under the owner's
+delegation; every landing passed its S3 profile:
+- WAVE3-START-001 `b3726b6`, WAVE3-DELEGATION-001 `4c4171e7` (documents)
+- MODULES-NAMESPACE-001 with FACTS-MODULES-001 `161ae081`
+- GENERIC-CATCH-ARGUMENT-001 bundle `cc95ebff`
+- MEMBER-RESOLUTION-001 `ba9b9a70` and MEMBER-RESOLUTION-002 `755655be`
+- MATCH-LITERAL-JOIN-001 bundle `1479a428`
+- DIVERGING-CATCH-001 with NEVER-STATEMENT-001 `f5a48317`
+- GENERIC-COPY-BOUND-001 `009344a3`
+- HARNESS-GRANTS-001 with HARNESS-BUILD-ISOLATION-001 `d3f86317`
+- COMPILER-CACHE-001 part 2 `ba14ef64`
+- WARM-BUILD-001 `2fff2b0e`
+- MEMORY-SAFETY-001 `6ac6f007` (items 1–9 and 11)
+- COMPILE-SCALE-001 `20814bbd`
+- RELATION-ANY-SOURCE-001 `510f5ac3`
+- MEMORY-SAFETY-002 MS002_COMMIT
+
+W4 splits and the specs that now own the remainder:
+- MEMBER-RESOLUTION-001 → [MEMBER-RESOLUTION-002](slices/MEMBER-RESOLUTION-002.md) (landed);
+- GENERIC-COPY-BOUND-001 → [CLOSURE-EXPR-CHANGE-EXIT-001](slices/CLOSURE-EXPR-CHANGE-EXIT-001.md);
+- the DIVERGING-CATCH bundle → [NEVER-VALUE-001](slices/NEVER-VALUE-001.md) with [NEVER-COERCE-001](slices/NEVER-COERCE-001.md);
+- MEMORY-SAFETY-001 item 10 → [VIEW-WRITE-001](slices/VIEW-WRITE-001.md), in [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) (MS3);
+- RELATION-ANY-SOURCE-001 → [RELATION-ANY-SOURCE-002](slices/RELATION-ANY-SOURCE-002.md).
+
+The wave's review rounds found most of their defects in the borrow checker,
+which led to decision BM1. The owner's rulings at the close-out (SX1, LA1, BM1,
+RT1, NR1) are in the decision log.
 
 ### Owner rulings on the wave-2 decision list (25 September 2026)
 
