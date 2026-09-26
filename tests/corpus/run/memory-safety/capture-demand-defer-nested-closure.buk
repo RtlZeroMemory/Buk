@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// A closure declared and called inside a defer captures the defer's change
+// parameter through the defer thunk.
+module Main;
+func Run(change out: i32): i32
+{
+    defer {
+        var f: scoped noalloc no_panic no_trap func change() = || { out = 7; };
+        f();
+    }
+    return 35;
+}
+export func Main(): i32 { var o: i32 = 0; let r = Run(change o); return r + o; }

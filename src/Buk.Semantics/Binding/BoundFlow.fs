@@ -4,7 +4,7 @@
 // Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
 // plus application dependencies for generated bodies and cleanup consumers. Owns the one
 // classification of receiver-changing operators (changedReceiver) that access-summary
-// inference and closure capture inference share.
+// inference and closure capture inference share, and the one place-root spine (placeRoot).
 // Why and how:
 // One structural child view (expressionChildren) serves every demand collector:
 // calls, interface calls, drain targets and application locals add their own
@@ -38,6 +38,16 @@ module internal BoundFlow =
         | BoundListAdd(_, receiver, _, _, _, _, _)
         | BoundSmallListSet(receiver, _, _, _, _, _, _)
         | BoundMutableSpanGetDisjointMutChecked(receiver, _, _, _, _, _) -> Some receiver
+        | _ -> None
+
+    // The local at the root of a field or fixed-array element place, or None when
+    // the place is not rooted at a local. Binder assignment admission and capture
+    // inference share this one definition of a place spine.
+    let rec placeRoot (place: BoundExpression) =
+        match place.Kind with
+        | BoundLocal local -> Some local
+        | BoundField(owner, _) -> placeRoot owner
+        | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRoot owner
         | _ -> None
 
     // The structural child view of a bound expression: immediate operands in

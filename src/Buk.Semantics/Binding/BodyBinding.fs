@@ -2224,10 +2224,10 @@ module internal BodyBinding =
                                     |> List.map (fun (name, binding) -> binding.Id, (name, binding))
                                     |> Map.ofList
 
-                                let modes, changes, witnesses =
+                                let demands =
                                     ClosureBinding.captureDemands
                                         isWriteToken
-                                        outerById
+                                        outerById.ContainsKey
                                         bodyState.NestedTargets
                                         statements
 
@@ -2240,22 +2240,22 @@ module internal BodyBinding =
                                         repeatable
                                         allowedChangeCapture
                                         outerById
-                                        modes
-                                        changes
+                                        demands
                                 with
                                 | Error error -> Error error
                                 | Ok() ->
                                     let replacements = ResizeArray<LocalId * LocalId>()
 
-                                    modes
+                                    demands
                                     |> Seq.sortBy (fun pair -> LocalId.value pair.Key)
                                     |> Seq.iter (fun pair ->
+                                        let demand = pair.Value
                                         let name, binding = outerById[pair.Key]
                                         let localId, next = SemanticContext.addLocal bodyState.Context
                                         bodyState.Context <- next
                                         replacements.Add(pair.Key, localId)
 
-                                        if pair.Value = Take then
+                                        if demand.Mode = Take then
                                             takenCaptures.Add binding
 
                                             for owner, target, problem in takeCandidates do
@@ -2263,8 +2263,6 @@ module internal BodyBinding =
                                                     match target with
                                                     | Some target -> bodyRecordPatternCall (target, problem)
                                                     | None -> bodyState.Errors.Add problem
-
-                                        let witness, nested = witnesses[pair.Key]
 
                                         ClosureBinding.appendInferredCapture
                                             parameters
@@ -2275,15 +2273,15 @@ module internal BodyBinding =
                                             name
                                             binding
                                             localId
-                                            pair.Value
-                                            witness
-                                            nested)
+                                            demand.Mode
+                                            demand.Witness
+                                            demand.Nested)
 
                                     payloads |> List.iter parameters.Add
 
                                     let replacements = replacements |> Seq.toList |> Map.ofList
 
-                                    Ok(resultType, ClosureBinding.rewriteCapturedLocals replacements statements)
+                                    Ok(resultType, ClosureBinding.rewriteCapturedLocals id replacements statements)
 
                             body
                             |> Result.bind inferCaptures
@@ -7449,7 +7447,7 @@ module internal BodyBinding =
                                     | Some template -> bodyRequestBuiltinApplication template array.ElementTypeId
                                     | None -> builtins.USize
 
-                                if PlaceBinding.fieldRoot receiver |> Option.isNone then
+                                if BoundFlow.placeRoot receiver |> Option.isNone then
                                     Error(
                                         diagnostic
                                             "SEM354"
@@ -9672,7 +9670,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                     | Ok target, Ok value ->
-                        match target.Kind, PlaceBinding.fieldRoot target with
+                        match target.Kind, BoundFlow.placeRoot target with
                         | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), _ when writesRangeIterCursor target ->
                             bodyState.Errors.Add(
                                 diagnostic
@@ -10219,20 +10217,25 @@ module internal BodyBinding =
                     None
                 | DeferStatement(actions, range) ->
                     let outerNames = bodyState.Locals.Keys |> Seq.toList |> Set.ofList
+                    // Outer identities are fixed before the actions bind, so an inner
+                    // binding that shadows an outer name cannot hide its capture.
+                    let outerIds = bodyState.Locals.Values |> Seq.map _.Id |> Set.ofSeq
                     let beforeActions = availability outerNames
                     let beforeUses = bodyState.ArmedUses
                     let beforeErrors = bodyState.Errors.Count
                     let boundActions = bindNestedStatements loopDepth actions
                     let actionsFailed = bodyState.Errors.Count > beforeErrors
 
-                    let captureModes =
-                        ClosureBinding.deferCaptureModes outerNames bodyState.Locals boundActions
+                    let demands =
+                        ClosureBinding.captureDemands
+                            isWriteToken
+                            outerIds.Contains
+                            bodyState.NestedTargets
+                            boundActions
 
                     restoreLocals outerNames
 
-                    match
-                        ClosureBinding.deferProblem bodyTree range actions boundActions captureModes actionsFailed
-                    with
+                    match ClosureBinding.deferProblem bodyTree range actions boundActions demands actionsFailed with
                     | Some problem ->
                         bodyState.Errors.Add problem
                         restoreAvailability beforeActions
@@ -10249,10 +10252,10 @@ module internal BodyBinding =
                         let functionId, bodyId = bodyAllocateFunctionBody ()
 
                         let captures =
-                            captureModes
+                            demands
                             |> Seq.map (fun pair ->
                                 let local = pair.Key
-                                let mode, _, cleanup = pair.Value
+                                let mode, cleanup = pair.Value.Mode, pair.Value.Cleanup
 
                                 let binding =
                                     bodyState.Locals.Values |> Seq.find (fun binding -> binding.Id = local)
@@ -10292,7 +10295,7 @@ module internal BodyBinding =
                         bodyState.Context <- next
 
                         let statements =
-                            (ClosureBinding.rewriteDefer captures captureParameters boundActions)
+                            (ClosureBinding.rewriteDefer demands captureParameters boundActions)
                             @ [ BoundReturn(
                                     returnLocal,
                                     { Kind = BoundUnitConstant

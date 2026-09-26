@@ -4,7 +4,8 @@
 // Derives callable requirements, checks contextual modes and capture guards, rewrites capture locals/failures,
 // constructs generated thunks and environment declarations, checks callable compatibility,
 // identifies repeatable capture generation and admits named callback signatures/effects.
-// Discovers defer captures and remaps their locals and transferred cleanup identities.
+// One capture-demand walker and one capture rewriter serve closures and defers; a defer
+// also hands its captures' transferred cleanup identities to its thunk.
 // Why and how:
 // The body driver retains eager capture traversal, Copy demands and body recursion.
 // A shared name set preserves capture-before-parameter duplicate precedence;
@@ -379,126 +380,117 @@ module internal ClosureBinding =
               Type = outerBinding.Type
               Origin = capture.Range }
 
-    // This is the normalized authority walk, not a generic bound-tree visitor.
-    // It records Change independently of the winning Look < Change < Take mode,
-    // and retains the first witness for that winning mode in traversal order.
-    // Nested calls/thunks mark their evidence without changing traversal order.
+    // One inferred capture demand on an outer local. Mode is the winning
+    // Look < Change < Take authority; Witness/Nested belong to the first demand of
+    // that winning mode. Changed records a Change demand independently of the
+    // winning mode, so Change beside Take stays visible to admission. Cleanup is
+    // the transferred cleanup identity; two different identities conflict.
+    type CaptureDemand =
+        { Mode: PassingMode
+          Changed: bool
+          Witness: TextRange
+          Nested: bool
+          Cleanup: CleanupId option
+          CleanupConflict: bool }
+
+    // The one capture-demand walker for closures and defers (BR-18, BR-93). A read
+    // is Look; a write to a local, field or element place, `change` of such a
+    // place, a mutating operator or an exclusive borrow (BoundFlow.changedReceiver)
+    // is Change on the place root (BoundFlow.placeRoot); a retiring transfer is
+    // Take. Every operand is reached through BoundFlow.expressionChildren, so a
+    // callable call, thunk, atomic, List mutator or `await` operand cannot hide a
+    // capture. Calls of nested thunks mark their demands as nested evidence.
+    // Demands keep first-insertion order, which admission diagnostics rely on.
     let captureDemands
         (exclusiveView: TypeId -> bool)
-        (outerById: Map<LocalId, string * LocalBinding>)
+        (isOuter: LocalId -> bool)
         (nestedTargets: IReadOnlySet<FunctionId>)
         statements
         =
-        let modes = Dictionary<LocalId, PassingMode>()
-        let changes = HashSet<LocalId>()
-        let witnesses = Dictionary<LocalId, TextRange * bool>()
-
+        let demands = Dictionary<LocalId, CaptureDemand>()
         let mutable nestedDemand = false
 
-        let capture local mode witness =
-            if outerById.ContainsKey local then
-                if mode = Change then
-                    changes.Add local |> ignore
+        let capture local mode cleanup witness =
+            if isOuter local then
+                demands[local] <-
+                    match demands.TryGetValue local with
+                    | true, previous ->
+                        let raised =
+                            match previous.Mode, mode with
+                            | Look, (Change | Take)
+                            | Change, Take -> true
+                            | _ -> false
 
-                match modes.TryGetValue local with
-                | true, previous when previous = mode -> ()
-                | true, Take -> ()
-                | true, Change when mode <> Take -> ()
-                | _ ->
-                    modes[local] <- mode
-                    witnesses[local] <- witness, nestedDemand
+                        { Mode = (if raised then mode else previous.Mode)
+                          Changed = previous.Changed || mode = Change
+                          Witness = (if raised then witness else previous.Witness)
+                          Nested = (if raised then nestedDemand else previous.Nested)
+                          Cleanup = cleanup |> Option.orElse previous.Cleanup
+                          CleanupConflict =
+                            previous.CleanupConflict
+                            || (cleanup.IsSome && previous.Cleanup.IsSome && cleanup <> previous.Cleanup) }
+                    | _ ->
+                        { Mode = mode
+                          Changed = (mode = Change)
+                          Witness = witness
+                          Nested = nestedDemand
+                          Cleanup = cleanup
+                          CleanupConflict = false }
 
-        let rec captureRoot mode witness (expression: BoundExpression) =
-            match expression.Kind with
-            | BoundLocal local -> capture local mode witness
-            | BoundField(receiver, _) -> captureRoot mode witness receiver
-            | _ -> ()
+        let captureRoot mode cleanup witness place =
+            BoundFlow.placeRoot place
+            |> Option.iter (fun local -> capture local mode cleanup witness)
 
-        // A mutating operator or the creation of an exclusive borrow changes its
-        // receiver (BoundFlow.changedReceiver, shared with access summaries).
         let rec visit (expression: BoundExpression) =
-            match BoundFlow.changedReceiver exclusiveView expression with
-            | Some receiver ->
-                captureRoot Change expression.Origin receiver
-                BoundFlow.expressionChildren expression |> List.iter visit
-            | None -> operands expression
+            let origin = expression.Origin
 
-        and operands (expression: BoundExpression) =
-            let many values = values |> List.iter visit
+            let children () =
+                BoundFlow.expressionChildren expression |> List.iter visit
+
+            let nested () =
+                let previous = nestedDemand
+                nestedDemand <- true
+                children ()
+                nestedDemand <- previous
+
+            BoundFlow.changedReceiver exclusiveView expression
+            |> Option.iter (captureRoot Change None origin)
 
             match expression.Kind with
-            | BoundLocal local -> capture local Look expression.Origin
-            | BoundTransfer(retires, _, { Kind = BoundLocal local }) ->
-                capture local (if retires then Take else Look) expression.Origin
-            | BoundPass(_, mode, retires, _, { Kind = BoundLocal local }) ->
+            | BoundLocal local -> capture local Look None origin
+            | BoundTransfer(retires, cleanup, { Kind = BoundLocal local }) ->
+                capture local (if retires then Take else Look) cleanup origin
+            | BoundPass(_, mode, retires, cleanup, { Kind = BoundLocal local }) ->
                 capture
                     local
                     (if retires then Take
-                     else if mode = Change then Change
+                     elif mode = Change then Change
                      else Look)
-                    expression.Origin
-            | BoundPass(_, Change, _, _, value) ->
-                captureRoot Change expression.Origin value
+                    cleanup
+                    origin
+            | BoundPass(_, Change, _, cleanup, value) ->
+                captureRoot Change cleanup origin value
                 visit value
-            | BoundTransfer(true, _, value)
-            | BoundPass(_, Take, true, _, value) ->
-                captureRoot Take expression.Origin value
+            | BoundTransfer(true, cleanup, value)
+            | BoundPass(_, Take, true, cleanup, value) ->
+                captureRoot Take cleanup origin value
                 visit value
-            | BoundTransfer(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _, _) -> visit value
-            | BoundCall(target, _, _, values) when nestedTargets.Contains target ->
-                let previous = nestedDemand
-                nestedDemand <- true
-                many values
-                nestedDemand <- previous
-            | BoundCall(_, _, _, values)
-            | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values, _)
-            | BoundAtomicOperation(_, _, values)
-            | BoundIntegerNamed(_, values)
-            | BoundSumCase(_, _, values)
-            | BoundFixedArray values -> many values
-            | BoundCallableCall(callable, _, _, values) ->
-                visit callable
-                many values
-            | BoundClosedThunk(_, captures, _, _) ->
-                let previous = nestedDemand
-                nestedDemand <- true
-                captures |> List.iter (snd >> visit)
-                nestedDemand <- previous
-            | BoundBinary(receiver, _, value) ->
-                visit receiver
-                visit value
-            | BoundProduct(_, fields) -> fields |> List.iter (snd >> visit)
-            | BoundFixedArrayRepeat(value, _) -> visit value
-            | BoundMatch(subject, _, arms, _) ->
-                visit subject
-
-                arms
-                |> List.iter (fun arm ->
-                    arm.Condition |> Option.iter visit
-                    visit arm.Value)
-            | BoundFail(_, value, _, _)
-            | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAwait(_, value) -> visit value
-            | BoundCatch(value, _, handler, _) ->
-                visit value
-                visit handler
-            | _ -> ()
+            // An element projection that yields a write token (`change a[i]`) lends
+            // its array exclusively; the capture needs Change on the array's root.
+            | BoundBinary(receiver, BoundFixedArrayIndex, _) when exclusiveView expression.Type ->
+                captureRoot Change None origin receiver
+                children ()
+            | BoundCall(target, _, _, _) when nestedTargets.Contains target -> nested ()
+            | BoundClosedThunk _ -> nested ()
+            | _ -> children ()
 
         let rec visitStatement statement =
             match statement with
             | BoundAssignment(local, value, range) ->
-                capture local Change range
+                capture local Change None range
                 visit value
             | BoundFieldAssignment(target, value, range) ->
-                captureRoot Change range target
+                captureRoot Change None range target
                 visit target
                 visit value
             | BoundLocalDeclaration(_, _, value, _)
@@ -516,21 +508,19 @@ module internal ClosureBinding =
             | BoundBlock(body, _)
             | BoundAwaitFor(body, _) -> List.iter visitStatement body
             | BoundDefer(_, _, captures, range) ->
-                for local, mode, _, _ in captures do
-                    capture local mode range
+                for local, mode, _, cleanup in captures do
+                    capture local mode cleanup range
             | BoundBreak _
             | BoundContinue _ -> ()
 
         List.iter visitStatement statements
-
-        modes :> IReadOnlyDictionary<LocalId, PassingMode>,
-        changes :> IReadOnlySet<LocalId>,
-        witnesses :> IReadOnlyDictionary<LocalId, TextRange * bool>
+        demands :> IReadOnlyDictionary<LocalId, CaptureDemand>
 
     // Shared only by this owner's finite closure transformations; callers supply
     // semantic facts, never expression-binding or declaration callbacks.
-    let rec private mapCallbackStatements mapExpression mapLocal statements =
-        let nested = mapCallbackStatements mapExpression mapLocal
+    // `mapCleanup` rewrites the transferred cleanup identity of nested defer captures.
+    let rec private mapCallbackStatements mapExpression mapLocal mapCleanup statements =
+        let nested = mapCallbackStatements mapExpression mapLocal mapCleanup
 
         statements
         |> List.map (function
@@ -550,7 +540,7 @@ module internal ClosureBinding =
                     cleanup,
                     target,
                     captures
-                    |> List.map (fun (local, mode, type', cleanup) -> mapLocal local, mode, type', cleanup),
+                    |> List.map (fun (local, mode, type', cleanup) -> mapLocal local, mode, type', mapCleanup cleanup),
                     range
                 )
             | BoundUse(cleanup, local, target, value, range) ->
@@ -560,9 +550,12 @@ module internal ClosureBinding =
             | BoundBreak range -> BoundBreak range
             | BoundContinue range -> BoundContinue range)
 
-    // Remap exactly the captured and synthesized local positions of this closure.
-    // Pattern payload identities and semantic type/function/cleanup IDs are retained.
-    let rewriteCapturedLocals replacements statements =
+    // Remap exactly the captured and synthesized local positions of a closure or
+    // defer body. Pattern payload identities and semantic type/function IDs are
+    // retained. `mapCleanup` rewrites transferred cleanup identities: closures keep
+    // them; a defer drops the outer identities its thunk parameters took over.
+    // The match is exhaustive so a new expression form cannot keep an outer local.
+    let rewriteCapturedLocals mapCleanup replacements statements =
         let local value =
             Map.tryFind value replacements |> Option.defaultValue value
 
@@ -572,9 +565,9 @@ module internal ClosureBinding =
             let kind =
                 match expression.Kind with
                 | BoundLocal value -> BoundLocal(local value)
-                | BoundTransfer(retires, cleanup, value) -> BoundTransfer(retires, cleanup, rewrite value)
+                | BoundTransfer(retires, cleanup, value) -> BoundTransfer(retires, mapCleanup cleanup, rewrite value)
                 | BoundPass(index, mode, retires, cleanup, value) ->
-                    BoundPass(index, mode, retires, cleanup, rewrite value)
+                    BoundPass(index, mode, retires, mapCleanup cleanup, rewrite value)
                 | BoundCall(target, failureType, failure, values) ->
                     BoundCall(target, failureType, failure, many values)
                 | BoundCallableCall(callable, failureType, failure, values) ->
@@ -617,6 +610,16 @@ module internal ClosureBinding =
                 | BoundUnary(operation, value) -> BoundUnary(operation, rewrite value)
                 | BoundBinary(left, operation, right) -> BoundBinary(rewrite left, operation, rewrite right)
                 | BoundAtomicOperation(operation, plan, values) -> BoundAtomicOperation(operation, plan, many values)
+                | BoundStructuredCallbackScope(target, values) -> BoundStructuredCallbackScope(target, many values)
+                | BoundMutableSpanGetDisjointMutChecked(receiver, indices, resultType, okCase, errorCase, failure) ->
+                    BoundMutableSpanGetDisjointMutChecked(
+                        rewrite receiver,
+                        rewrite indices,
+                        resultType,
+                        okCase,
+                        errorCase,
+                        failure
+                    )
                 | BoundIntegerNamed(operation, values) -> BoundIntegerNamed(operation, many values)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(typeId, fields |> List.map (fun (field, value) -> field, rewrite value))
@@ -655,11 +658,24 @@ module internal ClosureBinding =
                         failure
                     )
                 | BoundAwait(site, value) -> BoundAwait(site, rewrite value)
-                | other -> other
+                // A scratch allocator names its own region-local buffer, never a capture.
+                | BoundScratchAllocator _
+                | BoundConstantParameter _
+                | BoundAssociatedConstant _
+                | BoundInt32Constant _
+                | BoundInt64Constant _
+                | BoundUnsignedConstant _
+                | BoundStringConstant _
+                | BoundBooleanConstant _
+                | BoundUnitConstant
+                | BoundFunctionAddress _
+                | BoundInterfaceMethodAddress _
+                | BoundPanic
+                | BoundTrap as leaf -> leaf
 
             { expression with Kind = kind }
 
-        mapCallbackStatements rewrite local statements
+        mapCallbackStatements rewrite local mapCleanup statements
 
     let capturedFailureTypes allocError statements =
         let failures = ResizeArray<TypeId>()
@@ -668,6 +684,7 @@ module internal ClosureBinding =
             (fun value ->
                 failures.AddRange((BoundFlow.capturedFailures allocError) value)
                 value)
+            id
             id
             statements
         |> ignore
@@ -849,7 +866,7 @@ module internal ClosureBinding =
 
             { expression with Kind = kind }
 
-        mapCallbackStatements propagateReturnedFailure id statements
+        mapCallbackStatements propagateReturnedFailure id id statements
 
     // Build the function and inherited source header from already-bound closure
     // facts. The caller owns ID allocation and publishes them before allocating
@@ -993,15 +1010,14 @@ module internal ClosureBinding =
         repeatable
         allowedChangeCapture
         (outerById: Map<LocalId, string * LocalBinding>)
-        (modes: IReadOnlyDictionary<LocalId, PassingMode>)
-        (changes: IReadOnlySet<LocalId>)
+        (demands: IReadOnlyDictionary<LocalId, CaptureDemand>)
         =
         match
-            modes
+            demands
             |> Seq.tryFind (fun pair ->
                 explicitCaptures
-                || (pair.Value = Take && (repeatable || changes.Contains pair.Key))
-                || (pair.Value = Change && not allowedChangeCapture))
+                || (pair.Value.Mode = Take && (repeatable || pair.Value.Changed))
+                || (pair.Value.Mode = Change && not allowedChangeCapture))
         with
         | Some pair ->
             let name, _ = outerById[pair.Key]
@@ -1013,7 +1029,7 @@ module internal ClosureBinding =
                     closureRange
                     (if explicitCaptures then
                          $"binding '{name}' is not in the explicit capture list"
-                     else if pair.Value = Take then
+                     else if pair.Value.Mode = Take then
                          if repeatable then
                              $"{owner} repeatable callback cannot take its environment"
                          else
@@ -1217,241 +1233,16 @@ module internal ClosureBinding =
         | BlockStatement(body, _) -> List.exists deferTransfersControl body
         | _ -> false
 
-    // Observe completed actions while their locals still exist. Only names from
-    // the entry scope can become captures. Preserve traversal and escalation order,
-    // including conflicting Change/Take and incompatible transferred cleanup IDs.
-    let deferCaptureModes
-        (outerNames: Set<string>)
-        (locals: IReadOnlyDictionary<string, LocalBinding>)
-        (boundActions: BoundStatement list)
-        =
-        let captureModes = Dictionary<LocalId, PassingMode * bool * CleanupId option>()
-
-        let capture (local: LocalId) (mode: PassingMode) (cleanup: CleanupId option) =
-            if outerNames |> Seq.exists (fun name -> locals[name].Id = local) then
-                match captureModes.TryGetValue local with
-                | true, (previous, conflict, previousCleanup) ->
-                    let conflict =
-                        conflict
-                        || (previous = Change && mode = Take)
-                        || (previous = Take && mode = Change)
-                        || (cleanup.IsSome && previousCleanup.IsSome && cleanup <> previousCleanup)
-
-                    let mode =
-                        if previous = Take || mode = Take then Take
-                        elif previous = Change || mode = Change then Change
-                        else Look
-
-                    captureModes[local] <- mode, conflict, (cleanup |> Option.orElse previousCleanup)
-                | _ -> captureModes.Add(local, (mode, false, cleanup))
-
-        let rec captureExpression (expression: BoundExpression) =
-            let many values = values |> List.iter captureExpression
-
-            let rec rootLocal (value: BoundExpression) =
-                match value.Kind with
-                | BoundLocal local -> Some local
-                | BoundField(receiver, _) -> rootLocal receiver
-                | _ -> None
-
-            match expression.Kind with
-            | BoundLocal local -> capture local Look None
-            | BoundTransfer(retires, cleanup, { Kind = BoundLocal local }) ->
-                capture local (if retires then Take else Look) cleanup
-            | BoundTransfer(_, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value) -> captureExpression value
-            | BoundPass(_, mode, retires, cleanup, { Kind = BoundLocal local }) ->
-                capture
-                    local
-                    (if retires then Take
-                     elif mode = Change then Change
-                     else Look)
-                    cleanup
-            | BoundPass(_, Change, false, cleanup, value) ->
-                match rootLocal value with
-                | Some local -> capture local Change cleanup
-                | None -> captureExpression value
-            | BoundPass(_, _, _, _, value) -> captureExpression value
-            | BoundCall(_, _, _, values)
-            | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values, _)
-            | BoundSumCase(_, _, values) -> many values
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _, _) -> captureExpression value
-            | BoundBinary(left, _, right) ->
-                captureExpression left
-                captureExpression right
-            | BoundProduct(_, fields) -> fields |> List.iter (snd >> captureExpression)
-            | BoundFixedArray values -> many values
-            | BoundFixedArrayRepeat(value, _) -> captureExpression value
-            | BoundMatch(subject, _, arms, _) ->
-                captureExpression subject
-
-                arms
-                |> List.iter (fun arm ->
-                    arm.Condition |> Option.iter captureExpression
-                    captureExpression arm.Value)
-            | BoundFail(_, value, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAttempt(value, _, _, _, _) -> captureExpression value
-            | BoundCatch(value, _, handler, _) ->
-                captureExpression value
-                captureExpression handler
-            | _ -> ()
-
-        let rec captureStatement statement =
-            match statement with
-            | BoundLocalDeclaration(_, _, value, _)
-            | BoundExpressionStatement(value, _)
-            | BoundReturn(_, value, _) -> captureExpression value
-            | BoundAssignment(local, value, _) ->
-                capture local Change None
-                captureExpression value
-            | BoundFieldAssignment(target, value, _) ->
-                target
-                |> BoundFlow.expressionLocals
-                |> List.iter (fun local -> capture local Change None)
-
-                captureExpression value
-            | BoundIf(condition, yes, no, _) ->
-                captureExpression condition
-                List.iter captureStatement yes
-                List.iter captureStatement no
-            | BoundWhile(condition, body, _) ->
-                captureExpression condition
-                List.iter captureStatement body
-            | BoundLoop(body, _)
-            | BoundAwaitFor(body, _)
-            | BoundBlock(body, _) -> List.iter captureStatement body
-            | BoundDefer(_, _, captures, _) ->
-                captures
-                |> List.iter (fun (local, mode, _, cleanup) -> capture local mode cleanup)
-            | BoundUse(_, _, _, value, _) -> captureExpression value
-            | _ -> ()
-
-        boundActions |> List.iter captureStatement
-        captureModes :> IReadOnlyDictionary<LocalId, PassingMode * bool * CleanupId option>
-
-    // This is the defer-specific rewrite, not the ordinary closure rewrite:
-    // transferred outer cleanup IDs are removed, while statement-local IDs and
-    // the original selectively visited expression/statement forms are retained.
-    let rewriteDefer captures captureParameters boundActions =
-        let outerCleanupIds =
-            captures |> List.choose (fun (_, _, _, cleanup) -> cleanup) |> Set.ofList
+    // A defer's thunk takes over the outer cleanup identities of its captures;
+    // statement-local identities inside the actions are retained.
+    let rewriteDefer (demands: IReadOnlyDictionary<LocalId, CaptureDemand>) captureParameters boundActions =
+        let outerCleanupIds = demands.Values |> Seq.choose _.Cleanup |> Set.ofSeq
 
         let transferredCleanup cleanup =
             cleanup
             |> Option.filter (fun cleanupId -> not (outerCleanupIds.Contains cleanupId))
 
-        let local localId =
-            Map.tryFind localId captureParameters |> Option.defaultValue localId
-
-        let rec rewriteExpression (expression: BoundExpression) =
-            let rewriteMany values = values |> List.map rewriteExpression
-
-            let kind =
-                match expression.Kind with
-                | BoundLocal localId -> BoundLocal(local localId)
-                | BoundTransfer(retires, cleanup, value) ->
-                    BoundTransfer(retires, transferredCleanup cleanup, rewriteExpression value)
-                | BoundOpaquePack(implementer, value) -> BoundOpaquePack(implementer, rewriteExpression value)
-                | BoundErasedPack(implementer, interfaceId, value) ->
-                    BoundErasedPack(implementer, interfaceId, rewriteExpression value)
-                | BoundPass(index, mode, retires, cleanup, value) ->
-                    BoundPass(index, mode, retires, transferredCleanup cleanup, rewriteExpression value)
-                | BoundCall(target, failureType, failure, values) ->
-                    BoundCall(target, failureType, failure, rewriteMany values)
-                | BoundBoxCreate(payloadType, failure, values) ->
-                    BoundBoxCreate(payloadType, failure, rewriteMany values)
-                | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, values, interfaceArguments) ->
-                    BoundInterfaceCall(
-                        subject,
-                        interfaceId,
-                        target,
-                        failureType,
-                        failure,
-                        rewriteMany values,
-                        interfaceArguments
-                    )
-                | BoundUnary(operation, value) -> BoundUnary(operation, rewriteExpression value)
-                | BoundBinary(left, operation, right) ->
-                    BoundBinary(rewriteExpression left, operation, rewriteExpression right)
-                | BoundProduct(typeId, fields) ->
-                    BoundProduct(typeId, fields |> List.map (fun (field, value) -> field, rewriteExpression value))
-                | BoundFixedArray values -> BoundFixedArray(rewriteMany values)
-                | BoundFixedArrayRepeat(value, length) -> BoundFixedArrayRepeat(rewriteExpression value, length)
-                | BoundField(value, field) -> BoundField(rewriteExpression value, field)
-                | BoundSumCase(typeId, caseId, values) -> BoundSumCase(typeId, caseId, rewriteMany values)
-                | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
-                    BoundMatch(
-                        rewriteExpression subject,
-                        subjectLocal,
-                        arms
-                        |> List.map (fun arm ->
-                            { arm with
-                                Condition = arm.Condition |> Option.map rewriteExpression
-                                Value = rewriteExpression arm.Value }),
-                        resultLocal
-                    )
-                | BoundIs(subject, subjectLocal, pattern, resultLocal, negated) ->
-                    BoundIs(rewriteExpression subject, subjectLocal, pattern, resultLocal, negated)
-                | BoundFail(errorLocal, value, failureType, failure) ->
-                    BoundFail(errorLocal, rewriteExpression value, failureType, failure)
-                | BoundCatch(value, errorLocal, handler, resultLocal) ->
-                    BoundCatch(rewriteExpression value, errorLocal, rewriteExpression handler, resultLocal)
-                | BoundAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
-                    BoundAttempt(rewriteExpression value, okCase, errorCase, resultLocal, errorLocal)
-                | BoundTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
-                    BoundTryResult(
-                        rewriteExpression value,
-                        okCase,
-                        okField,
-                        errorCase,
-                        errorField,
-                        resultLocal,
-                        failureType,
-                        failure
-                    )
-                | other -> other
-
-            { expression with Kind = kind }
-
-        let rec rewriteStatement statement =
-            match statement with
-            | BoundLocalDeclaration(localId, mutable', value, origin) ->
-                BoundLocalDeclaration(localId, mutable', rewriteExpression value, origin)
-            | BoundAssignment(localId, value, origin) -> BoundAssignment(local localId, rewriteExpression value, origin)
-            | BoundFieldAssignment(target, value, origin) ->
-                BoundFieldAssignment(rewriteExpression target, rewriteExpression value, origin)
-            | BoundExpressionStatement(value, origin) -> BoundExpressionStatement(rewriteExpression value, origin)
-            | BoundReturn(localId, value, origin) -> BoundReturn(localId, rewriteExpression value, origin)
-            | BoundIf(condition, yes, no, origin) ->
-                BoundIf(
-                    rewriteExpression condition,
-                    List.map rewriteStatement yes,
-                    List.map rewriteStatement no,
-                    origin
-                )
-            | BoundWhile(condition, body, origin) ->
-                BoundWhile(rewriteExpression condition, List.map rewriteStatement body, origin)
-            | BoundLoop(body, origin) -> BoundLoop(List.map rewriteStatement body, origin)
-            | BoundDefer(cleanupId, target, nestedCaptures, origin) ->
-                BoundDefer(
-                    cleanupId,
-                    target,
-                    nestedCaptures
-                    |> List.map (fun (localId, mode, typeId, cleanup) ->
-                        local localId, mode, typeId, transferredCleanup cleanup),
-                    origin
-                )
-            | BoundUse(cleanupId, localId, target, value, origin) ->
-                BoundUse(cleanupId, localId, target, rewriteExpression value, origin)
-            | BoundBlock(body, origin) -> BoundBlock(List.map rewriteStatement body, origin)
-            | other -> other
-
-        boundActions |> List.map rewriteStatement
+        rewriteCapturedLocals transferredCleanup captureParameters boundActions
 
     // The driver allocated cleanup/function/body/local IDs and rewrote the actions.
     // Defer keeps its existing non-exported, non-cleanup thunk/header contracts;
@@ -1526,12 +1317,12 @@ module internal ClosureBinding =
         range
         (actions: StatementSyntax list)
         (boundActions: BoundStatement list)
-        (captureModes: IReadOnlyDictionary<LocalId, PassingMode * bool * CleanupId option>)
+        (demands: IReadOnlyDictionary<LocalId, CaptureDemand>)
         actionsFailed
         =
         let conflicting =
-            captureModes
-            |> Seq.tryFind (fun pair -> let _, conflict, _ = pair.Value in conflict)
+            demands.Values
+            |> Seq.tryFind (fun demand -> (demand.Mode = Take && demand.Changed) || demand.CleanupConflict)
 
         if
             actions.IsEmpty

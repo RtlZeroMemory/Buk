@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168 @ 16:5
+// A defer action must be infallible: a callable that can fail is rejected even
+// when its failure is caught inside the action.
+module Main;
+
+enum Problem { Bad }
+
+func Run(change out: i32): i32
+{
+    var bump: scoped noalloc no_panic no_trap func change(): i32 fails Problem = || {
+        out = 7;
+        return 1;
+    };
+    defer { let v = bump() catch { _ => 0, }; }
+    return 35;
+}
+
+export func Main(): i32
+{
+    var o: i32 = 0;
+    let r = Run(change o);
+    return r + o;
+}

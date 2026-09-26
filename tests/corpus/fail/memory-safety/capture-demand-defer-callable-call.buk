@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168 @ 14:5
+// H-15's defer program. The defer captures the callable it calls, but a plain
+// `scoped func change()` states no noalloc, no_panic or no_trap ceiling, so the
+// deferred action is not proven panic-free (language/ownership.md, defer;
+// language/callables.md, ceilings). The audit's exit 42 was corrected to SEM168.
+module Main;
+
+func Run(): i32
+{
+    var count: i32 = 0;
+    var bump: scoped func change() = || { count = count + 1; };
+    defer { bump(); }
+    return 42;
+}
+
+export func Main(): i32 { return Run(); }

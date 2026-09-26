@@ -1,7 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
+// expect-verdict: reject SEM168
 // hole: H-15
 // Audit expectation: reject or accept:42 (defer calls a callable local; capture must be recorded)
+// Corrected in B2 (BORROW-OWNERS-004): a defer action must be noalloc, no_panic
+// and no_trap; a checked index or a callable without those ceilings is SEM168.
 module Main;
 func Run(): i32
 {

@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// `change a[0]` inside the closure is a Change capture of `a`, which conflicts
+// with the live shared view `v`.
+// The second SEM202 (the call of `w` changes `a` while `w` holds it) also
+// appears with an explicit `[change a]` list; it is the pinned duplicate.
+module Main;
+
+struct P { X: u8; }
+
+func Bump(change p: P) { p.X = 7; }
+
+func ReadP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 42 }; 2];
+    let v = a.AsSpan();
+    var w: scoped func change() = || Bump(change a[0]);
+    w();
+    return i32.From(ReadP(v));
+}

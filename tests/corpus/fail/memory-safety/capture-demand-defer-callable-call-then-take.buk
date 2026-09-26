@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM155 @ 15:25
+// The defer captures the callable it calls, so the callable cannot be taken
+// while the defer is active.
+module Main;
+
+func Consume(take f: scoped noalloc no_panic no_trap func change()): i32 { f(); return 42; }
+
+func Run(): i32
+{
+    var count: i32 = 0;
+    var bump: scoped noalloc no_panic no_trap func change() = || { count = 7; };
+    defer { bump(); }
+    return Consume(take bump);
+}
+
+export func Main(): i32 { return Run(); }

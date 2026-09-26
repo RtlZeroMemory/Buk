@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// An element of an array field is a place rooted at the struct local, which the
+// closure captures by Change.
+module Main;
+
+struct S { Items: [u8; 4]; }
+
+export func Main(): i32
+{
+    var s = S { Items: [42; 4] };
+    var w: scoped func change() = || { s.Items[1] = 7; };
+    w();
+    let items = s.Items;
+    return i32.From(items[1]);
+}

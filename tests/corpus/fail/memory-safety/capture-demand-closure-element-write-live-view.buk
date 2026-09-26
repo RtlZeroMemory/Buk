@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// H-15: the element write makes the closure's capture of `a` Change, which
+// conflicts with the live shared view `v`.
+// The second SEM202 (the call of `w` changes `a` while `w` holds it) also
+// appears with an explicit `[change a]` list; it is the pinned duplicate.
+module Main;
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    var w: scoped func change() = || { a[0] = 7; };
+    w();
+    return i32.From(ReadS(v));
+}

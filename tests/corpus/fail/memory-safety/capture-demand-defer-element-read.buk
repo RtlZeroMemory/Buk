@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168 @ 10:5
+// Reading an element in a defer is a checked index as well.
+module Main;
+
+func Run(change o: u8): i32
+{
+    var a: [u8; 4] = [42; 4];
+    defer { o = a[0]; }
+    return 42;
+}
+
+export func Main(): i32
+{
+    var o: u8 = 0;
+    return Run(change o);
+}

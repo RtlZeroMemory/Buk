@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// H-16's intent: a defer writes a field of a change parameter after the
+// parameter's last read; the write is visible to the caller.
+module Main;
+
+struct B { X: u8; Y: u8; }
+
+func ReadY(b: B): u8 { return b.Y; }
+
+func Run(change b: B): i32
+{
+    defer { b.X = 7; }
+    let y = ReadY(b);
+    return i32.From(y);
+}
+
+export func Main(): i32
+{
+    var b = B { X: 1, Y: 35 };
+    let r = Run(change b);
+    let x = b.X;
+    return r + i32.From(x);
+}

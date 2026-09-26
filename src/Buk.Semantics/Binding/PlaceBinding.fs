@@ -101,13 +101,6 @@ module internal PlaceBinding =
           Type = payload
           Origin = value.Origin }
 
-    let rec fieldRoot (receiver: BoundExpression) =
-        match receiver.Kind with
-        | BoundLocal local -> Some local
-        | BoundField(owner, _) -> fieldRoot owner
-        | BoundBinary(owner, BoundFixedArrayIndex, _) -> fieldRoot owner
-        | _ -> None
-
     // Each pass asks for receiver definitions lazily, outermost field first.
     // Assignment's shared-view and mutable-view passes intentionally stay separate:
     // their stop conditions and whether the second pass runs are different.

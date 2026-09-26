@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168 @ 11:5
+// A defer action must be noalloc, no_panic and no_trap; a callable that states
+// noalloc and no_panic but not no_trap is not enough.
+module Main;
+
+func Run(change out: i32): i32
+{
+    var bump: scoped noalloc no_panic func change() = || { out = 7; };
+    defer { bump(); }
+    return 35;
+}
+
+export func Main(): i32
+{
+    var o: i32 = 0;
+    let r = Run(change o);
+    return r + o;
+}

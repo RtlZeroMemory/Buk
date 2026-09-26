@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// H-15 respelled: a callable whose type states noalloc, no_panic and no_trap is
+// a valid defer action. The defer captures the callable; the deferred call runs
+// at scope exit and writes the caller's variable through the closure's change
+// capture of a change parameter.
+module Main;
+
+func Run(change out: i32): i32
+{
+    var bump: scoped noalloc no_panic no_trap func change() = || { out = 7; };
+    defer { bump(); }
+    return 35;
+}
+
+export func Main(): i32
+{
+    var o: i32 = 0;
+    let r = Run(change o);
+    return r + o;
+}

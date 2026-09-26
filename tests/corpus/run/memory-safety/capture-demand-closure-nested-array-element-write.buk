@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A closure writes an element of a nested fixed array.
+module Main;
+export func Main(): i32
+{
+    var a: [[u8; 2]; 2] = [[42; 2]; 2];
+    var w: scoped func change() = || { a[1][0] = 7; };
+    w();
+    let row = a[1];
+    return i32.From(row[0]);
+}

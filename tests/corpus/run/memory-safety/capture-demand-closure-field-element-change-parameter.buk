@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A closure writes an element of an array field of a change parameter.
+module Main;
+struct S { Items: [u8; 4]; }
+func Run(change s: S)
+{
+    var w: scoped func change() = || { s.Items[1] = 7; };
+    w();
+}
+export func Main(): i32
+{
+    var s = S { Items: [42; 4] };
+    Run(change s);
+    let items = s.Items;
+    return i32.From(items[1]);
+}

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A compound assignment to an element changes the array like a plain write.
+module Main;
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [3; 4];
+    var w: scoped func change() = || { a[0] += 4; };
+    w();
+    return i32.From(a[0]);
+}

@@ -22,12 +22,19 @@ Stage 4 of BM1. Two walkers (`ClosureBinding.captureDemands` and `deferCaptureMo
 
 - One capture-demand function over bound expressions, used for closures and defers, with exhaustive matching.
 - Element targets and `change a[i]` infer Change (BR-18); defers capture callable calls, thunks, atomics, List mutators and `await` operands.
-- MIR capture loans also for thunks stored inside aggregates (read suspect, `MirBorrow` 2555, 2576).
+- ~~MIR capture loans also for thunks stored inside aggregates (read suspect, `MirBorrow` 2555, 2576).~~ Moved to slice M3 ([ARGUMENT-CLOSURE-LOAN-001](ARGUMENT-CLOSURE-LOAN-001.md), closures in aggregates) by the coordinator; lane M owns `MirBorrow`.
 
 ## Acceptance
 
 - `var w: scoped func change() = || { a[0] = 7; }; w(); return i32.From(a[0]);` exits 7; the same with a live view of `a` is SEM202.
-- A defer calling a callable local builds; the H-16 program exits 42.
+- A defer calling a callable local whose type states `noalloc no_panic no_trap`
+  builds and captures the callable. H-15's defer program (a plain
+  `scoped func change()`) is SEM168: a callable without those ceilings is not a
+  proven panic-free defer action (`language/callables.md`, ceilings). The H-16 program is SEM168 at the
+  `defer`: the audit's "exit 42" was corrected, because a fixed-array index is
+  a checked operation and a defer action must be panic-free and trap-free
+  (`language/ownership.md`:126-133; `language/arrays.md`, indexing). A defer
+  writing a field of a `change` parameter exits 42.
 - The replaced producer is deleted in the same change (greenfield); a search
   shows no remaining caller.
 - BORROW-MATRIX-001's snapshot changes only where this spec says; every change

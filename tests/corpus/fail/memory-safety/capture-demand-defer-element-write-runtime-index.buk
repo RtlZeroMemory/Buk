@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM168 @ 11:5
+// A defer writing an element through a runtime index may panic. The index
+// local is only read; the array is the Change capture.
+module Main;
+
+func Run(i: usize): i32
+{
+    var a: [u8; 4] = [42; 4];
+    defer { a[i] = 7; }
+    return 42;
+}
+
+export func Main(): i32 { return Run(9); }

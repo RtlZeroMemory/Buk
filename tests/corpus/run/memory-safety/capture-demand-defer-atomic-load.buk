@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// A defer that loads an atomic captures it; the deferred load sees the later
+// store (exit 35 + 7).
+module Main;
+import Std.Sync.{LoadOrder, StoreOrder};
+func Run(change out: i32): i32
+{
+    let c = Atomic[i32].Create(0);
+    defer { out = c.Load(LoadOrder.Acquire); }
+    c.Store(7, StoreOrder.Release);
+    return 35;
+}
+export func Main(): i32 { var o: i32 = 0; let r = Run(change o); return r + o; }

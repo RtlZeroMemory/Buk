@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A nested closure's element write makes both closures capture the array by
+// Change.
+module Main;
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var outer: scoped func change() = || {
+        var inner: scoped func change() = || { a[3] = 7; };
+        inner();
+    };
+    outer();
+    return i32.From(a[3]);
+}

@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// H-15: a closure that writes an array element infers a Change capture of the
+// array (BR-18), so the write is visible after the call.
+module Main;
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var w: scoped func change() = || { a[0] = 7; };
+    w();
+    return i32.From(a[0]);
+}

@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// The array written through a runtime index is captured by Change; the index
+// local is only read, so an immutable index binding is enough.
+module Main;
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let i: usize = 2;
+    var w: scoped func change() = || { a[i] = 7; };
+    w();
+    return i32.From(a[2]);
+}

@@ -1,7 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
+// expect-verdict: reject SEM168
 // hole: H-16
 // Audit expectation: accept:42 (defer runs at exit, after the last use)
+// Corrected in B2 (BORROW-OWNERS-004): a defer action must be noalloc, no_panic
+// and no_trap; a checked index or a callable without those ceilings is SEM168.
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

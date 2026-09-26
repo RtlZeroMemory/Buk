@@ -252,6 +252,10 @@ module internal FunctionSummaries =
                     | BoundAtomicOperation(_, _, arguments)
                     | BoundIntegerNamed(_, arguments) -> many arguments
                     | BoundCall(target, _, _, arguments) -> many arguments && cleanupSafe state visiting target
+                    // A fallible callable is never cleanup-safe; its noalloc, no_panic and
+                    // no_trap ceilings are read by the effect and exit predicates.
+                    | BoundCallableCall(callable, failureType, _, arguments) ->
+                        failureType.IsNone && expressionSafe callable && many arguments
                     | BoundTransfer(_, _, nested)
                     | BoundOpaquePack(_, nested)
                     | BoundErasedPack(_, _, nested)
@@ -274,7 +278,8 @@ module internal FunctionSummaries =
                             | BoundListAddReserved
                             | BoundRangeIterStepBy
                             | BoundSpanSlice
-                            | BoundMutableSpanSlice -> false
+                            | BoundMutableSpanSlice
+                            | BoundFixedArrayIndex -> false
                             | _ -> true)
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                     | BoundFixedArray values -> many values
@@ -1246,7 +1251,15 @@ module internal FunctionSummaries =
         allBoundFunctions
         |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect BoundFlow.statementDeferredTargets)
         |> Seq.distinct
-        |> Seq.filter (cleanupSafe state.Cleanup Set.empty >> not)
+        // A defer action is infallible, noalloc, no_panic and no_trap (ownership.md).
+        // The effect and exit predicates own those ceilings, including a callable
+        // call's declared `noalloc no_panic no_trap` contract (callables.md).
+        |> Seq.filter (fun target ->
+            not (
+                cleanupSafe state.Cleanup Set.empty target
+                && effectSafe state false Set.empty target
+                && bodyExitSafe state true true Set.empty target
+            ))
         |> Seq.iter (fun target ->
             let thunk = state.Cleanup.Functions[target]
 
