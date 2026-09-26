@@ -5,15 +5,19 @@
 | Lane | C |
 | Minimum review tier | C (compiler hot paths across phases) |
 | Depends on | COMPILER-CACHE-001 (landed) |
-| Unblocks | the finishing map's "builds in under 5 s warm" criterion, with [R2R-BUILD-001](R2R-BUILD-001.md) |
-| Decisions | WB1–WB3; OG1, P2, OC12, PC1–PC5 (the persistent cache it builds on) |
+| Unblocks | [R2R-BUILD-001](R2R-BUILD-001.md), which completes the finishing map's "builds in under 5 s warm" criterion |
+| Decisions | WB1–WB4; OG1, P2, OC12, PC1–PC5 (the persistent cache it builds on) |
 | Profile | stdlib-core |
 | Status | landed |
 
 ## Goal
 
-bsum builds warm in under 5 s on the development machine. The persistent
-dependency cache already removes dependency compilation.
+Remove the repeated work from bsum's warm and cold builds and choose the runtime
+settings that help, toward a warm build under 5 s on the development machine.
+The persistent dependency cache already removes dependency compilation. The
+under-5 s target itself moved to [R2R-BUILD-001](R2R-BUILD-001.md) (decision
+WB4): the measurements below show that it needs a ReadyToRun compiler, which
+touches the harness and the shared build definitions.
 
 ## Why now
 
@@ -68,8 +72,9 @@ Targets:
 
 | Case | Expected |
 | --- | --- |
-| bsum warm build (fresh process, warm cache) | under 5 s, interleaved 3x against the base on this machine, with the shared-machine caveat stated |
+| bsum warm build (fresh process, warm cache) | measurably faster than the base, interleaved 3x on scratch caches, with the shared-machine caveat stated; the under-5 s row belongs to R2R-BUILD-001 (WB4) |
 | bsum cold build and numeric-policy session imports | no regression |
+| each runtime setting of scope item 3 | kept only with an interleaved wall-time gain; each one measured or its infeasibility stated |
 
 Behavior preservation:
 
@@ -83,7 +88,7 @@ Behavior preservation:
 
 ## Landed
 
-Six commits, each with its measured gain in its message:
+Commits, each with its measured gain in its message:
 
 1. capsule verification outcomes kept per admission, keyed by the capsule hash
    and expected cohort, with observed sections replayed per consumer (WB1);
@@ -93,11 +98,25 @@ Six commits, each with its measured gain in its message:
 4. the CodegenReady fingerprint taken by its only reader (WB3);
 5. `TieredPGO=false` for bukc (WB2);
 6. tests for the capsule memo (shared outcome, observations, cohort key,
-   failure) and for the staged disposition-copy query.
+   failure) and for the staged disposition-copy query;
+7. after review round 1: tests that shared boundary-loan catalogs verify every
+   function of a body with generics, fixed arrays and a borrowing view exactly
+   as per-function catalogs do, that an in-place rewrite of admitted string
+   bytes is still refused (MIR064), and that a failed capsule load replays its
+   observed section; boundary catalogs built lazily in `boundaryConflicts`; the
+   now unread `ClosureCaptures` facts field removed;
+8. MIR flow facts (reachability and dominators) computed over dense bitsets
+   instead of rebuilding `Map`s of `Set`s on every fixed-point pass, with an
+   oracle test that compares them with the replaced algorithm on 120 generated
+   control-flow graphs (self loops, unreachable predecessors and cycles, edges
+   to missing blocks).
 
 Measurements, bsum, interleaved runs on scratch `BUK_CACHE_DIR` and
 `BUK_CACHE_KEY_DIR`, on the shared development machine where other lanes run
-(medians of 3 runs unless stated):
+(medians of 3 runs unless stated; the per-commit numbers of commits 1–3 came
+from 2 interleaved rounds). Absolute allocation depends on the checkout (an
+independent reviewer's checkout measured about 8% more for both compilers);
+the ratios reproduce:
 
 | Run | Base | Candidate |
 | --- | --- | --- |
@@ -108,6 +127,22 @@ Measurements, bsum, interleaved runs on scratch `BUK_CACHE_DIR` and
 | `compile-consumer`, warm / cold | 7.3 s / 2.7 s | 4.1 s / 1.3 s |
 | numeric-policy over `lib` (session imports) | 35.9–41.3 s | 17.8–23.1 s |
 
+Generated programs of COMPILE-SCALE-001's generator (`generate-scale.ps1`,
+seed 1), warm, interleaved (3 rounds at 5,000 lines, 2 at 20,000):
+
+| Program | Base | After commits 1–7 | After commit 8 |
+| --- | --- | --- | --- |
+| 5,000 lines, wall | 17.5 s | 10.5–10.6 s | 10.2 s |
+| 5,000 lines, managed allocation | 13.5 GB | 6.3 GB | 5.3 GB |
+| 20,000 lines, wall | 84.3 s | 34.5–40.3 s | 27.5 s |
+| 20,000 lines, managed allocation | 97.3 GB | 34.3 GB | 26.7 GB |
+
+The base grew about 4.8x from 5,000 to 20,000 lines; the candidate grows
+about 2.7x.
+
+An independent review reproduced the gains: warm 9.34 s to 5.51 s and cold
+21.5 s to 11.3 s (loaded machine), numeric policy 41–43 s to 21–22 s.
+
 The progression in one earlier interleaved run (warm medians): base 9.9 s,
 the verification fixes 8.3 s, with `DOTNET_TieredPGO=0` 7.8 s, with
 ReadyToRun 5.6 s, with ReadyToRun and tiered PGO off 4.8 s (4.1 s best). A
@@ -117,6 +152,24 @@ touches the harness and the shared build definitions:
 [R2R-BUILD-001](R2R-BUILD-001.md) (lane H) delivers it. The remaining
 verification floor (the public index inside each capsule verification, the
 re-planned codegen unit) is [WARM-BUILD-002](WARM-BUILD-002.md).
+
+Scope items 2 and 3, as done:
+
+- **Hot paths (item 2).** After the algorithmic fixes bsum's warm profile is
+  flat: no single F# routine outside the MIR and capsule verifiers and LLVM
+  emission takes more than about 2% of the build (see WARM-BUILD-002). At
+  20,000 lines, `MirFlowVerification.functionFacts` took 10%; this slice
+  rewrote it over bitsets (commit 8). The other rows (the reflection-formatted
+  identity strings in `RuntimePlan`) are listed in WARM-BUILD-002 with their
+  measured share.
+- **Runtime settings (item 3).** Tiered PGO off: kept (WB2). ReadyToRun: a
+  clear gain, delivered by R2R-BUILD-001 (WB4). GC settings, warm medians of
+  one interleaved 3x run: default 6.33 s, `gcConcurrent=0` 5.90 s,
+  `GCgen0size=64 MiB` 5.85 s, server GC 6.29 s; the gaps are within this
+  machine's run-to-run noise, so none is kept (R2R-BUILD-001 re-measures them
+  on the ReadyToRun compiler). NativeAOT: not feasible without a redesign,
+  because `StructuralFingerprint` reads F# values by reflection and identity
+  strings are formatted by reflection; not attempted.
 
 Deliberate differences: the numeric-policy report's `mirWork` falls from
 6,860,686 to 6,466,424 because three duplicate MIR verifications per pipeline

@@ -32,7 +32,7 @@ whole run, about 5.4 s) attributes:
 | HIR verification | 184 | 7% |
 | codegen planning and `Abi.admit` re-planning | about 120 | 4% |
 | `RuntimePlan` identity strings formatted by reflection | 45 | 2% |
-| `MirFlowVerification.functionFacts` (reachability and dominators by repeated `Map`/`Set` rebuilds) | 45 | 2% |
+| `MirFlowVerification.functionFacts` (reachability and dominators by repeated `Map`/`Set` rebuilds; 10% of a 20,000-line build; rewritten over bitsets in WARM-BUILD-001's review round) | 45 | 2% |
 
 The rest is spread thin; JIT warm-up is hidden inside every row (a cold build
 runs the same root compile in about 2 s), and R2R-BUILD-001 addresses it.
@@ -58,9 +58,9 @@ runs the same root compile in about 2 s), and R2R-BUILD-001 addresses it.
    `VerifiedCodegenUnit` directly; `Abi.admit` stays the verifier for a unit
    that did not come from the planner (hostile tests keep their coverage).
 3. **Hot-path cleanups the profile shows**, each with its own measurement:
-   `functionFacts` with array-indexed reachability and dominators computed to
-   the same sets; the identity strings in `RuntimePlan` built without
-   reflection only if every identity stays byte-identical.
+   the identity strings in `RuntimePlan` built without reflection only if every
+   identity stays byte-identical, and whatever the compile-scale programs
+   (COMPILE-SCALE-001) show next at 20,000 lines.
 
 ## Out of scope
 

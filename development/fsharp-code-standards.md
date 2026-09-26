@@ -139,7 +139,6 @@ Start readable. Profile before structs, ValueOption, aggressive inline,
 pooling, unsafe, SIMD, or custom memory. A hotspot receives the smallest
 targeted change and benchmark evidence.
 
-
 Use BCL/FSharp.Core by default. Do not add DI, logging, parser/graph/CLI/
 serialization/mocking frameworks, source-generator architecture, or F# DSL
 helpers without a concrete active-goal need. System.Text.Json is sufficient for

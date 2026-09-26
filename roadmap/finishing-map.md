@@ -152,7 +152,7 @@ The Era 1 proof.
 | Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md), [FLOAT-001](slices/FLOAT-001.md) |
 | Groups with a HashMap | open | [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md) (after [DERIVE-001](slices/DERIVE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md)) |
 | Has Buk unit tests | open | [TEST-001](slices/TEST-001.md) |
-| Builds in under 5 s warm (bsum warm medians: 9.9 s with the persistent cache, 8.3 s after WARM-BUILD-001's verification fixes, 7.8 s with tiered PGO off, 4.8 s (4.1 s best) with ReadyToRun and tiered PGO off; the landed JIT compiler 5.5 s against 8.8 s for its base in a later run; warm allocation 3.6 GB to 1.6 GB, cold 11.5 GB to 3.7 GB) | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) next ([COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued) |
+| Builds in under 5 s warm (bsum: about 5.5 s warm with the JIT compiler; 4.8 s measured with ReadyToRun) | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) queued in lane H ([COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued in lane C) |
 | No hand-written `From` blocks | open | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | No `Ignore()` helpers | open | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) |
 | No `await` in synchronous code | open | [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |

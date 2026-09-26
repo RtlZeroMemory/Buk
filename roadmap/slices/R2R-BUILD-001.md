@@ -6,7 +6,7 @@
 | Minimum review tier | C (all of `tools/` and shared build definitions) |
 | Depends on | WARM-BUILD-001 |
 | Unblocks | the finishing map's "builds in under 5 s warm" criterion |
-| Decisions | WB2 (tiered PGO off); OG1; OD10 (harness-only publication) |
+| Decisions | WB4 (this slice carries the under-5 s row), WB2 (tiered PGO off); OG1; OD10 (harness-only publication) |
 | Profile | stdlib-core; lands solo (it touches `tools/` and shared build definitions) |
 | Status | queued |
 
@@ -62,6 +62,7 @@ behavior.
 | Case | Expected |
 | --- | --- |
 | warm bsum through the ReadyToRun `bukc` | median under 5 s, interleaved at least 3x against the JIT compiler on scratch `BUK_CACHE_DIR`/`BUK_CACHE_KEY_DIR`, shared-machine caveat stated |
+| GC settings on the ReadyToRun compiler | `gcConcurrent=0` and a larger gen0 budget re-measured interleaved; kept only with a gain beyond run-to-run noise |
 | outputs | the ReadyToRun and JIT compilers produce byte-identical objects and executables and identical `.bki` sections (the signed manifest aside) for bsum and the Std packages |
 | incremental crossgen | a compiler edit that changes one assembly recrosses only that assembly; the added time is reported for a Buk.Semantics edit and for a no-op build |
 | `build` inner loop and in-process tests | unchanged time and behavior |
