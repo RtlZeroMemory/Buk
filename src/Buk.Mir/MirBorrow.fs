@@ -3456,6 +3456,10 @@ module internal MirBorrow =
         let argumentAffineValue = affineValueFor blocks origins.Initializers
 
         let rejectArgumentBorrows pointId (_, _, _, _, arguments: MirValue list) =
+            // Sequencing temporaries are followed once each: a cyclic chain is malformed
+            // MIR and fails closed instead of looping.
+            let followed = HashSet<LocalId>()
+
             let rec created (value: MirValue) =
                 match compilerKnownLoan typeDefinitions value with
                 | Some(operand, kinds, _) ->
@@ -3475,7 +3479,13 @@ module internal MirBorrow =
                     | MirSumCase(_, _, items) -> items |> List.collect created
                     // An argument sequenced into a temporary is the value evaluated there.
                     | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
-                        created origins.Snapshots[local]
+                        if followed.Add local then
+                            created origins.Snapshots[local]
+                        else
+                            RecoveryProblem.set recoveryProblem
+                            <| Some "MIR061 cyclic argument sequencing temporary"
+
+                            []
                     | _ ->
                         match resolvedCall value with
                         | Some((hasReceiver, _, relations, _, nestedArguments) as call) when borrowsResult call ->
